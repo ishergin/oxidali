@@ -205,12 +205,14 @@ answer to any next one, and the slot no longer waits for a task.
   answers MASK while it is TRUE and NO otherwise. The bit is computed from the lease's
   expiry at answer time, so a stalled supervisor raises it by not renewing.
 - `QUERY APPLICATION CONTROLLER ENABLED` is answered YES while `applicationActive` is TRUE
-  and `applicationControllerError` is FALSE; otherwise it is not answered. This is the one
+  and `applicationControllerError` is FALSE; otherwise it is not answered. This is an
   accepted deviation of the answer path: 103 §11.6.16 ties the answer to
   `applicationActive` alone. It shows only while the controller is already failing, and it
   keeps the standby's probe a question that no short address can break
   ([ADR-018](ADR-018-controller-redundancy.md) says whom it asks), and a failed controller
-  fail-silent to every DiiA 351 type B unit, a third-party one included.
+  fail-silent to every DiiA 351 type B unit, a third-party one included. The other
+  silence is short: the unit leaves the question of a press it left to the button
+  ([ADR-018](ADR-018-controller-redundancy.md) §The role at the moment a press is heard).
 
 ### `SEND TESTFRAME` while passive
 

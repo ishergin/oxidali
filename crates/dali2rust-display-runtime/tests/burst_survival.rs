@@ -79,6 +79,7 @@ fn display_worker_survives_a_declared_event_burst() {
                 typed_value: 0x002,
                 observed_at_ms: 0,
                 observed_at_mono_ms: 0,
+                heard_passive: false,
             },
         );
         assert_eq!(

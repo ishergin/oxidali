@@ -1,8 +1,9 @@
 use dali2rust_platform::civil_time::{ring_step, week_minute, RingStep, WEEK_MINUTES};
 use dali2rust_platform::small_sort::insertion_sort_by;
-use dali2rust_rules_model::{is_reserved_name, Rule, Trigger};
+use dali2rust_rules_model::{is_reserved_name, LightTarget, Rule, Trigger};
 
-use super::cause::Cause;
+use super::ask::NEWS_WITHIN_MS;
+use super::cause::{Asked, Cause};
 use super::hearing::Minutes;
 use super::steps::FlatStep;
 use super::world::{WallTime, WorldSnapshot};
@@ -34,6 +35,12 @@ struct Pending {
     seq: u64,
     due_ms: u64,
     held: Continuation,
+}
+
+impl Pending {
+    fn asked(&self) -> Option<&Asked> {
+        self.held.cause.ctx.asked.as_ref()
+    }
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -114,6 +121,48 @@ impl Wheel {
     pub fn suspend(&mut self, held: Continuation, due_ms: u64) {
         self.seq = self.seq.wrapping_add(1);
         self.pending.push(Pending { seq: self.seq, due_ms, held });
+    }
+
+    pub fn waits_for_an_answer(&self) -> bool {
+        self.pending.iter().any(|pending| pending.asked().is_some())
+    }
+
+    pub fn waits_for(&self, target: LightTarget) -> bool {
+        self.pending.iter().filter_map(Pending::asked).any(|asked| asked.target == target)
+    }
+
+    pub fn answered(&mut self, target: &LightTarget, lit: Option<bool>, now_ms: u64) {
+        self.resume_first_asked(&|_, asked| asked.target == *target, now_ms.saturating_add(NEWS_WITHIN_MS), &mut |held| {
+            if let Some(asked) = held.cause.ctx.asked.as_mut() {
+                asked.lit = lit;
+            }
+        });
+    }
+
+    pub fn done_by_others(&mut self, touched: &dyn Fn(&str, &LightTarget) -> bool, now_ms: u64) {
+        let one_of = |rule: &str, asked: &Asked| asked.rows().any(|(target, _)| touched(rule, &target));
+        self.resume_first_asked(&one_of, now_ms, &mut |held| {
+            held.cause.ctx.asked = None;
+            skip_first(&mut held.steps);
+        });
+    }
+
+    fn resume_first_asked(
+        &mut self,
+        is_meant: &dyn Fn(&str, &Asked) -> bool,
+        at_ms: u64,
+        settle: &mut dyn FnMut(&mut Continuation),
+    ) {
+        let since = |pending: &Pending| pending.asked().filter(|asked| is_meant(&pending.held.rule, asked)).map(|asked| asked.since_ms);
+        let Some(earliest) = self.pending.iter().filter_map(since).min() else {
+            return;
+        };
+        for pending in &mut self.pending {
+            if since(pending) == Some(earliest) {
+                settle(&mut pending.held);
+                pending.due_ms = pending.due_ms.min(at_ms);
+            }
+        }
     }
 
     pub fn serve_continuations(&mut self, now_ms: u64) {
@@ -211,6 +260,15 @@ impl Wheel {
         let poll = reads_the_clock(rules).then(|| now_ms.saturating_add(WALL_POLL_MS));
         self.deadlines().chain(poll).min()
     }
+}
+
+fn skip_first(steps: &mut Vec<FlatStep>) {
+    let with_it = match steps.first() {
+        Some(FlatStep::Branch { then_len, else_len, .. }) => 1 + then_len + else_len,
+        Some(_) => 1,
+        None => 0,
+    };
+    steps.drain(..with_it.min(steps.len()));
 }
 
 fn minute_of_the_week(wall: &WallTime) -> u32 {

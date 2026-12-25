@@ -17,7 +17,8 @@ Feature: The controller runs the action of a key and gives the button its own pa
     And I POST JSON {} to "/api/v1/adapters/0/input-devices/5/events/setup"
     Then the last operation eventually succeeds within the full-segment budget
     When I save {"action":<action>} to key 0 of button 5 for a short_press
-    Given the DALI mock transport trace is cleared
+    Given virtual lamp 1 has been switched off
+    And the DALI mock transport trace is cleared
     When a 24-bit input event frame 0A 80 02 is observed on the bus
     Then the DALI mock transport forward trace should eventually be exactly "<frames>"
     And the first forward frame should be sent at priority 2
@@ -34,7 +35,7 @@ Feature: The controller runs the action of a key and gives the button its own pa
       | {"kind":"commands","depends_on":null,"lit":[{"command":"step_up","target":{"scope":"virtual_lamp","adapter_id":0,"id":1}},{"command":"on_and_step_up","target":{"scope":"group","adapter_id":0,"id":3}},{"command":"step_down_and_off","target":{"scope":"broadcast","adapter_id":0}},{"command":"max","target":{"scope":"virtual_lamp","adapter_id":0,"id":1}}],"dark":[],"repeats":false} | 0103, 8708, FF07, 0105 |
 
   @id:KEYPAD-051
-  Scenario: A toggle asks the registry and not the lamp, and a second press switches off
+  Scenario: A toggle of a lamp whose state is known asks the registry and not the lamp, and a second press switches off
     Given adapter 0 has a discovered and bound virtual lamp 1 on physical device 0
     And an ordinary panel answers at control-device address 5
     And the keys at address 5 send every event with their address
@@ -42,7 +43,8 @@ Feature: The controller runs the action of a key and gives the button its own pa
     And I POST JSON {} to "/api/v1/adapters/0/input-devices/5/events/setup"
     Then the last operation eventually succeeds within the full-segment budget
     When I save {"action":{"kind":"toggle","targets":[{"scope":"virtual_lamp","adapter_id":0,"id":1}],"level":128}} to key 0 of button 5 for a short_press
-    Given the DALI mock transport trace is cleared
+    Given virtual lamp 1 has been switched off
+    And the DALI mock transport trace is cleared
     When a 24-bit input event frame 0A 80 02 is observed on the bus
     Then the DALI mock transport forward trace should eventually be exactly "0080"
     When a 24-bit input event frame 0A 80 02 is observed on the bus
@@ -129,7 +131,8 @@ Feature: The controller runs the action of a key and gives the button its own pa
     And I send a GET request to "/api/v1/adapters/0/input-devices/3/keys/0/short_press"
     Then the JSON pointer "/action/kind" should be "toggle"
     And the JSON pointer "/without_controller" should be null
-    Given the DALI mock transport trace is cleared
+    Given virtual lamp 1 has been switched off
+    And the DALI mock transport trace is cleared
     When a 24-bit input event frame 06 80 02 is observed on the bus
     Then the DALI mock transport forward trace should eventually be exactly "0080"
     When I PUT JSON {"action":null,"without_controller":{"same":false,"action":{"repeats":false,"condition":{"kind":"always"},"lit":[{"command":"off","target":{"scope":"group","address":1}}],"dark":[]}}} to "/api/v1/adapters/0/input-devices/3/keys/0/short_press"
@@ -171,7 +174,8 @@ Feature: The controller runs the action of a key and gives the button its own pa
     And I export "/api/v1/config/slices/key_actions" once it is stored and keep the body
     And I restart the host stack
     Then the JSON pointer "/action/kind" at "/api/v1/adapters/0/input-devices/5/keys/0/short_press" should eventually be "toggle"
-    Given the DALI mock transport trace is cleared
+    Given virtual lamp 1 has been switched off
+    And the DALI mock transport trace is cleared
     When a 24-bit input event frame 0A 80 02 is observed on the bus
     Then the DALI mock transport forward trace should eventually be exactly "0080"
 
@@ -190,7 +194,8 @@ Feature: The controller runs the action of a key and gives the button its own pa
     And the last operation eventually fails within the full-segment budget
     And the JSON pointer "/action/kind" at "/api/v1/adapters/0/input-devices/5/keys/0/short_press" should eventually be "toggle"
     And the JSON pointer "/without_controller/same" at "/api/v1/adapters/0/input-devices/5/keys/0/short_press" should eventually be "true"
-    Given the DALI mock transport trace is cleared
+    Given virtual lamp 1 has been switched off
+    And the DALI mock transport trace is cleared
     When a 24-bit input event frame 0A 80 02 is observed on the bus
     Then the DALI mock transport forward trace should eventually be exactly "0080"
 
@@ -203,7 +208,8 @@ Feature: The controller runs the action of a key and gives the button its own pa
     And I POST JSON {} to "/api/v1/adapters/0/input-devices/5/events/setup"
     Then the last operation eventually succeeds within the full-segment budget
     When I save {"action":{"kind":"toggle","targets":[{"scope":"virtual_lamp","adapter_id":0,"id":1}],"level":128}} to key 0 of button 5 for a short_press
-    And I PATCH JSON {"application_active":false} to "/api/v1/settings/dali"
+    Given virtual lamp 1 has been switched off
+    When I PATCH JSON {"application_active":false} to "/api/v1/settings/dali"
     Then the JSON pointer "/application_active" at "/api/v1/settings/dali" should eventually be "false"
     Given the DALI mock transport trace is cleared
     When a 24-bit input event frame 0A 80 02 is observed on the bus
@@ -242,7 +248,8 @@ Feature: The controller runs the action of a key and gives the button its own pa
     Then the last operation eventually succeeds
     When I send a GET request to "/api/v1/adapters/0/input-devices/5/keys/0/short_press"
     Then the JSON pointer "/rules/0" should be "also"
-    Given the DALI mock transport trace is cleared
+    Given virtual lamp 1 has been switched off
+    And the DALI mock transport trace is cleared
     When a 24-bit input event frame 0A 80 02 is observed on the bus
     Then the DALI mock transport forward trace should eventually be exactly "0080, 8600"
 
@@ -320,7 +327,8 @@ Feature: The controller runs the action of a key and gives the button its own pa
     Then the JSON pointer "/action" should be null
     And the JSON pointer "/rules/0" should be "key s5-i0 short_press"
     And the JSON pointer "/without_controller/action/dark/0/level" should be 128
-    Given the DALI mock transport trace is cleared
+    Given virtual lamp 1 has been switched off
+    And the DALI mock transport trace is cleared
     When a 24-bit input event frame 0A 80 02 is observed on the bus
     Then the DALI mock transport forward trace should eventually be exactly "0080"
 

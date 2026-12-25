@@ -1,9 +1,10 @@
 use std::collections::VecDeque;
 
 use dali2rust_rules_model::limits::MAX_ACTIONS_EXPANDED;
-use dali2rust_rules_model::{Condition, DimDirection, Rule, ValueExpr};
+use dali2rust_rules_model::{Condition, DimDirection, LightTarget, Rule, ValueExpr};
 
-use super::cause::{Cause, EventCtx};
+use super::ask;
+use super::cause::{Asked, Cause, EventCtx};
 use super::counters::{bump, EngineCounters};
 use super::eval::{eval_condition, eval_value, false_because, EvalEnv, Unevaluable};
 use super::outcome::{ActivationOutcome, Effect, PartialReason};
@@ -69,6 +70,21 @@ impl Job {
         Job::new(held.rule, held.cause, hold_hcl, held.budget_left, held.steps.into())
     }
 
+    pub fn held_before(mut self, step: FlatStep, asked: Asked) -> Continuation {
+        self.steps.push_front(step);
+        self.cause.ctx.asked = Some(asked);
+        Continuation { rule: self.rule, cause: self.cause, budget_left: self.budget_left + 1, steps: self.steps.into() }
+    }
+
+    fn split_off_done(&mut self) -> Option<Job> {
+        let (effects, partial) = (std::mem::take(&mut self.effects), self.partial.take());
+        if effects.is_empty() && partial.is_none() {
+            return None;
+        }
+        let done = Job::new(self.rule.clone(), self.cause.clone(), self.hold_hcl, 0, VecDeque::new());
+        Some(Job { effects, partial, ..done })
+    }
+
     fn note(&mut self, reason: PartialReason) {
         self.partial.get_or_insert(reason);
     }
@@ -95,8 +111,11 @@ impl Job {
     }
 }
 
-pub(crate) fn run(env: &mut ExecEnv<'_>, mut job: Job) -> ActivationOutcome {
+pub(crate) fn run(env: &mut ExecEnv<'_>, mut job: Job) -> Option<ActivationOutcome> {
     while let Some(step) = job.next_step() {
+        if let Some(target) = ask::unknown_to(env, &job, &step) {
+            return wait_for_an_answer(env, job, step, target);
+        }
         match step {
             FlatStep::Prim(action) => match verbs::act(env, &mut job, &action) {
                 Ok(effect) => job.effects.extend(effect),
@@ -111,8 +130,15 @@ pub(crate) fn run(env: &mut ExecEnv<'_>, mut job: Job) -> ActivationOutcome {
             FlatStep::AfterSched { delay_ms, body } => after(env, &mut job, delay_ms, body),
             FlatStep::Fail => stopped(env, &mut job, Stop::Unevaluable),
         }
+        job.cause.ctx.asked = None;
     }
-    finished(env, job)
+    Some(finished(env, job))
+}
+
+fn wait_for_an_answer(env: &mut ExecEnv<'_>, mut job: Job, step: FlatStep, target: LightTarget) -> Option<ActivationOutcome> {
+    let done = job.split_off_done();
+    ask::ask(env, job, step, target);
+    done.map(|done| finished(env, done))
 }
 
 fn finished(env: &mut ExecEnv<'_>, job: Job) -> ActivationOutcome {
@@ -134,6 +160,7 @@ fn finished(env: &mut ExecEnv<'_>, job: Job) -> ActivationOutcome {
 pub(crate) fn note_outcome(vol: &mut Volatile, counters: &mut EngineCounters, world: &WorldSnapshot, outcome: &ActivationOutcome) {
     for effect in &outcome.effects {
         vol.chain.effect(world, effect, outcome.depth);
+        vol.own_light.note(&outcome.rule, effect, world.now_ms);
     }
     counters.effects_emitted = counters.effects_emitted.saturating_add(outcome.effects.len() as u32);
     if outcome.partial.is_some() {

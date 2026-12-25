@@ -296,12 +296,20 @@ pub struct PersistableButtonsWithoutReplacements {
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum ReplacementStage {
+    #[default]
+    Awaited,
+    Finished,
+    LeavesItsDevice,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct PersistableButtonReplacement {
     pub serial: [u8; 8],
     pub adapter_id: u8,
     pub short_address: u8,
     pub left_short_address: u8,
-    pub finished: bool,
+    pub stage: ReplacementStage,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq, Eq)]

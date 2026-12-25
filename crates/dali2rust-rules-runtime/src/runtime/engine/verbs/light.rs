@@ -4,13 +4,14 @@ use dali2rust_rules_model::limits::MAX_LEVEL;
 use dali2rust_rules_model::{CctSpec, DimDirection, LampRef, LevelSpec, LightAction, LightOp, LightTarget, ValueExpr};
 
 use super::Acted;
+use crate::runtime::engine::ask;
 use crate::runtime::engine::eval::Unevaluable;
 use crate::runtime::engine::exec::{ExecEnv, Job};
 use crate::runtime::engine::outcome::{Effect, LightVerb};
 use crate::runtime::engine::world::LampState;
 
 pub(super) fn act(env: &mut ExecEnv<'_>, job: &mut Job, action: &LightAction) -> Acted {
-    let lit = is_lit(env, &action.target);
+    let lit = ask::answer(&job.cause.ctx, &action.target).map_or_else(|| is_lit(env, &action.target), Ok);
     let verb = match alternated(env, job, &action.op, lit.ok()) {
         Some(verb) => verb,
         None => verb_of(env, job, &action.op, &action.target, lit)?,

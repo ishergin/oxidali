@@ -2,6 +2,7 @@ use std::sync::atomic::Ordering;
 
 use dali2rust_platform::slice_store::{InMemorySlices, SliceKey, SliceStore, StoreError};
 
+use super::buttons::leftovers::with_no_device_left_behind;
 use super::device_references::devices_named_in;
 use super::import_stage::{CopyRefusal, RefusedCopy, StagedSlice, StoredVersion, WaitingCopy};
 use super::persistence::validate_registry_slice;
@@ -68,7 +69,7 @@ impl RegistryStore {
         transferable_slices(adapter_count)
             .into_iter()
             .map(|key| {
-                let blob = slices.load(key).ok();
+                let blob = offered(slices, key);
                 SliceManifestRow {
                     key,
                     name: key.label(),
@@ -82,11 +83,11 @@ impl RegistryStore {
     }
 
     pub fn stored_version(&self, slices: &dyn SliceStore, key: SliceKey) -> Option<StoredVersion> {
-        Some(version_of(&slices.load(key).ok()?))
+        Some(version_of(&offered(slices, key)?))
     }
 
     pub fn export_slice(&self, slices: &dyn SliceStore, key: SliceKey) -> Option<Vec<u8>> {
-        slices.load(key).ok()
+        offered(slices, key)
     }
 }
 
@@ -205,6 +206,12 @@ impl RegistryStore {
             .unread_slices
             .store(self.unread_slices(adapter_count), Ordering::Relaxed);
     }
+}
+
+fn offered(slices: &dyn SliceStore, key: SliceKey) -> Option<Vec<u8>> {
+    let stored = slices.load(key).ok()?;
+    let rewritten = (key == SliceKey::Buttons).then(|| with_no_device_left_behind(&stored)).flatten();
+    Some(rewritten.unwrap_or(stored))
 }
 
 fn version_of(bytes: &[u8]) -> StoredVersion {

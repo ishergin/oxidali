@@ -183,7 +183,7 @@ td.mono { font-family: var(--mono); color: var(--text); }
       <div class="srow">
         <div class="lbl">
           <div class="n">Probe interval, ms</div>
-          <div class="d">How often a standby asks whether the bus still has an owner. 250&ndash;60000. One probe is ~38&nbsp;ms of wire at the lowest priority, so 250&nbsp;ms is already about 15&nbsp;% of the bus.</div>
+          <div class="d">How often a standby asks whether the bus still has an owner. 250&ndash;60000. One probe is ~38&nbsp;ms of wire at the lowest priority, so 250&nbsp;ms is already about 15&nbsp;% of the bus. The primary listens for 2&nbsp;s after a boot unless the API set boot_listen_ms; that wait must span two of these intervals, or both controllers may do one press.</div>
         </div>
         <div class="ctl"><input class="inp" value="400" readonly></div>
       </div>
@@ -235,7 +235,7 @@ td.mono { font-family: var(--mono); color: var(--text); }
       <div class="srow stacked">
         <div class="lbl">
           <div class="n">Peer API address</div>
-          <div class="d">http://host[:port] of the other controller. A standby pulls names, bindings, schedules and rules from it every 30&nbsp;s. Empty = no pull, and the standby owns an installation it knows nothing about.</div>
+          <div class="d">http://host[:port] of the other controller. A standby pulls names, bindings, schedules and rules from it every 30&nbsp;s. What a person holds over a schedule comes along and lasts until midnight. Empty = no pull, and the standby owns an installation it knows nothing about.</div>
         </div>
         <div class="ctl full"><input class="inp url" value="http://192.168.1.11" readonly></div>
       </div>

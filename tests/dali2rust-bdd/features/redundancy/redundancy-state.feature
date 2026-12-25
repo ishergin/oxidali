@@ -121,7 +121,7 @@ Feature: Redundancy — state and the planned handover
     Then the response status should be 409
     And the JSON error should be "conflict"
     And the JSON field "message" should be "peer_not_enabled"
-    And the mock transport 24-bit trace should be exactly "7B FE 16, 7B FE 16, 7B FE 3D"
+    And the mock transport 24-bit trace should be exactly "7B FE 16, 7B FE 16, 7B FE 3D, 7B FE 3D"
     When I send a GET request to "/api/v1/redundancy"
     Then the JSON boolean field "active" should be true
     And the JSON pointer "/transitions/0/reason" should be "boot"

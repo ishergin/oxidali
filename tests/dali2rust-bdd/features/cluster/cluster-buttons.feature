@@ -82,17 +82,22 @@ Feature: Cluster — a button of one node and the lamps of another
     And lamps 20 and 21 of the neighbour turn off
 
   @id:CLU-424
-  Scenario: While the neighbour is dead a key with a fixed result works, and a toggle works only from a light that is known to be on
+  Scenario: While the neighbour is dead a toggle and a held key drive the lamps of their own line, whether these are dark or lit
     When I give the "short_press" of key 3 of button 5 the action {"kind":"toggle","targets":[{"scope":"cluster_channel","id":2}],"level":100}
+    And I give the "long_press_start" of key 4 of button 5 the action {"kind":"dim","targets":[{"scope":"cluster_channel","id":2}]}
     And a person holds key 2 of button 5 for 200 ms
     Then lamps 20 and 21 on this bus turn off
     When the neighbour loses power
     Then this controller should eventually hear node 1 stay away
     When a person holds key 3 of button 5 for 200 ms
-    Then the light of lamps 20 and 21 on this bus stands still
-    When a person holds key 1 of button 5 for 200 ms
     Then lamps 20 and 21 on this bus turn on
     When a person holds key 3 of button 5 for 200 ms
+    Then lamps 20 and 21 on this bus turn off
+    When a person holds key 4 of button 5 for 900 ms
+    Then lamps 20 and 21 on this bus turn on
+    When a person holds key 1 of button 5 for 200 ms
+    Then lamps 20 and 21 on this bus turn on
+    When a person holds key 2 of button 5 for 200 ms
     Then lamps 20 and 21 on this bus turn off
 
   @id:CLU-425

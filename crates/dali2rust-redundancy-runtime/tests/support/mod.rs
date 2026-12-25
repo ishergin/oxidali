@@ -1,18 +1,25 @@
+#![allow(dead_code, reason = "Shared across several test binaries; each uses a subset")]
+
+pub mod hand_set;
+
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
 
 use dali2rust_bsp::slice_store_files::InMemorySliceStore;
-use dali2rust_bus::{BusConfig, BusHost, BusId, BusSubscriberRx};
+use dali2rust_contracts::msg::BusCommandPayload;
+use dali2rust_bus::{BusConfig, BusFrame, BusHost, BusId, BusSubscriberRx};
 use dali2rust_domain::registry::{
     DaliSettingsReadPort, DaliSettingsView, RedundancySettingsReadPort, RedundancySettingsView,
 };
-use dali2rust_platform::http_fetch::{FetchError, FetchRequest, FetchResponse, HttpFetch};
+use dali2rust_platform::http_fetch::{FetchBounds, FetchError, FetchRequest, FetchResponse, HttpFetch};
 use dali2rust_platform::slice_store::{SliceKey, SliceStore};
 use dali2rust_redundancy_runtime::{
     OwnWritesPort, PersistedConfigMark, PulledSlice, ReplicationCounters, ReplicationDeps, ReplicationLedger,
-    ReplicationSink, SliceDigest, WakeOnPersistSliceStore, PEER_WAKE_PATH,
+    ReplicationSink, SliceDigest, WakeOnPersistSliceStore, HCL_HOLDS_PATH, PEER_WAKE_PATH,
 };
 use dali2rust_test_support::write_slice;
+use hand_set::Scheduler;
 use dali2rust_views::http::config_transfer::{SliceManifestEntry, SliceVersion};
 use dali2rust_views::http::redundancy_state::{RefusalReason, RefusedSliceDto};
 
@@ -25,6 +32,7 @@ pub const KEYS: [SliceKey; 6] = [
     SliceKey::Rules { bank: 1 },
 ];
 
+const COMMANDS: &[&str] = &["RegistrySliceReloadCommand", "HclOverrideHoldCommand", "HclOverrideClearCommand"];
 const MANIFEST: &str = "/api/v1/config/slices";
 
 pub fn key_of(name: &str) -> Option<SliceKey> {
@@ -142,6 +150,7 @@ pub struct Link {
     pub unknown_to_the_peer: Mutex<Option<SliceKey>>,
     pub during_a_body: Mutex<Option<Hook>>,
     pub wakes: Mutex<usize>,
+    pub asked_for_holds: Mutex<Vec<FetchBounds>>,
 }
 
 impl Link {
@@ -181,6 +190,9 @@ impl Link {
 
 impl HttpFetch for Link {
     fn exchange(&self, _base: &str, request: &FetchRequest<'_>) -> Result<FetchResponse, FetchError> {
+        if request.path == HCL_HOLDS_PATH {
+            self.asked_for_holds.lock().expect("asked").push(request.bounds);
+        }
         let peer = self.peer.lock().expect("peer").clone().filter(|_| !self.down.load(Ordering::Relaxed));
         let peer = peer.ok_or_else(|| FetchError::Connect("no answer".to_string()))?;
         if request.path == PEER_WAKE_PATH {
@@ -190,6 +202,7 @@ impl HttpFetch for Link {
         let body = match request.path {
             MANIFEST => Some(serde_json::to_vec(&self.manifest_of(&peer)).expect("manifest")),
             "/api/v1/redundancy" => Some(self.redundancy_of(&peer)),
+            HCL_HOLDS_PATH => (!self.speaks_the_old_firmware.load(Ordering::Relaxed)).then(|| peer.scheduler.told()),
             path => path.strip_prefix(MANIFEST).and_then(|name| self.body(&peer, name.trim_start_matches('/'))),
         };
         let status = if body.is_some() { 200 } else { 404 };
@@ -205,14 +218,15 @@ pub struct Board {
     pub link: Arc<Link>,
     pub sink: Arc<Flash>,
     pub deps: ReplicationDeps,
-    _reloads: Mutex<BusSubscriberRx>,
+    pub scheduler: Arc<Scheduler>,
+    commands: Mutex<BusSubscriberRx>,
     _host: BusHost,
 }
 
 impl Board {
     pub fn boot(standby: bool, active: bool, flash: Arc<InMemorySliceStore>) -> Arc<Self> {
-        let (host, publisher, reloads) =
-            BusHost::spawn(BusConfig::default(), |reg| reg.subscribe_commands(64, &["RegistrySliceReloadCommand"]));
+        let (host, publisher, commands) = BusHost::spawn(BusConfig::default(), |reg| reg.subscribe_commands(64, COMMANDS));
+        let scheduler = Arc::new(Scheduler::default());
         let unit = Arc::new(Unit {
             active: AtomicBool::new(active),
             enabled: AtomicBool::new(true),
@@ -237,13 +251,32 @@ impl Board {
             counters: Arc::new(ReplicationCounters::default()),
             persisted: Arc::clone(&mark),
             ledger: ReplicationLedger::default(),
+            hand_set: scheduler.ports(),
         };
-        Arc::new(Self { unit, flash, store, mark, link, sink, deps, _reloads: Mutex::new(reloads), _host: host })
+        Arc::new(Self { unit, flash, store, mark, link, sink, deps, scheduler, commands: Mutex::new(commands), _host: host })
     }
 
     fn manifest(&self) -> Vec<SliceManifestEntry> {
         let row = |digest: SliceDigest| self.mark.edits.manifest_row(digest.name, (digest.bytes, digest.crc32));
         self.deps.sink.local_digests().into_iter().map(row).collect()
+    }
+
+    pub fn scheduler_hears(&self, commands: usize) {
+        self.commands_go_out(commands, |command| self.scheduler.does(command));
+    }
+
+    pub fn scheduler_misses(&self, commands: usize) {
+        self.commands_go_out(commands, |_| ());
+    }
+
+    fn commands_go_out(&self, commands: usize, done: impl Fn(&BusCommandPayload)) {
+        let heard = self.commands.lock().expect("commands");
+        for _ in 0..commands {
+            let frame = heard.recv_timeout(Duration::from_secs(2)).expect("a command for the scheduler");
+            let BusFrame::Command(command) = frame else { panic!("only commands are subscribed") };
+            done(&command.payload);
+        }
+        assert!(heard.recv_timeout(Duration::from_millis(20)).is_err(), "and nothing more");
     }
 
     pub fn leads(&self, active: bool) {

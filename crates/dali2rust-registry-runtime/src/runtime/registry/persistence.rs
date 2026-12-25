@@ -80,6 +80,10 @@ impl Reading {
         }
     }
 
+    fn is_the_boot(&self) -> bool {
+        matches!(self, Self::Every)
+    }
+
     fn device_banks(&self, adapter_id: u8) -> u16 {
         match self {
             Self::Every => EVERY_DEVICE_BANK,
@@ -274,13 +278,14 @@ impl crate::runtime::registry::store::RegistryStore {
         reading: Reading,
         sink: &mut HydrateSink<'_>,
     ) {
-        if reading.reads(SliceKey::InputDevices { bank: 0 }) {
-            hydrate_input_device_banks(self, slices, sink);
-        }
+        let devices_read = reading.reads(SliceKey::InputDevices { bank: 0 }) && hydrate_input_device_banks(self, slices, sink);
         for (key, hydrate) in LATE_GLOBAL_SLICES {
             if reading.reads(key) {
                 hydrate(self, slices, sink);
             }
+        }
+        if reading.is_the_boot() && devices_read {
+            self.settle_stored_buttons();
         }
         if reading.reads(SliceKey::ClusterSettings) && !reading.reads(SliceKey::ClusterPlacement) {
             self.settle_accept_single_lamps();
@@ -367,6 +372,7 @@ impl crate::runtime::registry::store::RegistryStore {
         self.flush_key_actions_if_dirty(slices);
         self.flush_buttons_if_dirty(slices);
         self.flush_input_devices_if_dirty(slices);
+        self.note_the_devices_left_are_saved();
     }
 
     fn note_flush_failure(&self, what: core::fmt::Arguments<'_>, e: &StoreError) {
@@ -1304,7 +1310,7 @@ hydrate_wrappers! { per_adapter:
         hydrate_scene_inner;
 }
 
-fn hydrate_input_device_banks(store: &RegistryStore, slices: &dyn SliceStore, sink: &mut HydrateSink<'_>) {
+fn hydrate_input_device_banks(store: &RegistryStore, slices: &dyn SliceStore, sink: &mut HydrateSink<'_>) -> bool {
     let mut stored = HashSet::new();
     let (mut whole, mut loaded, mut held_twice) = (true, false, false);
     for bank in 0..INPUT_DEVICE_BANKS_U8 {
@@ -1320,6 +1326,7 @@ fn hydrate_input_device_banks(store: &RegistryStore, slices: &dyn SliceStore, si
         loaded |= outcome == SlotOutcome::Loaded;
     }
     settle_input_device_banks(store, &stored, whole && loaded, held_twice);
+    whole && loaded
 }
 
 fn settle_input_device_banks(

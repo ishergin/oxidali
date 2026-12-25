@@ -5,7 +5,7 @@ use dali2rust_contracts::msg::{
     HclLevelMode, HclOverrideTarget, HclSchedulePointRow, HclTargetScope, RuntimeSource,
     SetpointDimensions,
 };
-use dali2rust_domain::registry::{GroupApplyRowView, GroupReadPort};
+use dali2rust_domain::registry::{GroupApplyRowView, GroupReadPort, HclHoldsRow, HclHoldsView};
 use dali2rust_platform::small_sort::insertion_sort_by;
 
 use super::plan::TargetKey;
@@ -106,6 +106,20 @@ impl Causes {
     fn is_empty(self) -> bool {
         self.lamps == 0 && self.groups == 0 && !self.broadcast
     }
+
+    fn row(self, schedule_id: &str, adapter_id: u8) -> HclHoldsRow {
+        HclHoldsRow {
+            schedule_id: schedule_id.to_owned(),
+            adapter_id,
+            broadcast: self.broadcast,
+            group_ids: set_bits(u64::from(self.groups)),
+            virtual_lamp_ids: set_bits(self.lamps),
+        }
+    }
+}
+
+fn set_bits(mask: u64) -> Vec<u8> {
+    (0..=u8::MAX).take(u64::BITS as usize).filter(|bit| mask & lamp_bit(*bit) != 0).collect()
 }
 
 fn lamp_bit(virtual_lamp_id: u8) -> u64 {
@@ -121,11 +135,42 @@ struct Flag {
 pub struct OverrideLedger {
     day: Option<u16>,
     suspended: HashMap<String, HashMap<TargetKey, Flag>>,
+    waits_for_the_peer: bool,
 }
 
 impl OverrideLedger {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    #[must_use]
+    pub fn that_waits_for_the_peer(waits_for_the_peer: bool) -> Self {
+        Self { waits_for_the_peer, ..Self::default() }
+    }
+
+    pub fn waits_for_the_peer(&self) -> bool {
+        self.waits_for_the_peer
+    }
+
+    pub fn peer_was_asked(&mut self) {
+        self.waits_for_the_peer = false;
+    }
+
+    #[must_use]
+    pub fn holds(&self) -> HclHoldsView {
+        let mut held: Vec<(&str, u8, Causes)> = Vec::new();
+        for (schedule, target, flag) in self.flags() {
+            match held.iter_mut().find(|(id, adapter, _)| (*id, *adapter) == (schedule, target.adapter_id)) {
+                Some((_, _, causes)) => causes.join(flag.causes),
+                None => held.push((schedule, target.adapter_id, flag.causes)),
+            }
+        }
+        insertion_sort_by(&mut held, |a, b| (a.0, a.1) > (b.0, b.1));
+        HclHoldsView { year_day: self.day, rows: held.into_iter().map(|(id, adapter, causes)| causes.row(id, adapter)).collect() }
+    }
+
+    fn flags(&self) -> impl Iterator<Item = (&str, &TargetKey, &Flag)> {
+        self.suspended.iter().flat_map(|(id, targets)| targets.iter().map(move |(target, flag)| (id.as_str(), target, flag)))
     }
 
     pub fn roll_over_to(&mut self, year_day: u16) -> Option<usize> {

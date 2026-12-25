@@ -14,12 +14,12 @@ pub(crate) fn service(env: &mut ExecEnv<'_>, out: &mut Vec<ActivationOutcome>) {
     fire_schedules(env, out);
 }
 
-fn resume_continuations(env: &mut ExecEnv<'_>, out: &mut Vec<ActivationOutcome>) {
+pub(super) fn resume_continuations(env: &mut ExecEnv<'_>, out: &mut Vec<ActivationOutcome>) {
     env.vol.wheel.serve_continuations(env.world.now_ms);
     while let Some(held) = env.vol.wheel.take_due_continuation() {
         bump(&mut env.counters.continuations_fired);
         let job = Job::resumed(held, env);
-        out.push(run(env, job));
+        out.extend(run(env, job));
     }
 }
 

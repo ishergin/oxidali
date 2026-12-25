@@ -7,7 +7,9 @@ pub use dali2rust_platform::bus_unit::{BusUnitIdentity, BusUnitNvm, BusUnitSnaps
 
 use crate::dali::dev103::address::{Device103Address, MAX_SHORT_ADDRESS};
 use crate::dali::dev103::command::{Device103Command, Special103Command};
+use crate::dali::dev103::event::{decode_event, InputEvent};
 use crate::dali::dev103::frame::ForwardFrame24;
+use crate::dali::dev103::press_duty::PressDuty;
 use crate::dali::frame::send_twice_span_ms;
 
 pub const ANSWER_YES: u8 = 0xFF;
@@ -160,6 +162,7 @@ pub struct Device103Unit {
     power_cycle_seen: bool,
     power_on: PowerOn,
     pending_twice: Option<([u8; 3], u32)>,
+    duty: PressDuty,
 }
 
 impl Device103Unit {
@@ -181,6 +184,7 @@ impl Device103Unit {
             power_cycle_seen: true,
             power_on: PowerOn::Pending,
             pending_twice: None,
+            duty: PressDuty::default(),
         }
     }
 
@@ -237,12 +241,36 @@ impl Device103Unit {
         if !newer || snapshot.acknowledged_wire_sequence != self.wire_sequence {
             return false;
         }
+        if self.revision.is_none() && snapshot.nvm.application_active {
+            self.duty.listen(snapshot.boot_listen_ms);
+        }
         self.revision = Some(snapshot.revision);
         self.nvm = BusUnitNvm {
             short_address: snapshot.nvm.short_address.filter(|address| *address <= MAX_SHORT_ADDRESS),
             ..snapshot.nvm
         };
         true
+    }
+
+    pub fn leads_at(&mut self, now_ms: u32) -> bool {
+        self.duty.hear(now_ms);
+        self.leads()
+    }
+
+    const fn leads(&self) -> bool {
+        self.is_hydrated() && self.nvm.application_active && !self.duty.is_listening()
+    }
+
+    const fn answers_who_leads(&self) -> bool {
+        self.nvm.application_active && !self.duty.leaves_the_question()
+    }
+
+    fn asked_who_leads(&mut self, now_ms: u32) {
+        if self.answers_who_leads() {
+            self.duty.probe_answered();
+        } else {
+            self.duty.question_left(now_ms);
+        }
     }
 
     pub fn lost_capture(&mut self) {
@@ -256,6 +284,7 @@ impl Device103Unit {
     pub fn tick(&mut self, now_ms: u32, entropy: &mut dyn FnMut() -> u32) -> UnitEffects {
         let power_notification = self.power_on_step(now_ms, entropy);
         let mut effects = UnitEffects { power_notification, ..UnitEffects::default() };
+        self.duty.tick(now_ms);
         if self.initialising() && passed(now_ms, self.initialisation_until_ms) {
             self.initialisation = InitialisationState::Disabled;
         }
@@ -301,6 +330,10 @@ impl Device103Unit {
             self.pending_twice = None;
             return UnitEffects::default();
         };
+        self.duty.hear(now_ms);
+        if matches!(decode_event(ForwardFrame24::from_bytes(bytes)), Some(InputEvent::Instance { .. })) {
+            self.duty.event_heard(self.leads(), now_ms);
+        }
         if !self.is_hydrated() {
             self.lost_capture();
             return UnitEffects::default();
@@ -393,7 +426,7 @@ impl Device103Unit {
                 self.memory_answer().map_or(AnswerEntry::SILENT, byte)
             }
             Device103Command::QueryApplicationControlEnabled => {
-                AnswerEntry::by_lease(self.nvm.application_active.then_some(ANSWER_YES), None)
+                AnswerEntry::by_lease(self.answers_who_leads().then_some(ANSWER_YES), None)
             }
             Device103Command::QueryOperatingMode => byte(mode),
             Device103Command::QueryManufacturerSpecificMode => {
@@ -542,6 +575,9 @@ impl Step<'_> {
 
     // IEC 62386-103 §11.6.15
     fn query(&mut self, command: Device103Command) {
+        if command == Device103Command::QueryApplicationControlEnabled {
+            self.unit.asked_who_leads(self.now_ms);
+        }
         if command != Device103Command::ReadMemoryLocation {
             return;
         }
@@ -872,6 +908,7 @@ fn bank0(identity: &BusUnitIdentity) -> [Option<u8>; BANK0_LOCATIONS] {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::dali::dev103::press_duty::{PRESS_SILENCE_MS, QUESTIONS_WITHIN_MS};
     use crate::dali::dev103::address::InstanceAddress;
     use dali2rust_dali_phy::{AnswerTableCell, TableLookup};
 
@@ -968,6 +1005,7 @@ mod tests {
             acknowledged_wire_sequence,
             acknowledged_quiescence: 0,
             acknowledged_identification: 0,
+            boot_listen_ms: 0,
         }
     }
 
@@ -1022,6 +1060,142 @@ mod tests {
         unit.feed(UnitFrame::Forward24(set), NOW, &mut || ENTROPY);
         assert!(unit.hydrate(&snapshot(FACTORY_NVM, 1, 0)));
         assert_eq!(ask_table(&unit.answer_table(), dtr0, true), TableLookup::Silent);
+    }
+
+    const LISTEN_MS: u32 = 2_000;
+    const PRESS: [u8; 3] = [0x0A, 0x80, 0x02];
+    const WHO_LEADS: Device103Command = Device103Command::QueryApplicationControlEnabled;
+
+    impl Bench {
+        fn with_role(active: bool, boot_listen_ms: u32) -> Self {
+            let nvm = BusUnitNvm { application_active: active, ..FACTORY_NVM };
+            let mut unit = Device103Unit::new(&IDENTITY);
+            assert!(unit.hydrate(&BusUnitSnapshot { boot_listen_ms, ..snapshot(nvm, 1, 0) }));
+            let mut bench = Self { unit, now_ms: NOW, effects: UnitEffects::default() };
+            bench.pass(0);
+            bench
+        }
+
+        fn pass(&mut self, ms: u32) -> &mut Self {
+            self.now_ms = self.now_ms.wrapping_add(ms);
+            self.unit.tick(self.now_ms, &mut || ENTROPY);
+            self
+        }
+
+        fn take_the_role(&mut self, active: bool) {
+            let revision = self.unit.adopted_revision().expect("a hydrated unit") + 1;
+            let nvm = BusUnitNvm { application_active: active, ..self.unit.nvm() };
+            assert!(self.unit.hydrate(&snapshot(nvm, revision, self.unit.wire_sequence())));
+        }
+
+        fn leads(&mut self) -> bool {
+            self.unit.leads_at(self.now_ms)
+        }
+    }
+
+    #[test]
+    fn a_press_heard_while_passive_is_left_to_the_button_although_the_unit_took_the_bus_meanwhile() {
+        let mut bench = Bench::with_role(false, 0);
+        assert!(!bench.leads());
+        bench.send(PRESS).take_the_role(true);
+        assert_eq!(bench.broadcast(WHO_LEADS), TableLookup::Silent);
+        bench.pass(PRESS_SILENCE_MS - 1);
+        assert_eq!(bench.broadcast(WHO_LEADS), TableLookup::Silent);
+        bench.pass(1);
+        assert_eq!(bench.broadcast(WHO_LEADS), yes());
+    }
+
+    #[test]
+    fn a_press_heard_by_the_leading_unit_ends_the_silence_of_an_earlier_one() {
+        let mut bench = Bench::with_role(false, 0);
+        bench.send(PRESS).take_the_role(true);
+        bench.send(PRESS);
+        assert_eq!(bench.broadcast(WHO_LEADS), yes());
+    }
+
+    #[test]
+    fn a_unit_that_took_the_bus_long_after_a_press_answers_at_once() {
+        let mut bench = Bench::with_role(false, 0);
+        bench.send(PRESS).pass(PRESS_SILENCE_MS + 1).take_the_role(true);
+        assert_eq!(bench.broadcast(WHO_LEADS), yes());
+    }
+
+    #[test]
+    fn a_question_heard_while_passive_without_a_press_keeps_the_unit_from_nothing() {
+        let mut bench = Bench::with_role(false, 0);
+        bench.device(Device103Address::Broadcast, WHO_LEADS).take_the_role(true);
+        assert_eq!(bench.broadcast(WHO_LEADS), yes());
+    }
+
+    #[test]
+    fn a_returning_unit_leaves_the_presses_to_others_until_it_has_listened_or_answered_who_leads() {
+        let mut bench = Bench::with_role(true, LISTEN_MS);
+        assert!(!bench.leads());
+        assert_eq!(bench.broadcast(WHO_LEADS), TableLookup::Silent, "a press may have come before it listened");
+        bench.pass(PRESS_SILENCE_MS);
+        assert_eq!(bench.broadcast(WHO_LEADS), yes(), "it goes on answering that it is active");
+        bench.send(PRESS);
+        assert_eq!(bench.broadcast(WHO_LEADS), TableLookup::Silent);
+        bench.device(Device103Address::Broadcast, WHO_LEADS);
+        assert!(!bench.leads(), "a question it left unanswered ends nothing");
+        bench.pass(PRESS_SILENCE_MS).device(Device103Address::Broadcast, WHO_LEADS);
+        assert!(bench.leads(), "the unit that asked gives way");
+        let mut alone = Bench::with_role(true, LISTEN_MS);
+        alone.pass(LISTEN_MS - 1);
+        assert!(!alone.leads());
+        alone.pass(1);
+        assert!(alone.leads());
+    }
+
+    #[test]
+    fn a_question_put_again_on_a_busy_line_is_left_as_the_first_one_was() {
+        let mut bench = Bench::with_role(false, 0);
+        bench.send(PRESS).take_the_role(true);
+        bench.pass(PRESS_SILENCE_MS - 2 * GAP_MS).device(Device103Address::Broadcast, WHO_LEADS);
+        bench.pass(PRESS_SILENCE_MS - 1);
+        assert_eq!(bench.broadcast(WHO_LEADS), TableLookup::Silent);
+        bench.pass(1).device(Device103Address::Broadcast, WHO_LEADS).pass(0);
+        assert_eq!(bench.broadcast(WHO_LEADS), yes(), "a question that was answered starts no silence");
+    }
+
+    #[test]
+    fn one_press_silences_the_unit_for_two_questions_whoever_goes_on_asking() {
+        let mut bench = Bench::with_role(false, 0);
+        bench.send(PRESS).take_the_role(true);
+        let pressed_at = bench.now_ms;
+        while bench.broadcast(WHO_LEADS) == TableLookup::Silent {
+            bench.device(Device103Address::Broadcast, WHO_LEADS).pass(1);
+            assert!(bench.now_ms - pressed_at <= QUESTIONS_WITHIN_MS + GAP_MS);
+        }
+        assert!(bench.now_ms - pressed_at >= QUESTIONS_WITHIN_MS);
+    }
+
+    #[test]
+    fn a_question_the_published_table_left_unanswered_ends_no_listening_when_the_silence_lapsed_meanwhile() {
+        let mut bench = Bench::with_role(true, LISTEN_MS);
+        bench.now_ms += PRESS_SILENCE_MS;
+        bench.device(Device103Address::Broadcast, WHO_LEADS);
+        assert!(!bench.leads(), "the table of the last turn was silent");
+    }
+
+    #[test]
+    fn a_unit_without_a_pair_leads_from_its_first_moment_and_one_that_boots_passive_listens_to_nothing() {
+        let mut single = Bench::with_role(true, 0);
+        assert!(single.leads());
+        assert_eq!(single.broadcast(WHO_LEADS), yes());
+        let mut standby = Bench::with_role(false, LISTEN_MS);
+        standby.take_the_role(true);
+        assert!(standby.leads());
+    }
+
+    #[test]
+    fn a_press_before_the_settings_are_known_is_left_to_the_button() {
+        let mut unit = Device103Unit::new(&IDENTITY);
+        assert!(!unit.leads_at(NOW));
+        unit.feed(UnitFrame::Forward24(PRESS), NOW, &mut || ENTROPY);
+        assert!(unit.hydrate(&snapshot(FACTORY_NVM, 1, 0)));
+        let ask = WHO_LEADS.frame(Device103Address::Broadcast).as_bytes();
+        assert_eq!(ask_table(&unit.answer_table(), ask, true), TableLookup::Silent);
     }
 
     // IEC 62386-103 §11.6.16

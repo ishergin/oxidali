@@ -205,6 +205,13 @@ async fn drive_and_switch_off(world: &mut DaliWorld) {
     }
 }
 
+// KEYPAD-050 KEYPAD-051 KEYPAD-055 KEYPAD-057 KEYPAD-058 KEYPAD-059 KEYPAD-061 KEYPAD-065 KEYPAD-081 KEYPAD-083
+#[given("virtual lamp 1 has been switched off")]
+async fn lamp_is_switched_off(world: &mut DaliWorld) {
+    put_target_state(world, 1, &json!({ "power": "off" }));
+    wait_for_lamp_state(world, 1, "off", Some(LEVEL_OFF));
+}
+
 // PWR-002 PWR-004 PWR-005 PWR-006 PWR-008
 #[when("physical device 0 comes back from a power cycle")]
 async fn when_device_0_power_cycles(world: &mut DaliWorld) {

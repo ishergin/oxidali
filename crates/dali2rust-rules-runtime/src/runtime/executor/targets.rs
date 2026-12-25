@@ -20,7 +20,7 @@ pub(super) fn lamp_bound(target: &LightTarget, snapshot: &WorldSnapshot) -> bool
     }
 }
 
-pub(super) fn scope_of(target: &LightTarget) -> Option<(DaliTargetScope, u8, u8, u8)> {
+pub(crate) fn scope_of(target: &LightTarget) -> Option<(DaliTargetScope, u8, u8, u8)> {
     Some(match target {
         LightTarget::Lamp(lamp) => (
             DaliTargetScope::VirtualLamp,

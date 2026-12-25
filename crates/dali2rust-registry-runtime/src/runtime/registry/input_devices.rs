@@ -5,13 +5,17 @@ use dali2rust_contracts::msg::{
     ClusterPlacementEntity, Dali103ScanProgressEvent, DaliInputEventObservedEvent,
     MANUAL_CONFIG_WRITTEN_103, MANUAL_CONFIG_WRITTEN_3XX, MANUAL_CONFIG_WRITTEN_FEATURE,
 };
+use dali2rust_domain::dali::dev103::event::is_sensor;
 use dali2rust_domain::dali::dev103::{EventScheme, FeedbackOpcodeMap};
 use dali2rust_domain::registry::HaInputInstanceView;
+use dali2rust_platform::arbitration::AnswerInputs;
 use dali2rust_platform::slice_store::SliceKey;
 use dali2rust_platform::small_sort::insertion_sort_by;
 
 use super::device_references::Device;
 use super::store::Inner;
+
+pub(crate) const UNIT_ADAPTER: u8 = 0;
 
 pub(crate) const MAX_INPUT_DEVICES: usize = 32;
 
@@ -250,6 +254,18 @@ impl InputDeviceRecord {
         (0..instances).all(reports)
     }
 
+    fn sensors(&self) -> u32 {
+        let sensors = self.instances.iter().filter(|instance| instance.instance_type.is_some_and(is_sensor));
+        sensors.fold(0, |known, instance| known | 1u32.checked_shl(u32::from(instance.instance_number)).unwrap_or(0))
+    }
+
+    pub(crate) fn tell_its_sensors(&self, sink: &AnswerInputs) {
+        if self.adapter_id != UNIT_ADAPTER {
+            return;
+        }
+        sink.note_sensors(self.short_address, self.sensors());
+    }
+
     pub(crate) fn apply_input_event(
         &mut self,
         event: &DaliInputEventObservedEvent,
@@ -292,6 +308,55 @@ mod tests {
         }
     }
 
+    #[test]
+    fn the_unit_on_the_wire_learns_which_instances_are_sensors_at_the_boot_and_from_their_events() {
+        let sink = std::sync::Arc::new(AnswerInputs::new());
+        let store = RegistryStore::with_adapter_count(1);
+        assert!(store.apply_input_scan_progress(&progress(2), 500));
+        assert!(store.apply_instance_readback(0, 3, 0, &typed_readback(4), 500));
+        store.install_bus_unit_sink(std::sync::Arc::clone(&sink));
+        assert!(sink.is_sensor(3, 0), "known at the boot");
+        assert!(store.apply_instance_readback(0, 3, 0, &typed_readback(1), 500));
+        assert!(store.apply_instance_readback(0, 3, 1, &typed_readback(3), 500));
+        assert!(store.apply_input_event(&event(Some(1), 2)));
+        assert_eq!((sink.is_sensor(3, 0), sink.is_sensor(3, 1)), (false, true));
+    }
+
+    #[test]
+    fn an_address_that_lost_its_device_holds_no_sensor() {
+        type Lose = fn(&RegistryStore);
+        let ways: [(&str, Lose); 2] = [
+            ("a deletion", |store| assert!(store.forget_input_device(0, 3))),
+            ("a reload without the device", |store| {
+                store.write_inner().input_devices.clear();
+                store.publish_bus_unit();
+            }),
+        ];
+        for (way, lose) in ways {
+            let sink = std::sync::Arc::new(AnswerInputs::new());
+            let store = RegistryStore::with_adapter_count(1);
+            assert!(store.apply_input_scan_progress(&progress(2), 500));
+            assert!(store.apply_instance_readback(0, 3, 1, &typed_readback(3), 500));
+            store.install_bus_unit_sink(std::sync::Arc::clone(&sink));
+            assert!(sink.is_sensor(3, 1), "{way}");
+            lose(&store);
+            assert!(!sink.is_sensor(3, 1), "{way}");
+        }
+    }
+
+    #[test]
+    fn a_device_of_another_adapter_says_nothing_of_the_units_line() {
+        const OTHER_LINE: u8 = 1;
+        let sink = std::sync::Arc::new(AnswerInputs::new());
+        let store = RegistryStore::with_adapter_count(2);
+        assert!(store.apply_input_scan_progress(&progress(2), 500));
+        assert!(store.apply_instance_readback(0, 3, 1, &typed_readback(3), 500));
+        assert!(store.apply_input_scan_progress(&Dali103ScanProgressEvent { registry_adapter_id: OTHER_LINE, ..progress(2) }, 500));
+        store.install_bus_unit_sink(std::sync::Arc::clone(&sink));
+        assert!(store.forget_input_device(OTHER_LINE, 3));
+        assert!(sink.is_sensor(3, 1));
+    }
+
     fn event(instance_number: Option<u8>, info: u16) -> DaliInputEventObservedEvent {
         DaliInputEventObservedEvent {
             registry_adapter_id: 0,
@@ -306,6 +371,7 @@ mod tests {
             typed_value: 0,
             observed_at_ms: 1_000,
             observed_at_mono_ms: 10,
+            heard_passive: false,
         }
     }
 
@@ -502,6 +568,17 @@ fn admit_input_device(
 }
 
 impl RegistryStore {
+    pub(crate) fn tell_the_sensors_at(&self, inner: &Inner, key: (u8, u8)) {
+        let Some(sink) = self.bus_unit_sink.get() else {
+            return;
+        };
+        match inner.input_devices.get(&key) {
+            Some(record) => record.tell_its_sensors(sink),
+            None if key.0 == UNIT_ADAPTER => sink.note_sensors(key.1, 0),
+            None => {}
+        }
+    }
+
     pub(crate) fn apply_input_scan_progress(
         &self,
         progress: &Dali103ScanProgressEvent,
@@ -516,7 +593,11 @@ impl RegistryStore {
         else {
             return false;
         };
-        if !record.apply_scan_progress(progress, now_ms) {
+        let moved = record.apply_scan_progress(progress, now_ms);
+        if g.buttons.forget_the_replacement_from(key) {
+            self.dirty.mark_buttons_dirty();
+        }
+        if !moved {
             return false;
         }
         g.input_devices_revision = g.input_devices_revision.saturating_add(1);
@@ -539,7 +620,12 @@ impl RegistryStore {
             return false;
         };
         let key = (event.registry_adapter_id, short_address);
-        self.hear_from_input_device(key, |record| record.apply_input_event(event)).unwrap_or(false)
+        let heard = |record: &mut InputDeviceRecord| {
+            let is_there = record.apply_input_event(event);
+            self.bus_unit_sink.get().into_iter().for_each(|sink| record.tell_its_sensors(sink));
+            is_there
+        };
+        self.hear_from_input_device(key, heard).unwrap_or(false)
     }
 
     fn hear_from_input_device(
@@ -550,6 +636,9 @@ impl RegistryStore {
         let mut g = self.write_inner();
         let is_there = note(g.input_devices.get_mut(&key)?);
         let presence_moved = is_there && g.hear_from_button(key);
+        if is_there && g.buttons.forget_the_replacement_from(key) {
+            self.dirty.mark_buttons_dirty();
+        }
         drop(g);
         if presence_moved {
             self.announce_button_presence(key);
@@ -613,6 +702,7 @@ impl RegistryStore {
             return false;
         };
         g.retracted_inputs.insert(key, record.instance_views());
+        self.tell_the_sensors_at(&g, key);
         let button_forgotten = g.buttons.forget_with_its_replacement(key);
         let keys_forgotten = g.forget_key_actions(key);
         g.input_devices_revision = g.input_devices_revision.saturating_add(1);

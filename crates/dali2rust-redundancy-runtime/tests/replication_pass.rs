@@ -1,3 +1,5 @@
+mod support;
+
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -179,6 +181,7 @@ fn rig_serving(
             counters: Arc::new(ReplicationCounters::default()),
             persisted: Arc::new(PersistedConfigMark::default()),
             ledger: ReplicationLedger::default(),
+            hand_set: Arc::new(support::hand_set::Scheduler::default()).ports(),
         },
         peer,
         sink,

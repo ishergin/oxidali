@@ -576,6 +576,7 @@ pub fn button_press_frame(short_address: u8, instance_number: u8) -> BusFrame {
         typed_value: 0x002,
         observed_at_ms: 1,
         observed_at_mono_ms: 1,
+        heard_passive: false,
     })
 }
 

@@ -524,6 +524,7 @@ mod tests {
             typed_value: event_info,
             observed_at_ms: 1,
             observed_at_mono_ms: mono_ms,
+            heard_passive: false,
         }
     }
 
@@ -788,6 +789,7 @@ mod tests {
                 typed_value: 0,
                 observed_at_ms: 1,
                 observed_at_mono_ms: 1,
+                heard_passive: false,
             }),
             envelope(dali2rust_contracts::msg::DaliInputDeviceLifecycleEvent {
                 registry_adapter_id: 0,

@@ -4,8 +4,8 @@ use std::time::Duration;
 use dali2rust_bus::{BusChannel, BusConfig, BusFrame, BusHost, BusId, PublishResult};
 use dali2rust_contracts::bus::command_envelope;
 use dali2rust_contracts::msg::{
-    BusCommandPayload, BusEventPayload, ColorMode, Dali103InstanceAction, DaliTargetScope,
-    DimDirection, ManualConfigSource, OperationType, Origin,
+    BusCommandPayload, BusEventPayload, ColorMode, Dali103InstanceAction, DaliInputEventObservedEvent,
+    DaliLampPowerReadCommand, DaliLampPowerReadEvent, DaliTargetScope, DimDirection, InputEventKind, ManualConfigSource, OperationType, Origin,
     PowerState, RULE_SOURCE_CHUNK_BYTES, RuleCommitCommand, RuleEnableCommand, RuleStageCommand,
     RuntimeSource, StepKind,
 };
@@ -235,6 +235,7 @@ const EXECUTOR_OUTPUT: &[&str] = &[
     "Dali103KnobRecentreCommand",
     "HclOverrideResumeCommand",
     "ClusterCommandCommand",
+    "DaliLampPowerReadCommand",
 ];
 
 struct Harness {
@@ -3004,6 +3005,7 @@ fn input_observed(
         typed_value,
         observed_at_ms: 1,
         observed_at_mono_ms: 1,
+        heard_passive: false,
     }
 }
 
@@ -3063,4 +3065,69 @@ fn the_world_view_is_read_once_for_an_input_that_wakes_a_rule_and_never_for_one_
     assert!(!fired.contains_key("темно"), "a condition reads the lamp the port holds: {fired:?}");
     let read = reads.load(std::sync::atomic::Ordering::Relaxed) - loaded;
     assert_eq!(read, 1, "one read for the press that woke two rules, none for the report nobody hears");
+}
+
+const PRESS_AND_PRESENCE_DOC: &str = "rule \"key\" cooldown 0ms { when input(dev=3, inst=1) is press do lamp(6).on(level=50) wait 300ms lamp(6).off() }\n\
+rule \"presence\" cooldown 0ms { when input(dev=3, inst=0) is any_event do lamp(6).on(level=70) }\n";
+
+fn setpoints(h: &Harness) -> Vec<Option<u8>> {
+    let commands = drain_commands(h);
+    commands
+        .iter()
+        .filter_map(|command| match &command.payload {
+            dali2rust_contracts::msg::BusCommandPayload::DaliSetTargetStateCommand(cmd) => Some(cmd.setpoint.level),
+            _ => None,
+        })
+        .collect()
+}
+
+const UNREAD_TOGGLE_DOC: &str = "rule \"key\" cooldown 0ms { when input(dev=3, inst=1) is press do lamp(8).toggle() }\n\
+rule \"group\" cooldown 0ms { when input(dev=3, inst=2) is press do group(2).toggle() }\n";
+
+fn next_command(h: &Harness) -> dali2rust_contracts::msg::BusCommandPayload {
+    dali2rust_test_support::try_recv_command_matching(&h.out_rx, COMMAND_WAIT, |_| true).expect("a command in time").payload
+}
+
+fn setpoint_power(payload: dali2rust_contracts::msg::BusCommandPayload) -> dali2rust_contracts::msg::PowerState {
+    match payload {
+        dali2rust_contracts::msg::BusCommandPayload::DaliSetTargetStateCommand(cmd) => cmd.setpoint.power,
+        other => panic!("a setpoint, not {other:?}"),
+    }
+}
+
+#[test]
+fn a_toggle_of_an_unread_lamp_reads_it_first_and_does_what_the_lamp_said() {
+    let unread = dali2rust_rules_runtime::runtime::engine::LampState { is_on: false, level: None, power_known: false, ..bound_lamp(8) };
+    let h = harness_with_lamps(Arc::new(dali2rust_test_support::fs::temp_slice_store("rules-unread-toggle")), vec![unread]);
+    publish_document(&h, 1, UNREAD_TOGGLE_DOC, 0);
+    assert!(recv_signal(&h, 1).error.is_none(), "the document must compile");
+    wait_revision(&h.store, 1);
+    let press = input_observed(PUSH_BUTTON, dali2rust_contracts::msg::InputEventKind::Button, instance_type::PUSH_BUTTON, BUTTON_PRESS);
+    let asked = DaliLampPowerReadCommand { registry_adapter_id: 0, scope: DaliTargetScope::VirtualLamp, virtual_lamp_id: 8, group_id: 0 };
+    for (corr, lit, power) in [(2, Some(true), PowerState::Off), (4, Some(false), PowerState::On)] {
+        publish_bus_event(&h, corr, press.clone());
+        assert_eq!(next_command(&h), BusCommandPayload::DaliLampPowerReadCommand(asked.clone()), "the question goes out alone");
+        let DaliLampPowerReadCommand { registry_adapter_id, scope, virtual_lamp_id, group_id } = asked.clone();
+        publish_bus_event(&h, corr + 1, DaliLampPowerReadEvent { registry_adapter_id, scope, virtual_lamp_id, group_id, lit });
+        assert_eq!(setpoint_power(next_command(&h)), power, "{lit:?}");
+    }
+    publish_bus_event(&h, 6, press);
+    assert_eq!(next_command(&h), BusCommandPayload::DaliLampPowerReadCommand(asked));
+    assert_eq!(setpoint_power(next_command(&h)), PowerState::On, "nobody answers: the lamp is turned on");
+}
+
+#[test]
+fn a_press_heard_while_passive_lights_nothing_and_its_later_steps_still_run() {
+    let h = harness("rules-press-left-to-others");
+    publish_document(&h, 1, PRESS_AND_PRESENCE_DOC, 0);
+    assert!(recv_signal(&h, 1).error.is_none(), "the document must compile");
+    wait_revision(&h.store, 1);
+    let press = input_observed(PUSH_BUTTON, InputEventKind::Button, instance_type::PUSH_BUTTON, BUTTON_PRESS);
+    publish_bus_event(&h, 2, DaliInputEventObservedEvent { heard_passive: true, ..press });
+    assert_eq!(setpoints(&h), [None], "the button acted itself; only the step that follows is ours");
+    publish_bus_event(&h, 3, press);
+    assert_eq!(setpoints(&h), [Some(50), None]);
+    let presence = input_observed(OCCUPANCY_SENSOR, InputEventKind::Occupancy, instance_type::OCCUPANCY, OCCUPIED_MOVING);
+    publish_bus_event(&h, 4, DaliInputEventObservedEvent { heard_passive: true, ..presence });
+    assert_eq!(setpoints(&h), [Some(70)], "a sensor never acts itself");
 }

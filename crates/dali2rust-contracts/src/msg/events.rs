@@ -640,6 +640,7 @@ declare_bus_payloads! {
         pub typed_value: u16,
         pub observed_at_ms: u64,
         pub observed_at_mono_ms: u32,
+        pub heard_passive: bool,
     }
     budget = DaliInputEventObservedEvent {
         registry_adapter_id: u8::MAX,
@@ -654,6 +655,7 @@ declare_bus_payloads! {
         typed_value: u16::MAX,
         observed_at_ms: u64::MAX,
         observed_at_mono_ms: u32::MAX,
+        heard_passive: true,
     };
 
     pub struct DaliInputDeviceLifecycleEvent {
@@ -1301,6 +1303,29 @@ declare_bus_payloads! {
         short_address: 63,
         counters: Some([u32::MAX; crate::msg::BUTTON_COUNTERS]),
     };
+
+    pub struct DaliLampPowerReadEvent {
+        pub registry_adapter_id: u8,
+        pub scope: DaliTargetScope,
+        pub virtual_lamp_id: u8,
+        pub group_id: u8,
+        pub lit: Option<bool>,
+    }
+    budget = DaliLampPowerReadEvent {
+        registry_adapter_id: u8::MAX,
+        scope: DaliTargetScope::AddressRange,
+        virtual_lamp_id: 63,
+        group_id: 15,
+        lit: Some(true),
+    };
+}
+
+impl DaliInputEventObservedEvent {
+    #[must_use]
+    pub const fn is_left_to_others(&self) -> bool {
+        let measures = matches!(self.typed, InputEventKind::Occupancy | InputEventKind::Illuminance);
+        self.heard_passive && !measures
+    }
 }
 
 impl DaliInputManualConfigEvent {

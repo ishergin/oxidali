@@ -29,6 +29,7 @@ pub struct ObservedRawFrame {
     pub kind: ObservedRawFrameKind,
     pub observed_at_ms: u64,
     pub observed_at_mono_ms: u32,
+    pub heard_passive: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

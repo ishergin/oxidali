@@ -250,3 +250,12 @@ fn a_slice_with_an_impossible_or_doubled_replacement_is_refused() {
         assert!(!accepted(broken.clone()), "{broken:?}");
     }
 }
+
+#[test]
+fn a_replacement_stored_before_the_stages_reads_as_awaited_or_finished() {
+    let stored = |finished: bool| encode_persistence_blob(&PersistenceEnvelope { version: BUTTONS_SLICE_VERSION, data: finished });
+    let now = |stage: ReplacementStage| encode_persistence_blob(&PersistenceEnvelope { version: BUTTONS_SLICE_VERSION, data: stage });
+    for (finished, stage) in [(false, ReplacementStage::Awaited), (true, ReplacementStage::Finished)] {
+        assert_eq!(stored(finished).expect("encode"), now(stage).expect("encode"));
+    }
+}

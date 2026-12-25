@@ -15,9 +15,12 @@ pub struct ArbitrationAnswerCounters {
     pub out_of_window: u32,
 }
 
+const DEVICES: usize = 64;
+
 #[derive(Debug)]
 pub struct AnswerInputs {
     bus_unit: Latest<BusUnitSnapshot>,
+    sensors: [AtomicU32; DEVICES],
     lease_until_ms: AtomicU32,
     answered: AtomicU32,
     suppressed_lease: AtomicU32,
@@ -37,6 +40,7 @@ impl AnswerInputs {
     pub const fn new() -> Self {
         Self {
             bus_unit: Latest::new(),
+            sensors: [const { AtomicU32::new(0) }; DEVICES],
             lease_until_ms: AtomicU32::new(0),
             answered: AtomicU32::new(0),
             suppressed_lease: AtomicU32::new(0),
@@ -57,6 +61,17 @@ impl AnswerInputs {
 
     pub fn try_bus_unit(&self) -> Result<Option<BusUnitSnapshot>, Busy> {
         self.bus_unit.try_latest()
+    }
+
+    pub fn note_sensors(&self, short_address: u8, instances: u32) {
+        if let Some(sensors) = self.sensors.get(usize::from(short_address)) {
+            sensors.store(instances, Ordering::Relaxed);
+        }
+    }
+
+    pub fn is_sensor(&self, short_address: u8, instance: u8) -> bool {
+        let sensors = self.sensors.get(usize::from(short_address)).map_or(0, |sensors| sensors.load(Ordering::Relaxed));
+        1u32.checked_shl(u32::from(instance)).is_some_and(|bit| sensors & bit != 0)
     }
 
     pub fn extend_lease(&self, now_ms: u32, ttl_ms: u32) {
@@ -124,6 +139,7 @@ mod tests {
         acknowledged_wire_sequence: 0,
         acknowledged_quiescence: 0,
         acknowledged_identification: 0,
+        boot_listen_ms: 0,
     };
 
     fn leased() -> AnswerInputs {
@@ -136,6 +152,17 @@ mod tests {
     fn nothing_is_published_before_the_registry_speaks() {
         assert_eq!(AnswerInputs::new().bus_unit(), None);
         assert!(!leased().is_answering(1_000), "no unit, no answer");
+    }
+
+    #[test]
+    fn a_sensor_is_known_by_its_device_and_instance_until_the_device_has_others() {
+        let inputs = AnswerInputs::new();
+        inputs.note_sensors(63, 1 << 31 | 1);
+        inputs.note_sensors(64, 1);
+        assert!(inputs.is_sensor(63, 31) && inputs.is_sensor(63, 0));
+        assert!(![(62, 31), (63, 1), (64, 0), (5, 32), (5, 0)].iter().any(|(short, instance)| inputs.is_sensor(*short, *instance)));
+        inputs.note_sensors(63, 1);
+        assert!(!inputs.is_sensor(63, 31) && inputs.is_sensor(63, 0));
     }
 
     #[test]

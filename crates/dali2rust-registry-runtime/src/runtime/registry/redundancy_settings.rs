@@ -1,4 +1,5 @@
 use dali2rust_contracts::msg::RedundancySettingsUpdateCommand;
+use dali2rust_domain::dali::dev103::press_duty::{PRESS_SILENCE_MS, QUESTIONS_WITHIN_MS};
 use dali2rust_domain::registry::{RedundancySettingsReadPort, RedundancySettingsView};
 
 use dali2rust_platform::slice_store::StoreError;
@@ -14,9 +15,15 @@ const MAX_DEVICE_SHORT_ADDRESS: u8 = 63;
 
 pub const MIN_PROBE_INTERVAL_MS: u32 = 250;
 pub const MAX_PROBE_INTERVAL_MS: u32 = 60_000;
+const DEFAULT_PROBE_INTERVAL_MS: u32 = 400;
 pub const MIN_TAKEOVER_AFTER_MISSED: u8 = 1;
 pub const MAX_TAKEOVER_AFTER_MISSED: u8 = 5;
 pub const MAX_BOOT_LISTEN_MS: u32 = 120_000;
+
+const _: () = assert!(
+    PRESS_SILENCE_MS < MIN_PROBE_INTERVAL_MS && QUESTIONS_WITHIN_MS <= DEFAULT_PROBE_INTERVAL_MS,
+    "one silence of the peer after a press never covers two of our probes"
+);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct RedundancySettingsRecord {
@@ -36,7 +43,7 @@ impl Default for RedundancySettingsRecord {
         Self {
             enabled: false,
             standby_role: false,
-            probe_interval_ms: 400,
+            probe_interval_ms: DEFAULT_PROBE_INTERVAL_MS,
             takeover_after_missed: 2,
             boot_listen_ms: 2_000,
             peer_device_short_address: None,
