@@ -2,14 +2,19 @@ mod button;
 mod cases;
 mod controller;
 
+use std::ops::Range;
+use std::thread;
+
 use dali2rust_button_record::Settings;
 use dali2rust_domain::dali::dev103::ButtonEvent;
-use dali2rust_domain::key_actions::KeyGesture;
+use dali2rust_domain::key_actions::{KeyEffect, KeyGesture};
 use dali2rust_gear_model::{ColorMode, Gear};
 
-use button::{acts_alone, Alone};
-use cases::{every_kind, lists_of_chance, two_keys, Case, STARTS};
+use button::{Alone, Button};
+use cases::{every_kind, lists_of_chance, two_keys, Case, DARK, STARTS};
 use controller::{device_of, Controller, LAMPS};
+
+const AT_ONCE: usize = 8;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Colour {
@@ -35,18 +40,12 @@ fn starts_the_action(case: &Case, info: u8) -> bool {
     u16::from(info) == event.code() || repeated
 }
 
-fn compare(controller: &mut Controller, case: &Case, start: usize) -> Option<String> {
-    let (settings, kept) = controller.save((0, case.gesture), &case.action);
-    assert_eq!(kept["without_controller"]["simpler"], false, "{case:?}: {kept}");
-    both_ways(controller, case, &settings, start)
-}
-
-fn both_ways(controller: &mut Controller, case: &Case, settings: &Settings, start: usize) -> Option<String> {
+fn pressed_from(controller: &mut Controller, button: &mut Button, case: &Case, start: usize) -> Option<String> {
     let (levels, before) = STARTS[start];
     controller.light(&levels, &before);
     let lamps = controller.lamps();
     let sent_before = controller.sent().len();
-    let Alone { lamps: alone, told, sent } = acts_alone(settings, &lamps, &case.contacts, case.double_time());
+    let Alone { lamps: alone, told, sent } = button.acts_alone(&lamps, &case.contacts);
     for told in &told {
         controller.told(device_of(case.gesture), told, starts_the_action(case, told.info));
     }
@@ -61,21 +60,48 @@ fn both_ways(controller: &mut Controller, case: &Case, settings: &Settings, star
     })
 }
 
-#[test]
-fn every_kind_of_action_gives_the_same_light_from_the_controller_and_from_the_button() {
-    let mut controller = Controller::commissioned();
-    let cases = every_kind();
-    let runs = cases.iter().flat_map(|case| (0..STARTS.len()).map(move |start| (case, start)));
-    let unlike: Vec<String> = runs.filter_map(|(case, start)| compare(&mut controller, case, start)).collect();
+fn from_each(controller: &mut Controller, case: &Case, settings: &Settings, starts: Range<usize>) -> Vec<String> {
+    let from = |start| {
+        let mut button = Button::at_the_wall(settings, case.double_time());
+        let first = (case.action.effect == KeyEffect::Dim).then(|| pressed_from(controller, &mut button, case, DARK));
+        first.flatten().or_else(|| pressed_from(controller, &mut button, case, start))
+    };
+    starts.filter_map(from).collect()
+}
+
+fn unlike(controller: &mut Controller, case: &Case, starts: Range<usize>) -> Vec<String> {
+    let key = (0, case.gesture);
+    let (settings, kept) = controller.save(key, &case.action);
+    assert_eq!(kept["without_controller"]["simpler"], false, "{case:?}: {kept}");
+    let unlike = from_each(controller, case, &settings, starts);
+    controller.forget(key);
+    unlike
+}
+
+fn the_same_from_both(cases: &[(Case, Range<usize>)]) {
+    let shares = cases.chunks(cases.len().div_ceil(AT_ONCE));
+    let work = |share: &[(Case, Range<usize>)]| -> Vec<String> {
+        let mut controller = Controller::commissioned();
+        share.iter().flat_map(|(case, starts)| unlike(&mut controller, case, starts.clone())).collect()
+    };
+    let unlike: Vec<String> = thread::scope(|scope| {
+        let workers: Vec<_> = shares.map(|share| scope.spawn(move || work(share))).collect();
+        workers.into_iter().flat_map(|worker| worker.join().expect("a share of the cases")).collect()
+    });
     assert!(unlike.is_empty(), "{} differ\n{}", unlike.len(), unlike.join("\n"));
 }
 
 #[test]
+fn every_kind_of_action_gives_the_same_light_from_the_controller_and_from_the_button() {
+    let cases: Vec<_> = every_kind().into_iter().map(|case| (case, 0..STARTS.len())).collect();
+    the_same_from_both(&cases);
+}
+
+#[test]
 fn a_list_of_commands_made_by_chance_gives_the_same_light_from_both() {
-    let mut controller = Controller::commissioned();
-    let unlike: Vec<String> = lists_of_chance().iter().zip((0..STARTS.len()).cycle())
-        .filter_map(|(case, start)| compare(&mut controller, case, start)).collect();
-    assert!(unlike.is_empty(), "{} differ\n{}", unlike.len(), unlike.join("\n"));
+    let starts = (0..STARTS.len()).cycle().map(|start| start..start + 1);
+    let cases: Vec<_> = lists_of_chance().into_iter().zip(starts).collect();
+    the_same_from_both(&cases);
 }
 
 #[test]
@@ -85,6 +111,6 @@ fn two_keys_pressed_at_once_give_the_same_light_from_both() {
     controller.save((0, first.gesture), &first.action);
     let (settings, _) = controller.save((1, second.gesture), &second.action);
     let together = Case { name: "two keys at once".into(), contacts: vec![(0b11, 200), (0, 100)], ..first };
-    let unlike: Vec<String> = (0..STARTS.len()).filter_map(|start| both_ways(&mut controller, &together, &settings, start)).collect();
+    let unlike = from_each(&mut controller, &together, &settings, 0..STARTS.len());
     assert!(unlike.is_empty(), "{} differ\n{}", unlike.len(), unlike.join("\n"));
 }

@@ -17,6 +17,7 @@ const GESTURES: [ButtonEvent; 8] = [
 ];
 const DETENT: [(u8, u64); 4] = [(0b01, 20), (0b11, 20), (0b10, 20), (0b00, 20)];
 
+pub const DARK: usize = 0;
 pub const STARTS: [([u8; LAMPS], [u8; LAMPS]); 5] = [
     ([0; LAMPS], [100, 120, 80, 60, 40, 200]),
     ([100, 120, 80, 60, 40, 200], [0; LAMPS]),
@@ -96,7 +97,9 @@ pub fn every_kind() -> Vec<Case> {
     let mut cases = Vec::new();
     for targets in places() {
         cases.extend(effects().into_iter().map(|effect| Case::on(PRESS, &targets, effect)));
-        cases.push(Case::on(HOLD, &targets, KeyEffect::Dim));
+        let dim = Case::on(HOLD, &targets, KeyEffect::Dim);
+        cases.push(Case { contacts: dim.contacts.repeat(2), ..dim.clone() });
+        cases.push(dim);
     }
     cases.extend(GESTURES.map(|event| Case::on(KeyGesture::Button(event), &[HALL], KeyEffect::Toggle { level: Some(90) })));
     for verb in verbs() {
@@ -127,9 +130,11 @@ impl Dice {
 
     fn steps(&mut self) -> Vec<KeyStep> {
         let places = [lamp(0), lamp(1), lamp(2), lamp(3), lamp(5), HALL, ROOM, ALL];
-        let count = self.one_of(&[1, 2, 3, 4, 5]);
+        let count = self.one_of(&[0, 1, 2, 3, 4]);
         let step = |dice: &mut Self| light(dice.one_of(&places), dice.one_of(&verbs()));
-        (0..count).map(|_| if self.one_of(&[0, 1, 2, 3, 4, 5]) == 0 { KeyStep::Wait(PAUSE_MS) } else { step(self) }).collect()
+        let first = step(self);
+        let later = (0..count).map(|_| if self.one_of(&[0, 1, 2, 3, 4, 5]) == 0 { KeyStep::Wait(PAUSE_MS) } else { step(self) });
+        std::iter::once(first).chain(later).collect()
     }
 }
 

@@ -80,7 +80,7 @@ impl Controller {
         let (router, _hub, runtime) = build_http_test_stack(
             "0.1.0-test", Arc::clone(&wire), BusConfig::default(), DaliRuntimeConfig::default(), None, &[], HttpTestPorts::default(),
         );
-        let mut controller = Self { router, wire, marks: 0, _runtime: runtime };
+        let controller = Self { router, wire, marks: 0, _runtime: runtime };
         controller.run("POST", "/discovery-runs", &json!({ "mode": "scan_known_short_addresses" }));
         for lamp in 0..=LAMPS {
             let short = usize::from(FIRST_SHORT) + lamp;
@@ -124,6 +124,10 @@ impl Controller {
         self.run("PUT", &key, &json!({ "action": action, "without_controller": { "same": true } }));
         let held = self.line().input_fleet_mut().button_settings(usize::from(device_of(gesture))).cloned();
         (held.expect("a button"), self.get(&key))
+    }
+
+    pub fn forget(&self, (instance, gesture): (u8, KeyGesture)) {
+        self.run("DELETE", &format!("/input-devices/{}/keys/{instance}/{}", device_of(gesture), gesture.name()), &json!({}));
     }
 
     pub fn light(&mut self, levels: &[u8; LAMPS], before: &[u8; LAMPS]) {

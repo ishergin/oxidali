@@ -19,7 +19,6 @@ const SETTLED: u64 = 4 * SECOND;
 
 #[derive(Debug, Clone, Copy)]
 pub struct Told {
-    pub at_ms: u64,
     pub instance_byte: u8,
     pub info: u8,
 }
@@ -30,7 +29,7 @@ pub struct Alone {
     pub sent: Vec<String>,
 }
 
-fn at_the_wall(settings: &Settings, lamps: &[Gear], double_time: u8) -> Bus {
+fn at_the_wall(settings: &Settings, double_time: u8) -> Bus {
     let mut bus = Bus::default();
     bus.add_button(&Image::new([1, 0], PAGES, true));
     bus.buttons[0].chip_mut().tag = Some(Tag::new(true));
@@ -43,27 +42,36 @@ fn at_the_wall(settings: &Settings, lamps: &[Gear], double_time: u8) -> Bus {
     }
     Phone::at(&mut bus, 0, None).tag().leave_settings(GENERATION, settings.bytes());
     bus.run_for(2 * SECOND);
-    bus.put_lamps(lamps);
-    bus.heard.clear();
     bus
 }
 
-pub fn acts_alone(settings: &Settings, lamps: &[Gear], contacts: &[(u8, u64)], double_time: u8) -> Alone {
-    let mut bus = at_the_wall(settings, lamps, double_time);
-    let start = bus.now;
+pub struct Button(Bus);
+
+impl Button {
+    pub fn at_the_wall(settings: &Settings, double_time: u8) -> Self {
+        Self(at_the_wall(settings, double_time))
+    }
+
+    pub fn acts_alone(&mut self, lamps: &[Gear], contacts: &[(u8, u64)]) -> Alone {
+        self.0.put_lamps(lamps);
+        self.0.heard.clear();
+        pressed(&mut self.0, contacts)
+    }
+}
+
+fn pressed(bus: &mut Bus, contacts: &[(u8, u64)]) -> Alone {
     for &(pressed, held_ms) in contacts {
         let now = bus.now;
         bus.buttons[0].set_keys(pressed, now);
         bus.run_for(held_ms * MILLISECOND);
     }
     bus.run_for(SETTLED);
-    let heard = || bus.heard.iter().filter_map(|heard| Some((heard.end, heard.frame?)));
-    let event = |(end, (data, bits)): (u64, (u32, u8))| {
+    let heard = || bus.heard.iter().filter_map(|heard| heard.frame);
+    let event = |(data, bits): (u32, u8)| {
         let [_, _, instance_byte, info] = data.to_be_bytes();
-        let at_ms = (end - start) / MILLISECOND;
-        (bits == FORWARD_24 && data & INSTANCE_COMMAND == 0).then_some(Told { at_ms, instance_byte, info })
+        (bits == FORWARD_24 && data & INSTANCE_COMMAND == 0).then_some(Told { instance_byte, info })
     };
     let told = heard().filter_map(event).collect();
-    let sent = heard().filter(|(_, (_, bits))| *bits == FORWARD_16).map(|(_, (data, _))| format!("{data:04X}")).collect();
+    let sent = heard().filter(|(_, bits)| *bits == FORWARD_16).map(|(data, _)| format!("{data:04X}")).collect();
     Alone { lamps: bus.lamps().to_vec(), told, sent }
 }
