@@ -159,8 +159,8 @@ fn commit_physical_runtime(
     if power_cycled {
         forget_ram_state(rec);
     }
-    let fading = commit.observation.status_flags.as_ref().is_some_and(|flags| flags.fade_running);
-    record_level(rec, commit.setpoint, !power_cycled && !fading);
+    let flags = commit.observation.status_flags.as_ref();
+    record_level(rec, commit.setpoint, !flags.is_some_and(|flags| flags.fade_running || flags.power_cycle_seen));
     rec.runtime.apply_setpoint(commit.setpoint);
     rec.runtime.apply_observation(commit.observation);
     rec.runtime.track_power_cycle_bit(commit.observation, commit.clears_power_cycle_seen);
@@ -1636,6 +1636,32 @@ mod power_cycle_tests {
             assert_eq!(rec.last_active_level, before, "news without a level says nothing about this one");
             commit_status_read(&mut rec, ends_at, status);
             assert_eq!((rec.runtime_level, rec.last_active_level), (Some(ends_at), last_active));
+        }
+    }
+
+    // IEC 62386-102 §9.4, §9.16.9, Table 14
+    #[test]
+    fn a_level_read_before_the_first_level_command_after_a_power_cycle_is_no_last_active_level() {
+        const STATUS_LAMP_ON: u8 = 0x04;
+        const STATUS_LAMP_ON_AFTER_POWER_CYCLE: u8 = 0x84;
+        const MAX_LEVEL: u8 = 200;
+        for (before, after_the_cycle) in [(None, None), (Some(90), Some(MAX_LEVEL))] {
+            let mut rec = super::PhysicalDeviceRecord::empty(0);
+            rec.attributes.common102.max_level = Some(ObservedValue {
+                value: MAX_LEVEL,
+                source: dali2rust_domain::registry::AttributeSource::Readback,
+                last_read_ms: Some(1),
+                last_write_confirmed_ms: None,
+            });
+            before.into_iter().for_each(|level| assert!(!commit_status_read(&mut rec, level, STATUS_LAMP_ON)));
+            for read in ["the first", "the second"] {
+                commit_status_read(&mut rec, 150, STATUS_LAMP_ON_AFTER_POWER_CYCLE);
+                assert_eq!((rec.runtime_level, rec.last_active_level), (Some(150), after_the_cycle), "{read} read");
+            }
+            commit_command(&mut rec, DRIVEN_LEVEL, true);
+            assert_eq!(rec.last_active_level, Some(DRIVEN_LEVEL), "a command ends the power-on state");
+            commit_status_read(&mut rec, 60, STATUS_LAMP_ON);
+            assert_eq!(rec.last_active_level, Some(60));
         }
     }
 
