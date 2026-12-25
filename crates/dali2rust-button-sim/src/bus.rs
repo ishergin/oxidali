@@ -143,14 +143,19 @@ impl Bus {
             if next > end {
                 break;
             }
-            self.now = next.max(self.now);
+            self.move_clock(next.max(self.now));
             self.settle_line();
             self.listen();
             self.advance_buttons();
             self.advance_masters();
             self.advance_foreigners();
         }
-        self.now = self.now.max(end);
+        self.move_clock(self.now.max(end));
+    }
+
+    fn move_clock(&mut self, now: u64) {
+        self.now = now;
+        self.gear.advance_to_ms(now / 1_000);
     }
 
     fn next_event(&self) -> u64 {
@@ -224,7 +229,6 @@ impl Bus {
     }
 
     fn gear_answers(&mut self, frame: u16, end: u64) {
-        self.gear.advance_to_ms(self.now / 1_000);
         let expects = self.gear.expects_backward(frame);
         self.gear.exchange(frame, expects);
         let (first, spread) = (self.gear_answer_us, self.gear_spread_us);
