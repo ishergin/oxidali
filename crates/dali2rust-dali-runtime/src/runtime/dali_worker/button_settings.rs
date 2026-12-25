@@ -27,6 +27,7 @@ const BUTTON_SETTINGS_LOST: &str = "button_settings_event_lost";
 const RECORD_INCOMPLETE: &str = "button_settings_incomplete";
 pub(super) const ANOTHER_BUTTON: &str = "button_replaced";
 pub(super) const LOST: (ErrorCode, &str) = (ErrorCode::CommandsIngressOverload, BUTTON_SETTINGS_LOST);
+const SETTINGS_FACT: &str = "button-settings";
 
 #[derive(Default)]
 pub(super) struct SettingsStage {
@@ -318,6 +319,10 @@ impl ButtonJob<'_> {
     }
 
     pub(super) fn publish(&self, payload: BusEventPayload) -> bool {
+        self.publish_as(SETTINGS_FACT, payload)
+    }
+
+    pub(super) fn publish_as(&self, fact: &str, payload: BusEventPayload) -> bool {
         let WorkerEnv { publisher, adapter_id, counters, .. } = *self.env;
         let ev = dali2rust_contracts::bus::event_envelope(
             SOURCE_ID_UNSPECIFIED,
@@ -326,18 +331,22 @@ impl ButtonJob<'_> {
             Some(self.origin),
             payload,
         );
-        publish_event_required(publisher, ev, counters, PublishKind::Series, "button-settings")
+        publish_event_required(publisher, ev, counters, PublishKind::Series, fact)
     }
 
     pub(super) fn close(&self, recorded: Result<bool, SemanticDaliError>) {
+        self.close_over(recorded, BUTTON_SETTINGS_LOST);
+    }
+
+    pub(super) fn close_over(&self, recorded: Result<bool, SemanticDaliError>, lost: &str) {
         let WorkerEnv { publisher, adapter_id, counters, .. } = *self.env;
         let (id, origin) = (self.correlation_id, self.origin);
         match (recorded, origin) {
             (Ok(true), Origin::Poller) => {}
             (Ok(true), _) => publish_worker_succeeded(publisher, adapter_id, id, origin, counters),
-            (Ok(false), Origin::Poller) => answer_each_failed(publisher, &[id], counters, LOST),
+            (Ok(false), Origin::Poller) => answer_each_failed(publisher, &[id], counters, (LOST.0, lost)),
             (Ok(false), _) => {
-                publish::fail_operation_over_lost_fact(publisher, adapter_id, id, origin, BUTTON_SETTINGS_LOST, counters)
+                publish::fail_operation_over_lost_fact(publisher, adapter_id, id, origin, lost, counters)
             }
             (Err(error), Origin::Poller) => end_unanswered(publisher, id, error, counters),
             (Err(error), _) => {

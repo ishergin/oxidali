@@ -44,7 +44,7 @@ struct HeldButton {
     readout: ButtonReadout,
     heard: Heard,
     settings: Option<Box<ButtonSettingsCopy>>,
-    statistics: Option<Box<ButtonStatisticsCopy>>,
+    statistics: Option<ButtonStatisticsCopy>,
 }
 
 impl Buttons {

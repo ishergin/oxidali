@@ -9,6 +9,7 @@ const MS_PER_SECOND: u64 = 1_000;
 pub struct ButtonStatisticsDto {
     pub read_at_ms: Option<u64>,
     pub supported: Option<bool>,
+    pub counted_s: Option<u32>,
     pub counting_since_ms: Option<u64>,
     pub counters: Option<ButtonCountersDto>,
 }
@@ -63,11 +64,12 @@ impl ButtonStatisticsDto {
     #[must_use]
     pub fn new(copy: Option<ButtonStatisticsCopy>) -> Self {
         let Some(ButtonStatisticsCopy { read_at_ms, counters }) = copy else { return Self::default() };
-        let counted_ms = |counters: ButtonCounters| u64::from(value(&counters, Counter::Seconds)) * MS_PER_SECOND;
+        let counted_s = counters.as_ref().map(|counters| value(counters, Counter::Seconds));
         Self {
             read_at_ms: Some(read_at_ms),
             supported: Some(counters.is_some()),
-            counting_since_ms: counters.and_then(|counters| read_at_ms.checked_sub(counted_ms(counters))),
+            counted_s,
+            counting_since_ms: counted_s.and_then(|seconds| read_at_ms.checked_sub(u64::from(seconds) * MS_PER_SECOND)),
             counters: counters.as_ref().map(ButtonCountersDto::from),
         }
     }
@@ -115,12 +117,22 @@ impl From<&ButtonCounters> for ButtonSentDto {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use dali2rust_contracts::msg::BUTTON_COUNTERS;
     use serde_json::json;
 
     const READ_AT_MS: u64 = 1_000_000;
 
+    fn shown_at(read_at_ms: u64, counters: Option<ButtonCounters>) -> serde_json::Value {
+        serde_json::to_value(ButtonStatisticsDto::new(Some(ButtonStatisticsCopy { read_at_ms, counters }))).expect("json")
+    }
+
     fn shown(counters: Option<ButtonCounters>) -> serde_json::Value {
-        serde_json::to_value(ButtonStatisticsDto::new(Some(ButtonStatisticsCopy { read_at_ms: READ_AT_MS, counters }))).expect("json")
+        shown_at(READ_AT_MS, counters)
+    }
+
+    fn marks(read_at_ms: u64, seconds: u32) -> [serde_json::Value; 2] {
+        let read = shown_at(read_at_ms, Some([seconds; BUTTON_COUNTERS]));
+        ["counted_s", "counting_since_ms"].map(|name| read[name].clone())
     }
 
     #[test]
@@ -129,6 +141,7 @@ mod tests {
         assert_eq!(shown(Some(counters)), json!({
             "read_at_ms": 1_000_000,
             "supported": true,
+            "counted_s": 1,
             "counting_since_ms": 999_000,
             "counters": {
                 "received": {"frames": 1 << 1, "commands": 1 << 2, "queries": 1 << 3},
@@ -143,21 +156,31 @@ mod tests {
 
     #[test]
     fn counters_never_read_and_counters_a_button_has_not_are_told_apart() {
-        let absent = json!({"read_at_ms": null, "supported": null, "counting_since_ms": null, "counters": null});
+        let absent = json!({"read_at_ms": null, "supported": null, "counted_s": null, "counting_since_ms": null, "counters": null});
         assert_eq!(serde_json::to_value(ButtonStatisticsDto::new(None)).expect("json"), absent);
-        let old = json!({"read_at_ms": 1_000_000, "supported": false, "counting_since_ms": null, "counters": null});
+        let old = json!({"read_at_ms": 1_000_000, "supported": false, "counted_s": null, "counting_since_ms": null, "counters": null});
         assert_eq!(shown(None), old);
     }
 
     #[test]
-    fn a_clock_younger_than_the_button_names_no_beginning() {
-        let counted = |seconds| shown(Some([seconds; dali2rust_contracts::msg::BUTTON_COUNTERS]))["counting_since_ms"].clone();
-        assert_eq!([counted(1_000), counted(1_001)], [json!(0), json!(null)]);
+    fn a_clock_younger_than_the_button_names_no_beginning_and_keeps_its_seconds() {
+        assert_eq!(marks(READ_AT_MS, 1_000), [json!(1_000), json!(0)]);
+        assert_eq!(marks(READ_AT_MS, 1_001), [json!(1_001), json!(null)]);
+    }
+
+    #[test]
+    fn a_restart_is_a_fall_of_the_seconds_and_not_a_move_of_the_mark() {
+        let before = marks(READ_AT_MS, 500);
+        let clock_corrected = marks(READ_AT_MS + 700_000, 510);
+        assert_eq!((&before[0], &clock_corrected[0]), (&json!(500), &json!(510)));
+        assert_ne!(before[1], clock_corrected[1], "the mark moved without a restart");
+        let restarted_under_a_clock_set_back = marks(READ_AT_MS - 495_000, 5);
+        assert_eq!(restarted_under_a_clock_set_back, [json!(5), before[1].clone()], "a restart may leave the mark in place");
     }
 
     #[test]
     fn a_full_counter_stays_full() {
-        let sent = &shown(Some([u32::MAX; dali2rust_contracts::msg::BUTTON_COUNTERS]))["counters"]["sent"];
+        let sent = &shown(Some([u32::MAX; BUTTON_COUNTERS]))["counters"]["sent"];
         assert_eq!((&sent["frames"], &sent["events"]), (&json!(u32::MAX), &json!(u32::MAX)));
     }
 }

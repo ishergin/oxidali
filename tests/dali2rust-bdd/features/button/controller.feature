@@ -125,6 +125,7 @@ Feature: The controller's API and the button's own firmware work together on one
     And the last operation eventually succeeds within the full-segment budget
     And the JSON pointer "/supported" at "/api/v1/adapters/0/input-devices/5/button/statistics" should eventually be "true"
     And the JSON pointer "/read_at_ms" at "/api/v1/adapters/0/input-devices/5/button/statistics" should eventually be greater than 0
+    And the JSON pointer "/counted_s" at "/api/v1/adapters/0/input-devices/5/button/statistics" should eventually be greater than 0
     And the JSON pointer "/counting_since_ms" at "/api/v1/adapters/0/input-devices/5/button/statistics" should eventually be greater than 0
     And the JSON pointer "/counters/sent/events" at "/api/v1/adapters/0/input-devices/5/button/statistics" should eventually be 1
     And the JSON pointer "/counters/sent/queries" at "/api/v1/adapters/0/input-devices/5/button/statistics" should eventually be 1

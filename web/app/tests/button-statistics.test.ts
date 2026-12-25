@@ -16,7 +16,8 @@ const quiet: ButtonCounters = {
 const read = (change: Partial<ButtonStatistics>): ButtonStatistics => ({
   read_at_ms: 10_000,
   supported: true,
-  counting_since_ms: 4_000,
+  counted_s: 6,
+  counting_since_ms: 3_900,
   counters: quiet,
   ...change,
 })
@@ -62,6 +63,12 @@ test('only a bad figure is explained, and each by itself', () => {
   assert.deepEqual(explained({ ...quiet, trouble: { ...quiet.trouble, lost: 1 } }), ['Transmissions cut short'])
 })
 
+test('the words of a dropped action do not say that nothing happened', () => {
+  const dropped = rows({ ...quiet, discarded: { events: 0, actions: 1 } }).find((row) => row.name === 'Own actions dropped')
+  assert.match(dropped?.meaning ?? '', /controller that heard the event still did its work/)
+  assert.match(dropped?.hint ?? '', /left unfinished/)
+})
+
 test('a full counter says that it stopped', () => {
   assert.equal(countText(0), '0')
   assert.equal(countText(999), '999')
@@ -70,10 +77,11 @@ test('a full counter says that it stopped', () => {
   assert.equal(countText(0xffffffff), '4 294 967 295 or more')
 })
 
-test('how long it counted comes from the button, and is not made up without its start', () => {
+test('how long it counted is what the button said, whatever the clock of the controller', () => {
   assert.equal(countedMs(read({})), 6_000)
-  assert.equal(countedMs(read({ counting_since_ms: null })), null)
-  assert.equal(countedMs(read({ read_at_ms: null })), null)
+  assert.equal(countedMs(read({ counting_since_ms: null })), 6_000)
+  assert.equal(countedMs(read({ counted_s: 0 })), 0)
+  assert.equal(countedMs(read({ counted_s: null })), null)
 })
 
 test('a button never read, a button that cannot count and a counting one are told apart', () => {

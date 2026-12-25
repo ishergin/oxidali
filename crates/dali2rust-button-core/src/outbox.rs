@@ -202,12 +202,24 @@ mod tests {
         for _ in 2..MAX_ATTEMPTS {
             outbox.retry(1);
         }
-        assert!(!outbox.is_empty());
+        assert_eq!((outbox.is_empty(), outbox.discarded), (false, 0));
         outbox.retry(1);
-        assert!(outbox.is_empty());
+        assert_eq!((outbox.is_empty(), outbox.discarded), (true, 1));
         outbox.push(Work::PowerNotification, 0);
+        outbox.retry(MAX_AGE - 1);
+        assert_eq!((outbox.is_empty(), outbox.discarded), (false, 1));
         outbox.retry(MAX_AGE);
-        assert!(outbox.is_empty());
+        assert_eq!((outbox.is_empty(), outbox.discarded), (true, 2));
+    }
+
+    #[test]
+    fn a_cleared_queue_counts_everything_that_waited() {
+        let mut outbox = Outbox::EMPTY;
+        (1..=3).for_each(|instance| outbox.push(event(instance, Gesture::Short), 0));
+        outbox.clear();
+        assert_eq!((outbox.is_empty(), outbox.discarded), (true, 3));
+        outbox.clear();
+        assert_eq!(outbox.discarded, 3);
     }
 
     // IEC 62386-301 §9.4.7

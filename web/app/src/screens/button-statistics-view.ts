@@ -11,8 +11,7 @@ export function countText(value: number): string {
 }
 
 export function countedMs(read: ButtonStatistics): number | null {
-  if (read.read_at_ms === null || read.counting_since_ms === null) return null
-  return read.read_at_ms - read.counting_since_ms
+  return read.counted_s === null ? null : read.counted_s * 1_000
 }
 
 export function noCounters(read: ButtonStatistics | null): string | null {
@@ -50,13 +49,13 @@ function lostRows({ discarded }: ButtonCounters): CountRow[] {
       'Events never sent',
       discarded.events,
       'Presses and turns the button could not tell in time.',
-      'The controller never learned of these presses: the line had no power, stayed busy too long, or the keys were pressed faster than the line can carry.',
+      'The controller never got these messages: the line had no power, stayed busy too long, or the keys were pressed faster than the line can carry.',
     ),
     trouble(
       'Own actions dropped',
       discarded.actions,
-      'Work the button meant to do itself and did not begin.',
-      'These presses changed no lamp: too many came before the first ones were done.',
+      'Its own part of a press that the button gave up or left unfinished.',
+      'Too many presses came at once, or the line had no power or stayed busy. A controller that heard the event still did its work.',
     ),
   ]
 }
@@ -69,7 +68,7 @@ function lineRows({ trouble: line }: ButtonCounters): CountRow[] {
       'A frame of the button that did not reach the line whole.',
       'The button tries again, so a few of these lose nothing. A number that grows with every press means a crowded line or bad wiring.',
     ),
-    plain('Sent again', line.repeated, 'Another try after a cut one.'),
+    plain('Sent again', line.repeated, 'Begun right after a cut one: the same message, or the next if that one was given up.'),
     plain('Collisions', line.collisions, 'Another device spoke at the same moment.'),
     plain('Gave way', line.yielded, 'In a collision the button fell silent and let the other finish.'),
   ]

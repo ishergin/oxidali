@@ -1893,6 +1893,7 @@ export type ButtonCounters = {
 export type ButtonStatistics = {
   read_at_ms: number | null
   supported: boolean | null
+  counted_s: number | null
   counting_since_ms: number | null
   counters: ButtonCounters | null
 }

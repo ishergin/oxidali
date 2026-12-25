@@ -305,3 +305,62 @@ fn a_button_that_lost_its_power_counts_anew_and_says_since_when() {
     assert!((3..=6).contains(&after[Seconds as usize]), "{after:?}");
     assert_eq!(after[EventsSent as usize], 0);
 }
+
+#[test]
+fn a_dropped_action_may_belong_to_a_press_the_controller_took() {
+    let mut rig = button(Some(GROUP), &[Step::Off(LAMP)]);
+    rig.bus.controllers = vec![GROUP];
+    let moved = moved_by(&mut rig, |rig| {
+        supply(rig, LOW_MV);
+        (0..9).for_each(|_| click(rig));
+        supply(rig, NORMAL_MV);
+        rig.bus.run_for(SECOND);
+    });
+    let expected = [
+        (FramesReceived, 6), (EventsSent, 8), (QueriesSent, 6), (EventsDiscarded, 1), (ActionsDiscarded, 3), (ControllerAnswers, 6),
+    ];
+    assert_eq!(moved, expected, "nine presses: eight were told, so at least two of the three dropped actions were");
+}
+
+#[test]
+fn an_action_cut_in_its_pause_is_both_done_and_dropped() {
+    let mut rig = button(None, &[Step::Off(LAMP), Step::Pause(3_000), Step::Off(LAMP)]);
+    let moved = moved_by(&mut rig, |rig| {
+        click(rig);
+        power_out(rig, 600 * MILLISECOND);
+    });
+    assert_eq!(moved, [(CommandsSent, 1), (ActionsDiscarded, 1), (ActionsExecuted, 1)]);
+}
+
+fn with_a_past(group: Option<u8>) -> Rig {
+    let mut rig = button(group, &[Step::Off(LAMP)]);
+    click(&mut rig);
+    rig.bus.controllers = vec![GROUP];
+    click(&mut rig);
+    supply(&mut rig, LOW_MV);
+    (0..9).for_each(|_| click(&mut rig));
+    supply(&mut rig, NORMAL_MV);
+    rig.bus.run_for(20 * SECOND);
+    rig
+}
+
+#[test]
+fn a_survived_power_cut_keeps_every_count_and_adds_all_that_waited() {
+    let of_the_button = [Seconds, CommandsSent, ActionsDiscarded, ActionsExecuted];
+    let of_the_spare = [EventsSent, QueriesSent, EventsDiscarded, ControllerAnswers, ControllerSilences];
+    let spare = ([&of_the_button[..], &of_the_spare].concat(), vec![(EventsDiscarded, 2), (ActionsDiscarded, 2)]);
+    let autonomous = (of_the_button.to_vec(), vec![(ActionsDiscarded, 2)]);
+    for (group, (moved_before, dropped)) in [(Some(GROUP), spare), (None, autonomous)] {
+        let mut rig = with_a_past(group);
+        let before = read(&mut rig);
+        assert!(moved_before.iter().all(|&counter| before[counter as usize] > 0), "{before:?}");
+        let moved = moved_by(&mut rig, |rig| {
+            supply(rig, LOW_MV);
+            (0..2).for_each(|_| click(rig));
+            rig.bus.buttons[0].supply_mv = NORMAL_MV;
+            power_out(rig, 600 * MILLISECOND);
+        });
+        assert_eq!(moved, dropped, "{group:?}");
+        assert!(read(&mut rig)[Seconds as usize] >= before[Seconds as usize] + 5, "{group:?}");
+    }
+}

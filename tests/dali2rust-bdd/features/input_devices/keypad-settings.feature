@@ -213,6 +213,7 @@ Feature: The controller keeps a copy of a DB4B button's settings
     And the last operation eventually succeeds within the full-segment budget
     And the JSON pointer "/supported" at "/api/v1/adapters/0/input-devices/5/button/statistics" should eventually be "false"
     And the JSON pointer "/read_at_ms" at "/api/v1/adapters/0/input-devices/5/button/statistics" should eventually be greater than 0
+    And the JSON pointer "/counted_s" at "/api/v1/adapters/0/input-devices/5/button/statistics" should eventually be null
     And the JSON pointer "/counting_since_ms" at "/api/v1/adapters/0/input-devices/5/button/statistics" should eventually be null
     And the JSON pointer "/counters" at "/api/v1/adapters/0/input-devices/5/button/statistics" should eventually be null
     And the JSON pointer "/presence/link" at "/api/v1/adapters/0/input-devices/5/button" should eventually be "present"

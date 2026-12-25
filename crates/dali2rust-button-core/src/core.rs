@@ -594,6 +594,10 @@ pub(crate) mod tests {
             }
         }
 
+        pub fn counted(&self, counter: Counter) -> u32 {
+            self.core.counted(counter, &self.counts)
+        }
+
         pub fn click(&mut self, key: u8) -> Vec<u32> {
             let mut sent = self.keys(0, 40);
             sent.extend(self.keys(1 << key, 200));

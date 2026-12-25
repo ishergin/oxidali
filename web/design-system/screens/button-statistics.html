@@ -138,14 +138,14 @@ button { cursor: pointer; }
     <div class="card">
       <header><h3>Lost presses</h3></header>
       <div class="attr"><span class="k">Events never sent<span class="rowhint">Presses and turns the button could not tell in time.</span></span><span class="v">0</span></div>
-      <div class="attr"><span class="k">Own actions dropped<span class="rowhint">Work the button meant to do itself and did not begin.</span></span><span class="v">0</span></div>
+      <div class="attr"><span class="k">Own actions dropped<span class="rowhint">Its own part of a press that the button gave up or left unfinished.</span></span><span class="v">0</span></div>
     </div>
   </div>
   <div class="stack">
     <div class="card">
       <header><h3>Trouble on the line</h3></header>
       <div class="attr"><span class="k">Transmissions cut short<span class="rowhint">A frame of the button that did not reach the line whole.</span></span><span class="v">2</span></div>
-      <div class="attr"><span class="k">Sent again<span class="rowhint">Another try after a cut one.</span></span><span class="v">2</span></div>
+      <div class="attr"><span class="k">Sent again<span class="rowhint">Begun right after a cut one: the same message, or the next if that one was given up.</span></span><span class="v">2</span></div>
       <div class="attr"><span class="k">Collisions<span class="rowhint">Another device spoke at the same moment.</span></span><span class="v">2</span></div>
       <div class="attr"><span class="k">Gave way<span class="rowhint">In a collision the button fell silent and let the other finish.</span></span><span class="v">1</span></div>
       <div class="hintbox">Transmissions cut short: The button tries again, so a few of these lose nothing. A number that grows with every press means a crowded line or bad wiring.</div>
@@ -166,7 +166,9 @@ button { cursor: pointer; }
 <div class="state-label"><span>Bad figures say what they mean; a zero needs no words</span><span class="ln"></span></div>
 <!-- The explanation stands under the card that holds the figure and names it. A
      counter that reached its end stops there and says "or more"; it never starts
-     again by itself, so a small number always means a power cut. -->
+     again by itself, so only a power cut makes a number smaller. A dropped action
+     is not called a dead press: the controller may have done its work, or only the
+     rest of it was dropped. -->
 <div class="crumbs">Adapter 0 / Input devices / SA 05</div>
 <div class="head"><h1>Hall, by the door</h1><span class="badge addr">SA 05</span><span class="badge">DB4B</span><span class="badge">4 instances</span><span class="chip ok">present</span><span class="spacer"></span><button class="btn">⌕ Scan</button><button class="btn">Set up events</button><button class="btn">⚲ Identify</button></div>
 <div class="ptabs"><a class="ptab" href="#keys">Keys</a><a class="ptab" href="#settings">Settings</a><a class="ptab" href="#statistics" aria-current="page">Statistics</a><a class="ptab" href="#advanced">Advanced</a></div>
@@ -188,16 +190,16 @@ button { cursor: pointer; }
     <div class="card">
       <header><h3>Lost presses</h3></header>
       <div class="attr"><span class="k">Events never sent<span class="rowhint">Presses and turns the button could not tell in time.</span></span><span class="v">6</span></div>
-      <div class="attr"><span class="k">Own actions dropped<span class="rowhint">Work the button meant to do itself and did not begin.</span></span><span class="v">1</span></div>
-      <div class="hintbox">Events never sent: The controller never learned of these presses: the line had no power, stayed busy too long, or the keys were pressed faster than the line can carry.</div>
-      <div class="hintbox">Own actions dropped: These presses changed no lamp: too many came before the first ones were done.</div>
+      <div class="attr"><span class="k">Own actions dropped<span class="rowhint">Its own part of a press that the button gave up or left unfinished.</span></span><span class="v">1</span></div>
+      <div class="hintbox">Events never sent: The controller never got these messages: the line had no power, stayed busy too long, or the keys were pressed faster than the line can carry.</div>
+      <div class="hintbox">Own actions dropped: Too many presses came at once, or the line had no power or stayed busy. A controller that heard the event still did its work.</div>
     </div>
   </div>
   <div class="stack">
     <div class="card">
       <header><h3>Trouble on the line</h3></header>
       <div class="attr"><span class="k">Transmissions cut short<span class="rowhint">A frame of the button that did not reach the line whole.</span></span><span class="v">57</span></div>
-      <div class="attr"><span class="k">Sent again<span class="rowhint">Another try after a cut one.</span></span><span class="v">49</span></div>
+      <div class="attr"><span class="k">Sent again<span class="rowhint">Begun right after a cut one: the same message, or the next if that one was given up.</span></span><span class="v">49</span></div>
       <div class="attr"><span class="k">Collisions<span class="rowhint">Another device spoke at the same moment.</span></span><span class="v">31</span></div>
       <div class="attr"><span class="k">Gave way<span class="rowhint">In a collision the button fell silent and let the other finish.</span></span><span class="v">4</span></div>
       <div class="hintbox">Transmissions cut short: The button tries again, so a few of these lose nothing. A number that grows with every press means a crowded line or bad wiring.</div>
