@@ -1,10 +1,14 @@
 use std::sync::{Arc, Mutex};
 
 use dali2rust_adapters::dali::transport::mock::MockDaliTransport;
+use dali2rust_adapters::dali::transport::sim::SimDaliTransport;
+use dali2rust_contracts::msg::ButtonIdentity;
+use dali2rust_domain::dali::db4b::identity_bytes;
 use dali2rust_domain::dali::db4b::record::{PortMode, SettingsWriter};
 use dali2rust_domain::dali::dev103::{Device103Command, Special103Command};
 use dali2rust_domain::dali::ses::{DaliPriority, RetryPolicy};
-use dali2rust_gear_model::device_memory::ButtonMemory;
+use dali2rust_gear_model::device_memory::{ButtonMemory, ButtonSpec};
+use dali2rust_gear_model::input_device::{instances_of, DeviceFleet, InputDeviceSpec};
 use dali2rust_platform::dali::{
     DaliTransport, Frame24Error, TransferOutcome, WireActivity, WireLease, WirePriority, YieldGranularity,
 };
@@ -445,4 +449,38 @@ fn a_full_unit_stays_under_the_transaction_budget() {
     let settles = (frames - 1) * u64::from(DaliPriority::Transaction.max_settle_us());
     let span = frames * FORWARD24_US + answers * LATEST_ANSWER_US + settles;
     assert!(span < TRANSACTION_BUDGET_MS * US_PER_MS, "{frames} frames and {answers} answers take {span} us");
+}
+
+fn two_buttons_on_one_line() -> SimDaliTransport {
+    let button = |short_address: u8| {
+        let serial = [0xDB, 0x4B, 0, 0, 0, 0, 0, short_address];
+        let identity = ButtonIdentity { gtin: Some([4, 0x65, 0x2A, 0x10, 0x20, 0x30]), firmware: Some([1, 0]), serial, hardware: Some([4, 1]) };
+        InputDeviceSpec {
+            short_address: Some(short_address),
+            random_address: 0x0DB4B0 + u32::from(short_address),
+            application_controller: true,
+            manual_config: None,
+            button: Some(ButtonSpec { identity: identity_bytes(&identity), port_mode: PortMode::FourKeys, generation: GENERATION }),
+            instances: instances_of(PortMode::FourKeys),
+        }
+    };
+    let mut sim = SimDaliTransport::new(Vec::new()).unpaced();
+    *sim.input_fleet_mut() = DeviceFleet::new(vec![button(0), button(1)]);
+    sim
+}
+
+// IEC 62386-103 §9.10.5
+#[test]
+fn two_buttons_saved_one_after_the_other_get_each_its_own_record() {
+    let wire = Arc::new(Mutex::new(two_buttons_on_one_line()));
+    let mut controller = DaliController::new(Arc::clone(&wire), Box::new(StdClock::new()));
+    let held = |button| wire.lock().expect("wire lock").input_fleet_mut().button_settings(button).copied();
+    let untouched = held(1);
+    let (first, second) = (settings(true), encoder());
+    for (button, wanted, other) in [(0, &first, untouched), (1, &second, Some(first))] {
+        let write = SettingsWrite { base_generation: GENERATION, wanted, known: None };
+        let written = write_button_settings(&mut controller, button, &write).expect("written");
+        assert!(written.locked);
+        assert_eq!((held(usize::from(button)), held(usize::from(1 - button))), (Some(*wanted), other));
+    }
 }
