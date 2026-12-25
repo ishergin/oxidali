@@ -159,7 +159,8 @@ fn commit_physical_runtime(
     if power_cycled {
         forget_ram_state(rec);
     }
-    record_commanded_level(rec, commit.setpoint, power_cycled);
+    let fading = commit.observation.status_flags.as_ref().is_some_and(|flags| flags.fade_running);
+    record_level(rec, commit.setpoint, !power_cycled && !fading);
     rec.runtime.apply_setpoint(commit.setpoint);
     rec.runtime.apply_observation(commit.observation);
     rec.runtime.track_power_cycle_bit(commit.observation, commit.clears_power_cycle_seen);
@@ -178,19 +179,17 @@ fn commit_physical_runtime(
     power_cycled
 }
 
-fn record_commanded_level(
-    rec: &mut PhysicalDeviceRecord,
-    setpoint: &LightSetpoint,
-    power_cycled: bool,
-) {
+// IEC 62386-102 §9.4
+fn record_level(rec: &mut PhysicalDeviceRecord, setpoint: &LightSetpoint, is_target: bool) {
     match setpoint.dapc_level() {
-        Some(level) => rec.runtime_level = Some(level),
+        Some(level) => {
+            rec.runtime_level = Some(level);
+            if level > 0 && is_target {
+                rec.last_active_level = Some(level);
+            }
+        }
         None if setpoint.power == PowerState::On => rec.runtime_level = rec.last_active_level,
         None => {}
-    }
-    // IEC 62386-102 §9.4
-    if let Some(level) = rec.runtime_level.filter(|level| *level > 0 && !power_cycled) {
-        rec.last_active_level = Some(level);
     }
 }
 
@@ -1552,13 +1551,16 @@ mod power_cycle_tests {
     }
 
     fn commit_command(rec: &mut super::PhysicalDeviceRecord, level: u8, clears_power_cycle_seen: bool) {
-        let setpoint = LightSetpoint::from_level(level, None);
+        commit_setpoint(rec, &LightSetpoint::from_level(level, None), clears_power_cycle_seen);
+    }
+
+    fn commit_setpoint(rec: &mut super::PhysicalDeviceRecord, setpoint: &LightSetpoint, clears_power_cycle_seen: bool) {
         let observation = RuntimeObservation::default();
         super::commit_physical_runtime(
             rec,
             &super::PhysicalRuntimeCommit {
                 short_address: 0,
-                setpoint: &setpoint,
+                setpoint,
                 observation: &observation,
                 observed_at_mono_ms: None,
                 entry_last_dapc_source: None,
@@ -1616,6 +1618,25 @@ mod power_cycle_tests {
             "the bit was never cleared, so it still reports the first power cycle"
         );
         assert_eq!(rec.last_active_level, Some(DRIVEN_LEVEL));
+    }
+
+    // IEC 62386-102 §9.4
+    #[test]
+    fn a_level_read_in_mid_fade_is_shown_and_is_no_last_active_level() {
+        const STATUS_LAMP_ON: u8 = 0x04;
+        const STATUS_FADING: u8 = 0x14;
+        for (before, ends_at, status, last_active) in
+            [(None, 0, 0, None), (Some(DRIVEN_LEVEL), 0, 0, Some(DRIVEN_LEVEL)), (None, 60, STATUS_LAMP_ON, Some(60))]
+        {
+            let mut rec = super::PhysicalDeviceRecord::empty(0);
+            rec.last_active_level = before;
+            commit_status_read(&mut rec, 30, STATUS_FADING);
+            assert_eq!((rec.runtime_level, rec.last_active_level), (Some(30), before));
+            commit_setpoint(&mut rec, &LightSetpoint::default(), false);
+            assert_eq!(rec.last_active_level, before, "news without a level says nothing about this one");
+            commit_status_read(&mut rec, ends_at, status);
+            assert_eq!((rec.runtime_level, rec.last_active_level), (Some(ends_at), last_active));
+        }
     }
 
     #[test]
