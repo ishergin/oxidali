@@ -6,6 +6,7 @@ pub mod bank;
 mod bytes;
 pub mod raw;
 pub mod settings;
+pub mod statistics;
 pub mod step;
 #[cfg(test)]
 mod tests;

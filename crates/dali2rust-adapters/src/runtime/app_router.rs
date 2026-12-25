@@ -109,7 +109,7 @@ use super::http_bridges::{ClusterHttpPorts, RegistryHttpPorts};
 use dali2rust_api::http::handlers::input_device_keys::{InputDeviceKeysHandler, InputDeviceKeysRoute};
 use dali2rust_views::http::key_actions::KeyActionsHttpState;
 use dali2rust_api::http::handlers::input_devices::{
-    InputDeviceAction, InputDeviceActionHandler, InputDeviceBus, InputDeviceButtonGetHandler, InputDeviceButtonSettingsGetHandler, InputDeviceGetHandler,
+    ButtonResource, InputDeviceAction, InputDeviceActionHandler, InputDeviceBus, InputDeviceButtonGetHandler, InputDeviceGetHandler,
     InputDeviceListHandler,
 };
 use dali2rust_api::http::handlers::rules::{
@@ -813,11 +813,15 @@ fn wire_input_devices(
         )
         .with_handler(
             RouteKey::InputDeviceButtonGet,
-            Box::new(InputDeviceButtonGetHandler::new(Arc::clone(state))),
+            Box::new(InputDeviceButtonGetHandler::new(Arc::clone(state), ButtonResource::Button)),
         )
         .with_handler(
             RouteKey::InputDeviceButtonSettingsGet,
-            Box::new(InputDeviceButtonSettingsGetHandler::new(Arc::clone(state))),
+            Box::new(InputDeviceButtonGetHandler::new(Arc::clone(state), ButtonResource::Settings)),
+        )
+        .with_handler(
+            RouteKey::InputDeviceButtonStatisticsGet,
+            Box::new(InputDeviceButtonGetHandler::new(Arc::clone(state), ButtonResource::Statistics)),
         );
     wire_input_device_actions(builder, bus, registry, op_read)
 }
@@ -869,7 +873,7 @@ fn wire_input_device_keys(
     ROUTES.into_iter().fold(builder, |builder, (key, route)| builder.with_handler(key, handler(route)))
 }
 
-const INPUT_DEVICE_ACTION_ROUTES: [(RouteKey, InputDeviceAction); 15] = [
+const INPUT_DEVICE_ACTION_ROUTES: [(RouteKey, InputDeviceAction); 16] = [
     (RouteKey::InputDevicesScan, InputDeviceAction::Scan),
     (RouteKey::InputDevicesCommission, InputDeviceAction::Commission),
     (RouteKey::InputDeviceIdentify, InputDeviceAction::Identify),
@@ -881,6 +885,7 @@ const INPUT_DEVICE_ACTION_ROUTES: [(RouteKey, InputDeviceAction); 15] = [
     (RouteKey::InputDevicePatch, InputDeviceAction::PatchMetadata),
     (RouteKey::InputDeviceDelete, InputDeviceAction::Forget),
     (RouteKey::InputDeviceButtonSettingsRefresh, InputDeviceAction::RefreshButtonSettings),
+    (RouteKey::InputDeviceButtonStatisticsRefresh, InputDeviceAction::RefreshButtonStatistics),
     (RouteKey::InputDeviceButtonSettingsPut, InputDeviceAction::WriteButtonSettings),
     (RouteKey::InputDeviceEventSetup, InputDeviceAction::SetUpEvents),
     (RouteKey::InputDeviceButtonReplace, InputDeviceAction::ReplaceButton),

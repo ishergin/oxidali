@@ -19,6 +19,7 @@ import { nav } from '../router'
 import { mutate, notify, runOp } from '../toast'
 import { KeysTab } from './button-keys'
 import { ButtonSettingsTab } from './button-settings'
+import { ButtonStatisticsTab } from './button-statistics'
 import { DeviceManualConfig, InstanceManualConfig } from './input-manual-config'
 import { ApplicationControllerRow, Row } from './input-rows'
 import { InputState } from './input-state'
@@ -628,12 +629,17 @@ function InstancePanel({
   )
 }
 
-type DeviceTab = 'keys' | 'settings' | 'advanced'
+type DeviceTab = 'keys' | 'settings' | 'statistics' | 'advanced'
+
+const BUTTON_TABS: readonly DeviceTab[] = ['settings', 'statistics']
+
+const tabOf = (path: string | undefined): DeviceTab =>
+  path === undefined || path === 'keys' ? 'keys' : (BUTTON_TABS.find((own) => own === path) ?? 'advanced')
 
 function ButtonTabs({ short, tab, own, first }: { short: number; tab: DeviceTab; own: boolean; first: number }) {
   const tabs = [
     ['keys', 'Keys', 'keys'],
-    ...(own ? [['settings', 'Settings', 'settings']] : []),
+    ...(own ? [['settings', 'Settings', 'settings'], ['statistics', 'Statistics', 'statistics']] : []),
     ['advanced', 'Advanced', String(first)],
   ]
   return (
@@ -880,8 +886,8 @@ export function InputDeviceDetailScreen({
 
   const isButton = d.product === 'db4b'
   const hasKeys = d.instances.some((one) => one.instance_type === PUSH_BUTTON)
-  const wanted: DeviceTab = instance === undefined || instance === 'keys' ? 'keys' : instance === 'settings' ? 'settings' : 'advanced'
-  const shown: DeviceTab = (wanted === 'keys' && !hasKeys) || (wanted === 'settings' && !isButton) ? 'advanced' : wanted
+  const wanted = tabOf(instance)
+  const shown: DeviceTab = (wanted === 'keys' && !hasKeys) || (BUTTON_TABS.includes(wanted) && !isButton) ? 'advanced' : wanted
   const tab = wanted === 'advanced' ? Number(instance) : (d.instances[0]?.instance_number ?? 0)
   const button = buttons.get(d.short_address)
   const now = deviceNow()
@@ -974,6 +980,7 @@ export function InputDeviceDetailScreen({
       )}
       {shown === 'keys' && <KeysTab short={short} device={d} button={button} />}
       {shown === 'settings' && <ButtonSettingsTab key={short} short={short} device={d} button={button} reload={reload} />}
+      {shown === 'statistics' && <ButtonStatisticsTab key={short} short={short} silent={button?.presence.link === 'not_answering'} />}
       {shown === 'advanced' && <AdvancedTab short={short} d={d} tab={tab} reload={reload} afterScan={afterScan} />}
     </div>
   )

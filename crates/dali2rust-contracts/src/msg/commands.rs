@@ -1706,6 +1706,15 @@ declare_bus_payloads! {
         short_address: 63,
     };
 
+    pub struct Dali103ButtonStatisticsReadCommand {
+        pub registry_adapter_id: u8,
+        pub short_address: u8,
+    }
+    budget = Dali103ButtonStatisticsReadCommand {
+        registry_adapter_id: u8::MAX,
+        short_address: 63,
+    };
+
     pub struct DaliLampPowerReadCommand {
         pub registry_adapter_id: u8,
         pub scope: DaliTargetScope,
@@ -1753,6 +1762,10 @@ pub fn fnv1a32(bytes: &[u8]) -> u32 {
 }
 
 pub const BUTTON_SETTINGS_CHUNK_BYTES: usize = 59;
+
+pub const BUTTON_COUNTERS: usize = 17;
+
+pub type ButtonCounters = [u32; BUTTON_COUNTERS];
 
 pub type ButtonSettingsChunk = FixedItems<u8, BUTTON_SETTINGS_CHUNK_BYTES>;
 

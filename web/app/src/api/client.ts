@@ -7,6 +7,7 @@ import type {
   ButtonMode,
   ButtonRecord,
   ButtonSettings,
+  ButtonStatistics,
   InputButton,
   KeyDetail,
   KeyRow,
@@ -270,6 +271,10 @@ export const api = {
     post<OperationAccepted>(`/adapters/${a}/input-devices/${short}/button/settings/refresh`, {}),
   saveButtonSettings: (a: number, short: number, body: { base_generation: number; settings: ButtonRecord; mode?: ButtonMode }) =>
     put<OperationAccepted>(`/adapters/${a}/input-devices/${short}/button/settings`, body),
+  buttonStatistics: (a: number, short: number) =>
+    get<ButtonStatistics>(`/adapters/${a}/input-devices/${short}/button/statistics`),
+  refreshButtonStatistics: (a: number, short: number) =>
+    post<OperationAccepted>(`/adapters/${a}/input-devices/${short}/button/statistics/refresh`, {}),
   replaceButton: (a: number, short: number, newShort: number) =>
     post<OperationAccepted>(`/adapters/${a}/input-devices/${short}/button/replace`, { new_short_address: newShort }),
   resetButton: (a: number, short: number) =>

@@ -6,6 +6,7 @@ pub mod commissioning;
 pub mod dev103;
 pub mod dev103_button;
 pub mod dev103_button_settings;
+pub mod dev103_button_statistics;
 pub mod dev103_button_status;
 pub mod dev103_feedback;
 pub mod dev103_manual;

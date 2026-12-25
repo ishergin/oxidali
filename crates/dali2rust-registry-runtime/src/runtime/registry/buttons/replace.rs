@@ -94,7 +94,7 @@ impl InputDeviceRecord {
 impl HeldButton {
     fn of_the_same_make(gone: &Self, serial: ButtonSerial) -> Self {
         let identity = ButtonIdentity { serial, firmware: None, hardware: None, ..gone.readout.identity };
-        Self { readout: ButtonReadout { identity, ..gone.readout }, heard: Heard::default(), settings: None }
+        Self { readout: ButtonReadout { identity, ..gone.readout }, heard: Heard::default(), settings: None, statistics: None }
     }
 
     fn with_the_settings_of(mut self, gone: Self) -> Self {

@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use dali2rust_contracts::msg::{ButtonIdentity, ButtonReadout};
 use dali2rust_domain::dali::db4b::{port_mode_code, port_mode_from, ButtonSerial};
 use dali2rust_domain::dali::dev103::MAX_DEVICE_GROUP;
-use dali2rust_domain::registry::ButtonSettingsCopy;
+use dali2rust_domain::registry::{ButtonSettingsCopy, ButtonStatisticsCopy};
 use dali2rust_platform::slice_store::{SliceKey, StoreError};
 
 use super::device_references::Device;
@@ -44,6 +44,7 @@ struct HeldButton {
     readout: ButtonReadout,
     heard: Heard,
     settings: Option<Box<ButtonSettingsCopy>>,
+    statistics: Option<ButtonStatisticsCopy>,
 }
 
 impl Buttons {
@@ -77,13 +78,14 @@ impl Buttons {
     fn place(&mut self, key: DeviceKey, readout: ButtonReadout) -> Vec<DeviceKey> {
         let (mut changed, moved) = self.leave_other_addresses(key, &readout.identity);
         let known = self.held.remove(&key);
+        let statistics = known.as_ref().and_then(|button| button.statistics_if_same(&readout));
         let heard = known.as_ref().map(|button| button.heard_if_same(&readout)).unwrap_or_default();
         if known.as_ref().is_none_or(|button| button.readout != readout) {
             changed.push(key);
         }
         let stayed = known.and_then(|button| self.settings_at_home(button, &readout.identity));
         let settings = stayed.or(moved).or(self.displaced.remove(&readout.identity.serial));
-        self.held.insert(key, HeldButton { readout, heard, settings });
+        self.held.insert(key, HeldButton { readout, heard, settings, statistics });
         changed
     }
 
@@ -213,7 +215,7 @@ fn stored_buttons(slice: &PersistableButtonsSlice) -> Option<Buttons> {
     for stored in &slice.buttons {
         let addressed = usize::from(stored.adapter_id) < MAX_DIRTY_ADAPTERS && stored.short_address <= LAST_SHORT_ADDRESS;
         let key = (stored.adapter_id, stored.short_address);
-        let button = HeldButton { readout: restored(stored), heard: Heard::default(), settings: None };
+        let button = HeldButton { readout: restored(stored), heard: Heard::default(), settings: None, statistics: None };
         if !addressed || held.insert(key, button).is_some() {
             return None;
         }
@@ -287,6 +289,7 @@ mod presence;
 mod replace;
 mod replacements;
 mod settings;
+mod statistics;
 
 #[cfg(test)]
 pub(super) mod tests;

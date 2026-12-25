@@ -27,7 +27,7 @@ pub use cluster::{
 };
 pub use commands::{
     ButtonReplacementIntentCommand,
-    ButtonSettingsChunk, KeyAddress, BUTTON_SETTINGS_CHUNK_BYTES, MAX_RULES_SOURCE_BYTES, RULE_SOURCE_CHUNK_BYTES, fnv1a32, operation_ttl_ms, BusCommandPayload, COMMAND_VARIANT_NAMES};
+    ButtonCounters, ButtonSettingsChunk, KeyAddress, BUTTON_COUNTERS, BUTTON_SETTINGS_CHUNK_BYTES, MAX_RULES_SOURCE_BYTES, RULE_SOURCE_CHUNK_BYTES, fnv1a32, operation_ttl_ms, BusCommandPayload, COMMAND_VARIANT_NAMES};
 pub use rules_cause::RulesPartialCause;
 pub use cluster::{
     CHAIN_ROOT_DEPTH, CLUSTER_BUSY, CLUSTER_COMMAND_UNSUPPORTED, CLUSTER_NOT_RUNNING, CLUSTER_NO_ADDRESS, CLUSTER_OFF, CLUSTER_SEND_FAILED,
@@ -62,6 +62,7 @@ pub use wire::{DaliCommandPayload, DaliConfirmationPayload, DaliEventPayload};
 
 pub use commands::{
     Dali103ApplicationControllerSetCommand, Dali103ButtonSettingsReadCommand, Dali103ButtonSettingsStageCommand,
+    Dali103ButtonStatisticsReadCommand,
     Dali103ButtonSettingsWriteCommand, Dali103ButtonReplaceCommand, Dali103ButtonResetCommand, Dali103KeySaveCommand, KeyActionCommitCommand, KeyActionReleaseCommand, KeyActionStageCommand, Dali103ButtonStatusReadCommand, Dali103EventSetupCommand, Dali103ManualConfigSetCommand,
     ButtonFirmwarePackageCommand, ButtonFirmwareUpdateCommand, Dali103ButtonIdentityReadCommand, Dali103KnobRecentreCommand, OperationCancelCommand,
     Dali105FirmwareBlockCommand, Dali105FirmwareStepCommand,
@@ -167,7 +168,7 @@ pub use events::{
     Dali103ControllersGroupAnsweredEvent, Dali103ButtonReadEvent, Dali103ButtonSettingsChunkEvent,
     Dali103ButtonSettingsReadEvent, Dali103ButtonReplaceAbandonedEvent, Dali103ButtonReplacedEvent, Dali103ButtonResetEvent, Dali103KeySavedEvent, KeyActionsChangedEvent, Dali103ButtonStatusReadEvent, Dali103DeviceConfiguredEvent,
     Dali103ManualConfigReadEvent,
-    ButtonFirmwareChangedEvent, Dali105FirmwareBlockEvent, Dali105FirmwareStepEvent,
+    ButtonFirmwareChangedEvent, Dali103ButtonStatisticsReadEvent, Dali105FirmwareBlockEvent, Dali105FirmwareStepEvent,
     MANUAL_CONFIG_WRITTEN_103, MANUAL_CONFIG_WRITTEN_3XX, MANUAL_CONFIG_WRITTEN_FEATURE,
     Dali103InstanceConfiguredEvent,
     Dali103ScanProgressEvent,

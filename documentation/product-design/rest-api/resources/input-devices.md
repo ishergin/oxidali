@@ -25,6 +25,8 @@ control gear ([09 §Part 103](../../../architecture/09-dali-protocol-rules.md#pa
 | `GET` | `{short_address}/button/settings` | Копия настроек кнопки DB4B | `200`; `404 not_a_button` |
 | `PUT` | `{short_address}/button/settings` | Записать настройки в кнопку | `202` `config_write` |
 | `POST` | `{short_address}/button/settings/refresh` | Перечитать настройки с кнопки | `202` `config_write` |
+| `GET` | `{short_address}/button/statistics` | Счётчики самой кнопки DB4B, прочитанные последними | `200`; `404 not_a_button` |
+| `POST` | `{short_address}/button/statistics/refresh` | Прочитать счётчики с кнопки | `202` `config_write` |
 | `POST` | `{short_address}/button/replace` | Поставить новую кнопку DB4B на место сгоревшей | `202` `config_write` |
 | `POST` | `{short_address}/button/factory-reset` | Вернуть кнопке DB4B заводские настройки | `202` `config_write` |
 | `POST` | `{short_address}/events/setup` | Дать всем инстансам схему событий 2 | `202` `config_write` |
@@ -213,6 +215,11 @@ control gear ([09 §Part 103](../../../architecture/09-dali-protocol-rules.md#pa
 правит кто-то другой, `not_a_button`, если банк настроек чужого формата, и `button_record_unknown`,
 если такой записи контроллер не понимает; копия тогда остаётся прежней. Изменение копии приходит
 кадром `InputDeviceChangedEvent`.
+
+## `GET …/button/statistics`
+
+Счётчики самой кнопки, прочитанные последними, и `refresh`, который их читает: поля и ошибки —
+[модуль](../../runtime-modules/dali-button/statistics.md#ресурс). Отказы — как у [`GET …/button`](#get-button).
 
 ## `POST …/button/replace`
 

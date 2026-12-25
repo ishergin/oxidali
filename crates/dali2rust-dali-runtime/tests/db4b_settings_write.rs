@@ -4,6 +4,7 @@ use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use dali2rust_adapters::dali::transport::mock::MockDaliTransport;
 use dali2rust_adapters::dali::transport::sim::SimDaliTransport;
 use dali2rust_bsp::slice_store_files::InMemorySliceStore;
 use dali2rust_bus::{
@@ -70,6 +71,7 @@ struct Line {
     fault: Option<(Fault, usize)>,
     exchanges: usize,
     sent: Vec<[u8; 3]>,
+    later_banks: MockDaliTransport,
     interruption: Option<(usize, Box<dyn FnOnce() + Send>)>,
 }
 
@@ -78,6 +80,12 @@ impl Line {
         if let Some((_, happen)) = self.interruption.take_if(|(at, _)| *at == self.exchanges) {
             happen();
         }
+    }
+
+    fn hears(&mut self, frame: [u8; 3], answered: bool, settle: u32) -> Result<TransferOutcome, Frame24Error<()>> {
+        let later = self.later_banks.exchange_frame24_with_settle(frame, answered, settle)?;
+        let own = self.sim.exchange_frame24_with_settle(frame, answered, settle).map_err(|_| Frame24Error::Unsupported)?;
+        Ok(if matches!(later, TransferOutcome::Answer(_)) { later } else { own })
     }
 
     fn strike(&self) -> Option<Fault> {
@@ -115,7 +123,7 @@ impl DaliTransport for Line {
             Some(Fault::ForeignFrame) => return Ok(TransferOutcome::ForeignInWindow),
             _ => {}
         }
-        let heard = self.sim.exchange_frame24_with_settle(frame, answered, settle).map_err(|_| Frame24Error::Unsupported)?;
+        let heard = self.hears(frame, answered, settle)?;
         Ok(if struck == Some(Fault::AnswerLost) { TransferOutcome::NoAnswer } else { heard })
     }
 
@@ -143,7 +151,7 @@ impl Stack {
     fn on_the_wire() -> Self {
         let gate = Arc::new(WireActivity::new());
         let sim = SimDaliTransport::new(Vec::new()).with_demo_input_devices();
-        let transport = Arc::new(Mutex::new(Line { sim, gate, fault: None, exchanges: 0, sent: Vec::new(), interruption: None }));
+        let transport = Arc::new(Mutex::new(Line { sim, gate, fault: None, exchanges: 0, sent: Vec::new(), later_banks: MockDaliTransport::new(), interruption: None }));
         Self::started(transport, Arc::new(InMemorySliceStore::new()))
     }
 
@@ -574,4 +582,5 @@ fn setting_events_up_touches_the_scheme_of_the_named_device_only() {
 mod db4b_settings_write {
     mod key_saves;
     mod replacements;
+    mod statistics;
 }

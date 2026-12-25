@@ -7,6 +7,7 @@ mod transmit;
 
 use dali2rust_button_core::frame::{Received, Reply};
 use dali2rust_button_core::outbox::{Outcome, Transmit};
+use dali2rust_button_core::statistics::count;
 
 pub use application::Application;
 pub use plan::{TxPlan, PLAN_EDGES};
@@ -170,7 +171,7 @@ impl<A: Application> Board<A> {
         self.application.transmitted(now, outcome);
         match outcome {
             Outcome::Sent(_) => self.tx.attempts = 0,
-            Outcome::Lost => self.tx.dropped = self.tx.dropped.wrapping_add(1),
+            Outcome::Lost => self.tx.count_lost(),
         }
         self.next = None;
         self.drive = false;
@@ -198,7 +199,8 @@ impl<A: Application> Board<A> {
         self.take_answer(if bits == 8 { Answer::Given(Reply::Byte(data as u8)) } else { Answer::Foreign });
         let entropy = self.entropy();
         let received = Received { data, bits: bits as u8, start: self.rx.start, end };
-        let reply = self.application.receive(&received, entropy);
+        let line = || self.tx.line_counts(self.frames, self.replies);
+        let reply = self.application.receive(&received, line, entropy);
         self.refresh_next(end);
         if reply != Reply::None {
             self.schedule_reply(reply, end);
@@ -232,6 +234,9 @@ impl<A: Application> Board<A> {
     fn bus_lost(&mut self) {
         self.power_lost = true;
         self.power_losses = self.power_losses.wrapping_add(1);
+        if !self.replying {
+            self.tx.count_lost();
+        }
         self.drive = false;
         self.tx.state = TxState::Idle;
         self.tx.attempts = 0;
@@ -277,6 +282,7 @@ impl<A: Application> Board<A> {
     pub fn supply(&mut self, calibrated: bool, supply_good: bool) {
         self.calibrated = calibrated;
         self.supply_good = supply_good;
+        let own = !self.replying;
         if !supply_good {
             self.discard_reply();
         }
@@ -285,6 +291,9 @@ impl<A: Application> Board<A> {
         }
         if (calibrated || self.replying) && supply_good || self.tx.state == TxState::Idle {
             return;
+        }
+        if own {
+            self.tx.count_lost();
         }
         self.drive = false;
         self.tx.state = TxState::Idle;
@@ -409,9 +418,12 @@ impl<A: Application> Board<A> {
 
     fn stopped(&mut self, now: Micros) {
         if self.replying {
-            self.replies = self.replies.wrapping_add(1);
+            count(&mut self.replies);
         } else {
             self.tx.sent = self.tx.sent.wrapping_add(1);
+            if let Some(next) = &self.next {
+                self.tx.count_sent(next);
+            }
             if self.next.is_some_and(|next| next.expects_answer) {
                 self.answer = Answer::Awaited;
                 self.tx.state = TxState::Answer;
@@ -434,7 +446,7 @@ impl<A: Application> Board<A> {
 
     fn violation_step(&mut self, now: Micros) {
         if reached(now, self.tx.due) {
-            self.replies = self.replies.wrapping_add(1);
+            count(&mut self.replies);
             self.finish_frame(now, true);
         }
     }

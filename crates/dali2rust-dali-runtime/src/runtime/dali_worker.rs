@@ -56,6 +56,7 @@ mod button_identity;
 mod button_replace;
 mod button_reset;
 mod button_settings;
+mod button_statistics;
 mod button_status;
 mod commissioning;
 mod counters;
@@ -494,6 +495,8 @@ dali2rust_contracts::dispatch_bus_commands! {
     ),
     Dali103ButtonSettingsReadCommand(read) =>
         button_settings::handle_button_settings_read(controller, env, correlation_id, origin, read),
+    Dali103ButtonStatisticsReadCommand(read) =>
+        button_statistics::handle_button_statistics_read(controller, env, correlation_id, origin, read),
     Dali103ButtonSettingsStageCommand(chunk) => env.settings_stage.put(correlation_id, chunk),
     Dali103ButtonSettingsWriteCommand(write) =>
         button_settings::handle_button_settings_write(controller, env, correlation_id, origin, write),

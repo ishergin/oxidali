@@ -1,5 +1,5 @@
 use dali2rust_contracts::msg::{
-    ButtonPause, Dali103FeedbackConfigureCommand, Dali103InstanceConfigureCommand, ProbeAudience,
+    ButtonCounters, ButtonPause, Dali103FeedbackConfigureCommand, Dali103InstanceConfigureCommand, ProbeAudience,
 };
 
 use crate::dali::db4b::{crc16, Settings};
@@ -54,6 +54,12 @@ pub struct ButtonSettingsCopy {
     pub generation: u16,
     pub read_at_ms: u64,
     pub settings: Settings,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ButtonStatisticsCopy {
+    pub read_at_ms: u64,
+    pub counters: Option<ButtonCounters>,
 }
 
 impl ButtonSettingsCopy {

@@ -1,11 +1,12 @@
 use dali2rust_button_core::core::Core;
 use dali2rust_button_core::frame::{Received, Reply};
 use dali2rust_button_core::outbox::{Outcome, Transmit};
+use dali2rust_button_core::statistics::LineCounts;
 
 use crate::time::Micros;
 
 pub trait Application {
-    fn receive(&mut self, frame: &Received, entropy: u32) -> Reply;
+    fn receive(&mut self, frame: &Received, line: impl FnOnce() -> LineCounts, entropy: u32) -> Reply;
     fn inputs(&mut self, now: Micros, pressed: u8);
     fn next(&mut self, now: Micros) -> Option<Transmit>;
     fn transmitted(&mut self, now: Micros, outcome: Outcome);
@@ -15,8 +16,8 @@ pub trait Application {
 }
 
 impl Application for Core {
-    fn receive(&mut self, frame: &Received, entropy: u32) -> Reply {
-        Self::receive(self, frame, entropy)
+    fn receive(&mut self, frame: &Received, line: impl FnOnce() -> LineCounts, entropy: u32) -> Reply {
+        Self::receive(self, frame, line, entropy)
     }
 
     fn inputs(&mut self, now: Micros, pressed: u8) {
