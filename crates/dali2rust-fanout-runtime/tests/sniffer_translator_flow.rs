@@ -1358,3 +1358,15 @@ fn half_a_membership_pair_writes_nothing() {
         assert_eq!(body.observed_kind, ObservedKind::TargetStateObserved, "IEC 62386-102 §11.4.17: executed only when repeated");
     }
 }
+
+// IEC 62386-101 §9.3
+#[test]
+fn a_membership_pair_split_by_another_command_writes_nothing() {
+    let harness = spawn_harness();
+    harness.tx.send(forward16_at(ADD_SHORT_3_TO_GROUP_5, 1_000)).expect("send");
+    harness.tx.send(forward16_at(DAPC_TO_SHORT_17, 1_040)).expect("send");
+    harness.tx.send(forward16_at(ADD_SHORT_3_TO_GROUP_5, 1_080)).expect("send");
+    harness.tx.send(forward16_at(DAPC_TO_SHORT_17, 1_400)).expect("send");
+    let kinds = [recv_observed(&harness).1.observed_kind, recv_observed(&harness).1.observed_kind];
+    assert_eq!(kinds, [ObservedKind::TargetStateObserved; 2], "the two halves were not consecutive");
+}
