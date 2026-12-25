@@ -1,3 +1,5 @@
+mod support;
+
 use dali2rust_contracts::msg::{KeyAddress, StepKind};
 use dali2rust_domain::dali::ses::line_time::{unit_ms, COLOUR_FRAMES};
 use dali2rust_domain::key_actions::{KeyAction, KeyEffect, KeyGesture, KeyTarget};
@@ -5,6 +7,7 @@ use dali2rust_rules_model::{InputRef, LampRef, LightTarget};
 use dali2rust_rules_runtime::{
     ChangeOrigin, Effect, Engine, EngineInput, GroupState, InputEventKind, InputState, KnobAction, LampState, LightVerb, WorldSnapshot,
 };
+use support::cluster::{known_cluster, world, CHANNEL};
 
 const SHORT: u8 = 5;
 const KNOB: u8 = 0;
@@ -450,6 +453,38 @@ fn the_first_lamp_of_a_turn_that_is_lit_leaves_the_dark_ones_after_it_dark() {
     assert_eq!(turned_up(&[(1, true, None), dark], &[1, 2]), [(lamp(1), LightVerb::DimUp)]);
 }
 
+fn turned_on_a_channel(own_lamp: Option<bool>, position: u16) -> Vec<LightVerb> {
+    let port = known_cluster();
+    port.with(|c| {
+        c.channels.insert(CHANNEL, None);
+        c.linked = vec![(0, GROUP)];
+    });
+    let lamps: Vec<(u8, u8)> = own_lamp.map(|is_lit| (1, if is_lit { 100 } else { 0 })).into_iter().chain([(2, 0)]).collect();
+    let (room, cluster) = (Room::lit(&lamps).at(0), world(&port, 0).cluster);
+    let mut now = WorldSnapshot { cluster, ..room };
+    now = now.with_view(|view| view.groups.iter_mut().for_each(|group| group.members = own_lamp.map_or(0, |_| 0b10)));
+    let mut engine = Engine::new(0);
+    let targets = vec![KeyTarget::Channel(CHANNEL), KeyTarget::Lamp { adapter_id: 0, id: 2 }];
+    engine.set_knobs(vec![knob_on(KeyGesture::Turn, targets, KeyEffect::TurnBrightness)]);
+    let turned = engine.handle(event(KNOB, InputEventKind::PositionChanged, position), &now);
+    let verb = |effect: &Effect| match effect {
+        Effect::ClusterLight { verb, .. } | Effect::Light { verb, .. } => *verb,
+        other => panic!("{other:?}"),
+    };
+    turned.iter().flat_map(|outcome| outcome.effects.iter().map(verb)).collect()
+}
+
+#[test]
+fn our_own_lamps_answer_for_a_channel_nobody_knows_and_the_rest_of_it_is_still_dimmed() {
+    let lights_up = LightVerb::Step(StepKind::OnAndUp);
+    assert_eq!(turned_on_a_channel(Some(true), CENTRE + 1), [LightVerb::DimUp], "its dark lamps and the dark lamp after it stay dark");
+    assert_eq!(turned_on_a_channel(Some(false), CENTRE + 1), [lights_up, level(8)]);
+    assert_eq!(turned_on_a_channel(None, CENTRE + 1), [lights_up, level(8)]);
+    for own_lamp in [Some(true), Some(false), None] {
+        assert_eq!(turned_on_a_channel(own_lamp, CENTRE - 1), [LightVerb::DimDown], "a lamp elsewhere may be lit");
+    }
+}
+
 #[test]
 fn many_lamps_take_turns_and_every_one_gets_the_last_level() {
     let levels: Vec<(u8, u8)> = (0..32).map(|id| (id, 50 + id)).collect();
@@ -834,6 +869,22 @@ fn a_key_next_to_a_knob_without_a_push_is_not_its_push() {
     bench.hear(event(PUSH, InputEventKind::Press, 1));
     bench.position(CENTRE + 1);
     assert_eq!(bench.verbs(), [level(108)]);
+}
+
+#[test]
+fn a_temperature_goes_on_from_the_lit_lamps_then_from_the_dark_ones_and_only_then_from_its_limit() {
+    let first_step = |lamps: &[(u8, bool, Option<u16>)]| {
+        let lamps = lamps.iter().map(|&(id, is_on, kelvin)| (id, is_on, Some(if is_on { 100 } else { 0 }), kelvin)).collect();
+        let mut bench = Bench::new(Room { lamps, ..Room::lit(&[]) }, &[(KeyGesture::Turn, white())]);
+        bench.position(CENTRE + 1);
+        bench.last()
+    };
+    let (from_3000, from_4000) = (first_step(&[(1, true, Some(3_000))]), first_step(&[(1, true, Some(4_000))]));
+    assert_ne!(from_3000, from_4000);
+    assert_eq!(first_step(&[(1, false, Some(4_000))]), from_4000, "a dark lamp keeps its temperature");
+    assert_eq!(first_step(&[(1, false, Some(4_000)), (2, true, Some(3_000))]), from_3000, "a lit lamp comes first");
+    assert_eq!(first_step(&[(1, true, None), (2, false, Some(4_000))]), from_4000);
+    assert_eq!(first_step(&[(1, true, None), (2, false, None)]), first_step(&[(1, true, Some(LIMITS.0))]), "nobody knows any");
 }
 
 #[test]

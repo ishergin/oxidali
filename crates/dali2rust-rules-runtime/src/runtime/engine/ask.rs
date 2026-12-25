@@ -1,7 +1,7 @@
 use dali2rust_rules_model::{Action, AskedTarget, ClusterLightTarget, Condition, GroupRef, LightOp, LightTarget};
 
 use super::cause::{Asked, EventCtx};
-use super::cluster::{our_groups, part_is_lit, sender, target_is_lit};
+use super::cluster::{known_to_be_lit, our_groups, sender};
 use super::counters::bump;
 use super::exec::{ExecEnv, Job};
 use super::steps::FlatStep;
@@ -37,7 +37,7 @@ fn toggled(world: &WorldSnapshot, ctx: &EventCtx, action: &Action) -> Option<Lig
 fn first_unknown(world: &WorldSnapshot, ctx: &EventCtx, targets: &[AskedTarget]) -> Option<LightTarget> {
     let is_known = |target: &AskedTarget| match target {
         AskedTarget::Local(target) => world.known_to_be_lit(target).is_some(),
-        AskedTarget::Cluster(target) => target_is_lit(world, target).or_else(|| part_is_lit(world, target)).is_some(),
+        AskedTarget::Cluster(target) => known_to_be_lit(world, target).is_some(),
     };
     if targets.iter().any(is_known) {
         return None;
@@ -61,7 +61,7 @@ fn unread_part(world: &WorldSnapshot, ctx: &EventCtx, target: &ClusterLightTarge
         }
         ClusterLightTarget::Channel(channel) => {
             sender(world).ok()?;
-            let is_known = target_is_lit(world, target).or_else(|| part_is_lit(world, target)).is_some();
+            let is_known = known_to_be_lit(world, target).is_some();
             let is_lit = is_known || answer_of_our_part(world, ctx, target) == Some(true);
             our_groups(world, *channel).find_map(|group| unread(world, ctx, whole(group))).filter(|_| !is_lit)
         }

@@ -378,6 +378,14 @@ fn a_channel_of_unknown_state_leaves_the_way_of_a_hold_to_the_lamp_after_it() {
 }
 
 #[test]
+fn our_own_lamps_say_how_a_hold_dims_a_channel_nobody_knows() {
+    let port = known_cluster();
+    let raised = LightVerb::Step(StepKind::OnAndUp);
+    assert_eq!(channel_done("dim_alternate()", &with_our_part(&port, our_part(true, 0b11, true))), Ok(LightVerb::DimUp));
+    assert_eq!(channel_done("dim_alternate()", &with_our_part(&port, our_part(false, 0b11, true))), Ok(raised));
+}
+
+#[test]
 fn a_cluster_scene_recall_names_its_record_and_scope() {
     let port = known_cluster();
     assert_eq!(

@@ -55,9 +55,13 @@ impl<'a> Room<'a> {
         self.lamps.iter().filter(|lamp| is_member(lamp)).copied().collect()
     }
 
-    pub(super) fn lit_at(&self, place: &AskedTarget) -> Vec<LampState> {
+    pub(super) fn at(&self, place: &AskedTarget) -> Vec<LampState> {
         let AskedTarget::Local(target) = place else { return Vec::new() };
-        let mut lamps = self.members(target);
+        self.members(target)
+    }
+
+    pub(super) fn lit_at(&self, place: &AskedTarget) -> Vec<LampState> {
+        let mut lamps = self.at(place);
         lamps.retain(|lamp| lamp.is_on);
         lamps
     }

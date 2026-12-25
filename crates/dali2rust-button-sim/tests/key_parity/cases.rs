@@ -213,7 +213,7 @@ fn is_the_same_turn(effect: &KeyEffect, targets: &[KeyTarget], start: &Start) ->
     let first_is_lit = is_lit(if targets == [lamp(3)] { 3 } else if targets[0] == lamp(4) { 4 } else { 0 });
     match effect {
         KeyEffect::TurnBrightness => first_is_lit,
-        _ => (0..LAMPS).all(is_lit) && !start.coloured && targets.len() <= TARGETS_AT_FULL_PACE,
+        _ => !start.coloured && targets.len() <= TARGETS_AT_FULL_PACE,
     }
 }
 

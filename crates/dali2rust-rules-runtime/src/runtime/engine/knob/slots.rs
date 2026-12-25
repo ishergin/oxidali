@@ -3,7 +3,7 @@ use dali2rust_domain::key_actions::KeyTarget;
 use dali2rust_platform::small_sort::insertion_sort_by;
 use dali2rust_rules_model::{place_of, AskedTarget, ClusterLightTarget, LampRef, LightTarget, ReadScope};
 
-use super::super::cluster::sender;
+use super::super::cluster::{known_to_be_lit, part_is_lit, sender, target_is_lit};
 use super::super::group_read::read_channel;
 use super::super::outcome::{Effect, LightVerb, PartialReason};
 use super::super::world::{LampState, WorldSnapshot};
@@ -282,13 +282,11 @@ fn effect(place: AskedTarget, verb: LightVerb, world: &WorldSnapshot) -> Result<
     }
 }
 
-fn lit_channel(place: &AskedTarget, world: &WorldSnapshot) -> Option<bool> {
-    let AskedTarget::Cluster(ClusterLightTarget::Channel(channel)) = place else { return None };
-    read_channel(world.cluster()?, channel.number(), ReadScope::Cluster).ok()?.on
-}
-
 fn is_lit(place: &AskedTarget, room: &Room<'_>) -> Option<bool> {
-    let AskedTarget::Local(target) = place else { return lit_channel(place, room.world) };
+    let target = match place {
+        AskedTarget::Local(target) => target,
+        AskedTarget::Cluster(channel) => return known_to_be_lit(room.world, channel),
+    };
     let lamps = room.members(target);
     let is_dark = !lamps.is_empty() && lamps.iter().all(|lamp| lamp.power_known);
     if lamps.iter().any(|lamp| lamp.is_on) { Some(true) } else { is_dark.then_some(false) }
@@ -303,6 +301,11 @@ fn brightness_at(places: &[AskedTarget], clockwise: bool, room: &Room<'_>) -> Ve
     slots
 }
 
+fn lit_channel(channel: &ClusterLightTarget, world: &WorldSnapshot) -> Option<bool> {
+    let some_of_ours = || part_is_lit(world, channel).filter(|lit| *lit);
+    target_is_lit(world, channel).or_else(some_of_ours)
+}
+
 fn relative(place: AskedTarget, lit: Option<bool>, clockwise: bool) -> Option<Slot> {
     let acts = clockwise || lit != Some(false);
     let drive = Drive::By { travelled: 0, lit: lit == Some(true) };
@@ -310,8 +313,9 @@ fn relative(place: AskedTarget, lit: Option<bool>, clockwise: bool) -> Option<Sl
 }
 
 fn brightness_of(place: AskedTarget, clockwise: bool, room: &Room<'_>) -> Vec<Slot> {
-    let AskedTarget::Local(target) = place else {
-        return relative(place, lit_channel(&place, room.world), clockwise).into_iter().collect();
+    let target = match place {
+        AskedTarget::Local(target) => target,
+        AskedTarget::Cluster(channel) => return relative(place, lit_channel(&channel, room.world), clockwise).into_iter().collect(),
     };
     let lamps = room.members(&target);
     let lit: Vec<&LampState> = lamps.iter().filter(|lamp| lamp.is_on).collect();
@@ -347,6 +351,6 @@ const fn adapter_of(target: &LightTarget) -> u8 {
 fn temperature_of(deed: Deed, place: AskedTarget, clockwise: bool, room: &Room<'_>) -> Slot {
     let lit = room.lit_at(&place);
     let (low, high) = deed.span();
-    let known = lit.iter().find_map(|lamp| lamp.cct_kelvin).map(|kelvin| deed.place_of_kelvin(kelvin));
+    let known = lit.iter().chain(&room.at(&place)).find_map(|lamp| lamp.cct_kelvin).map(|kelvin| deed.place_of_kelvin(kelvin));
     slot(deed, place, known.unwrap_or(if clockwise { low } else { high })).over(&lit, room)
 }
