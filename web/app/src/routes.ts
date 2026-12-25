@@ -40,7 +40,7 @@ const ROUTES: { re: RegExp; name: Route['name']; keys: string[] }[] = [
   { re: /^\/devices\/(\d+)\/([a-z-]+)$/, name: 'device', keys: ['short', 'tab'] },
   { re: /^\/input-devices$/, name: 'input-devices', keys: [] },
   { re: /^\/input-devices\/(\d+)$/, name: 'input-device', keys: ['short'] },
-  { re: /^\/input-devices\/(\d+)\/(\d+|settings|keys)$/, name: 'input-device', keys: ['short', 'instance'] },
+  { re: /^\/input-devices\/(\d+)\/(\d+|settings|statistics|keys)$/, name: 'input-device', keys: ['short', 'instance'] },
   { re: /^\/lamps$/, name: 'lamps', keys: [] },
   { re: /^\/groups$/, name: 'groups', keys: [] },
   { re: /^\/scenes$/, name: 'scenes', keys: [] },
