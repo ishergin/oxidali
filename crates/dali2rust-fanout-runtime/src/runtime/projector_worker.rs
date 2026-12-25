@@ -84,6 +84,9 @@ impl ObservedCoalescer {
 
     fn fold(&mut self, body: &DaliObservedFrameEvent) -> u32 {
         let held = self.pending.len();
+        if self.pending.last().is_some_and(|earlier| repeats_a_dim(body, earlier)) {
+            self.pending.pop();
+        }
         self.pending.retain(|earlier| !restates(body, earlier));
         u32::try_from(held - self.pending.len()).unwrap_or(u32::MAX)
     }
@@ -95,6 +98,12 @@ impl ObservedCoalescer {
     fn push(&mut self, body: &DaliObservedFrameEvent) {
         self.pending.push(body.clone());
     }
+}
+
+// IEC 62386-102 §9.8.2
+fn repeats_a_dim(later: &DaliObservedFrameEvent, earlier: &DaliObservedFrameEvent) -> bool {
+    let dims = |body: &DaliObservedFrameEvent| body.observed_kind == ObservedKind::DimmingObserved;
+    dims(later) && dims(earlier) && later.level_transition == earlier.level_transition
 }
 
 fn restates(later: &DaliObservedFrameEvent, earlier: &DaliObservedFrameEvent) -> bool {
@@ -187,7 +196,7 @@ fn handle_event_frame(frame: &BusFrame, ctx: &Ctx<'_>, coalescer: &mut ObservedC
     };
     let meta = &ev.meta;
     if let BusEventPayload::DaliObservedFrameEvent(body) = &ev.payload {
-        if body.observed_kind == ObservedKind::TargetStateObserved {
+        if matches!(body.observed_kind, ObservedKind::TargetStateObserved | ObservedKind::DimmingObserved) {
             hold_observed(ctx, coalescer, body);
             return;
         }

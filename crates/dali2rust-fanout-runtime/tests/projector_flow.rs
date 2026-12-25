@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use dali2rust_test_support::{recv_command_matching, wait_until};
 
@@ -2226,6 +2226,67 @@ fn a_foreign_up_or_down_reaches_every_lamp_it_reached_on_the_wire() {
     assert_eq!(lamps, [(Some(1), LevelTransition::Up), (Some(2), LevelTransition::Up)]);
     assert_eq!((told[2].short_address, told[2].transition), (Some(17), LevelTransition::Down));
     assert!(told.iter().all(|cmd| cmd.hold_hcl && cmd.source == RuntimeSource::Sniffer), "a hand moved them, not the schedule");
+}
+
+fn dim_of_17(transition: LevelTransition, after_ms: u32) -> DaliObservedFrameEvent {
+    let mut body = observed(ObservedKind::DimmingObserved, DaliTargetScope::Short, None, false);
+    body.short_address = Some(17);
+    body.level_transition = Some(transition);
+    stamped(body, after_ms)
+}
+
+// IEC 62386-102 §9.8.2
+#[test]
+fn the_repeats_of_a_held_key_are_projected_once_under_the_last_stamp() {
+    let projected = project_queued_burst((0..5).map(|n| dim_of_17(LevelTransition::Up, n * 200)).collect());
+
+    let (_, told) = recv_transition(&projected.tap);
+    assert_eq!((told.transition, told.observed_at_mono_ms), (LevelTransition::Up, Some(PRODUCER_MONO_MS + 800)));
+    assert_no_more_updates(&projected.tap);
+    assert_eq!(projected.counters.coalesced_observed.load(Ordering::Relaxed), 4);
+}
+
+const LAMPS_OF_A_FULL_LINE: u8 = 64;
+const PAUSES_OF_A_FULL_LINE: Duration = Duration::from_millis(7 * 15);
+
+#[test]
+fn a_command_to_a_full_line_reaches_all_sixty_four_lamps_in_paced_batches() {
+    let port = FakeReadPort {
+        group_rows: (0..LAMPS_OF_A_FULL_LINE).map(|lamp| group_row(lamp, lamp)).collect(),
+        ..FakeReadPort::default()
+    };
+    let told = DaliTargetStateAppliedEvent { group_id: Some(7), ..applied(DaliTargetScope::Group, setpoint(90), true) };
+    let projected = project_queued_events(port, vec![told.into()]);
+
+    let mut lamps = vec![recv_runtime_update(&projected.tap).1.update.virtual_lamp_id];
+    let first = Instant::now();
+    lamps.extend((1..LAMPS_OF_A_FULL_LINE).map(|_| recv_runtime_update(&projected.tap).1.update.virtual_lamp_id));
+    lamps.sort_unstable();
+    assert_eq!(lamps, (0..LAMPS_OF_A_FULL_LINE).map(Some).collect::<Vec<_>>());
+    assert!(first.elapsed() >= PAUSES_OF_A_FULL_LINE.mul_f32(0.9), "seven pauses stand between eight batches of eight");
+}
+
+#[test]
+fn a_dim_the_other_way_is_no_repeat() {
+    let projected = project_queued_burst(vec![dim_of_17(LevelTransition::Up, 0), dim_of_17(LevelTransition::Down, 200)]);
+
+    let told: Vec<_> = (0..2).map(|_| recv_transition(&projected.tap).1.transition).collect();
+    assert_eq!(told, [LevelTransition::Up, LevelTransition::Down]);
+    assert_eq!(projected.counters.coalesced_observed.load(Ordering::Relaxed), 0);
+}
+
+#[test]
+fn a_dim_after_a_level_is_no_repeat_of_the_dim_before_it() {
+    let projected = project_queued_burst(vec![
+        dim_of_17(LevelTransition::Up, 0),
+        stamped(sniffed_at_17(setpoint(120), true), 200),
+        dim_of_17(LevelTransition::Up, 400),
+    ]);
+
+    assert_eq!(recv_transition(&projected.tap).1.transition, LevelTransition::Up);
+    assert_eq!(recv_runtime_update(&projected.tap).1.update.setpoint, Some(setpoint(120)));
+    assert_eq!(recv_transition(&projected.tap).1.transition, LevelTransition::Up);
+    assert_eq!(projected.counters.coalesced_observed.load(Ordering::Relaxed), 0);
 }
 
 #[test]
