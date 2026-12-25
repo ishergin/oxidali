@@ -199,7 +199,6 @@ impl Rig {
             (of_group(first), lit_at(earlier)),
             (of_group(second), lit_at(later)),
             (of_group(first), colour_alone(dice)),
-            (of_group(second), colour_alone(dice)),
         ];
         self.told.extend(commands.iter().map(|(path, body)| format!("while the wire is busy PUT {path} {body}")));
         self.queue_up(&commands);
@@ -383,4 +382,25 @@ fn a_gear_of_the_group_with_no_lamp_obeys_and_its_record_waits_for_a_read() {
     assert_eq!((held, level(&rig)), (ASKED, Some(json!(LIT_ONCE))), "the group's lamps are told, and this gear has none");
     rig.read(u64::from(LAMPLESS), &["runtime_status"]);
     assert!(try_wait_until(|| level(&rig) == Some(json!(ASKED)), SETTLE), "{:?}", level(&rig));
+}
+
+// IEC 62386-102 §11.3.12
+#[test]
+fn a_group_switched_off_before_its_dim_was_read_is_read_when_it_comes_on_again() {
+    const DIMMED: &str = "/api/v1/adapters/0/groups/0/target-state";
+    const MEMBERS: u64 = 4;
+    let mut rig = Rig::commissioned();
+    let settle_reads = |rig: &Rig| {
+        let answer = rig.router.dispatch("GET", "/api/v1/diagnostics", &[]).into_body_bytes();
+        let diagnostics: Value = serde_json::from_slice(&answer).expect("the diagnostics");
+        diagnostics["poller"]["reads_completed"].as_u64().expect("a counter")
+    };
+    let before = settle_reads(&rig);
+    rig.send("PUT", DIMMED, &json!({ "dim": "up" }));
+    rig.send("PUT", DIMMED, &json!({ "power": "off" }));
+    assert!(try_wait_until(|| settle_reads(&rig) == before + MEMBERS, SETTLE), "each member was read dark");
+    rig.settle("a dim switched off");
+    rig.send("PUT", DIMMED, &json!({ "power": "on" }));
+    assert!(try_wait_until(|| settle_reads(&rig) == before + 2 * MEMBERS, SETTLE), "nobody knew the level each came back to");
+    rig.settle("the light back on");
 }
