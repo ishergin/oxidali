@@ -243,7 +243,7 @@ async fn dali_mock_forward_frames(world: &mut DaliWorld, expected: u64) {
     );
 }
 
-// ADP-001 SYS-247 INP-075 RULE-003 RULE-005 RULE-007 RULE-008 RULE-009 RULE-089 CFG-008 CFG-011 INP-073 CLU-014 CLU-056 RULE-096 RULE-097 RULE-099 CLU-397 KEYPAD-052
+// ADP-001 SYS-247 INP-075 RULE-003 RULE-005 RULE-007 RULE-008 RULE-009 RULE-089 CFG-008 CFG-011 INP-073 CLU-014 CLU-056 RULE-096 RULE-097 RULE-099 CLU-397 KEYPAD-052 GRP-083
 #[then(regex = r#"the response body should contain "([^"]+)""#)]
 async fn response_body_contains(world: &mut DaliWorld, expected: String) {
     let resp = world.last_response().expect("no response");
@@ -324,7 +324,7 @@ async fn then_transport_holds_an_exchange(world: &mut DaliWorld) {
 
 const HELD_EXCHANGE_BUDGET: Duration = Duration::from_secs(5);
 
-// SYS-230 SYS-231 SYS-232 SYS-233 SYS-234 PD-316 PD-317
+// SYS-230 SYS-231 SYS-232 SYS-233 SYS-234 PD-316 PD-317 GRP-083
 #[given(regex = r"^the DALI transport parks the next exchange for (\d+) milliseconds$")]
 async fn given_transport_parks_for(world: &mut DaliWorld, ms: u64) {
     world.dali_mock().lock().unwrap().block_next_send_for(ms);

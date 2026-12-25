@@ -490,6 +490,14 @@ async fn then_group_apply_result_lists_skipped(world: &mut DaliWorld, virtual_la
     assert_result_skips_lamp(world, virtual_lamp_id, &reason);
 }
 
+// GRP-083
+#[then(regex = r"^the level (\d+) for group (\d+) should eventually reach the wire$")]
+async fn then_group_level_eventually_on_wire(world: &mut DaliWorld, level: u8, group_id: u8) {
+    let expected = group_direct_arc_frame(group_id, level);
+    let mock = std::sync::Arc::clone(world.dali_mock());
+    wait_until(|| mock.lock().expect("mock lock").sent_frames().contains(&expected), MATRIX_TIMEOUT);
+}
+
 // GRP-070 CLU-100
 #[then(regex = r"^the DALI mock transport should have sent group (\d+) direct arc level (\d+)$")]
 async fn then_group_direct_arc_level(world: &mut DaliWorld, group_id: u8, level: u8) {
