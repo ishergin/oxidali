@@ -25,7 +25,7 @@ use dali2rust_domain::dali::pres::standard::StandardCommand;
 use dali2rust_domain::dali::types::DaliAddress;
 use dali2rust_platform::dali::TransferOutcome;
 
-use crate::fade::{fade_time_ms, RunningFade};
+use crate::fade::{fade_time_ms, Fader, RunningFade};
 use crate::luminaire::LuminaireBank;
 use crate::switching::Switching;
 
@@ -309,8 +309,7 @@ pub struct Gear {
     pub fade_time: u8,
     pub fade_rate: u8,
     pub extended_fade_time: u8,
-    fade: Option<RunningFade>,
-    now_ms: u64,
+    fader: Fader,
     pub groups: u16,
     pub scenes: [u8; SCENE_COUNT],
     pub lamp_failure: bool,
@@ -536,9 +535,7 @@ impl Gear {
             max_level: DEFAULT_MAX_LEVEL,
             fade_time: DEFAULT_FADE_TIME,
             fade_rate: DEFAULT_FADE_RATE,
-            extended_fade_time: 0,
-            fade: None,
-            now_ms: 0,
+            extended_fade_time: 0, fader: Fader::default(),
             groups: 0,
             scenes: [SCENE_UNSET; SCENE_COUNT],
             lamp_failure: false,
@@ -567,7 +564,7 @@ impl Gear {
     // IEC 62386-102 §9.13, Table 14
     // IEC 62386-209 Table 8
     pub fn power_cycle(&mut self) {
-        self.fade = None;
+        self.fader.running = None;
         if self.power_on.level != DAPC_MASK_LEVEL {
             self.level = self.power_on.level;
         }
@@ -1022,25 +1019,25 @@ impl Gear {
         }
         // IEC 62386-102 §9.5.1
         self.level = self.level.max(self.min_level);
-        let (from, started_ms) = (self.level, self.now_ms);
-        self.fade = Some(RunningFade { from, target, started_ms, lasts_ms });
+        let (from, started_ms) = (self.level, self.fader.now_ms);
+        self.fader.running = Some(RunningFade { from, target, started_ms, lasts_ms });
     }
 
     // IEC 62386-102 §9.5.9
     fn stop_fade(&mut self) {
-        if self.fade.take().is_some() {
+        if self.fader.running.take().is_some() {
             self.last_active_level = self.level;
         }
     }
 
     pub(crate) fn advance_to_ms(&mut self, now_ms: u64) {
-        self.now_ms = now_ms;
-        let Some(fade) = self.fade else {
+        self.fader.now_ms = now_ms;
+        let Some(fade) = self.fader.running else {
             return;
         };
         self.level = fade.level_at(now_ms, self.min_level);
         if fade.over(now_ms) {
-            self.fade = None;
+            self.fader.running = None;
         }
     }
 
@@ -1142,7 +1139,7 @@ impl Gear {
         if self.limit_error {
             raw |= STATUS_LIMIT_ERROR;
         }
-        if self.fade.is_some() {
+        if self.fader.running.is_some() {
             raw |= STATUS_FADE_RUNNING;
         }
         if self.reset_state {
@@ -1543,7 +1540,7 @@ fn reset_gear(gear: &mut Gear) {
     let enabled = gear.enabled;
     let faults = gear.faults;
     let executes_now = gear.executes_now;
-    let now_ms = gear.now_ms;
+    let now_ms = gear.fader.now_ms;
     let color_mode = gear.color_mode;
     let (color_x, color_y, color_ct) = (gear.color_x, gear.color_y, gear.color_ct);
     let tc_out_of_range = gear.tc_out_of_range;
@@ -1554,7 +1551,7 @@ fn reset_gear(gear: &mut Gear) {
     gear.enabled = enabled;
     gear.faults = faults;
     gear.executes_now = executes_now;
-    gear.now_ms = now_ms;
+    gear.fader.now_ms = now_ms;
     gear.power_cycle_seen = false;
     gear.color_mode = color_mode;
     gear.color_x = color_x;

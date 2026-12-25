@@ -5,6 +5,12 @@ const EXTENDED_MULTIPLIER_MS: [u64; 5] = [0, 100, 1_000, 10_000, 60_000];
 const EXTENDED_BASE_BITS: u8 = 0x0F;
 const EXTENDED_MULTIPLIER_SHIFT: u8 = 4;
 
+#[derive(Debug, Default)]
+pub(crate) struct Fader {
+    pub(crate) now_ms: u64,
+    pub(crate) running: Option<RunningFade>,
+}
+
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct RunningFade {
     pub(crate) from: u8,
