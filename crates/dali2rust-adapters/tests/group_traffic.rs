@@ -27,11 +27,12 @@ const ADD_TO_GROUP: u8 = 0x60;
 const REMOVE_FROM_GROUP: u8 = 0x70;
 const BROADCAST: u8 = 0xFF;
 const GO_TO_LAST_ACTIVE_LEVEL: u8 = 0x0A;
-const LIT_AT_A_LEVEL_NOBODY_KNOWS: &str = "is lit at a level nobody knows";
 const FOREIGN_DIMMING: [u8; 9] = [0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, GO_TO_LAST_ACTIVE_LEVEL];
 const OWN_DIMMING: [&str; 6] = ["up", "down", "step_up", "step_down", "on_and_step_up", "step_down_and_off"];
 const MIREK_PER_KELVIN: u64 = 1_000_000;
 const TC_RANGE: (u16, u16) = (153, 370);
+const OVERLAPPING_GROUPS: [(u8, u8); 6] = [(0, 1), (1, 0), (1, 2), (2, 1), (1, 3), (3, 1)];
+const SEND_PATIENCE: Duration = Duration::from_secs(1);
 
 struct Lamp {
     groups: u16,
@@ -90,7 +91,6 @@ struct Rig {
     absent: Vec<u8>,
     told: Vec<String>,
     marks: u8,
-    recalled_a_last_level: bool,
     _runtime: Box<BusStackRuntime>,
 }
 
@@ -123,7 +123,7 @@ impl Rig {
             &[],
             HttpTestPorts::default(),
         );
-        let mut rig = Self { router, wire, absent: Vec::new(), told: Vec::new(), marks: 0, recalled_a_last_level: false, _runtime: runtime };
+        let mut rig = Self { router, wire, absent: Vec::new(), told: Vec::new(), marks: 0, _runtime: runtime };
         rig.send("POST", "/api/v1/adapters/0/discovery-runs", &json!({ "mode": "scan_known_short_addresses" }));
         assert!(try_wait_until(|| rig.devices().len() == LAMPS.len(), SCAN_PATIENCE), "{:?}", rig.devices());
         for short in 0..LAMPS.len() {
@@ -165,41 +165,76 @@ impl Rig {
         }).collect()
     }
 
-    // IEC 62386-102 §11.3.12
-    fn read_the_last_levels_nobody_knew(&mut self) {
-        if !std::mem::take(&mut self.recalled_a_last_level) {
-            return;
-        }
-        let honest = || self.differences().iter().all(|difference| difference.contains(LIT_AT_A_LEVEL_NOBODY_KNOWS));
-        assert!(try_wait_until(honest, SETTLE), "{:#?}\n{:#?}", self.differences(), self.told);
-        for device in self.devices().iter().filter(|device| device["state"]["level"].is_null()) {
-            self.read(device["short_address"].as_u64().expect("an address"), &["runtime_status"]);
-        }
-    }
-
     fn settle(&mut self, after: &str) {
-        self.read_the_last_levels_nobody_knew();
         let settled = try_wait_until(|| self.differences().is_empty(), SETTLE);
         assert!(settled, "after {after}\n{:#?}\n{:#?}", self.differences(), self.told);
     }
 
     fn own(&mut self, dice: &mut Dice) {
         let group = format!("/api/v1/adapters/0/groups/{}/target-state", dice.roll(GROUPS));
-        let (method, path, body) = match dice.roll(12) {
+        let (method, path, body) = match dice.roll(14) {
             0..=3 => ("PUT", group, json!({ "power": "on", "level": dice.level() })),
             4 => ("PUT", group, json!({ "power": dice.one_of(&["on", "off"]) })),
             5 => ("PUT", group, json!({ "recall": dice.one_of(&["max_level", "min_level"]) })),
             6..=8 => ("PUT", group, json!({ "dim": dice.one_of(&OWN_DIMMING) })),
             9 => ("PUT", white_group(dice), white(dice)),
+            11 => ("PUT", white_group(dice), colour_alone(dice)),
+            12 => return self.two_overlapping_groups_while_the_wire_is_busy(dice),
             10 => ("PUT", format!("{DEVICES}/{}/target-state", dice.roll(u32::from(MARKER))), json!({ "power": "on", "level": dice.level() })),
             _ => {
                 let recall = json!({ "scope": "group", "group_id": dice.roll(GROUPS) });
                 ("POST", format!("/api/v1/adapters/0/scenes/{SCENE}/recall"), recall)
             }
         };
-        self.recalled_a_last_level |= body == json!({ "power": "on" });
         self.told.push(format!("own {method} {path} {body}"));
         self.send(method, &path, &body);
+    }
+
+    fn two_overlapping_groups_while_the_wire_is_busy(&mut self, dice: &mut Dice) {
+        let (first, second) = dice.one_of(&OVERLAPPING_GROUPS);
+        let of_group = |group: u8| format!("/api/v1/adapters/0/groups/{group}/target-state");
+        let (earlier, later) = (dice.level(), dice.level());
+        let commands = [
+            (format!("{DEVICES}/{MARKER}/target-state"), lit_at(dice.level())),
+            (of_group(first), lit_at(earlier)),
+            (of_group(second), lit_at(later)),
+            (of_group(first), colour_alone(dice)),
+            (of_group(second), colour_alone(dice)),
+        ];
+        self.told.extend(commands.iter().map(|(path, body)| format!("while the wire is busy PUT {path} {body}")));
+        self.queue_up(&commands);
+        self.assert_levels(|groups| match (groups & 1 << second != 0, groups & 1 << first != 0) {
+            (true, _) => Some(later),
+            (false, true) => Some(earlier),
+            _ => None,
+        });
+    }
+
+    fn queue_up(&self, commands: &[(String, Value)]) {
+        let busy = self.wire.lock().expect("the simulated wire");
+        std::thread::scope(|senders| {
+            for (path, body) in commands {
+                let sent = commands_published(&self.router);
+                let router = &self.router;
+                senders.spawn(move || {
+                    let status = router.dispatch("PUT", path, body.to_string().as_bytes()).status;
+                    assert!((200..300).contains(&status), "PUT {path} {body} answered {status}");
+                });
+                assert!(try_wait_until(|| commands_published(router) > sent, SEND_PATIENCE), "{path} was not sent");
+            }
+            drop(busy);
+        });
+    }
+
+    fn assert_levels(&self, asked: impl Fn(u16) -> Option<u8>) {
+        let sim = self.wire.lock().expect("the simulated wire");
+        for gear in sim.fleet().gears().iter().filter(|gear| gear.enabled) {
+            let Some(level) = asked(gear.groups) else {
+                continue;
+            };
+            let held = level.clamp(gear.min_level, gear.max_level);
+            assert_eq!(gear.level, held, "a gear in groups {:#07b}\n{:#?}", gear.groups, self.told);
+        }
     }
 
     fn foreign(&mut self, dice: &mut Dice) {
@@ -228,7 +263,6 @@ impl Rig {
         let mut sim = self.wire.lock().expect("the simulated wire");
         for frame in frames {
             self.told.push(format!("foreign {:02X}{:02X}", frame[0], frame[1]));
-            self.recalled_a_last_level |= frame[0] & 1 == 1 && frame[1] == GO_TO_LAST_ACTIVE_LEVEL;
             let frame = u16::from_be_bytes(*frame);
             assert!(sim.inject_foreign_frame(frame), "the sniffer's queue is full");
             sim.fleet_mut().exchange(frame, false);
@@ -258,17 +292,31 @@ fn white_group(dice: &mut Dice) -> String {
 }
 
 fn white(dice: &mut Dice) -> Value {
-    let kelvin = 2_800 + dice.roll(35) * 100;
-    json!({ "power": "on", "level": dice.level(), "color_mode": "cct", "color_temperature_kelvin": kelvin })
+    json!({ "power": "on", "level": dice.level(), "color_mode": "cct", "color_temperature_kelvin": kelvin(dice) })
+}
+
+fn colour_alone(dice: &mut Dice) -> Value {
+    json!({ "color_mode": "cct", "color_temperature_kelvin": kelvin(dice) })
+}
+
+fn kelvin(dice: &mut Dice) -> u32 {
+    2_800 + dice.roll(35) * 100
+}
+
+fn lit_at(level: u8) -> Value {
+    json!({ "power": "on", "level": level })
+}
+
+fn commands_published(router: &Router) -> u64 {
+    let answer = router.dispatch("GET", "/api/v1/stats", &[]).into_body_bytes();
+    let stats: Value = serde_json::from_slice(&answer).expect("the statistics");
+    stats["bus"]["commands_published_total"].as_u64().expect("a counter")
 }
 
 // IEC 62386-102 §9.4
 fn differs(gear: &Gear, seen: &Value) -> Option<String> {
     if seen["groups_membership"] != gear.groups {
         return Some(format!("is in groups {:#07b}, not {}", gear.groups, seen["groups_membership"]));
-    }
-    if seen["state"]["level"].is_null() && seen["state"]["power"] == "on" && gear.level > 0 {
-        return Some(LIT_AT_A_LEVEL_NOBODY_KNOWS.to_owned());
     }
     let held = seen["state"]["level"].as_u64().map(|asked| match asked {
         0 => 0,
@@ -319,4 +367,20 @@ fn the_registry_ends_every_burst_of_group_traffic_with_what_the_gears_hold() {
     for seed in seeds {
         an_evening_of_group_traffic(seed);
     }
+}
+
+#[test]
+fn a_gear_of_the_group_with_no_lamp_obeys_and_its_record_waits_for_a_read() {
+    const LAMPLESS: u8 = 1;
+    const ASKED: u8 = 77;
+    let mut rig = Rig::commissioned();
+    rig.send("DELETE", &format!("/api/v1/adapters/0/virtual-lamps/{LAMPLESS}/binding"), &json!({}));
+    rig.send("PUT", "/api/v1/adapters/0/groups/0/target-state", &lit_at(ASKED));
+    rig.mark();
+
+    let level = |rig: &Rig| rig.devices().iter().find(|device| device["short_address"] == LAMPLESS).map(|device| device["state"]["level"].clone());
+    let held = rig.wire.lock().expect("the simulated wire").fleet().gears()[usize::from(LAMPLESS)].level;
+    assert_eq!((held, level(&rig)), (ASKED, Some(json!(LIT_ONCE))), "the group's lamps are told, and this gear has none");
+    rig.read(u64::from(LAMPLESS), &["runtime_status"]);
+    assert!(try_wait_until(|| level(&rig) == Some(json!(ASKED)), SETTLE), "{:?}", level(&rig));
 }
