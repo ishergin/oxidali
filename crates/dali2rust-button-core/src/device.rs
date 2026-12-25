@@ -1,7 +1,8 @@
-use crate::banks::{identity_byte, BankWrite, Identity, SettingsBank, SETTINGS_BANK};
+use crate::banks::{identity_byte, BankWrite, Identity, SettingsBank, SETTINGS_BANK, STATISTICS_BANK};
 use crate::feedback::Feedback;
 use crate::frame::{Received, Reply, SendTwice, FORWARD_16, FORWARD_24};
 use crate::settings::{PortMode, Settings, KEYS};
+use crate::statistics::{count, DeviceCounts, StatisticsBank};
 use crate::time::{Micros, Timer, SECOND};
 use crate::variables::{instance_count, Variables, ADDRESS_MAX, GROUP_MAX, MASK, RANDOM_MASK};
 
@@ -16,6 +17,9 @@ const LOAD_DTR2_DTR1: u8 = 0xC9;
 const BROADCAST: u8 = 0xFF;
 const BROADCAST_UNADDRESSED: u8 = 0xFD;
 const DEVICE_LEVEL: u8 = 0xFE;
+const READ_MEMORY_LOCATION: u8 = 0x3C;
+const INITIALISE: u8 = 0x01;
+const IDENTIFY: u8 = 0x00;
 const INITIALISE_UNADDRESSED: u8 = 0x7F;
 
 const VERSION_2_0: u8 = 0x08;
@@ -52,6 +56,7 @@ pub struct Effects {
     pub save_requested: bool,
     pub recentre: bool,
     pub test_frame: Option<TestFrame>,
+    pub statistics_read: Option<u8>,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -62,11 +67,19 @@ pub(crate) struct Command {
     pub now: Micros,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Request {
+    Query,
+    Command,
+}
+
 #[derive(Debug, Clone, Copy)]
 pub struct Device {
     pub settings: Settings,
     pub variables: Variables,
     pub bank: SettingsBank,
+    pub(crate) statistics: StatisticsBank,
+    pub(crate) counts: DeviceCounts,
     pub feedback: [Feedback; KEYS],
     pub effects: Effects,
     pub(crate) identity: Identity,
@@ -87,11 +100,22 @@ const fn is_device_query(opcode: u8) -> bool {
     opcode >= 0x30 && opcode & 0xF0 != 0x60
 }
 
+// IEC 62386-103 §9.14.3
+const fn keeps_identification(address: u8, command: Command) -> bool {
+    match address {
+        SPECIAL => command.instance == INITIALISE,
+        DIRECT_WRITE | LOAD_DTR1_DTR0 | LOAD_DTR2_DTR1 => false,
+        _ => command.instance == DEVICE_LEVEL && command.opcode == IDENTIFY,
+    }
+}
+
 impl Device {
     #[must_use]
     pub const fn new(identity: Identity, settings: Settings, generation: u16, variables: Variables) -> Self {
         Self {
             bank: SettingsBank::new(&settings, generation),
+            statistics: StatisticsBank::NEW,
+            counts: DeviceCounts { commands: 0, queries: 0 },
             settings,
             variables,
             feedback: [Feedback::OFF; KEYS],
@@ -101,6 +125,7 @@ impl Device {
                 save_requested: false,
                 recentre: false,
                 test_frame: None,
+                statistics_read: None,
             },
             identity,
             dtr: [0; 3],
@@ -156,8 +181,8 @@ impl Device {
         }
         let [_, address, instance, opcode] = frame.data.to_be_bytes();
         let command = Command { instance, opcode, twice, now: frame.end };
-        if self.ends_identification(address, command) {
-            self.identify_until.stop();
+        if let Some(request) = self.request(address, command) {
+            self.heard(request, address, command);
         }
         match address {
             SPECIAL => self.special(command, entropy),
@@ -172,14 +197,30 @@ impl Device {
         }
     }
 
-    // IEC 62386-103 §9.14.3
-    fn ends_identification(&self, address: u8, command: Command) -> bool {
-        match address {
-            SPECIAL => !matches!(command.instance, 0x01 | 0x03 | 0x09 | 0x0A),
-            DIRECT_WRITE | LOAD_DTR1_DTR0 | LOAD_DTR2_DTR1 => true,
-            _ if !self.is_addressed(address) => false,
-            _ if command.instance == DEVICE_LEVEL => command.opcode != 0x00 && !is_device_query(command.opcode),
-            _ => !Self::is_instance_query(command.opcode),
+    fn request(&self, address: u8, command: Command) -> Option<Request> {
+        let asks = match address {
+            SPECIAL => matches!(command.instance, 0x03 | 0x09 | 0x0A),
+            DIRECT_WRITE | LOAD_DTR1_DTR0 | LOAD_DTR2_DTR1 => false,
+            _ if !self.is_addressed(address) => return None,
+            _ if command.instance == DEVICE_LEVEL => is_device_query(command.opcode),
+            _ => Self::is_instance_query(command.opcode),
+        };
+        Some(if asks { Request::Query } else { Request::Command })
+    }
+
+    fn heard(&mut self, request: Request, address: u8, command: Command) {
+        match request {
+            Request::Query => count(&mut self.counts.queries),
+            Request::Command => {
+                count(&mut self.counts.commands);
+                if !keeps_identification(address, command) {
+                    self.identify_until.stop();
+                }
+            }
+        }
+        // IEC 62386-103 §9.10.4
+        if request == Request::Command || (command.instance, command.opcode) != (DEVICE_LEVEL, READ_MEMORY_LOCATION) {
+            self.statistics.unlatch();
         }
     }
 
@@ -276,6 +317,9 @@ impl Device {
             self.commit(Settings::DEFAULT);
             self.bank.applied(&Settings::DEFAULT);
             self.bank.relock(&Settings::DEFAULT);
+        }
+        if matches!(self.dtr[0], 0 | STATISTICS_BANK) {
+            self.statistics.reset();
         }
     }
 
@@ -397,7 +441,7 @@ impl Device {
     }
 
     fn accepts_memory_write(&self) -> bool {
-        self.write_enabled && matches!(self.dtr[1], 0 | SETTINGS_BANK)
+        self.write_enabled && matches!(self.dtr[1], 0 | SETTINGS_BANK | STATISTICS_BANK)
     }
 
     // IEC 62386-103 §9.10.5
@@ -406,6 +450,9 @@ impl Device {
             return Reply::None;
         }
         let location = self.next_location();
+        if self.dtr[1] == STATISTICS_BANK {
+            return if self.statistics.write(location, value) { Reply::Byte(value) } else { Reply::None };
+        }
         if self.dtr[1] != SETTINGS_BANK {
             return Reply::None;
         }
@@ -421,10 +468,14 @@ impl Device {
 
     fn read_memory(&mut self) -> Reply {
         let bank = self.dtr[1];
-        if !matches!(bank, 0 | SETTINGS_BANK) {
+        if !matches!(bank, 0 | SETTINGS_BANK | STATISTICS_BANK) {
             return Reply::None;
         }
         let location = self.next_location();
+        if bank == STATISTICS_BANK {
+            self.effects.statistics_read = Some(location);
+            return Reply::None;
+        }
         let byte = if bank == SETTINGS_BANK {
             self.bank.read(&self.settings, location)
         } else {
@@ -448,7 +499,7 @@ impl Device {
             0x35 => Reply::Byte(instance_count(self.mode()) as u8),
             0x36..=0x38 => Reply::Byte(self.dtr[usize::from(opcode - 0x36)]),
             0x39..=0x3B => Reply::Byte(self.variables.random.to_be_bytes()[usize::from(opcode - 0x38)]),
-            0x3C => self.read_memory(),
+            READ_MEMORY_LOCATION => self.read_memory(),
             0x3D => Reply::yes_if(self.variables.application_active),
             0x3E => Reply::Byte(0),
             0x40 => Reply::yes_if(self.is_quiescent()),

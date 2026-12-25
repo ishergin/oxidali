@@ -211,6 +211,14 @@ const WIRE_CLASSES: &[WireClass] = &[
     ),
     // IEC 62386-103 §9.13.1
     class(
+        "Dali103ButtonStatisticsReadCommand",
+        WirePriority::Attended,
+        YieldGranularity::Frame,
+        false,
+        TransactionPriority::PeriodicQuery,
+    ),
+    // IEC 62386-103 §9.13.1
+    class(
         "Dali103ButtonSettingsStageCommand",
         WirePriority::Attended,
         YieldGranularity::Step,

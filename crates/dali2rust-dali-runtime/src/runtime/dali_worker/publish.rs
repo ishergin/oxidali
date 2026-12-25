@@ -28,6 +28,7 @@ pub const DALI_WORKER_REQUIRED_EVENTS: &[&str] = &[
     "Dali103ControllersGroupAnsweredEvent",
     "Dali103ButtonSettingsChunkEvent",
     "Dali103ButtonSettingsReadEvent",
+    "Dali103ButtonStatisticsReadEvent",
     "Dali103KeySavedEvent",
     "Dali103ButtonReplacedEvent",
     "Dali103ButtonReplaceAbandonedEvent",

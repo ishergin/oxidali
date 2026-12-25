@@ -1,6 +1,6 @@
 [package]
 name = "dali2rust-button-record"
-description = "The settings record of the DALI button in its memory bank 2, shared by the button and the controller"
+description = "The memory banks 2 and 3 of the DALI button, its settings record and its statistics, shared by the button and the controller"
 version.workspace = true
 authors.workspace = true
 edition.workspace = true

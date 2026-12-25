@@ -1292,6 +1292,17 @@ declare_bus_payloads! {
     budget = ButtonFirmwareChangedEvent {
         registry_adapter_id: u8::MAX,
     };
+
+    pub struct Dali103ButtonStatisticsReadEvent {
+        pub registry_adapter_id: u8,
+        pub short_address: u8,
+        pub counters: Option<crate::msg::ButtonCounters>,
+    }
+    budget = Dali103ButtonStatisticsReadEvent {
+        registry_adapter_id: u8::MAX,
+        short_address: 63,
+        counters: Some([u32::MAX; crate::msg::BUTTON_COUNTERS]),
+    };
 }
 
 impl DaliInputManualConfigEvent {

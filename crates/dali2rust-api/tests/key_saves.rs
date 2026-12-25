@@ -139,6 +139,10 @@ impl InputDeviceHttpState for Button {
         Some(ButtonSettingsDto::new(self.held, Some(true)))
     }
 
+    fn button_statistics(&self, _: u8, _: u8) -> Option<dali2rust_views::http::button_statistics::ButtonStatisticsDto> {
+        None
+    }
+
     fn button_record(&self, _adapter_id: u8, _short_address: u8) -> Option<Settings> {
         self.held.map(|copy| copy.settings)
     }

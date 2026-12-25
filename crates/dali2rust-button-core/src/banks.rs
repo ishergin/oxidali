@@ -3,6 +3,7 @@ use dali2rust_button_record::bank::{
     SETTINGS_AT, SETTINGS_LAST, STATE_AT, UNLOCKED,
 };
 pub use dali2rust_button_record::bank::SETTINGS_BANK;
+pub use dali2rust_button_record::statistics::STATISTICS_BANK;
 
 use crate::settings::{Settings, SETTINGS_BYTES};
 use crate::sha256::sha256;
@@ -41,7 +42,7 @@ pub fn identity_byte(identity: &Identity, location: u8) -> Option<u8> {
     let at = |from: u8| usize::from(location - from);
     Some(match location {
         0x00 => IDENTITY_LAST,
-        LAST_BANK_LOCATION => SETTINGS_BANK,
+        LAST_BANK_LOCATION => STATISTICS_BANK,
         0x03..=0x08 => identity.gtin[at(0x03)],
         0x09..=0x0A => identity.firmware[at(0x09)],
         0x0B..=0x12 => identity.serial[at(0x0B)],

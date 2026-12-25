@@ -25,6 +25,8 @@ control gear ([09 §Part 103](../../../architecture/09-dali-protocol-rules.md#pa
 | `GET` | `{short_address}/button/settings` | Копия настроек кнопки DB4B | `200`; `404 not_a_button` |
 | `PUT` | `{short_address}/button/settings` | Записать настройки в кнопку | `202` `config_write` |
 | `POST` | `{short_address}/button/settings/refresh` | Перечитать настройки с кнопки | `202` `config_write` |
+| `GET` | `{short_address}/button/statistics` | Счётчики самой кнопки DB4B, прочитанные последними ([поля и ошибки](../../runtime-modules/dali-button/statistics.md#ресурс)) | `200`; `404 not_a_button` |
+| `POST` | `{short_address}/button/statistics/refresh` | Прочитать счётчики с кнопки | `202` `config_write` |
 | `POST` | `{short_address}/button/replace` | Поставить новую кнопку DB4B на место сгоревшей | `202` `config_write` |
 | `POST` | `{short_address}/button/factory-reset` | Вернуть кнопке DB4B заводские настройки | `202` `config_write` |
 | `POST` | `{short_address}/events/setup` | Дать всем инстансам схему событий 2 | `202` `config_write` |

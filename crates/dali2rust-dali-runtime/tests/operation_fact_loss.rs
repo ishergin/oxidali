@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex};
 use dali2rust_adapters::dali::transport::sim::SimDaliTransport;
 use dali2rust_bus::{BusChannel, BusFrame, BusId, PublishResult};
 use dali2rust_contracts::msg::{
-    BusCommandPayload, Dali103ApplicationControllerSetCommand, Dali103InstanceConfigureCommand,
+    BusCommandPayload, Dali103ApplicationControllerSetCommand, Dali103ButtonStatisticsReadCommand, Dali103InstanceConfigureCommand,
     Dali103ManualConfigSetCommand, Dali103ScanCommand,
     DaliAddressingCommand,
     InstancePatchField, OperationWorkerSignal, OperationWorkerSignalEvent, Origin,
@@ -27,6 +27,7 @@ const DEMO_GEAR_SHORT: u8 = 3;
 const FREE_SHORT: u8 = 40;
 const DEMO_PANEL_SHORT: u8 = 0;
 const DEMO_SWITCH_SHORT: u8 = 1;
+const DEMO_BUTTON_SHORT: u8 = 2;
 const DEMO_INSTANCE: u8 = 0;
 
 fn operation_frame(payload: impl Into<BusCommandPayload>) -> BusFrame {
@@ -202,5 +203,19 @@ fn a_lost_manual_configuration_fact_fails_the_write() {
         correlation_id: OPERATION_CORRELATION,
         announces_start: false,
         lost: "manual_config_event_lost",
+    });
+}
+
+fn statistics_read() -> BusFrame {
+    operation_frame(Dali103ButtonStatisticsReadCommand { registry_adapter_id: 0, short_address: DEMO_BUTTON_SHORT })
+}
+
+#[test]
+fn a_lost_reading_of_the_counters_fails_the_operation_under_its_own_name() {
+    assert_a_lost_fact_fails_the_operation(&DemoBusOperation {
+        frame: statistics_read,
+        correlation_id: OPERATION_CORRELATION,
+        announces_start: false,
+        lost: "button_statistics_event_lost",
     });
 }

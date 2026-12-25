@@ -15,6 +15,7 @@ One bus unit holds two kinds of logical function.
 | Application controller | 103 §9.2.3 | `applicationControllerPresent` = TRUE. It acts only when no controller answers its question |
 | Memory bank 0 | 103 §9.10.6 | GTIN, hardware and firmware versions, identification number. Part 105 checks all four. The number starts with `DB 4B`, by which a controller knows the product; the other six bytes are a hash of the chip's unique ID |
 | Memory bank 2 | 103 §9.10.8 | Manufacturer configuration record (see Configuration) |
+| Memory bank 3 | 103 §9.10.8 | Read-only counters of the button's work since it got power: traffic, trouble on the line, answers of the controllers, own actions |
 
 ## Inputs
 

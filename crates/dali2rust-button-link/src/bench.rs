@@ -1,5 +1,6 @@
 use dali2rust_button_core::frame::{Received, Reply, FORWARD_24};
 use dali2rust_button_core::outbox::{Outcome, Transmit};
+use dali2rust_button_core::statistics::LineCounts;
 
 use crate::time::Micros;
 use crate::wire::Application;
@@ -78,7 +79,7 @@ impl ShortPresses {
 }
 
 impl Application for ShortPresses {
-    fn receive(&mut self, _frame: &Received, _entropy: u32) -> Reply {
+    fn receive(&mut self, _frame: &Received, _line: impl FnOnce() -> LineCounts, _entropy: u32) -> Reply {
         Reply::None
     }
 
