@@ -1,5 +1,4 @@
 import argparse
-import os
 import re
 import shutil
 import subprocess
@@ -10,7 +9,7 @@ from package import finalise, load_image
 
 HERE = Path(__file__).resolve().parent
 BOOT_VECTORS, SLOT = 0x08000000, 0x08001000
-FIRMWARE, HARDWARE = b"\x01\x00", b"\x04\x01"
+FIRMWARE = b"\x01\x00"
 EXPECTED = (0xEBFFFCFA, 0x00FFFFFF, 0x01A0, 16, 1, 1, 1, 0, 0)
 STATUS_FIELDS, CLOCK_SPAN, PERMITTED = 7, 1, 3
 PATTERN = (1, *(0x01A0 >> shift & 1 for shift in range(15, -1, -1)))
@@ -154,12 +153,11 @@ class Image:
         return [f"sysbus ReadDoubleWord 0x{address:x}" for address in addresses]
 
 
-def build(work, profile, **options):
-    environment = {**os.environ, **{name: str(int(value)) for name, value in options.items()}}
-    subprocess.run(["sh", HERE / "build.sh", work, profile], env=environment, check=True)
+def build(work, profile):
+    subprocess.run(["sh", HERE / "build.sh", work, profile], check=True)
     subprocess.run(["sh", HERE / "build_boot.sh", work], check=True, stdout=subprocess.DEVNULL)
     name = f"db4b-{profile}.elf"
-    (work / "application.bin").write_bytes(finalise(load_image(work / name), FIRMWARE, (HARDWARE, HARDWARE)))
+    (work / "application.bin").write_bytes(finalise(load_image(work / name), FIRMWARE))
     return Image(work, name)
 
 

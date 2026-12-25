@@ -12,8 +12,10 @@ Fabrication and shared-bus deployment remain on hold.
 
 | Image | Use |
 | --- | --- |
-| `device` | The product: button, storage, update. `DB4B_NFC=1` adds the tag, `NFC_PROVISION=1` its preparation |
-| `device-test` | The same with scripted STORE and reference values, for the emulator only |
+| `device` | The product without a tag, hardware 4.1: button, storage, update |
+| `device-nfc` | The product with the tag, hardware 4.2 |
+| `provision` | Prepares the tag, once and over SWD ([NFC.md](NFC.md)) |
+| `device-test`, `device-test-nfc` | The product with scripted STORE and reference values, for the emulator only |
 | `speed` | Two instruction sleds that measure the emulator's speed |
 | Bootloader | Chooses the slot, [build_boot.sh](build_boot.sh) |
 

@@ -8,11 +8,12 @@ import tempfile
 from contextlib import nullcontext
 from pathlib import Path
 
-from emulate import (BOOT_VECTORS, FIRMWARE, HARDWARE, HERE, MSI_HZ, SLOT, Image, Speed, board, build, platform_text,
+from emulate import (BOOT_VECTORS, FIRMWARE, HERE, MSI_HZ, SLOT, Image, Speed, board, build, platform_text,
                      renode, speeds, verify_speed, words)
 from emulate_tx import ECHO_DELAY_US, HALF_US, PLATFORM_FIXTURE, VIOLATION, decode, device_edges, echo, split_frames
-from package import HEADER_OFFSET, MAGIC, blocks, finalise
+from package import HEADER, HEADER_OFFSET, MAGIC, PURPOSE_PRODUCT, blocks, built_for, finalise
 
+TEST_IMAGE = "db4b-device-test.elf"
 OTHER_SLOT = 0x08019000
 BOOT_STATE_HIGH, BOOT_STATE_WORDS = 0x08081780, 30
 ANSWER_WINDOW_US = (5500, 10500)
@@ -150,9 +151,9 @@ def question_end_us():
     return start * 1e6 + 49 * HALF_US + ECHO_DELAY_US
 
 
-def ask(work, platform, speed, first_echo_us=None):
+def ask(work, platform, speed, first_echo_us=None, name=TEST_IMAGE):
     (work / "platform.repl").write_text(platform_text(platform, speed, PLATFORM_FIXTURE))
-    commands = ["include @EmulatorEcho.cs", *board("db4b-device-test.elf"), *prepare_bus(speed, False)]
+    commands = ["include @EmulatorEcho.cs", *board(name), *prepare_bus(speed, False)]
     if first_echo_us is not None:
         commands.append(f"sysbus.db4bEcho QueueDelay {first_echo_us:.6f}")
     commands += [*play(speed, QUESTION), "sysbus.db4bEcho EchoesUsed"]
@@ -171,9 +172,9 @@ def write_edges(path, output, speed):
         writer.writerows((f"{time:.6f}", int(low)) for time, low in edges)
 
 
-def talk(work, platform, speed, trace):
+def talk(work, platform, speed, name, trace):
     (work / "platform.repl").write_text(platform_text(platform, speed, PLATFORM_FIXTURE))
-    image = Image(work, "db4b-device-test.elf")
+    image = Image(work, name)
     commands = ["include @EmulatorEcho.cs", *board(image.name, trace), CHIP_ID, *prepare_bus(speed, False),
                 *play(speed, TALK)]
     for key, _ in KEY_EVENTS:
@@ -221,12 +222,12 @@ def eeprom_counters():
     return [f"sysbus.flashController {name}" for name in EEPROM_COUNTERS]
 
 
-def restart(work, platform, speed, real, trouble):
+def restart(work, platform, speed, name, real, trouble):
     from load_emulate import fixture_platform
     low = trouble == "low"
     fixture = fixture_platform(platform, speed) if real else platform_text(platform, speed, PLATFORM_FIXTURE)
     (work / "platform.repl").write_text(fixture)
-    image = Image(work, "db4b-device.elf" if real else "db4b-device-test.elf")
+    image = Image(work, name)
     commands = ["include @EmulatorEcho.cs", *board(image.name)]
     if real:
         commands.insert(0, "include @load_fixture.cs")
@@ -297,11 +298,11 @@ def update_frames(content):
             yield 0xBD000000 | int.from_bytes(block[at:at + 3].ljust(3, b"\0"), "big")
 
 
-def new_firmware(damaged):
+def new_firmware(hardware, damaged):
     raw = bytearray(0x100)
     struct.pack_into("<II", raw, 0, 0x20005000, SLOT + 0xE1)
-    raw[HEADER_OFFSET:HEADER_OFFSET + len(MAGIC)] = MAGIC
-    image = bytearray(finalise(bytes(raw), NEW_FIRMWARE, (HARDWARE, HARDWARE)))
+    HEADER.pack_into(raw, HEADER_OFFSET, MAGIC, 0, bytes(2), *hardware, PURPOSE_PRODUCT, 0)
+    image = bytearray(finalise(bytes(raw), NEW_FIRMWARE))
     image[-1] ^= damaged
     return bytes(image)
 
@@ -313,12 +314,13 @@ def verify_stack(output):
     return STACK_BYTES - unused
 
 
-def update(work, platform, speed, intact):
+def update(work, platform, speed, name, intact):
     (work / "platform.repl").write_text(platform_text(platform, speed, PLATFORM_FIXTURE))
-    image = new_firmware(not intact)
-    content = blocks(image, GTIN, (HARDWARE, HARDWARE), (bytes(2), b"\xff\xff"), bytes(range(8)))
+    hardware, _ = built_for((work / "application.bin").read_bytes())
+    image = new_firmware(hardware, not intact)
+    content = blocks(image, GTIN, hardware, (bytes(2), b"\xff\xff"), bytes(range(8)))
     data = [(frame, SILENCE) for frame in update_frames(content)]
-    commands = ["include @EmulatorEcho.cs", *board("db4b-device-test.elf"), END_OF_PROGRAM, *prepare_bus(speed, False),
+    commands = ["include @EmulatorEcho.cs", *board(name), END_OF_PROGRAM, *prepare_bus(speed, False),
                 *play(speed, ASSIGN_ADDRESS_7), *play(speed, [START], 32, 0.06),
                 *play(speed, [STARTED], 32, TRANSFER_READY_SECONDS), *play(speed, data, 32, DATA_SECONDS),
                 *play(speed, AFTER_DATA, 32, 0.06), *play(speed, RESTART, 32, 0.05), *COARSE_TIME, speed.run_for(CHECK_SECONDS)]
@@ -380,20 +382,20 @@ def main():
         for source in ("EmulatorEcho.cs", "load_fixture.cs"):
             shutil.copyfile(HERE / source, work / source)
         profile = "device" if args.real else "device-test"
-        build(work, profile, DB4B_NFC=args.nfc)
+        name = build(work, f"{profile}-nfc" if args.nfc else profile).name
         print(f"IMAGE {profile}: {PROFILES[profile]}", flush=True)
         chosen = [Speed(MARGIN_HZ, MARGIN_MIPS)] if args.margin else speeds(MSI_HZ)[:1 if args.persistent or args.update else None]
         traces = [args.trace.resolve() / "device-talk.trace"] if args.trace else []
         if args.edges:
-            write_edges(args.edges, ask(work, args.platform, chosen[0]), chosen[0])
+            write_edges(args.edges, ask(work, args.platform, chosen[0], name=name), chosen[0])
         for speed in chosen:
             verify_speed(work, args.platform, speed)
             if args.persistent:
-                restart(work, args.platform, speed, args.real, args.save)
+                restart(work, args.platform, speed, name, args.real, args.save)
             elif args.update:
-                update(work, args.platform, speed, args.update == "intact")
+                update(work, args.platform, speed, name, args.update == "intact")
             else:
-                talk(work, args.platform, speed, traces.pop() if traces else None)
+                talk(work, args.platform, speed, name, traces.pop() if traces else None)
 
 
 if __name__ == "__main__":

@@ -165,6 +165,16 @@ Feature: A new firmware reaches the buttons over the bus while they keep working
     Then the response status should be 409
     And the JSON pointer "/message" should be "no_package"
 
+  @id:KEYPAD-143
+  Scenario: An image meant for a programmer is not taken as firmware for the buttons
+    Given a DALI bus with buttons at addresses "5"
+    And the controller under test runs on this bus
+    When the parts of a service image "2.0" of 12 pages are uploaded
+    And the uploaded parts are declared a package
+    Then the response status should be 422
+    And the JSON error should be "image_for_service"
+    And the JSON pointer "/package" at "/api/v1/button-firmware" should eventually be null
+
   @id:KEYPAD-113
   Scenario: While a transfer runs the package stays and nothing else takes the segment
     Given a DALI bus with buttons at addresses "5"

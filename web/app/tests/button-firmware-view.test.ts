@@ -159,7 +159,7 @@ test('a refusal is told by its cause', () => {
 test('no code of the resource reaches the operator as it is', () => {
   const codes = [
     'no_such_part', 'part_length', 'parts_missing', 'package_checksum', 'package_length', 'package_information', 'package_block',
-    'package_not_for_db4b', 'image_header', 'image_checksum', 'image_hardware', 'no_package', 'button_not_found', 'no_such_update',
+    'package_not_for_db4b', 'image_header', 'image_checksum', 'image_hardware', 'image_for_service', 'no_package', 'button_not_found', 'no_such_update',
     'update_in_progress', 'button_update_active', 'commissioning_active', 'discovery_active', 'too_late_to_cancel',
     'identity_unknown', 'another_product', 'another_hardware', 'another_firmware', 'another_serial', 'up_to_date',
   ]

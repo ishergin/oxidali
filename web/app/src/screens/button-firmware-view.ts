@@ -196,6 +196,7 @@ const SEND_AGAIN = 'Not all of the file arrived. Send it again.'
 
 const REFUSALS: Record<string, string> = {
   package_not_for_db4b: 'This file is for another device.',
+  image_for_service: 'This is a service file. It goes in with a programmer, not over the bus.',
   package_checksum: 'The file changed on its way to the controller. Send it again.',
   update_in_progress: 'An update is running. The file can be changed when it ends.',
   button_update_active: 'An update is already running.',

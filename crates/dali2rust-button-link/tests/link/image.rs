@@ -5,7 +5,7 @@ use dali2rust_button_core::banks::Identity;
 use dali2rust_button_core::core::{Core, Stored};
 use dali2rust_button_core::update::{Restart, PAGES_MAX};
 use dali2rust_button_link::image::{
-    check, is_intact, Checksum, ImageFault, ImageHeader, SoftwareCrc, CRC_WORD, HEADER_OFFSET, HEADER_WORDS,
+    check, is_intact, Checksum, ImageFault, ImageHeader, Purpose, SoftwareCrc, CRC_WORD, HEADER_OFFSET, HEADER_WORDS,
     IMAGE_ADDRESS, MAGIC, PAGE_WORDS, SLOT_WORDS, VECTOR_WORDS,
 };
 
@@ -90,6 +90,26 @@ fn an_image_runs_on_the_hardware_between_its_limits() {
     let fits = |hardware: [u8; 2]| check(&image, PAGES, hardware, &mut SoftwareCrc).is_ok();
     assert!(fits([4, 1]) && fits([4, 3]));
     assert!(!fits([4, 0]) && !fits([4, 4]) && !fits([3, 2]) && !fits([5, 2]));
+}
+
+#[test]
+fn a_service_image_starts_from_a_programmer_and_is_never_taken_as_an_update() {
+    let mut image = small_image();
+    let purpose = |purpose: u8| u32::from_le_bytes([4, 1, purpose, 0]);
+    image[VECTOR_WORDS + 2] = u32::from_le_bytes([1, 0, 4, 1]);
+    for (marked, taken) in [(0, Ok(())), (Purpose::Service as u8, Err(ImageFault::NotForTheBus)), (0xFF, Err(ImageFault::NotForTheBus))] {
+        image[VECTOR_WORDS + 3] = purpose(marked);
+        seal(&mut image);
+        assert!(is_intact(&image, &mut SoftwareCrc));
+        assert_eq!(check(&image, PAGES, HARDWARE, &mut SoftwareCrc), taken, "{marked}");
+    }
+}
+
+#[test]
+fn a_build_states_its_hardware_and_purpose_before_it_is_sealed() {
+    let header = ImageHeader::unsealed([4, 2], Purpose::Service);
+    assert_eq!((header.hardware_min, header.hardware_max, header.purpose), ([4, 2], [4, 2], 1));
+    assert_eq!((header.magic, header.length, header.crc), (MAGIC, 0, 0));
 }
 
 struct Package {

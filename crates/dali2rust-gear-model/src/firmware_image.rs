@@ -12,6 +12,7 @@ const CODE_AT: usize = HEADER_AT + 5;
 const STACK_TOP: u32 = 0x2000_5000;
 const ENTRY: u32 = 0x0800_1101;
 const HANGS: u32 = 0xDEAD_10CC;
+const SERVICE_IMAGE: u32 = 1 << 16;
 
 const SESSION: [u8; 8] = *b"BDD-0001";
 const DEVICE_KEY: [u8; 16] = *b"DB4B\x01\x01\0\0\0\0\0\0\0\0\0\0";
@@ -74,6 +75,13 @@ impl Image {
     #[must_use]
     pub fn in_session(self, session: [u8; 8]) -> Self {
         Self { session, ..self }
+    }
+
+    #[must_use]
+    pub fn for_service(mut self) -> Self {
+        self.words[VERSIONS_AT + 1] |= SERVICE_IMAGE;
+        self.words[CRC_AT] = crc_without(&self.words, CRC_AT);
+        self
     }
 
     #[must_use]

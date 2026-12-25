@@ -97,6 +97,16 @@ async fn hanging_firmware(world: &mut DaliWorld, major: u8, minor: u8, pages: us
     upload(world, &package((major, minor), pages, false));
 }
 
+// KEYPAD-143
+#[when(regex = r#"^the parts of a service image "(\d+)\.(\d+)" of (\d+) pages are uploaded$"#)]
+async fn service_image(world: &mut DaliWorld, major: u8, minor: u8, pages: usize) {
+    let bytes = Image::new([major, minor], pages, true).for_service().package().concat();
+    for (part, chunk) in bytes.chunks(PART_BYTES).enumerate() {
+        put_part(world, part, chunk);
+    }
+    world.kept_body = bytes;
+}
+
 // KEYPAD-112 KEYPAD-113
 #[when(regex = r#"^the parts of firmware "(\d+)\.(\d+)" of (\d+) pages are uploaded without part (\d+)$"#)]
 async fn incomplete_upload(world: &mut DaliWorld, major: u8, minor: u8, pages: usize, missing: usize) {
@@ -121,7 +131,7 @@ async fn upload_backwards(world: &mut DaliWorld, major: u8, minor: u8, pages: us
     world.kept_body = bytes;
 }
 
-// KEYPAD-112 KEYPAD-113
+// KEYPAD-112 KEYPAD-113 KEYPAD-143
 #[when("the uploaded parts are declared a package")]
 async fn declared(world: &mut DaliWorld) {
     let bytes = std::mem::take(&mut world.kept_body);

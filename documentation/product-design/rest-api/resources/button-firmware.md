@@ -62,6 +62,7 @@ BDD — [`keypad-firmware.feature`](../../../../tests/dali2rust-bdd/features/inp
 | `422 package_length`, `package_information`, `package_block` | это не пакет или в нём испорчен блок |
 | `422 package_not_for_db4b` | пакет другого изделия |
 | `422 image_header`, `image_checksum`, `image_hardware` | образ внутри пакета не сходится сам с собой или с пакетом |
+| `422 image_for_service` | образ для программатора: подготовка NFC-метки или эмулятор |
 
 ## `POST /button-firmware/updates`
 

@@ -2,7 +2,7 @@
 
 The NFC option publishes a single NFC Forum Type 5 NDEF Text record, for example `OXIDALI DB4B UID=0123456789ABCDEF00A1B2C3`. It identifies the board design and contains all three 32-bit MCU UID words in order. The UID is public device information. The text lives in the tag's EEPROM, so a compatible phone powers the tag from its RF field and can read it with the DALI supply and debugger disconnected. [ST25DV64KC datasheet](https://www.st.com/resource/en/datasheet/st25dv04kc.pdf) · [ST AN4911 NDEF layout](https://www.st.com/resource/en/application_note/an4911-ndef-management-with-st25dvi2c-and-st25tv-products-stmicroelectronics.pdf)
 
-The provisioning image writes the text and prepares the tag. The `device` image built with `DB4B_NFC=1` takes settings and firmware from a phone, as [Phone access to the device image](#phone-access-to-the-device-image) describes.
+The provisioning image writes the text and prepares the tag. The `device-nfc` image takes settings and firmware from a phone, as [Phone access to the device image](#phone-access-to-the-device-image) describes.
 
 ## Provision once and read from a phone
 
@@ -11,11 +11,11 @@ The provisioning image writes the text and prepares the tag. The `device` image 
 3. After provisioning, use the normal image for operation. Disconnect the isolated DALI supply and the debugger. Use an ISO/IEC 15693 and NFC Type 5 capable phone with an NDEF-reading app such as ST25 NFC Tap, then verify the displayed text against the MCU UID. Plain NDEF Text may require opening the app and starting a tag scan. Verify the final enclosure and phone position. [ST Android app](https://www.st.com/en/embedded-software/stsw-st25001.html) · [ST iOS app](https://www.st.com/en/embedded-software/stsw-st25ios001.html)
 
 ```sh
-NFC_PROVISION=1 sh build.sh /tmp/db4b-nfc-provision device
-DB4B_NFC=1 sh build.sh /tmp/db4b-normal device
+sh build.sh /tmp/db4b provision
+sh build.sh /tmp/db4b device-nfc
 ```
 
-A build without `DB4B_NFC=1` leaves PB8 low. Without `NFC_PASSWORD` the provisioning image leaves the factory tag's RF access configuration unchanged, and the `device` image then refuses phone requests. Treat data read from the tag as untrusted identification text.
+The `device` image leaves PB8 low. Without `NFC_PASSWORD` the provisioning image leaves the factory tag's RF access configuration unchanged, and the `device-nfc` image then refuses phone requests. Treat data read from the tag as untrusted identification text.
 
 ## Pinout and power
 
@@ -45,10 +45,10 @@ The 64 Kbit part retains the limited NDEF area. The host test models 8192 bytes 
 
 The tag needs two provisioning steps before a phone may change anything.
 
-1. Run the provisioning image with `NFC_PROVISION=1 NFC_PASSWORD=<16 hexadecimal digits>`. After the text it opens an I²C configuration session with that password, which is all zeros on a factory tag. It ends area 1 behind the text, allows RF writes to area 2 only after RF password 1, enables the mailbox and the GPO events, and locks the configuration against RF. 9 (`Locked`) means a wrong password. 7 (`Occupied`) means a foreign area layout, which stays as it is.
+1. Build the `provision` image with `NFC_PASSWORD=<16 hexadecimal digits>` and run it. After the text it opens an I²C configuration session with that password, which is all zeros on a factory tag. It ends area 1 behind the text, allows RF writes to area 2 only after RF password 1, enables the mailbox and the GPO events, and locks the configuration against RF. 9 (`Locked`) means a wrong password. 7 (`Occupied`) means a foreign area layout, which stays as it is.
 2. Set RF password 1 over RF with a phone. It is also all zeros on a factory tag, and I²C cannot change it. Until this is done anybody with the factory password can write the settings.
 
-The `device` image reads the configuration and refuses settings and update requests from a tag that lacks step 1. It cannot detect a missing step 2. The mailbox has no password of its own and opens only after a request in area 2. An image is not signed: the CRCs and the version fields find damage and a wrong product, not a stranger. Whoever knows RF password 1, holds a phone at an open mailbox or sends frames on the bus can replace the firmware.
+The `device-nfc` image reads the configuration and refuses settings and update requests from a tag that lacks step 1. It cannot detect a missing step 2. The mailbox has no password of its own and opens only after a request in area 2. An image is not signed: the CRCs and the version fields find damage and a wrong product, not a stranger. Whoever knows RF password 1, holds a phone at an open mailbox or sends frames on the bus can replace the firmware.
 
 | Address | Record | Written by | Content |
 | --- | --- | --- | --- |
