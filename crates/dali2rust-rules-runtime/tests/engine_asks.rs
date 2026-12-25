@@ -285,3 +285,14 @@ fn a_command_to_a_lamp_that_was_asked_before_still_ends_the_step() {
     told(&mut eng, commanded(LAMP, Commander::SomebodyElse), &three_unread(200));
     assert_eq!(eng.counters().continuations_pending, 0);
 }
+
+#[test]
+fn a_command_this_rule_gave_long_ago_makes_no_later_one_its_own() {
+    const LONG_AGO_MS: u64 = 3_000;
+    let mut eng = engine(TOGGLE);
+    assert_eq!(pressed(&mut eng, &seen(0, vec![lamp(LAMP, false, None)])), [ON]);
+    let unknown = |now_ms| seen(now_ms, vec![unread(LAMP)]);
+    assert_eq!(pressed(&mut eng, &unknown(LONG_AGO_MS)), []);
+    told(&mut eng, commanded(LAMP, Commander::PerhapsThisRule), &unknown(LONG_AGO_MS + 20));
+    assert_eq!(eng.counters().continuations_pending, 0);
+}

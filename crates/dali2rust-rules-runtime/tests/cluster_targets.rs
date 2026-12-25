@@ -242,6 +242,22 @@ fn every_own_group_of_a_channel_is_asked_until_one_is_lit() {
 }
 
 #[test]
+fn a_channel_of_many_own_groups_asks_eight_of_them_at_most() {
+    let port = known_cluster();
+    let own = |id| GroupState { id, ..our_part(false, 1 << id, false) };
+    let line = with_our_part(&port, own(0)).with_view(|view| view.groups.extend((1..12).map(own)));
+    port.with(|c| c.linked = (0..12).map(|id| (0, id)).collect());
+    let mut eng = engine("rule \"far\" { when http trigger do cluster.channel(3).toggle() }");
+    let mut out = eng.handle(EngineInput::RunRule { name: "far", dry: false }, &line);
+    let mut asked = 0;
+    while let Some(target) = eng.take_asks().pop() {
+        asked += 1;
+        out = answered(&mut eng, target, Some(false), &line);
+    }
+    assert_eq!((asked, only(&out).effects.len()), (8, 1));
+}
+
+#[test]
 fn a_lit_group_of_ours_needs_no_second_question_and_a_silent_one_leaves_the_known_dark_one() {
     let toggle = "rule \"far\" { when http trigger do cluster.channel(3).toggle() }";
     let run = EngineInput::RunRule { name: "far", dry: false };

@@ -2225,7 +2225,9 @@ fn the_schedules_start_as_soon_as_the_peer_was_asked_and_once() {
     wait_until(|| ticks() == 1, Duration::from_secs(5));
     HclOverrideLedgerRead::new(Arc::clone(&harness.overrides)).peer_was_asked();
     harness.wait_for_commands(2);
-    harness.hold(72, HclOverrideTarget::Group { group_id: 3 });
-    harness.confirmation_for(72);
+    for correlation in 72..75 {
+        harness.hold(correlation, HclOverrideTarget::Group { group_id: 3 });
+        harness.confirmation_for(correlation);
+    }
     assert_eq!(ticks(), 2);
 }
