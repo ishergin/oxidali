@@ -221,7 +221,7 @@ impl Service {
             return;
         }
         let settled = !self.journals.is_pending() && !self.io_runs() && power.suits_flash();
-        if !reached(now, at) && !(settled && machine.reserve_line(now)) {
+        if !(reached(now, at) || (settled && machine.reserve_line(now))) {
             return;
         }
         if wanted == Restart::NewImage && !machine.try_new_image() {

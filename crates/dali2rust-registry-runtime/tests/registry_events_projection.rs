@@ -1753,6 +1753,33 @@ fn the_manual_configuration_state_lands_only_when_the_device_answered() {
 }
 
 #[test]
+fn a_status_of_the_device_opens_the_settling_window_only_after_a_write() {
+    let store = Arc::new(RegistryStore::with_adapter_count(1));
+    let counters = Arc::new(RegistryWorkerCounters::default());
+    let (publisher, _ev, _host) = spawn_registry_stack(Arc::clone(&store), Arc::clone(&counters));
+    publish_scan(&publisher, scan_progress(4, false));
+    let detail = || store.input_device_detail(0, 4);
+    let settles = || detail().expect("scanned").nvm_settling_until_ms.is_some();
+    let told = |corr, status, written| {
+        let event = dali2rust_contracts::msg::Dali103DeviceConfiguredEvent {
+            registry_adapter_id: 0,
+            short_address: 4,
+            device_status: Some(status),
+            written,
+        };
+        let origin = Some(dali2rust_contracts::msg::Origin::Api);
+        publish_event(&publisher, dali2rust_contracts::bus::event_envelope(SOURCE_ID_UNSPECIFIED, corr, BUS_TID, origin, event));
+        let landed = || detail().is_some_and(|device| device.summary.device_status == Some(status));
+        wait_until(landed, Duration::from_millis(500));
+    };
+
+    told(2, 0b10, false);
+    assert!(!settles(), "a reading leaves nothing to settle");
+    told(3, 0b100, true);
+    assert!(settles());
+}
+
+#[test]
 fn a_written_part_lands_as_read_back_even_when_unknown_and_opens_the_settling_window() {
     let store = Arc::new(RegistryStore::with_adapter_count(1));
     let counters = Arc::new(RegistryWorkerCounters::default());
