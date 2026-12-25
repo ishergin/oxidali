@@ -25,7 +25,7 @@ control gear ([09 §Part 103](../../../architecture/09-dali-protocol-rules.md#pa
 | `GET` | `{short_address}/button/settings` | Копия настроек кнопки DB4B | `200`; `404 not_a_button` |
 | `PUT` | `{short_address}/button/settings` | Записать настройки в кнопку | `202` `config_write` |
 | `POST` | `{short_address}/button/settings/refresh` | Перечитать настройки с кнопки | `202` `config_write` |
-| `GET` | `{short_address}/button/statistics` | Счётчики самой кнопки DB4B, прочитанные последними | `200`; `404 not_a_button` |
+| `GET` | `{short_address}/button/statistics` | Счётчики самой кнопки DB4B, прочитанные последними ([поля и ошибки](../../runtime-modules/dali-button/statistics.md#ресурс)) | `200`; `404 not_a_button` |
 | `POST` | `{short_address}/button/statistics/refresh` | Прочитать счётчики с кнопки | `202` `config_write` |
 | `POST` | `{short_address}/button/replace` | Поставить новую кнопку DB4B на место сгоревшей | `202` `config_write` |
 | `POST` | `{short_address}/button/factory-reset` | Вернуть кнопке DB4B заводские настройки | `202` `config_write` |
@@ -47,7 +47,8 @@ control gear ([09 §Part 103](../../../architecture/09-dali-protocol-rules.md#pa
 явно; `include_addressed` не bool — `422 invalid_value`. Новому устройству достаётся адрес, на
 котором никто не отвечает и которого нет у устройств реестра: молчащее устройство хранит свой
 адрес, пока его не забудут или не заменят. Устройству адреса не хватило — операция кончается
-`no_free_short_address`, а те, кому хватило, свои адреса сохраняют. Commissioning держит шину
+`no_free_short_address`, а те, кому хватило, свои адреса сохраняют; есть устройство без адреса, а
+поиск его не нашёл — `unaddressed_device_not_reached`. Commissioning держит шину
 целиком, как и у control gear, и `commission`, `identify` и `application-controller`
 подчиняются тому же
 [исключению на адаптер](commissioning.md#исключение-на-адаптер).
@@ -215,11 +216,6 @@ control gear ([09 §Part 103](../../../architecture/09-dali-protocol-rules.md#pa
 правит кто-то другой, `not_a_button`, если банк настроек чужого формата, и `button_record_unknown`,
 если такой записи контроллер не понимает; копия тогда остаётся прежней. Изменение копии приходит
 кадром `InputDeviceChangedEvent`.
-
-## `GET …/button/statistics`
-
-Счётчики самой кнопки, прочитанные последними, и `refresh`, который их читает: поля и ошибки —
-[модуль](../../runtime-modules/dali-button/statistics.md#ресурс). Отказы — как у [`GET …/button`](#get-button).
 
 ## `POST …/button/replace`
 

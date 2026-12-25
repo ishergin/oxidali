@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use cucumber::{given, then, when};
 use dali2rust_adapters::dali::transport::mock::MockDaliTransport;
 use dali2rust_domain::dali::net::address::DaliAddress;
@@ -8,10 +10,13 @@ use serde_json::{json, Value};
 use crate::steps::physical_devices::discovery_scripts::{
     script_discovery, script_discovery_with_features,
 };
-use crate::steps::polling::wait_for_operation_status;
+use crate::steps::polling::{fetch_json, wait_for_operation_status};
 use crate::{DaliWorld};
 use crate::steps::{assert_result_skips_lamp, last_json};
 use dali2rust_domain::dali::pres::special::SpecialCommand;
+use dali2rust_test_support::wait_until;
+
+const MATRIX_TIMEOUT: Duration = Duration::from_secs(4);
 
 fn patch_group_name(world: &mut DaliWorld, group_id: u8, name: &str) {
     let path = format!("/api/v1/adapters/0/groups/{group_id}");
@@ -73,7 +78,7 @@ pub(crate) fn script_group_membership_add(mock: &MockDaliTransport, short: u8, g
     mock.expect_forward_frame_with_backward(q1.to_forward_frame().raw(), Some((mask >> 8) as u8));
 }
 
-// GRP-030 GRP-063 REG-030 SYS-210 MQTT-017 SYS-241 COMM-110 RULE-025 RULE-095 CLU-076 CLU-226 CLU-320 CLU-323 CLU-324 CLU-328 CLU-329 CLU-362 CLU-393 CLU-399 SYS-259 SYS-263 SYS-265
+// GRP-030 GRP-063 REG-030 SYS-210 MQTT-017 SYS-241 COMM-110 RULE-025 RULE-095 CLU-076 CLU-226 CLU-320 CLU-323 CLU-324 CLU-328 CLU-329 CLU-362 CLU-393 CLU-399 SYS-259 SYS-263 SYS-265 GRP-081 GRP-082 SYS-272
 #[given(regex = r"^adapter 0 group add for short (\d+) group (\d+) is scripted$")]
 async fn given_group_add_scripted(world: &mut DaliWorld, short: u8, group_id: u8) {
     let mock = world.dali_mock().lock().expect("mock lock");
@@ -222,7 +227,7 @@ async fn given_group_exists_with_name(world: &mut DaliWorld, group_id: u8, name:
     patch_group_name(world, group_id, &name);
 }
 
-// GRP-030 REG-030 GRP-063 GRP-066 GRP-070 GRP-072 OP-130 OP-131 SYS-210 SYS-211 SYS-212 SYS-213 SYS-214 SYS-215 VL-010 VL-020 VL-025 VL-054 SCN-030 SCN-040 SCN-043 SCN-060 SCN-062 SCN-063 SCN-065 SCN-080 REG-031 VL-034 VL-035 MQTT-002 MQTT-008 MQTT-009 MQTT-016 MQTT-017 MQTT-018 SCN-083 SCN-084 SCN-085 SYS-241 MQTT-020 POL-006 POL-008 POL-030 POL-031 SYS-238 VL-100 ADP-026 SYS-251 SYS-252 SYS-253 RULE-027 RULE-031 RULE-033 RULE-036 RULE-039 RULE-040 SCN-095 SCN-096 SCN-097 PD-262 RULE-025 SYS-246 VL-104 VL-107 VL-108 GRP-078 VL-109 RULE-092 RULE-094 RULE-095 CLU-076 CLU-090 CLU-091 CLU-092 CLU-093 CLU-096 CLU-101 CLU-104 CLU-105 CLU-106 CLU-110 GRP-079 GRP-080 CLU-220 CLU-221 CLU-222 CLU-223 CLU-224 CLU-225 CLU-226 CLU-227 CLU-301 CLU-306 CLU-307 CLU-308 CLU-320 CLU-321 CLU-322 CLU-323 CLU-324 CLU-325 CLU-328 CLU-329 MQTT-030 MQTT-042 MQTT-043 CLU-390 CLU-393 CLU-395 CLU-396 CLU-397 VL-120 CLU-309 CLU-310 CLU-369 MQTT-046 MQTT-047 MQTT-048 MQTT-050 MQTT-051 KEYPAD-050 KEYPAD-051 KEYPAD-052 KEYPAD-053 KEYPAD-055 KEYPAD-056 KEYPAD-057 KEYPAD-058 KEYPAD-059 KEYPAD-060 KEYPAD-061 KEYPAD-062 KEYPAD-063 KEYPAD-064 KEYPAD-065 KEYPAD-068 KEYPAD-080 KEYPAD-081 KEYPAD-082 KEYPAD-083 KEYPAD-084 KEYPAD-085 KEYPAD-134 RULE-106 RULE-107 RULE-109 RULE-123 RULE-124 KEYPAD-140 KEYPAD-141 KEYPAD-142
+// GRP-030 REG-030 GRP-063 GRP-066 GRP-070 GRP-072 OP-130 OP-131 SYS-210 SYS-211 SYS-212 SYS-213 SYS-214 SYS-215 VL-010 VL-020 VL-025 VL-054 SCN-030 SCN-040 SCN-043 SCN-060 SCN-062 SCN-063 SCN-065 SCN-080 REG-031 VL-034 VL-035 MQTT-002 MQTT-008 MQTT-009 MQTT-016 MQTT-017 MQTT-018 SCN-083 SCN-084 SCN-085 SYS-241 MQTT-020 POL-006 POL-008 POL-030 POL-031 SYS-238 VL-100 ADP-026 SYS-251 SYS-252 SYS-253 RULE-027 RULE-031 RULE-033 RULE-036 RULE-039 RULE-040 SCN-095 SCN-096 SCN-097 PD-262 RULE-025 SYS-246 VL-104 VL-107 VL-108 GRP-078 VL-109 RULE-092 RULE-094 RULE-095 CLU-076 CLU-090 CLU-091 CLU-092 CLU-093 CLU-096 CLU-101 CLU-104 CLU-105 CLU-106 CLU-110 GRP-079 GRP-080 CLU-220 CLU-221 CLU-222 CLU-223 CLU-224 CLU-225 CLU-226 CLU-227 CLU-301 CLU-306 CLU-307 CLU-308 CLU-320 CLU-321 CLU-322 CLU-323 CLU-324 CLU-325 CLU-328 CLU-329 MQTT-030 MQTT-042 MQTT-043 CLU-390 CLU-393 CLU-395 CLU-396 CLU-397 VL-120 CLU-309 CLU-310 CLU-369 MQTT-046 MQTT-047 MQTT-048 MQTT-050 MQTT-051 KEYPAD-050 KEYPAD-051 KEYPAD-052 KEYPAD-053 KEYPAD-055 KEYPAD-056 KEYPAD-057 KEYPAD-058 KEYPAD-059 KEYPAD-060 KEYPAD-061 KEYPAD-062 KEYPAD-063 KEYPAD-064 KEYPAD-065 KEYPAD-068 KEYPAD-080 KEYPAD-081 KEYPAD-082 KEYPAD-083 KEYPAD-084 KEYPAD-085 KEYPAD-134 RULE-106 RULE-107 RULE-109 RULE-123 RULE-124 KEYPAD-140 KEYPAD-141 KEYPAD-142 GRP-081 GRP-082 SYS-272
 #[given("adapter 0 has a discovered and bound virtual lamp 1 on physical device 0")]
 async fn given_discovered_and_bound_vl1(world: &mut DaliWorld) {
     {
@@ -269,7 +274,7 @@ pub(crate) fn bind_discovered_vl1(world: &mut DaliWorld) {
     world.dali_mock().lock().expect("mock lock").clear();
 }
 
-// GRP-030 GRP-063 GRP-070 GRP-072 OP-131 REG-030 SYS-210 MQTT-002 MQTT-016 MQTT-017 SYS-241 GRP-073 MQTT-020 COMM-110 RULE-025 GRP-078 RULE-095 CLU-076 CLU-090 CLU-091 CLU-092 CLU-093 CLU-096 CLU-101 CLU-104 CLU-105 CLU-106 CLU-110 GRP-079 GRP-080 CLU-226 CLU-322 MQTT-030 MQTT-043 MQTT-042 MQTT-047 SYS-259 SYS-263 SYS-265 KEYPAD-126 KEYPAD-127 KEYPAD-128 KEYPAD-129 KEYPAD-137
+// GRP-030 GRP-063 GRP-070 GRP-072 OP-131 REG-030 SYS-210 MQTT-002 MQTT-016 MQTT-017 SYS-241 GRP-073 MQTT-020 COMM-110 RULE-025 GRP-078 RULE-095 CLU-076 CLU-090 CLU-091 CLU-092 CLU-093 CLU-096 CLU-101 CLU-104 CLU-105 CLU-106 CLU-110 GRP-079 GRP-080 CLU-226 CLU-322 MQTT-030 MQTT-043 MQTT-042 MQTT-047 SYS-259 SYS-263 SYS-265 KEYPAD-126 KEYPAD-127 KEYPAD-128 KEYPAD-129 KEYPAD-137 GRP-081 GRP-082 SYS-272
 #[given(regex = r"^adapter 0 desired membership includes virtual lamp (\d+) in group (\d+)$")]
 #[when(regex = r"^adapter 0 desired membership includes virtual lamp (\d+) in group (\d+)$")]
 async fn given_desired_membership_includes(world: &mut DaliWorld, virtual_lamp_id: u8, group_id: u8) {
@@ -420,29 +425,37 @@ async fn then_matrix_row_membership(
     applied: String,
 ) {
     let json = last_json(world);
-    let rows = json.get("rows").and_then(Value::as_array).expect("rows array");
+    let wanted = (Some(desired == "true"), Some(applied == "true"));
+    assert_eq!(membership_in_matrix(&json, virtual_lamp_id, group_id), wanted, "group {group_id}: {json:?}");
+}
+
+fn membership_in_matrix(matrix: &Value, virtual_lamp_id: u8, group_id: usize) -> (Option<bool>, Option<bool>) {
+    let rows = matrix["rows"].as_array().expect("rows array");
     let row = rows
         .iter()
-        .find(|row| row.get("virtual_lamp_id").and_then(Value::as_u64) == Some(u64::from(virtual_lamp_id)))
-        .unwrap_or_else(|| panic!("virtual lamp {virtual_lamp_id} row missing: {json:?}"));
-    let desired_values = row
-        .get("desired")
-        .and_then(Value::as_array)
-        .expect("desired array");
-    let applied_values = row
-        .get("applied")
-        .and_then(Value::as_array)
-        .expect("applied array");
-    assert_eq!(
-        desired_values.get(group_id).and_then(Value::as_bool),
-        Some(desired == "true"),
-        "unexpected desired[{group_id}] for vl{virtual_lamp_id}: {json:?}"
-    );
-    assert_eq!(
-        applied_values.get(group_id).and_then(Value::as_bool),
-        Some(applied == "true"),
-        "unexpected applied[{group_id}] for vl{virtual_lamp_id}: {json:?}"
-    );
+        .find(|row| row["virtual_lamp_id"].as_u64() == Some(u64::from(virtual_lamp_id)))
+        .unwrap_or_else(|| panic!("virtual lamp {virtual_lamp_id} row missing: {matrix:?}"));
+    (row["desired"][group_id].as_bool(), row["applied"][group_id].as_bool())
+}
+
+// GRP-081 GRP-082
+#[then(
+    regex = r"^the group membership matrix should eventually show virtual lamp (\d+) desired group (\d+) as (true|false) and applied group \d+ as (true|false)$"
+)]
+async fn then_matrix_row_membership_eventually(
+    world: &mut DaliWorld,
+    virtual_lamp_id: u8,
+    group_id: usize,
+    desired: String,
+    applied: String,
+) {
+    let port = world.server_port();
+    let wanted = (Some(desired == "true"), Some(applied == "true"));
+    let shown = || {
+        fetch_json(port, "/api/v1/adapters/0/group-membership-matrix")
+            .is_some_and(|matrix| membership_in_matrix(&matrix, virtual_lamp_id, group_id) == wanted)
+    };
+    wait_until(shown, MATRIX_TIMEOUT);
 }
 
 fn assert_group_dirty(world: &DaliWorld, group_id: u8, expected: bool) {
@@ -475,6 +488,14 @@ async fn then_group_not_dirty(world: &mut DaliWorld, group_id: u8) {
 #[then(regex = r#"^the group-apply operation result should list skipped virtual lamp (\d+) with reason "([^"]+)"$"#)]
 async fn then_group_apply_result_lists_skipped(world: &mut DaliWorld, virtual_lamp_id: u8, reason: String) {
     assert_result_skips_lamp(world, virtual_lamp_id, &reason);
+}
+
+// GRP-083
+#[then(regex = r"^the level (\d+) for group (\d+) should eventually reach the wire$")]
+async fn then_group_level_eventually_on_wire(world: &mut DaliWorld, level: u8, group_id: u8) {
+    let expected = group_direct_arc_frame(group_id, level);
+    let mock = std::sync::Arc::clone(world.dali_mock());
+    wait_until(|| mock.lock().expect("mock lock").sent_frames().contains(&expected), MATRIX_TIMEOUT);
 }
 
 // GRP-070 CLU-100

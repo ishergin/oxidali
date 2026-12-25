@@ -5,12 +5,14 @@ use std::time::{Duration, Instant};
 
 use dali2rust_bsp::psram::PsramBox;
 use dali2rust_bsp::unix_clock::unix_wall_clock_millis;
-use dali2rust_contracts::msg::fixed_text_64;
+use dali2rust_contracts::msg::{fixed_text_64, DeviceType};
 use dali2rust_domain::dali::banks::IdentityRead;
 use dali2rust_domain::dali::db4b::ButtonSerial;
 use dali2rust_domain::dali::dev103::bus_unit::STATUS_APPLICATION_ACTIVE;
 use dali2rust_domain::key_actions::save::ListeningKey;
-use dali2rust_domain::registry::{ButtonSettingsCopy, HaInputInstanceView, InputInstanceCopy, RegistryReadPort};
+use dali2rust_domain::registry::{
+    device_type_fits_declared, ButtonSettingsCopy, HaInputInstanceView, InputInstanceCopy, RegistryReadPort,
+};
 use dali2rust_platform::arbitration::AnswerInputs;
 
 use super::adapters::AdapterRow;
@@ -520,6 +522,11 @@ mod psram_capacity {
     pub(super) const STAGING: usize = 512;
 }
 
+// IEC 62386-102 §11.5.12
+fn declares_no_colour(record: &PhysicalDeviceRecord) -> bool {
+    !device_type_fits_declared(record.supported_device_types, DeviceType::Dt8Color)
+}
+
 impl Inner {
     pub(crate) fn preallocated() -> Self {
         Self {
@@ -558,16 +565,16 @@ impl Inner {
             .lamps
             .get(&(adapter_id, virtual_lamp_id))
             .and_then(|lamp| lamp.binding_short);
-        let capabilities = binding_short
-            .and_then(|short| self.physical_devices.get(&(adapter_id, short)))
-            .map_or_else(super::conversions::unbound_capabilities_view, |boxed| {
-                let rec = boxed.as_ref();
-                super::views::effective_capabilities_view(rec, rec.effective_color_mode())
-            });
+        let device = binding_short.and_then(|short| self.physical_devices.get(&(adapter_id, short)));
+        let capabilities = device.map_or_else(super::conversions::unbound_capabilities_view, |boxed| {
+            let rec = boxed.as_ref();
+            super::views::effective_capabilities_view(rec, rec.effective_color_mode())
+        });
         dali2rust_domain::registry::VirtualLampCapabilityView {
             virtual_lamp_id,
             binding_short,
             capabilities,
+            colourless: !capabilities.any_colour() && device.is_some_and(|boxed| declares_no_colour(boxed.as_ref())),
         }
     }
 

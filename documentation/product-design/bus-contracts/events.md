@@ -96,15 +96,15 @@
 
 | Событие | Потребители | Доставка | Что значит |
 |---|---|---|---|
-| `DaliTargetStateAppliedEvent` | проектор, реестр, дисплей | required | Уставка стала истинной на проводе; несёт scope, идентичности, setpoint, признак DAPC, источник и `hold_hcl` команды и монотонную метку момента применения |
+| `DaliTargetStateAppliedEvent` | проектор, реестр, дисплей, поллер | required | Уставка стала истинной на проводе; несёт scope, идентичности, setpoint, признак DAPC, источник и `hold_hcl` команды и монотонную метку момента применения |
 | `DaliLevelTransitionAppliedEvent` | проектор, реестр, поллер, кластер | required | Наш recall границы, `UP`, `DOWN` или шаг ушёл на провод; несёт scope, идентичности (у лампы и короткий адрес, куда ушёл кадр), глагол, источник и `hold_hcl` команды и монотонную метку, а уровня не несёт. Recall на группу или broadcast взводит плитку группы Home Assistant, как включение; `UP` и `DOWN` её не трогают, а поллер ставит по ним чтение каждого участника |
-| `DaliStopFadeAppliedEvent` | кластер | required | Наш `DAPC(MASK)` ушёл на провод; несёт scope, идентичности, источник и монотонную метку. Единственный носитель исполненной остановки фейда, по нему воркер кластера пересылает её каналу |
+| `DaliStopFadeAppliedEvent` | кластер, поллер | required | Наш `DAPC(MASK)` ушёл на провод; несёт scope, идентичности, источник и монотонную метку. Единственный носитель исполненной остановки фейда, по нему воркер кластера пересылает её каналу, а поллер читает, где остановился гир |
 | `DaliTargetStateFailedEvent` | дисплей | best-effort | Отказ исполнения; ждущий узнаёт о нём по подтверждению |
 | `DaliSceneRecalledEvent` | проектор, реестр, правила, дисплей | required | Recall сцены на адрес, куда ушёл кадр, источник и `hold_hcl` коммита; recall лампы несёт и её `virtual_lamp_id`, по которому дисплей называет лампу и тогда, когда адреса нет. Наш публикует `DaliWorker` — с `error`, если кадр не ушёл на шину, и тогда его показывает только дисплей; чужой — sniffer translator. Без `error` реестр ведёт по нему активную сцену адаптера: broadcast-recall её ставит, recall на группу, адрес или лампу — снимает |
 | `DaliGroupMembershipProgrammedEvent` | реестр, трекер, оркестратор | required | Ячейка членства запрограммирована; несёт маску readback'а |
 | `DaliSceneProgrammedEvent` | реестр, трекер, оркестратор | required | Строка сцены запрограммирована; несёт readback уровня и эхо записанного |
 | `DaliAttributesReadEvent` | реестр, проектор | required | Один чанк на группу атрибутов; секцию `RuntimeStatus` применяет только проектор |
-| `DaliAttributeReadOutcomesEvent` | трекер, проектор, поллер | required | Исход каждой группы одного чтения; публикуется и на успехе, и на отказе, до терминального сигнала |
+| `DaliAttributeReadOutcomesEvent` | трекер, проектор, поллер | required | Исход каждой группы одного чтения и признак `fade_running` из прочитанного статуса; публикуется и на успехе, и на отказе, до терминального сигнала |
 | `DaliAttributesWrittenEvent` | реестр, оркестратор | required | Принятое гиром (readback), а не запрошенное; на каждую исполненную запись, с ошибкой исполнения, если она была |
 | `DaliMemoryBankReadEvent` / `...AbortedEvent` | реестр | required | Чанки одного логического чтения банка / отмена staging'а |
 | `DaliDiscoveryProgressEvent` | реестр, дисплей | required | Одно устройство скана, по мере обхода |
@@ -143,14 +143,15 @@
 
 - Публикуются только понятые кадры: `TargetStateObserved`, `LevelTransitionObserved`,
   `DimmingObserved` (чужие `UP` и `DOWN`), `FadeStopObserved` (`DAPC` MASK),
-  `SceneWriteObserved` и `SceneRemovalObserved`. Варианты `UnknownObserved` и
+  `SceneWriteObserved`, `SceneRemovalObserved`, `GroupAddObserved` и
+  `GroupRemovalObserved` (номер группы — `written_group`). Варианты `UnknownObserved` и
   `SceneRecallObserved` в контракте остаются без производителя; на первый у проектора
   есть счётчик на случай нового производителя.
 - `raw_frame` и `decode_status` — диагностическое свидетельство, не продуктовые
   данные.
 - Наблюдение — единственный носитель чужой команды для кластера, поэтому оно
-  обязательное. `DimmingObserved` и `FadeStopObserved` читает только кластер: проектор и
-  реестр их пропускают.
+  обязательное. `DimmingObserved` читают ещё проектор и поллер, запись состава группы и
+  сцены — реестр, а `FadeStopObserved` — поллер.
 - `GO TO SCENE` транслятор публикует не наблюдением, а фактом `DaliSceneRecalledEvent`
   с источником `Sniffer`: проектор, реестр, правила и дисплей видят recall — наш или
   чужой — одним событием.

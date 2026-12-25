@@ -21,9 +21,9 @@ use crate::fleet::{
     DEFAULT_RESERVED_SHORT_ADDRESSES, RANDOM_ADDRESS_READY_MS,
 };
 use crate::gear::{
-    GearSpec, BANK0_BASE_LAST_OFFSET, BANK0_LAST_BANK, BANK1_UNLOCKED, DALI_YES, DT8_STATUS_TC_ACTIVE,
+    apply_standard_write, GearSpec, BANK0_BASE_LAST_OFFSET, BANK0_LAST_BANK, BANK1_UNLOCKED, DALI_YES, DT8_STATUS_TC_ACTIVE,
     MEMORY_BANK_IDENTITY, MEMORY_BANK_PROFILE, STATUS_GEAR_FAILURE, STATUS_LAMP_FAILURE,
-    STATUS_LAMP_ON, STATUS_LIMIT_ERROR, STATUS_POWER_CYCLE_SEEN,
+    STATUS_FADE_RUNNING, STATUS_LAMP_ON, STATUS_LIMIT_ERROR, STATUS_POWER_CYCLE_SEEN,
 };
 use dali2rust_domain::dali::banks::{
     bank_last_offset, read_value, BankValue, ValueWidth, BANK_ACTIVE_ENERGY,
@@ -3583,5 +3583,86 @@ mod dt7_switching {
             !fleet.expects_backward(dt7(SWITCH, Dt7Command::QueryFeatures) & 0xFF00 | 0xEE),
             "IEC 62386-208 §11.3.4.1: 238 is reserved"
         );
+    }
+}
+
+const FADE_TIME_ONE_SECOND: u8 = 2;
+const HALF_A_SECOND_MS: u64 = 500;
+const ONE_SECOND_MS: u64 = 1_000;
+
+fn fading_gear(level: u8, fade_time: u8) -> GearFleet {
+    let mut fleet = GearFleet::new(vec![GearSpec::dt6(Some(0), 0x00_1234)], 0, 7);
+    let gear = &mut fleet.gears_mut()[0];
+    (gear.min_level, gear.fade_time) = (10, fade_time);
+    gear.set_level(level);
+    fleet
+}
+
+fn seen_at(fleet: &mut GearFleet, now_ms: u64) -> (u8, bool, u8) {
+    fleet.advance_to_ms(now_ms);
+    let gear = &fleet.gears()[0];
+    (gear.level, gear.status_byte() & STATUS_FADE_RUNNING != 0, gear.last_active_level)
+}
+
+// IEC 62386-102 §9.4, §9.5.1
+#[test]
+fn a_fade_passes_through_the_levels_between_and_only_its_target_is_the_last_active_one() {
+    let mut fleet = fading_gear(110, FADE_TIME_ONE_SECOND);
+    dapc(&mut fleet, 0, 0);
+    assert_eq!(seen_at(&mut fleet, HALF_A_SECOND_MS), (60, true, 110));
+    assert_eq!(seen_at(&mut fleet, ONE_SECOND_MS - 1), (11, true, 110), "minLevel is held to the end");
+    assert_eq!(seen_at(&mut fleet, ONE_SECOND_MS), (0, false, 110));
+    dapc(&mut fleet, 0, 210);
+    assert_eq!(seen_at(&mut fleet, ONE_SECOND_MS), (10, true, 210), "from dark the fade begins at minLevel");
+    assert_eq!(seen_at(&mut fleet, ONE_SECOND_MS + HALF_A_SECOND_MS), (110, true, 210));
+    assert_eq!(seen_at(&mut fleet, 2 * ONE_SECOND_MS), (210, false, 210));
+}
+
+// IEC 62386-102 §9.5.9
+#[test]
+fn a_command_that_stops_a_fade_leaves_the_level_the_light_had_reached() {
+    const DTR0: u8 = 200;
+    let stops = [
+        (StandardCommand::DirectArcPower { level: 0xFF }, 60),
+        (StandardCommand::IdentifyDevice, 60),
+        (StandardCommand::SavePersistentVariables, 60),
+        (StandardCommand::SetMaxLevel, 60),
+        (StandardCommand::SetMinLevel, DTR0),
+        (StandardCommand::Off, 0),
+        (StandardCommand::StepDown, 59),
+        (StandardCommand::GoToLastActiveLevel, 60),
+    ];
+    for (command, left_at) in stops {
+        let mut fleet = fading_gear(110, FADE_TIME_ONE_SECOND);
+        dapc(&mut fleet, 0, 0);
+        fleet.advance_to_ms(HALF_A_SECOND_MS);
+        apply_standard_write(&mut fleet.gears_mut()[0], command, DTR0);
+        let last_active = if left_at == 0 { 60 } else { left_at };
+        assert_eq!(seen_at(&mut fleet, 2 * ONE_SECOND_MS), (left_at, false, last_active), "{command:?}");
+    }
+}
+
+// IEC 62386-102 §9.5.5, §9.7.3
+#[test]
+fn the_fade_time_belongs_to_the_arc_level_the_scene_and_the_last_active_level() {
+    const EXTENDED_FIVE_HUNDRED_MS: u8 = 0x14;
+    let moves = [
+        (StandardCommand::DirectArcPower { level: 200 }, true),
+        (StandardCommand::GoToScene { scene: 3 }, true),
+        (StandardCommand::GoToLastActiveLevel, true),
+        (StandardCommand::RecallMaxLevel, false),
+        (StandardCommand::RecallMinLevel, false),
+    ];
+    for (command, fades) in moves {
+        for (fade_time, extended) in [(FADE_TIME_ONE_SECOND, 0), (0, EXTENDED_FIVE_HUNDRED_MS), (0, 0)] {
+            let mut fleet = fading_gear(110, fade_time);
+            let gear = &mut fleet.gears_mut()[0];
+            (gear.extended_fade_time, gear.scenes[3], gear.last_active_level) = (extended, 200, 200);
+            exchange(&mut fleet, standard(0, command), false);
+            let running = seen_at(&mut fleet, HALF_A_SECOND_MS - 1).1;
+            assert_eq!(running, fades && (fade_time, extended) != (0, 0), "{command:?} {fade_time} {extended}");
+            let ended = seen_at(&mut fleet, HALF_A_SECOND_MS).1;
+            assert_eq!(ended, fades && fade_time > 0, "{command:?} {fade_time} {extended}");
+        }
     }
 }

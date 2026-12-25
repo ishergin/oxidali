@@ -38,45 +38,33 @@ fn absolute(value: Option<u8>, stored: Option<u8>) -> TransitionOutcome {
     }
 }
 
-// IEC 62386-102 §11.3.5, §11.3.6, §11.3.9, §11.3.10
+// IEC 62386-102 §9.5.9, §11.3.5, §11.3.6, §11.3.9, §11.3.10
 fn step(transition: LevelTransition, ctx: &LevelContext) -> TransitionOutcome {
-    let (Some(target), Some(min), Some(max)) = (ctx.target_level, ctx.min_level, ctx.max_level)
-    else {
+    let Some(stored) = ctx.target_level else {
+        return unresolved(transition);
+    };
+    if stored == 0 {
+        return step_from_dark(transition, ctx.min_level);
+    }
+    let (Some(min), Some(max)) = (ctx.min_level, ctx.max_level) else {
         return unresolved(transition);
     };
     if min > max {
         return unresolved(transition);
     }
+    let held = stored.clamp(min, max);
+    let next = match transition {
+        LevelTransition::StepDownAndOff if held == min => 0,
+        LevelTransition::StepDown | LevelTransition::StepDownAndOff => held.saturating_sub(1).max(min),
+        _ => held.saturating_add(1).min(max),
+    };
+    absolute(Some(next), Some(stored))
+}
+
+fn step_from_dark(transition: LevelTransition, min_level: Option<u8>) -> TransitionOutcome {
     match transition {
-        LevelTransition::StepUp => match target {
-            0 => TransitionOutcome::Unchanged,
-            t if t >= max => TransitionOutcome::Unchanged,
-            t if t >= min => TransitionOutcome::Level(t.saturating_add(1)),
-            _ => TransitionOutcome::Unknown,
-        },
-        LevelTransition::StepDown => match target {
-            0 => TransitionOutcome::Unchanged,
-            t if t <= min => TransitionOutcome::Unchanged,
-            t if t <= max => TransitionOutcome::Level(t.saturating_sub(1)),
-            _ => TransitionOutcome::Unknown,
-        },
-        LevelTransition::StepDownAndOff => match target {
-            0 => TransitionOutcome::Unchanged,
-            t if t <= min => TransitionOutcome::Level(0),
-            t if t <= max => TransitionOutcome::Level(t.saturating_sub(1)),
-            _ => TransitionOutcome::Unknown,
-        },
-        LevelTransition::OnAndStepUp => match target {
-            0 => TransitionOutcome::Level(min),
-            t if t >= max => TransitionOutcome::Unchanged,
-            t if t >= min => TransitionOutcome::Level(t.saturating_add(1)),
-            _ => TransitionOutcome::OnAtUnknownLevel,
-        },
-        LevelTransition::RecallMaxLevel
-        | LevelTransition::RecallMinLevel
-        | LevelTransition::GoToLastActiveLevel
-        | LevelTransition::Up
-        | LevelTransition::Down => TransitionOutcome::Unknown,
+        LevelTransition::OnAndStepUp => absolute(min_level, None),
+        _ => TransitionOutcome::Unchanged,
     }
 }
 
@@ -233,5 +221,34 @@ mod tests {
             TransitionOutcome::OnAtUnknownLevel,
             "a gear never seen lit has no level to name, yet it is lit"
         );
+    }
+
+    #[test]
+    fn a_step_from_dark_moves_nothing_even_when_the_bounds_are_unread() {
+        let dark = LevelContext { target_level: Some(0), ..LevelContext::default() };
+        for verb in [LevelTransition::StepUp, LevelTransition::StepDown, LevelTransition::StepDownAndOff] {
+            assert_eq!(resolve(verb, &dark), TransitionOutcome::Unchanged, "{verb:?}");
+        }
+        assert_eq!(resolve(LevelTransition::OnAndStepUp, &dark), TransitionOutcome::OnAtUnknownLevel);
+    }
+
+    #[test]
+    fn a_step_counts_from_the_level_the_gear_holds_not_from_the_one_it_was_asked() {
+        for (verb, asked, expected) in [
+            (LevelTransition::StepUp, 10, TransitionOutcome::Level(86)),
+            (LevelTransition::OnAndStepUp, 10, TransitionOutcome::Level(86)),
+            (LevelTransition::StepDown, 10, TransitionOutcome::Level(85)),
+            (LevelTransition::StepDownAndOff, 10, TransitionOutcome::Level(0)),
+            (LevelTransition::StepUp, 254, TransitionOutcome::Level(200)),
+            (LevelTransition::StepDown, 254, TransitionOutcome::Level(199)),
+            (LevelTransition::StepDownAndOff, 254, TransitionOutcome::Level(199)),
+        ] {
+            assert_eq!(resolve(verb, &ctx(asked, 85, 200)), expected, "{verb:?} after {asked}");
+        }
+    }
+
+    #[test]
+    fn a_step_between_bounds_that_contradict_each_other_is_unknown() {
+        assert_eq!(resolve(LevelTransition::StepUp, &ctx(100, 200, 85)), TransitionOutcome::Unknown);
     }
 }

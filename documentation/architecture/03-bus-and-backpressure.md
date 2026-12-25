@@ -138,10 +138,11 @@ composition subscribes (`dali2rust-adapters/src/runtime/bus_host.rs`).
 - The cluster worker declares the applied facts — target state, level transition, stopped
   fade, scene recall, the last also from the sniffer translator — and the sniffer's
   observation, and forwards the ones the cluster sends. The observation is required: it is
-  the only carrier of a foreign master's command to the cluster, and its `UP`, `DOWN` and
-  stopped fade have no other consumer. The stopped fade's fact has no other consumer: the DALI worker publishes it
-  required, as the only carrier of an executed `DAPC(MASK)`, and confirms the command only
-  once it is queued. One fact follows one executed command or one observed frame, so they arrive at the pace of the wire and its funnel is not sized for
+  the only carrier of a foreign master's command to the cluster, of its `UP` and `DOWN` to
+  the projector and the poller, and of its group and scene writes to the registry. The
+  stopped fade's fact has one more consumer, the poller, which reads the level the gear
+  stopped at: the DALI worker publishes it required, as the only carrier of an executed
+  `DAPC(MASK)`, and confirms the command only once it is queued. One fact follows one executed command or one observed frame, so they arrive at the pace of the wire and its funnel is not sized for
   a burst.
 - The cluster worker also consumes the node's own input events and
   `InputDeviceChangedEvent`, which only marks its input info changed. A neighbour's input
@@ -245,7 +246,10 @@ composition subscribes (`dali2rust-adapters/src/runtime/bus_host.rs`).
   field the survivor does not state (`LightSetpoint::merge_from`). Nothing of another
   origin is folded — the survivor's envelope carries the origin, which sets its priority
   and the runtime source of its commit — and nothing is folded across a lamp-driving
-  frame that reaches the wire in between.
+  frame that reaches the wire in between. A setpoint whose fields can be neither folded
+  nor found restated by the later setpoints of its key taken together is not displaced:
+  both go to the wire. So a key keeps at most one frame per field of a setpoint, however
+  long two targets alternate.
 - A relative verb — `UP`, `DOWN`, a step, a stopped fade — has no key and is never
   displaced, so two steps are two frames. Nor is a setpoint displaced across one: every
   lamp-driving frame without a key starts the keys afresh, and the setpoint before it
@@ -256,8 +260,7 @@ composition subscribes (`dali2rust-adapters/src/runtime/bus_host.rs`).
   schedule.
 - A displaced command whose fields were carried rides with the survivor and gets the
   survivor's outcome: success once the survivor's applied fact is published, or the same
-  failure or gate refusal. One that contributed nothing, or rode with a survivor that is
-  itself displaced without being carried, is answered `superseded` (409). Coalescing may
+  failure or gate refusal. One that contributed nothing is answered `superseded` (409). Coalescing may
   drop a frame, but a field the survivor does not state is never dropped silently.
 - The worker never reorders two lamp-driving frames, so publish order is the order the
   lamps end in. A producer that means two verbs to land together merges them before

@@ -716,6 +716,8 @@ pub enum ObservedKind {
     SceneRemovalObserved = 5,
     DimmingObserved = 6,
     FadeStopObserved = 7,
+    GroupAddObserved = 8,
+    GroupRemovalObserved = 9,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]

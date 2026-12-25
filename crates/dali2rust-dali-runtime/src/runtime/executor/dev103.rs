@@ -775,7 +775,10 @@ fn find_lowest_random_address(
     controller: &mut impl DaliApplicationController,
 ) -> Result<Option<u32>, SemanticDaliError> {
     if !probe_search_address(controller, RANDOM_ADDRESS_MAX)? {
-        return Ok(None);
+        return match any_unaddressed_device(controller)? {
+            true => Err(SemanticDaliError::OperationFailed("unaddressed_device_not_reached")),
+            false => Ok(None),
+        };
     }
 
     let mut low = 0u32;
@@ -789,6 +792,16 @@ fn find_lowest_random_address(
         }
     }
     Ok(Some(low))
+}
+
+// IEC 62386-103 §11.6.6
+fn any_unaddressed_device(controller: &mut impl DaliApplicationController) -> Result<bool, SemanticDaliError> {
+    let missing = Device103Command::QueryMissingShortAddress.frame(Device103Address::Broadcast);
+    let answer = match send(controller, missing, true)? {
+        DaliResponse::Violation => send(controller, missing, true)?,
+        heard => heard,
+    };
+    Ok(answer.is_yes())
 }
 
 fn probe_search_address(

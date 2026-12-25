@@ -132,7 +132,9 @@ impl LightSetpoint {
     }
 
     pub fn merge_from(&mut self, next: &Self) {
-        if next.power != PowerState::Unknown {
+        if next.power == PowerState::On && next.level.is_none() && self.states_a_lit_level() {
+            self.power = PowerState::On;
+        } else if next.power != PowerState::Unknown {
             self.power = next.power;
             self.level = next.level;
         } else if next.level.is_some() {
@@ -141,6 +143,10 @@ impl LightSetpoint {
         if next.states_color() || (next.color.is_some() && !self.states_color()) {
             self.color = next.color;
         }
+    }
+
+    fn states_a_lit_level(&self) -> bool {
+        self.dapc_level().is_some_and(|level| level != ARC_POWER_OFF)
     }
 
     pub const fn from_level(level: u8, color: Option<ColorValue>) -> Self {
@@ -343,6 +349,22 @@ mod setpoint_wire_tests {
             power,
             level,
             color: None,
+        }
+    }
+
+    #[test]
+    fn switching_on_after_a_stated_level_keeps_that_level() {
+        let on = setpoint(PowerState::On, None);
+        for (earlier, level) in [
+            (setpoint(PowerState::On, Some(LEVEL)), Some(LEVEL)),
+            (setpoint(PowerState::Unknown, Some(LEVEL)), Some(LEVEL)),
+            (setpoint(PowerState::Unknown, Some(0)), None),
+            (setpoint(PowerState::Off, Some(0)), None),
+            (setpoint(PowerState::Off, Some(LEVEL)), None),
+        ] {
+            let mut merged = earlier.clone();
+            merged.merge_from(&on);
+            assert_eq!(merged, setpoint(PowerState::On, level), "{earlier:?} then ON");
         }
     }
 

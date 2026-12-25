@@ -182,26 +182,76 @@ struct SupersedeKey {
     scope: u8,
     identity: u8,
     hold_hcl: bool,
-    stretch: u16,
 }
 
-type LastByKey = std::collections::HashMap<SupersedeKey, usize>;
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Fate {
+    Kept,
+    Superseded,
+    CarriedBy(usize),
+}
 
-fn supersede_keys(batch: &[Queued], adapter_id: BusId) -> Vec<Option<SupersedeKey>> {
-    let mut stretch: u16 = 0;
-    let mut keys = Vec::with_capacity(batch.len());
-    for queued in batch {
-        let key = supersede_coalesce_key(&queued.frame, adapter_id);
-        keys.push(key.map(|key| SupersedeKey { stretch, ..key }));
-        if key.is_none() && writes_lamp_state(&queued.frame, adapter_id) {
-            stretch = stretch.wrapping_add(1);
+#[derive(Clone, Debug)]
+struct Heir {
+    index: usize,
+    apart: bool,
+    from_here_on: Option<LightSetpoint>,
+}
+
+fn settle_fates(batch: &mut [Queued], adapter_id: BusId) -> Vec<Fate> {
+    let mut fates = vec![Fate::Kept; batch.len()];
+    let mut heirs = std::collections::HashMap::<SupersedeKey, Heir>::new();
+    for index in (0..batch.len()).rev() {
+        let key = supersede_coalesce_key(&batch[index].frame, adapter_id);
+        let from_here_on = target_state_setpoint(&batch[index].frame).cloned();
+        let heir = key.and_then(|key| heirs.get_mut(&key));
+        let (fate, from_here_on) = match heir {
+            Some(heir) => (yield_to(batch, index, heir), heir.from_here_on.clone()),
+            None => (Fate::Kept, from_here_on),
+        };
+        fates[index] = fate;
+        if fate != Fate::Kept {
+            continue;
+        }
+        if writes_lamp_state(&batch[index].frame, adapter_id) {
+            match key {
+                Some(_) => heirs.values_mut().for_each(|heir| heir.apart = true),
+                None => heirs.clear(),
+            }
+        }
+        if let Some(key) = key {
+            heirs.insert(key, Heir { index, apart: false, from_here_on });
         }
     }
-    keys
+    fates
 }
 
-fn last_index_by_key(keys: &[Option<SupersedeKey>]) -> LastByKey {
-    keys.iter().enumerate().filter_map(|(index, key)| key.map(|key| (key, index))).collect()
+fn yield_to(batch: &mut [Queued], index: usize, heir: &mut Heir) -> Fate {
+    let setpoints = (target_state_setpoint(&batch[index].frame), target_state_setpoint(&batch[heir.index].frame));
+    let ((Some(earlier), Some(next)), Some(later)) = (setpoints, &heir.from_here_on) else {
+        return Fate::Superseded;
+    };
+    let from_here_on = merged(earlier, later);
+    if from_here_on == *later {
+        return Fate::Superseded;
+    }
+    heir.from_here_on = Some(from_here_on);
+    if heir.apart || !same_origin(&batch[index].frame, &batch[heir.index].frame) {
+        return Fate::Kept;
+    }
+    match frame_with_setpoint(&batch[heir.index].frame, merged(earlier, next)) {
+        Some(folded) => {
+            batch[heir.index].frame = folded;
+            Fate::CarriedBy(heir.index)
+        }
+        None => Fate::Kept,
+    }
+}
+
+fn merged(earlier: &LightSetpoint, later: &LightSetpoint) -> LightSetpoint {
+    let mut both = earlier.clone();
+    both.merge_from(later);
+    both
 }
 
 fn supersede_coalesce_key(frame: &BusFrame, adapter_id: BusId) -> Option<SupersedeKey> {
@@ -228,7 +278,6 @@ fn recall_key(rc: &dali2rust_contracts::msg::DaliRecallSceneCommand) -> Supersed
         scope: rc.scope as u8,
         identity: recall_identity(rc),
         hold_hcl: rc.hold_hcl,
-        stretch: 0,
     }
 }
 
@@ -242,7 +291,6 @@ fn operator_read_key(ar: &dali2rust_contracts::msg::DaliReadAttributesCommand) -
         scope: DaliTargetScope::Short as u8,
         identity: ar.short_address,
         hold_hcl: false,
-        stretch: 0,
     }
 }
 
@@ -261,7 +309,6 @@ fn target_state_key(
         scope: ts.scope as u8,
         identity,
         hold_hcl: ts.hold_hcl,
-        stretch: 0,
     })
 }
 
@@ -299,74 +346,11 @@ fn frame_with_setpoint(frame: &BusFrame, setpoint: LightSetpoint) -> Option<BusF
     Some(BusFrame::command(envelope))
 }
 
-fn is_displaced(key: Option<SupersedeKey>, index: usize, last_by_key: &LastByKey) -> bool {
-    key.is_some_and(|key| last_by_key.get(&key) != Some(&index))
-}
-
 fn same_origin(a: &BusFrame, b: &BusFrame) -> bool {
     match (a, b) {
         (BusFrame::Command(a), BusFrame::Command(b)) => a.meta.origin == b.meta.origin,
         _ => false,
     }
-}
-
-fn fold_displaced_setpoints(
-    batch: &mut [Queued],
-    keys: &[Option<SupersedeKey>],
-    last_by_key: &LastByKey,
-    adapter_id: BusId,
-) -> Vec<(usize, usize)> {
-    let mut carried = Vec::new();
-    for (&key, &survivor) in last_by_key {
-        if key.kind != SupersedeKind::TargetState {
-            continue;
-        }
-        let Some(original) = target_state_setpoint(&batch[survivor].frame).cloned() else {
-            continue;
-        };
-        let acc = fold_one_key(batch, (keys, last_by_key), adapter_id, (key, survivor), original.clone(), &mut carried);
-        if acc != original {
-            if let Some(folded) = frame_with_setpoint(&batch[survivor].frame, acc) {
-                batch[survivor].frame = folded;
-            }
-        }
-    }
-    carried
-}
-
-fn fold_one_key(
-    batch: &[Queued],
-    (keys, last_by_key): (&[Option<SupersedeKey>], &LastByKey),
-    adapter_id: BusId,
-    (key, survivor): (SupersedeKey, usize),
-    survivor_setpoint: LightSetpoint,
-    carried: &mut Vec<(usize, usize)>,
-) -> LightSetpoint {
-    let mut acc = survivor_setpoint;
-    for index in (0..survivor).rev() {
-        let frame = &batch[index].frame;
-        let frame_key = keys[index];
-        if frame_key != Some(key) {
-            if writes_lamp_state(frame, adapter_id) && !is_displaced(frame_key, index, last_by_key)
-            {
-                break;
-            }
-            continue;
-        }
-        if !same_origin(frame, &batch[survivor].frame) {
-            continue;
-        }
-        let Some(earlier) = target_state_setpoint(frame) else {
-            continue;
-        };
-        let mut candidate = earlier.clone();
-        candidate.merge_from(&acc);
-        if candidate != acc {
-            acc = candidate;
-            carried.push((index, survivor));
-        }
-    }
-    acc
 }
 
 fn supersede_stale_target_state(
@@ -378,15 +362,12 @@ fn supersede_stale_target_state(
     if batch.len() < 2 {
         return;
     }
-    let keys = supersede_keys(batch, adapter_id);
-    let last_by_key = last_index_by_key(&keys);
-    let carried = fold_displaced_setpoints(batch, &keys, &last_by_key, adapter_id);
-    let displaced: Vec<bool> = (0..batch.len()).map(|index| is_displaced(keys[index], index, &last_by_key)).collect();
-    let superseded_frames = displaced.iter().filter(|displaced| **displaced).count();
+    let fates = settle_fates(batch, adapter_id);
+    let superseded_frames = fates.iter().filter(|fate| **fate != Fate::Kept).count();
     counters
         .target_state_superseded
         .fetch_add(u32::try_from(superseded_frames).unwrap_or(u32::MAX), Ordering::Relaxed);
-    let (kept, superseded) = settle_batch(std::mem::take(batch), &displaced, &carried);
+    let (kept, superseded) = settle_batch(std::mem::take(batch), &fates);
     answer_each_refused(publisher, &superseded, counters, (ErrorCode::Superseded, "superseded"));
     *batch = kept;
 }
@@ -398,16 +379,12 @@ fn command_correlation(frame: &BusFrame) -> Option<u64> {
     }
 }
 
-fn settle_batch(
-    batch: Vec<Queued>,
-    displaced: &[bool],
-    carried: &[(usize, usize)],
-) -> (Vec<Queued>, Vec<u64>) {
+fn settle_batch(batch: Vec<Queued>, fates: &[Fate]) -> (Vec<Queued>, Vec<u64>) {
     let mut moved = vec![Vec::new(); batch.len()];
     let mut superseded = Vec::new();
     let mut survivors = Vec::with_capacity(batch.len());
     for (index, mut queued) in batch.into_iter().enumerate() {
-        if !displaced[index] {
+        if fates[index] == Fate::Kept {
             survivors.push((index, queued));
             continue;
         }
@@ -415,9 +392,9 @@ fn settle_batch(
             continue;
         };
         queued.riders.push(correlation_id);
-        match carried.iter().find(|(rider, _)| *rider == index) {
-            Some(&(_, survivor)) => moved[survivor].append(&mut queued.riders),
-            None => superseded.append(&mut queued.riders),
+        match fates[index] {
+            Fate::CarriedBy(heir) => moved[heir].append(&mut queued.riders),
+            Fate::Superseded | Fate::Kept => superseded.append(&mut queued.riders),
         }
     }
     let kept = survivors
@@ -432,7 +409,7 @@ fn settle_batch(
 
 #[cfg(test)]
 mod tests {
-    use dali2rust_contracts::msg::{DaliAttributeGroup, MemoryBankReadPreset, PowerState};
+    use dali2rust_contracts::msg::{ColorMode, ColorValue, DaliAttributeGroup, MemoryBankReadPreset, PowerState};
 
     use super::*;
 
@@ -463,7 +440,7 @@ mod tests {
     #[test]
     fn a_carried_request_rides_with_its_carrier_and_brings_its_own_riders() {
         let batch = vec![queued(FIRST, &[RIDER]), queued(SECOND, &[])];
-        let (kept, superseded) = settle_batch(batch, &[true, false], &[(0, 1)]);
+        let (kept, superseded) = settle_batch(batch, &[Fate::CarriedBy(1), Fate::Kept]);
         assert_eq!(shape(&kept), vec![(Some(SECOND), vec![RIDER, FIRST])]);
         assert!(superseded.is_empty(), "nothing is answered before the carrier runs");
     }
@@ -471,7 +448,7 @@ mod tests {
     #[test]
     fn a_request_superseded_outright_is_answered_with_its_riders() {
         let batch = vec![queued(FIRST, &[RIDER]), queued(SECOND, &[])];
-        let (kept, superseded) = settle_batch(batch, &[true, false], &[]);
+        let (kept, superseded) = settle_batch(batch, &[Fate::Superseded, Fate::Kept]);
         assert_eq!(shape(&kept), vec![(Some(SECOND), vec![])]);
         assert_eq!(superseded, vec![RIDER, FIRST]);
     }
@@ -544,35 +521,140 @@ mod tests {
         group_frame(correlation_id, dali2rust_contracts::msg::DaliStepCommand::for_group(0, group, step))
     }
 
-    fn displaced(batch: &[Queued]) -> Vec<bool> {
-        let keys = supersede_keys(batch, BusId::default());
-        let last_by_key = last_index_by_key(&keys);
-        (0..batch.len()).map(|index| is_displaced(keys[index], index, &last_by_key)).collect()
+    fn displaced<const N: usize>(mut batch: [Queued; N]) -> Vec<bool> {
+        settle_fates(&mut batch, BusId::default()).iter().map(|fate| *fate != Fate::Kept).collect()
     }
 
     #[test]
     fn a_setpoint_before_a_step_is_not_displaced_by_the_setpoint_after_it() {
         let batch = [group_setpoint(FIRST, 3, 100), group_step(SECOND, 3), group_setpoint(RIDER, 3, 50)];
-        assert_eq!(displaced(&batch), [false, false, false], "the step would run from the wrong level");
+        assert_eq!(displaced(batch), [false, false, false], "the step would run from the wrong level");
     }
 
     #[test]
     fn a_step_on_another_group_still_keeps_the_setpoint_before_it() {
         let batch = [group_setpoint(FIRST, 3, 100), group_step(SECOND, 4), group_setpoint(RIDER, 3, 50)];
-        assert_eq!(displaced(&batch), [false, false, false]);
+        assert_eq!(displaced(batch), [false, false, false]);
     }
 
     #[test]
     fn steps_are_never_displaced_and_setpoints_with_nothing_between_still_are() {
         let batch = [group_step(FIRST, 3), group_step(SECOND, 3), group_setpoint(RIDER, 3, 50), group_setpoint(73, 3, 60)];
-        assert_eq!(displaced(&batch), [false, false, true, false], "two steps are two steps");
+        assert_eq!(displaced(batch), [false, false, true, false], "two steps are two steps");
     }
 
     #[test]
     fn a_frame_that_survives_keeps_the_riders_it_already_carries() {
         let batch = vec![queued(FIRST, &[RIDER]), queued(SECOND, &[])];
-        let (kept, superseded) = settle_batch(batch, &[false, false], &[]);
+        let (kept, superseded) = settle_batch(batch, &[Fate::Kept, Fate::Kept]);
         assert_eq!(shape(&kept), vec![(Some(FIRST), vec![RIDER]), (Some(SECOND), vec![])]);
         assert!(superseded.is_empty());
+    }
+
+    fn colour(kelvin: u16) -> ColorValue {
+        ColorValue { mode: ColorMode::Cct, color_temperature_kelvin: kelvin, ..ColorValue::default() }
+    }
+
+    fn group_colour(correlation_id: u64, group: u8) -> Queued {
+        let setpoint = LightSetpoint { color: Some(colour(3_000)), ..LightSetpoint::default() };
+        group_frame(correlation_id, dali2rust_contracts::msg::DaliSetTargetStateCommand::for_group(0, group, &setpoint))
+    }
+
+    fn left_of(mut batch: Vec<Queued>) -> Vec<(u64, u8, Option<u8>, bool)> {
+        let fates = settle_fates(&mut batch, BusId::default());
+        let (kept, _) = settle_batch(batch, &fates);
+        kept.iter()
+            .map(|queued| {
+                let BusFrame::Command(ce) = &queued.frame else {
+                    panic!("a command went in");
+                };
+                let BusCommandPayload::DaliSetTargetStateCommand(ts) = &ce.payload else {
+                    panic!("a setpoint went in");
+                };
+                (ce.meta.correlation_id, ts.group_id, ts.setpoint.level, ts.setpoint.color.is_some())
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_groups_level_outlives_a_later_colour_with_another_group_between_them() {
+        let batch = vec![group_setpoint(FIRST, 1, 100), group_setpoint(SECOND, 2, 50), group_colour(RIDER, 1)];
+        assert_eq!(
+            left_of(batch),
+            [(FIRST, 1, Some(100), false), (SECOND, 2, Some(50), false), (RIDER, 1, None, true)],
+            "a lamp of group 1 alone would never have been told its level"
+        );
+    }
+
+    #[test]
+    fn a_groups_level_joins_a_later_colour_with_nothing_between_them() {
+        let batch = vec![group_setpoint(FIRST, 1, 100), group_colour(SECOND, 1)];
+        assert_eq!(left_of(batch), [(SECOND, 1, Some(100), true)]);
+    }
+
+    #[test]
+    fn a_restated_setpoint_goes_whatever_lies_between() {
+        let batch = vec![group_setpoint(FIRST, 1, 100), group_setpoint(SECOND, 2, 50), group_setpoint(RIDER, 1, 30)];
+        assert_eq!(left_of(batch), [(SECOND, 2, Some(50), false), (RIDER, 1, Some(30), false)]);
+    }
+
+    fn from_the_schedule(mut queued: Queued) -> Queued {
+        let BusFrame::Command(ce) = &queued.frame else {
+            panic!("a command");
+        };
+        let mut envelope = (**ce).clone();
+        envelope.meta.origin = Origin::Hcl;
+        queued.frame = BusFrame::command(envelope);
+        queued
+    }
+
+    const ROUNDS: u64 = 50;
+
+    #[test]
+    fn levels_and_colours_of_two_groups_by_turns_leave_the_last_of_each() {
+        let rounds = (0..ROUNDS).flat_map(|round| {
+            let (first, level) = (round * 4, 1 + round as u8);
+            [group_setpoint(first, 1, level), group_setpoint(first + 1, 2, level), group_colour(first + 2, 1), group_colour(first + 3, 2)]
+        });
+        let last = (ROUNDS - 1) * 4;
+        let level = Some(ROUNDS as u8);
+        assert_eq!(
+            left_of(rounds.collect()),
+            [(last, 1, level, false), (last + 1, 2, level, false), (last + 2, 1, None, true), (last + 3, 2, None, true)],
+            "the lamps would replay a backlog after the hand has stopped"
+        );
+    }
+
+    #[test]
+    fn two_origins_by_turns_on_one_group_leave_the_last_of_each() {
+        let rounds = (0..ROUNDS).flat_map(|round| {
+            [group_setpoint(round * 2, 1, 1 + round as u8), from_the_schedule(group_colour(round * 2 + 1, 1))]
+        });
+        let last = (ROUNDS - 1) * 2;
+        assert_eq!(left_of(rounds.collect()), [(last, 1, Some(ROUNDS as u8), false), (last + 1, 1, None, true)]);
+    }
+
+    #[test]
+    fn every_command_of_a_backlog_is_either_kept_carried_or_answered() {
+        let mut batch: Vec<Queued> = (0..ROUNDS)
+            .flat_map(|round| {
+                let first = round * 5;
+                let another = group_setpoint(first + 1, 2, 7);
+                [group_setpoint(first, 1, 9), another, group_colour(first + 2, 1), group_colour(first + 3, 1), group_setpoint(first + 4, 1, 5)]
+            })
+            .collect();
+        let fates = settle_fates(&mut batch, BusId::default());
+        let (kept, superseded) = settle_batch(batch, &fates);
+        let waiting = kept.iter().flat_map(|queued| command_correlation(&queued.frame).into_iter().chain(queued.riders.iter().copied()));
+        let mut heard: Vec<u64> = waiting.chain(superseded).collect();
+        heard.sort_unstable();
+        assert_eq!(heard, (0..ROUNDS * 5).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn a_setpoint_of_another_origin_is_kept_until_it_is_restated() {
+        let foreign_colour = from_the_schedule(group_colour(SECOND, 1));
+        let batch = vec![group_setpoint(FIRST, 1, 100), foreign_colour];
+        assert_eq!(left_of(batch), [(FIRST, 1, Some(100), false), (SECOND, 1, None, true)]);
     }
 }

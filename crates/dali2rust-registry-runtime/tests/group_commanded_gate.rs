@@ -32,6 +32,7 @@ fn observed_group_frame(group_id: u8, setpoint: Option<LightSetpoint>, dapc: boo
         observed_at_ms: 1_000,
         observed_at_mono_ms: 1_000,
         unknown_color_family: dali2rust_contracts::msg::ColorFamily::None,
+        written_group: None,
     }
 }
 
@@ -337,4 +338,38 @@ fn a_group_recall_clears_the_adapter_wide_active_scene() {
         None,
         "a partial recall invalidates the adapter-wide claim and sets nothing"
     );
+}
+
+#[test]
+fn a_lamp_a_foreign_master_takes_out_of_a_group_leaves_the_groups_state() {
+    let stack = spawn_registry_stack(1, 32);
+    seed_lit_member(&stack);
+    let member_lit = || group_state(&stack).any_on;
+    assert!(member_lit(), "the lit lamp is in the group");
+    let mut correlation = 20;
+    let mut write = |kind| {
+        let mut frame = observed_group_frame(GROUP, None, false);
+        frame.observed_kind = kind;
+        frame.scope = DaliTargetScope::Short;
+        frame.short_address = Some(0);
+        frame.group_id = None;
+        frame.written_group = Some(GROUP);
+        correlation += 1;
+        publish_event(
+            &stack.publisher,
+            dali2rust_contracts::bus::event_envelope(
+                SOURCE_ID_UNSPECIFIED,
+                correlation,
+                BusId::default().0,
+                Some(dali2rust_contracts::msg::Origin::Sniffer),
+                frame,
+            ),
+        );
+    };
+    write(ObservedKind::GroupRemovalObserved);
+    wait_until(|| !member_lit(), WAIT);
+    assert!(!member_lit(), "REMOVE FROM GROUP took the only lit lamp away");
+    write(ObservedKind::GroupAddObserved);
+    wait_until(member_lit, WAIT);
+    assert!(member_lit(), "ADD TO GROUP brought it back");
 }
