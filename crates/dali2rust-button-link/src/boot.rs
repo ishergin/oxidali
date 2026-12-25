@@ -10,6 +10,7 @@ pub const ATTEMPTS: u8 = 3;
 
 const TRIAL: u32 = 1;
 const STORE_PLACES: usize = 3;
+const POLLS_MAX: u32 = 1 << 17;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(u8)]
@@ -149,13 +150,8 @@ fn write_word(memory: &mut impl StateMemory, word: usize, value: u32) -> bool {
     if !memory.begin(word, value) {
         return false;
     }
-    loop {
-        match memory.poll() {
-            Io::Busy => {}
-            Io::Done => return true,
-            Io::Failed => return false,
-        }
-    }
+    let ended = (0..POLLS_MAX).map(|_| memory.poll()).find(|state| *state != Io::Busy);
+    ended == Some(Io::Done)
 }
 
 pub fn store(memory: &mut impl StateMemory, next: BootState) -> bool {

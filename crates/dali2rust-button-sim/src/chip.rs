@@ -20,12 +20,6 @@ enum Writing {
     Half { at: usize, words: [u32; HALF_WORDS] },
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum RestartRequest {
-    Same,
-    New,
-}
-
 #[derive(Debug, Clone)]
 pub struct Chip {
     pub now: u64,
@@ -33,10 +27,11 @@ pub struct Chip {
     pub slots: [Vec<u32>; BANKS],
     pub running: usize,
     pub lights: [u8; KEYS],
-    pub restart: Option<RestartRequest>,
+    pub restart: bool,
     pub tag: Option<Tag>,
     pub write_starts: Vec<u64>,
     pub lost_writes: usize,
+    pub stores_the_choice: bool,
     writing: Option<(u64, Writing)>,
 }
 
@@ -53,17 +48,18 @@ impl Chip {
             slots: [factory, vec![0; SLOT_WORDS]],
             running: 0,
             lights: [0; KEYS],
-            restart: None,
+            restart: false,
             tag: None,
             write_starts: Vec::new(),
             lost_writes: 0,
+            stores_the_choice: true,
             writing: None,
         }
     }
 
     pub fn reset(&mut self) {
         self.writing = None;
-        self.restart = None;
+        self.restart = false;
         self.lights = [0; KEYS];
         self.tag.iter_mut().for_each(|tag| tag.power(false));
     }
@@ -168,7 +164,7 @@ impl StateMemory for Chip {
     }
 
     fn begin(&mut self, word: usize, value: u32) -> bool {
-        self.start(0, Writing::Eeprom { index: BANK_WORDS - STATE_WORDS + word, value })
+        self.stores_the_choice && self.start(0, Writing::Eeprom { index: BANK_WORDS - STATE_WORDS + word, value })
     }
 
     fn poll(&mut self) -> Io {

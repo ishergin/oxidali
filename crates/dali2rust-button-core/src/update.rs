@@ -287,9 +287,13 @@ impl Update {
             (true, false, _) => Progress::Receiving,
             (true, true, _) => Progress::Storing,
             (false, _, Verdict::Wanted) => Progress::Checking,
-            (false, _, Verdict::Intact) => Progress::Ready,
+            (false, _, Verdict::Intact) if matches!(self.restart, Restart::NewImage) => Progress::Ready,
             _ => Progress::None,
         }
+    }
+
+    pub fn not_started(&mut self) {
+        (self.restart, self.restart_enabled) = (Restart::None, true);
     }
 
     fn is_programmed(&self, page: u32) -> bool {
@@ -699,6 +703,18 @@ mod tests {
         assert!(update.offer_block(1, &data(1, 1, KEY), &IDENTITY));
         assert!(update.install());
         assert!(!update.restart_enabled);
+    }
+
+    #[test]
+    fn an_image_whose_start_was_not_stored_waits_for_another_restart() {
+        let mut bench = verified();
+        bench.twice(RESTART);
+        assert_eq!((bench.update.restart(), bench.update.progress()), (Restart::NewImage, Progress::Ready));
+        bench.update.not_started();
+        assert_eq!((bench.update.restart(), bench.update.progress()), (Restart::None, Progress::None));
+        assert_eq!(bench.send(0x0BFB_0600), YES);
+        bench.twice(RESTART);
+        assert_eq!(bench.update.restart(), Restart::NewImage);
     }
 
     #[test]

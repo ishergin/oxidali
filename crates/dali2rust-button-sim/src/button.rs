@@ -9,7 +9,7 @@ use dali2rust_button_link::service::{Power, Service};
 use dali2rust_button_link::store;
 use dali2rust_button_link::wire::Board;
 
-use crate::chip::{Chip, RestartRequest};
+use crate::chip::Chip;
 use crate::image::Image;
 use crate::line::Meant;
 use crate::machine::{SimMachine, TagPort};
@@ -225,14 +225,9 @@ impl Button {
     }
 
     fn follow_restart(&mut self, now: u64) {
-        let Some(request) = self.chip.restart.take() else {
-            return;
-        };
-        if request == RestartRequest::New {
-            let running = self.chip.running_slot();
-            assert!(boot::try_other(&mut self.chip, running), "the choice is stored");
+        if std::mem::take(&mut self.chip.restart) {
+            self.reset(now);
         }
-        self.reset(now);
     }
 
     pub fn reset(&mut self, now: u64) {

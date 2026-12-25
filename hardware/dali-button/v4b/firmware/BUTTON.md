@@ -115,7 +115,7 @@ A transfer follows IEC 62386-105. Block 0 selects the units by GTIN, hardware an
 
 `FINISH FW UPDATE` answers when something is missing. After it the image is checked at thread level while the button keeps working: header, length, hardware and CRC. An image is not signed: these checks find damage and a wrong product, not a stranger. `QUERY FW RESTART ENABLED` tells when it is ready. A refused image loses its first page, never starts and has to be sent again.
 
-`RESTART FW` starts the new image on trial. One valid frame confirms it: a frame from the bus, or its own frame heard back without an error. Without one it restarts after ten minutes, and after three attempts the bootloader returns to the previous image. A hang is covered by the watchdog.
+`RESTART FW` starts the new image on trial. One valid frame confirms it: a frame from the bus, or its own frame heard back without an error. Without one it restarts after ten minutes, and after three attempts the bootloader returns to the previous image. A hang is covered by the watchdog. When the boot state cannot be written, the button does not restart: it runs on, keeps the checked image and answers `QUERY FW RESTART ENABLED` again, so the next `RESTART FW` repeats the attempt.
 
 A phone sends the same blocks through the tag's mailbox ([NFC.md](NFC.md)). A transfer over the bus keeps a phone out.
 

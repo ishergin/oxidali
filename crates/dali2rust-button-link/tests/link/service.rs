@@ -78,7 +78,7 @@ struct Bench {
     cells: Cells,
     flash: NoFlash,
     lights: Vec<Micros>,
-    restarts: Vec<(Micros, bool)>,
+    restarts: Vec<Micros>,
     confirmations: Vec<Micros>,
     core_is_busy: bool,
     line_is_busy: bool,
@@ -125,8 +125,12 @@ impl Machine for Bench {
         true
     }
 
-    fn restart(&mut self, new_image: bool) {
-        self.restarts.push((self.cells.now, new_image));
+    fn try_new_image(&mut self) -> bool {
+        unreachable!("no image was offered")
+    }
+
+    fn restart(&mut self) {
+        self.restarts.push(self.cells.now);
     }
 
     fn now(&self) -> Micros {
@@ -245,8 +249,7 @@ fn a_memory_that_never_answers_restarts_the_button() {
     rig.bench.cells.stuck = true;
     rig.run_for(SECOND);
     let begun = rig.bench.cells.starts[0];
-    let (at, new_image) = rig.bench.restarts[0];
-    assert!((STUCK_US..STUCK_US + MILLISECOND).contains(&(at - begun)) && !new_image);
+    assert!((STUCK_US..STUCK_US + MILLISECOND).contains(&(rig.bench.restarts[0] - begun)));
 }
 
 #[test]
@@ -266,5 +269,5 @@ fn an_image_that_hears_nothing_restarts_when_its_trial_is_over() {
     rig.run_for(TRIAL_US);
     assert_eq!(rig.bench.restarts, []);
     rig.step();
-    assert_eq!(rig.bench.restarts, [(TRIAL_US, false)]);
+    assert_eq!(rig.bench.restarts, [TRIAL_US]);
 }
