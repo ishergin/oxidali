@@ -19,4 +19,9 @@ dali2rust-button-link = { path = "../dali2rust-button-link" }
 dali2rust-gear-model = { path = "../dali2rust-gear-model" }
 
 [dev-dependencies]
+dali2rust-api = { path = "../dali2rust-api" }
+dali2rust-bus = { path = "../dali2rust-bus" }
 dali2rust-contracts = { path = "../dali2rust-contracts" }
+dali2rust-test-support = { path = "../dali2rust-test-support" }
+dali2rust-views = { path = "../dali2rust-views" }
+serde_json = "1"
