@@ -29,6 +29,10 @@ const OPCODES: Record<string, number> = {
 const FIRST_HUES: Record<string, [number, number, number]> = { hue_forward: [254, 64, 0], hue_back: [254, 0, 62] }
 const COLOURS = ['temperature', 'colour', 'hue_forward', 'hue_back']
 
+const SRGB_KNEE = 0.04045
+const CHANNEL_MAX = 0xff
+const LEVEL_MAX = 254
+
 type Frame = readonly number[]
 
 export interface Sent {
@@ -45,12 +49,18 @@ const command = (step: ButtonStep, opcode: number): Frame => [addressOf(step.tar
 const level = (step: ButtonStep, value: number): Frame => [addressOf(step.target), value]
 const sameLamps = (one: ButtonStep, other: ButtonStep | undefined) => other !== undefined && addressOf(one.target) === addressOf(other.target)
 
+export function channelLevel(srgb: number): number {
+  const code = srgb / CHANNEL_MAX
+  const light = code <= SRGB_KNEE ? code / 12.92 : ((code + 0.055) / 1.055) ** 2.4
+  return srgb === 0 ? 0 : Math.max(Math.round(light * LEVEL_MAX), 1)
+}
+
 function stagedColour(step: ButtonStep): Frame[] {
   if (step.command === 'temperature') {
     const mirek = step.mirek ?? 0
     return [[DTR0, mirek & 0xff], [DTR1, mirek >> BITS_PER_BYTE], DEVICE_TYPE_8, command(step, SET_TEMPERATURE)]
   }
-  const [red, green, blue] = step.rgb ?? FIRST_HUES[step.command]
+  const [red, green, blue] = step.rgb?.map(channelLevel) ?? FIRST_HUES[step.command]
   const staged = [[DTR0, red], [DTR1, green], [DTR2, blue], DEVICE_TYPE_8, command(step, SET_RGB)]
   return [...staged, [DTR0, 0], [DTR1, 0], [DTR2, 0], DEVICE_TYPE_8, command(step, SET_WAF)]
 }

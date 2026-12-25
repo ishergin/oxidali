@@ -156,7 +156,7 @@ control gear ([09 §Part 103](../../../architecture/09-dali-protocol-rules.md#pa
     которую кнопка спрашивает;
   - `lit` и `dark` — списки шагов: лампа горит и не горит; у безусловного действия — только `lit`.
 - Шаг — `command` и, если нужны, `target` (`scope` — `short`, `group` или `broadcast`, `address`)
-  и операнд: `level`, `scene`, `mirek`, `rgb` (три канала), `pause_ms`, `frame` (кадр шины
+  и операнд: `level`, `scene`, `mirek`, `rgb` (sRGB), `pause_ms`, `frame` (кадр шины
   шестнадцатеричной строкой) с `twice`. Полный набор команд — `dali2rust-button-record`.
 
 ## `PUT …/button/settings`

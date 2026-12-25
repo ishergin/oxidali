@@ -61,7 +61,7 @@ fn the_general_settings_and_a_two_way_action_are_spelled_out() {
 fn an_unconditional_list_is_shown_once_with_every_kind_of_operand() {
     let steps = [
         Step::Temperature(Target::Broadcast, 370),
-        Step::Colour(Target::Broadcast, [254, 0, 10]),
+        Step::Colour(Target::Broadcast, [254, 0, 147]),
         Step::Pause(500),
         Step::Raw16 { frame: 0xFF05, twice: false },
         Step::Raw24 { frame: [0xC1, 0x30, 0x0A], twice: true },
@@ -83,7 +83,7 @@ fn an_unconditional_list_is_shown_once_with_every_kind_of_operand() {
         shown["lit"],
         json!([
             { "command": "temperature", "target": everyone, "mirek": 370 },
-            { "command": "colour", "target": everyone, "rgb": [254, 0, 10] },
+            { "command": "colour", "target": everyone, "rgb": [255, 0, 200] },
             { "command": "pause", "pause_ms": 500 },
             { "command": "raw16", "frame": "FF05", "twice": false },
             { "command": "raw24", "frame": "C1300A", "twice": true },

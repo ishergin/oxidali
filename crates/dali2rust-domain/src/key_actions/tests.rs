@@ -108,12 +108,12 @@ fn a_standin_repeats_the_deed_and_a_deed_beyond_the_button_becomes_the_nearest_o
 #[test]
 fn a_list_keeps_its_steps_and_a_condition_the_button_cannot_ask_falls_back_to_its_memory() {
     let steps = [light(DESK, KeyVerb::StepUp), KeyStep::Wait(500), light(FLOOR, KeyVerb::Off)];
-    let action = list(Some(FLOOR), &steps, &[light(HALL, KeyVerb::Colour([255, 1, 2]))], false);
+    let action = list(Some(FLOOR), &steps, &[light(HALL, KeyVerb::Colour([200, 40, 255]))], false);
     let expected = Standin {
         repeats: false,
         condition: Condition::Remembered,
         lit: vec![Step::StepUp(Target::Short(17)), Step::Pause(500)],
-        dark: vec![Step::Colour(Target::Group(2), [254, 1, 2])],
+        dark: vec![Step::Colour(Target::Group(2), [147, 5, 254])],
         back: None,
     };
     assert_eq!(standin_of(&action, &on_the_wire), Some(expected));
@@ -127,7 +127,7 @@ fn what_the_button_carries_is_adopted_as_the_deed_it_stands_for() {
         (PRESS, deed(&[HALL], KeyEffect::On { level: 254 })),
         (PRESS, deed(&[DESK], KeyEffect::Off)),
         (PRESS, deed(&[HALL], KeyEffect::Scene { scene: 3 })),
-        (PRESS, deed(&[HALL], KeyEffect::Colour { rgb: [1, 2, 3], level: None })),
+        (PRESS, deed(&[HALL], KeyEffect::Colour { rgb: [200, 0, 255], level: None })),
         (HOLD, deed(&[HALL], KeyEffect::Dim)),
         (PRESS, list(Some(DESK), &[light(HALL, KeyVerb::Max)], &[KeyStep::Wait(9), light(HALL, KeyVerb::Off)], false)),
         (PRESS, list(None, &[light(HALL, KeyVerb::Off), light(DESK, KeyVerb::Max)], &[], false)),

@@ -30,6 +30,9 @@ the wire boundary, in both directions, from one definition.**
   the scene programmer. The DALI ceiling of 254 folds into the encoder.
 - **Decode at all three read points** — the DT8 attribute-read projection, the scene
   `REPORT` projection, and the sniffer translator. The registry then holds one space.
+- **The record of a DALI button is the wire.** The button sends its channels as they stand, so
+  the controller encodes a colour when it writes the record and decodes it when it reads one;
+  REST carries sRGB on both sides.
 - **Nonzero input floors at dim level 1.** Otherwise a low but nonzero colour encodes to
   all zeros, and §9.1.2's `MAX = 0` branch drives every channel at the arc level — full
   white against a near-black swatch. The floor also keeps "wire 0 ⇔ product 0" a

@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import test from 'node:test'
 
 import type { ButtonDeed } from '../src/api/types.js'
-import { type Sent, sentBy, sentRows, timeTaken } from '../src/screens/key-sent.js'
+import { type Sent, channelLevel, sentBy, sentRows, timeTaken } from '../src/screens/key-sent.js'
 
 interface Half {
   lit: Sent
@@ -43,6 +43,10 @@ test('a question splits the frames in two, and a knob splits them by its way', (
   assert.deepEqual(whens(rows[0].deed), [null])
   assert.deepEqual(whens(asking!.deed), ['if it is on', 'if it is off'])
   assert.deepEqual(whens(turning!.deed), ['clockwise, if it is on', 'clockwise, if it is off', 'counter-clockwise'])
+})
+
+test('a colour goes to the lamps as the levels of its channels, and a dark one is never silently off', () => {
+  assert.deepEqual([0, 1, 17, 18, 40, 120, 200, 254, 255].map(channelLevel), [0, 1, 1, 2, 5, 48, 147, 252, 254])
 })
 
 test('a time is said in round figures', () => {

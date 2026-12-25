@@ -587,3 +587,20 @@ Feature: The controller's API and the button's own firmware work together on one
     Then the answer is "FF"
     When the controller sends "0B FE 35"
     Then the answer is "04"
+
+  @id:BTN-085
+  Scenario: A colour chosen for a key is the same colour from the controller and from the button alone
+    Given a DALI bus with buttons at addresses "5"
+    And lamps 20 and 21 in group 3
+    And the controller under test runs on this bus
+    When button 5 is found and its settings are read
+    And I give the "short_press" of key 1 of button 5 the action {"kind":"colour","targets":[{"scope":"group","adapter_id":0,"id":3}],"rgb":[200,40,10],"level":null}
+    And a person holds key 1 of button 5 for 200 ms
+    Then the bus heard from the buttons exactly "0A 80 02, BF FE 3D"
+    And the controller under test sent the lamp command "A3 93"
+    And the controller under test sent the lamp command "C3 05"
+    And the controller under test sent the lamp command "C5 01"
+    When another master sends "BF FE 17" twice on this bus
+    Then the JSON pointer "/application_active" at "/api/v1/settings/dali" should eventually be "false"
+    When a person holds key 1 of button 5 for 200 ms
+    Then the bus heard from the buttons exactly "0A 80 02, BF FE 3D, BF FE 3D, A3 93, C3 05, C5 01, C1 08, 87 EB, A3 00, C3 00, C5 00, C1 08, 87 EC, C1 08, 87 E2"
