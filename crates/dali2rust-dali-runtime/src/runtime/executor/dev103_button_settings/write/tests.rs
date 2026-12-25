@@ -484,4 +484,5 @@ fn two_buttons_saved_one_after_the_other_get_each_its_own_record() {
         assert_eq!((held(usize::from(button)), held(usize::from(1 - button))), (Some(*wanted), other));
     }
     assert_eq!(recentre_knob(&mut controller, 0), Ok(()), "the button saved last hears a write to the other one no more");
+    assert_eq!([0, 1].map(held), [Some(first), Some(second)]);
 }
