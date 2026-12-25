@@ -496,7 +496,8 @@ Feature: The controller runs the action of a key and gives the button its own pa
 
   @id:KEYPAD-142
   Scenario: An imported table of key actions brings back the action that was changed
-    Given adapter 0 has a discovered and bound virtual lamp 1 on physical device 0
+    Given in-memory slice persistence is enabled for the host stack
+    And adapter 0 has a discovered and bound virtual lamp 1 on physical device 0
     And an ordinary panel answers at control-device address 5
     And the keys at address 5 send every event with their address
     When input devices are scanned on adapter 0 and the scan succeeds
