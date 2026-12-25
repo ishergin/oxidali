@@ -866,6 +866,11 @@ function AdvancedTab({
   )
 }
 
+function inDeviceTime(read: InputDeviceDetail): InputDeviceDetail {
+  registerDeviceNow(read.now_ms)
+  return read
+}
+
 export function InputDeviceDetailScreen({
   short,
   instance,
@@ -874,7 +879,7 @@ export function InputDeviceDetailScreen({
   instance?: string
 }) {
   const { data: d, reload } = useLive<InputDeviceDetail>(
-    () => api.inputDevice(ADAPTER, short),
+    () => api.inputDevice(ADAPTER, short).then(inDeviceTime),
     ['input'],
     { deps: [short] },
   )
@@ -882,7 +887,6 @@ export function InputDeviceDetailScreen({
   const afterScan = () => Promise.all([reload(), reloadButtons()])
   const [armed, confirmTap] = useConfirmTap<'forget'>()
   if (!d) return <div class="empty">Loading control device SA {pad2(short)}…</div>
-  registerDeviceNow(d.now_ms)
 
   const isButton = d.product === 'db4b'
   const hasKeys = d.instances.some((one) => one.instance_type === PUSH_BUTTON)
@@ -980,7 +984,7 @@ export function InputDeviceDetailScreen({
       )}
       {shown === 'keys' && <KeysTab short={short} device={d} button={button} />}
       {shown === 'settings' && <ButtonSettingsTab key={short} short={short} device={d} button={button} reload={reload} />}
-      {shown === 'statistics' && <ButtonStatisticsTab key={short} short={short} silent={button?.presence.link === 'not_answering'} />}
+      {shown === 'statistics' && <ButtonStatisticsTab key={short} short={short} button={button} />}
       {shown === 'advanced' && <AdvancedTab short={short} d={d} tab={tab} reload={reload} afterScan={afterScan} />}
     </div>
   )

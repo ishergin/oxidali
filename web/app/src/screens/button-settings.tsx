@@ -15,6 +15,7 @@ import {
   changedOnTheButton,
   editButton,
   heldSettings,
+  knobParts,
   overTheNewSettings,
   owesEvents,
   pendingDraft,
@@ -26,6 +27,7 @@ import {
 } from './button-form'
 import { DeviceCard } from './button-place'
 import { type PlaceChange, replaceBlock } from './button-place-view'
+import { ReadFoot, useButtonReading } from './button-reading'
 import {
   BUTTON_TYPES,
   MODES_WITHOUT_COMMANDS,
@@ -39,6 +41,7 @@ import {
 } from './button-view'
 import { Row } from './input-rows'
 import { keyCells, keysDoingLess } from './key-view'
+import { useLeaveGuard } from './leave-guard'
 
 function Picks<T extends string>({
   label,
@@ -136,7 +139,7 @@ function ModeAfterwards({
   pick: (mode: ButtonMode) => void
 }) {
   return (
-    <Row controls k="At a press the button" hint={modeAfterwards(mode)}>
+    <Row below k="At a press the button" hint={modeAfterwards(mode)}>
       <Picks label="At a press the button then" choices={MODES_WITHOUT_COMMANDS} value={mode} disabled={disabled} pick={pick} />
     </Row>
   )
@@ -151,19 +154,14 @@ function BothVersions({ held, mine }: { held: ButtonRecord; mine: ButtonRecord }
   )
 }
 
-function ReadFoot({ held, read }: { held: ButtonSettings | null; read: () => void }) {
-  return (
-    <div class="foot">
-      <span>{held?.read_at_ms ? `Read from the button ${ago(held.read_at_ms)}` : 'Never read'}</span>
-      <span class="spacer" />
-      <button class="btn sm" title="Read the settings from the button again" onClick={read}>
-        Read again
-      </button>
-    </div>
-  )
-}
+type TellUnsaved = (what: string | null) => void
 
-const readAgain = (short: number) => runOp('button settings', () => api.refreshButtonSettings(ADAPTER, short))
+function useUnsaved(what: string | null, tell: TellUnsaved) {
+  useEffect(() => {
+    tell(what)
+    return () => tell(null)
+  }, [what])
+}
 
 function EditFoot({
   draft,
@@ -233,6 +231,7 @@ function HeldRecord({
   reload,
   silent,
   readFoot,
+  unsaved,
 }: {
   short: number
   read: ButtonSettings
@@ -241,6 +240,7 @@ function HeldRecord({
   reload: () => Promise<unknown>
   silent: boolean
   readFoot: preact.ComponentChildren
+  unsaved: TellUnsaved
 }) {
   const [kept, setDraft] = useState<ButtonDraft | null>(null)
   const [busy, setBusy] = useState(false)
@@ -255,6 +255,8 @@ function HeldRecord({
   }
   const conflict = changedOnTheButton(held, draft)
   const mine = recordOf(held, draft)
+  const parts = knobParts(held.settings, mine)
+  useUnsaved(draft && 'The new setup of the button', unsaved)
   const run = async (title: string, job: () => Promise<OperationAccepted>) => {
     setBusy(true)
     const done = opCommitted(await runOp(title, job))
@@ -287,6 +289,7 @@ function HeldRecord({
       )}
       {draft && !conflict && (
         <>
+          {parts !== null && <div class="hintbox">{parts}</div>}
           {draft.edits.port_mode !== undefined && <PortChangeCost short={short} />}
           {asked && <ModeAfterwards mode={mode} disabled={busy || silent} pick={pickMode} />}
           <EditFoot
@@ -302,28 +305,47 @@ function HeldRecord({
   )
 }
 
+function notShown(read: ButtonSettings | null, error: string | null): string {
+  if (read !== null) return 'The settings of this button have not been read yet.'
+  return error === null ? 'Loading…' : `Could not load the settings: ${error}`
+}
+
 function ButtonCard({
   short,
   instances,
   read,
+  error,
   reload,
   silent,
+  foot,
+  unsaved,
 }: {
   short: number
   instances: InputDeviceDetail['instances']
   read: ButtonSettings | null
+  error: string | null
   reload: () => Promise<unknown>
   silent: boolean
+  foot: preact.ComponentChildren
+  unsaved: TellUnsaved
 }) {
   const held = heldSettings(read)
-  const foot = <ReadFoot held={read} read={() => void readAgain(short).then(reload)} />
   return (
     <Card title="Button">
       {read && held ? (
-        <HeldRecord short={short} read={read} held={held} instances={instances} reload={reload} silent={silent} readFoot={foot} />
+        <HeldRecord
+          short={short}
+          read={read}
+          held={held}
+          instances={instances}
+          reload={reload}
+          silent={silent}
+          readFoot={foot}
+          unsaved={unsaved}
+        />
       ) : (
         <>
-          <div class="empty">{read ? 'The settings of this button have not been read yet.' : 'Loading…'}</div>
+          <div class="empty">{notShown(read, error)}</div>
           {foot}
         </>
       )}
@@ -355,6 +377,7 @@ function ModeChoice({
   held,
   silent,
   reload,
+  unsaved,
 }: {
   short: number
   device: InputDeviceDetail
@@ -362,10 +385,12 @@ function ModeChoice({
   held: HeldSettings
   silent: boolean
   reload: () => Promise<unknown>
+  unsaved: TellUnsaved
 }) {
   const [asked, ask] = useState<ButtonMode | null>(null)
   const [busy, setBusy] = useState(false)
   const wanted = asked === read.mode ? null : asked
+  useUnsaved(wanted && 'The new way the button works', unsaved)
   const change = async (mode: ButtonMode) => {
     setBusy(true)
     const body = { base_generation: held.generation, settings: held.settings, mode }
@@ -376,7 +401,7 @@ function ModeChoice({
   }
   return (
     <>
-      <Row controls k="At a press the button" hint={modeWork(wanted ?? read.mode)}>
+      <Row below k="At a press the button" hint={modeWork(wanted ?? read.mode)}>
         <Picks
           label="At a press the button"
           choices={MODE_CHOICES}
@@ -410,14 +435,18 @@ function WithoutControllerCard({
   short,
   device,
   read,
+  error,
   silent,
   reload,
+  unsaved,
 }: {
   short: number
   device: InputDeviceDetail
   read: ButtonSettings | null
+  error: string | null
   silent: boolean
   reload: () => Promise<unknown>
+  unsaved: TellUnsaved
 }) {
   const held = heldSettings(read)
   const group = held?.settings.controllers_group ?? null
@@ -425,7 +454,7 @@ function WithoutControllerCard({
     <Card title="Without the controller">
       {read && held ? (
         <>
-          <ModeChoice short={short} device={device} read={read} held={held} silent={silent} reload={reload} />
+          <ModeChoice short={short} device={device} read={read} held={held} silent={silent} reload={reload} unsaved={unsaved} />
           {read.mode === 'spare' && (
             <Row
               controls
@@ -437,7 +466,7 @@ function WithoutControllerCard({
           )}
         </>
       ) : (
-        <div class="empty">{read ? 'The settings of this button have not been read yet.' : 'Loading…'}</div>
+        <div class="empty">{notShown(read, error)}</div>
       )}
     </Card>
   )
@@ -454,15 +483,21 @@ export function ButtonSettingsTab({
   button: InputButton | undefined
   reload: () => void
 }) {
-  const { data, reload: reloadSettings } = useLive(() => api.buttonSettings(ADAPTER, short), ['input'], {
+  const { data, error, reload: reloadSettings } = useLive(() => api.buttonSettings(ADAPTER, short), ['input'], {
     deps: [short],
     onEvent: (event) => !BUTTON_TYPES.has(event.type),
   })
-  useEffect(() => void api.refreshButtonSettings(ADAPTER, short).catch(() => undefined), [short])
   const [asked, ask] = useState<PlaceChange | null>(null)
   const silent = button?.presence.link === 'not_answering'
   const settingsRead = heldSettings(data ?? null) !== null
   const reloadAll = () => Promise.all([reloadSettings(), reload()])
+  const asking = useButtonReading(short, button, () => api.refreshButtonSettings(ADAPTER, short), reloadAll)
+  const [newSetup, tellSetup] = useState<string | null>(null)
+  const [newMode, tellMode] = useState<string | null>(null)
+  const [, leaveBar] = useLeaveGuard(newSetup ?? newMode, () => undefined)
+  const foot = (
+    <ReadFoot readAt={data?.read_at_ms ?? null} button={button} title="Read the settings from the button again" {...asking} />
+  )
   return (
     <>
       {silent && (
@@ -487,8 +522,11 @@ export function ButtonSettingsTab({
             short={short}
             instances={device.instances}
             read={data ?? null}
+            error={error}
             reload={reloadAll}
             silent={silent}
+            foot={foot}
+            unsaved={tellSetup}
           />
           <DeviceCard
             short={short}
@@ -500,8 +538,17 @@ export function ButtonSettingsTab({
             reload={reloadAll}
           />
         </div>
-        <WithoutControllerCard short={short} device={device} read={data ?? null} silent={silent} reload={reloadAll} />
+        <WithoutControllerCard
+          short={short}
+          device={device}
+          read={data ?? null}
+          error={error}
+          silent={silent}
+          reload={reloadAll}
+          unsaved={tellMode}
+        />
       </div>
+      {leaveBar}
     </>
   )
 }

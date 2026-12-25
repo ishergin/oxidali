@@ -92,6 +92,7 @@ button { cursor: pointer; }
 .cols { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 14px; align-items: start; }
 @media (max-width: 900px) { .cols { grid-template-columns: minmax(0, 1fr); } }
 .attr { display: grid; grid-template-columns: minmax(84px, 1fr) minmax(0, auto); column-gap: 14px; align-items: center; padding: 9px 14px; border-bottom: 1px solid var(--border); min-height: 42px; }
+.attr.below { grid-template-columns: minmax(0, 1fr); row-gap: 8px; } .attr.below .v, .attr.below .picks { justify-content: flex-start; }
 .attr:last-child { border-bottom: none; }
 .attr .k { color: var(--text-muted); font-size: 13px; } .rowhint { display: block; font-size: 11px; color: var(--text-muted); }
 .attr .v { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; font-family: var(--mono); font-size: 13px; }
@@ -108,6 +109,8 @@ button { cursor: pointer; }
 .state-label .ln { flex: 1; height: 1px; background: var(--border); }
 .foot + .attr { border-top: 1px solid var(--border-soft); }
 .footacts { display: flex; gap: 8px; margin-left: auto; }
+.footer-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 11px 15px; background: var(--overlay); border: 1px solid var(--border-strong); border-radius: var(--radius); box-shadow: var(--shadow); }
+.footer-bar .n { font-size: 12px; color: var(--text-muted); }
 .empty { padding: 26px 14px; text-align: center; font-size: 12px; color: var(--text-muted); }
 </style>
 </head>
@@ -115,9 +118,12 @@ button { cursor: pointer; }
 <div class="page">
 <!-- A DB4B opens on this tab; any other input device has no tabs of its own and
      shows what Advanced holds. Opening the tab reads the settings from the
-     button: its eight header bytes when nothing changed, the whole record when something did.
+     button: which button it is and eight header bytes when nothing changed, the
+     whole record when something did.
      The controls show the copy the controller holds, and the foot of the card
-     says how old it is. -->
+     says how old it is, that a reading runs, or why the last one gave nothing.
+     The mode explains itself in two or three lines, so its choices stand under
+     the text and leave it the whole width of the card. -->
 <div class="crumbs">Adapter 0 / Input devices / SA 05</div>
 <div class="head"><h1>Hall, by the door</h1><span class="badge addr">SA 05</span><span class="badge">DB4B</span><span class="badge">4 instances</span><span class="chip ok">present</span><span class="spacer"></span><button class="btn">⌕ Scan</button><button class="btn" title="Give every instance event scheme 2, so that its events name this device and a rule can start from them. Nothing else on the device changes.">Set up events</button><button class="btn">⚲ Identify</button></div>
 <div class="ptabs"><a class="ptab" href="#keys">Keys</a><a class="ptab" href="#settings" aria-current="page">Settings</a><a class="ptab" href="#statistics">Statistics</a><a class="ptab" href="#advanced">Advanced</a></div>
@@ -146,7 +152,7 @@ button { cursor: pointer; }
       <!-- One choice of three. The first is the button's own application
            controller switched off; the other two differ by the controllers'
            group in its record. Nothing but this choice moves the mode. -->
-      <div class="attr"><span class="k">At a press the button<span class="rowhint">After the event the button asks whether a controller is running. An answer: it does nothing more. Silence, twice: it does the action itself.</span></span><span class="v"><span class="picks" role="group" aria-label="At a press the button"><button class="selchip" aria-pressed="false">Only sends events</button><button class="selchip on" aria-pressed="true">Acts when no controller answers</button><button class="selchip" aria-pressed="false">Always acts itself</button></span></span></div>
+      <div class="attr below"><span class="k">At a press the button<span class="rowhint">After the event the button asks whether a controller is running. An answer: it does nothing more. Silence, twice: it does the action itself.</span></span><span class="v"><span class="picks" role="group" aria-label="At a press the button"><button class="selchip" aria-pressed="false">Only sends events</button><button class="selchip on" aria-pressed="true">Acts when no controller answers</button><button class="selchip" aria-pressed="false">Always acts itself</button></span></span></div>
       <div class="attr"><span class="k">Whom it asks<span class="rowhint">The controllers, both of a pair. Never the lamps while a controller answers.</span></span><span class="v">Device group 31</span></div>
     </div>
   </div>
@@ -182,7 +188,7 @@ button { cursor: pointer; }
   <div>
     <div class="card">
       <header><h3>Without the controller</h3></header>
-      <div class="attr"><span class="k">At a press the button<span class="rowhint">At a press it sends its own commands and no event, with the controller and without it. So a press does not find this button: a scan and Identify do.</span></span><span class="v"><span class="picks" role="group" aria-label="At a press the button"><button class="selchip" aria-pressed="false">Only sends events</button><button class="selchip" aria-pressed="false">Acts when no controller answers</button><button class="selchip on" aria-pressed="true">Always acts itself</button></span></span></div>
+      <div class="attr below"><span class="k">At a press the button<span class="rowhint">At a press it sends its own commands and no event, with the controller and without it. So a press does not find this button: a scan and Identify do.</span></span><span class="v"><span class="picks" role="group" aria-label="At a press the button"><button class="selchip" aria-pressed="false">Only sends events</button><button class="selchip" aria-pressed="false">Acts when no controller answers</button><button class="selchip on" aria-pressed="true">Always acts itself</button></span></span></div>
       <div class="hintbox">The controller's actions on these keys, and rules started by them, will not run in this mode. These do less than before: K1 hold, K3 press twice.</div>
       <div class="foot"><span>Not saved</span><span class="footacts"><button class="btn ghost">Cancel</button><button class="btn primary">Change</button></span></div>
       <div class="attr"><span class="k">Whom it asks<span class="rowhint">The controllers, both of a pair. Never the lamps while a controller answers.</span></span><span class="v">Device group 31</span></div>
@@ -216,7 +222,7 @@ button { cursor: pointer; }
   <div>
     <div class="card">
       <header><h3>Without the controller</h3></header>
-      <div class="attr"><span class="k">At a press the button<span class="rowhint">At a press it sends its own commands and no event, with the controller and without it. So a press does not find this button: a scan and Identify do.</span></span><span class="v"><span class="picks" role="group" aria-label="At a press the button"><button class="selchip" aria-pressed="false">Only sends events</button><button class="selchip" aria-pressed="false">Acts when no controller answers</button><button class="selchip on" aria-pressed="true">Always acts itself</button></span></span></div>
+      <div class="attr below"><span class="k">At a press the button<span class="rowhint">At a press it sends its own commands and no event, with the controller and without it. So a press does not find this button: a scan and Identify do.</span></span><span class="v"><span class="picks" role="group" aria-label="At a press the button"><button class="selchip" aria-pressed="false">Only sends events</button><button class="selchip" aria-pressed="false">Acts when no controller answers</button><button class="selchip on" aria-pressed="true">Always acts itself</button></span></span></div>
     </div>
   </div>
 </div>
@@ -250,7 +256,7 @@ button { cursor: pointer; }
       <!-- One choice of three. The first is the button's own application
            controller switched off; the other two differ by the controllers'
            group in its record. Nothing but this choice moves the mode. -->
-      <div class="attr"><span class="k">At a press the button<span class="rowhint">After the event the button asks whether a controller is running. An answer: it does nothing more. Silence, twice: it does the action itself.</span></span><span class="v"><span class="picks" role="group" aria-label="At a press the button"><button class="selchip" aria-pressed="false">Only sends events</button><button class="selchip on" aria-pressed="true">Acts when no controller answers</button><button class="selchip" aria-pressed="false">Always acts itself</button></span></span></div>
+      <div class="attr below"><span class="k">At a press the button<span class="rowhint">After the event the button asks whether a controller is running. An answer: it does nothing more. Silence, twice: it does the action itself.</span></span><span class="v"><span class="picks" role="group" aria-label="At a press the button"><button class="selchip" aria-pressed="false">Only sends events</button><button class="selchip on" aria-pressed="true">Acts when no controller answers</button><button class="selchip" aria-pressed="false">Always acts itself</button></span></span></div>
       <div class="attr"><span class="k">Whom it asks<span class="rowhint">The controllers, both of a pair. Never the lamps while a controller answers.</span></span><span class="v">Device group 31</span></div>
     </div>
   </div>
@@ -258,8 +264,9 @@ button { cursor: pointer; }
 <div class="state-label"><span>A knob is chosen: the cost is said before the change</span><span class="ln"></span></div>
 <!-- Edits gather in the form and go to the button in one write. Another port
      mode renumbers the keys, so the actions go and the rules that start from a
-     key of this button are named: they are switched off. Any other edit has no
-     hint, and its button reads Save. -->
+     key of this button are named: they are switched off. A knob where keys were
+     needs other parts on the board, and no setting can replace them. Any other
+     edit has no hint, and its button reads Save. -->
 <div class="crumbs">Adapter 0 / Input devices / SA 05</div>
 <div class="head"><h1>Hall, by the door</h1><span class="badge addr">SA 05</span><span class="badge">DB4B</span><span class="badge">4 instances</span><span class="chip ok">present</span><span class="spacer"></span><button class="btn">⌕ Scan</button><button class="btn" title="Give every instance event scheme 2, so that its events name this device and a rule can start from them. Nothing else on the device changes.">Set up events</button><button class="btn">⚲ Identify</button></div>
 <div class="ptabs"><a class="ptab" href="#keys">Keys</a><a class="ptab" href="#settings" aria-current="page">Settings</a><a class="ptab" href="#statistics">Statistics</a><a class="ptab" href="#advanced">Advanced</a></div>
@@ -271,6 +278,7 @@ button { cursor: pointer; }
       <div class="attr"><span class="k">Connected</span><span class="v"><span class="picks" role="group" aria-label="Connected"><button class="selchip" aria-pressed="false">4 keys</button><button class="selchip" aria-pressed="false">Knob + 2 keys</button><button class="selchip on" aria-pressed="true">Knob with push + key</button></span></span></div>
       <div class="attr"><span class="k">Turning right</span><span class="v"><span class="picks" role="group" aria-label="Turning right"><button class="selchip on" aria-pressed="true">More</button><button class="selchip" aria-pressed="false">Less</button></span></span></div>
       <div class="attr"><span class="k">Indicator LEDs<span class="rowhint">On when the board has them.</span></span><span class="v"><button class="switch" role="switch" aria-checked="true" aria-label="Indicator LEDs"></button></span></div>
+      <div class="hintbox">A knob needs 10 nF at C26 and C27 of the board. A board made for keys has 100 nF there, and a quick turn loses steps with them.</div>
       <div class="hintbox">Clears the actions, timers and event filters of all keys. Rule «guests» would start from another key, so it is switched off until you look at it.</div>
       <div class="foot"><span>1 unsaved change · Connected</span><span class="footacts"><button class="btn ghost">Cancel</button><button class="btn primary">Change</button></span></div>
     </div>
@@ -290,7 +298,7 @@ button { cursor: pointer; }
       <!-- One choice of three. The first is the button's own application
            controller switched off; the other two differ by the controllers'
            group in its record. Nothing but this choice moves the mode. -->
-      <div class="attr"><span class="k">At a press the button<span class="rowhint">After the event the button asks whether a controller is running. An answer: it does nothing more. Silence, twice: it does the action itself.</span></span><span class="v"><span class="picks" role="group" aria-label="At a press the button"><button class="selchip" aria-pressed="false">Only sends events</button><button class="selchip on" aria-pressed="true">Acts when no controller answers</button><button class="selchip" aria-pressed="false">Always acts itself</button></span></span></div>
+      <div class="attr below"><span class="k">At a press the button<span class="rowhint">After the event the button asks whether a controller is running. An answer: it does nothing more. Silence, twice: it does the action itself.</span></span><span class="v"><span class="picks" role="group" aria-label="At a press the button"><button class="selchip" aria-pressed="false">Only sends events</button><button class="selchip on" aria-pressed="true">Acts when no controller answers</button><button class="selchip" aria-pressed="false">Always acts itself</button></span></span></div>
       <div class="attr"><span class="k">Whom it asks<span class="rowhint">The controllers, both of a pair. Never the lamps while a controller answers.</span></span><span class="v">Device group 31</span></div>
     </div>
   </div>
@@ -311,8 +319,9 @@ button { cursor: pointer; }
       <div class="attr"><span class="k">Connected</span><span class="v"><span class="picks" role="group" aria-label="Connected"><button class="selchip" aria-pressed="false">4 keys</button><button class="selchip" aria-pressed="false">Knob + 2 keys</button><button class="selchip on" aria-pressed="true">Knob with push + key</button></span></span></div>
       <div class="attr"><span class="k">Turning right</span><span class="v"><span class="picks" role="group" aria-label="Turning right"><button class="selchip on" aria-pressed="true">More</button><button class="selchip" aria-pressed="false">Less</button></span></span></div>
       <div class="attr"><span class="k">Indicator LEDs<span class="rowhint">On when the board has them.</span></span><span class="v"><button class="switch" role="switch" aria-checked="true" aria-label="Indicator LEDs"></button></span></div>
+      <div class="hintbox">A knob needs 10 nF at C26 and C27 of the board. A board made for keys has 100 nF there, and a quick turn loses steps with them.</div>
       <div class="hintbox">Clears the actions, timers and event filters of all keys.</div>
-      <div class="attr"><span class="k">At a press the button<span class="rowhint">It always acts itself, and this leaves it no command to send. Choose what it does then.</span></span><span class="v"><span class="picks" role="group" aria-label="At a press the button then"><button class="selchip" aria-pressed="false">Only sends events</button><button class="selchip" aria-pressed="false">Acts when no controller answers</button></span></span></div>
+      <div class="attr below"><span class="k">At a press the button<span class="rowhint">It always acts itself, and this leaves it no command to send. Choose what it does then.</span></span><span class="v"><span class="picks" role="group" aria-label="At a press the button then"><button class="selchip" aria-pressed="false">Only sends events</button><button class="selchip" aria-pressed="false">Acts when no controller answers</button></span></span></div>
       <div class="foot"><span>1 unsaved change · Connected</span><span class="footacts"><button class="btn ghost">Cancel</button><button class="btn primary" disabled>Change</button></span></div>
     </div>
     <div class="card">
@@ -328,7 +337,7 @@ button { cursor: pointer; }
   <div>
     <div class="card">
       <header><h3>Without the controller</h3></header>
-      <div class="attr"><span class="k">At a press the button<span class="rowhint">At a press it sends its own commands and no event, with the controller and without it. So a press does not find this button: a scan and Identify do.</span></span><span class="v"><span class="picks" role="group" aria-label="At a press the button"><button class="selchip" aria-pressed="false">Only sends events</button><button class="selchip" aria-pressed="false">Acts when no controller answers</button><button class="selchip on" aria-pressed="true">Always acts itself</button></span></span></div>
+      <div class="attr below"><span class="k">At a press the button<span class="rowhint">At a press it sends its own commands and no event, with the controller and without it. So a press does not find this button: a scan and Identify do.</span></span><span class="v"><span class="picks" role="group" aria-label="At a press the button"><button class="selchip" aria-pressed="false">Only sends events</button><button class="selchip" aria-pressed="false">Acts when no controller answers</button><button class="selchip on" aria-pressed="true">Always acts itself</button></span></span></div>
     </div>
   </div>
 </div>
@@ -363,7 +372,7 @@ button { cursor: pointer; }
       <!-- One choice of three. The first is the button's own application
            controller switched off; the other two differ by the controllers'
            group in its record. Nothing but this choice moves the mode. -->
-      <div class="attr"><span class="k">At a press the button<span class="rowhint">After the event the button asks whether a controller is running. An answer: it does nothing more. Silence, twice: it does the action itself.</span></span><span class="v"><span class="picks" role="group" aria-label="At a press the button"><button class="selchip" aria-pressed="false">Only sends events</button><button class="selchip on" aria-pressed="true">Acts when no controller answers</button><button class="selchip" aria-pressed="false">Always acts itself</button></span></span></div>
+      <div class="attr below"><span class="k">At a press the button<span class="rowhint">After the event the button asks whether a controller is running. An answer: it does nothing more. Silence, twice: it does the action itself.</span></span><span class="v"><span class="picks" role="group" aria-label="At a press the button"><button class="selchip" aria-pressed="false">Only sends events</button><button class="selchip on" aria-pressed="true">Acts when no controller answers</button><button class="selchip" aria-pressed="false">Always acts itself</button></span></span></div>
       <div class="attr"><span class="k">Whom it asks<span class="rowhint">The controllers, both of a pair. Never the lamps while a controller answers.</span></span><span class="v">Device group 31</span></div>
     </div>
   </div>
@@ -401,7 +410,7 @@ button { cursor: pointer; }
       <!-- One choice of three. The first is the button's own application
            controller switched off; the other two differ by the controllers'
            group in its record. Nothing but this choice moves the mode. -->
-      <div class="attr"><span class="k">At a press the button<span class="rowhint">After the event the button asks whether a controller is running. An answer: it does nothing more. Silence, twice: it does the action itself.</span></span><span class="v"><span class="picks" role="group" aria-label="At a press the button"><button class="selchip" aria-pressed="false">Only sends events</button><button class="selchip on" aria-pressed="true">Acts when no controller answers</button><button class="selchip" aria-pressed="false">Always acts itself</button></span></span></div>
+      <div class="attr below"><span class="k">At a press the button<span class="rowhint">After the event the button asks whether a controller is running. An answer: it does nothing more. Silence, twice: it does the action itself.</span></span><span class="v"><span class="picks" role="group" aria-label="At a press the button"><button class="selchip" aria-pressed="false">Only sends events</button><button class="selchip on" aria-pressed="true">Acts when no controller answers</button><button class="selchip" aria-pressed="false">Always acts itself</button></span></span></div>
       <div class="attr"><span class="k">Whom it asks<span class="rowhint">The controllers, both of a pair. Never the lamps while a controller answers.</span></span><span class="v">Device group 31</span></div>
     </div>
   </div>
@@ -440,7 +449,7 @@ button { cursor: pointer; }
       <!-- One choice of three. The first is the button's own application
            controller switched off; the other two differ by the controllers'
            group in its record. Nothing but this choice moves the mode. -->
-      <div class="attr"><span class="k">At a press the button<span class="rowhint">After the event the button asks whether a controller is running. An answer: it does nothing more. Silence, twice: it does the action itself.</span></span><span class="v"><span class="picks" role="group" aria-label="At a press the button"><button class="selchip" aria-pressed="false">Only sends events</button><button class="selchip on" aria-pressed="true">Acts when no controller answers</button><button class="selchip" aria-pressed="false">Always acts itself</button></span></span></div>
+      <div class="attr below"><span class="k">At a press the button<span class="rowhint">After the event the button asks whether a controller is running. An answer: it does nothing more. Silence, twice: it does the action itself.</span></span><span class="v"><span class="picks" role="group" aria-label="At a press the button"><button class="selchip" aria-pressed="false">Only sends events</button><button class="selchip on" aria-pressed="true">Acts when no controller answers</button><button class="selchip" aria-pressed="false">Always acts itself</button></span></span></div>
       <div class="attr"><span class="k">Whom it asks<span class="rowhint">The controllers, both of a pair. Never the lamps while a controller answers.</span></span><span class="v">Device group 31</span></div>
     </div>
   </div>
@@ -458,7 +467,7 @@ button { cursor: pointer; }
       <header><h3>Button</h3></header>
       <div class="attr"><span class="k">Connected</span><span class="v"><span class="picks" role="group" aria-label="Connected"><button class="selchip on" aria-pressed="true" disabled>4 keys</button><button class="selchip" aria-pressed="false" disabled>Knob + 2 keys</button><button class="selchip" aria-pressed="false" disabled>Knob with push + key</button></span></span></div>
       <div class="attr"><span class="k">Indicator LEDs<span class="rowhint">On when the board has them.</span></span><span class="v"><button class="switch" role="switch" aria-checked="true" aria-label="Indicator LEDs" disabled></button></span></div>
-      <div class="foot"><span>Read from the button 9 m ago</span><span class="spacer"></span><button class="btn sm" title="Read the settings from the button again">Read again</button></div>
+      <div class="foot"><span>Read from the button 9 m ago</span><span class="spacer"></span><button class="btn sm" disabled title="The button does not answer">Read again</button></div>
     </div>
     <div class="card">
       <header><h3>Device</h3></header>
@@ -476,7 +485,7 @@ button { cursor: pointer; }
       <!-- One choice of three. The first is the button's own application
            controller switched off; the other two differ by the controllers'
            group in its record. Nothing but this choice moves the mode. -->
-      <div class="attr"><span class="k">At a press the button<span class="rowhint">After the event the button asks whether a controller is running. An answer: it does nothing more. Silence, twice: it does the action itself.</span></span><span class="v"><span class="picks" role="group" aria-label="At a press the button"><button class="selchip" aria-pressed="false" disabled>Only sends events</button><button class="selchip on" aria-pressed="true" disabled>Acts when no controller answers</button><button class="selchip" aria-pressed="false" disabled>Always acts itself</button></span></span></div>
+      <div class="attr below"><span class="k">At a press the button<span class="rowhint">After the event the button asks whether a controller is running. An answer: it does nothing more. Silence, twice: it does the action itself.</span></span><span class="v"><span class="picks" role="group" aria-label="At a press the button"><button class="selchip" aria-pressed="false" disabled>Only sends events</button><button class="selchip on" aria-pressed="true" disabled>Acts when no controller answers</button><button class="selchip" aria-pressed="false" disabled>Always acts itself</button></span></span></div>
       <div class="attr"><span class="k">Whom it asks<span class="rowhint">The controllers, both of a pair. Never the lamps while a controller answers.</span></span><span class="v">Device group 31</span></div>
     </div>
   </div>
@@ -497,7 +506,7 @@ button { cursor: pointer; }
       <header><h3>Button</h3></header>
       <div class="attr"><span class="k">Connected</span><span class="v"><span class="picks" role="group" aria-label="Connected"><button class="selchip on" aria-pressed="true" disabled>4 keys</button><button class="selchip" aria-pressed="false" disabled>Knob + 2 keys</button><button class="selchip" aria-pressed="false" disabled>Knob with push + key</button></span></span></div>
       <div class="attr"><span class="k">Indicator LEDs<span class="rowhint">On when the board has them.</span></span><span class="v"><button class="switch" role="switch" aria-checked="true" aria-label="Indicator LEDs" disabled></button></span></div>
-      <div class="foot"><span>Read from the button 9 m ago</span><span class="spacer"></span><button class="btn sm" title="Read the settings from the button again">Read again</button></div>
+      <div class="foot"><span>Read from the button 9 m ago</span><span class="spacer"></span><button class="btn sm" disabled title="The button does not answer">Read again</button></div>
     </div>
     <div class="card">
       <header><h3>Device</h3></header>
@@ -518,7 +527,7 @@ button { cursor: pointer; }
       <!-- One choice of three. The first is the button's own application
            controller switched off; the other two differ by the controllers'
            group in its record. Nothing but this choice moves the mode. -->
-      <div class="attr"><span class="k">At a press the button<span class="rowhint">After the event the button asks whether a controller is running. An answer: it does nothing more. Silence, twice: it does the action itself.</span></span><span class="v"><span class="picks" role="group" aria-label="At a press the button"><button class="selchip" aria-pressed="false">Only sends events</button><button class="selchip on" aria-pressed="true">Acts when no controller answers</button><button class="selchip" aria-pressed="false">Always acts itself</button></span></span></div>
+      <div class="attr below"><span class="k">At a press the button<span class="rowhint">After the event the button asks whether a controller is running. An answer: it does nothing more. Silence, twice: it does the action itself.</span></span><span class="v"><span class="picks" role="group" aria-label="At a press the button"><button class="selchip" aria-pressed="false">Only sends events</button><button class="selchip on" aria-pressed="true">Acts when no controller answers</button><button class="selchip" aria-pressed="false">Always acts itself</button></span></span></div>
       <div class="attr"><span class="k">Whom it asks<span class="rowhint">The controllers, both of a pair. Never the lamps while a controller answers.</span></span><span class="v">Device group 31</span></div>
     </div>
   </div>
@@ -554,7 +563,7 @@ button { cursor: pointer; }
       <!-- One choice of three. The first is the button's own application
            controller switched off; the other two differ by the controllers'
            group in its record. Nothing but this choice moves the mode. -->
-      <div class="attr"><span class="k">At a press the button<span class="rowhint">After the event the button asks whether a controller is running. An answer: it does nothing more. Silence, twice: it does the action itself.</span></span><span class="v"><span class="picks" role="group" aria-label="At a press the button"><button class="selchip" aria-pressed="false">Only sends events</button><button class="selchip on" aria-pressed="true">Acts when no controller answers</button><button class="selchip" aria-pressed="false">Always acts itself</button></span></span></div>
+      <div class="attr below"><span class="k">At a press the button<span class="rowhint">After the event the button asks whether a controller is running. An answer: it does nothing more. Silence, twice: it does the action itself.</span></span><span class="v"><span class="picks" role="group" aria-label="At a press the button"><button class="selchip" aria-pressed="false">Only sends events</button><button class="selchip on" aria-pressed="true">Acts when no controller answers</button><button class="selchip" aria-pressed="false">Always acts itself</button></span></span></div>
       <div class="attr"><span class="k">Whom it asks<span class="rowhint">The controllers, both of a pair. Never the lamps while a controller answers.</span></span><span class="v">Device group 31</span></div>
     </div>
   </div>
@@ -588,6 +597,35 @@ button { cursor: pointer; }
     </div>
   </div>
 </div>
+<div class="state-label"><span>A reading that runs, and one that gave nothing</span><span class="ln"></span></div>
+<!-- The copy stays on the screen in both. While a reading runs a second one is
+     not offered. A failure is said in place, beside the button that repeats it. -->
+<div class="cols">
+  <div class="card">
+    <header><h3>Button</h3></header>
+    <div class="attr"><span class="k">Connected</span><span class="v"><span class="picks" role="group" aria-label="Connected"><button class="selchip on" aria-pressed="true">4 keys</button><button class="selchip" aria-pressed="false">Knob + 2 keys</button><button class="selchip" aria-pressed="false">Knob with push + key</button></span></span></div>
+    <div class="foot"><span>Reading from the button…</span><span class="spacer"></span><button class="btn sm" disabled title="Read the settings from the button again">Read again</button></div>
+  </div>
+  <div class="card">
+    <header><h3>Button</h3></header>
+    <div class="attr"><span class="k">Connected</span><span class="v"><span class="picks" role="group" aria-label="Connected"><button class="selchip on" aria-pressed="true">4 keys</button><button class="selchip" aria-pressed="false">Knob + 2 keys</button><button class="selchip" aria-pressed="false">Knob with push + key</button></span></span></div>
+    <div class="foot"><span>Not read: no answer — check that it has power and is on the line, then read again. Shown as it was 9 m ago.</span><span class="spacer"></span><button class="btn sm" title="Read the settings from the button again">Read again</button></div>
+  </div>
+</div>
+<div class="state-label"><span>Nothing known yet about the device</span><span class="ln"></span></div>
+<!-- Until the controller has said which button is here and whether it answers,
+     nothing that writes to it is offered. -->
+<div class="cols">
+  <div class="card">
+    <header><h3>Device</h3></header>
+    <div class="attr"><span class="k">Firmware</span><span class="v">—</span></div>
+    <div class="attr"><span class="k">Replace<span class="rowhint">A new button takes this address, name, keys and rules.</span></span><span class="v"><button class="btn sm" disabled title="Which button is here is not known yet">Replace…</button></span></div>
+    <div class="attr"><span class="k">Factory settings<span class="rowhint">Clears the keys; the address and the name stay.</span></span><span class="v"><button class="btn sm" disabled title="Which button is here is not known yet">Reset…</button></span></div>
+  </div>
+</div>
+<div class="state-label"><span>Leaving with something not saved</span><span class="ln"></span></div>
+<!-- Another tab, a page of the menu and Back ask first, here as on Keys. -->
+<div class="footer-bar" role="alertdialog" aria-label="Not saved"><span class="n">The new setup of the button is not saved.</span><span class="footacts"><button class="btn">Stay</button><button class="btn">Leave without saving</button></span></div>
 </div>
 </body>
 </html>

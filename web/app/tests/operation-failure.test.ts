@@ -13,6 +13,7 @@ import {
   refusalText,
   startFailureToast,
   startRefused,
+  opNotDone,
 } from '../src/format.js'
 
 test('each read-back refusal names what the operator should check', () => {
@@ -155,4 +156,14 @@ test('only a refused revision of the rules is a conflict of documents', () => {
   assert.ok(isRuleSetConflict('rule_set_conflict', undefined))
   assert.ok(isRuleSetConflict('conflict', 'rule_set_conflict'))
   assert.ok(!isRuleSetConflict('controller_standby', 'controller_standby'))
+})
+
+test('why a reading gave nothing is said in words, whatever ended it', () => {
+  const failed = (code: string, message?: string) => opNotDone({ status: 'failed', error: { code, message } })
+  assert.equal(opNotDone({ status: 'succeeded' }), null)
+  assert.match(failed('operation_failed', 'memory_bank_pointer_unconfirmed') ?? '', /^no answer/)
+  assert.match(failed('conflict', 'button_replaced') ?? '', /^another button answers/)
+  assert.equal(failed('preempted'), 'stood down for an operator command')
+  assert.equal(failed('internal'), 'internal')
+  assert.equal(opNotDone({ status: 'timed_out' }), 'timed out')
 })

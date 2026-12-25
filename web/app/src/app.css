@@ -207,6 +207,8 @@ a.btn { text-decoration: none; display: inline-block; }
 .attr.below .src { grid-column: 2; grid-row: 1; }
 .attr.below .v { grid-column: 1 / -1; justify-content: flex-start; padding-right: 0; }
 .attr.below .evs { justify-content: flex-start; }
+.attr.below.bare { grid-template-columns: minmax(0, 1fr); row-gap: 8px; }
+.attr.below.bare .picks { justify-content: flex-start; }
 .attr.controls .v { justify-content: flex-end; padding-right: 0; }
 .attr .note { grid-column: 2 / -1; font-size: 11px; color: var(--text-faint); text-align: right; }
 .attr.wide { grid-template-columns: 1fr minmax(0, auto) auto; }

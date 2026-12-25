@@ -5,13 +5,17 @@ export type PlaceChange = 'replace' | 'reset'
 
 type Row = Pick<InputDeviceSummary, 'short_address' | 'name'>
 
+const NOT_KNOWN_YET = 'Which button is here is not known yet'
+
 export function replaceBlock(button: InputButton | undefined, settingsRead: boolean): string | null {
-  if (button?.presence.link === 'present') return 'This button still answers'
+  if (button === undefined) return NOT_KNOWN_YET
+  if (button.presence.link === 'present') return 'This button still answers'
   return settingsRead ? null : 'Its settings were never read, so there is nothing to carry over'
 }
 
 export function resetBlock(button: InputButton | undefined): string | null {
-  return button?.presence.link === 'not_answering' ? 'This button does not answer' : null
+  if (button === undefined) return NOT_KNOWN_YET
+  return button.presence.link === 'not_answering' ? 'This button does not answer' : null
 }
 
 export function newcomerText(row: Row): string {

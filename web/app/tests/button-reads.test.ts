@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 
 import type { InputButton } from '../src/api/types.js'
-import { NO_BUTTONS, readButtons } from '../src/screens/button-reads.js'
+import { NO_BUTTONS, askBlock, mayBeAsked, readButtons, readingLine } from '../src/screens/button-reads.js'
 
 function button(serial: string): InputButton {
   return {
@@ -42,4 +42,25 @@ test('a superseded round stops asking', async () => {
   }
   await readButtons([2, 5, 7], NO_BUTTONS, ask, () => asked.length > 0)
   assert.deepEqual(asked, [2])
+})
+
+const linked = (link: InputButton['presence']['link']): InputButton => ({ ...old, presence: { ...old.presence, link } })
+
+test('a button is asked once it is known, and not while it is silent', () => {
+  assert.equal(mayBeAsked(undefined), false)
+  assert.equal(mayBeAsked(linked('not_answering')), false)
+  assert.equal(mayBeAsked(linked(null)), true)
+  assert.equal(mayBeAsked(linked('present')), true)
+  assert.match(askBlock(undefined) ?? '', /not known yet/)
+  assert.equal(askBlock(linked('not_answering')), 'The button does not answer')
+  assert.equal(askBlock(linked('present')), null)
+})
+
+test('a reading says that it runs, when it was, and why it failed', () => {
+  const now = Date.now()
+  assert.equal(readingLine('asking', now), 'Reading from the button…')
+  assert.equal(readingLine('idle', null), 'Never read')
+  assert.match(readingLine('idle', now), /^Read from the button /)
+  assert.equal(readingLine({ failed: 'no answer' }, null), 'Not read: no answer.')
+  assert.match(readingLine({ failed: 'no answer' }, now), /^Not read: no answer\. Shown as it was /)
 })
