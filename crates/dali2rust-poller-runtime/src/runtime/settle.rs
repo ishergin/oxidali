@@ -1,47 +1,108 @@
-use dali2rust_contracts::msg::{DaliLevelTransitionAppliedEvent, DaliObservedFrameEvent, DaliTargetScope, LevelTransition, ObservedKind};
+use dali2rust_contracts::msg::{
+    DaliLevelTransitionAppliedEvent, DaliObservedFrameEvent, DaliStopFadeAppliedEvent, DaliTargetScope,
+    DaliTargetStateAppliedEvent, LevelTransition, ObservedKind, PowerState,
+};
 use dali2rust_domain::registry::PollTargetView;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) struct DimmedTarget {
+enum LeftUnknown {
+    OnEveryGear,
+    WithoutALastActiveLevel,
+}
+
+impl LeftUnknown {
+    // IEC 62386-102 §9.8.2, §11.3.3, §11.3.4, §11.3.12
+    const fn by(transition: LevelTransition) -> Option<Self> {
+        match transition {
+            LevelTransition::Up | LevelTransition::Down => Some(Self::OnEveryGear),
+            LevelTransition::GoToLastActiveLevel => Some(Self::WithoutALastActiveLevel),
+            _ => None,
+        }
+    }
+
+    fn on(self, gear: &PollTargetView) -> bool {
+        self == Self::OnEveryGear || !gear.last_active_level_known
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct UnsettledTarget {
     pub adapter_id: u8,
     scope: DaliTargetScope,
     short_address: Option<u8>,
     group_id: Option<u8>,
+    left_unknown: LeftUnknown,
 }
 
-// IEC 62386-102 §9.8.2, §11.3.3, §11.3.4
-pub(super) fn dimmed_by_us(body: &DaliLevelTransitionAppliedEvent) -> Option<DimmedTarget> {
-    matches!(body.transition, LevelTransition::Up | LevelTransition::Down).then_some(DimmedTarget {
+pub(super) fn moved_by_us(body: &DaliLevelTransitionAppliedEvent) -> Option<UnsettledTarget> {
+    LeftUnknown::by(body.transition).map(|left_unknown| UnsettledTarget {
         adapter_id: body.registry_adapter_id,
         scope: body.scope,
         short_address: body.short_address,
         group_id: body.group_id,
+        left_unknown,
     })
 }
 
-pub(super) fn dimmed_by_a_foreign_master(body: &DaliObservedFrameEvent) -> Option<DimmedTarget> {
-    (body.observed_kind == ObservedKind::DimmingObserved).then_some(DimmedTarget {
+// IEC 62386-102 §11.3.12
+pub(super) fn switched_on_by_us(body: &DaliTargetStateAppliedEvent) -> Option<UnsettledTarget> {
+    let recalls = body.setpoint.power == PowerState::On && body.setpoint.dapc_level().is_none();
+    recalls.then_some(UnsettledTarget {
         adapter_id: body.registry_adapter_id,
         scope: body.scope,
         short_address: body.short_address,
         group_id: body.group_id,
+        left_unknown: LeftUnknown::WithoutALastActiveLevel,
     })
 }
 
-pub(super) fn settle_shorts(dimmed: &DimmedTarget, targets: impl FnOnce() -> Vec<PollTargetView>) -> Vec<u8> {
-    match dimmed.scope {
-        DaliTargetScope::Short | DaliTargetScope::VirtualLamp => dimmed.short_address.into_iter().collect(),
-        DaliTargetScope::Group => match dimmed.group_id.and_then(|group| 1u16.checked_shl(u32::from(group))) {
-            Some(bit) => targets()
-                .into_iter()
-                .filter(|target| target.dali_groups & bit != 0)
-                .map(|target| target.short_address)
-                .collect(),
-            None => Vec::new(),
-        },
-        DaliTargetScope::Broadcast => targets().into_iter().map(|target| target.short_address).collect(),
-        DaliTargetScope::AddressRange => Vec::new(),
+// IEC 62386-102 §9.5.9
+pub(super) fn stopped_by_us(body: &DaliStopFadeAppliedEvent) -> UnsettledTarget {
+    UnsettledTarget {
+        adapter_id: body.registry_adapter_id,
+        scope: body.scope,
+        short_address: body.short_address,
+        group_id: body.group_id,
+        left_unknown: LeftUnknown::OnEveryGear,
     }
+}
+
+pub(super) fn moved_by_a_foreign_master(body: &DaliObservedFrameEvent) -> Option<UnsettledTarget> {
+    let left_unknown = match body.observed_kind {
+        ObservedKind::FadeStopObserved => Some(LeftUnknown::OnEveryGear),
+        ObservedKind::DimmingObserved | ObservedKind::LevelTransitionObserved => {
+            body.level_transition.and_then(LeftUnknown::by)
+        }
+        _ => None,
+    };
+    left_unknown.map(|left_unknown| UnsettledTarget {
+        adapter_id: body.registry_adapter_id,
+        scope: body.scope,
+        short_address: body.short_address,
+        group_id: body.group_id,
+        left_unknown,
+    })
+}
+
+pub(super) fn settle_shorts(moved: &UnsettledTarget, targets: impl FnOnce() -> Vec<PollTargetView>) -> Vec<u8> {
+    let names_one = matches!(moved.scope, DaliTargetScope::Short | DaliTargetScope::VirtualLamp);
+    if names_one && moved.left_unknown == LeftUnknown::OnEveryGear {
+        return moved.short_address.into_iter().collect();
+    }
+    let reached = |gear: &PollTargetView| match moved.scope {
+        DaliTargetScope::Short | DaliTargetScope::VirtualLamp => moved.short_address == Some(gear.short_address),
+        DaliTargetScope::Group => {
+            let bit = moved.group_id.and_then(|group| 1u16.checked_shl(u32::from(group)));
+            bit.is_some_and(|bit| gear.dali_groups & bit != 0)
+        }
+        DaliTargetScope::Broadcast => true,
+        DaliTargetScope::AddressRange => false,
+    };
+    targets()
+        .into_iter()
+        .filter(|gear| reached(gear) && moved.left_unknown.on(gear))
+        .map(|gear| gear.short_address)
+        .collect()
 }
 
 #[cfg(test)]
@@ -64,7 +125,7 @@ mod tests {
     }
 
     fn settled(body: &DaliLevelTransitionAppliedEvent) -> Vec<u8> {
-        dimmed_by_us(body).map_or_else(Vec::new, |dimmed| settle_shorts(&dimmed, installation))
+        moved_by_us(body).map_or_else(Vec::new, |moved| settle_shorts(&moved, installation))
     }
 
     fn gear(short_address: u8, dali_groups: u16) -> PollTargetView {
@@ -76,6 +137,7 @@ mod tests {
             declares_diagnostics: false,
             declares_switching: false,
             dali_groups,
+            last_active_level_known: short_address != 4,
         }
     }
 
@@ -104,5 +166,16 @@ mod tests {
         for transition in [LevelTransition::RecallMaxLevel, LevelTransition::RecallMinLevel] {
             assert!(settled(&applied(DaliTargetScope::Broadcast, transition)).is_empty());
         }
+    }
+
+    #[test]
+    fn a_recall_of_the_last_active_level_settles_the_gear_whose_level_nobody_knows() {
+        let recall = LevelTransition::GoToLastActiveLevel;
+        assert_eq!(settled(&applied(DaliTargetScope::Broadcast, recall)), vec![4]);
+        let to = |short_address| DaliLevelTransitionAppliedEvent {
+            short_address: Some(short_address),
+            ..applied(DaliTargetScope::Short, recall)
+        };
+        assert_eq!((settled(&to(4)), settled(&to(1))), (vec![4], vec![]));
     }
 }

@@ -20,7 +20,9 @@ use super::button_watch::{
     ask_a_button, give_up_a_lost_question, note_button_answer, note_no_answer, note_settings_read, observe_buttons, ButtonWatch,
 };
 use super::power_cycle::{short_bit, PollerConfig, PowerCycleWatch};
-use super::settle::{dimmed_by_a_foreign_master, dimmed_by_us, settle_shorts, DimmedTarget};
+use super::settle::{
+    moved_by_a_foreign_master, moved_by_us, settle_shorts, stopped_by_us, switched_on_by_us, UnsettledTarget,
+};
 
 const MAX_IDLE_WAIT: Duration = Duration::from_secs(1);
 const MIN_IDLE_WAIT: Duration = Duration::from_millis(10);
@@ -76,8 +78,10 @@ struct DeviceCooldown {
 enum ReadPurpose {
     Cycle,
     PowerCycleSweep,
-    Settle { contended: u8 },
+    Settle { contended: u8, fading_since: Option<Instant> },
 }
+
+const FIRST_SETTLE_READ: ReadPurpose = ReadPurpose::Settle { contended: 0, fading_since: None };
 
 #[derive(Clone, Copy, Debug)]
 struct PollTarget {
@@ -86,6 +90,12 @@ struct PollTarget {
     groups_mask: u16,
     memory_banks: MemoryBankReadPreset,
     purpose: ReadPurpose,
+}
+
+impl PollTarget {
+    fn settles(&self) -> bool {
+        matches!(self.purpose, ReadPurpose::Settle { .. })
+    }
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -307,7 +317,7 @@ fn stand_down_if_passive(state: &mut PollerState, deps: &PollerWiring) -> bool {
     }
     state.queue.clear();
     state.probe_due.clear();
-    state.sweep_queue.clear();
+    state.sweep_queue.retain(PollTarget::settles);
     state.power_cycles = PowerCycleWatch::default();
     if let Some(probe) = &mut state.pending_probe {
         probe.watch_power_cycles = false;
@@ -481,6 +491,9 @@ const INTERACTIVE_QUIET: Duration = Duration::from_millis(400);
 
 const SETTLE_READ_ATTEMPTS: u8 = 3;
 
+// IEC 62386-102 §9.5.2
+const LONGEST_FADE_TIME: Duration = Duration::from_millis(99_600);
+
 const BACKGROUND_WIRE_REST_MULTIPLE: u32 = 3;
 
 impl PollerWiring {
@@ -631,13 +644,15 @@ fn end_read_without_outcome(state: &mut PollerState, deps: &PollerWiring, ended:
     if rejected {
         deps.counters.skipped_inbox_full.fetch_add(1, Ordering::Relaxed);
     }
-    if rejected || refused_until_quiescence_ends(ended) {
-        requeue_target(state, outstanding.target);
+    let target = outstanding.target;
+    let waits_out_the_role = target.settles() && refused_as(ended, HoldCause::Passive);
+    if rejected || refused_as(ended, HoldCause::Quiescent) || waits_out_the_role {
+        requeue_target(state, target);
     }
 }
 
-fn refused_until_quiescence_ends(ended: &ConfirmationEnvelope) -> bool {
-    ended.confirmation.error.as_ref().is_some_and(|error| error.message.as_str() == HoldCause::Quiescent.message())
+fn refused_as(ended: &ConfirmationEnvelope, cause: HoldCause) -> bool {
+    ended.confirmation.error.as_ref().is_some_and(|error| error.message.as_str() == cause.message())
 }
 
 fn end_probe_without_verdict(state: &mut PollerState, deps: &PollerWiring, ended: &ConfirmationEnvelope, probe: PendingProbe) {
@@ -746,8 +761,10 @@ dali2rust_contracts::dispatch_bus_events! {
     RegistrySliceReloadedEvent(_reloaded) => adopt_settings(state, deps.read_port.poller_settings_view()),
     DaliAttributeReadOutcomesEvent(body) => complete_read(state, deps, corr, body),
     DaliBusHealthProbedEvent(body) => record_health_probe(state, deps, corr, body),
-    DaliLevelTransitionAppliedEvent(body) => queue_settle_reads(state, deps, dimmed_by_us(body)),
-    DaliObservedFrameEvent(body) => settle_a_foreign_dim(state, deps, dimmed_by_a_foreign_master(body)),
+    DaliLevelTransitionAppliedEvent(body) => queue_settle_reads(state, deps, moved_by_us(body)),
+    DaliTargetStateAppliedEvent(body) => queue_settle_reads(state, deps, switched_on_by_us(body)),
+    DaliStopFadeAppliedEvent(body) => queue_settle_reads(state, deps, Some(stopped_by_us(body))),
+    DaliObservedFrameEvent(body) => settle_a_foreign_move(state, deps, moved_by_a_foreign_master(body)),
     Dali103ButtonReadEvent(body) => state.buttons.found_by_a_scan(body, deps.config.buttons, Instant::now()),
     Dali103ButtonStatusReadEvent(body) => hear_a_button(state, deps, corr, body),
     Dali103ButtonSettingsReadEvent(_body) => {
@@ -767,20 +784,20 @@ fn charge_a_button_question(state: &mut PollerState, corr: u64, asked_at: Option
     }
 }
 
-fn settle_a_foreign_dim(state: &mut PollerState, deps: &PollerWiring, dimmed: Option<DimmedTarget>) {
-    if dimmed.is_some() {
+fn settle_a_foreign_move(state: &mut PollerState, deps: &PollerWiring, moved: Option<UnsettledTarget>) {
+    if moved.is_some() {
         deps.interactive.note_activity();
-        queue_settle_reads(state, deps, dimmed);
+        queue_settle_reads(state, deps, moved);
     }
 }
 
-fn queue_settle_reads(state: &mut PollerState, deps: &PollerWiring, dimmed: Option<DimmedTarget>) {
-    let Some(dimmed) = dimmed else {
+fn queue_settle_reads(state: &mut PollerState, deps: &PollerWiring, moved: Option<UnsettledTarget>) {
+    let Some(moved) = moved else {
         return;
     };
-    let adapter_id = dimmed.adapter_id;
+    let adapter_id = moved.adapter_id;
     let targets = || deps.read_port.list_poll_targets(adapter_id).targets;
-    for short_address in settle_shorts(&dimmed, targets) {
+    for short_address in settle_shorts(&moved, targets) {
         queue_settle_read(
             state,
             PollTarget {
@@ -788,7 +805,7 @@ fn queue_settle_reads(state: &mut PollerState, deps: &PollerWiring, dimmed: Opti
                 short_address,
                 groups_mask: DaliAttributeGroup::RuntimeStatus.mask_bit(),
                 memory_banks: MemoryBankReadPreset::None,
-                purpose: ReadPurpose::Settle { contended: 0 },
+                purpose: FIRST_SETTLE_READ,
             },
         );
     }
@@ -796,7 +813,7 @@ fn queue_settle_reads(state: &mut PollerState, deps: &PollerWiring, dimmed: Opti
 
 fn queue_settle_read(state: &mut PollerState, target: PollTarget) {
     let owed = |queued: &PollTarget| {
-        matches!(queued.purpose, ReadPurpose::Settle { .. })
+        queued.settles()
             && queued.adapter_id == target.adapter_id
             && queued.short_address == target.short_address
     };
@@ -806,12 +823,23 @@ fn queue_settle_read(state: &mut PollerState, target: PollTarget) {
 }
 
 fn retry_contended_settle_read(state: &mut PollerState, target: PollTarget) {
-    let ReadPurpose::Settle { contended } = target.purpose else {
+    let ReadPurpose::Settle { contended, fading_since } = target.purpose else {
         return;
     };
     let contended = contended.saturating_add(1);
     if contended < SETTLE_READ_ATTEMPTS {
-        queue_settle_read(state, PollTarget { purpose: ReadPurpose::Settle { contended }, ..target });
+        queue_settle_read(state, PollTarget { purpose: ReadPurpose::Settle { contended, fading_since }, ..target });
+    }
+}
+
+fn read_again_while_the_fade_runs(state: &mut PollerState, target: PollTarget, fade_running: bool) {
+    let ReadPurpose::Settle { fading_since, .. } = target.purpose else {
+        return;
+    };
+    let since = fading_since.unwrap_or_else(Instant::now);
+    if fade_running && since.elapsed() < LONGEST_FADE_TIME {
+        let purpose = ReadPurpose::Settle { contended: 0, fading_since: Some(since) };
+        queue_settle_read(state, PollTarget { purpose, ..target });
     }
 }
 
@@ -925,7 +953,7 @@ fn sweep_holds(state: &PollerState, adapter_id: u8, short_address: u8) -> bool {
 
 fn adopt_settings(state: &mut PollerState, settings: PollerSettingsView) {
     if !settings.power_cycle_watch || cycle_reads_status(&state.settings) != cycle_reads_status(&settings) {
-        state.sweep_queue.retain(|target| matches!(target.purpose, ReadPurpose::Settle { .. }));
+        state.sweep_queue.retain(PollTarget::settles);
         state.power_cycles = PowerCycleWatch::default();
     }
     state.settings = settings;
@@ -942,7 +970,10 @@ fn complete_read(state: &mut PollerState, deps: &PollerWiring, corr: u64, body: 
     let target = outstanding.target;
     let verdict = read_verdict(body);
     match verdict {
-        ReadVerdict::Completed => record_completed_read(state, &deps.counters, target),
+        ReadVerdict::Completed => {
+            record_completed_read(state, &deps.counters, target);
+            read_again_while_the_fade_runs(state, target, body.fade_running);
+        }
         ReadVerdict::Preempted => {
             deps.counters.reads_preempted.fetch_add(1, Ordering::Relaxed);
             requeue_target(state, target);
@@ -1084,6 +1115,7 @@ mod tests {
             extended: unrequested,
             memory_banks: unrequested,
             scene_colours: unrequested,
+            fade_running: false,
         }
     }
 
@@ -1147,6 +1179,7 @@ mod tests {
             declares_diagnostics: false,
             declares_switching: false,
             dali_groups: 0,
+            last_active_level_known: true,
         };
         let mask = groups_mask_for(&settings, &target);
         assert_eq!(mask & DaliAttributeGroup::SceneColours.mask_bit(), 0);
@@ -1332,6 +1365,32 @@ mod tests {
     }
 
     #[test]
+    fn a_settle_read_refused_as_passive_waits_for_the_role_and_goes_out_with_it() {
+        let mut t = test_deps();
+        let mut state = test_state();
+        publish_read(&mut state, &t.deps, PollTarget { purpose: FIRST_SETTLE_READ, ..poll_target(9) });
+        let corr = state.outstanding.expect("armed read").correlation_id;
+        t.deps.role = Arc::new(PassiveRole);
+        end_read_without_outcome(&mut state, &t.deps, &ended(corr, ErrorCode::Conflict, "controller_passive"));
+        pump_queue(&mut state, &t.deps);
+        assert!(state.outstanding.is_none(), "a passive controller puts nothing on the wire");
+        t.deps.role = Arc::new(ActiveRole);
+        pump_queue(&mut state, &t.deps);
+        assert_eq!(state.outstanding.map(|read| read.target.short_address), Some(9));
+    }
+
+    #[test]
+    fn a_gear_that_never_ends_its_fade_is_not_read_for_ever() {
+        for (fading_for, read_again) in [(Duration::ZERO, true), (LONGEST_FADE_TIME, false)] {
+            let mut state = test_state();
+            let since = Instant::now().checked_sub(fading_for).expect("the clock runs longer than a fade");
+            let purpose = ReadPurpose::Settle { contended: 0, fading_since: Some(since) };
+            read_again_while_the_fade_runs(&mut state, PollTarget { purpose, ..poll_target(9) }, true);
+            assert_eq!(!state.sweep_queue.is_empty(), read_again, "fading for {fading_for:?}");
+        }
+    }
+
+    #[test]
     fn a_read_that_reached_the_wire_waits_for_its_outcome() {
         let t = test_deps();
         let mut state = test_state();
@@ -1411,6 +1470,7 @@ mod tests {
             declares_diagnostics: false,
             declares_switching: false,
             dali_groups: 0,
+            last_active_level_known: true,
         }
     }
 
@@ -1505,7 +1565,7 @@ mod tests {
         let t = test_deps();
         let mut state = test_state();
         state.settings.enabled = false;
-        let purpose = ReadPurpose::Settle { contended: 0 };
+        let purpose = FIRST_SETTLE_READ;
         queue_settle_read(&mut state, PollTarget { purpose, ..poll_target(1) });
         for hold in [Arc::clone(&t.deps.hold), Arc::clone(&t.deps.transfer)] {
             hold.engage();
@@ -1523,7 +1583,7 @@ mod tests {
         let mut state = watch_state();
         power_cycle_yes(&mut state, &t.deps);
         power_cycle_answer(&mut state, &t.deps, 1, true);
-        let settle = ReadPurpose::Settle { contended: 0 };
+        let settle = FIRST_SETTLE_READ;
         queue_settle_read(&mut state, PollTarget { purpose: settle, ..poll_target(1) });
 
         power_cycle_answer(&mut state, &t.deps, 0, false);

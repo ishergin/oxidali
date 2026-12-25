@@ -76,6 +76,7 @@ fn read_attributes_terminal(
             return Err((error.code(), error.message()));
         }
     };
+    outcomes.fade_running = result.runtime_observation.as_ref().and_then(|seen| seen.status_flags.as_ref()).is_some_and(|flags| flags.fade_running);
     if !publish_read_attributes_evidence(publisher, adapter_id, w, provenance, ar, &result, counters) {
         return Err((
             ErrorCode::CommandsIngressOverload,
@@ -163,7 +164,7 @@ fn publish_attribute_read_outcomes(
     outcomes: &crate::runtime::executor::AttributeReadOutcomes,
     counters: &DaliWorkerCounters,
 ) {
-    let ev = dali2rust_contracts::bus::event_envelope(SOURCE_ID_UNSPECIFIED, w, adapter_id.0, Some(origin), dali2rust_contracts::msg::DaliAttributeReadOutcomesEvent { registry_adapter_id: ar.registry_adapter_id, short_address: ar.short_address, identity: outcomes.identity, runtime_status: outcomes.runtime_status, common_102: outcomes.common_102, dt8_color: outcomes.dt8_color, dt6_led: outcomes.dt6_led, dt7_switching: outcomes.dt7_switching, groups: outcomes.groups, scenes: outcomes.scenes, extended: outcomes.extended, memory_banks: outcomes.memory_banks, scene_colours: outcomes.scene_colours });
+    let ev = dali2rust_contracts::bus::event_envelope(SOURCE_ID_UNSPECIFIED, w, adapter_id.0, Some(origin), dali2rust_contracts::msg::DaliAttributeReadOutcomesEvent { registry_adapter_id: ar.registry_adapter_id, short_address: ar.short_address, identity: outcomes.identity, runtime_status: outcomes.runtime_status, common_102: outcomes.common_102, dt8_color: outcomes.dt8_color, dt6_led: outcomes.dt6_led, dt7_switching: outcomes.dt7_switching, groups: outcomes.groups, scenes: outcomes.scenes, extended: outcomes.extended, memory_banks: outcomes.memory_banks, scene_colours: outcomes.scene_colours, fade_running: outcomes.fade_running });
     publish_event_required(publisher, ev, counters, PublishKind::Series, "attribute-read-outcomes");
 }
 

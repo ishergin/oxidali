@@ -171,6 +171,7 @@ fn poll_targets(g: &Inner, adapter_id: u8) -> (Vec<PollTargetView>, u16) {
                 declares_switching: declared
                     .is_some_and(|set| set.contains(DomainDeviceType::Switching.code())),
                 dali_groups: rec.attributes.groups.membership.as_ref().map_or(0, |seen| seen.value),
+                last_active_level_known: rec.last_active_level.is_some(),
             })
         })
         .collect();
