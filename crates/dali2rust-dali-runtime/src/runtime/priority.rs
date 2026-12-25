@@ -11,6 +11,7 @@ const SET_TARGET_STATE: &str = "DaliSetTargetStateCommand";
 const RECALL_LAST_ACTIVE_LEVEL: &str = "DaliRecallLastActiveLevelCommand";
 const RECALL_SCENE: &str = "DaliRecallSceneCommand";
 const STOP_FADE: &str = "DaliStopFadeCommand";
+const LAMP_POWER_READ: &str = "DaliLampPowerReadCommand";
 const RECALL_LEVEL_PRESET: &str = "DaliRecallLevelPresetCommand";
 const DIM: &str = "DaliDimCommand";
 const STEP: &str = "DaliStepCommand";
@@ -192,6 +193,14 @@ const WIRE_CLASSES: &[WireClass] = &[
         YieldGranularity::Frame,
         false,
         TransactionPriority::PeriodicQuery,
+    ),
+    // IEC 62386-103 §9.13.1
+    class(
+        LAMP_POWER_READ,
+        WirePriority::Interactive,
+        YieldGranularity::Never,
+        false,
+        TransactionPriority::UserAction,
     ),
     // IEC 62386-103 §9.13.1
     class(
@@ -743,6 +752,13 @@ mod tests {
                 Some(WirePriority::Unattended)
             );
         }
+    }
+
+    #[test]
+    fn the_question_a_key_waits_for_goes_out_like_the_command_it_decides() {
+        assert_eq!(wire_priority(LAMP_POWER_READ, Origin::Rules), wire_priority(SET_TARGET_STATE, Origin::Rules));
+        assert_eq!(wire_priority(LAMP_POWER_READ, Origin::Rules), Some(WirePriority::Interactive));
+        assert_eq!(transaction_priority(LAMP_POWER_READ, Origin::Rules), Some(TransactionPriority::UserAction));
     }
 
     #[test]

@@ -4,11 +4,13 @@ use dali2rust_contracts::msg::{ClusterHintTarget, ClusterLampAddress, ClusterRec
 use dali2rust_domain::dali::dev103::ButtonEvent;
 use dali2rust_rules_lang::RulesLangV1;
 use dali2rust_rules_model::testing::StubResolver;
-use dali2rust_rules_model::{LampRef, LightTarget, ReadScope, RuleCompiler};
+use dali2rust_rules_model::{GroupRef, LampRef, LightTarget, ReadScope, RuleCompiler};
+use dali2rust_rules_runtime::runtime::engine::Commander;
 use dali2rust_rules_runtime::{
     ActivationOutcome, ClusterInputReading, ClusterLampReading, Effect, Engine, EngineInput, GroupState,
     InputEventKind, LampState, LightVerb, PartialReason, WorldSnapshot, MAX_CHAIN_DEPTH,
 };
+use support::answered;
 use support::cluster::{known_cluster, record, world, FakePort, CHANNEL, FAR, LAMP, OWN, SCENE};
 
 fn engine(source: &str) -> Engine {
@@ -24,8 +26,12 @@ fn only(out: &[ActivationOutcome]) -> &ActivationOutcome {
 }
 
 fn act(action: &str, port: &FakePort) -> ActivationOutcome {
+    act_in(action, &world(port, 0))
+}
+
+fn act_in(action: &str, at: &WorldSnapshot) -> ActivationOutcome {
     let mut eng = engine(&format!("rule \"far\" {{ when http trigger do {action} }}"));
-    only(&eng.handle(EngineInput::RunRule { name: "far", dry: false }, &world(port, 0))).clone()
+    only(&eng.handle(EngineInput::RunRule { name: "far", dry: false }, at)).clone()
 }
 
 fn far_lamp() -> ClusterTarget {
@@ -132,6 +138,210 @@ fn a_channel_takes_the_group_verbs_and_toggles_by_its_lit_members() {
         c.channels.insert(CHANNEL, None);
     });
     assert_eq!(refused("cluster.channel(3).toggle()", &port), Some(PartialReason::ClusterStateUnknown));
+}
+
+const OURS: u16 = 5;
+
+fn with_our_part(port: &FakePort, group: GroupState) -> WorldSnapshot {
+    port.with(|c| {
+        c.channels.insert(CHANNEL, None);
+        c.linked = vec![(0, OURS as u8)];
+    });
+    world(port, 0).with_view(|view| view.groups.push(group))
+}
+
+fn our_part(any_on: bool, members: u64, power_known: bool) -> GroupState {
+    GroupState { adapter_id: 0, id: OURS, any_on, all_off: !any_on, members, power_known }
+}
+
+fn channel_done(action: &str, at: &WorldSnapshot) -> Result<LightVerb, Option<PartialReason>> {
+    let outcome = act_in(&format!("cluster.channel(3).{action}"), at);
+    match outcome.effects.first() {
+        Some(Effect::ClusterLight { verb, .. }) => Ok(*verb),
+        _ => Err(outcome.partial),
+    }
+}
+
+#[test]
+fn while_nobody_knows_the_channel_our_own_part_answers_for_it() {
+    let port = known_cluster();
+    let unknown = Err(Some(PartialReason::ClusterStateUnknown));
+    let dark = with_our_part(&port, our_part(false, 0b11, true));
+    assert_eq!(channel_done("toggle()", &dark), Ok(LightVerb::On { level: None }), "our dark lamps turn on");
+    assert_eq!(channel_done("toggle()", &with_our_part(&port, our_part(true, 0b11, true))), Ok(LightVerb::Off));
+    assert_eq!(channel_done("toggle()", &with_our_part(&port, our_part(true, 0b11, false))), Ok(LightVerb::Off), "one lit lamp is enough");
+    assert_eq!(channel_done("toggle()", &with_our_part(&port, our_part(false, 0, true))), unknown, "no lamp of ours");
+    port.with(|c| c.linked.clear());
+    let elsewhere = world(&port, 0).with_view(|view| view.groups.push(our_part(false, 0b11, true)));
+    assert_eq!(channel_done("toggle()", &elsewhere), unknown, "a group of ours outside the channel says nothing about it");
+    let _ = with_our_part(&port, our_part(true, 0b11, true));
+    port.with(|c| {
+        c.channels.insert(CHANNEL, Some(false));
+    });
+    let known = world(&port, 0).with_view(|view| view.groups.push(our_part(true, 0b11, true)));
+    assert_eq!(channel_done("toggle()", &known), Ok(LightVerb::On { level: None }), "a known channel answers for itself");
+}
+
+#[test]
+fn while_nobody_knows_the_channel_nor_our_own_lamps_the_lamps_are_asked() {
+    let port = known_cluster();
+    let unread = with_our_part(&port, our_part(false, 0b11, false));
+    let ours = LightTarget::Group(GroupRef { adapter_id: 0, id: OURS });
+    let toggle = "rule \"far\" { when http trigger do cluster.channel(3).toggle() }";
+    let several = "rule \"far\" { when http trigger do if first_known(cluster.channel(3)) is on { cluster.channel(3).off() } else { cluster.channel(3).on() } }";
+    let run = EngineInput::RunRule { name: "far", dry: false };
+    for (source, nobody) in [(toggle, PartialReason::ClusterStateUnknown), (several, PartialReason::ConditionUnevaluable)] {
+        let on = LightVerb::On { level: None };
+        for (lit, done) in [(Some(true), Ok(LightVerb::Off)), (Some(false), Ok(on)), (None, Err(Some(nobody)))] {
+            let mut eng = engine(source);
+            assert_eq!((eng.handle(run.clone(), &unread), eng.take_asks()), (vec![], vec![ours]));
+            let out = answered(&mut eng, ours, lit, &unread);
+            let acted = match only(&out).effects.first() {
+                Some(Effect::ClusterLight { verb, .. }) => Ok(*verb),
+                _ => Err(only(&out).partial),
+            };
+            assert_eq!(acted, done, "{source}: {lit:?}");
+        }
+        port.with(|c| c.refusal = Some(PartialReason::ClusterOff));
+        let mut eng = engine(source);
+        eng.handle(run.clone(), &unread);
+        assert_eq!(eng.take_asks(), [], "a cluster that takes no command is not worth a question");
+        port.with(|c| {
+            c.refusal = None;
+            c.channels.insert(CHANNEL, Some(true));
+        });
+        let known = world(&port, 0).with_view(|view| view.groups.push(our_part(false, 0b11, false)));
+        assert_eq!((eng.handle(run.clone(), &known).len(), eng.take_asks()), (1, vec![]), "a known channel needs no question");
+        port.with(|c| {
+            c.channels.insert(CHANNEL, None);
+        });
+    }
+}
+
+const fn our_lamp_commanded(by: Commander) -> EngineInput<'static> {
+    EngineInput::LampCommanded { adapter_id: 0, lamp_id: 1, by }
+}
+
+#[test]
+fn the_second_press_on_a_channel_outlives_the_command_of_the_first() {
+    let port = known_cluster();
+    let line = with_our_part(&port, our_part(false, 0b11, false));
+    let at = |now_ms| WorldSnapshot { now_ms, ..line.clone() };
+    let ours = LightTarget::Group(GroupRef { adapter_id: 0, id: OURS });
+    let press = EngineInput::RunRule { name: "far", dry: false };
+    for (by, waiting) in [(Commander::PerhapsThisRule, 1), (Commander::SomebodyElse, 0)] {
+        let mut eng = engine("rule \"far\" cooldown 0ms { when http trigger do cluster.channel(3).toggle() }");
+        assert_eq!((eng.handle(press.clone(), &at(0)), eng.handle(press.clone(), &at(100))), (vec![], vec![]));
+        let first = answered(&mut eng, ours, Some(false), &at(120));
+        assert!(matches!(only(&first).effects[..], [Effect::ClusterLight { verb: LightVerb::On { level: None }, .. }]), "{first:?}");
+        assert_eq!(eng.counters().continuations_pending, 1, "the second press waits");
+        eng.handle(our_lamp_commanded(by), &at(250));
+        assert_eq!(eng.counters().continuations_pending, waiting, "{by:?}");
+    }
+}
+
+#[test]
+fn a_scene_the_rule_recalled_itself_ends_no_question_of_its_own() {
+    let port = known_cluster();
+    let line = with_our_part(&port, our_part(false, 0b11, false));
+    for recall in ["cluster.scene(1).recall()", "scene(1).recall()", "scene(1).apply()"] {
+        for (by, waiting) in [(Commander::PerhapsThisRule, 1), (Commander::SomebodyElse, 0)] {
+            let mut eng = engine(&format!("rule \"far\" {{ when http trigger do {recall} group({OURS}).toggle() }}"));
+            let out = eng.handle(EngineInput::RunRule { name: "far", dry: false }, &line);
+            assert_eq!((only(&out).effects.len(), eng.counters().continuations_pending), (1, 1), "{recall}");
+            eng.handle(our_lamp_commanded(by), &line);
+            assert_eq!(eng.counters().continuations_pending, waiting, "{recall}: {by:?}");
+        }
+    }
+}
+
+#[test]
+fn every_own_group_of_a_channel_is_asked_until_one_is_lit() {
+    let toggle = "rule \"far\" { when http trigger do cluster.channel(3).toggle() }";
+    let run = EngineInput::RunRule { name: "far", dry: false };
+    let whole = |id| LightTarget::Group(GroupRef { adapter_id: 0, id });
+    let on = LightVerb::On { level: None };
+    for (first, second, verb) in [
+        (Some(false), Some(true), LightVerb::Off),
+        (None, Some(true), LightVerb::Off),
+        (Some(false), Some(false), on),
+        (Some(false), None, on),
+        (None, Some(false), on),
+    ] {
+        let port = known_cluster();
+        let both = with_our_part(&port, our_part(false, 0b11, false)).with_view(|view| view.groups.push(GroupState { id: OURS + 1, ..our_part(false, 0b100, false) }));
+        port.with(|c| c.linked = vec![(0, OURS as u8), (0, OURS as u8 + 1)]);
+        let mut eng = engine(toggle);
+        assert_eq!((eng.handle(run.clone(), &both), eng.take_asks()), (vec![], vec![whole(OURS)]));
+        assert_eq!((answered(&mut eng, whole(OURS), first, &both), eng.take_asks()), (vec![], vec![whole(OURS + 1)]), "{first:?}");
+        let out = answered(&mut eng, whole(OURS + 1), second, &both);
+        let Some(Effect::ClusterLight { verb: done, .. }) = only(&out).effects.first() else { panic!("{first:?} {second:?}: {out:?}") };
+        assert_eq!(*done, verb, "{first:?} {second:?}");
+    }
+}
+
+#[test]
+fn a_channel_of_many_own_groups_asks_eight_of_them_at_most() {
+    let port = known_cluster();
+    let own = |id| GroupState { id, ..our_part(false, 1 << id, false) };
+    let line = with_our_part(&port, own(0)).with_view(|view| view.groups.extend((1..12).map(own)));
+    port.with(|c| c.linked = (0..12).map(|id| (0, id)).collect());
+    let mut eng = engine("rule \"far\" { when http trigger do cluster.channel(3).toggle() }");
+    let mut out = eng.handle(EngineInput::RunRule { name: "far", dry: false }, &line);
+    let mut asked = 0;
+    while let Some(target) = eng.take_asks().pop() {
+        asked += 1;
+        out = answered(&mut eng, target, Some(false), &line);
+    }
+    assert_eq!((asked, only(&out).effects.len()), (8, 1));
+}
+
+#[test]
+fn a_lit_group_of_ours_needs_no_second_question_and_a_silent_one_leaves_the_known_dark_one() {
+    let toggle = "rule \"far\" { when http trigger do cluster.channel(3).toggle() }";
+    let run = EngineInput::RunRule { name: "far", dry: false };
+    let whole = |id| LightTarget::Group(GroupRef { adapter_id: 0, id });
+    let at = |port: &FakePort, first_is_known| {
+        let both = with_our_part(port, our_part(false, 0b11, first_is_known)).with_view(|view| view.groups.push(GroupState { id: OURS + 1, ..our_part(false, 0b100, false) }));
+        port.with(|c| c.linked = vec![(0, OURS as u8), (0, OURS as u8 + 1)]);
+        both
+    };
+    for (first_is_known, asked, said, done) in [(false, OURS, Some(true), LightVerb::Off), (true, OURS + 1, None, LightVerb::On { level: None })] {
+        let port = known_cluster();
+        let world = at(&port, first_is_known);
+        let mut eng = engine(toggle);
+        assert_eq!((eng.handle(run.clone(), &world), eng.take_asks()), (vec![], vec![whole(asked)]));
+        let out = answered(&mut eng, whole(asked), said, &world);
+        assert_eq!(eng.take_asks(), []);
+        let Some(Effect::ClusterLight { verb, .. }) = only(&out).effects.first() else { panic!("{out:?}") };
+        assert_eq!(*verb, done);
+    }
+}
+
+#[test]
+fn a_condition_on_the_channel_never_takes_our_own_part_for_the_whole() {
+    let port = known_cluster();
+    let dark = with_our_part(&port, our_part(false, 0b11, true));
+    let mut eng = engine(
+        "rule \"channel\" { when http trigger if cluster.channel(3) all_off do log(\"x\") }\n\
+         rule \"group\" { when http trigger if group(5) all_off do log(\"x\") }\n\
+         rule \"asked\" { when http trigger if first_known(cluster.channel(3)) is off do log(\"x\") }",
+    );
+    let mut ran = |rule| {
+        let out = eng.handle(EngineInput::RunRule { name: rule, dry: false }, &dark);
+        out.iter().any(|outcome| !outcome.effects.is_empty())
+    };
+    assert_eq!((ran("channel"), ran("group")), (false, false));
+    assert!(ran("asked"), "a toggle's question is answered by our part");
+}
+
+#[test]
+fn a_target_whose_whole_state_is_known_answers_before_a_part_of_a_channel() {
+    let port = known_cluster();
+    let lit = LampState { adapter_id: 0, id: 6, is_on: true, level: None, cct_kelvin: None, last_level: None, bound: true, power_known: true };
+    let at = with_our_part(&port, our_part(false, 0b11, true)).with_view(|view| view.lamps.push(lit));
+    let mut eng = engine("rule \"a\" { when http trigger if first_known(cluster.channel(3), lamp(6)) is on do log(\"x\") }");
+    assert_eq!(eng.handle(EngineInput::RunRule { name: "a", dry: false }, &at).len(), 1);
 }
 
 #[test]

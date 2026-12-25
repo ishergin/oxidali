@@ -167,7 +167,12 @@ cache. The editor may offer a name and write the address.
   found drops it, and a record recreated under the same number starts a new one. A loaded rule takes the baselines of its groups and cluster targets when
   it loads, so the first change after the load is an edge.
 - An action that needs the current state (`toggle`, a relative level or step) refuses
-  when that state is unknown; a channel's `toggle` decides by its lit members.
+  when that state is unknown; a channel's `toggle` decides by its lit members. While the
+  channel is unknown, our own part answers for it, so a silent neighbour does not stop our
+  lamps; a node with no lamp in the channel refuses. `dim_alternate()` and
+  `first_known(…)`, the question behind a key with several targets, take the same
+  answer, the latter only after every target that is known whole. Written conditions and
+  triggers keep the reading they name.
 - The chain's depth travels in the command frame. A command of the rules class is
   written in the frame's second version, which carries the depth; every other command
   keeps the first, and a receiver decodes both. The version is per frame kind. On the

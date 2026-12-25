@@ -1,9 +1,10 @@
 use std::collections::BTreeMap;
 
-use dali2rust_rules_model::{DimDirection, VarValue};
+use dali2rust_rules_model::{DimDirection, LightTarget, VarValue};
 
 use super::chain::Chain;
 use super::hearing::LightSeen;
+use super::own_light::OwnLight;
 use super::wheel::Wheel;
 
 pub const MAX_VARS: usize = 16;
@@ -17,7 +18,9 @@ pub(crate) struct Volatile {
     pub stats: BTreeMap<String, u32>,
     pub light_seen: LightSeen,
     pub chain: Chain,
+    pub own_light: OwnLight,
     pub wheel: Wheel,
+    pub asks: Vec<LightTarget>,
 }
 
 impl Volatile {

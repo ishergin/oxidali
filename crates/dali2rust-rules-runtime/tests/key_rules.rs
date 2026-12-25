@@ -1,3 +1,5 @@
+mod support;
+
 use dali2rust_contracts::msg::StepKind;
 use dali2rust_domain::dali::dev103::ButtonEvent;
 use dali2rust_domain::key_actions::{KeyAction, KeyCommands, KeyEffect, KeyStep, KeyTarget, KeyVerb};
@@ -7,6 +9,8 @@ use dali2rust_rules_model::{key_rules, reserved_name, InputRef, KeyOrigin, LampR
 use dali2rust_rules_runtime::{
     rules_started_by, Effect, Engine, EngineInput, GroupState, InputEventKind, KeySource, LampState, LightVerb, WallTime, WorldSnapshot,
 };
+
+use support::{answered, NEWS_WITHIN_MS};
 
 const HALL: u8 = 6;
 const PORCH: u8 = 7;
@@ -106,7 +110,11 @@ fn powered(states: &[(u8, Option<bool>)]) -> WorldSnapshot {
 }
 
 fn verb_of(engine: &mut Engine, world: &WorldSnapshot) -> Option<LightVerb> {
-    match effects(engine, press(), world).first() {
+    let mut acted = effects(engine, press(), world);
+    while let Some(target) = engine.take_asks().pop() {
+        acted.extend(answered(engine, target, None, world).into_iter().flat_map(|outcome| outcome.effects));
+    }
+    match acted.first() {
         Some(Effect::Light { verb, .. }) => Some(*verb),
         _ => None,
     }
@@ -314,6 +322,66 @@ fn another_action_of_the_same_key_ends_the_pause_of_the_last_one() {
         let rest = effects(&mut engine, EngineInput::Tick, &world(SECOND, &[HALL]));
         assert_eq!(rest.is_empty(), dropped == 1, "what the first press still owed");
         assert_eq!(engine.counters().continuations_dropped, dropped);
+    }
+}
+
+const fn at(id: u8) -> LightTarget {
+    LightTarget::Lamp(LampRef { adapter_id: 0, id: id as u16 })
+}
+
+fn unread(now_ms: u64) -> WorldSnapshot {
+    WorldSnapshot { now_ms, ..powered(&[(HALL, None), (PORCH, None)]) }
+}
+
+fn effects_of_the_answer(engine: &mut Engine, id: u8, lit: Option<bool>, now_ms: u64) -> Vec<Effect> {
+    answered(engine, at(id), lit, &unread(now_ms)).into_iter().flat_map(|outcome| outcome.effects).collect()
+}
+
+#[test]
+fn a_second_press_while_the_lamp_is_asked_takes_nothing_from_the_first() {
+    let mut engine = with(short(&[lamp(HALL)], KeyEffect::Toggle { level: None }));
+    assert_eq!((effects(&mut engine, press(), &unread(0)), effects(&mut engine, press(), &unread(50))), (vec![], vec![]));
+    assert_eq!(engine.take_asks(), [at(HALL)], "one question on the wire");
+    assert_eq!(effects_of_the_answer(&mut engine, HALL, Some(true), 60), [on(HALL, LightVerb::Off)]);
+    let dark = WorldSnapshot { now_ms: SECOND, ..powered(&[(HALL, Some(false))]) };
+    assert_eq!(effects(&mut engine, EngineInput::Tick, &dark), [on(HALL, LightVerb::On { level: None })]);
+    assert_eq!(engine.counters().continuations_dropped, 0);
+}
+
+#[test]
+fn two_gestures_of_one_press_act_both_when_the_first_waits_for_a_lamp() {
+    let mut keys = rules(0, ButtonEvent::Press, &[lamp(HALL)], KeyEffect::Toggle { level: None });
+    keys.extend(short(&[lamp(PORCH)], KeyEffect::Off));
+    let mut engine = with(keys);
+    let down = event(0, InputEventKind::Press, ButtonEvent::Press.code());
+    assert_eq!(effects(&mut engine, down, &unread(0)), []);
+    assert_eq!(effects(&mut engine, press(), &unread(200)), [on(PORCH, LightVerb::Off)]);
+    assert_eq!(effects_of_the_answer(&mut engine, HALL, Some(false), 210), [on(HALL, LightVerb::On { level: None })]);
+}
+
+#[test]
+fn a_list_overtaken_while_it_asks_acts_up_to_its_pause_and_leaves_none() {
+    let step = |id, verb| KeyStep::Light { target: lamp(id), verb };
+    let lit = vec![step(HALL, KeyVerb::Max), KeyStep::Wait(1_000), step(HALL, KeyVerb::Off)];
+    let list = KeyCommands { depends_on: Some(lamp(HALL)), lit, dark: vec![step(PORCH, KeyVerb::Min)], repeats: false };
+    let mut keys = short(&[], KeyEffect::Commands(list));
+    keys.extend(rules(0, ButtonEvent::DoublePress, &[lamp(PORCH)], KeyEffect::Off));
+    keys.extend(rules(1, ButtonEvent::DoublePress, &[lamp(PORCH)], KeyEffect::Off));
+    for (key, silent_first, owed) in [(0, false, false), (0, true, false), (1, false, true), (1, true, true)] {
+        let mut engine = with(keys.clone());
+        assert_eq!(effects(&mut engine, press(), &unread(0)), []);
+        let other = event(key, InputEventKind::DoublePress, ButtonEvent::DoublePress.code());
+        assert_eq!(effects(&mut engine, other, &unread(20)), [on(PORCH, LightVerb::Off)]);
+        let asked = if silent_first { PORCH } else { HALL };
+        if silent_first {
+            assert_eq!(effects_of_the_answer(&mut engine, HALL, None, 40), []);
+        }
+        assert_eq!(engine.take_asks().last(), Some(&at(asked)));
+        let answered_ms = 60 + NEWS_WITHIN_MS;
+        assert_eq!(effects_of_the_answer(&mut engine, asked, Some(true), answered_ms), [on(HALL, LightVerb::RecallMax)]);
+        let rest = effects(&mut engine, EngineInput::Tick, &unread(3 * SECOND));
+        assert_eq!(rest == [on(HALL, LightVerb::Off)], owed, "key {key}, {silent_first}: {rest:?}");
+        assert_eq!(engine.counters().continuations_dropped, u32::from(!owed));
     }
 }
 

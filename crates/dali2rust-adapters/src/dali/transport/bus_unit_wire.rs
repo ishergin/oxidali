@@ -5,6 +5,8 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use dali2rust_dali_codec::rx_decode::SniffedFrame;
 use dali2rust_dali_phy::{AnswerTableCell, PHY_TICK_US};
 use dali2rust_domain::dali::dev103::bus_unit::{Device103Unit, TestFrame, UnitFrame};
+use dali2rust_domain::dali::dev103::event::{decode_event, is_sensor, InputEvent};
+use dali2rust_domain::dali::dev103::frame::ForwardFrame24;
 use dali2rust_platform::answer_table::AnswerTableImage;
 use dali2rust_platform::arbitration::AnswerInputs;
 use dali2rust_platform::bus_unit::{
@@ -215,6 +217,17 @@ pub fn controller_identity(version: &str, hardware_address: Option<[u8; 6]>) -> 
     BusUnitIdentity { firmware_version, hardware_version: HARDWARE_VERSION, identification_number }
 }
 
+fn is_a_reading(frame: UnitFrame, inputs: Option<&AnswerInputs>) -> bool {
+    let UnitFrame::Forward24(bytes) = frame else {
+        return false;
+    };
+    let Some(InputEvent::Instance { source, .. }) = decode_event(ForwardFrame24::from_bytes(bytes)) else {
+        return false;
+    };
+    let known = || inputs?.is_sensor(source.short_address?, source.instance_number?).then_some(());
+    source.instance_type.map_or_else(|| known().is_some(), is_sensor)
+}
+
 #[must_use]
 pub const fn unit_frame(kind: ObservedRawFrameKind, [first, second, third, _]: ObservedBytes) -> UnitFrame {
     match kind {
@@ -290,8 +303,12 @@ impl UnitTap {
         }
     }
 
+    pub fn hears_passive(&mut self, at_ms: u32) -> bool {
+        self.wire.as_mut().is_some_and(|wire| !wire.unit.leads_at(at_ms))
+    }
+
     // IEC 62386-101 §9.3
-    pub fn on_capture(&mut self, capture: Capture) -> UnitReports {
+    pub fn on_capture(&mut self, capture: Capture, inputs: Option<&AnswerInputs>) -> UnitReports {
         let ours_between = self.ours_between(&capture);
         let Some(wire) = self.wire.as_mut() else {
             return UnitReports::default();
@@ -302,7 +319,8 @@ impl UnitTap {
         if ours_between {
             wire.observe(UnitFrame::Other, capture.at_ms);
         }
-        capture.frame.map_or_else(UnitReports::default, |frame| wire.observe(frame, capture.at_ms))
+        let heard = capture.frame.map(|frame| if is_a_reading(frame, inputs) { UnitFrame::Other } else { frame });
+        heard.map_or_else(UnitReports::default, |frame| wire.observe(frame, capture.at_ms))
     }
 
     pub fn on_poll(
@@ -352,6 +370,10 @@ impl InjectedState {
         cell.publish(&table, 0, 0);
         cell.set_lease_for_ms(0, self.inputs.as_ref()?.lease_remaining_ms(at_ms));
         cell.answer(frame, 0, 0)
+    }
+
+    fn hear(&mut self, capture: Capture) -> UnitReports {
+        self.tap.on_capture(capture, self.inputs.as_deref())
     }
 
     fn send(&self, reports: UnitReports) {
@@ -434,21 +456,22 @@ impl InjectedWire {
             return false;
         };
         let at_ms = dali2rust_bsp::monotonic_clock::observation_stamp_ms();
+        let _ = state.poll(at_ms);
         let frame = ObservedRawFrame {
             bytes,
             kind,
             observed_at_ms: dali2rust_bsp::unix_clock::unix_wall_clock_millis(),
             observed_at_mono_ms: at_ms,
+            heard_passive: state.tap.hears_passive(at_ms),
         };
         let sent = send_observed(&tx, &state.lost, ObservedItem::Frame(frame));
         let forward_length = !matches!(kind, ObservedRawFrameKind::Backward8);
         if forward_length {
             state.epoch = state.epoch.wrapping_add(1);
         }
-        let _ = state.poll(at_ms);
         let frame = Some(unit_frame(kind, bytes));
         let capture = Capture { after_gap: false, epoch: state.epoch, forward_length, frame, at_ms };
-        let observed = state.tap.on_capture(capture);
+        let observed = state.hear(capture);
         state.send(observed);
         sent
     }
@@ -521,7 +544,7 @@ mod tests {
 
     fn inputs_at(nvm: BusUnitNvm, revision: u32, acknowledged_wire_sequence: u32) -> AnswerInputs {
         let inputs = AnswerInputs::new();
-        inputs.publish_bus_unit(BusUnitSnapshot { nvm, revision, acknowledged_wire_sequence, acknowledged_quiescence: 0, acknowledged_identification: 0 });
+        inputs.publish_bus_unit(BusUnitSnapshot { nvm, revision, acknowledged_wire_sequence, acknowledged_quiescence: 0, acknowledged_identification: 0, boot_listen_ms: 0 });
         inputs
     }
 
@@ -577,7 +600,7 @@ mod tests {
             }
             self.at_ms += PAIR_GAP_MS;
             let capture = Capture { after_gap, epoch: self.epoch, forward_length, frame, at_ms: self.at_ms };
-            self.tap.on_capture(capture).nvm
+            self.tap.on_capture(capture, None).nvm
         }
 
         fn forward(&mut self, frame: UnitFrame) -> Option<BusUnitEvidence> {
@@ -606,6 +629,7 @@ mod tests {
             revision: ADOPTED_REVISION,
             acknowledged_wire_sequence: 0,
             acknowledged_quiescence: sequence, acknowledged_identification: 0,
+            boot_listen_ms: 0,
         });
     }
 
@@ -620,6 +644,7 @@ mod tests {
             acknowledged_wire_sequence: 0,
             acknowledged_quiescence: 0,
             acknowledged_identification: sequence,
+            boot_listen_ms: 0,
         });
     }
 
@@ -762,6 +787,7 @@ mod tests {
             revision: ADOPTED_REVISION + 1,
             acknowledged_wire_sequence: 0,
             acknowledged_quiescence: 0, acknowledged_identification: 0,
+            boot_listen_ms: 0,
         });
         let evidence = readdress(&mut wire).expect("the pair moved the address");
         assert_eq!((evidence.adopted, evidence.adopted_revision), (operator_nvm(), ADOPTED_REVISION));
@@ -820,6 +846,7 @@ mod tests {
             revision: next,
             acknowledged_wire_sequence: evidence.wire_sequence,
             acknowledged_quiescence: 0, acknowledged_identification: 0,
+            boot_listen_ms: 0,
         });
         assert_eq!(wire.poll(Some(&inputs), reported_at() + BUS_UNIT_RESEND_MS).nvm, None);
         let at_ms = reported_at() + 2 * BUS_UNIT_RESEND_MS;
@@ -902,6 +929,7 @@ mod tests {
             revision: ADOPTED_REVISION + 1,
             acknowledged_wire_sequence: 0,
             acknowledged_quiescence: 0, acknowledged_identification: 0,
+            boot_listen_ms: 0,
         });
         assert_eq!(tap.short_address(&inputs, false), Some(OPERATOR_SHORT));
         assert_eq!(tap.short_address(&inputs, true), Some(WIRE_SHORT));
@@ -935,10 +963,48 @@ mod tests {
         let inputs = inputs_at(operator_nvm(), ADOPTED_REVISION, 0);
         let mut tap = UnitTap::default();
         let capture = Capture { after_gap: false, epoch: 1, forward_length: true, frame: Some(dtr0(WIRE_SHORT)), at_ms: 0 };
-        assert_eq!(tap.on_capture(capture).nvm, None);
+        assert_eq!(tap.on_capture(capture, Some(&inputs)).nvm, None);
         assert_eq!(tap.on_poll(Some(&inputs), 0, true), (UnitReports::default(), None));
         tap.attach(Some(&IDENTITY), entropy);
         assert_eq!(tap.on_poll(None, 0, true), (UnitReports::default(), None));
+    }
+
+    #[test]
+    fn a_reading_of_a_sensor_starts_no_silence_and_ends_none() {
+        const PRESS: [u8; 3] = [0x0A, 0x80, 0x02];
+        const TYPED_PRESS: [u8; 3] = [0x0A, 0x04, 0x02];
+        const TYPED_READINGS: [[u8; 3]; 2] = [[0x0A, 0x0C, 0x02], [0x0A, 0x10, 0x02]];
+        let who_leads = Device103Command::QueryApplicationControlEnabled.frame(Device103Address::Broadcast).as_bytes();
+        let answers = |role: bool, heard: &[[u8; 3]]| {
+            let inputs = inputs_at(BusUnitNvm { application_active: false, ..operator_nvm() }, ADOPTED_REVISION, 0);
+            inputs.note_sensors(5, 1 << 1);
+            let mut tap = UnitTap::default();
+            tap.attach(Some(&IDENTITY), entropy);
+            tap.on_poll(Some(&inputs), START_MS, true);
+            let hear = |tap: &mut UnitTap, bytes| {
+                let capture = Capture { after_gap: false, epoch: 0, forward_length: true, frame: Some(UnitFrame::Forward24(bytes)), at_ms: START_MS };
+                tap.on_capture(capture, Some(&inputs));
+            };
+            let (passive, leading) = heard.split_at(usize::from(role));
+            passive.iter().for_each(|bytes| hear(&mut tap, *bytes));
+            let active = inputs_at(BusUnitNvm { application_active: true, ..operator_nvm() }, ADOPTED_REVISION + 1, 0);
+            tap.on_poll(Some(&active), START_MS, true);
+            leading.iter().for_each(|bytes| hear(&mut tap, *bytes));
+            let table = tap.on_poll(Some(&active), START_MS, true).1.expect("a hydrated unit");
+            let cell = AnswerTableCell::new();
+            cell.publish(&table, 0, 0);
+            cell.set_lease_for_ms(0, 1);
+            cell.answer(who_leads, 0, 0).is_some()
+        };
+        let known_sensor = [0x0A, 0x84, 0x02];
+        let [occupancy, light] = TYPED_READINGS;
+        for reading in [known_sensor, occupancy, light] {
+            assert!(answers(true, &[reading]), "{reading:02X?} is no press to leave");
+            assert!(!answers(true, &[PRESS, reading]), "{reading:02X?} is no press to do");
+        }
+        for press in [PRESS, TYPED_PRESS] {
+            assert!(!answers(true, &[press]) && answers(true, &[PRESS, press]), "{press:02X?}");
+        }
     }
 
     #[test]
@@ -1018,6 +1084,28 @@ mod tests {
         assert_eq!(items.len(), frames.len() + 1, "{items:?}");
         assert!(items[..frames.len()].iter().all(|item| matches!(item, ObservedItem::Frame(_))));
         assert!(matches!(items[frames.len()], ObservedItem::BusUnit(_)), "{items:?}");
+    }
+
+    #[test]
+    fn a_frame_carries_the_role_it_was_heard_in_and_not_the_one_that_followed() {
+        const PRESS: [u8; 3] = [0x0A, 0x80, 0x02];
+        let passive = BusUnitNvm { application_active: false, ..operator_nvm() };
+        let inputs = Arc::new(inputs_at(passive, ADOPTED_REVISION, 0));
+        let (tx, rx) = sync_channel(8);
+        let mut wire = InjectedWire::default();
+        wire.set_sender(tx);
+        wire.set_answer_inputs(Arc::clone(&inputs));
+        wire.set_identity(&IDENTITY);
+        assert!(wire.inject(PRESS, ObservedRawFrameKind::Forward24));
+        let taken = BusUnitNvm { application_active: true, ..passive };
+        let revision = ADOPTED_REVISION + 1;
+        inputs.publish_bus_unit(BusUnitSnapshot { nvm: taken, revision, acknowledged_wire_sequence: 0, acknowledged_quiescence: 0, acknowledged_identification: 0, boot_listen_ms: 0 });
+        assert!(wire.inject(PRESS, ObservedRawFrameKind::Forward24));
+        let heard: Vec<_> = rx.try_iter().filter_map(|item| match item {
+            ObservedItem::Frame(frame) => Some(frame.heard_passive),
+            _ => None,
+        }).collect();
+        assert_eq!(heard, [true, false]);
     }
 
     #[test]

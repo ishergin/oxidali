@@ -58,7 +58,7 @@ pub(crate) fn activate(env: &mut ExecEnv<'_>, idx: usize, cause: Cause) -> Optio
         return Some(refusal(env, idx, cause, PartialReason::ChainDepth));
     }
     match conditions_hold(env, idx, &cause) {
-        Ok(true) => Some(execute(env, idx, cause)),
+        Ok(true) => execute(env, idx, cause),
         Ok(false) => {
             bump(&mut env.counters.conditions_rejected);
             None
@@ -101,7 +101,7 @@ fn refusal(env: &ExecEnv<'_>, idx: usize, cause: Cause, reason: PartialReason) -
     }
 }
 
-fn execute(env: &mut ExecEnv<'_>, idx: usize, cause: Cause) -> ActivationOutcome {
+fn execute(env: &mut ExecEnv<'_>, idx: usize, cause: Cause) -> Option<ActivationOutcome> {
     let job = Job::of(&env.book.rules()[idx], cause, env);
     if job.cause.is_dry() {
         bump(&mut env.counters.activations_dry);
@@ -115,7 +115,7 @@ fn execute(env: &mut ExecEnv<'_>, idx: usize, cause: Cause) -> ActivationOutcome
 
 fn cut_the_pauses_of_its_key(env: &mut ExecEnv<'_>, job: &Job) {
     if job.cause.kind == TriggerKind::InputEvent {
-        let cut = env.vol.wheel.keep_continuations(&|held| !are_of_one_key(&job.rule, held));
+        let cut = env.vol.wheel.overtake(&|held| are_of_one_key(&job.rule, held));
         env.counters.note_dropped(cut);
     }
 }

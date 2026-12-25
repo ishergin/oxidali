@@ -346,6 +346,7 @@ fn occupancy_event(value: u16) -> DaliInputEventObservedEvent {
         typed_value: value,
         observed_at_ms: 1,
         observed_at_mono_ms: event_stamp(),
+        heard_passive: false,
     }
 }
 

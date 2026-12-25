@@ -27,7 +27,8 @@ Feature: What only the controller can do with a key, and what a button cannot ho
     And I POST JSON {} to "/api/v1/adapters/0/input-devices/5/events/setup"
     Then the last operation eventually succeeds within the full-segment budget
     When I save {"action":{"kind":"night","targets":[{"scope":"virtual_lamp","adapter_id":0,"id":1}],"level":200,"night_level":40,"from":"22:00","to":"07:00"}} to key 0 of button 5 for a short_press
-    Given the controller clock reads <minute> minutes past midnight
+    Given virtual lamp 1 has been switched off
+    And the controller clock reads <minute> minutes past midnight
     And the DALI mock transport trace is cleared
     When a 24-bit input event frame 0A 80 02 is observed on the bus
     Then the DALI mock transport forward trace should eventually be exactly "<frame>"
@@ -74,7 +75,8 @@ Feature: What only the controller can do with a key, and what a button cannot ho
     Then the response status should be 202
     And the last operation eventually succeeds within the full-segment budget
     And the JSON pointer "/events_ready" at "/api/v1/adapters/0/input-devices/5/keys/0/short_press" should eventually be "true"
-    Given the DALI mock transport trace is cleared
+    Given virtual lamp 1 has been switched off
+    And the DALI mock transport trace is cleared
     When a 24-bit input event frame 0A 80 02 is observed on the bus
     Then the DALI mock transport forward trace should eventually be exactly "0080"
 

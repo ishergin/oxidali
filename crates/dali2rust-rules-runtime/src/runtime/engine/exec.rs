@@ -1,9 +1,10 @@
 use std::collections::VecDeque;
 
 use dali2rust_rules_model::limits::MAX_ACTIONS_EXPANDED;
-use dali2rust_rules_model::{Action, AskedTarget, Condition, LightOp, Rule, ValueExpr};
+use dali2rust_rules_model::{Action, AskedTarget, Condition, LightOp, LightTarget, Rule, ValueExpr};
 
-use super::cause::{Cause, EventCtx};
+use super::ask;
+use super::cause::{Asked, Cause, EventCtx};
 use super::counters::{bump, EngineCounters};
 use super::eval::{eval_condition, eval_value, false_because, EvalEnv, Unevaluable};
 use super::outcome::{ActivationOutcome, Effect, LightVerb, PartialReason};
@@ -48,6 +49,7 @@ pub(crate) struct Job {
     pub cause: Cause,
     pub hold_hcl: bool,
     pub dim: Option<LightVerb>,
+    overtaken: bool,
     budget_left: u32,
     steps: VecDeque<FlatStep>,
     effects: Vec<Effect>,
@@ -56,7 +58,7 @@ pub(crate) struct Job {
 
 impl Job {
     fn new(rule: String, cause: Cause, hold_hcl: bool, budget_left: u32, steps: VecDeque<FlatStep>) -> Job {
-        Job { rule, cause, hold_hcl, dim: None, budget_left, steps, effects: Vec::new(), partial: None }
+        Job { rule, cause, hold_hcl, dim: None, overtaken: false, budget_left, steps, effects: Vec::new(), partial: None }
     }
 
     pub fn of(rule: &Rule, cause: Cause, env: &ExecEnv<'_>) -> Job {
@@ -66,7 +68,8 @@ impl Job {
 
     pub fn resumed(held: Continuation, env: &ExecEnv<'_>) -> Job {
         let hold_hcl = env.book.rule(&held.rule).is_none_or(|rule| rule.hold_hcl);
-        Job::new(held.rule, held.cause, hold_hcl, held.budget_left, held.steps.into())
+        let overtaken = held.overtaken;
+        Job { overtaken, ..Job::new(held.rule, held.cause, hold_hcl, held.budget_left, held.steps.into()) }
     }
 
     pub fn dimmed_next(&self) -> impl Iterator<Item = AskedTarget> + '_ {
@@ -75,6 +78,22 @@ impl Job {
             FlatStep::Prim(Action::ClusterLight(light)) if light.op == LightOp::DimAlternate => Some(AskedTarget::Cluster(light.target)),
             _ => None,
         })
+    }
+
+    pub fn held_before(mut self, step: FlatStep, asked: Asked) -> Continuation {
+        self.steps.push_front(step);
+        self.cause.ctx.asked = Some(asked);
+        let Self { rule, cause, budget_left, overtaken, steps, .. } = self;
+        Continuation { rule, cause, budget_left: budget_left + 1, steps: steps.into(), overtaken }
+    }
+
+    fn split_off_done(&mut self) -> Option<Job> {
+        let (effects, partial) = (std::mem::take(&mut self.effects), self.partial.take());
+        if effects.is_empty() && partial.is_none() {
+            return None;
+        }
+        let done = Job::new(self.rule.clone(), self.cause.clone(), self.hold_hcl, 0, VecDeque::new());
+        Some(Job { effects, partial, ..done })
     }
 
     fn note(&mut self, reason: PartialReason) {
@@ -103,8 +122,11 @@ impl Job {
     }
 }
 
-pub(crate) fn run(env: &mut ExecEnv<'_>, mut job: Job) -> ActivationOutcome {
+pub(crate) fn run(env: &mut ExecEnv<'_>, mut job: Job) -> Option<ActivationOutcome> {
     while let Some(step) = job.next_step() {
+        if let Some(target) = ask::unknown_to(env, &job, &step) {
+            return wait_for_an_answer(env, job, step, target);
+        }
         match step {
             FlatStep::Prim(action) => match verbs::act(env, &mut job, &action) {
                 Ok(effect) => job.effects.extend(effect),
@@ -119,8 +141,15 @@ pub(crate) fn run(env: &mut ExecEnv<'_>, mut job: Job) -> ActivationOutcome {
             FlatStep::AfterSched { delay_ms, body } => after(env, &mut job, delay_ms, body),
             FlatStep::Fail => stopped(env, &mut job, Stop::Unevaluable),
         }
+        job.cause.ctx.asked = None;
     }
-    finished(env, job)
+    Some(finished(env, job))
+}
+
+fn wait_for_an_answer(env: &mut ExecEnv<'_>, mut job: Job, step: FlatStep, target: LightTarget) -> Option<ActivationOutcome> {
+    let done = job.split_off_done();
+    ask::ask(env, job, step, target);
+    done.map(|done| finished(env, done))
 }
 
 fn finished(env: &mut ExecEnv<'_>, job: Job) -> ActivationOutcome {
@@ -142,6 +171,7 @@ fn finished(env: &mut ExecEnv<'_>, job: Job) -> ActivationOutcome {
 pub(crate) fn note_outcome(vol: &mut Volatile, counters: &mut EngineCounters, world: &WorldSnapshot, outcome: &ActivationOutcome) {
     for effect in &outcome.effects {
         vol.chain.effect(world, effect, outcome.depth);
+        vol.own_light.note(&outcome.rule, effect, world.now_ms);
     }
     counters.effects_emitted = counters.effects_emitted.saturating_add(outcome.effects.len() as u32);
     if outcome.partial.is_some() {
@@ -162,6 +192,10 @@ fn stopped(env: &mut ExecEnv<'_>, job: &mut Job, stop: Stop) {
 fn pause(env: &mut ExecEnv<'_>, job: &mut Job, ms: u32) -> bool {
     if job.cause.is_dry() {
         return continuation_fits(env, job);
+    }
+    if job.overtaken {
+        bump(&mut env.counters.continuations_dropped);
+        return false;
     }
     let rest = job.steps.drain(..).collect();
     suspend(env, job, ms, rest);
@@ -189,7 +223,8 @@ fn suspend(env: &mut ExecEnv<'_>, job: &mut Job, delay_ms: u32, steps: Vec<FlatS
         bump(&mut env.counters.continuations_dropped);
         return;
     }
-    let held = Continuation { rule: job.rule.clone(), cause: job.cause.clone(), budget_left: job.budget_left, steps };
+    let (rule, cause) = (job.rule.clone(), job.cause.clone());
+    let held = Continuation { rule, cause, budget_left: job.budget_left, steps, overtaken: job.overtaken };
     env.vol.wheel.suspend(held, env.world.now_ms.saturating_add(u64::from(delay_ms)));
     bump(&mut env.counters.continuations_scheduled);
 }

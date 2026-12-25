@@ -133,7 +133,7 @@ Feature: Redundancy — work that is under way when the bus changes hands
     Then lamps 20 and 21 on this bus reach level 150
 
   @id:RED-077
-  Scenario: After a takeover, as after a restart, the schedule takes back a level set by hand
+  Scenario: A level set by hand over a schedule stays through a takeover until midnight
     Given the clocks of the pair read 600 minutes past midnight
     When I POST JSON {"schedule_id":"day","enabled":true,"algorithm":"stepped","active_days":["mon","tue","wed","thu","fri","sat","sun"],"location":null,"targets":[{"adapter_id":0,"scope":"group","group_ids":[3]}],"points":[{"time_ref":"absolute","offset_minutes":540,"level_mode":"absolute","level":120,"color_temperature_kelvin":null},{"time_ref":"absolute","offset_minutes":840,"level_mode":"absolute","level":150,"color_temperature_kelvin":null}]} to "/api/v1/hcl-schedules"
     Then the last operation eventually succeeds
@@ -141,9 +141,41 @@ Feature: Redundancy — work that is under way when the bus changes hands
     And the standby should eventually hold the configuration of this controller
     When a person holds key 3 of button 5 for 200 ms
     Then lamps 20 and 21 on this bus reach level 100
+    And the schedule "day" of this controller is eventually held by hand
+    When the standby is told that something changed
+    Then the schedule "day" of the standby is eventually held by hand
     When this controller loses power
     Then the standby should eventually be active
+    Given the clock of the standby reads 850 minutes past midnight
+    When I turn to the standby
+    And the scheduler has run 2 more ticks
+    Then lamps 20 and 21 on this bus reach level 100
+    Given the clock of the standby reads 1990 minutes past midnight
+    Then lamps 20 and 21 on this bus reach level 120
+
+  @id:RED-100
+  Scenario: A primary that returns keeps a level set by hand while it was away
+    Given the clocks of the pair read 600 minutes past midnight
+    When I POST JSON {"schedule_id":"day","enabled":true,"algorithm":"stepped","active_days":["mon","tue","wed","thu","fri","sat","sun"],"location":null,"targets":[{"adapter_id":0,"scope":"group","group_ids":[3]}],"points":[{"time_ref":"absolute","offset_minutes":540,"level_mode":"absolute","level":120,"color_temperature_kelvin":null},{"time_ref":"absolute","offset_minutes":840,"level_mode":"absolute","level":150,"color_temperature_kelvin":null}]} to "/api/v1/hcl-schedules"
+    Then the last operation eventually succeeds
     And lamps 20 and 21 on this bus reach level 120
+    And the standby should eventually hold the configuration of this controller
+    When this controller loses power
+    Then the standby should eventually be active
+    And the standby should eventually send the lamp command "86 78"
+    When a person holds key 3 of button 5 for 200 ms
+    Then lamps 20 and 21 on this bus reach level 100
+    And the schedule "day" of the standby is eventually held by hand
+    When this controller is switched on again
+    Given the clocks of the pair read 850 minutes past midnight
+    Then the standby should eventually be passive
+    And the schedule "day" of this controller is eventually held by hand
+    When I turn to this controller
+    And the scheduler has run 2 more ticks
+    Then lamps 20 and 21 on this bus reach level 100
+    And the schedule "day" of the standby is eventually held by hand
+    Given the clocks of the pair read 1990 minutes past midnight
+    Then lamps 20 and 21 on this bus reach level 120
 
   @id:RED-078
   Scenario: A standby that restarted while it held the bus still hands back what was changed on it
@@ -290,7 +322,7 @@ Feature: Redundancy — work that is under way when the bus changes hands
     When I turn to this controller
     Then the JSON pointer "/name" at "/api/v1/adapters/0/input-devices/5" should eventually be "Hall"
 
-  @wip @id:RED-090
+  @id:RED-090
   Scenario: A press is done once although the standby took the bus between its event and the button's question
     When I turn to the standby
     And I PATCH JSON {"probe_interval_ms":4000} to "/api/v1/settings/redundancy"
@@ -298,3 +330,4 @@ Feature: Redundancy — work that is under way when the bus changes hands
     When this controller loses power
     And the standby takes the bus between the event of key 3 of button 5 and the question that follows
     Then lamps 20 and 21 on this bus reach level 100
+    And the standby has sent the lamp command "86 64" 0 times

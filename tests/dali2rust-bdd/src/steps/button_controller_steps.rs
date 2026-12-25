@@ -15,6 +15,8 @@ use super::last_json;
 use crate::button_wire::ButtonWire;
 use crate::DaliWorld;
 
+const FLIP_PRESS: u64 = 200 * MILLISECOND;
+const FLIP_REST: u64 = 400 * MILLISECOND;
 const LAST_FRAMES: usize = 40;
 const BUS_TIMEOUT: Duration = Duration::from_secs(20);
 
@@ -103,10 +105,23 @@ async fn another_master(world: &mut DaliWorld, frame: String) {
     }
 }
 
-// BTN-076 BTN-077 BTN-078 BTN-079 BTN-080 KEYPAD-067 KEYPAD-070 KEYPAD-071 KEYPAD-078 KEYPAD-079 KEYPAD-086 KEYPAD-088 KEYPAD-089 KEYPAD-090 KEYPAD-091 KEYPAD-092 KEYPAD-122 KEYPAD-123 KEYPAD-124 KEYPAD-132 CLU-420 CLU-421 CLU-422 CLU-423 CLU-424 CLU-425 CLU-426 CLU-427 CLU-428 CLU-429 CLU-430 CLU-431 RED-060 RED-061 RED-062 RED-063 RED-064 RED-065 RED-066 RED-067 RED-068 RED-070 RED-071 RED-072 RED-077 RED-079 RED-081 RED-082 RED-083 RED-088 BTN-082 BTN-083 BTN-084 BTN-085
+// BTN-076 BTN-077 BTN-078 BTN-079 BTN-080 KEYPAD-067 KEYPAD-070 KEYPAD-071 KEYPAD-078 KEYPAD-079 KEYPAD-086 KEYPAD-088 KEYPAD-089 KEYPAD-090 KEYPAD-091 KEYPAD-092 KEYPAD-122 KEYPAD-123 KEYPAD-124 KEYPAD-132 CLU-420 CLU-421 CLU-422 CLU-423 CLU-424 CLU-425 CLU-426 CLU-427 CLU-428 CLU-429 CLU-430 CLU-431 RED-060 RED-061 RED-062 RED-063 RED-064 RED-065 RED-066 RED-067 RED-068 RED-070 RED-071 RED-072 RED-077 RED-079 RED-081 RED-082 RED-083 RED-088 BTN-082 BTN-083 BTN-084 BTN-085 RED-097 RED-098 RED-100
 #[when(regex = r"^a person holds key (\d) of button (\d+) for (\d+) ms$")]
 async fn person_holds(world: &mut DaliWorld, key: u8, address: u8, duration: u64) {
     move_the_key(world, address, &[(1 << (key - 1), duration * MILLISECOND), (0, REST)]);
+}
+
+// RED-099
+#[then(regex = r"^each of (\d+) presses of key (\d) of button (\d+) flips lamps (\d+) and (\d+) on this bus$")]
+async fn each_press_flips(world: &mut DaliWorld, presses: usize, key: u8, address: u8, one: u8, two: u8) {
+    let lit = |world: &DaliWorld| [one, two].map(|lamp| wire(world).rig.bus.lamp(lamp).lamp_on());
+    for press in 1..=presses {
+        let wanted = lit(world).map(|on| !on);
+        move_the_key(world, address, &[(1 << (key - 1), FLIP_PRESS), (0, FLIP_REST)]);
+        let reached = try_wait_until(|| lit(world) == wanted, BUS_TIMEOUT);
+        pass(world, FLIP_REST);
+        assert!(reached && lit(world) == wanted, "press {press}; the bus heard last {:x?}", last_frames(world));
+    }
 }
 
 // KEYPAD-077 RED-071
@@ -158,7 +173,7 @@ async fn heard_events_and_a_question(world: &mut DaliWorld, events: String, ques
     assert_eq!((told, asked), (frames(&events), vec![question]));
 }
 
-// BTN-077 BTN-078 BTN-079 BTN-080 KEYPAD-067 KEYPAD-070 KEYPAD-077 KEYPAD-078 KEYPAD-079 KEYPAD-086 KEYPAD-088 KEYPAD-089 KEYPAD-090 KEYPAD-092 KEYPAD-119 KEYPAD-122 KEYPAD-123 KEYPAD-124 KEYPAD-126 KEYPAD-127 KEYPAD-128 KEYPAD-129 KEYPAD-130 KEYPAD-131 KEYPAD-137 CLU-420 CLU-421 CLU-422 CLU-423 CLU-424 CLU-426 CLU-427 CLU-428 CLU-429 CLU-430 RED-060 RED-061 RED-062 RED-064 RED-065 RED-066 RED-067 RED-068 RED-072
+// BTN-077 BTN-078 BTN-079 BTN-080 KEYPAD-067 KEYPAD-070 KEYPAD-077 KEYPAD-078 KEYPAD-079 KEYPAD-086 KEYPAD-088 KEYPAD-089 KEYPAD-090 KEYPAD-092 KEYPAD-119 KEYPAD-122 KEYPAD-123 KEYPAD-124 KEYPAD-126 KEYPAD-127 KEYPAD-128 KEYPAD-129 KEYPAD-130 KEYPAD-131 KEYPAD-137 CLU-420 CLU-421 CLU-422 CLU-423 CLU-424 CLU-426 CLU-427 CLU-428 CLU-429 CLU-430 RED-060 RED-061 RED-062 RED-064 RED-065 RED-066 RED-067 RED-068 RED-072 RED-097 RED-098
 #[then(regex = r"^lamps (\d+) and (\d+) on this bus turn (on|off)$")]
 async fn lamps_turn(world: &mut DaliWorld, one: u8, two: u8, state: String) {
     for lamp in [one, two] {

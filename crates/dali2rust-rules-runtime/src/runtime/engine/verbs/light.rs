@@ -4,6 +4,7 @@ use dali2rust_rules_model::{AskedTarget, CctSpec, DimDirection, LampRef, LevelSp
 
 use super::dim::alternated;
 use super::Acted;
+use crate::runtime::engine::ask;
 use crate::runtime::engine::eval::Unevaluable;
 use crate::runtime::engine::exec::{ExecEnv, Job};
 use crate::runtime::engine::outcome::{Effect, LightVerb};
@@ -12,7 +13,10 @@ use crate::runtime::engine::world::LampState;
 pub(super) fn act(env: &mut ExecEnv<'_>, job: &mut Job, action: &LightAction) -> Acted {
     let verb = match alternated(env, job, &action.op, AskedTarget::Local(action.target)) {
         Some(verb) => verb,
-        None => verb_of(env, job, &action.op, &action.target, is_lit(env, &action.target))?,
+        None => {
+            let lit = ask::answer(&job.cause.ctx, &action.target).map_or_else(|| is_lit(env, &action.target), Ok);
+            verb_of(env, job, &action.op, &action.target, lit)?
+        }
     };
     Ok(Some(Effect::Light { target: action.target, verb, hold_hcl: action.hold_hcl.unwrap_or(job.hold_hcl) }))
 }

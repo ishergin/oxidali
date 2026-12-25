@@ -3,6 +3,7 @@ pub mod bus_unit;
 pub mod command;
 pub mod event;
 pub mod frame;
+pub mod press_duty;
 
 pub use address::{
     Device103Address, InitialiseScope103, InstanceAddress, ShortAddressOperand,

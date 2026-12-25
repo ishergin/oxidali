@@ -3,7 +3,7 @@ use dali2rust_domain::dali::dev103::ButtonEvent;
 use dali2rust_rules_model::{AskedTarget, ClusterLightTarget, DimDirection, LightOp, LightTarget};
 
 use super::light::held;
-use crate::runtime::engine::cluster::target_is_lit;
+use crate::runtime::engine::cluster::{part_is_lit, target_is_lit};
 use crate::runtime::engine::exec::{ExecEnv, Job};
 use crate::runtime::engine::outcome::LightVerb;
 use crate::runtime::engine::world::WorldSnapshot;
@@ -56,7 +56,7 @@ fn seen(world: &WorldSnapshot, target: &AskedTarget) -> Seen {
             ours(world, &LightTarget::Lamp(lamp.lamp()))
         }
         AskedTarget::Cluster(ClusterLightTarget::Lamp(_)) => Seen::Nobody,
-        AskedTarget::Cluster(channel) => target_is_lit(world, channel).into(),
+        AskedTarget::Cluster(channel) => target_is_lit(world, channel).or_else(|| part_is_lit(world, channel)).into(),
     }
 }
 

@@ -22,6 +22,7 @@ use dali2rust_rules_model::{InputRef, LightTarget};
 use crate::runtime::engine::{Effect, WorldSnapshot};
 use crate::runtime::worker::{publish_signal, RulesWorkerCounters};
 use setpoints::cluster_verb;
+pub(crate) use targets::scope_of;
 use targets::{lamp_bound, override_target_of, recall_command};
 
 const FEEDBACK_ON: u8 = 0;

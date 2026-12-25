@@ -97,7 +97,7 @@ fn all_told(port: u16) -> Option<Vec<Value>> {
     told.chain([key_actions(port)]).collect()
 }
 
-// RED-060 CLU-420 CLU-421 CLU-422 CLU-423 CLU-424 CLU-425 CLU-426 CLU-427 CLU-428 CLU-429 CLU-430 CLU-431 CLU-432 RED-061 RED-062 RED-063 RED-064 RED-065 RED-066 RED-067 RED-068 RED-069 RED-070 RED-071 RED-072 RED-073 RED-074 RED-075 RED-076 RED-077 RED-078 RED-079 RED-080 RED-081 RED-082 RED-083 RED-084 RED-085 RED-086 RED-087 RED-088 RED-089 RED-090 RED-091 RED-092 RED-093 RED-094 RED-095 RED-096
+// RED-060 CLU-420 CLU-421 CLU-422 CLU-423 CLU-424 CLU-425 CLU-426 CLU-427 CLU-428 CLU-429 CLU-430 CLU-431 CLU-432 RED-061 RED-062 RED-063 RED-064 RED-065 RED-066 RED-067 RED-068 RED-069 RED-070 RED-071 RED-072 RED-073 RED-074 RED-075 RED-076 RED-077 RED-078 RED-079 RED-080 RED-081 RED-082 RED-083 RED-084 RED-085 RED-086 RED-087 RED-088 RED-089 RED-090 RED-091 RED-092 RED-093 RED-094 RED-095 RED-096 RED-097 RED-098 RED-099 RED-100
 #[given(regex = r#"^this controller and a standby(?: board "([0-9a-f:]{17})" at "([0-9.]+)")? are a pair on this bus$"#)]
 async fn a_pair(world: &mut DaliWorld, mac: String, address: String) {
     world.enable_in_memory_persistence();
@@ -124,7 +124,7 @@ fn succeeds(world: &mut DaliWorld, method: &str, path: &str, body: &Value) {
     }
 }
 
-// RED-060 CLU-420 CLU-421 CLU-422 CLU-423 CLU-424 CLU-425 CLU-426 CLU-427 CLU-428 CLU-429 CLU-430 CLU-431 CLU-432 RED-061 RED-062 RED-063 RED-064 RED-065 RED-066 RED-067 RED-068 RED-069 RED-070 RED-071 RED-072 RED-073 RED-074 RED-075 RED-076 RED-077 RED-078 RED-079 RED-080 RED-081 RED-082 RED-083 RED-084 RED-085 RED-086 RED-090
+// RED-060 CLU-420 CLU-421 CLU-422 CLU-423 CLU-424 CLU-425 CLU-426 CLU-427 CLU-428 CLU-429 CLU-430 CLU-431 CLU-432 RED-061 RED-062 RED-063 RED-064 RED-065 RED-066 RED-067 RED-068 RED-069 RED-070 RED-071 RED-072 RED-073 RED-074 RED-075 RED-076 RED-077 RED-078 RED-079 RED-080 RED-081 RED-082 RED-083 RED-084 RED-085 RED-086 RED-090 RED-097 RED-098 RED-099 RED-100
 #[when(regex = r"^lamps (\d+) and (\d+) become virtual lamps 1 and 2 in group (\d+)$")]
 async fn lamps_are_set_up(world: &mut DaliWorld, one: u8, two: u8, group: usize) {
     find_the_lamps(world);
@@ -185,7 +185,7 @@ async fn lamp_is_bound(world: &mut DaliWorld, find: String, lamp: u8, short: u8)
     assert!(try_wait_until(|| lamps(world) != before, COPY_DEADLINE), "the binding never reached the flash");
 }
 
-// RED-060 CLU-420 CLU-421 CLU-422 CLU-423 CLU-424 CLU-425 CLU-426 CLU-427 CLU-428 CLU-429 CLU-430 CLU-431 CLU-432 RED-061 RED-062 RED-063 RED-064 RED-065 RED-066 RED-067 RED-068 RED-069 RED-070 RED-071 RED-072 RED-073 RED-074 RED-075 RED-076 RED-077 RED-078 RED-079 RED-080 RED-081 RED-082 RED-083 RED-084 RED-085 RED-086 RED-087 RED-088 RED-089 RED-090 RED-091 RED-092 RED-093 RED-094 RED-095 RED-096 BTN-085
+// RED-060 CLU-420 CLU-421 CLU-422 CLU-423 CLU-424 CLU-425 CLU-426 CLU-427 CLU-428 CLU-429 CLU-430 CLU-431 CLU-432 RED-061 RED-062 RED-063 RED-064 RED-065 RED-066 RED-067 RED-068 RED-069 RED-070 RED-071 RED-072 RED-073 RED-074 RED-075 RED-076 RED-077 RED-078 RED-079 RED-080 RED-081 RED-082 RED-083 RED-084 RED-085 RED-086 RED-087 RED-088 RED-089 RED-090 RED-091 RED-092 RED-093 RED-094 RED-095 RED-096 BTN-085 RED-097 RED-098 RED-099 RED-100
 #[when(regex = r"^button (\d+) is found and its settings are read$")]
 async fn button_is_set_up(world: &mut DaliWorld, address: u8) {
     succeeds(world, "POST", "/api/v1/adapters/0/input-devices/scan", &json!({}));
@@ -195,7 +195,7 @@ async fn button_is_set_up(world: &mut DaliWorld, address: u8) {
     succeeds(world, "POST", &format!("{button}/settings/refresh"), &json!({}));
 }
 
-// RED-060 CLU-420 CLU-421 CLU-422 CLU-423 CLU-424 CLU-425 CLU-426 CLU-427 CLU-428 CLU-429 CLU-430 CLU-431 CLU-432 RED-061 RED-062 RED-063 RED-064 RED-065 RED-066 RED-067 RED-068 RED-069 RED-070 RED-071 RED-072 RED-073 RED-074 RED-075 RED-076 RED-077 RED-078 RED-079 RED-080 RED-081 RED-082 RED-083 RED-084 RED-085 RED-086 RED-088 RED-090 RED-091 RED-092 BTN-085
+// RED-060 CLU-420 CLU-421 CLU-422 CLU-423 CLU-424 CLU-425 CLU-426 CLU-427 CLU-428 CLU-429 CLU-430 CLU-431 CLU-432 RED-061 RED-062 RED-063 RED-064 RED-065 RED-066 RED-067 RED-068 RED-069 RED-070 RED-071 RED-072 RED-073 RED-074 RED-075 RED-076 RED-077 RED-078 RED-079 RED-080 RED-081 RED-082 RED-083 RED-084 RED-085 RED-086 RED-088 RED-090 RED-091 RED-092 BTN-085 RED-097 RED-098 RED-099 RED-100
 #[when(regex = r#"^I give the "(\w+)" of key (\d) of button (\d+) the action (\{.*\})$"#)]
 async fn key_gets_an_action(world: &mut DaliWorld, gesture: String, key: u8, address: u8, action: String) {
     let action: Value = serde_json::from_str(&action).expect("an action as JSON");
@@ -203,7 +203,7 @@ async fn key_gets_an_action(world: &mut DaliWorld, gesture: String, key: u8, add
     succeeds(world, "PUT", &path, &json!({ "action": action }));
 }
 
-// RED-060 CLU-420 CLU-421 CLU-422 CLU-423 CLU-424 CLU-425 CLU-426 CLU-427 CLU-428 CLU-429 CLU-430 CLU-431 CLU-432 RED-061 RED-063 RED-067 RED-069 RED-073 RED-074 RED-078 RED-079 RED-080 RED-082 RED-065 RED-084 RED-085 RED-086 RED-071 RED-087 RED-088 RED-089 RED-090 RED-091 RED-092 RED-093 RED-094 RED-095 RED-096
+// RED-060 CLU-420 CLU-421 CLU-422 CLU-423 CLU-424 CLU-425 CLU-426 CLU-427 CLU-428 CLU-429 CLU-430 CLU-431 CLU-432 RED-061 RED-063 RED-067 RED-069 RED-073 RED-074 RED-078 RED-079 RED-080 RED-082 RED-065 RED-084 RED-085 RED-086 RED-071 RED-087 RED-088 RED-089 RED-090 RED-091 RED-092 RED-093 RED-094 RED-095 RED-096 RED-097 RED-098 RED-077 RED-100
 #[when(regex = r"^I turn to (this controller|the standby|the neighbour)$")]
 async fn turn_to(world: &mut DaliWorld, name: String) {
     world.turn_back();
@@ -213,13 +213,13 @@ async fn turn_to(world: &mut DaliWorld, name: String) {
     }
 }
 
-// RED-060 CLU-420 CLU-425 CLU-427 CLU-432 RED-061 RED-062 RED-063 RED-064 RED-065 RED-066 RED-067 RED-068 RED-069 RED-070 RED-071 RED-072 RED-073 RED-074 RED-075 RED-076 RED-077 RED-078 RED-079 RED-080 RED-081 RED-082 RED-083 RED-084 RED-085 RED-086 RED-087 RED-088 RED-089 RED-091 RED-092 RED-093 RED-094 RED-095 RED-096
+// RED-060 CLU-420 CLU-425 CLU-427 CLU-432 RED-061 RED-062 RED-063 RED-064 RED-065 RED-066 RED-067 RED-068 RED-069 RED-070 RED-071 RED-072 RED-073 RED-074 RED-075 RED-076 RED-077 RED-078 RED-079 RED-080 RED-081 RED-082 RED-083 RED-084 RED-085 RED-086 RED-087 RED-088 RED-089 RED-091 RED-092 RED-093 RED-094 RED-095 RED-096 RED-097 RED-098 RED-099 RED-100
 #[then(regex = r"^(this controller|the standby|the neighbour) should eventually be (active|passive)$")]
 async fn takes_the_role(world: &mut DaliWorld, name: String, role: String) {
     wait_for_the_role(world, &name, role == "active");
 }
 
-// RED-060 CLU-420 CLU-421 CLU-422 CLU-423 CLU-424 CLU-425 CLU-426 CLU-427 CLU-428 CLU-429 CLU-430 CLU-431 CLU-432 RED-061 RED-062 RED-063 RED-064 RED-065 RED-066 RED-067 RED-068 RED-069 RED-070 RED-071 RED-072 RED-073 RED-074 RED-075 RED-076 RED-077 RED-078 RED-079 RED-080 RED-081 RED-082 RED-083 RED-084 RED-085 RED-086 RED-087 RED-088 RED-089 RED-090 RED-091 RED-092 RED-093 RED-094 RED-095 RED-096
+// RED-060 CLU-420 CLU-421 CLU-422 CLU-423 CLU-424 CLU-425 CLU-426 CLU-427 CLU-428 CLU-429 CLU-430 CLU-431 CLU-432 RED-061 RED-062 RED-063 RED-064 RED-065 RED-066 RED-067 RED-068 RED-069 RED-070 RED-071 RED-072 RED-073 RED-074 RED-075 RED-076 RED-077 RED-078 RED-079 RED-080 RED-081 RED-082 RED-083 RED-084 RED-085 RED-086 RED-087 RED-088 RED-089 RED-090 RED-091 RED-092 RED-093 RED-094 RED-095 RED-096 RED-097 RED-098 RED-099 RED-100
 #[then("the standby should eventually hold the configuration of this controller")]
 async fn holds_the_copy(world: &mut DaliWorld) {
     let (own, theirs) = (port_of(world, THIS), port_of(world, STANDBY));
@@ -227,7 +227,7 @@ async fn holds_the_copy(world: &mut DaliWorld) {
     assert!(try_wait_until(same, COPY_DEADLINE), "{:?}\n{:?}", all_told(own), all_told(theirs));
 }
 
-// RED-060 CLU-420 CLU-421 CLU-422 CLU-423 CLU-424 CLU-425 CLU-426 CLU-427 CLU-428 CLU-429 CLU-430 CLU-431 CLU-432 RED-061 RED-062 RED-063 RED-064 RED-065 RED-066 RED-067 RED-068 RED-069 RED-070 RED-071 RED-072 RED-073 RED-074 RED-075 RED-076 RED-077 RED-078 RED-079 RED-080 RED-081 RED-082 RED-083 RED-084 RED-085 RED-086 RED-090 RED-088 RED-091 RED-092 RED-087 RED-089 RED-093 RED-094 RED-095 RED-096
+// RED-060 CLU-420 CLU-421 CLU-422 CLU-423 CLU-424 CLU-425 CLU-426 CLU-427 CLU-428 CLU-429 CLU-430 CLU-431 CLU-432 RED-061 RED-062 RED-063 RED-064 RED-065 RED-066 RED-067 RED-068 RED-069 RED-070 RED-071 RED-072 RED-073 RED-074 RED-075 RED-076 RED-077 RED-078 RED-079 RED-080 RED-081 RED-082 RED-083 RED-084 RED-085 RED-086 RED-090 RED-088 RED-091 RED-092 RED-087 RED-089 RED-093 RED-094 RED-095 RED-096 RED-097 RED-098 RED-099 RED-100
 #[then("the standby should eventually know the group that holds only controllers")]
 async fn knows_the_group(world: &mut DaliWorld) {
     let port = port_of(world, STANDBY);
@@ -235,7 +235,7 @@ async fn knows_the_group(world: &mut DaliWorld) {
     assert!(try_wait_until(known, ROLE_DEADLINE), "{:?}", fetch_json(port, REDUNDANCY));
 }
 
-// RED-060 CLU-420 CLU-421 CLU-423 CLU-424 CLU-425 CLU-430 CLU-432 RED-061 RED-062 RED-063 RED-066 RED-067 RED-069 RED-070 RED-071 RED-072 RED-073 RED-074 RED-075 RED-076 RED-077 RED-078 RED-079 RED-080 RED-081 RED-082 RED-083 RED-084 RED-085 RED-086 RED-087 RED-088 RED-089 RED-090 RED-091 RED-092 RED-093 RED-094 RED-095 RED-096
+// RED-060 CLU-420 CLU-421 CLU-423 CLU-424 CLU-425 CLU-430 CLU-432 RED-061 RED-062 RED-063 RED-066 RED-067 RED-069 RED-070 RED-071 RED-072 RED-073 RED-074 RED-075 RED-076 RED-077 RED-078 RED-079 RED-080 RED-081 RED-082 RED-083 RED-084 RED-085 RED-086 RED-087 RED-088 RED-089 RED-090 RED-091 RED-092 RED-093 RED-094 RED-095 RED-096 RED-097 RED-098 RED-099 RED-100
 #[when(regex = r"^(this controller|the standby|the neighbour) loses power$")]
 async fn loses_power(world: &mut DaliWorld, name: String) {
     world.turn_back();
@@ -247,7 +247,7 @@ async fn loses_power(world: &mut DaliWorld, name: String) {
     }
 }
 
-// RED-060 CLU-420 CLU-421 CLU-432 RED-063 RED-067 RED-070 RED-074 RED-078 RED-080 RED-084 RED-085 RED-086 RED-087 RED-088 RED-089 RED-091 RED-092 RED-093 RED-094
+// RED-060 CLU-420 CLU-421 CLU-432 RED-063 RED-067 RED-070 RED-074 RED-078 RED-080 RED-084 RED-085 RED-086 RED-087 RED-088 RED-089 RED-091 RED-092 RED-093 RED-094 RED-097 RED-098 RED-099 RED-100
 #[when(regex = r"^(this controller|the standby|the neighbour) is switched on again$")]
 async fn is_switched_on(world: &mut DaliWorld, name: String) {
     world.turn_back();
@@ -270,7 +270,7 @@ fn sent_by(world: &DaliWorld, name: &str, wanted: (u32, u8)) -> usize {
     count(controller.line().sent_from(controller.seat()))
 }
 
-// RED-060 RED-061 RED-063 RED-064 RED-065 RED-067
+// RED-060 RED-061 RED-063 RED-064 RED-065 RED-067 RED-090 RED-098
 #[then(regex = r#"^(this controller|the standby|the neighbour) has sent the lamp command "([0-9A-F]{2}) ([0-9A-F]{2})" (\d+) times?$"#)]
 async fn has_sent(world: &mut DaliWorld, name: String, address: String, command: String, times: usize) {
     let wanted = lamp_command(&address, &command);
@@ -364,7 +364,7 @@ async fn time_passes_here(world: &mut DaliWorld, duration: u64) {
     pass(world, duration * MILLISECOND);
 }
 
-// RED-060 CLU-424 CLU-425 CLU-430 RED-062 RED-083
+// RED-060 CLU-424 CLU-425 CLU-430 RED-062 RED-083 RED-097
 #[then(regex = r"^the light of lamps (\d+) and (\d+) on this bus stands still$")]
 async fn light_stands_still(world: &mut DaliWorld, one: u8, two: u8) {
     let levels = || [one, two].map(|lamp| own_line(world).rig.bus.lamp(lamp).level);
@@ -463,14 +463,14 @@ async fn rules_are_replaced(world: &mut DaliWorld, rule: String) {
     succeeds(world, "PUT", "/api/v1/rules", &json!({ "base_revision": revision, "source": source }));
 }
 
-// RED-075 RED-076 RED-077
+// RED-075 RED-076 RED-077 RED-100
 #[given(regex = r"^the clocks of the pair read (\d+) minutes past midnight$")]
 async fn clocks_read(world: &mut DaliWorld, minutes: u64) {
     send_ok(port_of(world, THIS), "PUT", "/api/v1/time", &scenario_time(minutes));
     send_ok(port_of(world, STANDBY), "PUT", "/api/v1/time", &scenario_clock(minutes));
 }
 
-// RED-075
+// RED-075 RED-100
 #[then(regex = r#"^(this controller|the standby|the neighbour) should eventually send the lamp command "([0-9A-F]{2}) ([0-9A-F]{2})"$"#)]
 async fn sends_the_command(world: &mut DaliWorld, name: String, address: String, command: String) {
     let wanted = lamp_command(&address, &command);
@@ -485,7 +485,24 @@ async fn lamp_reaches(world: &mut DaliWorld, lamp: u8, level: u8) {
     assert!(try_wait_until(|| at() == level, ROLE_DEADLINE), "lamp {lamp} is at {}", at());
 }
 
-// RED-076
+// RED-077 RED-100
+#[then(regex = r#"^the schedule "([^"]+)" of (this controller|the standby) is eventually held by hand$"#)]
+async fn schedule_is_held(world: &mut DaliWorld, schedule: String, name: String) {
+    let path = format!("/api/v1/hcl-schedules/{schedule}/override");
+    let port = port_of(world, &name);
+    let held = || told(port, &path, "/suspended") == Some(json!(true));
+    assert!(try_wait_until(held, COPY_DEADLINE), "{name}: {:?}", told(port, &path, ""));
+}
+
+// RED-077
+#[when("the standby is told that something changed")]
+async fn standby_is_told(world: &mut DaliWorld) {
+    let port = port_of(world, STANDBY);
+    let told = DaliWorld::send_http_request_raw(port, "POST", "/api/v1/redundancy/config-changed", None, "application/json");
+    assert_eq!(told.status, 204);
+}
+
+// RED-076 RED-077
 #[given(regex = r"^the clock of the standby reads (\d+) minutes past midnight$")]
 async fn clock_reads(world: &mut DaliWorld, minutes: u64) {
     send_ok(port_of(world, STANDBY), "PUT", "/api/v1/time", &scenario_clock(minutes));

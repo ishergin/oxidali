@@ -3,7 +3,7 @@ use std::sync::Arc;
 use dali2rust_contracts::msg::{
     HclAlgorithm, HclLevelMode, HclSchedulePointRow, HclTargetRow, HclTargetScope, HclTimeRef,
 };
-use dali2rust_domain::registry::{HclOverrideView, HclScheduleReadPort, HclScheduleView};
+use dali2rust_domain::registry::{HclHoldsRow, HclHoldsView, HclOverrideView, HclScheduleReadPort, HclScheduleView};
 use serde::{Deserialize, Serialize};
 
 pub const WEEKDAY_NAMES: [&str; 7] = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
@@ -222,6 +222,46 @@ pub fn hcl_override_view_to_dto(view: HclOverrideView) -> HclOverrideDto {
     }
 }
 
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub struct HclHoldsRowDto {
+    pub schedule_id: String,
+    pub adapter_id: u8,
+    pub broadcast: bool,
+    pub group_ids: Vec<u8>,
+    pub virtual_lamp_ids: Vec<u8>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub struct HclHoldsDto {
+    pub year_day: Option<u16>,
+    pub held: Vec<HclHoldsRowDto>,
+}
+
+#[must_use]
+pub fn hcl_holds_dto(view: HclHoldsView) -> HclHoldsDto {
+    let row = |HclHoldsRow { schedule_id, adapter_id, broadcast, group_ids, virtual_lamp_ids }| HclHoldsRowDto {
+        schedule_id,
+        adapter_id,
+        broadcast,
+        group_ids,
+        virtual_lamp_ids,
+    };
+    HclHoldsDto { year_day: view.year_day, held: view.rows.into_iter().map(row).collect() }
+}
+
+#[must_use]
+pub fn parse_hcl_holds(body: &[u8]) -> Option<HclHoldsView> {
+    let HclHoldsDto { year_day, held } = serde_json::from_slice(body).ok()?;
+    let row = |HclHoldsRowDto { schedule_id, adapter_id, broadcast, group_ids, virtual_lamp_ids }| HclHoldsRow {
+        schedule_id,
+        adapter_id,
+        broadcast,
+        group_ids,
+        virtual_lamp_ids,
+    };
+    Some(HclHoldsView { year_day, rows: held.into_iter().map(row).collect() })
+}
+
 pub trait HclScheduleHttpState: Send + Sync {
     fn hcl_schedule_dto(&self, schedule_id: &str) -> Option<HclScheduleDto>;
     fn list_hcl_schedule_dtos(&self) -> Vec<HclScheduleDto>;
@@ -288,5 +328,21 @@ mod tests {
                 "{deg} became {round_tripped}"
             );
         }
+    }
+
+    #[test]
+    fn holds_survive_the_way_to_the_peer_and_a_strange_body_is_no_list() {
+        let row = HclHoldsRow {
+            schedule_id: "day".to_owned(),
+            adapter_id: 0,
+            broadcast: false,
+            group_ids: vec![3],
+            virtual_lamp_ids: vec![7, 9],
+        };
+        for view in [HclHoldsView::default(), HclHoldsView { year_day: Some(359), rows: vec![row] }] {
+            let body = serde_json::to_vec(&hcl_holds_dto(view.clone())).expect("json");
+            assert_eq!(parse_hcl_holds(&body), Some(view));
+        }
+        assert_eq!((parse_hcl_holds(b"{}"), parse_hcl_holds(b"")), (None, None));
     }
 }

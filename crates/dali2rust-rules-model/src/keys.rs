@@ -4,11 +4,11 @@ use dali2rust_domain::key_actions::{KeyAction, KeyCommands, KeyEffect, KeyGestur
 use crate::action::{Action, CctSpec, DimDirection, FlowAction, LevelSpec, LightAction, LightOp, SceneAction};
 use crate::cluster::{ClusterChannelRef, ClusterLightAction, ClusterLightTarget};
 use crate::condition::{AskedTarget, Condition};
-use crate::refs::{GroupRef, InputRef, InputSelector, LampRef, LightTarget, ReadScope};
+use crate::refs::{GroupRef, InputRef, InputSelector, LampRef, LightTarget};
 use crate::limits::MAX_ASKED_TARGETS;
 use crate::rule::{default_cooldown_ms, Rule};
 use crate::time::{DurationMs, TimeBound, TimeOfDay};
-use crate::trigger::{GroupAggregate, InputEventMatch, Trigger};
+use crate::trigger::{InputEventMatch, Trigger};
 use crate::value::ValueExpr;
 
 mod text;
@@ -237,23 +237,8 @@ fn either(asked: &[KeyTarget], then_actions: Vec<Action>, else_actions: Vec<Acti
 }
 
 fn some_is_lit(asked: &[KeyTarget]) -> Option<Condition> {
-    match asked {
-        [] => None,
-        [one] => is_lit(*one),
-        several => {
-            Some(Condition::FirstKnownIs { targets: several.iter().filter_map(|target| place_of(*target)).collect(), on: true })
-        }
-    }
-}
-
-fn is_lit(target: KeyTarget) -> Option<Condition> {
-    let (state, reads) = (GroupAggregate::AnyOn, ReadScope::default());
-    Some(match local(target) {
-        Some(LightTarget::Lamp(lamp)) => Condition::LampIs { lamp, on: true },
-        Some(LightTarget::Group(group)) => Condition::GroupState { group, state, reads },
-        Some(LightTarget::Broadcast { adapter_id }) => Condition::BroadcastState { adapter_id, state },
-        None => Condition::ClusterChannelState { channel: channel(target)?, state, reads },
-    })
+    let targets: Vec<AskedTarget> = asked.iter().filter_map(|target| place_of(*target)).collect();
+    (!targets.is_empty()).then_some(Condition::FirstKnownIs { targets, on: true })
 }
 
 fn coloured(targets: &[KeyTarget], colour: LightOp, at: Option<u8>) -> Vec<Action> {

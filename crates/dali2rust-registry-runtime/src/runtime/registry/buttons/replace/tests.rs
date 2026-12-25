@@ -1,6 +1,7 @@
 use dali2rust_contracts::msg::ButtonPortMode;
 use dali2rust_domain::key_actions::KeyActionsReadPort;
 use dali2rust_domain::registry::RegistryReadPort;
+use dali2rust_platform::arbitration::AnswerInputs;
 
 use super::super::super::input_devices::InstanceReadback;
 use super::super::super::key_actions::tests::with_an_action;
@@ -90,6 +91,23 @@ fn a_new_button_takes_the_address_and_the_name_and_keeps_its_own_serial_number()
     assert_eq!(store.known_input_short_addresses(OLD.0), 1 << OLD.1);
     let retracted: Vec<DeviceKey> = store.read_inner().retracted_inputs.keys().copied().collect();
     assert_eq!(retracted, [NEW]);
+}
+
+#[test]
+fn the_unit_on_the_wire_forgets_the_sensors_of_both_addresses_with_the_exchange() {
+    const LIGHT_SENSOR: u8 = 4;
+    let store = a_burnt_and_a_new_button();
+    for key in [OLD, NEW] {
+        let sensor = InstanceReadback { instance_type: Some(LIGHT_SENSOR), ..InstanceReadback::default() };
+        assert!(store.apply_instance_readback(key.0, key.1, 1, &sensor, 0));
+    }
+    let sink = std::sync::Arc::new(AnswerInputs::new());
+    store.install_bus_unit_sink(std::sync::Arc::clone(&sink));
+    let push = InstanceReadback { instance_type: Some(1), ..InstanceReadback::default() };
+    assert!(store.apply_instance_readback(NEW.0, NEW.1, 1, &push, 0));
+    assert!(sink.is_sensor(OLD.1, 1) && sink.is_sensor(NEW.1, 1));
+    store.replace_button(OLD, NEW, button(9).identity.serial);
+    assert!(!sink.is_sensor(OLD.1, 1) && !sink.is_sensor(NEW.1, 1));
 }
 
 #[test]
