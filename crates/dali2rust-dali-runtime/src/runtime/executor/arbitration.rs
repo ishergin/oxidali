@@ -1,12 +1,17 @@
+use std::time::Duration;
+
 use dali2rust_contracts::msg::ProbeAudience;
 use dali2rust_domain::dali::dev103::address::Device103Address;
 use dali2rust_domain::dali::dev103::bus_unit::ANSWER_YES;
 use dali2rust_domain::dali::dev103::command::Device103Command;
+use dali2rust_domain::dali::dev103::press_duty::PRESS_SILENCE_MS;
 use dali2rust_domain::dali::pres::DaliResponse;
 use dali2rust_domain::dali::DaliApplicationController;
 
 use super::dev103::{send, send_once};
 use super::SemanticDaliError;
+
+const PEER_TURN_MS: u32 = 50;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ProbeVerdict {
@@ -66,11 +71,22 @@ pub fn enable_peer_controller(
     let Some(address) = short_address(peer) else {
         return Err(SemanticDaliError::Conflict(PEER_ADDRESS_INVALID));
     };
-    controller.transaction(|c| {
+    let answer = controller.transaction(|c| {
         super::dev103::send_twice(c, Device103Command::EnableApplicationController.frame(address))?;
-        let answer = send(c, Device103Command::QueryApplicationControlEnabled.frame(address), true)?;
-        peer_enabled(answer)
-    })
+        ask_the_peer(c, address)
+    })?;
+    if answer != DaliResponse::NoAnswer || !controller.may_repeat() {
+        return peer_enabled(answer);
+    }
+    controller.pause(Duration::from_millis(u64::from(PRESS_SILENCE_MS + PEER_TURN_MS)));
+    controller.transaction(|c| ask_the_peer(c, address)).and_then(peer_enabled)
+}
+
+fn ask_the_peer(
+    controller: &mut impl DaliApplicationController,
+    address: Device103Address,
+) -> Result<DaliResponse, SemanticDaliError> {
+    send(controller, Device103Command::QueryApplicationControlEnabled.frame(address), true)
 }
 
 // IEC 62386-101 §8.2.5

@@ -85,10 +85,19 @@ fn a_peer_that_answers_after_its_enable_takes_the_bus() {
 
 // IEC 62386-103 §11.6.16
 #[test]
-fn a_silent_peer_is_named_and_the_bus_stays_here() {
+fn a_silent_peer_is_asked_once_more_then_named_and_the_bus_stays_here() {
     let bus = bus(None);
     assert_eq!(hand_over(&bus, Arc::new(Free)), Err(SemanticDaliError::Conflict("peer_not_enabled")));
-    assert_eq!(sent(&bus), vec![enable(), enable(), query()]);
+    assert_eq!(sent(&bus), vec![enable(), enable(), query(), query()]);
+}
+
+#[test]
+fn a_peer_silent_after_a_press_it_left_to_others_answers_the_second_question() {
+    let bus = bus(Some(YES));
+    first_pass_ends_with(&bus, TransferOutcome::NoAnswer);
+    assert_eq!(hand_over(&bus, Arc::new(Free)), Ok(()));
+    assert_eq!(sent(&bus), vec![enable(), enable(), query(), query()]);
+    assert!(!continues_the_transaction(&bus, 3), "the pause ended the transaction");
 }
 
 // IEC 62386-103 §9.9.3
