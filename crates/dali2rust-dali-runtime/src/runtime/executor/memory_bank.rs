@@ -5,6 +5,7 @@ use dali2rust_domain::dali::banks::{
 };
 use dali2rust_domain::dali::commands::DaliResponse;
 use dali2rust_domain::dali::controller::DaliApplicationController;
+use dali2rust_domain::dali::db4b::counter_start;
 
 use dali2rust_contracts::msg::MemoryBankReadPreset;
 
@@ -420,7 +421,7 @@ impl ChunkCursor {
         failure: ReadFailure,
         bytes: &mut Vec<u8>,
     ) -> Result<Option<ReadStop>, SemanticDaliError> {
-        let resume = latched_field_start(self.bank, at).map_or(at, |field| field.max(chunk_start));
+        let resume = latched_field_start(self.holder, self.bank, at).map_or(at, |field| field.max(chunk_start));
         self.cut_to(bytes, resume);
         if let Some(stop) = self.spend_retry((resume, at), failure)? {
             return Ok(Some(stop));
@@ -524,9 +525,15 @@ fn read_location(
 }
 
 // DiiA 252 §9.2.2
-fn latched_field_start(bank: u8, absolute_offset: u16) -> Option<u16> {
+// IEC 62386-103 §9.10.4
+fn latched_field_start(holder: BankHolder, bank: u8, absolute_offset: u16) -> Option<u16> {
+    let counter = match holder {
+        BankHolder::Gear(_) => None,
+        BankHolder::Device(_) => counter_start(bank, absolute_offset),
+    };
     field_containing(bank, absolute_offset)
         .map(|field| u16::from(field.offset))
+        .or(counter)
         .filter(|field_start| *field_start < absolute_offset)
 }
 

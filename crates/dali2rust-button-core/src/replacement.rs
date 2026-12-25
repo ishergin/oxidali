@@ -1,3 +1,4 @@
+use dali2rust_button_record::statistics::Counter;
 use dali2rust_button_record::{Condition, Gesture, NewAction, Source, Step, Target, Turn};
 
 use crate::conformance::turn;
@@ -5,7 +6,8 @@ use crate::core::tests::Bus;
 use crate::frame::{Received, Reply, FORWARD_24};
 use crate::outbox::{Outcome, Transmit};
 use crate::settings::{PortMode, SettingsWriter};
-use crate::time::MILLISECOND;
+use crate::statistics::LineCounts;
+use crate::time::{MILLISECOND, SECOND};
 
 const GROUP: Target = Target::Group(3);
 const LAMP: Target = Target::Short(5);
@@ -59,7 +61,10 @@ fn any_answer_to_the_question_leaves_the_lamps_to_the_controller() {
         (|sent, _| Outcome::Sent(if sent.data == QUESTION { Reply::Byte(0xFF) } else { Reply::None })) as fn(&Transmit, usize) -> Outcome,
         |sent, _| Outcome::Sent(if sent.data == QUESTION { Reply::Violation } else { Reply::None }),
     ] {
-        assert_eq!(asking(line).click(0), [EVENT, QUESTION]);
+        let mut bus = asking(line);
+        assert_eq!(bus.click(0), [EVENT, QUESTION]);
+        let counted = [Counter::ControllerAnswers, Counter::ControllerSilences].map(|counter| bus.counted(counter));
+        assert_eq!(counted, [1, 0], "an answer nobody can read is an answer");
     }
     for second in [
         (|sent, before| Outcome::Sent(if (sent.data, before) == (QUESTION, 2) { Reply::Byte(0xFF) } else { Reply::None })) as fn(&Transmit, usize) -> Outcome,
@@ -482,6 +487,26 @@ fn a_line_that_never_answers_ends_the_action() {
     let sent = bus.click(0);
     assert_eq!(sent.iter().filter(|&&frame| frame == QUESTION).count(), 20);
     assert_eq!(commands(sent), [], "a question never put is no silence");
+    let counted = [Counter::ActionsDiscarded, Counter::ControllerSilences].map(|counter| bus.counted(counter));
+    assert_eq!(counted, [1, 0]);
+}
+
+#[test]
+fn an_action_that_waits_too_long_for_the_line_is_given_up_and_counted() {
+    let mut bus = alone(&[TOGGLE]);
+    bus.keys(0, 40);
+    bus.keys(1, 200);
+    for _ in 0..10 {
+        bus.now += 4 * MILLISECOND;
+        bus.core.inputs(bus.now, 0);
+    }
+    let first_loss = bus.now;
+    for (after, given_up) in [(0, 0), (3 * SECOND - 1, 0), (3 * SECOND, 1)] {
+        assert_eq!(bus.core.next(first_loss + after).map(|sent| sent.data), Some(GROUP_IS_ON), "{after}");
+        bus.core.transmitted(first_loss + after, Outcome::Lost);
+        assert_eq!(bus.counted(Counter::ActionsDiscarded), given_up, "{after}");
+    }
+    assert_eq!(bus.core.next(first_loss + 3 * SECOND), None);
 }
 
 const fn remembered(lit: &'static [Step], dark: &'static [Step]) -> NewAction<'static> {
@@ -576,9 +601,9 @@ fn a_foreign_frame_inside_a_transaction_starts_it_over() {
     let waiting = bus.core.next(bus.now).map(|frame| frame.data);
     assert_eq!(waiting, Some(0xC108));
     let end = bus.now;
-    bus.core.receive(&Received { data: 0xFF, bits: 8, start: end, end }, 1);
+    bus.core.receive(&Received { data: 0xFF, bits: 8, start: end, end }, LineCounts::default, 1);
     assert_eq!(bus.core.next(bus.now).map(|frame| frame.data), Some(0xC108), "an answer to another master is harmless");
-    bus.core.receive(&Received { data: 0xA3FF, bits: 16, start: end, end }, 1);
+    bus.core.receive(&Received { data: 0xA3FF, bits: 16, start: end, end }, LineCounts::default, 1);
     assert_eq!(send(&mut bus, 9), [0xA372, 0xC301, 0xC108, 0x0BE7, 0xC108, 0x0BE2]);
 }
 

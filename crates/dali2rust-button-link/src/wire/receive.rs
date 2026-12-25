@@ -1,4 +1,5 @@
 use dali2rust_button_core::frame::{FORWARD_16, FORWARD_24, FORWARD_32};
+use dali2rust_button_core::statistics::count;
 
 use super::timing::{
     CHECK_US, EARLY_US, ECHO_REFERENCE_US, LATE_US, RX_DOUBLE_MAX, RX_DOUBLE_MIN, RX_HALF_MAX, RX_HALF_MIN,
@@ -111,7 +112,7 @@ impl<A: Application> Board<A> {
         self.rx.active = false;
         if !self.rx.own {
             self.rx.last = frame;
-            self.frames = self.frames.wrapping_add(1);
+            count(&mut self.frames);
             self.process_command(self.rx.changed);
         } else if self.rx.bits == self.tx.frame {
             self.heard_itself = true;

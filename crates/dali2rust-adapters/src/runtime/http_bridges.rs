@@ -1258,6 +1258,7 @@ impl DiagnosticsHttpState for DiagnosticsBridge {
 
 use dali2rust_domain::dali::db4b::Settings;
 use dali2rust_views::http::button_settings::ButtonSettingsDto;
+use dali2rust_views::http::button_statistics::ButtonStatisticsDto;
 use dali2rust_views::http::input_device_state::{
     button_link_name, instance_type_name, opcode_map_name, DeviceManualConfigDto, FeedbackDto, InputButtonDto, InputDeviceDto, InstanceManualConfigDto, InputDeviceHttpState,
     InputDeviceSummaryDto, InstanceDto, InstanceRuntimeDto, ReadValueDto, PRODUCT_DB4B,
@@ -1332,6 +1333,11 @@ impl InputDeviceHttpState for InputDeviceHttpStateBridge {
 
     fn button_record(&self, adapter_id: u8, short_address: u8) -> Option<Settings> {
         self.store.input_device_button_settings(adapter_id, short_address).map(|copy| copy.settings)
+    }
+
+    fn button_statistics(&self, adapter_id: u8, short_address: u8) -> Option<ButtonStatisticsDto> {
+        self.store.input_device_button(adapter_id, short_address)?;
+        Some(ButtonStatisticsDto::new(self.store.button_statistics(adapter_id, short_address)))
     }
 
     fn revision(&self) -> u32 {

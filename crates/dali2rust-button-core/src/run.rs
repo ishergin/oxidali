@@ -5,6 +5,7 @@ use crate::lamps::{hue_after, leaves_unsaid, level_query, lit_by_level, lit_by_p
 use crate::outbox::{Outcome, Transmit, KEY_COMMAND_PRIORITY, TRANSACTION_PRIORITY};
 use crate::place::Place;
 use crate::settings::Settings;
+use crate::statistics::{count, RunCounts};
 use crate::time::{Micros, Timer, MILLISECOND, SECOND};
 
 pub const RUNS: usize = 6;
@@ -40,6 +41,7 @@ struct Session {
     dimmed_off_by: Option<u8>,
     up: bool,
     directed: bool,
+    acted: bool,
     hue: u8,
     until: Timer,
 }
@@ -47,7 +49,7 @@ struct Session {
 impl Session {
     const NEW: Self = Self {
         incoming: 0, executing: 0,
-        verdict: Verdict::Open, lit: None, dimmed_off_by: None, up: false, directed: false, hue: 0, until: Timer::STOPPED,
+        verdict: Verdict::Open, lit: None, dimmed_off_by: None, up: false, directed: false, acted: false, hue: 0, until: Timer::STOPPED,
     };
 
     fn restart(&mut self) {
@@ -157,7 +159,7 @@ pub struct Runner {
     sessions: [Session; KEYS],
     memory: LampMemory,
     next_id: u8,
-    pub dropped: u16,
+    pub counts: RunCounts,
 }
 
 fn steps_at(action: &Action<'_>, lit: bool, step: u8) -> (Option<Step>, Option<Step>) {
@@ -167,10 +169,12 @@ fn steps_at(action: &Action<'_>, lit: bool, step: u8) -> (Option<Step>, Option<S
 
 impl Runner {
     pub const NEW: Self = Self {
-        runs: [None; RUNS], sessions: [Session::NEW; KEYS], memory: LampMemory::EMPTY, next_id: 0, dropped: 0,
+        runs: [None; RUNS], sessions: [Session::NEW; KEYS], memory: LampMemory::EMPTY, next_id: 0,
+        counts: RunCounts { answers: 0, silences: 0, executed: 0, discarded: 0 },
     };
 
     pub fn clear(&mut self) {
+        self.runs.iter().flatten().for_each(|_| count(&mut self.counts.discarded));
         self.runs = [None; RUNS];
         for session in &mut self.sessions {
             session.restart();
@@ -256,7 +260,7 @@ impl Runner {
         }
         let waiting = self.runs.iter().flatten().filter(|run| !run.in_transaction());
         if let Some(id) = waiting.min_by_key(|run| run.expendable(instance)).map(|run| run.id) {
-            self.dropped = self.dropped.wrapping_add(1);
+            count(&mut self.counts.discarded);
             self.drop_run(id);
         }
     }
@@ -384,7 +388,7 @@ impl Runner {
 
     fn lost(&mut self, id: u8, now: Micros) {
         if !self.find(id).is_some_and(|run| run.lost(now)) {
-            self.dropped = self.dropped.wrapping_add(1);
+            count(&mut self.counts.discarded);
             self.drop_run(id);
         }
     }
@@ -460,6 +464,7 @@ impl Runner {
     }
 
     fn controller_answered(&mut self, run: &Run, silent: bool, answer: Reply) {
+        count(if answer == Reply::None { &mut self.counts.silences } else { &mut self.counts.answers });
         match (answer, silent) {
             (Reply::None, false) => {
                 if let Some(run) = self.find(run.id) {
@@ -499,6 +504,9 @@ impl Runner {
             return None;
         }
         kept.enter(Stage::Steps { step: step + sent.steps, frame: 0, opening: false });
+        if !core::mem::replace(&mut self.session(run.instance).acted, true) {
+            count(&mut self.counts.executed);
+        }
         let second = following.filter(|_| sent.steps > 1);
         [Some(current), second].into_iter().flatten().filter_map(|step| self.step_done(run, action, step)).last()
     }

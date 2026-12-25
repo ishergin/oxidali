@@ -1881,6 +1881,23 @@ export type ButtonSettings = {
   mode: ButtonMode | null
 }
 
+export type ButtonCounters = {
+  received: { frames: number; commands: number; queries: number }
+  sent: { frames: number; answers: number; events: number; commands: number; queries: number }
+  trouble: { lost: number; repeated: number; collisions: number; yielded: number }
+  discarded: { events: number; actions: number }
+  controller: { answers: number; silences: number }
+  actions_executed: number
+}
+
+export type ButtonStatistics = {
+  read_at_ms: number | null
+  supported: boolean | null
+  counted_s: number | null
+  counting_since_ms: number | null
+  counters: ButtonCounters | null
+}
+
 export type KeyTarget =
   | { scope: 'virtual_lamp' | 'group'; adapter_id: number; id: number }
   | { scope: 'broadcast'; adapter_id: number }

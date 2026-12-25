@@ -102,6 +102,11 @@ impl Button {
     }
 
     #[must_use]
+    pub fn is_driving(&self) -> bool {
+        self.running.as_ref().is_some_and(|state| state.board.drive)
+    }
+
+    #[must_use]
     pub fn core(&self) -> Option<&Core> {
         self.running.as_ref().map(|state| &state.board.application)
     }

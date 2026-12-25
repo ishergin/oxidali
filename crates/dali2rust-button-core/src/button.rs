@@ -136,7 +136,7 @@ impl Key {
     }
 
     pub fn sample(
-        &mut self, now: Micros, pressed: bool, config: &Instance, second_press: SecondPress,
+        &mut self, now: Micros, pressed: bool, config: &Instance, second_press: impl FnOnce() -> SecondPress,
     ) -> Option<KeyEvent> {
         if !self.sampled {
             *self = Self {
@@ -153,6 +153,7 @@ impl Key {
         }
         if self.stable != pressed && now.wrapping_sub(self.changed) >= DEBOUNCE {
             self.stable = pressed;
+            let second_press = second_press();
             return if pressed { self.press(now, config, second_press) } else { self.release(now, config, second_press) };
         }
         self.held(now, config)
@@ -256,7 +257,7 @@ mod tests {
         fn hold(&mut self, pressed: bool, milliseconds: u32) -> &mut Self {
             for _ in 0..milliseconds * MILLISECOND / STEP {
                 self.now = self.now.wrapping_add(STEP);
-                let event = self.key.sample(self.now, pressed, &self.config, self.double);
+                let event = self.key.sample(self.now, pressed, &self.config, || self.double);
                 self.seen.extend(event.into_iter().flat_map(|event| event.messages(self.config.filter)).flatten());
             }
             self
@@ -345,7 +346,7 @@ mod tests {
         let mut first = [None; 3];
         for _ in 0..21_000 * MILLISECOND / STEP {
             bench.now = bench.now.wrapping_add(STEP);
-            let event = bench.key.sample(bench.now, true, &bench.config, SecondPress::Timed);
+            let event = bench.key.sample(bench.now, true, &bench.config, || SecondPress::Timed);
             let after = bench.now.wrapping_sub(pressed_at);
             for (slot, gesture) in [Gesture::LongStart, Gesture::LongRepeat, Gesture::Stuck].into_iter().enumerate() {
                 if first[slot].is_none() && event.is_some_and(|event| event.gesture == Some(gesture)) {

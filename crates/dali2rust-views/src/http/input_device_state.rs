@@ -6,6 +6,7 @@ use dali2rust_domain::dali::dev103::FeedbackOpcodeMap;
 use serde::Serialize;
 
 use super::button_settings::ButtonSettingsDto;
+use super::button_statistics::ButtonStatisticsDto;
 use dali2rust_domain::dali::db4b::Settings;
 
 #[derive(Clone, Debug, Serialize)]
@@ -269,6 +270,7 @@ pub trait InputDeviceHttpState: Send + Sync {
     fn button(&self, adapter_id: u8, short_address: u8) -> Option<InputButtonDto>;
     fn button_settings(&self, adapter_id: u8, short_address: u8) -> Option<ButtonSettingsDto>;
     fn button_record(&self, adapter_id: u8, short_address: u8) -> Option<Settings>;
+    fn button_statistics(&self, adapter_id: u8, short_address: u8) -> Option<ButtonStatisticsDto>;
     fn revision(&self) -> u32;
 }
 

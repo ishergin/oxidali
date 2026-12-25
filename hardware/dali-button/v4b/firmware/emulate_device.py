@@ -32,7 +32,8 @@ def twice(frame):
 
 
 ASSIGN_ADDRESS_7 = [(0xC13007, SILENCE), *twice(0xFFFE14)]
-TALK = [
+READ_LOCATION = 0x0FFE3C
+IDENTIFIED = [
     *ASSIGN_ADDRESS_7,
     (0x0FFE35, 4),
     (0x0FFE00, SILENCE),
@@ -41,7 +42,13 @@ TALK = [
     (0x0F018B, 2),
     (0x0FFF8B, VIOLATION),
     (0x0F008B, 0),
-    (0xC7000B, SILENCE), *[(0x0FFE3C, byte) for byte in SERIAL],
+    (0xC7000B, SILENCE), *[(READ_LOCATION, byte) for byte in SERIAL],
+]
+STATISTICS_FORMAT_FRAMES = [(0xC70303, SILENCE), (READ_LOCATION, 1), (0xC70308, SILENCE)]
+FRAMES_HEARD = len(IDENTIFIED) + len(STATISTICS_FORMAT_FRAMES) + 1
+TALK = [
+    *IDENTIFIED, *STATISTICS_FORMAT_FRAMES,
+    *[(READ_LOCATION, byte) for byte in FRAMES_HEARD.to_bytes(4, "big")],
 ]
 SAVE = [
     *ASSIGN_ADDRESS_7,
@@ -184,7 +191,7 @@ def talk(work, platform, speed, trace):
     except AssertionError as error:
         raise SystemExit(f"FAIL {speed}: {error!r}\n{result.stdout[-4000:]}") from error
     print(f"PASS {speed}: {len(TALK)} frames received, answers after {delays[0]:.0f}-{delays[1]:.0f} us, "
-          f"serial number {SERIAL.hex()}, a violating answer from differing instances and a key event", flush=True)
+          f"serial number {SERIAL.hex()}, {FRAMES_HEARD} frames counted in memory bank 3, a violating answer from differing instances and a key event", flush=True)
 
 
 def watch_store(image):

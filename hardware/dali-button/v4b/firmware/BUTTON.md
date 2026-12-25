@@ -67,6 +67,12 @@ A step is a verb, a target where the verb needs one, and an operand: off, maximu
 
 A change of port mode gives the instances their factory variables.
 
+## Statistics
+
+Memory bank 3 is read-only and holds seventeen 32-bit counters, the most significant byte first, from location `0x04`; `0x03` is their format, 1. Reading the first byte of a counter latches the other three (103 §9.10.4). A counter stops at its largest value. All of them live in RAM, start from zero when the microcontroller starts and survive a loss of the bus that the supply store carries it through. The first counter is the seconds since that start. `RESET MEMORY BANK` restores the lock byte and leaves the counters alone.
+
+PendSV does all the counting; TIM2 does none. The map is in [`statistics.rs`](../../../../crates/dali2rust-button-record/src/statistics.rs), and what each number means is in the [module's page](../../../../documentation/product-design/runtime-modules/dali-button/statistics.md).
+
 ## Memory
 
 | Flash | Content |

@@ -2,8 +2,12 @@ use dali2rust_button_record::PortMode;
 use dali2rust_button_record::bank::{FORMAT_VERSION, SETTINGS_AT, SETTINGS_LAST, UNLOCKED};
 pub use dali2rust_button_record::bank::{crc16, SETTINGS_BANK};
 pub use dali2rust_button_record as record;
+pub use dali2rust_button_record::statistics::STATISTICS_BANK;
+use dali2rust_button_record::statistics::{Counter, COUNTERS, COUNTERS_AT, COUNTER_BYTES, FORMAT_AT};
 pub use dali2rust_button_record::{Settings, SETTINGS_BYTES};
-use dali2rust_contracts::msg::{ButtonIdentity, ButtonPortMode, ButtonSettingsChunk, BUTTON_SETTINGS_CHUNK_BYTES};
+use dali2rust_contracts::msg::{
+    ButtonCounters, ButtonIdentity, ButtonPortMode, ButtonSettingsChunk, BUTTON_COUNTERS, BUTTON_SETTINGS_CHUNK_BYTES,
+};
 
 use super::banks::identity::MASK;
 use super::dev103::instance_type;
@@ -36,6 +40,26 @@ pub const MARK: BankSpan = BankSpan {
 pub const HEADER: BankSpan = BankSpan { bank: SETTINGS_BANK, start: 0x00, length: HEADER_LEN as u16 };
 pub const RECORD: BankSpan = BankSpan { bank: SETTINGS_BANK, start: SETTINGS_AT as u16, length: SETTINGS_BYTES as u16 };
 pub const PORT_MODE: BankSpan = BankSpan { length: 1, ..RECORD };
+pub const STATISTICS_HEAD: BankSpan = BankSpan { bank: STATISTICS_BANK, start: FORMAT_AT as u16, length: 1 };
+pub const STATISTICS: BankSpan =
+    BankSpan { bank: STATISTICS_BANK, start: COUNTERS_AT as u16, length: COUNTERS as u16 * COUNTER_BYTES as u16 };
+const _: () = assert!(COUNTERS == BUTTON_COUNTERS);
+
+// IEC 62386-103 §9.10.4
+#[must_use]
+pub fn counter_start(bank: u8, location: u16) -> Option<u16> {
+    let (counter, _) = Counter::at(u8::try_from(location).ok()?).filter(|_| bank == STATISTICS_BANK)?;
+    Some(u16::from(counter.location()))
+}
+
+#[must_use]
+pub fn parse_counters(bytes: &[u8]) -> Option<ButtonCounters> {
+    const WORD: usize = COUNTER_BYTES as usize;
+    let word = |index: usize| {
+        bytes.iter().skip(index * WORD).take(WORD).fold(0, |word, byte| word << u8::BITS | u32::from(*byte))
+    };
+    (bytes.len() == BUTTON_COUNTERS * WORD).then(|| core::array::from_fn(word))
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RecordState {

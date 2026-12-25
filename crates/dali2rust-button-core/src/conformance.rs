@@ -254,13 +254,68 @@ fn write_bank(bus: &mut Bus, location: u8, bytes: &[u8]) -> Vec<Reply> {
 fn memory_bank_0_tells_the_identity() {
     let mut bus = Bus::new();
     let mut expected: Vec<Option<u8>> = [0x1A].into_iter().map(Some).collect();
-    expected.extend([None, Some(2)]);
+    expected.extend([None, Some(3)]);
     expected.extend([1, 2, 3, 4, 5, 6, 1, 0].map(Some));
     expected.extend([Some(1); 8]);
     expected.extend([1, 0, 8, 0xFF, 8, 1, 0, 0].map(Some));
     expected.push(None);
     assert_eq!(read_bank(&mut bus, 0, 0x1C), expected);
     assert_eq!(read_bank(&mut bus, 1, 3), [None; 3]);
+}
+
+fn lock_of_bank_3(bus: &mut Bus) -> Option<u8> {
+    read_bank(bus, 3, 3)[2]
+}
+
+// IEC 62386-103 §9.10.2, Table 11
+#[test]
+fn memory_bank_3_tells_the_counters_and_lets_only_its_lock_be_written() {
+    let mut bus = Bus::new();
+    bus.send(DEVICE | 0x30);
+    let read = read_bank(&mut bus, 3, 0x49);
+    assert_eq!(read[..4], [Some(0x47), None, Some(0xFF), Some(1)]);
+    assert_eq!(read[4..8], [Some(0); 4], "seconds");
+    assert_eq!(read[0x0C..0x10], [0, 0, 0, 1].map(Some), "the pointer");
+    assert_eq!(read[0x10..0x14], [0, 0, 0, 18].map(Some), "the status and every reading up to this one");
+    assert_eq!(read[0x48], None);
+    for (location, answer) in [(0x00, Reply::None), (0x03, Reply::None), (0x10, Reply::None), (0x02, Reply::Byte(0x55))] {
+        bus.send(0xC7_0300 | location);
+        bus.twice(DEVICE | 0x15);
+        assert_eq!(bus.send(0xC1_2055), answer, "{location:02x}");
+    }
+    assert_eq!(lock_of_bank_3(&mut bus), Some(0x55));
+}
+
+// IEC 62386-103 §9.11.2
+#[test]
+fn a_reset_of_the_bank_closes_an_open_lock_and_keeps_the_counters() {
+    for (bank, closes) in [(3, true), (0, true), (2, false)] {
+        let mut bus = Bus::new();
+        bus.counts.lost = 7;
+        bus.send(0xC7_0302);
+        bus.twice(DEVICE | 0x15);
+        bus.send(0xC1_2055);
+        bus.send(0xC1_3000 | bank);
+        bus.twice(DEVICE | 0x11);
+        assert_eq!(lock_of_bank_3(&mut bus), Some(if closes { 0xFF } else { 0x55 }), "bank {bank}");
+        bus.send(0xC7_0324);
+        assert_eq!([(); 4].map(|()| bus.send(DEVICE | 0x3C)), [0, 0, 0, 7].map(Reply::Byte));
+    }
+}
+
+// IEC 62386-103 §9.10.4
+#[test]
+fn a_counter_is_whole_until_its_reading_is_broken_off() {
+    let other_commands = [(DEVICE | 0x35, Some(0x00)), (0x03_FE35, Some(0xFF)), (0xC1_0007, Some(0x00))];
+    for (between, second) in other_commands {
+        let mut bus = Bus::new();
+        bus.counts.lost = 0x00FF_FFFF;
+        bus.send(0xC7_0324);
+        assert_eq!(bus.send(DEVICE | 0x3C), Reply::Byte(0x00));
+        bus.counts.lost = 0x0100_0000;
+        bus.send(between);
+        assert_eq!(bus.send(DEVICE | 0x3C), second.map_or(Reply::None, Reply::Byte), "{between:06x}");
+    }
 }
 
 #[test]
