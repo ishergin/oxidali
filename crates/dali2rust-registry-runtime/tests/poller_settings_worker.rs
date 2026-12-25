@@ -180,6 +180,8 @@ fn unbound_devices_are_filtered_by_the_port_when_the_setting_asks() {
         "only the bound device is listed"
     );
     assert_eq!(filtered.excluded_unbound, 1);
+    let readable = [9, 10, 11].map(|short| stack.store.may_be_read(0, short));
+    assert_eq!(readable, [true, true, false], "a gear with no lamp is still on record, a third one is not");
 
     publish_cmd(
         &stack.publisher,
@@ -247,4 +249,5 @@ fn a_disabled_adapter_lists_no_poll_targets_and_says_so() {
     let disabled = stack.store.list_poll_targets(0);
     assert!(!disabled.adapter_enabled);
     assert!(disabled.targets.is_empty(), "nothing on a disabled adapter is polled");
+    assert!(!stack.store.may_be_read(0, 9), "and no single gear on it is read either");
 }

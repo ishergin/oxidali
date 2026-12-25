@@ -90,6 +90,14 @@ test('a lock byte not as found says so and that the fields may be held, whatever
   }
 })
 
+test('a search that left somebody without an address says who and what to do, not the bare code', () => {
+  for (const [subject, who] of [['unaddressed_gear_not_reached', 'gear'], ['unaddressed_device_not_reached', 'device']]) {
+    const detail = opFailureDetail(failed('operation_failed', subject)) ?? ''
+    assert.match(detail, new RegExp(`^a ${who} without an address is on the line`))
+    assert.match(detail, /try again$/)
+  }
+})
+
 test('an unfinished bank 1 read-back says the writes went out and none is proved', () => {
   for (const code of ['verify_unanswered', 'verify_contended', 'operation_failed']) {
     const text = opFailure(failed(code, 'bank1_readback')) ?? ''

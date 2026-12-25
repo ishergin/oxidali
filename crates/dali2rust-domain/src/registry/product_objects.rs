@@ -1,7 +1,9 @@
 use serde::{Deserialize, Serialize};
 
+use dali2rust_contracts::msg::ColorMode;
+
 use super::physical_device::{
-    CapabilityFlagsView, ColorTemperatureRangeView, PhysicalDeviceStateView,
+    capability_accepts_color_mode, CapabilityFlagsView, ColorTemperatureRangeView, PhysicalDeviceStateView,
 };
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -121,4 +123,11 @@ pub struct VirtualLampCapabilityView {
     pub virtual_lamp_id: u8,
     pub binding_short: Option<u8>,
     pub capabilities: CapabilityFlagsView,
+    pub colourless: bool,
+}
+
+impl VirtualLampCapabilityView {
+    pub fn takes_color_mode(&self, mode: ColorMode) -> bool {
+        !self.colourless && capability_accepts_color_mode(self.capabilities, mode)
+    }
 }

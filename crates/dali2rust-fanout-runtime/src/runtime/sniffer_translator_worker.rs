@@ -146,7 +146,7 @@ struct DecoderState {
     dtr2: Option<u8>,
     armed: Armed,
     colour_stage: Option<ColourStage>,
-    pending_scene_write: Option<(ObservedBytes, u32)>,
+    pending_config_write: Option<(ObservedBytes, u32)>,
 }
 
 impl DecoderState {
@@ -185,7 +185,7 @@ impl DecoderState {
     fn lose_sight(&mut self) {
         self.forget(DtrEffect::ForgetAll);
         self.armed = Armed::Part(None);
-        self.pending_scene_write = None;
+        self.pending_config_write = None;
         self.blind_staged_colour();
     }
 
@@ -272,7 +272,7 @@ impl Translator {
             ObservedItem::BusUnitTestFrame { data, dtr } => self.send_test_frame(data, dtr),
             ObservedItem::BusUnitPowerNotification(notice) => self.send_power_notification(notice),
             ObservedItem::OwnForward16(bytes) => track_own_forward16(&mut self.state, bytes),
-            ObservedItem::OwnForward24 | ObservedItem::OwnForward32 => self.state.pending_scene_write = None,
+            ObservedItem::OwnForward24 | ObservedItem::OwnForward32 => self.state.pending_config_write = None,
             ObservedItem::FrameUnseen => self.state.lose_sight(),
         }
     }
@@ -372,7 +372,7 @@ fn translate_raw_frame(
     instance_types: &dyn InputInstanceTypeReadPort,
 ) {
     if raw.kind != ObservedRawFrameKind::Forward16 {
-        state.pending_scene_write = None;
+        state.pending_config_write = None;
     }
     match raw.kind {
         ObservedRawFrameKind::Backward8 => {
@@ -411,7 +411,7 @@ fn translate_forward16(
 
 fn track_own_forward16(state: &mut DecoderState, [wire_address, command]: [u8; 2]) {
     let effect = dtr_effect(state.armed, wire_address, command);
-    state.pending_scene_write = None;
+    state.pending_config_write = None;
     match dali_command_from_wire(wire_address, command, 0) {
         Ok(DaliCommand::Special(special)) => apply_special(state, special),
         Ok(DaliCommand::Extended { .. })
@@ -487,7 +487,7 @@ fn translate_command16(
     raw: &ObservedRawFrame,
 ) {
     let (wire_address, command) = (raw.bytes[0], raw.bytes[1]);
-    let held_scene_write = state.pending_scene_write.take();
+    let held_config_write = state.pending_config_write.take();
     let dt8 = decode_dt8(state, state.armed.dt8(), wire_address, command);
     if handle_dt8_outcome(publisher, bus_id, registry_adapter_id, counters, raw, dt8) {
         return;
@@ -496,10 +496,10 @@ fn translate_command16(
         Ok(DaliCommand::Special(special)) => {
             track_special(state, counters, special);
         }
-        Ok(DaliCommand::Standard { address, command }) => match scene_write_of(command) {
+        Ok(DaliCommand::Standard { address, command }) => match config_write_of(command) {
             Some(write) => {
                 let publish = Publish { publisher, bus_id, registry_adapter_id, counters };
-                track_scene_write(&publish, state, raw, held_scene_write, address, write);
+                track_config_write(&publish, state, raw, held_config_write, address, write);
             }
             None => publish_standard(
                 publisher,
@@ -522,54 +522,66 @@ struct Publish<'a> {
     counters: &'a Arc<SnifferTranslatorCounters>,
 }
 
-fn scene_write_of(command: StandardCommand) -> Option<(ObservedKind, u8)> {
-    match command {
-        StandardCommand::SetScene { scene } => Some((ObservedKind::SceneWriteObserved, scene)),
-        StandardCommand::RemoveScene { scene } => Some((ObservedKind::SceneRemovalObserved, scene)),
-        _ => None,
-    }
+#[derive(Clone, Copy)]
+enum ConfigWrite {
+    Scene { kind: ObservedKind, scene: u8 },
+    Membership { kind: ObservedKind, group: u8 },
+}
+
+fn config_write_of(command: StandardCommand) -> Option<ConfigWrite> {
+    Some(match command {
+        StandardCommand::SetScene { scene } => ConfigWrite::Scene { kind: ObservedKind::SceneWriteObserved, scene },
+        StandardCommand::RemoveScene { scene } => ConfigWrite::Scene { kind: ObservedKind::SceneRemovalObserved, scene },
+        StandardCommand::AddToGroup { group } => ConfigWrite::Membership { kind: ObservedKind::GroupAddObserved, group },
+        StandardCommand::RemoveFromGroup { group } => {
+            ConfigWrite::Membership { kind: ObservedKind::GroupRemovalObserved, group }
+        }
+        _ => return None,
+    })
 }
 
 // IEC 62386-101 §9.3
-fn track_scene_write(
+fn track_config_write(
     publish: &Publish<'_>,
     state: &mut DecoderState,
     raw: &ObservedRawFrame,
     held: Option<(ObservedBytes, u32)>,
     address: DaliAddress,
-    (kind, scene): (ObservedKind, u8),
+    write: ConfigWrite,
 ) {
     let paired = held.is_some_and(|(first, at)| {
-        first == raw.bytes && raw.observed_at_mono_ms.wrapping_sub(at) < SCENE_PAIR_SPAN_MS
+        first == raw.bytes && raw.observed_at_mono_ms.wrapping_sub(at) < CONFIG_PAIR_SPAN_MS
     });
     if !paired {
-        state.pending_scene_write = Some((raw.bytes, raw.observed_at_mono_ms));
+        state.pending_config_write = Some((raw.bytes, raw.observed_at_mono_ms));
         return;
     }
-    let Some((scope, short_address, group_id)) = scope_of(address) else {
+    let Some(target) = scope_of(address) else {
         count_unaddressed(publish.counters);
         return;
     };
-    publish.counters.scene_writes_observed.fetch_add(1, Ordering::Relaxed);
-    let fact = ObservedFact {
-        kind,
-        scope,
-        short_address,
-        group_id,
-        scene_id: Some(scene),
-        setpoint: None,
-        dapc_observed: false,
-        level_transition: None,
-        unknown_color_family: ColorFamily::None,
-    };
+    if matches!(write, ConfigWrite::Scene { .. }) {
+        publish.counters.scene_writes_observed.fetch_add(1, Ordering::Relaxed);
+    }
     publish_observed(
         publish.publisher,
         publish.bus_id,
         publish.registry_adapter_id,
         publish.counters,
         raw,
-        fact,
+        config_write_fact(target, write),
     );
+}
+
+fn config_write_fact(target: Target, write: ConfigWrite) -> ObservedFact {
+    match write {
+        ConfigWrite::Scene { kind, scene } => {
+            ObservedFact { scene_id: Some(scene), ..ObservedFact::bare(kind, target) }
+        }
+        ConfigWrite::Membership { kind, group } => {
+            ObservedFact { written_group: Some(group), ..ObservedFact::bare(kind, target) }
+        }
+    }
 }
 
 fn publish_standard(
@@ -634,6 +646,24 @@ struct ObservedFact {
     dapc_observed: bool,
     level_transition: Option<LevelTransition>,
     unknown_color_family: ColorFamily,
+    written_group: Option<u8>,
+}
+
+impl ObservedFact {
+    const fn bare(kind: ObservedKind, (scope, short_address, group_id): Target) -> Self {
+        Self {
+            kind,
+            scope,
+            short_address,
+            group_id,
+            scene_id: None,
+            setpoint: None,
+            dapc_observed: false,
+            level_transition: None,
+            unknown_color_family: ColorFamily::None,
+            written_group: None,
+        }
+    }
 }
 
 type Target = (DaliTargetScope, Option<u8>, Option<u8>);
@@ -647,33 +677,17 @@ fn scope_of(address: DaliAddress) -> Option<Target> {
     }
 }
 
-fn classify_standard(
-    (scope, short_address, group_id): Target,
-    command: StandardCommand,
-) -> Option<ObservedFact> {
+fn classify_standard(target: Target, command: StandardCommand) -> Option<ObservedFact> {
     let target_state = |(setpoint, dapc_observed)| ObservedFact {
-        kind: ObservedKind::TargetStateObserved,
-        scope,
-        short_address,
-        group_id,
-        scene_id: None,
         setpoint: Some(setpoint),
         dapc_observed,
-        level_transition: None,
-        unknown_color_family: ColorFamily::None,
+        ..ObservedFact::bare(ObservedKind::TargetStateObserved, target)
     };
     classify_product_shape(command)
         .map(target_state)
         .or_else(|| level_transition_of(command).map(|verb| ObservedFact {
-            kind: ObservedKind::LevelTransitionObserved,
-            scope,
-            short_address,
-            group_id,
-            scene_id: None,
-            setpoint: None,
-            dapc_observed: false,
             level_transition: Some(verb),
-            unknown_color_family: ColorFamily::None,
+            ..ObservedFact::bare(ObservedKind::LevelTransitionObserved, target)
         }))
 }
 
@@ -730,10 +744,7 @@ fn level_transition_of(command: StandardCommand) -> Option<LevelTransition> {
 }
 
 // IEC 62386-102 §9.5.6, §9.7.3
-fn unprojectable_dimming(
-    (scope, short_address, group_id): Target,
-    command: StandardCommand,
-) -> Option<ObservedFact> {
+fn unprojectable_dimming(target: Target, command: StandardCommand) -> Option<ObservedFact> {
     let (kind, level_transition) = match command {
         StandardCommand::Up => (ObservedKind::DimmingObserved, Some(LevelTransition::Up)),
         StandardCommand::Down => (ObservedKind::DimmingObserved, Some(LevelTransition::Down)),
@@ -742,17 +753,7 @@ fn unprojectable_dimming(
         }
         _ => return None,
     };
-    Some(ObservedFact {
-        kind,
-        scope,
-        short_address,
-        group_id,
-        scene_id: None,
-        setpoint: None,
-        dapc_observed: false,
-        level_transition,
-        unknown_color_family: ColorFamily::None,
-    })
+    Some(ObservedFact { level_transition, ..ObservedFact::bare(kind, target) })
 }
 
 fn level_setpoint(level: u8) -> LightSetpoint {
@@ -963,27 +964,21 @@ fn sniffer_color(mode: ColorMode) -> ColorValue {
 }
 
 fn color_fact(address: DaliAddress, color: ColorValue, unknown_color_family: ColorFamily) -> Dt8Outcome {
-    let Some((scope, short_address, group_id)) = scope_of(address) else {
+    let Some(target) = scope_of(address) else {
         return Dt8Outcome::Unaddressed;
     };
     Dt8Outcome::Observed(ObservedFact {
-        kind: ObservedKind::TargetStateObserved,
-        scope,
-        short_address,
-        group_id,
-        scene_id: None,
         setpoint: Some(LightSetpoint {
             power: PowerState::Unknown,
             level: None,
             color: Some(color),
         }),
-        dapc_observed: false,
-        level_transition: None,
         unknown_color_family,
+        ..ObservedFact::bare(ObservedKind::TargetStateObserved, target)
     })
 }
 
-const SCENE_PAIR_SPAN_MS: u32 = send_twice_span_ms(ForwardFrame::DATA_BITS);
+const CONFIG_PAIR_SPAN_MS: u32 = send_twice_span_ms(ForwardFrame::DATA_BITS);
 
 #[inline(never)]
 fn translate_forward24(
@@ -1218,6 +1213,7 @@ fn publish_observed(
         observed_at_ms: raw.observed_at_ms,
         observed_at_mono_ms: raw.observed_at_mono_ms,
         unknown_color_family: fact.unknown_color_family,
+        written_group: fact.written_group,
     });
 }
 

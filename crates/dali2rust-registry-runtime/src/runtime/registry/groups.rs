@@ -1,10 +1,13 @@
 use std::slice;
 
-use crate::runtime::registry::physical_devices::{write_groups_membership_read, PhysicalDeviceRecord};
+use crate::runtime::registry::physical_devices::{
+    write_groups_membership_read, write_groups_membership_written, PhysicalDeviceRecord,
+};
 use crate::runtime::registry::cluster_channel_lamps::{channel_groups, taken_groups};
 use crate::runtime::registry::store::{Inner, RegistryStore};
 use dali2rust_contracts::msg::{
-    fixed_text_64, ClusterPlacementEntity, FixedText64, GroupMatrixDesiredRow, GroupMetadataUpdateCommand,
+    fixed_text_64, ClusterPlacementEntity, DaliTargetScope, FixedText64, GroupMatrixDesiredRow,
+    GroupMetadataUpdateCommand,
 };
 use dali2rust_domain::registry::{
     CapabilityFlagsView, GroupApplyRowView, GroupApplySnapshot, GroupMatrixGroupView,
@@ -106,7 +109,86 @@ pub(super) fn applied_member_devices(
     })
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct ForeignReach {
+    pub scope: DaliTargetScope,
+    pub short_address: Option<u8>,
+    pub group_id: Option<u8>,
+}
+
+impl ForeignReach {
+    fn certain_of(self, short: u8, membership: Option<u16>) -> Option<bool> {
+        match self.scope {
+            DaliTargetScope::Short => (self.short_address == Some(short)).then_some(true),
+            DaliTargetScope::Group => {
+                let bit = 1u16.checked_shl(u32::from(self.group_id?))?;
+                match membership {
+                    Some(mask) => (mask & bit != 0).then_some(true),
+                    None => Some(false),
+                }
+            }
+            DaliTargetScope::Broadcast => Some(true),
+            DaliTargetScope::VirtualLamp | DaliTargetScope::AddressRange => None,
+        }
+    }
+}
+
+pub(super) fn foreign_write_targets(inner: &Inner, adapter_id: u8, reach: ForeignReach) -> Vec<(u8, bool)> {
+    let mut targets: Vec<(u8, bool)> = inner
+        .physical_devices
+        .iter()
+        .filter(|((aid, _), _)| *aid == adapter_id)
+        .filter_map(|((_, short), record)| {
+            let membership = record.attributes.groups.membership.as_ref().map(|m| m.value);
+            reach.certain_of(*short, membership).map(|certain| (*short, certain))
+        })
+        .collect();
+    targets.sort_unstable();
+    targets
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct ForeignGroupWrite {
+    pub reach: ForeignReach,
+    pub group_id: u8,
+    pub removal: bool,
+}
+
+impl ForeignGroupWrite {
+    // IEC 62386-102 §11.4.17, §11.4.18
+    const fn applied_to(&self, membership: u16) -> u16 {
+        let bit = group_bit(self.group_id);
+        if self.removal { membership & !bit } else { membership | bit }
+    }
+}
+
 impl RegistryStore {
+    pub(crate) fn apply_foreign_group_write(&self, adapter_id: u8, write: ForeignGroupWrite) -> Vec<u8> {
+        let mut inner = self.write_inner();
+        if !inner.adapter_exists(adapter_id) || write.group_id >= GROUP_COUNT {
+            return Vec::new();
+        }
+        let now = crate::runtime::registry::store::registry_unix_ms();
+        let mut changed = Vec::new();
+        for (short, _) in foreign_write_targets(&inner, adapter_id, write.reach) {
+            let device = inner.physical_devices.get_mut(&(adapter_id, short));
+            if device.is_some_and(|record| {
+                write_groups_membership_written(&mut record.attributes, |mask| write.applied_to(mask), now)
+            }) {
+                changed.push(short);
+            }
+        }
+        if !changed.is_empty() {
+            inner.group_matrix_revision = inner.group_matrix_revision.wrapping_add(1);
+            inner.physical_devices_revision = inner.physical_devices_revision.saturating_add(1);
+        }
+        drop(inner);
+        for &short in &changed {
+            self.dirty.mark_physical_device_dirty(adapter_id, short);
+        }
+        changed
+    }
+
     pub(crate) fn note_group_commanded(&self, adapter_id: u8, group_id: u8, on: bool) {
         let mut inner = self.write_inner();
         if on {
@@ -450,10 +532,13 @@ impl GroupReadPort for RegistryStore {
 #[cfg(test)]
 mod tests {
     use dali2rust_bsp::psram::PsramBox;
-    use dali2rust_contracts::msg::{GroupMatrixDesiredRow, PowerState};
-    use dali2rust_domain::registry::{AttributeSource, GroupReadPort, ObservedValue, GROUP_COUNT, VIRTUAL_LAMP_COUNT};
+    use dali2rust_contracts::msg::{DaliTargetScope, GroupMatrixDesiredRow, PowerState};
+    use dali2rust_domain::registry::{
+        AttributeSource, CapabilityFlagsView, GroupReadPort, ObservedValue, GROUP_COUNT, VIRTUAL_LAMP_COUNT,
+    };
     use dali2rust_platform::slice_store::SliceKey;
 
+    use super::{ForeignGroupWrite, ForeignReach};
     use crate::runtime::registry::physical_devices::PhysicalDeviceRecord;
     use crate::runtime::registry::store::RegistryStore;
     use crate::test_support::ProbeStore;
@@ -492,6 +577,23 @@ mod tests {
         assert_eq!(seen(PowerState::Off), [(false, true); 2]);
         assert_eq!(seen(PowerState::On), [(true, true); 2]);
         assert!(!store.rules_group_rows()[1].power_known, "a group without lamps is neither");
+    }
+
+    #[test]
+    fn a_lamp_is_colourless_only_when_its_gear_declared_its_parts_without_dt8() {
+        let store = store_with_bound_lamp(None);
+        let colourless = |parts: Option<&[u8]>, cct| {
+            let mut inner = store.write_inner();
+            let device = inner.physical_devices.get_mut(&(ADAPTER, SHORT)).expect("the device");
+            device.supported_device_types = parts.map(|parts| parts.iter().copied().collect());
+            device.set_capability_flags(CapabilityFlagsView { cct, ..CapabilityFlagsView::default() });
+            inner.vl_capability_view(ADAPTER, VL).colourless
+        };
+        assert!(!colourless(None, false), "nobody read its parts yet");
+        assert!(colourless(Some(&[6]), false));
+        assert!(colourless(Some(&[]), false));
+        assert!(!colourless(Some(&[6, 8]), false));
+        assert!(!colourless(Some(&[6]), true), "a colour mode it was seen in outweighs its list");
     }
 
     #[test]
@@ -547,5 +649,78 @@ mod tests {
             assert_eq!(view.member_count_applied, u8::from(member));
             assert_eq!((group.dirty, view.dirty), (member, member));
         }
+    }
+
+    fn store_with_members(members: &[(u8, Option<u16>)]) -> RegistryStore {
+        let store = RegistryStore::with_adapter_count(1);
+        let mut inner = store.write_inner();
+        for &(short, known) in members {
+            let mut record = PhysicalDeviceRecord::empty(short);
+            record.attributes.groups.membership = known.map(|value| ObservedValue {
+                value,
+                source: AttributeSource::Readback,
+                last_read_ms: Some(1),
+                last_write_confirmed_ms: None,
+            });
+            inner.physical_devices.insert((ADAPTER, short), PsramBox::new(record));
+        }
+        drop(inner);
+        store
+    }
+
+    fn known(store: &RegistryStore, short: u8) -> Option<(u16, AttributeSource)> {
+        let inner = store.read_inner();
+        let record = inner.physical_devices.get(&(ADAPTER, short)).expect("the device");
+        record.attributes.groups.membership.as_ref().map(|seen| (seen.value, seen.source))
+    }
+
+    fn foreign(scope: DaliTargetScope, target: Option<u8>, group_id: u8, removal: bool) -> ForeignGroupWrite {
+        let reach = ForeignReach {
+            scope,
+            short_address: target.filter(|_| scope == DaliTargetScope::Short),
+            group_id: target.filter(|_| scope == DaliTargetScope::Group),
+        };
+        ForeignGroupWrite { reach, group_id, removal }
+    }
+
+    #[test]
+    fn a_foreign_add_and_remove_move_the_membership_we_hold() {
+        let store = store_with_members(&[(SHORT, Some(MEMBERSHIP)), (9, Some(MEMBERSHIP))]);
+        let add = foreign(DaliTargetScope::Short, Some(SHORT), 2, false);
+        assert_eq!(store.apply_foreign_group_write(ADAPTER, add), vec![SHORT]);
+        assert_eq!(known(&store, SHORT), Some((0b1110, AttributeSource::WriteConfirmed)));
+        assert_eq!(known(&store, 9), Some((MEMBERSHIP, AttributeSource::Readback)), "the other gear was not addressed");
+        assert_eq!(store.dirty.pending_physical_device_banks(ADAPTER), SHORT_BANK);
+
+        let remove = foreign(DaliTargetScope::Short, Some(SHORT), 1, true);
+        assert_eq!(store.apply_foreign_group_write(ADAPTER, remove), vec![SHORT]);
+        assert_eq!(known(&store, SHORT).map(|(mask, _)| mask), Some(0b1100));
+    }
+
+    #[test]
+    fn a_foreign_write_to_a_group_moves_its_known_members_only() {
+        let store = store_with_members(&[(1, Some(1 << 7)), (2, Some(1 << 3)), (3, None)]);
+        let through_a_group = foreign(DaliTargetScope::Group, Some(7), 5, false);
+        assert_eq!(store.apply_foreign_group_write(ADAPTER, through_a_group), vec![1]);
+        assert_eq!(known(&store, 1).map(|(mask, _)| mask), Some((1 << 7) | (1 << 5)));
+        assert_eq!(known(&store, 2).map(|(mask, _)| mask), Some(1 << 3));
+        assert_eq!(known(&store, 3), None, "one bit of an unread mask is no mask");
+        let everyone = foreign(DaliTargetScope::Broadcast, None, 5, true);
+        assert_eq!(store.apply_foreign_group_write(ADAPTER, everyone), vec![1], "gear 2 was not in group 5");
+    }
+
+    #[test]
+    fn a_foreign_write_that_changes_nothing_or_names_no_group_is_not_announced() {
+        let store = store_with_members(&[(SHORT, Some(MEMBERSHIP))]);
+        for (aid, write) in [
+            (ADAPTER, foreign(DaliTargetScope::Short, Some(SHORT), 1, false)),
+            (ADAPTER, foreign(DaliTargetScope::Short, Some(SHORT), 2, true)),
+            (ADAPTER, foreign(DaliTargetScope::Short, Some(SHORT), GROUP_COUNT, false)),
+            (ADAPTER + 1, foreign(DaliTargetScope::Short, Some(SHORT), 2, false)),
+        ] {
+            assert!(store.apply_foreign_group_write(aid, write).is_empty(), "{write:?}");
+        }
+        assert_eq!(known(&store, SHORT), Some((MEMBERSHIP, AttributeSource::Readback)));
+        assert_eq!(store.dirty.pending_physical_device_banks(ADAPTER), 0);
     }
 }

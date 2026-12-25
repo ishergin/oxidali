@@ -9,10 +9,11 @@ use dali2rust_bus::{
 };
 use dali2rust_contracts::bus::{build_confirmation_envelope_with_product_error, event_envelope};
 use dali2rust_contracts::msg::{
-    AttributeGroupReadOutcome, BusCommandPayload, BusHealthVerdict, DaliAttributeGroup,
+    AttributeGroupReadOutcome, BusCommandPayload, BusHealthVerdict, ColorFamily, DaliAttributeGroup,
     DaliAttributeReadOutcomesEvent, DaliBusHealthProbeCommand, DaliBusHealthProbedEvent,
-    DaliLevelTransitionAppliedEvent, DaliReadAttributesCommand, DaliTargetScope, DeliveryStatus,
-    ErrorCode, LevelTransition, MemoryBankReadPreset, Origin, PollerSettingsChangedEvent,
+    DaliLevelTransitionAppliedEvent, DaliObservedFrameEvent, DaliReadAttributesCommand, DaliStopFadeAppliedEvent,
+    DaliTargetScope, DaliTargetStateAppliedEvent, DecodeStatus, DeliveryStatus, ErrorCode, LevelTransition,
+    LightSetpoint, MemoryBankReadPreset, ObservedFrameWidth, ObservedKind, Origin, PollerSettingsChangedEvent, PowerState,
     RegistrySliceReloadedEvent, RuntimeSource,
 };
 use dali2rust_contracts::SOURCE_ID_UNSPECIFIED;
@@ -48,6 +49,14 @@ impl PollTargetReadPort for StubRegistry {
             adapter_enabled: true,
         }
     }
+
+    fn may_be_read(&self, _adapter_id: u8, short_address: u8) -> bool {
+        lists(&self.devices, short_address)
+    }
+}
+
+fn lists(gears: &[PollTargetView], short_address: u8) -> bool {
+    gears.iter().any(|gear| gear.short_address == short_address)
 }
 
 impl PollerSettingsReadPort for StubRegistry {
@@ -57,15 +66,15 @@ impl PollerSettingsReadPort for StubRegistry {
 }
 
 fn device(short_address: u8) -> PollTargetView {
-    PollTargetView { short_address, is_dt8: false, is_dt6: false, declares_energy: false, declares_diagnostics: false, declares_switching: false, dali_groups: 0 }
+    PollTargetView { short_address, is_dt8: false, is_dt6: false, declares_energy: false, declares_diagnostics: false, declares_switching: false, dali_groups: 0, last_active_level_known: true, level_limits_known: true }
 }
 
 fn bound_device(short_address: u8, is_dt8: bool) -> PollTargetView {
-    PollTargetView { short_address, is_dt8, is_dt6: false, declares_energy: false, declares_diagnostics: false, declares_switching: false, dali_groups: 0 }
+    PollTargetView { short_address, is_dt8, is_dt6: false, declares_energy: false, declares_diagnostics: false, declares_switching: false, dali_groups: 0, last_active_level_known: true, level_limits_known: true }
 }
 
 fn bound_dt6_device(short_address: u8) -> PollTargetView {
-    PollTargetView { short_address, is_dt8: false, is_dt6: true, declares_energy: false, declares_diagnostics: false, declares_switching: false, dali_groups: 0 }
+    PollTargetView { short_address, is_dt8: false, is_dt6: true, declares_energy: false, declares_diagnostics: false, declares_switching: false, dali_groups: 0, last_active_level_known: true, level_limits_known: true }
 }
 
 fn outcomes_event(short_address: u8, outcome: AttributeGroupReadOutcome) -> DaliAttributeReadOutcomesEvent {
@@ -83,6 +92,7 @@ fn outcomes_event(short_address: u8, outcome: AttributeGroupReadOutcome) -> Dali
         extended: outcome,
         memory_banks: outcome,
         scene_colours: outcome,
+        fade_running: false,
     }
 }
 
@@ -185,6 +195,16 @@ impl Harness {
     fn release_one_as(&self, outcome: AttributeGroupReadOutcome) {
         let next = self.held.lock().expect("held").pop_front().expect("a held read");
         publish_outcomes(&self.publisher, next.correlation_id, next.target_adapter_id, next.command.short_address, outcome);
+    }
+
+    fn release_one_mid_fade(&self) {
+        let next = self.held.lock().expect("held").pop_front().expect("a held read");
+        let body = DaliAttributeReadOutcomesEvent {
+            fade_running: true,
+            ..outcomes_event(next.command.short_address, AttributeGroupReadOutcome::Success)
+        };
+        let ev = event_envelope(SOURCE_ID_UNSPECIFIED, next.correlation_id, next.target_adapter_id, Some(Origin::Internal), body);
+        assert_eq!(self.publisher.try_publish(BusChannel::Events, BusFrame::event(ev)), PublishResult::Queued);
     }
 
     fn release_probe(&self) {
@@ -1394,6 +1414,10 @@ impl PollTargetReadPort for ReplicatedSettings {
     fn list_poll_targets(&self, _adapter_id: u8) -> PollTargetSelection {
         PollTargetSelection { targets: self.devices.clone(), excluded_unbound: 0, adapter_enabled: true }
     }
+
+    fn may_be_read(&self, _adapter_id: u8, short_address: u8) -> bool {
+        lists(&self.devices, short_address)
+    }
 }
 
 impl PollerSettingsReadPort for ReplicatedSettings {
@@ -1468,6 +1492,10 @@ impl PollTargetReadPort for AdapterGate {
         let targets = if self.enabled { vec![device(1)] } else { Vec::new() };
         PollTargetSelection { targets, excluded_unbound: 0, adapter_enabled: self.enabled }
     }
+
+    fn may_be_read(&self, adapter_id: u8, short_address: u8) -> bool {
+        lists(&self.list_poll_targets(adapter_id).targets, short_address)
+    }
 }
 
 impl PollerSettingsReadPort for AdapterGate {
@@ -1506,6 +1534,10 @@ impl PollTargetReadPort for AdapterZeroSwitch {
         let enabled = adapter_id != 0 || self.enabled.load(Ordering::Relaxed);
         let targets = if enabled { vec![device(1), device(2)] } else { Vec::new() };
         PollTargetSelection { targets, excluded_unbound: 0, adapter_enabled: enabled }
+    }
+
+    fn may_be_read(&self, adapter_id: u8, short_address: u8) -> bool {
+        lists(&self.list_poll_targets(adapter_id).targets, short_address)
     }
 }
 
@@ -1650,6 +1682,8 @@ fn metered_device(short_address: u8, energy: bool, diagnostics: bool) -> PollTar
         declares_diagnostics: diagnostics,
         declares_switching: false,
         dali_groups: 0,
+        last_active_level_known: true,
+        level_limits_known: true,
     }
 }
 
@@ -2000,7 +2034,7 @@ fn an_up_or_down_is_read_back_from_the_gear_it_reached_with_the_poller_off() {
 }
 
 #[test]
-fn a_level_recall_is_not_read_back() {
+fn a_level_recall_between_known_limits_is_not_read_back() {
     let h = spawn_harness(grouped_installation(), true, Some(AttributeGroupReadOutcome::Success));
 
     publish_transition(&h.publisher, DaliTargetScope::Broadcast, 0, LevelTransition::RecallMaxLevel);
@@ -2099,4 +2133,193 @@ fn a_read_back_owed_beside_a_sweep_read_outlives_the_sweep() {
     h.release_one();
     wait_until(|| h.seen_len() == 2, WAIT);
     assert_eq!(seen_shorts(&h), vec![1, 2], "the watch went off, the UP's level is still unknown");
+}
+
+fn publish_foreign(publisher: &BusPublisher, kind: ObservedKind, group_id: u8, transition: Option<LevelTransition>) {
+    let ev = event_envelope(
+        SOURCE_ID_UNSPECIFIED,
+        0,
+        BusId::default().0,
+        Some(Origin::Sniffer),
+        DaliObservedFrameEvent {
+            registry_adapter_id: 0,
+            observed_kind: kind,
+            scope: DaliTargetScope::Group,
+            short_address: None,
+            group_id: Some(group_id),
+            scene_id: None,
+            setpoint: None,
+            dapc_observed: false,
+            level_transition: transition,
+            raw_frame: [0; 3],
+            raw_width: ObservedFrameWidth::Forward16,
+            decode_status: DecodeStatus::Decoded,
+            observed_at_ms: 0,
+            observed_at_mono_ms: 0,
+            unknown_color_family: ColorFamily::None,
+            written_group: None,
+        },
+    );
+    assert_eq!(publisher.try_publish(BusChannel::Events, BusFrame::event(ev)), PublishResult::Queued);
+}
+
+#[test]
+fn a_foreign_dim_of_a_group_is_read_back_once_the_key_is_let_go() {
+    let h = spawn_harness(grouped_installation(), true, Some(AttributeGroupReadOutcome::Success));
+
+    publish_foreign(&h.publisher, ObservedKind::LevelTransitionObserved, 3, Some(LevelTransition::StepUp));
+    publish_foreign(&h.publisher, ObservedKind::DimmingObserved, 3, Some(LevelTransition::Up));
+    wait_until(|| !h.interactive.quiet_for(Duration::from_secs(5)), WAIT);
+    assert_eq!(h.seen_len(), 0, "the foreign operator's hand is on the light");
+    wait_until(|| h.seen_len() == 2, WAIT);
+    assert_eq!(seen_shorts(&h), vec![1, 4], "each member of the group, and no one for the step");
+}
+
+fn publish_event(publisher: &BusPublisher, payload: impl Into<dali2rust_contracts::msg::BusEventPayload>) {
+    let ev = event_envelope(SOURCE_ID_UNSPECIFIED, 0, BusId::default().0, Some(Origin::Internal), payload);
+    assert_eq!(publisher.try_publish(BusChannel::Events, BusFrame::event(ev)), PublishResult::Queued);
+}
+
+fn switched(scope: DaliTargetScope, target: u8, power: PowerState, level: Option<u8>) -> DaliTargetStateAppliedEvent {
+    DaliTargetStateAppliedEvent {
+        registry_adapter_id: 0,
+        scope,
+        virtual_lamp_id: None,
+        short_address: (scope == DaliTargetScope::Short).then_some(target),
+        group_id: (scope == DaliTargetScope::Group).then_some(target),
+        setpoint: LightSetpoint { power, level, color: None },
+        dapc_applied: false,
+        source: RuntimeSource::Api,
+        applied_at_mono_ms: 0,
+        hold_hcl: true,
+    }
+}
+
+fn installation_with_a_forgotten_level(short_address: u8) -> StubRegistry {
+    let mut registry = grouped_installation();
+    for gear in &mut registry.devices {
+        gear.last_active_level_known = gear.short_address != short_address;
+    }
+    registry
+}
+
+// IEC 62386-102 §11.3.12
+#[test]
+fn a_recall_of_a_last_active_level_nobody_knows_is_read_back_from_that_gear_alone() {
+    let recalls: [fn(&BusPublisher); 3] = [
+        |publisher| publish_event(publisher, switched(DaliTargetScope::Group, 3, PowerState::On, None)),
+        |publisher| publish_transition(publisher, DaliTargetScope::Group, 3, LevelTransition::GoToLastActiveLevel),
+        |publisher| {
+            publish_foreign(publisher, ObservedKind::LevelTransitionObserved, 3, Some(LevelTransition::GoToLastActiveLevel));
+        },
+    ];
+    for recall in recalls {
+        let h = spawn_harness(installation_with_a_forgotten_level(4), true, Some(AttributeGroupReadOutcome::Success));
+        recall(&h.publisher);
+        publish_transition(&h.publisher, DaliTargetScope::Short, 2, LevelTransition::Up);
+        wait_until(|| h.seen_len() == 2, WAIT);
+        assert_eq!(seen_shorts(&h), vec![4, 2], "gear 1 went to a level the registry already holds");
+    }
+}
+
+// IEC 62386-102 §9.7.2
+#[test]
+fn a_recall_or_a_step_of_a_gear_whose_limits_nobody_read_is_read_back_from_that_gear_alone() {
+    let ours: fn(&BusPublisher, LevelTransition) = |publisher, transition| {
+        publish_transition(publisher, DaliTargetScope::Group, 3, transition);
+    };
+    let foreign: fn(&BusPublisher, LevelTransition) = |publisher, transition| {
+        publish_foreign(publisher, ObservedKind::LevelTransitionObserved, 3, Some(transition));
+    };
+    for (moves, transition) in [(ours, LevelTransition::RecallMaxLevel), (foreign, LevelTransition::StepDown)] {
+        let mut registry = grouped_installation();
+        registry.devices.iter_mut().for_each(|gear| gear.level_limits_known = gear.short_address != 4);
+        let h = spawn_harness(registry, true, Some(AttributeGroupReadOutcome::Success));
+        moves(&h.publisher, transition);
+        publish_transition(&h.publisher, DaliTargetScope::Short, 2, LevelTransition::Up);
+        wait_until(|| h.seen_len() == 2, WAIT);
+        assert_eq!(seen_shorts(&h), vec![4, 2], "{transition:?}: the limits of gear 1 are on record");
+    }
+}
+
+#[test]
+fn a_command_whose_level_the_registry_knows_is_not_read_back() {
+    let h = spawn_harness(installation_with_a_forgotten_level(4), true, Some(AttributeGroupReadOutcome::Success));
+
+    publish_event(&h.publisher, switched(DaliTargetScope::Short, 4, PowerState::On, Some(120)));
+    publish_event(&h.publisher, switched(DaliTargetScope::Short, 4, PowerState::Off, None));
+    publish_event(&h.publisher, switched(DaliTargetScope::Short, 4, PowerState::Unknown, None));
+    publish_event(&h.publisher, switched(DaliTargetScope::Short, 1, PowerState::On, None));
+    publish_transition(&h.publisher, DaliTargetScope::Short, 2, LevelTransition::Up);
+    wait_until(|| h.seen_len() >= 1, WAIT);
+    assert_eq!(seen_shorts(&h)[0], 2, "only the UP left a level unknown");
+}
+
+#[test]
+fn a_gear_still_fading_to_its_level_is_read_until_it_arrives() {
+    let h = spawn_harness(installation_with_a_forgotten_level(4), true, None);
+
+    publish_event(&h.publisher, switched(DaliTargetScope::Short, 4, PowerState::On, None));
+    wait_until(|| h.seen_len() == 1, WAIT);
+    h.release_one_mid_fade();
+    wait_until(|| h.seen_len() == 2, WAIT);
+    h.release_one();
+    assert!(remains_false_for(|| h.seen_len() > 2, Duration::from_millis(1_500)), "the fade is over: {:?}", seen_shorts(&h));
+}
+
+// IEC 62386-102 §9.5.9
+#[test]
+fn a_stopped_fade_is_read_back_whoever_stopped_it() {
+    let ours: fn(&BusPublisher) = |publisher| {
+        publish_event(publisher, DaliStopFadeAppliedEvent {
+            registry_adapter_id: 0,
+            scope: DaliTargetScope::Group,
+            virtual_lamp_id: None,
+            short_address: None,
+            group_id: Some(3),
+            source: RuntimeSource::Api,
+            applied_at_mono_ms: 0,
+        });
+    };
+    let foreign: fn(&BusPublisher) = |publisher| publish_foreign(publisher, ObservedKind::FadeStopObserved, 3, None);
+    for stop in [ours, foreign] {
+        let h = spawn_harness(grouped_installation(), true, Some(AttributeGroupReadOutcome::Success));
+        stop(&h.publisher);
+        wait_until(|| h.seen_len() == 2, WAIT);
+        assert_eq!(seen_shorts(&h), vec![1, 4], "the light stands short of the level the fade was going to");
+    }
+}
+
+#[test]
+fn a_dim_heard_while_passive_is_read_once_per_gear_after_the_takeover() {
+    let h = spawn_harness(grouped_installation(), true, Some(AttributeGroupReadOutcome::Success));
+    h.role.active.store(false, Ordering::Relaxed);
+
+    for _ in 0..3 {
+        publish_foreign(&h.publisher, ObservedKind::DimmingObserved, 3, Some(LevelTransition::Up));
+    }
+    wait_for_cycles(&h, 3);
+    assert!(
+        remains_false_for(|| h.seen_len() > 0 || h.held_probe_count() > 0, Duration::from_millis(1_500)),
+        "a passive controller puts nothing on the wire"
+    );
+    h.role.active.store(true, Ordering::Relaxed);
+    wait_until(|| h.seen_len() == 2, WAIT);
+    assert!(remains_false_for(|| h.seen_len() > 2, Duration::from_millis(1_500)), "{:?}", seen_shorts(&h));
+    assert_eq!(seen_shorts(&h), vec![1, 4], "the levels are unknown since the active controller's UP");
+}
+
+#[test]
+fn a_late_repeat_of_a_foreign_dim_pushes_its_read_back() {
+    const REPEATS: usize = 4;
+    let h = spawn_harness(grouped_installation(), true, Some(AttributeGroupReadOutcome::Success));
+    let repeat = || publish_foreign(&h.publisher, ObservedKind::DimmingObserved, 3, Some(LevelTransition::Up));
+    let mut last = Instant::now();
+    for _ in 0..REPEATS {
+        repeat();
+        last = Instant::now();
+        assert!(remains_false_for(|| h.seen_len() > 0, Duration::from_millis(200)), "the key is still down");
+    }
+    wait_until(|| h.seen_len() == 2, WAIT);
+    assert!(last.elapsed() >= Duration::from_millis(400), "a quiet spell is counted from the last repeat");
 }

@@ -36,6 +36,9 @@ fn inject_forward16(world: &mut DaliWorld, bytes: [u8; 2]) {
 
 const SET_SCENE_BASE: u8 = 0x40;
 const REMOVE_FROM_SCENE_BASE: u8 = 0x50;
+const ADD_TO_GROUP_BASE: u8 = 0x60;
+const REMOVE_FROM_GROUP_BASE: u8 = 0x70;
+const UP_OPCODE: u8 = 0x01;
 const QUERY_STATUS_OPCODE: u8 = 0x90;
 
 fn inject_pair(world: &mut DaliWorld, frame: [u8; 2]) {
@@ -54,6 +57,24 @@ async fn when_foreign_set_scene_pair(world: &mut DaliWorld, scene: u8, short: u8
 async fn when_foreign_remove_from_scene_pair(world: &mut DaliWorld, scene: u8, short: u8) {
     let frame = [command_address(short), REMOVE_FROM_SCENE_BASE | (scene & SCENE_NUMBER_MASK)];
     inject_pair(world, frame);
+}
+
+// GRP-081
+#[when(regex = r"^a foreign ADD TO GROUP (\d+) pair for short address (\d+) is observed on the bus$")]
+async fn when_foreign_add_to_group_pair(world: &mut DaliWorld, group: u8, short: u8) {
+    inject_pair(world, [command_address(short), ADD_TO_GROUP_BASE | group]);
+}
+
+// GRP-082
+#[when(regex = r"^a foreign REMOVE FROM GROUP (\d+) pair for short address (\d+) is observed on the bus$")]
+async fn when_foreign_remove_from_group_pair(world: &mut DaliWorld, group: u8, short: u8) {
+    inject_pair(world, [command_address(short), REMOVE_FROM_GROUP_BASE | group]);
+}
+
+// SYS-272
+#[when(regex = r"^a foreign UP for group (\d+) is observed on the bus$")]
+async fn when_foreign_group_up(world: &mut DaliWorld, group: u8) {
+    inject_forward16(world, [group_command_address(group), UP_OPCODE]);
 }
 
 // SYS-253
@@ -76,7 +97,7 @@ fn lamp_state_field(world: &DaliWorld, lamp: u8, pointer: &str) -> Option<Value>
         .and_then(|json| json.pointer(pointer).cloned())
 }
 
-// SYS-212 SYS-214 SYS-217 WS-042 RULE-036 RULE-039 SYS-246 SYS-258 SYS-263 SYS-264 RULE-106 RULE-107 RULE-109 RULE-123
+// SYS-212 SYS-214 SYS-217 WS-042 RULE-036 RULE-039 SYS-246 SYS-258 SYS-263 SYS-264 RULE-106 RULE-107 RULE-109 RULE-123 GRP-082 SYS-272
 #[when(regex = r"^a foreign DAPC frame for short address (\d+) level (\d+) is observed on the bus$")]
 async fn when_foreign_dapc_observed(world: &mut DaliWorld, short: u8, level: u8) {
     inject_forward16(world, [short << 1, level]);
@@ -295,7 +316,7 @@ async fn then_vl_runtime_colour_unknown(world: &mut DaliWorld, lamp: u8) {
     assert!(left.is_empty(), "virtual lamp {lamp} still states a colour in {left:?}");
 }
 
-// SYS-210 SYS-211 SYS-212 SYS-213 SYS-214 SYS-241 RULE-031 RULE-036 RULE-038 RULE-039 SYS-246 SYS-258 SYS-263 RULE-106 RULE-107 RULE-123
+// SYS-210 SYS-211 SYS-212 SYS-213 SYS-214 SYS-241 RULE-031 RULE-036 RULE-038 RULE-039 SYS-246 SYS-258 SYS-263 RULE-106 RULE-107 RULE-123 GRP-081 GRP-082 SYS-272
 #[then(regex = r"^the virtual lamp (\d+) runtime level should eventually be (\d+)$")]
 async fn then_vl_runtime_level_eventually(world: &mut DaliWorld, lamp: u8, level: u8) {
     wait_until(
@@ -332,7 +353,7 @@ async fn then_vl_runtime_cct_eventually(world: &mut DaliWorld, lamp: u8, kelvin:
     );
 }
 
-// SYS-210 SYS-211 SYS-212 SYS-213 SYS-241 RULE-031
+// SYS-210 SYS-211 SYS-212 SYS-213 SYS-241 RULE-031 GRP-081
 #[then(regex = r#"^the virtual lamp (\d+) last_dapc_source should be "([^"]+)"$"#)]
 async fn then_vl_last_dapc_source(world: &mut DaliWorld, lamp: u8, expected: String) {
     let json = lamp_state_field(world, lamp, "/state/last_dapc_source");

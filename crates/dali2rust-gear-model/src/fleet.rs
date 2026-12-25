@@ -102,6 +102,7 @@ impl GearFleet {
         self.now_ms = self.now_ms.max(now_ms);
         let now = self.now_ms;
         for gear in &mut self.gears {
+            gear.advance_to_ms(now);
             if let Some(pending) = gear.pending_random.filter(|p| now >= p.ready_at_ms) {
                 gear.spec.random_address = pending.address;
                 gear.pending_random = None;

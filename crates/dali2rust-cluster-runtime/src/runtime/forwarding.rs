@@ -135,7 +135,9 @@ fn observed_verb(observed: &DaliObservedFrameEvent) -> Option<LightVerb> {
         ObservedKind::SceneRecallObserved
         | ObservedKind::UnknownObserved
         | ObservedKind::SceneWriteObserved
-        | ObservedKind::SceneRemovalObserved => None,
+        | ObservedKind::SceneRemovalObserved
+        | ObservedKind::GroupAddObserved
+        | ObservedKind::GroupRemovalObserved => None,
     }
 }
 

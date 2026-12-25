@@ -1,4 +1,5 @@
 pub mod device_memory;
+mod fade;
 pub mod firmware_image;
 pub mod firmware_receiver;
 pub mod fleet;

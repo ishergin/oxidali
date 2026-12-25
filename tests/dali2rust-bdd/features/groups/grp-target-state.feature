@@ -76,3 +76,14 @@ Feature: Group target state
       | {"dim":7}                         | invalid_value |
       | {"dim":"up","power":"on"}         | invalid_value |
       | {"dim":"up","recall":"max_level"} | invalid_value |
+
+  @id:GRP-083
+  Scenario: A group command during a scan answers 504 when the scan outlasts the confirmation, and still reaches the wire
+    Given a golden control-gear discovery script for short address 0
+    And the DALI transport parks the next exchange for 2500 milliseconds
+    When I start a discovery run for adapter 0
+    Then the response status should be 202
+    When I PUT JSON {"power":"on","level":190} to "/api/v1/adapters/0/groups/7/target-state"
+    Then the response status should be 504
+    And the response body should contain "confirmation_timeout"
+    And the level 190 for group 7 should eventually reach the wire

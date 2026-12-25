@@ -1323,3 +1323,54 @@ fn a_channel_staged_again_from_a_read_dtr_is_known_again() {
     let color = body.setpoint.as_ref().and_then(|sp| sp.color.as_ref()).expect("rgb colour");
     assert_eq!((color.mode, color.r, color.g, color.b), (ColorMode::Rgb, 255, 55, 79));
 }
+
+const ADD_SHORT_3_TO_GROUP_5: [u8; 2] = [(3 << 1) | 1, 0x65];
+const REMOVE_GROUP_7_FROM_GROUP_5: [u8; 2] = [0x8F, 0x75];
+const DAPC_TO_SHORT_17: [u8; 2] = [17 << 1, 180];
+
+#[test]
+fn a_foreign_membership_pair_is_one_group_write() {
+    for (bytes, kind, scope, short, group) in [
+        (ADD_SHORT_3_TO_GROUP_5, ObservedKind::GroupAddObserved, DaliTargetScope::Short, Some(3), None),
+        (REMOVE_GROUP_7_FROM_GROUP_5, ObservedKind::GroupRemovalObserved, DaliTargetScope::Group, None, Some(7)),
+        ([0xFF, 0x6F], ObservedKind::GroupAddObserved, DaliTargetScope::Broadcast, None, None),
+    ] {
+        let harness = spawn_harness();
+        harness.tx.send(forward16_at(bytes, 1_000)).expect("send");
+        harness.tx.send(forward16_at(bytes, 1_040)).expect("send");
+        let (_, body) = recv_observed(&harness);
+        assert_eq!((body.observed_kind, body.scope), (kind, scope));
+        assert_eq!((body.short_address, body.group_id), (short, group), "who was written");
+        assert_eq!(body.written_group, Some(bytes[1] & 0x0F), "which group it was written into");
+        assert_eq!(harness.counters.unknown_seen.load(Relaxed), 0, "a command we read is no unknown frame");
+        assert_eq!(scene_writes(&harness), 0, "a membership is no scene");
+    }
+}
+
+#[test]
+fn half_a_membership_pair_writes_nothing() {
+    for second in [
+        forward16_at(ADD_SHORT_3_TO_GROUP_5, 1_200),
+        forward16_at([(3 << 1) | 1, 0x66], 1_040),
+        forward16_at([(4 << 1) | 1, 0x65], 1_040),
+    ] {
+        let harness = spawn_harness();
+        harness.tx.send(forward16_at(ADD_SHORT_3_TO_GROUP_5, 1_000)).expect("send");
+        harness.tx.send(second).expect("send");
+        harness.tx.send(forward16_at(DAPC_TO_SHORT_17, 1_400)).expect("send");
+        let (_, body) = recv_observed(&harness);
+        assert_eq!(body.observed_kind, ObservedKind::TargetStateObserved, "IEC 62386-102 §11.4.17: executed only when repeated");
+    }
+}
+
+// IEC 62386-101 §9.3
+#[test]
+fn a_membership_pair_split_by_another_command_writes_nothing() {
+    let harness = spawn_harness();
+    harness.tx.send(forward16_at(ADD_SHORT_3_TO_GROUP_5, 1_000)).expect("send");
+    harness.tx.send(forward16_at(DAPC_TO_SHORT_17, 1_040)).expect("send");
+    harness.tx.send(forward16_at(ADD_SHORT_3_TO_GROUP_5, 1_080)).expect("send");
+    harness.tx.send(forward16_at(DAPC_TO_SHORT_17, 1_400)).expect("send");
+    let kinds = [recv_observed(&harness).1.observed_kind, recv_observed(&harness).1.observed_kind];
+    assert_eq!(kinds, [ObservedKind::TargetStateObserved; 2], "the two halves were not consecutive");
+}
