@@ -6,13 +6,13 @@ use dali2rust_adapters::dali::transport::mock::MockDaliTransport;
 use dali2rust_dali_runtime::runtime::controller::DaliController;
 use dali2rust_dali_runtime::runtime::executor::arbitration::enable_peer_controller;
 use dali2rust_dali_runtime::runtime::executor::SemanticDaliError;
-use dali2rust_domain::dali::controller::{DaliApplicationController, WireHold};
+use dali2rust_domain::dali::controller::{DaliApplicationController, LineWait, WireHold};
 use dali2rust_domain::dali::dev103::address::Device103Address;
 use dali2rust_domain::dali::dev103::command::Device103Command;
 use dali2rust_domain::dali::frame::HoldCause;
 use dali2rust_domain::dali::ses::DaliPriority;
 use dali2rust_platform::dali::TransferOutcome;
-use dali2rust_test_support::StoppedClock;
+use dali2rust_test_support::{AdvancingClock, StoppedClock};
 
 const PEER: u8 = 7;
 const YES: u8 = 0xFF;
@@ -85,10 +85,29 @@ fn a_peer_that_answers_after_its_enable_takes_the_bus() {
 
 // IEC 62386-103 §11.6.16
 #[test]
-fn a_silent_peer_is_named_and_the_bus_stays_here() {
+fn a_silent_peer_is_asked_once_more_then_named_and_the_bus_stays_here() {
     let bus = bus(None);
     assert_eq!(hand_over(&bus, Arc::new(Free)), Err(SemanticDaliError::Conflict("peer_not_enabled")));
+    assert_eq!(sent(&bus), vec![enable(), enable(), query(), query()]);
+}
+
+#[test]
+fn a_question_that_no_longer_fits_the_request_is_not_put() {
+    const A_LONG_WAIT_MS: u64 = 600;
+    let bus = bus(None);
+    let mut controller = DaliController::new(Arc::clone(&bus), Box::new(AdvancingClock::new(A_LONG_WAIT_MS)));
+    let handed = controller.with_line_wait(LineWait::WholeCommand, |c| enable_peer_controller(c, PEER));
+    assert_eq!(handed, Err(SemanticDaliError::Conflict("peer_not_enabled")));
     assert_eq!(sent(&bus), vec![enable(), enable(), query()]);
+}
+
+#[test]
+fn a_peer_silent_after_a_press_it_left_to_others_answers_the_second_question() {
+    let bus = bus(Some(YES));
+    first_pass_ends_with(&bus, TransferOutcome::NoAnswer);
+    assert_eq!(hand_over(&bus, Arc::new(Free)), Ok(()));
+    assert_eq!(sent(&bus), vec![enable(), enable(), query(), query()]);
+    assert!(!continues_the_transaction(&bus, 3), "the pause ended the transaction");
 }
 
 // IEC 62386-103 §9.9.3

@@ -35,6 +35,7 @@ pub(crate) fn input_event(registry_adapter_id: u8, short_address: u8) -> DaliInp
         typed_value: 0,
         observed_at_ms: 0,
         observed_at_mono_ms: 0,
+        heard_passive: false,
     }
 }
 

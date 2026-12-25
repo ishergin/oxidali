@@ -237,7 +237,7 @@ async fn given_clock_reads(world: &mut DaliWorld, minutes: u64) {
     set_clock(world, minutes);
 }
 
-// HCL-051 HCL-053 HCL-061 HCL-064 HCL-060 HCL-077 RULE-060 RULE-062 CLU-100 HCL-083
+// HCL-051 HCL-053 HCL-061 HCL-064 HCL-060 HCL-077 RULE-060 RULE-062 CLU-100 HCL-083 RED-077 RED-100
 #[when(regex = r"^the scheduler has run (\d+) more ticks$")]
 async fn when_scheduler_ticks(world: &mut DaliWorld, count: u64) {
     let port = world.server_port();

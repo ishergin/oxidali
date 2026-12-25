@@ -400,9 +400,11 @@ fn spawn_hcl_worker(
     bus_id: BusId,
     hcl: HclSchedulerDeps,
     beats: &RedundancyBeats,
+    leads_a_pair: bool,
 ) -> HclWorker {
     let counters = Arc::new(dali2rust_hcl_runtime::HclSchedulerCounters::default());
-    let overrides: dali2rust_hcl_runtime::SharedOverrideLedger = Arc::default();
+    let ledger = dali2rust_hcl_runtime::OverrideLedger::that_waits_for_the_peer(leads_a_pair);
+    let overrides: dali2rust_hcl_runtime::SharedOverrideLedger = Arc::new(std::sync::Mutex::new(ledger));
     let handle = dali2rust_hcl_runtime::spawn_hcl_scheduler_worker(
         rx,
         conf_rx,
@@ -529,13 +531,25 @@ pub(crate) struct ReplicationDepsIn {
     pub redundancy: Arc<dyn dali2rust_domain::registry::RedundancySettingsReadPort>,
     pub dali: Arc<dyn dali2rust_domain::registry::DaliSettingsReadPort>,
     pub persisted: Arc<dali2rust_redundancy_runtime::PersistedConfigMark>,
+    pub schedules: Arc<dyn dali2rust_domain::registry::HclScheduleReadPort>,
 }
+
+impl ReplicationDepsIn {
+    fn leads_a_pair(&self) -> bool {
+        let settings = self.redundancy.redundancy_settings_view();
+        let active = self.dali.dali_settings_view().application_active;
+        dali2rust_redundancy_runtime::should_wake(settings.enabled, active, &settings.peer_url)
+    }
+}
+
+type HclClockAndHolds = (Arc<dyn dali2rust_platform::wall_clock::WallClock>, dali2rust_hcl_runtime::SharedOverrideLedger);
 
 fn spawn_replication(
     ev_rx: BusSubscriberRx,
     publisher: &BusPublisher,
     bus_id: BusId,
     deps: ReplicationDepsIn,
+    (clock, overrides): HclClockAndHolds,
 ) -> ReplicationWorker {
     let counters = Arc::new(dali2rust_redundancy_runtime::ReplicationCounters::default());
     let handle = dali2rust_redundancy_runtime::spawn_replication_worker(
@@ -550,6 +564,11 @@ fn spawn_replication(
             counters: Arc::clone(&counters),
             persisted: deps.persisted,
             ledger: dali2rust_redundancy_runtime::ReplicationLedger::default(),
+            hand_set: dali2rust_redundancy_runtime::HandSetPorts {
+                clock,
+                schedules: deps.schedules,
+                holds: Arc::new(dali2rust_hcl_runtime::HclOverrideLedgerRead::new(overrides)),
+            },
         },
     );
     ReplicationWorker { handle, counters }
@@ -586,6 +605,7 @@ fn replication_deps(
             as Arc<dyn dali2rust_domain::registry::RedundancySettingsReadPort>,
         dali: Arc::clone(store) as Arc<dyn dali2rust_domain::registry::DaliSettingsReadPort>,
         persisted,
+        schedules: Arc::clone(store) as Arc<dyn dali2rust_domain::registry::HclScheduleReadPort>,
     }
 }
 
@@ -708,7 +728,9 @@ fn spawn_periodic_workers(
         operations,
         beats,
     } = inputs;
-    let hcl = spawn_hcl_worker(channels.hcl_rx, channels.hcl_conf, publisher, bus_id, hcl, beats);
+    let clock = Arc::clone(&hcl.clock);
+    let leads_a_pair = redundancy.replication.leads_a_pair();
+    let hcl = spawn_hcl_worker(channels.hcl_rx, channels.hcl_conf, publisher, bus_id, hcl, beats, leads_a_pair);
     let (poller, poller_counters) = spawn_poller_worker_thread(
         channels.poller_ev,
         channels.poller_conf,
@@ -725,8 +747,8 @@ fn spawn_periodic_workers(
     } = spawn_rules((channels.rules_cmd, channels.rules_conf), publisher, bus_id, rules_deps, &hcl, beats);
     let arbitration =
         spawn_arbitration(channels.arbitration_ev, publisher, bus_id, redundancy.arbitration);
-    let replication =
-        spawn_replication(channels.replication_ev, publisher, bus_id, redundancy.replication);
+    let holds = (clock, Arc::clone(&hcl.overrides));
+    let replication = spawn_replication(channels.replication_ev, publisher, bus_id, redundancy.replication, holds);
     PeriodicWorkers {
         arbitration,
         replication,

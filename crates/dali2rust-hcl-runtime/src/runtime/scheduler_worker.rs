@@ -111,6 +111,7 @@ struct SchedulerState {
     last_published: HashMap<TargetKey, PublishRecord>,
     published_from: Option<Vec<HclScheduleView>>,
     tick: Option<TickScope>,
+    held_for_the_peer: bool,
 }
 
 #[derive(Default)]
@@ -142,6 +143,7 @@ impl SchedulerState {
             last_published: HashMap::new(),
             published_from: None,
             tick: None,
+            held_for_the_peer: false,
         }
     }
 
@@ -268,7 +270,7 @@ fn run_loop(rx: BusSubscriberRx, conf_rx: BusSubscriberRx, deps: SchedulerDeps) 
     let period = Duration::from_millis(deps.config.tick_period_ms);
     let mut next_tick = Instant::now();
     loop {
-        if Instant::now() >= next_tick {
+        if Instant::now() >= next_tick || the_peer_was_asked(&state, &deps) {
             run_tick(&mut state, &rx, &conf_rx, &deps);
             WORKER_STACK.note("tick");
             next_tick = Instant::now() + period;
@@ -286,6 +288,14 @@ fn run_loop(rx: BusSubscriberRx, conf_rx: BusSubscriberRx, deps: SchedulerDeps) 
         }
         drain_stale_confirmations(&conf_rx);
     }
+}
+
+fn waits_for_the_peer(deps: &SchedulerDeps) -> bool {
+    lock_ledger(&deps.overrides).waits_for_the_peer()
+}
+
+fn the_peer_was_asked(state: &SchedulerState, deps: &SchedulerDeps) -> bool {
+    state.held_for_the_peer && !waits_for_the_peer(deps)
 }
 
 fn apply_frame(state: &mut SchedulerState, deps: &SchedulerDeps, frame: &BusFrame) {
@@ -449,7 +459,7 @@ fn runtime_commit(body: &RuntimeStateChangedEvent) -> RuntimeCommit {
 }
 
 fn suspend_hit_targets(state: &mut SchedulerState, deps: &SchedulerDeps, commit: &RuntimeCommit) {
-    if !commit.overrides() {
+    if !commit.overrides() || !deps.role.dali_settings_view().application_active {
         return;
     }
     let Some(local) = deps.clock.local() else {
@@ -521,6 +531,7 @@ fn tick_is_due(deps: &SchedulerDeps) -> Option<LocalCivilTime> {
 
 fn publishing_paused(deps: &SchedulerDeps) -> bool {
     deps.hold.engaged()
+        || waits_for_the_peer(deps)
         || !deps.role.dali_settings_view().application_active
         || deps.role.quiescent_remaining_ms().is_some()
 }
@@ -532,6 +543,7 @@ fn run_tick(
     deps: &SchedulerDeps,
 ) {
     deps.counters.ticks.fetch_add(1, Ordering::Relaxed);
+    state.held_for_the_peer = waits_for_the_peer(deps);
     let Some(local) = tick_is_due(deps) else {
         return;
     };

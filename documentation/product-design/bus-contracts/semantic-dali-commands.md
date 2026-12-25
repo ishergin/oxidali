@@ -233,6 +233,7 @@ min/max — только когда ответы так и не устоялис
 | `DaliDiscoverDevicesCommand` | прогресс скана, итог сверки, сигнал операции | реестр: записи устройств |
 | `DaliReadAttributesCommand` | чанки атрибутов, чанки банков, исходы по группам | реестр (доказательства) и проектор (runtime) |
 | `DaliBusHealthProbeCommand` | `DaliBusHealthProbedEvent` или, без вердикта, подтверждение `ExecutionFailed` | счётчики поллера, дисплей; подтверждение освобождает слот probe |
+| `DaliLampPowerReadCommand` | `DaliLampPowerReadEvent` | правила; в реестр не проецируется: ответ группы не называет, какая лампа горит |
 | коммиссионинг | `DaliDeviceIdentifiedEvent`, `DaliAddressingCompletedEvent`, `DaliDeviceReplacedEvent`; шаг — подтверждение | трекер; реестр переносит запись и публикует `PhysicalDeviceChangedEvent` обоих адресов и `VirtualLampChangedEvent` каждой лампы, чья привязка или прибор сменились; если лампа отказавшего осталась на адресе — ещё один `GroupMatrixChangedEvent` и `SceneMatrixChangedEvent` каждой сцены |
 | Part 103 | прогресс скана, `Dali103InstanceConfiguredEvent`, `Dali103DeviceConfiguredEvent`, `Dali103ManualConfigReadEvent`, сигнал операции | реестр устройств ввода |
 | `Dali103ButtonStatusReadCommand` | `Dali103ButtonStatusReadEvent` | реестр: присутствие кнопки и группа контроллеров; поллер: слот вопроса и срок следующего |

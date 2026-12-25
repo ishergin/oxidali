@@ -15,6 +15,9 @@ use super::{NodeSender, Reading};
 
 impl NodeSender<'_> {
     pub(super) fn on_input_event(&mut self, observed: &DaliInputEventObservedEvent) {
+        if observed.is_left_to_others() {
+            return;
+        }
         let reading = Reading::of(self.ports);
         if self.mode_refusal(&reading).is_some() || !reading.settings.share_input_events {
             return;

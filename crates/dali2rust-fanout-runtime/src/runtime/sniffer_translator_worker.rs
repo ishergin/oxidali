@@ -1132,6 +1132,7 @@ fn input_event_payload(
         typed_value: value,
         observed_at_ms: raw.observed_at_ms,
         observed_at_mono_ms: raw.observed_at_mono_ms,
+        heard_passive: raw.heard_passive,
     }
 }
 

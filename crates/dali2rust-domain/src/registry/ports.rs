@@ -24,7 +24,7 @@ use super::product_objects::{
     VirtualLampCapabilityView, VirtualLampSnapshot, VirtualLampView,
 };
 use super::settings::{
-    ApplicationActiveMover, DaliSettingsView, DisplaySettingsView, HclOverrideView, HclScheduleView, PoliciesView,
+    ApplicationActiveMover, DaliSettingsView, DisplaySettingsView, HclHoldsView, HclOverrideView, HclScheduleView, PoliciesView,
     PolicyApplyCell, PollTargetSelection, PollerSettingsView, RedundancySettingsView,
 };
 
@@ -42,6 +42,14 @@ impl<T: HclScheduleReadPort + GroupReadPort> HclSchedulerReadPort for T {}
 
 pub trait HclOverrideReadPort: Send + Sync {
     fn hcl_override_view(&self, schedule_id: &str) -> HclOverrideView;
+}
+
+pub trait HclHoldsPort: Send + Sync {
+    fn hcl_holds(&self) -> HclHoldsView;
+
+    fn waits_for_the_peer(&self) -> bool;
+
+    fn peer_was_asked(&self);
 }
 
 pub trait PollerSettingsReadPort: Send + Sync {

@@ -283,6 +283,7 @@ pub(crate) fn hydrate_buttons_inner(inner: &mut Inner, slice: &PersistableButton
     inner.input_devices_revision = inner.input_devices_revision.saturating_add(1);
 }
 
+pub(crate) mod leftovers;
 mod port_mode;
 mod presence;
 mod replace;
@@ -295,3 +296,6 @@ pub(super) mod tests;
 
 #[cfg(test)]
 mod moved_records_tests;
+
+#[cfg(test)]
+mod stored_leftovers_tests;

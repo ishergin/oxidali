@@ -8,6 +8,7 @@ use dali2rust_platform::slice_store::SliceKey;
 
 use super::super::device_references::Device;
 use super::super::input_devices::{InputDeviceRecord, InstanceRecord};
+use super::super::persistence_slices::ReplacementStage;
 use super::super::store::{Inner, RegistryStore};
 use super::port_mode::listed;
 use super::{Buttons, DeviceKey, Heard, HeldButton};
@@ -134,18 +135,23 @@ struct Newcomer {
 }
 
 impl Inner {
+    pub(super) fn bring_the_device_home(&mut self, home: DeviceKey, left: DeviceKey) -> bool {
+        let Some(arrived) = self.input_devices.remove(&left) else {
+            return false;
+        };
+        self.retracted_inputs.insert(left, arrived.instance_views());
+        if let Some(gone) = self.input_devices.remove(&home) {
+            self.input_devices.insert(home, arrived.take_the_place_of(gone));
+        }
+        true
+    }
+
     fn finish_the_replacement(&mut self, home: DeviceKey, left: DeviceKey, newcomer: Newcomer) -> Vacated {
         let serial = newcomer.serial;
-        let arrived = self.buttons.holds(left, serial).then(|| self.input_devices.remove(&left)).flatten();
-        let vacated = arrived.is_some();
-        if let Some(arrived) = arrived {
-            self.retracted_inputs.insert(left, arrived.instance_views());
-            if let Some(gone) = self.input_devices.remove(&home) {
-                self.input_devices.insert(home, arrived.take_the_place_of(gone));
-            }
-        }
+        let vacated = self.buttons.holds(left, serial) && self.bring_the_device_home(home, left);
         self.buttons.take_the_place(home, left, newcomer);
-        self.buttons.replacements.finish(home, serial);
+        let stage = if vacated { ReplacementStage::LeavesItsDevice } else { ReplacementStage::Finished };
+        self.buttons.replacements.finish(home, serial, stage);
         self.input_devices_revision = self.input_devices_revision.saturating_add(1);
         log::info!("registry: button a{}/s{} was replaced by the one from s{}", home.0, home.1, left.1);
         self.key_actions.forget_the_displaced(serial);
@@ -162,6 +168,7 @@ struct Vacated {
 impl RegistryStore {
     fn finish_and_mark(&self, inner: &mut Inner, home: DeviceKey, left: DeviceKey, newcomer: Newcomer) -> Vec<DeviceKey> {
         let Vacated { device, keys_dropped } = inner.finish_the_replacement(home, left, newcomer);
+        [home, left].into_iter().for_each(|key| self.tell_the_sensors_at(inner, key));
         [SliceKey::InputDevices { bank: 0 }, SliceKey::Buttons]
             .into_iter()
             .for_each(|slice| self.note_a_moved_record(slice, Device::input(home)));

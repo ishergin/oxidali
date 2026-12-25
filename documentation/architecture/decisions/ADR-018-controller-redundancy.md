@@ -105,6 +105,45 @@ application controllers while a controller is alive — a button disabled that w
 exactly when it is needed; a different answer from the button — the answer is normative, and
 third-party devices rely on it.
 
+### The role at the moment a press is heard decides who does it
+
+A button that acts by itself when the controller is gone asks who leads twice, right after its
+event. The unit that would do the press and the unit that answers the question must therefore be
+the same one, although the role may move between the two frames.
+
+- **The capture decides once, for the execution and for the answer.** The bus unit
+  ([ADR-030](ADR-030-controller-as-a-part-103-bus-unit.md)) marks an input event with the role it
+  was heard in, and the mark travels with the event. A press heard while passive is never done
+  here, even if the role moves before its command would reach the wire; it is not replayed either,
+  because the button that heard two silences has acted already. Only presses are left like this: a
+  sensor never acts by itself, so its reports keep to the role of the moment.
+- **Having left a press to the button, the unit leaves its question too.** It stays silent to
+  `QUERY APPLICATION CONTROLLER ENABLED` for `PRESS_SILENCE_MS` after the event, and again after
+  each question it left in that time, so the second question on a busy line is covered; all of it
+  ends `QUESTIONS_WITHIN_MS` after the event, whoever goes on asking. The next press heard while
+  leading ends the silence. Readings of occupancy and light sensors neither start nor end it: the
+  registry tells the bus unit which instances are sensors, because most event frames do not carry
+  the instance type. The peer's probe is the same frame, so the silence is shorter than the
+  shortest probe interval.
+- **The planned switchover asks a silent peer once more** after the silence: a peer that left a
+  press to others a moment ago is as silent as one the `ENABLE` never reached.
+- **A primary that boots with redundancy enabled does not lead for `boot_listen_ms`.** The standby
+  still holds the bus and does the presses. The primary goes on answering the probe, which is what
+  makes the standby give way, and the first probe it answered ends the wait. Settings it adopts at
+  boot also start one silence, for a press it may have missed by a moment.
+- **The wait must span two probe intervals**, because one probe may fall into such a silence. A shorter
+  one lets both units lead until the next probe, and a press in that time is done twice. The setting
+  is not refused: each unit knows only its own interval.
+- **The wait is not cut short when no probe is heard.** Two intervals without a probe do not prove that
+  nobody leads: the interval is the unit's own and the peer's may be longer, and a peer that leads
+  sends its probe behind its other work, a scan or a button update, while it goes on doing presses.
+  The price is that with the peer dead or absent, buttons that only send events and panels do
+  nothing for `boot_listen_ms` after a boot; a button with a spare action covers itself.
+
+Rejected: an exception for the unit's own short address when `takeover_after_missed` is 1 — the
+probe never asks that address, and the only unit it could wrong is a booting primary, which then
+has a standby in the lead, as after any reboot.
+
 ### Functional liveness: a lease that a wedged worker cannot renew
 
 Arbitration proves that the answering unit is alive, not that the controller works. So
@@ -121,6 +160,24 @@ and for the length of a scan.
 - **Runtime state is never replicated.** Levels, colour and status flags are projected
   from observed traffic by the same translator the active controller uses for foreign
   frames; a second producer for those fields would prove nothing about the real one.
+- **One exception: what a person holds over an HCL schedule.** No frame carries that decision: a
+  level set by hand and the schedule's own point look the same to a passive unit. A unit that
+  follows its peer reads the peer's list (`GET /api/v1/redundancy/hcl-holds`) next to its usual
+  pull and repeats it through the ordinary hold and clear commands, so the HCL worker stays the
+  only owner. The list is volatile, names its day and is taken only on the same day. A primary that
+  boots into the lead asks its peer before its schedules drive anything; without an answer they
+  start `PEER_WITHIN_MS` after the clock is known, the last question's own deadline included. An older
+  peer has no such list, so a level set while it leads does not outlive the takeover. Foreign frames
+  could tell the unit of such a level only for a lamp its own schedules had driven, that is when it
+  had already led earlier the same day; that one case is given up, because the same frames make the
+  peer's schedule points look like a person's. A level set less than one pull period before the leader dies is lost. Rejected: a
+  configuration slice — a flash write per touch of a dimmer, for a fact that ends at midnight;
+  resuming from the lamps' levels — a level that differs from the curve does not say who set it.
+- **A toggle on lamps of unknown state reads the lamps first.** A primary that returns knows no lamp's
+  power, while the standby still in the lead knows it; planned from the unknown, one press would
+  switch on here and off there. The rules engine asks the wire (`QUERY LAMP POWER ON`), goes on to
+  the step's next target past a silent one, a second for the whole step, and drops the step if anybody
+  else commands the lamp meanwhile.
 - **Configuration is pulled over HTTP** by the passive unit from its peer's slice
   export into the registry's import stage; only a reload command crosses the bus, and the
   registry worker writes the slices of the pass that decode and reloads once

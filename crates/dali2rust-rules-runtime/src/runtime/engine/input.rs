@@ -1,6 +1,6 @@
 use dali2rust_contracts::msg::{ClusterHintTarget, ClusterSourceClass, RuntimeSource};
 use dali2rust_contracts::rule_command_depth;
-use dali2rust_rules_model::ReadScope;
+use dali2rust_rules_model::{LightTarget, ReadScope};
 
 use super::world::HclTargetKey;
 
@@ -33,6 +33,27 @@ pub enum ChangeOrigin {
     Cluster,
     Rule { depth: u8 },
     Unproven,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Commander {
+    SomebodyElse,
+    PerhapsThisRule,
+}
+
+impl Commander {
+    #[must_use]
+    pub const fn of(source: RuntimeSource) -> Option<Self> {
+        match source {
+            RuntimeSource::Api | RuntimeSource::Mqtt | RuntimeSource::Sniffer => Some(Self::SomebodyElse),
+            RuntimeSource::Rules | RuntimeSource::Cluster => Some(Self::PerhapsThisRule),
+            RuntimeSource::Hcl
+            | RuntimeSource::ClusterHcl
+            | RuntimeSource::Readback
+            | RuntimeSource::Poller
+            | RuntimeSource::AdapterProxy => None,
+        }
+    }
 }
 
 impl From<RuntimeSource> for ChangeOrigin {
@@ -116,6 +137,15 @@ pub enum EngineInput<'a> {
     RunRule {
         name: &'a str,
         dry: bool,
+    },
+    LitAnswered {
+        target: LightTarget,
+        lit: Option<bool>,
+    },
+    LampCommanded {
+        adapter_id: u8,
+        lamp_id: u8,
+        by: Commander,
     },
     Tick,
     RuleFailed {

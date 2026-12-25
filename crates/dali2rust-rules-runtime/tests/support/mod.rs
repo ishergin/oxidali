@@ -24,6 +24,13 @@ pub fn engine(source: &str) -> Engine {
     eng
 }
 
+pub const NEWS_WITHIN_MS: u64 = 100;
+
+pub fn answered(engine: &mut Engine, target: LightTarget, lit: Option<bool>, world: &WorldSnapshot) -> Vec<ActivationOutcome> {
+    assert_eq!(engine.handle(EngineInput::LitAnswered { target, lit }, world), [], "news of another controller may be on its way");
+    engine.handle(EngineInput::Tick, &WorldSnapshot { now_ms: world.now_ms + NEWS_WITHIN_MS, ..world.clone() })
+}
+
 pub fn world(now_ms: u64) -> WorldSnapshot {
     WorldSnapshot::empty(now_ms)
 }

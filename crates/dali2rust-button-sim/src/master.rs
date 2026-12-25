@@ -48,6 +48,7 @@ pub struct MasterSetup {
     pub clock_ppm: i64,
     pub task_delay_us: u64,
     pub bus_unit: Option<BusUnitNvm>,
+    pub boot_listen_ms: u32,
     pub poll: Poll,
 }
 
@@ -59,7 +60,7 @@ pub enum Poll {
 
 impl Default for MasterSetup {
     fn default() -> Self {
-        Self { seed: 1, clock_ppm: 0, task_delay_us: 200, bus_unit: None, poll: Poll::ParksToNextTick }
+        Self { seed: 1, clock_ppm: 0, task_delay_us: 200, bus_unit: None, boot_listen_ms: 0, poll: Poll::ParksToNextTick }
     }
 }
 
@@ -366,7 +367,7 @@ impl Master {
             parts,
             sniffer: SnifferTask::default(),
             observed: Vec::new(),
-            unit: setup.bus_unit.map(first_snapshot),
+            unit: setup.bus_unit.map(|nvm| first_snapshot(nvm, setup.boot_listen_ms)),
             quiet: Arc::default(),
             active_ticks: 0,
             tick_ns,
@@ -501,18 +502,26 @@ impl Master {
         Arc::clone(&self.quiet) as Arc<dyn WireHold>
     }
 
+    pub fn take_role(&mut self, active: bool) {
+        if let Some(unit) = self.unit.as_mut() {
+            unit.nvm.application_active = active;
+            unit.revision += 1;
+        }
+    }
+
     #[must_use]
     pub fn unit(&self) -> Option<BusUnitNvm> {
         self.unit.map(|unit| unit.nvm)
     }
 }
 
-const fn first_snapshot(nvm: BusUnitNvm) -> BusUnitSnapshot {
+const fn first_snapshot(nvm: BusUnitNvm, boot_listen_ms: u32) -> BusUnitSnapshot {
     BusUnitSnapshot {
         nvm,
         revision: 1,
         acknowledged_wire_sequence: 0,
         acknowledged_quiescence: 0,
         acknowledged_identification: 0,
+        boot_listen_ms,
     }
 }

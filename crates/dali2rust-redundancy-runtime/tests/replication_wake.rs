@@ -1,3 +1,5 @@
+mod support;
+
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
@@ -162,6 +164,7 @@ fn pair_with(active: bool, persisted: Arc<PersistedConfigMark>) -> Pair {
             counters: Arc::clone(&counters),
             persisted: Arc::clone(&persisted),
             ledger: dali2rust_redundancy_runtime::ReplicationLedger::default(),
+            hand_set: Arc::new(support::hand_set::Scheduler::default()).ports(),
         },
     );
     Pair {

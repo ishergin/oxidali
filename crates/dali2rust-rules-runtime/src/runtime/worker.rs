@@ -16,7 +16,7 @@ use dali2rust_rules_model::{InputDeviceRef, NameResolver, RuleCompiler};
 use super::cluster_pending::PendingCluster;
 use super::cluster_port::ClusterReader;
 use super::engine::{Engine, EngineInput};
-use super::funnel::FunnelState;
+use super::funnel::{news_for_a_question, FunnelState};
 use super::recentring::Recentring;
 use super::stats::{LatencyWindow, RulesEngineCells};
 use super::store::RulesStore;
@@ -46,6 +46,7 @@ pub const RULES_WORKER_HANDLED_EVENTS: &[&str] = &[
     "ClusterStateChangedEvent",
     "ButtonPortModeChangedEvent",
     "Dali103ButtonSettingsReadEvent",
+    "DaliLampPowerReadEvent",
 ];
 
 #[derive(Debug, Default)]
@@ -92,6 +93,7 @@ struct RulesWorker {
     pending: PendingCluster,
     recentring: Recentring,
     chain_sequence: std::cell::Cell<u32>,
+    left_to_others: bool,
 }
 
 const TICK_CAP_MS: u64 = 1_000;
@@ -192,6 +194,7 @@ impl RulesWorker {
             pending: PendingCluster::default(),
             recentring: Recentring::default(),
             chain_sequence: std::cell::Cell::new(0),
+            left_to_others: false,
         }
     }
 
@@ -244,7 +247,12 @@ impl RulesWorker {
                     self.names_dirty = true;
                 }
                 let inputs = self.funnel.map(&ev.payload, ev.meta.correlation_id, self.world.as_ref());
+                self.left_to_others = is_a_press_left_to_others(&ev.payload);
                 self.feed_batch(inputs);
+                self.left_to_others = false;
+                if let Some(news) = news_for_a_question(&ev.payload) {
+                    self.feed(news, None);
+                }
                 if moves_cluster_state(&ev.payload) {
                     self.feed_cluster_edges();
                 }
@@ -269,6 +277,10 @@ impl RulesWorker {
         }
         self.feed(EngineInput::Tick, None);
     }
+}
+
+fn is_a_press_left_to_others(payload: &BusEventPayload) -> bool {
+    matches!(payload, BusEventPayload::DaliInputEventObservedEvent(ev) if ev.is_left_to_others())
 }
 
 fn moves_cluster_state(payload: &BusEventPayload) -> bool {

@@ -27,6 +27,21 @@ pub struct HclOverrideView {
     pub since_local_minutes: Option<u16>,
 }
 
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct HclHoldsRow {
+    pub schedule_id: String,
+    pub adapter_id: u8,
+    pub broadcast: bool,
+    pub group_ids: Vec<u8>,
+    pub virtual_lamp_ids: Vec<u8>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct HclHoldsView {
+    pub year_day: Option<u16>,
+    pub rows: Vec<HclHoldsRow>,
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PollerSettingsView {
     pub enabled: bool,

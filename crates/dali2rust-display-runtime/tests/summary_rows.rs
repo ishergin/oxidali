@@ -114,6 +114,7 @@ fn a_button_press_reaches_the_input_row() {
             typed_value: 0x002,
             observed_at_ms: 0,
             observed_at_mono_ms: 0,
+            heard_passive: false,
         },
     );
     wait_row(&view, 5, "A05.2 SHORT");

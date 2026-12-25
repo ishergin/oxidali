@@ -83,9 +83,26 @@ impl From<SliceManifestEntry> for SliceDigest {
     }
 }
 
+fn pulls_when_idle(is_due_while_hurried: Option<bool>, wait: Duration, has_edits: bool) -> bool {
+    is_due_while_hurried.unwrap_or(wait >= PERIOD || has_edits)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_turn_hurried_by_a_hold_pulls_only_when_the_period_is_over() {
+        for (is_due, wait, has_edits, pulls) in [
+            (Some(false), Duration::ZERO, true, false),
+            (Some(true), Duration::ZERO, false, true),
+            (None, PERIOD, false, true),
+            (None, Duration::ZERO, true, true),
+            (None, Duration::ZERO, false, false),
+        ] {
+            assert_eq!(pulls_when_idle(is_due, wait, has_edits), pulls, "{is_due:?} {wait:?} {has_edits}");
+        }
+    }
 
     fn row(name: &str, bytes: Option<usize>, crc: u32) -> SliceDigest {
         SliceDigest {
@@ -193,6 +210,7 @@ use dali2rust_views::http::redundancy_state::{
 };
 use dali2rust_platform::liveness::monotonic_ms;
 
+use super::hand_set::{HandSetLevels, HandSetPorts};
 use super::pair_edits::Landing;
 use super::peer_wake::{should_wake, PersistedConfigMark, PEER_WAKE_PATH, PEER_WAKE_QUIET_MS};
 use super::telling::Telling;
@@ -345,6 +363,7 @@ pub struct ReplicationDeps {
     pub counters: Arc<ReplicationCounters>,
     pub persisted: Arc<PersistedConfigMark>,
     pub ledger: ReplicationLedger,
+    pub hand_set: HandSetPorts,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -634,6 +653,7 @@ fn request_reload(deps: &ReplicationDeps, pulled: &[String]) -> bool {
 }
 
 const PERIOD: Duration = Duration::from_millis(REPLICATION_INTERVAL_MS);
+const PERIOD_MS: u32 = REPLICATION_INTERVAL_MS as u32;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 struct Turn {
@@ -697,9 +717,14 @@ pub fn spawn_replication_worker(
 fn replication_loop(ev_rx: &BusSubscriberRx, deps: &ReplicationDeps) {
     let mut turn = Turn { pull: true, woken: false };
     let mut telling = Telling::default();
+    let mut hand_set = HandSetLevels::default();
+    let mut pulled_ms = monotonic_ms();
     loop {
         if turn.pull {
-            log_outcome(run_pass(deps));
+            pulled_ms = monotonic_ms();
+            let outcome = run_pass(deps);
+            hand_set.follow(deps, &outcome);
+            log_outcome(outcome);
         }
         if turn.woken {
             log_outcome(take_what_the_peer_changed(deps));
@@ -708,14 +733,16 @@ fn replication_loop(ev_rx: &BusSubscriberRx, deps: &ReplicationDeps) {
         let now_ms = monotonic_ms();
         let wait = wake_peer_when_quiet(deps, now_ms);
         let wait = telling.tell_the_peer(deps, now_ms).map_or(wait, |told| told.min(wait));
-        let Some(next) = next_turn(ev_rx, deps, wait) else {
+        let sooner = hand_set.step(deps, now_ms).filter(|sooner| *sooner < wait);
+        let is_due = sooner.map(|_| now_ms.wrapping_sub(pulled_ms) >= PERIOD_MS);
+        let Some(next) = next_turn(ev_rx, deps, sooner.unwrap_or(wait), is_due) else {
             return;
         };
         turn = next;
     }
 }
 
-fn next_turn(ev_rx: &BusSubscriberRx, deps: &ReplicationDeps, wait: Duration) -> Option<Turn> {
+fn next_turn(ev_rx: &BusSubscriberRx, deps: &ReplicationDeps, wait: Duration, is_due: Option<bool>) -> Option<Turn> {
     let mut turn = Turn::default();
     let polled = recv_then_drain(ev_rx, wait, |frame| {
         if let BusFrame::Event(ev) = frame {
@@ -724,7 +751,10 @@ fn next_turn(ev_rx: &BusSubscriberRx, deps: &ReplicationDeps, wait: Duration) ->
     });
     match polled {
         WorkerTurn::Handled => Some(turn),
-        WorkerTurn::Idle => Some(Turn { pull: wait >= PERIOD || !deps.persisted.edits.is_empty(), woken: false }),
+        WorkerTurn::Idle => {
+            let pull = pulls_when_idle(is_due, wait, !deps.persisted.edits.is_empty());
+            Some(Turn { pull, woken: false })
+        },
         WorkerTurn::Disconnected => None,
     }
 }
