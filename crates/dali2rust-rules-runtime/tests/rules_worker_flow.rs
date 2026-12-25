@@ -4,8 +4,8 @@ use std::time::Duration;
 use dali2rust_bus::{BusChannel, BusConfig, BusFrame, BusHost, BusId, PublishResult};
 use dali2rust_contracts::bus::command_envelope;
 use dali2rust_contracts::msg::{
-    BusCommandPayload, BusEventPayload, ColorMode, Dali103InstanceAction, DaliTargetScope,
-    DimDirection, ManualConfigSource, OperationType, Origin,
+    BusCommandPayload, BusEventPayload, ColorMode, Dali103InstanceAction, DaliInputEventObservedEvent,
+    DaliLampPowerReadCommand, DaliLampPowerReadEvent, DaliTargetScope, DimDirection, InputEventKind, ManualConfigSource, OperationType, Origin,
     PowerState, RULE_SOURCE_CHUNK_BYTES, RuleCommitCommand, RuleEnableCommand, RuleStageCommand,
     RuntimeSource, StepKind,
 };
@@ -3097,7 +3097,6 @@ fn setpoint_power(payload: dali2rust_contracts::msg::BusCommandPayload) -> dali2
 
 #[test]
 fn a_toggle_of_an_unread_lamp_reads_it_first_and_does_what_the_lamp_said() {
-    use dali2rust_contracts::msg::{BusCommandPayload, DaliLampPowerReadCommand, DaliLampPowerReadEvent, DaliTargetScope, PowerState};
     let unread = dali2rust_rules_runtime::runtime::engine::LampState { is_on: false, level: None, power_known: false, ..bound_lamp(8) };
     let h = harness_with_lamps(Arc::new(dali2rust_test_support::fs::temp_slice_store("rules-unread-toggle")), vec![unread]);
     publish_document(&h, 1, UNREAD_TOGGLE_DOC, 0);
@@ -3119,7 +3118,6 @@ fn a_toggle_of_an_unread_lamp_reads_it_first_and_does_what_the_lamp_said() {
 
 #[test]
 fn a_press_heard_while_passive_lights_nothing_and_its_later_steps_still_run() {
-    use dali2rust_contracts::msg::{DaliInputEventObservedEvent, InputEventKind};
     let h = harness("rules-press-left-to-others");
     publish_document(&h, 1, PRESS_AND_PRESENCE_DOC, 0);
     assert!(recv_signal(&h, 1).error.is_none(), "the document must compile");
