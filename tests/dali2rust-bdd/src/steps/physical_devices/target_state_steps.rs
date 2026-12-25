@@ -155,13 +155,13 @@ async fn then_pd_state_level_eventually(world: &mut DaliWorld, short: u8, level:
     wait_pd_state_field(world, short, "/state/level", &Value::from(level));
 }
 
-// PD-305
+// PD-305 SYS-272
 #[then(regex = r"^the physical device (\d+) state level should eventually be null$")]
 async fn then_pd_state_level_eventually_null(world: &mut DaliWorld, short: u8) {
     wait_pd_state_field(world, short, "/state/level", &Value::Null);
 }
 
-// PD-271 PD-305
+// PD-271 PD-305 SYS-272
 #[then(regex = r#"^the physical device (\d+) state power should eventually be "(on|off)"$"#)]
 async fn then_pd_state_power_eventually(world: &mut DaliWorld, short: u8, power: String) {
     wait_pd_state_field(world, short, "/state/power", &Value::from(power));

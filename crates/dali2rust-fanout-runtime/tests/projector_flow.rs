@@ -2024,7 +2024,6 @@ fn outcomes(short_address: u8, runtime_status: AttributeGroupReadOutcome) -> Dal
         extended: n,
         memory_banks: n,
         scene_colours: n,
-        fade_running: false,
     }
 }
 
