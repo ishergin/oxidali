@@ -72,7 +72,7 @@ fn age_since(now_mono_ms: u32, at_mono_ms: u32) -> u32 {
 }
 
 fn may_have_a_temperature(device: &PhysicalDeviceRecord) -> bool {
-    device.cap_cct || matches!(device.effective_device_type(), DeviceType::Dt8Color | DeviceType::Unknown)
+    matches!(device.effective_device_type(), DeviceType::Dt8Color | DeviceType::Unknown)
 }
 
 fn lamp_row(g: &Inner, adapter_id: u8, lamp_id: u8, lamp: &VlRecord) -> RulesLampRow {

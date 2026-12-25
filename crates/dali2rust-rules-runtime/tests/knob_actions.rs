@@ -426,10 +426,9 @@ fn lamps_at_different_levels_keep_their_difference_and_a_dark_one_stays_dark() {
     assert_eq!(sent, [(lamp(1), level(116)), (lamp(2), level(66))]);
 }
 
-fn turned_up(levels: &[(u8, u8)], known: bool, targets: &[u8]) -> Vec<(LightTarget, LightVerb)> {
-    let mut room = Room::lit(levels);
-    room.lamps.iter_mut().filter(|lamp| !known && lamp.1).for_each(|lamp| lamp.2 = None);
-    let mut bench = Bench::new(room, &[]);
+fn turned_up(lamps: &[(u8, bool, Option<u8>)], targets: &[u8]) -> Vec<(LightTarget, LightVerb)> {
+    let lamps = lamps.iter().map(|&(id, is_on, level)| (id, is_on, level, None)).collect();
+    let mut bench = Bench::new(Room { lamps, ..Room::lit(&[]) }, &[]);
     let targets = targets.iter().map(|id| KeyTarget::Lamp { adapter_id: 0, id: *id }).collect();
     bench.engine.set_knobs(vec![knob_on(KeyGesture::Turn, targets, KeyEffect::TurnBrightness)]);
     bench.position(CENTRE + 1);
@@ -439,12 +438,16 @@ fn turned_up(levels: &[(u8, u8)], known: bool, targets: &[u8]) -> Vec<(LightTarg
 
 #[test]
 fn the_first_lamp_of_a_turn_that_is_lit_leaves_the_dark_ones_after_it_dark() {
-    let of = [(1, 100), (2, 0)];
-    assert_eq!(turned_up(&of, true, &[1, 2]), [(lamp(1), level(108))]);
-    assert_eq!(turned_up(&of, true, &[2, 1]), [(lamp(2), level(8)), (lamp(1), level(108))]);
-    assert_eq!(turned_up(&of, true, &[9, 1, 2]), [(lamp(9), LightVerb::DimUp), (lamp(1), level(108))], "a lamp nobody knows decides nothing");
-    assert_eq!(turned_up(&[(1, 0), (2, 0)], true, &[1, 2]), [(lamp(1), level(8)), (lamp(2), level(8))]);
-    assert_eq!(turned_up(&of, false, &[1, 2]), [(lamp(1), LightVerb::DimUp)]);
+    let (dark, unread) = ((2, false, Some(0)), (3, false, None));
+    let of = [(1, true, Some(100)), dark, unread];
+    assert_eq!(turned_up(&of, &[1, 2]), [(lamp(1), level(108))]);
+    assert_eq!(turned_up(&of, &[2, 1]), [(lamp(2), level(8)), (lamp(1), level(108))]);
+    for nobody_knows in [3, 9] {
+        let sent = turned_up(&of, &[nobody_knows, 1, 2]);
+        assert_eq!(sent, [(lamp(nobody_knows), LightVerb::DimUp), (lamp(1), level(108))], "it decides nothing");
+    }
+    assert_eq!(turned_up(&[(1, false, Some(0)), dark], &[1, 2]), [(lamp(1), level(8)), (lamp(2), level(8))]);
+    assert_eq!(turned_up(&[(1, true, None), dark], &[1, 2]), [(lamp(1), LightVerb::DimUp)]);
 }
 
 #[test]

@@ -200,6 +200,17 @@ fn a_light_with_a_time_goes_out_by_itself_and_a_second_press_starts_the_time_aga
 }
 
 #[test]
+fn a_light_with_a_time_goes_out_though_another_action_of_its_key_has_switched_it_on_again() {
+    let mut keys = timed();
+    keys.extend(rules(0, ButtonEvent::DoublePress, &[lamp(HALL)], KeyEffect::On { level: 200 }));
+    let mut engine = with(keys);
+    effects(&mut engine, press(), &world(0, &[]));
+    let twice = event(0, InputEventKind::DoublePress, ButtonEvent::DoublePress.code());
+    assert_eq!(effects(&mut engine, twice, &world(SECOND, &[HALL])), vec![on(HALL, LightVerb::On { level: Some(200) })]);
+    assert_eq!(effects(&mut engine, EngineInput::Tick, &world(5 * SECOND, &[HALL])), vec![on(HALL, LightVerb::Off)]);
+}
+
+#[test]
 fn a_night_level_holds_from_its_first_minute_to_the_one_before_its_last() {
     let night = KeyEffect::Night { level: None, night_level: 30, from_min: 23 * 60, to_min: 7 * 60 };
     let mut engine = with(short(&[lamp(HALL)], night));

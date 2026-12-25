@@ -263,18 +263,22 @@ fn a_lamp_row_carries_the_level_and_a_last_level_that_is_never_zero() {
 #[test]
 fn a_lamp_without_colour_has_no_temperature_after_a_group_command_that_carried_one() {
     let stack = spawn_registry_stack(1, 32);
+    let unread = (NAMED_ONLY, 13, LIT.2);
     seed_bound_group_member(&stack, DARK.0, DARK.1, DARK.2, 10);
-    seed_physical_via_discovery(&stack.publisher, 20, LIT.1, DeviceType::Dt6Led, &stack.store);
-    api_command(&stack, 21, VirtualLampBindCommand { adapter_id: 0, virtual_lamp_id: LIT.0, physical_short_address: LIT.1 });
-    wait_until(|| lamp_bound(&stack, LIT.0) == Some(true), WAIT);
+    for (correlation_id, lamp, device_type) in [(20, LIT, DeviceType::Dt6Led), (22, unread, DeviceType::Unknown)] {
+        seed_physical_via_discovery(&stack.publisher, correlation_id, lamp.1, device_type, &stack.store);
+        let bind = VirtualLampBindCommand { adapter_id: 0, virtual_lamp_id: lamp.0, physical_short_address: lamp.1 };
+        api_command(&stack, correlation_id + 1, bind);
+        wait_until(|| lamp_bound(&stack, lamp.0) == Some(true), WAIT);
+    }
     let warm = ColorValue { mode: ColorMode::Cct, color_temperature_kelvin: 3_000, ..ColorValue::default() };
     let setpoint = LightSetpoint { power: PowerState::On, level: Some(DIM_LEVEL), color: Some(warm) };
-    for (correlation_id, lamp) in [(30, LIT), (31, DARK)] {
+    for (correlation_id, lamp) in [(30, LIT), (31, DARK), (32, unread)] {
         commit_setpoint(&stack, correlation_id, lamp, &setpoint);
     }
     let row = |lamp: (u8, u8, u8)| lamp_row(&stack, lamp.0).expect("the lamp row");
-    wait_until(|| row(LIT).is_on && row(DARK).is_on, WAIT);
-    assert_eq!((row(LIT).cct_kelvin, row(DARK).cct_kelvin), (None, Some(3_000)));
+    wait_until(|| [LIT, DARK, unread].iter().all(|lamp| row(*lamp).is_on), WAIT);
+    assert_eq!([LIT, DARK, unread].map(|lamp| row(lamp).cct_kelvin), [None, Some(3_000), Some(3_000)]);
 }
 
 #[test]
