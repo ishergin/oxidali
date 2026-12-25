@@ -192,7 +192,7 @@ impl<H: SessionHost> WireSession<H> {
 
     #[inline(never)]
     fn observe_unit_capture(&self, unit: &mut UnitTap, capture: Capture) {
-        self.push_bus_unit_reports(unit.on_capture(capture));
+        self.push_bus_unit_reports(unit.on_capture(capture, self.answer_inputs.get().map(Arc::as_ref)));
     }
 
     fn sniffed_forward24(&self, b: [u8; 3], heard: Heard) {

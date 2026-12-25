@@ -5,6 +5,8 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use dali2rust_dali_codec::rx_decode::SniffedFrame;
 use dali2rust_dali_phy::{AnswerTableCell, PHY_TICK_US};
 use dali2rust_domain::dali::dev103::bus_unit::{Device103Unit, TestFrame, UnitFrame};
+use dali2rust_domain::dali::dev103::event::{decode_event, is_sensor, InputEvent};
+use dali2rust_domain::dali::dev103::frame::ForwardFrame24;
 use dali2rust_platform::answer_table::AnswerTableImage;
 use dali2rust_platform::arbitration::AnswerInputs;
 use dali2rust_platform::bus_unit::{
@@ -215,6 +217,17 @@ pub fn controller_identity(version: &str, hardware_address: Option<[u8; 6]>) -> 
     BusUnitIdentity { firmware_version, hardware_version: HARDWARE_VERSION, identification_number }
 }
 
+fn is_a_reading(frame: UnitFrame, inputs: Option<&AnswerInputs>) -> bool {
+    let UnitFrame::Forward24(bytes) = frame else {
+        return false;
+    };
+    let Some(InputEvent::Instance { source, .. }) = decode_event(ForwardFrame24::from_bytes(bytes)) else {
+        return false;
+    };
+    let known = || inputs?.is_sensor(source.short_address?, source.instance_number?).then_some(());
+    source.instance_type.map_or_else(|| known().is_some(), is_sensor)
+}
+
 #[must_use]
 pub const fn unit_frame(kind: ObservedRawFrameKind, [first, second, third, _]: ObservedBytes) -> UnitFrame {
     match kind {
@@ -295,7 +308,7 @@ impl UnitTap {
     }
 
     // IEC 62386-101 §9.3
-    pub fn on_capture(&mut self, capture: Capture) -> UnitReports {
+    pub fn on_capture(&mut self, capture: Capture, inputs: Option<&AnswerInputs>) -> UnitReports {
         let ours_between = self.ours_between(&capture);
         let Some(wire) = self.wire.as_mut() else {
             return UnitReports::default();
@@ -306,7 +319,8 @@ impl UnitTap {
         if ours_between {
             wire.observe(UnitFrame::Other, capture.at_ms);
         }
-        capture.frame.map_or_else(UnitReports::default, |frame| wire.observe(frame, capture.at_ms))
+        let heard = capture.frame.map(|frame| if is_a_reading(frame, inputs) { UnitFrame::Other } else { frame });
+        heard.map_or_else(UnitReports::default, |frame| wire.observe(frame, capture.at_ms))
     }
 
     pub fn on_poll(
@@ -356,6 +370,10 @@ impl InjectedState {
         cell.publish(&table, 0, 0);
         cell.set_lease_for_ms(0, self.inputs.as_ref()?.lease_remaining_ms(at_ms));
         cell.answer(frame, 0, 0)
+    }
+
+    fn hear(&mut self, capture: Capture) -> UnitReports {
+        self.tap.on_capture(capture, self.inputs.as_deref())
     }
 
     fn send(&self, reports: UnitReports) {
@@ -453,7 +471,7 @@ impl InjectedWire {
         }
         let frame = Some(unit_frame(kind, bytes));
         let capture = Capture { after_gap: false, epoch: state.epoch, forward_length, frame, at_ms };
-        let observed = state.tap.on_capture(capture);
+        let observed = state.hear(capture);
         state.send(observed);
         sent
     }
@@ -582,7 +600,7 @@ mod tests {
             }
             self.at_ms += PAIR_GAP_MS;
             let capture = Capture { after_gap, epoch: self.epoch, forward_length, frame, at_ms: self.at_ms };
-            self.tap.on_capture(capture).nvm
+            self.tap.on_capture(capture, None).nvm
         }
 
         fn forward(&mut self, frame: UnitFrame) -> Option<BusUnitEvidence> {
@@ -945,10 +963,48 @@ mod tests {
         let inputs = inputs_at(operator_nvm(), ADOPTED_REVISION, 0);
         let mut tap = UnitTap::default();
         let capture = Capture { after_gap: false, epoch: 1, forward_length: true, frame: Some(dtr0(WIRE_SHORT)), at_ms: 0 };
-        assert_eq!(tap.on_capture(capture).nvm, None);
+        assert_eq!(tap.on_capture(capture, Some(&inputs)).nvm, None);
         assert_eq!(tap.on_poll(Some(&inputs), 0, true), (UnitReports::default(), None));
         tap.attach(Some(&IDENTITY), entropy);
         assert_eq!(tap.on_poll(None, 0, true), (UnitReports::default(), None));
+    }
+
+    #[test]
+    fn a_reading_of_a_sensor_starts_no_silence_and_ends_none() {
+        const PRESS: [u8; 3] = [0x0A, 0x80, 0x02];
+        const TYPED_PRESS: [u8; 3] = [0x0A, 0x04, 0x02];
+        const TYPED_READINGS: [[u8; 3]; 2] = [[0x0A, 0x0C, 0x02], [0x0A, 0x10, 0x02]];
+        let who_leads = Device103Command::QueryApplicationControlEnabled.frame(Device103Address::Broadcast).as_bytes();
+        let answers = |role: bool, heard: &[[u8; 3]]| {
+            let inputs = inputs_at(BusUnitNvm { application_active: false, ..operator_nvm() }, ADOPTED_REVISION, 0);
+            inputs.note_input(5, 1, true);
+            let mut tap = UnitTap::default();
+            tap.attach(Some(&IDENTITY), entropy);
+            tap.on_poll(Some(&inputs), START_MS, true);
+            let hear = |tap: &mut UnitTap, bytes| {
+                let capture = Capture { after_gap: false, epoch: 0, forward_length: true, frame: Some(UnitFrame::Forward24(bytes)), at_ms: START_MS };
+                tap.on_capture(capture, Some(&inputs));
+            };
+            let (passive, leading) = heard.split_at(usize::from(role));
+            passive.iter().for_each(|bytes| hear(&mut tap, *bytes));
+            let active = inputs_at(BusUnitNvm { application_active: true, ..operator_nvm() }, ADOPTED_REVISION + 1, 0);
+            tap.on_poll(Some(&active), START_MS, true);
+            leading.iter().for_each(|bytes| hear(&mut tap, *bytes));
+            let table = tap.on_poll(Some(&active), START_MS, true).1.expect("a hydrated unit");
+            let cell = AnswerTableCell::new();
+            cell.publish(&table, 0, 0);
+            cell.set_lease_for_ms(0, 1);
+            cell.answer(who_leads, 0, 0).is_some()
+        };
+        let known_sensor = [0x0A, 0x84, 0x02];
+        let [occupancy, light] = TYPED_READINGS;
+        for reading in [known_sensor, occupancy, light] {
+            assert!(answers(true, &[reading]), "{reading:02X?} is no press to leave");
+            assert!(!answers(true, &[PRESS, reading]), "{reading:02X?} is no press to do");
+        }
+        for press in [PRESS, TYPED_PRESS] {
+            assert!(!answers(true, &[press]) && answers(true, &[PRESS, press]), "{press:02X?}");
+        }
     }
 
     #[test]

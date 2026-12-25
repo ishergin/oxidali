@@ -5,7 +5,8 @@ use dali2rust_button_sim::foreign::Errand;
 use dali2rust_button_sim::line::{Meant, Speaker};
 use dali2rust_button_sim::master::MasterSetup;
 use dali2rust_contracts::msg::ProbeAudience;
-use dali2rust_dali_runtime::runtime::executor::arbitration::probe_application_controller;
+use dali2rust_dali_runtime::runtime::executor::arbitration::{enable_peer_controller, probe_application_controller};
+use dali2rust_dali_runtime::runtime::executor::SemanticDaliError;
 use dali2rust_domain::dali::dev103::bus_unit::{BusUnitNvm, FACTORY_NVM};
 use dali2rust_domain::dali::dev103::press_duty::PRESS_SILENCE_MS;
 use dali2rust_domain::dali::ses::TransactionPriority;
@@ -29,6 +30,8 @@ const PROBE_EVERY_US: u64 = 400 * MILLISECOND;
 const BOOT_LISTEN_MS: u32 = 1_000;
 const ROLE_DELAY_US: u64 = 5 * MILLISECOND;
 const QUIET_QUESTIONS_MS: u64 = 100;
+const PEER: u8 = 61;
+const ASK_THE_PEER: Meant = (0x7B_FE3D, 24);
 const OTHERS: [Meant; 3] = [(0xA3FF, 16), (0xC300, 16), (0x0705, 16)];
 
 type Verdict = Arc<Mutex<Option<bool>>>;
@@ -205,7 +208,7 @@ fn a_press_at_any_moment_of_a_takeover_on_a_busy_line_is_done_once() {
     assert!((1..STEPS as usize).contains(&by_the_button), "{by_the_button} of {STEPS} by the button");
 }
 
-fn returns(step: u64, pair: &mut Pair) {
+fn returns(step: u64, pair: &mut Pair, boot_listen_ms: u32) {
     let returned = pair.rig.bus.now + 200 * MILLISECOND;
     let press = pair.rig.bus.now + step * RETURN_STEP_US;
     let button = pair.button;
@@ -216,7 +219,7 @@ fn returns(step: u64, pair: &mut Pair) {
         match turn {
             0 => pair.rig.press(button, true),
             1 => pair.rig.press(button, false),
-            _ => drop(pair.rig.bus.add_master(unit_of(RETURNED_SEED, true, BOOT_LISTEN_MS))),
+            _ => drop(pair.rig.bus.add_master(unit_of(RETURNED_SEED, true, boot_listen_ms))),
         }
     }
     pair.pass(press.max(returned) + PRESS_US + SETTLED_US);
@@ -227,7 +230,7 @@ fn a_press_at_any_moment_of_a_return_is_done_once_by_a_controller() {
     const STEPS: u64 = 130;
     let by_the_button = spread(STEPS, |step| {
         let mut pair = Pair::led(step as u32 + 1, (step * 37 % 400) * MILLISECOND);
-        returns(step, &mut pair);
+        returns(step, &mut pair, BOOT_LISTEN_MS);
         pair.assert_done_once(&format!("a press {} ms after the start", step * RETURN_STEP_US / MILLISECOND))
     });
     assert!(by_the_button <= 2, "{by_the_button}");
@@ -238,8 +241,82 @@ fn a_press_at_any_moment_of_a_return_with_nobody_leading_is_done_once() {
     const STEPS: u64 = 130;
     let by_the_button = spread(STEPS, |step| {
         let mut pair = Pair::new();
-        returns(step, &mut pair);
+        returns(step, &mut pair, BOOT_LISTEN_MS);
         pair.assert_done_once(&format!("a press {} ms after the start", step * RETURN_STEP_US / MILLISECOND))
     });
     assert!((1..STEPS as usize).contains(&by_the_button), "{by_the_button} of {STEPS} by the button");
+}
+
+fn single_presses_done_twice(boot_listen_ms: u32) -> usize {
+    const STEPS: u64 = 130;
+    spread(STEPS, |step| {
+        let mut pair = Pair::led(step as u32 + 1, (step * 37 % 400) * MILLISECOND);
+        returns(step, &mut pair, boot_listen_ms);
+        let (controllers, button) = pair.done_by();
+        assert!((1..=2).contains(&(controllers + button)), "step {step}: {controllers} controllers and {button} buttons");
+        controllers + button == 2
+    })
+}
+
+#[test]
+fn a_return_that_listens_two_probe_intervals_does_a_press_once_and_a_shorter_one_may_not() {
+    let probe_ms = (PROBE_EVERY_US / MILLISECOND) as u32;
+    assert_eq!(single_presses_done_twice(2 * probe_ms), 0);
+    assert!(single_presses_done_twice(probe_ms / 2) > 0, "both units lead until the first answered probe");
+}
+
+#[test]
+fn presses_without_a_pause_through_a_return_are_never_lost() {
+    const STEPS: u64 = 40;
+    const PRESSES: u64 = 12;
+    const EVERY_US: u64 = 300 * MILLISECOND;
+    spread(STEPS, |step| {
+        let mut pair = Pair::led(step as u32 + 1, step * 37 * MILLISECOND % PROBE_EVERY_US);
+        let start = pair.rig.bus.now;
+        pair.rig.bus.add_master(unit_of(RETURNED_SEED, true, BOOT_LISTEN_MS));
+        for press in 0..PRESSES {
+            press_at(&mut pair, start + step * 8 * MILLISECOND + press * EVERY_US);
+        }
+        pair.pass(pair.rig.bus.now + SETTLED_US);
+        let (controllers, button) = pair.done_by();
+        assert_eq!(pair.rig.runs(Speaker::Button(pair.button), &[EVENT]).len(), PRESSES as usize);
+        assert!(controllers + button >= PRESSES as usize, "step {step}: {controllers} controllers and {button} buttons");
+        true
+    });
+}
+
+fn hand_over(pair: &mut Pair, leader: usize) -> Option<Result<(), SemanticDaliError>> {
+    let outcome = Arc::new(Mutex::new(None));
+    let told = Arc::clone(&outcome);
+    pair.rig.bus.masters[leader].start(pair.rig.bus.now, move |c| {
+        *told.lock().expect("outcome") = Some(enable_peer_controller(c, PEER));
+    });
+    let until = pair.rig.bus.now + SETTLED_US;
+    while pair.rig.bus.now < until && outcome.lock().expect("outcome").is_none() {
+        pair.pass(pair.rig.bus.now + MILLISECOND);
+    }
+    pair.pass(pair.rig.bus.now + ROLE_DELAY_US);
+    pair.rig.bus.masters[leader].take_role(false);
+    let outcome = outcome.lock().expect("outcome").take();
+    outcome
+}
+
+#[test]
+fn a_switchover_at_any_moment_after_a_press_is_confirmed_by_the_peer() {
+    const STEPS: u64 = 80;
+    const STEP_US: u64 = 5 * MILLISECOND;
+    let asked_twice = spread(STEPS, |step| {
+        let mut pair = Pair::new();
+        let leader = pair.rig.bus.add_master(unit_of(step as u32 + 1, true, 0));
+        pair.rig.bus.add_master(unit_of(PEER.into(), false, 0));
+        let press = pair.rig.bus.now + 300 * MILLISECOND;
+        press_at(&mut pair, press);
+        pair.pass(press + PRESS_US + step * STEP_US);
+        let what = format!("a switchover {} ms after the release", step * STEP_US / MILLISECOND);
+        assert_eq!(hand_over(&mut pair, leader), Some(Ok(())), "{what}\n{}", pair.rig.trace(press));
+        pair.pass(pair.rig.bus.now + SETTLED_US);
+        pair.assert_done_once(&what);
+        pair.rig.runs(Speaker::Master(leader), &[ASK_THE_PEER]).len() == 2
+    });
+    assert!((1..STEPS as usize).contains(&asked_twice), "{asked_twice} of {STEPS}");
 }

@@ -63,7 +63,7 @@ export function SettingsRedundancy() {
       <Card title="Detection">
         <FieldRow
           label="Probe interval, ms"
-          hint="How often a standby asks whether the bus still has an owner. 250–60000. One probe is ~38 ms of wire at the lowest priority, so 250 ms is already about 15 % of the bus."
+          hint="How often a standby asks whether the bus still has an owner. 250–60000. One probe is ~38 ms of wire at the lowest priority, so 250 ms is already about 15 % of the bus. The primary listens for 2 s after a boot unless the API set boot_listen_ms; that wait must span two of these intervals, or both controllers may do one press."
         >
           <EditableText
             disabled={busy}

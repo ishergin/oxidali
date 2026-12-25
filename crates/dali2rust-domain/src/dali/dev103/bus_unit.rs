@@ -908,7 +908,7 @@ fn bank0(identity: &BusUnitIdentity) -> [Option<u8>; BANK0_LOCATIONS] {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::dali::dev103::press_duty::PRESS_SILENCE_MS;
+    use crate::dali::dev103::press_duty::{PRESS_SILENCE_MS, QUESTIONS_WITHIN_MS};
     use crate::dali::dev103::address::InstanceAddress;
     use dali2rust_dali_phy::{AnswerTableCell, TableLookup};
 
@@ -1156,6 +1156,18 @@ mod tests {
         assert_eq!(bench.broadcast(WHO_LEADS), TableLookup::Silent);
         bench.pass(1).device(Device103Address::Broadcast, WHO_LEADS).pass(0);
         assert_eq!(bench.broadcast(WHO_LEADS), yes(), "a question that was answered starts no silence");
+    }
+
+    #[test]
+    fn one_press_silences_the_unit_for_two_questions_whoever_goes_on_asking() {
+        let mut bench = Bench::with_role(false, 0);
+        bench.send(PRESS).take_the_role(true);
+        let pressed_at = bench.now_ms;
+        while bench.broadcast(WHO_LEADS) == TableLookup::Silent {
+            bench.device(Device103Address::Broadcast, WHO_LEADS).pass(1);
+            assert!(bench.now_ms - pressed_at <= QUESTIONS_WITHIN_MS + GAP_MS);
+        }
+        assert!(bench.now_ms - pressed_at >= QUESTIONS_WITHIN_MS);
     }
 
     #[test]

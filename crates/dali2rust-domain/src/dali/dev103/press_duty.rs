@@ -1,10 +1,27 @@
 pub const PRESS_SILENCE_MS: u32 = 200;
+pub const QUESTIONS_WITHIN_MS: u32 = 2 * PRESS_SILENCE_MS;
+
+#[derive(Debug, Clone, Copy)]
+struct Left {
+    event_ms: u32,
+    last_ms: u32,
+}
+
+impl Left {
+    const fn at(now_ms: u32) -> Self {
+        Self { event_ms: now_ms, last_ms: now_ms }
+    }
+
+    const fn is_over(&self, now_ms: u32) -> bool {
+        !is_ahead(self.last_ms.wrapping_add(PRESS_SILENCE_MS), now_ms) || !is_ahead(self.event_ms.wrapping_add(QUESTIONS_WITHIN_MS), now_ms)
+    }
+}
 
 #[derive(Debug, Clone, Copy, Default)]
 pub struct PressDuty {
     to_listen_ms: u32,
     listens_until_ms: Option<u32>,
-    left_to_others_at_ms: Option<u32>,
+    left: Option<Left>,
 }
 
 impl PressDuty {
@@ -16,12 +33,10 @@ impl PressDuty {
         let to_listen_ms = core::mem::take(&mut self.to_listen_ms);
         if to_listen_ms > 0 {
             self.listens_until_ms = Some(now_ms.wrapping_add(to_listen_ms));
-            self.left_to_others_at_ms = Some(now_ms);
+            self.left = Some(Left::at(now_ms));
         }
         self.hear(now_ms);
-        if self.left_to_others_at_ms.is_some_and(|at| !is_ahead(at.wrapping_add(PRESS_SILENCE_MS), now_ms)) {
-            self.left_to_others_at_ms = None;
-        }
+        self.left = self.left.filter(|left| !left.is_over(now_ms));
     }
 
     pub fn hear(&mut self, now_ms: u32) {
@@ -37,16 +52,16 @@ impl PressDuty {
 
     #[must_use]
     pub const fn leaves_the_question(&self) -> bool {
-        self.left_to_others_at_ms.is_some()
+        self.left.is_some()
     }
 
     pub fn event_heard(&mut self, leads: bool, now_ms: u32) {
-        self.left_to_others_at_ms = (!leads).then_some(now_ms);
+        self.left = (!leads).then_some(Left::at(now_ms));
     }
 
     pub fn question_left(&mut self, now_ms: u32) {
-        if self.leaves_the_question() {
-            self.left_to_others_at_ms = Some(now_ms);
+        if let Some(left) = &mut self.left {
+            left.last_ms = now_ms;
         }
     }
 

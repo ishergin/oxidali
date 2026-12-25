@@ -414,6 +414,12 @@ pub fn type_event(instance_type: Option<u8>, info: u16) -> TypedInputEvent {
     }
 }
 
+// IEC 62386-303, IEC 62386-304
+#[must_use]
+pub const fn is_sensor(instance_type: u8) -> bool {
+    matches!(instance_type, instance_type::OCCUPANCY | instance_type::LIGHT_SENSOR)
+}
+
 pub mod button_filter {
     pub const RELEASE: u8 = 1 << 0;
     pub const PRESS: u8 = 1 << 1;

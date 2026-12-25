@@ -278,6 +278,7 @@ impl RegistryStore {
             let pair = self.redundancy_settings_row();
             let boot_listen_ms = if pair.enabled { pair.boot_listen_ms } else { 0 };
             sink.publish_bus_unit(self.dali_settings_row().bus_unit_snapshot(boot_listen_ms));
+            self.read_inner().input_devices.values().for_each(|record| record.tell_its_sensors(sink));
         }
     }
 }

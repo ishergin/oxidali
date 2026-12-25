@@ -5,13 +5,17 @@ use dali2rust_contracts::msg::{
     ClusterPlacementEntity, Dali103ScanProgressEvent, DaliInputEventObservedEvent,
     MANUAL_CONFIG_WRITTEN_103, MANUAL_CONFIG_WRITTEN_3XX, MANUAL_CONFIG_WRITTEN_FEATURE,
 };
+use dali2rust_domain::dali::dev103::event::is_sensor;
 use dali2rust_domain::dali::dev103::{EventScheme, FeedbackOpcodeMap};
 use dali2rust_domain::registry::HaInputInstanceView;
+use dali2rust_platform::arbitration::AnswerInputs;
 use dali2rust_platform::slice_store::SliceKey;
 use dali2rust_platform::small_sort::insertion_sort_by;
 
 use super::device_references::Device;
 use super::store::Inner;
+
+const UNIT_ADAPTER: u8 = 0;
 
 pub(crate) const MAX_INPUT_DEVICES: usize = 32;
 
@@ -250,6 +254,15 @@ impl InputDeviceRecord {
         (0..instances).all(reports)
     }
 
+    pub(crate) fn tell_its_sensors(&self, sink: &AnswerInputs) {
+        if self.adapter_id != UNIT_ADAPTER {
+            return;
+        }
+        for instance in &self.instances {
+            sink.note_input(self.short_address, instance.instance_number, instance.instance_type.is_some_and(is_sensor));
+        }
+    }
+
     pub(crate) fn apply_input_event(
         &mut self,
         event: &DaliInputEventObservedEvent,
@@ -290,6 +303,20 @@ mod tests {
             device_status: None,
             version_number: None,
         }
+    }
+
+    #[test]
+    fn the_unit_on_the_wire_learns_which_instances_are_sensors_at_the_boot_and_from_their_events() {
+        let sink = std::sync::Arc::new(AnswerInputs::new());
+        let store = RegistryStore::with_adapter_count(1);
+        assert!(store.apply_input_scan_progress(&progress(2), 500));
+        assert!(store.apply_instance_readback(0, 3, 0, &typed_readback(4), 500));
+        store.install_bus_unit_sink(std::sync::Arc::clone(&sink));
+        assert!(sink.is_sensor(3, 0), "known at the boot");
+        assert!(store.apply_instance_readback(0, 3, 0, &typed_readback(1), 500));
+        assert!(store.apply_instance_readback(0, 3, 1, &typed_readback(3), 500));
+        assert!(store.apply_input_event(&event(Some(1), 2)));
+        assert_eq!((sink.is_sensor(3, 0), sink.is_sensor(3, 1)), (false, true));
     }
 
     fn event(instance_number: Option<u8>, info: u16) -> DaliInputEventObservedEvent {
@@ -544,7 +571,12 @@ impl RegistryStore {
             return false;
         };
         let key = (event.registry_adapter_id, short_address);
-        self.hear_from_input_device(key, |record| record.apply_input_event(event)).unwrap_or(false)
+        let heard = |record: &mut InputDeviceRecord| {
+            let is_there = record.apply_input_event(event);
+            self.bus_unit_sink.get().into_iter().for_each(|sink| record.tell_its_sensors(sink));
+            is_there
+        };
+        self.hear_from_input_device(key, heard).unwrap_or(false)
     }
 
     fn hear_from_input_device(

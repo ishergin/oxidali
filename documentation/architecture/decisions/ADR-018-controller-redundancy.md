@@ -119,13 +119,26 @@ the same one, although the role may move between the two frames.
   sensor never acts by itself, so its reports keep to the role of the moment.
 - **Having left a press to the button, the unit leaves its question too.** It stays silent to
   `QUERY APPLICATION CONTROLLER ENABLED` for `PRESS_SILENCE_MS` after the event, and again after
-  each question it left in that time, so the second question on a busy line is covered. The next
-  press heard while leading ends the silence. The peer's probe is the same frame, so the silence
-  is shorter than the shortest probe interval, and one press cannot cost two probes.
+  each question it left in that time, so the second question on a busy line is covered; all of it
+  ends `QUESTIONS_WITHIN_MS` after the event, whoever goes on asking. The next press heard while
+  leading ends the silence. Readings of occupancy and light sensors neither start nor end it: the
+  registry tells the bus unit which instances are sensors, because most event frames do not carry
+  the instance type. The peer's probe is the same frame, so the silence is shorter than the
+  shortest probe interval.
+- **The planned switchover asks a silent peer once more** after the silence: a peer that left a
+  press to others a moment ago is as silent as one the `ENABLE` never reached.
 - **A primary that boots with redundancy enabled does not lead for `boot_listen_ms`.** The standby
   still holds the bus and does the presses. The primary goes on answering the probe, which is what
   makes the standby give way, and the first probe it answered ends the wait. Settings it adopts at
   boot also start one silence, for a press it may have missed by a moment.
+- **The wait must span two probe intervals**, because one probe may fall into such a silence. A shorter
+  one lets both units lead until the next probe, and a press in that time is done twice. The setting
+  is not refused: each unit knows only its own interval.
+- **The wait is not cut short when no probe is heard.** Two intervals without a probe do not prove that
+  nobody leads: the interval is the unit's own and the peer's may be longer, and a peer that leads
+  sends its probe behind its other work, a scan or a button update, while it goes on doing presses.
+  The price is that with the peer dead or absent, buttons that only send events and panels do
+  nothing for `boot_listen_ms` after a boot; a button with a spare action covers itself.
 
 Rejected: an exception for the unit's own short address when `takeover_after_missed` is 1 — the
 probe never asks that address, and the only unit it could wrong is a booting primary, which then
@@ -162,8 +175,9 @@ and for the length of a scan.
   resuming from the lamps' levels — a level that differs from the curve does not say who set it.
 - **A toggle on lamps of unknown state reads the lamps first.** A primary that returns knows no lamp's
   power, while the standby still in the lead knows it; planned from the unknown, one press would
-  switch on here and off there. The rules engine asks the wire once (`QUERY LAMP POWER ON`), waits
-  a bounded time and drops the step if another controller commands the lamp meanwhile.
+  switch on here and off there. The rules engine asks the wire (`QUERY LAMP POWER ON`), goes on to
+  the step's next target past a silent one, a second for the whole step, and drops the step if anybody
+  else commands the lamp meanwhile.
 - **Configuration is pulled over HTTP** by the passive unit from its peer's slice
   export into the registry's import stage; only a reload command crosses the bus, and the
   registry worker writes the slices of the pass that decode and reloads once
