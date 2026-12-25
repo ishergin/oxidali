@@ -42,7 +42,7 @@ httpd stack in [07](07-memory-and-cores.md).
   projector is their only publisher. A verb whose bound was never read still lights the
   gear: `RECALL MAX/MIN LEVEL`, `GO TO LAST ACTIVE LEVEL` and `ON AND STEP UP` commit
   power on with an unknown level and forget the `last_active_level` shadow, and so do
-  `UP` and `DOWN`, ours or a foreign master's, on lit gear, whose level the poller reads back. A repeat of an
+  `UP` and `DOWN`, ours or a foreign master's, on lit gear; after ours the poller reads the level back. A repeat of an
   `UP`/`DOWN` iteration that moves nothing known is answered, not announced, and leaves
   `last_seen_ms` as it was. An entry that names a virtual lamp with no binding is
   refused (`VlUnbound`).
@@ -108,7 +108,7 @@ httpd stack in [07](07-memory-and-cores.md).
   with no level or with 0 goes out as `GO TO LAST ACTIVE LEVEL`. The commit records that
   level and the power `commanded_power()` names, so a bare 0 is recorded as off. The
   registry keeps `last_active_level`, the last lit level a command named or a read found with
-  no fade running, across the OFF that zeroes the level, and records it as the level a `GO TO LAST ACTIVE LEVEL`
+  no fade running and `powerCycleSeen` clear, across the OFF that zeroes the level, and records it as the level a `GO TO LAST ACTIVE LEVEL`
   restores. It is a prediction: a read repairs it, a reboot empties it, a power cycle the
   status byte newly reports resets it to the record's MAX LEVEL and forgets the colour,
   and a gear never seen lit has none — then the level is honestly unknown. Surfaces

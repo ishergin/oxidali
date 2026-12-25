@@ -1,5 +1,5 @@
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use dali2rust_adapters::dali::transport::sim::SimDaliTransport;
 use dali2rust_adapters::{build_http_test_stack, BusStackRuntime, DaliRuntimeConfig, HttpTestPorts};
@@ -37,9 +37,10 @@ const IN_GROUP_ZERO: [usize; 4] = [0, 1, 2, 6];
 const TO_GROUP_ZERO: u8 = 0x81;
 const RECALL_MAX_LEVEL: u8 = 0x05;
 const RECALL_MIN_LEVEL: u8 = 0x06;
-const STEP_DOWN_AND_OFF: u8 = 0x07;
 const ON_AND_STEP_UP: u8 = 0x08;
-const TWO_SECONDS_OF_FADE: u8 = 4;
+const EIGHT_SECONDS_OF_FADE: u8 = 8;
+const AT_A_LEVEL_NOBODY_KNOWS: &str = "is at a level nobody knows";
+const ROUNDS_OF_READING: u8 = 4;
 const SEND_PATIENCE: Duration = Duration::from_secs(1);
 
 struct Lamp {
@@ -99,6 +100,7 @@ struct Rig {
     absent: Vec<u8>,
     told: Vec<String>,
     marks: u8,
+    begun: Instant,
     _runtime: Box<BusStackRuntime>,
 }
 
@@ -132,6 +134,7 @@ impl Rig {
     }
 
     fn scanned() -> Self {
+        let begun = Instant::now();
         let wire = Arc::new(Mutex::new(installation()));
         let (router, _hub, runtime) = build_http_test_stack(
             "0.1.0-test",
@@ -142,7 +145,7 @@ impl Rig {
             &[],
             HttpTestPorts::default(),
         );
-        let rig = Self { router, wire, absent: Vec::new(), told: Vec::new(), marks: 0, _runtime: runtime };
+        let rig = Self { router, wire, absent: Vec::new(), told: Vec::new(), marks: 0, begun, _runtime: runtime };
         rig.send("POST", "/api/v1/adapters/0/discovery-runs", &json!({ "mode": "scan_known_short_addresses" }));
         assert!(try_wait_until(|| rig.devices().len() == LAMPS.len(), SCAN_PATIENCE), "{:?}", rig.devices());
         for short in 0..LAMPS.len() {
@@ -164,6 +167,19 @@ impl Rig {
         self.send("POST", &format!("{DEVICES}/{short}/attribute-reads"), &body);
     }
 
+    fn read_group_zero(&self) {
+        IN_GROUP_ZERO.iter().for_each(|short| self.read(*short as u64, &["runtime_status"]));
+    }
+
+    fn gears(&self, change: impl FnMut(&mut Gear)) {
+        self.wire.lock().expect("the simulated wire").fleet_mut().gears_mut().iter_mut().for_each(change);
+    }
+
+    fn pass(&self, ms: u64) {
+        let now = self.begun.elapsed().as_millis() as u64;
+        self.wire.lock().expect("the simulated wire").fleet_mut().advance_to_ms(now + ms);
+    }
+
     fn devices(&self) -> Vec<Value> {
         let answer = self.router.dispatch("GET", DEVICES, &[]).into_body_bytes();
         let list: Value = serde_json::from_slice(&answer).unwrap_or(Value::Null);
@@ -181,9 +197,21 @@ impl Rig {
         shorts.map(|short| Some(u64::from(of(&wire.fleet().gears()[short]))))
     }
 
+    fn reads_completed(&self) -> u64 {
+        let answer = self.router.dispatch("GET", "/api/v1/diagnostics", &[]).into_body_bytes();
+        let diagnostics: Value = serde_json::from_slice(&answer).expect("the diagnostics");
+        diagnostics["poller"]["reads_completed"].as_u64().expect("a counter")
+    }
+
     fn ends_with_what_group_zero_holds(&self, after: &str) {
         let read = || self.levels(IN_GROUP_ZERO) == self.held(IN_GROUP_ZERO, |gear| gear.level);
         assert!(try_wait_until(read, SETTLE), "{after}: {:?}, {:?}", self.levels(IN_GROUP_ZERO), self.held(IN_GROUP_ZERO, |gear| gear.level));
+    }
+
+    fn shows_group_zero_lit_at_no_level(&self, after: &str) {
+        let members = || self.devices().into_iter().filter(|device| device["short_address"].as_u64().is_some_and(|short| IN_GROUP_ZERO.contains(&(short as usize))));
+        let unknown = || members().all(|device| device["state"]["power"] == "on" && device["state"]["level"].is_null());
+        assert!(try_wait_until(unknown, SETTLE), "{after}: {:?}", self.levels(IN_GROUP_ZERO));
     }
 
     fn differences(&self) -> Vec<String> {
@@ -197,8 +225,25 @@ impl Rig {
     }
 
     fn settle(&mut self, after: &str) {
-        let settled = try_wait_until(|| self.differences().is_empty(), SETTLE);
-        assert!(settled, "after {after}\n{:#?}\n{:#?}", self.differences(), self.told);
+        for _ in 0..ROUNDS_OF_READING {
+            let honest = || self.differences().iter().all(|difference| difference.contains(AT_A_LEVEL_NOBODY_KNOWS));
+            assert!(try_wait_until(honest, SETTLE), "after {after}\n{:#?}\n{:#?}", self.differences(), self.told);
+            if self.differences().is_empty() {
+                return;
+            }
+            self.read_the_levels_nobody_knows();
+        }
+        panic!("after {after} the reads somebody asked for left\n{:#?}\n{:#?}", self.differences(), self.told);
+    }
+
+    fn read_the_levels_nobody_knows(&self) {
+        let of_a_present_gear = |short: &u64| !self.absent.iter().any(|absent| u64::from(*absent) == *short);
+        let unknown = || {
+            let devices = self.devices().into_iter().filter(|device| device["state"]["level"].is_null());
+            devices.filter_map(|device| device["short_address"].as_u64()).filter(of_a_present_gear).collect::<Vec<_>>()
+        };
+        unknown().into_iter().for_each(|short| self.read(short, &["runtime_status"]));
+        try_wait_until(|| unknown().is_empty(), SETTLE);
     }
 
     fn own(&mut self, dice: &mut Dice) {
@@ -348,6 +393,9 @@ fn differs(gear: &Gear, seen: &Value) -> Option<String> {
     if seen["groups_membership"] != gear.groups {
         return Some(format!("is in groups {:#07b}, not {}", gear.groups, seen["groups_membership"]));
     }
+    if seen["state"]["level"].is_null() {
+        return Some(AT_A_LEVEL_NOBODY_KNOWS.to_owned());
+    }
     let held = seen["state"]["level"].as_u64().map(|asked| match asked {
         0 => 0,
         asked => asked.clamp(u64::from(gear.min_level), u64::from(gear.max_level)),
@@ -417,64 +465,79 @@ fn a_gear_of_the_group_with_no_lamp_obeys_and_its_record_waits_for_a_read() {
 
 // IEC 62386-102 §11.3.12
 #[test]
-fn a_group_switched_off_before_its_dim_was_read_is_read_when_it_comes_on_again() {
-    const DIMMED: &str = "/api/v1/adapters/0/groups/0/target-state";
-    const MEMBERS: u64 = 4;
-    let mut rig = Rig::commissioned();
-    let settle_reads = |rig: &Rig| {
-        let answer = rig.router.dispatch("GET", "/api/v1/diagnostics", &[]).into_body_bytes();
-        let diagnostics: Value = serde_json::from_slice(&answer).expect("the diagnostics");
-        diagnostics["poller"]["reads_completed"].as_u64().expect("a counter")
-    };
-    let before = settle_reads(&rig);
-    rig.send("PUT", DIMMED, &json!({ "dim": "up" }));
-    rig.send("PUT", DIMMED, &json!({ "power": "off" }));
-    assert!(try_wait_until(|| settle_reads(&rig) == before + MEMBERS, SETTLE), "each member was read dark");
-    rig.settle("a dim switched off");
-    rig.send("PUT", DIMMED, &json!({ "power": "on" }));
-    assert!(try_wait_until(|| settle_reads(&rig) == before + 2 * MEMBERS, SETTLE), "nobody knew the level each came back to");
-    rig.settle("the light back on");
+fn a_group_switched_on_after_a_dim_nobody_read_lit_shows_no_level_until_someone_reads_it() {
+    let rig = Rig::commissioned();
+    let before = rig.reads_completed();
+    rig.send("PUT", GROUP_ZERO, &json!({ "dim": "up" }));
+    rig.send("PUT", GROUP_ZERO, &json!({ "power": "off" }));
+    let read_dark = before + IN_GROUP_ZERO.len() as u64;
+    assert!(try_wait_until(|| rig.reads_completed() == read_dark, SETTLE), "each member was read dark after our UP");
+    rig.send("PUT", GROUP_ZERO, &json!({ "power": "on" }));
+    rig.shows_group_zero_lit_at_no_level("on");
+    rig.read_group_zero();
+    rig.ends_with_what_group_zero_holds("the read somebody asked for");
+    assert_eq!(rig.reads_completed(), read_dark, "the poller read nothing after ON");
 }
 
 // IEC 62386-102 §9.4
 #[test]
-fn a_dimmed_group_faded_dark_comes_back_to_its_last_level_and_not_to_one_the_fade_passed() {
-    let mut rig = Rig::commissioned();
-    for gear in rig.wire.lock().expect("the simulated wire").fleet_mut().gears_mut() {
-        gear.fade_time = TWO_SECONDS_OF_FADE;
-    }
-    rig.send("PUT", GROUP_ZERO, &json!({ "dim": "up" }));
+fn a_group_read_in_mid_fade_comes_back_to_the_level_it_was_told_and_not_to_the_one_the_read_saw() {
+    const AN_HOUR_MS: u64 = 3_600_000;
+    let rig = Rig::commissioned();
+    rig.gears(|gear| gear.fade_time = EIGHT_SECONDS_OF_FADE);
     rig.send("PUT", GROUP_ZERO, &json!({ "power": "off" }));
-    let last = rig.held(IN_GROUP_ZERO, |gear| gear.last_active_level);
-    let caught = |(level, last): (Option<u64>, Option<u64>)| level > Some(0) && level < last && level != Some(u64::from(LIT_ONCE));
-    let read_in_mid_fade = try_wait_until(|| rig.levels(IN_GROUP_ZERO).into_iter().zip(last).any(caught), SETTLE);
-    assert!(read_in_mid_fade, "{:?} on the way from {last:?}", rig.levels(IN_GROUP_ZERO));
+    rig.pass(1_000);
+    rig.read_group_zero();
+    let caught = |level: Option<u64>| level > Some(0) && level < Some(u64::from(LIT_ONCE));
+    assert!(try_wait_until(|| rig.levels(IN_GROUP_ZERO).into_iter().all(caught), SETTLE), "{:?}", rig.levels(IN_GROUP_ZERO));
+    rig.pass(AN_HOUR_MS);
+    rig.read_group_zero();
     assert!(try_wait_until(|| rig.levels(IN_GROUP_ZERO) == [Some(0); 4], SETTLE), "{:?}", rig.levels(IN_GROUP_ZERO));
     rig.send("PUT", GROUP_ZERO, &json!({ "power": "on" }));
-    let back = try_wait_until(|| rig.levels(IN_GROUP_ZERO) == last, SETTLE);
-    assert!(back, "{:?}, and the gears went to {last:?}", rig.levels(IN_GROUP_ZERO));
-    rig.settle("the light back on");
+    rig.pass(2 * AN_HOUR_MS);
+    rig.ends_with_what_group_zero_holds("the light back on");
+    assert_eq!(rig.levels(IN_GROUP_ZERO), [Some(u64::from(LIT_ONCE)); 4]);
 }
 
 // IEC 62386-102 §9.7.2
 #[test]
-fn a_recall_or_a_step_of_a_group_whose_limits_nobody_read_ends_with_what_the_gears_hold() {
+fn a_recall_between_limits_nobody_read_lights_the_group_at_no_level_until_someone_reads_it() {
     let mut rig = Rig::scanned();
-    rig.wire.lock().expect("the simulated wire").fleet_mut().gears_mut().iter_mut().for_each(|gear| gear.set_level(LIT_ONCE));
-    for section in ["groups", "runtime_status"] {
-        IN_GROUP_ZERO.iter().for_each(|short| rig.read(*short as u64, &[section]));
-    }
+    rig.gears(|gear| gear.set_level(LIT_ONCE));
+    IN_GROUP_ZERO.iter().for_each(|short| rig.read(*short as u64, &["groups"]));
+    rig.read_group_zero();
     rig.ends_with_what_group_zero_holds("the first reading");
-    let moves = [
-        ("step_up", RECALL_MAX_LEVEL),
-        ("step_down", RECALL_MIN_LEVEL),
-        ("step_down_and_off", ON_AND_STEP_UP),
-        ("on_and_step_up", STEP_DOWN_AND_OFF),
-    ];
-    for (own, foreign) in moves {
-        rig.send("PUT", GROUP_ZERO, &json!({ "dim": own }));
+    let before = rig.reads_completed();
+    for own in ["max_level", "min_level"] {
+        rig.send("PUT", GROUP_ZERO, &json!({ "recall": own }));
+        rig.shows_group_zero_lit_at_no_level(own);
+        rig.read_group_zero();
         rig.ends_with_what_group_zero_holds(own);
+    }
+    for foreign in [RECALL_MAX_LEVEL, RECALL_MIN_LEVEL, ON_AND_STEP_UP] {
         rig.on_the_wire(&[[TO_GROUP_ZERO, foreign]]);
+        rig.shows_group_zero_lit_at_no_level(&format!("{foreign:02X}"));
+        rig.read_group_zero();
         rig.ends_with_what_group_zero_holds(&format!("{foreign:02X}"));
     }
+    assert_eq!(rig.reads_completed(), before, "the poller read nothing after any of them");
+}
+
+// IEC 62386-102 §9.4, Table 14
+#[test]
+fn a_group_read_twice_after_a_power_cycle_comes_back_at_its_maximum() {
+    const POWER_ON: u8 = 150;
+    let rig = Rig::commissioned();
+    rig.gears(|gear| gear.power_on.level = POWER_ON);
+    rig.wire.lock().expect("the simulated wire").fleet_mut().power_cycle();
+    let before = rig.reads_completed();
+    for _ in 0..2 {
+        rig.read_group_zero();
+    }
+    rig.ends_with_what_group_zero_holds("the power cycle");
+    rig.send("PUT", GROUP_ZERO, &json!({ "power": "off" }));
+    rig.send("PUT", GROUP_ZERO, &json!({ "power": "on" }));
+    rig.ends_with_what_group_zero_holds("the light back on");
+    assert_eq!(rig.levels(IN_GROUP_ZERO), rig.held(IN_GROUP_ZERO, |gear| gear.max_level));
+    assert_eq!(rig.reads_completed(), before, "the registry knew the level without asking");
 }

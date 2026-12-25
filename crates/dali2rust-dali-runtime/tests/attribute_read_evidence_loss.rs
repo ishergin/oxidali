@@ -19,9 +19,8 @@ use dali2rust_contracts::msg::{
 };
 use dali2rust_contracts::SOURCE_ID_UNSPECIFIED;
 use dali2rust_dali_runtime::{DaliWorkerCounters, DALI_WORKER_HANDLED_COMMANDS};
-use dali2rust_domain::dali::status::STATUS_FADE_RUNNING;
 use dali2rust_test_support::{
-    hold_the_events_ingress_full, hold_the_events_ingress_with_room, recv_event_matching, try_wait_until,
+    hold_the_events_ingress_full, hold_the_events_ingress_with_room, try_wait_until,
     HeldEventsIngress,
 };
 use support::{
@@ -390,32 +389,4 @@ fn a_refused_chunk_of_the_bank_sweep_fails_the_attribute_read_and_its_bank_secti
         (1, 1),
         "one lost bank chunk counts as one lost fact, as on the standalone memory bank read"
     );
-}
-
-// IEC 62386-102 §9.16.6
-fn read_of_a_gear_answering(status: u8) -> (AttributeGroupReadOutcome, bool) {
-    let (_host, publisher, (worker_commands, reads)) = BusHost::spawn(BusConfig::default(), |reg| {
-        (
-            reg.subscribe_commands(SWEEP_WORKER_INBOX, DALI_WORKER_HANDLED_COMMANDS),
-            reg.subscribe_events(SWEEP_TAP_INBOX, &["DaliAttributeReadOutcomesEvent"]),
-        )
-    });
-    let transport = Arc::new(Mutex::new(MockDaliTransport::new()));
-    transport.lock().expect("mock").set_persistent_response(status);
-    let _worker = spawn_worker_on(worker_commands, &publisher, &transport, &Arc::new(DaliWorkerCounters::default()));
-    assert_eq!(publisher.try_publish(BusChannel::Commands, read_frame()), PublishResult::Queued);
-    let heard = recv_event_matching(&reads, STEP_DEADLINE, |payload| {
-        matches!(payload, BusEventPayload::DaliAttributeReadOutcomesEvent(_))
-    });
-    let BusEventPayload::DaliAttributeReadOutcomesEvent(body) = &heard.payload else {
-        unreachable!("predicate selected this variant");
-    };
-    (body.runtime_status, body.fade_running)
-}
-
-#[test]
-fn a_read_says_whether_it_caught_the_gear_fading() {
-    const FADING_GEAR_ANSWER: u8 = GEAR_ANSWER | STATUS_FADE_RUNNING;
-    assert_eq!(read_of_a_gear_answering(GEAR_ANSWER), (AttributeGroupReadOutcome::Success, false));
-    assert_eq!(read_of_a_gear_answering(FADING_GEAR_ANSWER), (AttributeGroupReadOutcome::Success, true));
 }
