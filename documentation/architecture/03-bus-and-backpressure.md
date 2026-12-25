@@ -139,9 +139,8 @@ composition subscribes (`dali2rust-adapters/src/runtime/bus_host.rs`).
   fade, scene recall, the last also from the sniffer translator — and the sniffer's
   observation, and forwards the ones the cluster sends. The observation is required: it is
   the only carrier of a foreign master's command to the cluster, of its `UP` and `DOWN` to
-  the projector and the poller, and of its group and scene writes to the registry. The
-  stopped fade's fact has one more consumer, the poller, which reads the level the gear
-  stopped at: the DALI worker publishes it required, as the only carrier of an executed
+  the projector, and of its group and scene writes to the registry. The stopped fade's
+  fact has no other consumer: the DALI worker publishes it required, as the only carrier of an executed
   `DAPC(MASK)`, and confirms the command only once it is queued. One fact follows one executed command or one observed frame, so they arrive at the pace of the wire and its funnel is not sized for
   a burst.
 - The cluster worker also consumes the node's own input events and

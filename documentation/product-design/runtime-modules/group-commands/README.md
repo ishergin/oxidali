@@ -18,6 +18,12 @@
   `202`, и состояние участников приходит позже.
 - Состояние участника после групповой команды — предсказание по прочитанному с гиров членству.
   Настоящим его делает только чтение с короткого адреса.
+- Правило: команда проецируется на участников и обратно не читается; читает поллер. После команды
+  он читает в одном случае — когда кончились наши `UP` или `DOWN`
+  ([`poller`](../poller/README.md) §Чтение после UP и DOWN).
+- Так система согласуется со временем: включённый поллер своим циклом приводит реестр к тому, что
+  лампы делают на самом деле, а при выключенном показано значение реестра. Это относится и к лампе,
+  которая команду не исполнила, и к лампе со своими минимумом и максимумом.
 - Настройки, членство и сцены группой не пишутся никогда: каждая лампа — своей записью с
   чтением обратно. Доказать запись по групповому адресу нечем.
 - Вопрос группе задаётся только булев, и молчание на него проверяется вторым вопросом.
@@ -56,11 +62,11 @@
 | Уровень, выключить | `DAPC` | заявленный уровень | GRP-070, SYS-210 |
 | Уровень с цветом | временные регистры, затем `DAPC`; `ACTIVATE` нет | уровень всем; цвет тем, кто его умеет | `group_color_with_level_activates_by_dapc_alone`, `a_lamp_known_to_have_no_colour_part_keeps_out_of_the_groups_colour` |
 | Только цвет | временные регистры, `ACTIVATE` | цвет тем, кто его умеет; тёмный остаётся тёмным | `group_color_only_without_power_activates_via_dt8_activate`, `applied_group_rgb_filters_cct_only_member_fan018` |
-| Включить | `GO TO LAST ACTIVE LEVEL`; с цветом перед ним `ACTIVATE` | последний уровень, к которому лампу вели, пока она горела; неизвестен — `null`, и уровень приносит чтение поллера | `group_recall_addresses_the_named_group`, `target_state_group_color_only_power_on_sends_no_queries`, `a_recall_of_a_last_active_level_nobody_knows_is_read_back_from_that_gear_alone` |
-| Макс, мин | `RECALL MAX LEVEL`, `RECALL MIN LEVEL` | граница самого участника; не прочитана — «горит», уровень `null`, и его приносит чтение поллера | GRP-078, `the_absolute_verbs_read_one_attribute_each`, `an_absolute_verb_whose_level_is_unread_still_lights_the_gear`, `a_recall_or_a_step_of_a_group_whose_limits_nobody_read_ends_with_what_the_gears_hold` |
-| Шаг | `STEP UP`, `STEP DOWN`, `ON AND STEP UP`, `STEP DOWN AND OFF` | шаг от уровня внутри границ участника; границы не прочитаны — прежнее значение, кроме «включить и шаг»: «горит», уровень `null`; настоящий приносит чтение поллера | GRP-079, `a_step_counts_from_the_level_the_gear_holds_not_from_the_one_it_was_asked`, `a_step_without_bounds_is_unknown_not_a_guess`, `a_recall_or_a_step_of_a_gear_whose_limits_nobody_read_is_read_back_from_that_gear_alone` |
-| `UP`, `DOWN` | один кадр | «горит», уровень `null`; уровень приносит чтение поллера | GRP-079, `an_up_or_down_leaves_a_lit_gear_on_at_a_level_nobody_computed`, `an_up_or_down_is_read_back_from_the_gear_it_reached_with_the_poller_off` |
-| Остановить фейд | `DAPC` MASK | ничего: прежнее значение, пока поллер не прочитает уровень, на котором гир встал | GRP-079, `a_stopped_fade_is_read_back_whoever_stopped_it` |
+| Включить | `GO TO LAST ACTIVE LEVEL`; с цветом перед ним `ACTIVATE` | последний уровень, к которому лампу вели, пока она горела; неизвестен — «горит», уровень `null` | `group_recall_addresses_the_named_group`, `target_state_group_color_only_power_on_sends_no_queries`, `a_group_switched_on_after_a_dim_nobody_read_lit_shows_no_level_until_someone_reads_it` |
+| Макс, мин | `RECALL MAX LEVEL`, `RECALL MIN LEVEL` | граница самого участника; не прочитана — «горит», уровень `null` | GRP-078, `the_absolute_verbs_read_one_attribute_each`, `an_absolute_verb_whose_level_is_unread_still_lights_the_gear`, `a_recall_between_limits_nobody_read_lights_the_group_at_no_level_until_someone_reads_it` |
+| Шаг | `STEP UP`, `STEP DOWN`, `ON AND STEP UP`, `STEP DOWN AND OFF` | шаг от уровня внутри границ участника; границы не прочитаны — прежнее значение, кроме «включить и шаг»: «горит», уровень `null` | GRP-079, `a_step_counts_from_the_level_the_gear_holds_not_from_the_one_it_was_asked`, `a_step_without_bounds_is_unknown_not_a_guess` |
+| `UP`, `DOWN` | один кадр | «горит», уровень `null`; после наших уровень приносит чтение поллера, после чужих он остаётся `null` | GRP-079, SYS-272, `an_up_or_down_leaves_a_lit_gear_on_at_a_level_nobody_computed`, `an_up_or_down_is_read_back_from_the_gear_it_reached_with_the_poller_off` |
+| Остановить фейд | `DAPC` MASK | ничего: остаётся уровень, к которому шёл фейд | GRP-079 |
 | Вызов сцены | `GO TO SCENE` | строка сцены, прочитанная с гира | SYS-241, `group_scoped_scene_recall_projects_members_only_fan055` |
 | Членство | на короткий адрес: `ADD TO GROUP` / `REMOVE FROM GROUP` дважды, `QUERY GROUPS` | прочитанная маска | `groups_membership_confirmed_double_accepted_and_clean_read_stays_single`, `successful_group_membership_event_updates_applied_matrix` |
 | Сцена, настройка | на короткий адрес: `DTR` с проверкой, запись дважды, чтение | прочитанное значение | `a_collided_scene_level_read_back_does_not_program_the_scene_again`, `write_attributes_min_level_clamp_converges_to_accepted_value` |
@@ -71,10 +77,10 @@
 
 | Доказательство | Для чего | Тест |
 |---|---|---|
-| Чтением каждого участника | членство, сцены, настройки; любая команда — после чтения `runtime_status` | SYS-272 |
-| Чтением без просьбы | команды, после которых уровень не вычислить, наши и чужие: `UP` и `DOWN`, остановка фейда, «включить» у участника с неизвестным последним уровнем, границы и шаги у участника с непрочитанными границами. Поллер читает таких участников, даже выключенный ([`poller`](../poller/README.md) §Чтение после UP и DOWN) | SYS-272, `a_foreign_dim_of_a_group_is_read_back_once_the_key_is_let_go`, `a_stopped_fade_is_read_back_whoever_stopped_it`, `a_dim_heard_while_passive_is_read_once_per_gear_after_the_takeover` |
+| Чтением каждого участника | членство, сцены, настройки; любая команда — после чтения `runtime_status` | `a_gear_of_the_group_with_no_lamp_obeys_and_its_record_waits_for_a_read` |
+| Чтением без просьбы | только наши `UP` и `DOWN`: поллер читает участников, даже выключенный ([`poller`](../poller/README.md) §Чтение после UP и DOWN) | `an_up_or_down_is_read_back_from_the_gear_it_reached_with_the_poller_off` |
 | Обходом поллера | остальные команды, если обход включён | `a_cycle_reads_every_target_as_its_rest_ends_not_one_target_per_cycle` |
-| Никак | остальные команды при выключенном обходе. Кадр ушёл, а исполнение предполагается | `a_command_whose_level_the_registry_knows_is_not_read_back` |
+| Никак | остальные команды при выключенном обходе. Кадр ушёл, а исполнение предполагается | `the_poller_hears_no_command_but_a_level_transition_of_our_own`, `a_transition_other_than_up_and_down_settles_nothing` |
 
 Последняя строка видна пользователю: ответ — `202 accepted`, а не «готово», у чтения и у команды
 разные `value_source` и `source` в состоянии лампы.
@@ -99,13 +105,12 @@
 | Последнее состояние неизвестно | абсолютная команда делает его известным, относительная уровня не называет | `a_step_without_bounds_is_unknown_not_a_guess`, `a_bare_level_records_the_power_it_commands` |
 | Участник сцены не прочитан | вызов его не записывает: до чтения сцены видно прежнее состояние | не доказано |
 | Две группы попеременно получают уровень и цвет быстрее линии | в очереди остаётся последнее от каждой: уставка, которую следующие той же группы вместе уже повторили, на провод не идёт, а её отправитель узнаёт об этом | `levels_and_colours_of_two_groups_by_turns_leave_the_last_of_each`, `every_command_of_a_backlog_is_either_kept_carried_or_answered` |
-| «Включить» после `UP` и «выключить» | последний уровень никто не прочитал, поэтому участник горит с уровнем `null`, пока поллер не прочитает его, дождавшись конца фейда | `a_group_switched_off_before_its_dim_was_read_is_read_when_it_comes_on_again`, `a_gear_still_fading_to_its_level_is_read_until_it_arrives`, `a_read_says_whether_it_caught_the_gear_fading` |
-| Чтение застало фейд на ходу | уровень показан, но последним горевшим не считается: гир ведёт его от цели (102 §9.4). Последнее чтение фейда, который кончился светом, его называет | `a_level_read_in_mid_fade_is_shown_and_is_no_last_active_level`, `a_dimmed_group_faded_dark_comes_back_to_its_last_level_and_not_to_one_the_fade_passed` |
-| Команда застала фейд на ходу | гир встаёт, где был, и последним горевшим считает этот уровень (102 §9.5.9, §9.4); реестр держит цель оборванного фейда. «Включить» посреди угасания поэтому возвращает не тот уровень, что в реестре, — до следующего чтения | `a_command_that_stops_a_fade_leaves_the_level_the_light_had_reached` (модель гира); в реестре — не доказано |
+| «Включить» после `UP` и «выключить» | последнего уровня никто не читал, поэтому участник горит с уровнем `null` до чтения | `a_group_switched_on_after_a_dim_nobody_read_lit_shows_no_level_until_someone_reads_it` |
+| Чтение застало фейд на ходу | уровень показан и остаётся до следующего чтения, но последним горевшим не считается: гир ведёт его от цели (102 §9.4) | `a_level_read_in_mid_fade_is_shown_and_is_no_last_active_level`, `a_group_read_in_mid_fade_comes_back_to_the_level_it_was_told_and_not_to_the_one_the_read_saw` |
+| Команда застала фейд на ходу | гир встаёт, где был, и последним горевшим считает этот уровень (102 §9.5.9, §9.4), а реестр — цель оборванного фейда. «Включить» посреди угасания показывает её до следующего чтения | `a_command_that_stops_a_fade_leaves_the_level_the_light_had_reached` (модель гира) |
 | Питание пропало и вернулось | последним горевшим у гира становится `maxLevel` (102 Table 14), и уровень включения питания его не сдвигает: пока стоит `powerCycleSeen`, чтение последнего уровня не учит | `a_group_read_twice_after_a_power_cycle_comes_back_at_its_maximum`, `a_level_read_before_the_first_level_command_after_a_power_cycle_is_no_last_active_level` |
-| `UP` активного контроллера, а затем смена роли | резервный запоминает, кого прочитать, и читает, когда становится активным; пассивный на провод не выходит. Гир, забытый за это время, и гир выключенного адаптера не читаются | `a_dim_heard_while_passive_is_read_once_per_gear_after_the_takeover`, `a_settle_read_refused_as_passive_waits_for_the_role_and_goes_out_with_it`, `a_settle_read_kept_while_passive_goes_to_no_forgotten_gear_and_no_disabled_adapter` |
 | Чужие `UP` и `DOWN` по группе, которую ведёт HCL | это рука человека: расписание приостанавливается по ведомой яркости, как от любой чужой команды | `a_foreign_up_or_down_reaches_every_lamp_it_reached_on_the_wire`, `a_commit_says_whether_the_fact_behind_it_holds_the_schedule` |
-| Долгое нажатие чужой клавиши на 64 лампы | подряд идущие повторы одного `UP` или `DOWN` раскрываются один раз, с меткой последнего | `the_repeats_of_a_held_key_are_projected_once_under_the_last_stamp`, `a_late_repeat_of_a_foreign_dim_pushes_its_read_back` |
+| Долгое нажатие чужой клавиши на 64 лампы | подряд идущие повторы одного `UP` или `DOWN` раскрываются один раз, с меткой последнего | `the_repeats_of_a_held_key_are_projected_once_under_the_last_stamp` |
 
 ## Группы Part 103
 
@@ -161,4 +166,5 @@
 
 Случайный групповой трафик с чужим мастером и пропавшими гирами сверяет реестр с состоянием гиров
 в `group_traffic.rs`; среди команд — цвет без уровня и пары групп с общими лампами, которые копятся,
-пока линия занята, и у общих ламп проверяется последний уровень. Число запусков задаёт `GROUP_SEEDS`.
+пока линия занята, и у общих ламп проверяется последний уровень. Гир, чей уровень реестр честно не
+знает, перед сверкой читается через HTTP, как прочитал бы человек; любое другое расхождение — отказ. Число запусков задаёт `GROUP_SEEDS`.

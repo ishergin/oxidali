@@ -42,7 +42,7 @@ httpd stack in [07](07-memory-and-cores.md).
   projector is their only publisher. A verb whose bound was never read still lights the
   gear: `RECALL MAX/MIN LEVEL`, `GO TO LAST ACTIVE LEVEL` and `ON AND STEP UP` commit
   power on with an unknown level and forget the `last_active_level` shadow, and so do
-  `UP` and `DOWN`, ours or a foreign master's, on lit gear, whose level the poller reads back. A repeat of an
+  `UP` and `DOWN`, ours or a foreign master's, on lit gear; after ours the poller reads the level back. A repeat of an
   `UP`/`DOWN` iteration that moves nothing known is answered, not announced, and leaves
   `last_seen_ms` as it was. An entry that names a virtual lamp with no binding is
   refused (`VlUnbound`).
