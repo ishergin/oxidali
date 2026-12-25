@@ -168,6 +168,7 @@ struct Vacated {
 impl RegistryStore {
     fn finish_and_mark(&self, inner: &mut Inner, home: DeviceKey, left: DeviceKey, newcomer: Newcomer) -> Vec<DeviceKey> {
         let Vacated { device, keys_dropped } = inner.finish_the_replacement(home, left, newcomer);
+        [home, left].into_iter().for_each(|key| self.tell_the_sensors_at(inner, key));
         [SliceKey::InputDevices { bank: 0 }, SliceKey::Buttons]
             .into_iter()
             .for_each(|slice| self.note_a_moved_record(slice, Device::input(home)));

@@ -4,6 +4,7 @@ use dali2rust_contracts::msg::{
 };
 use std::time::{Duration, Instant};
 
+use dali2rust_domain::dali::dev103::address::MAX_SHORT_ADDRESS;
 use dali2rust_domain::dali::dev103::bus_unit::{is_newer, FACTORY_RANDOM_ADDRESS, STANDARD_OPERATING_MODE};
 use dali2rust_domain::registry::{
     ApplicationActiveMover, BusUnitSetBy, BusUnitSetter, DaliSettingsReadPort, DaliSettingsView,
@@ -11,6 +12,7 @@ use dali2rust_domain::registry::{
 use dali2rust_platform::arbitration::AnswerInputs;
 use dali2rust_platform::bus_unit::{BusUnitNvm, BusUnitSnapshot};
 
+use super::input_devices::UNIT_ADAPTER;
 use super::persistence_slices::{
     decode_grown_slice, DaliSettingsBeforeBusUnitSlice, PersistableDaliSettingsSlice,
     SliceDecodeError, DALI_SETTINGS_SLICE_VERSION,
@@ -278,7 +280,8 @@ impl RegistryStore {
             let pair = self.redundancy_settings_row();
             let boot_listen_ms = if pair.enabled { pair.boot_listen_ms } else { 0 };
             sink.publish_bus_unit(self.dali_settings_row().bus_unit_snapshot(boot_listen_ms));
-            self.read_inner().input_devices.values().for_each(|record| record.tell_its_sensors(sink));
+            let inner = self.read_inner();
+            (0..=MAX_SHORT_ADDRESS).for_each(|short_address| self.tell_the_sensors_at(&inner, (UNIT_ADAPTER, short_address)));
         }
     }
 }

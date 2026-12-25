@@ -63,23 +63,15 @@ impl AnswerInputs {
         self.bus_unit.try_latest()
     }
 
-    pub fn note_input(&self, short_address: u8, instance: u8, is_sensor: bool) {
-        let Some((instances, bit)) = self.instance_bit(short_address, instance) else {
-            return;
-        };
-        if is_sensor {
-            instances.fetch_or(bit, Ordering::Relaxed);
-        } else {
-            instances.fetch_and(!bit, Ordering::Relaxed);
+    pub fn note_sensors(&self, short_address: u8, instances: u32) {
+        if let Some(sensors) = self.sensors.get(usize::from(short_address)) {
+            sensors.store(instances, Ordering::Relaxed);
         }
     }
 
     pub fn is_sensor(&self, short_address: u8, instance: u8) -> bool {
-        self.instance_bit(short_address, instance).is_some_and(|(instances, bit)| instances.load(Ordering::Relaxed) & bit != 0)
-    }
-
-    fn instance_bit(&self, short_address: u8, instance: u8) -> Option<(&AtomicU32, u32)> {
-        Some((self.sensors.get(usize::from(short_address))?, 1u32.checked_shl(u32::from(instance))?))
+        let sensors = self.sensors.get(usize::from(short_address)).map_or(0, |sensors| sensors.load(Ordering::Relaxed));
+        1u32.checked_shl(u32::from(instance)).is_some_and(|bit| sensors & bit != 0)
     }
 
     pub fn extend_lease(&self, now_ms: u32, ttl_ms: u32) {
@@ -163,15 +155,13 @@ mod tests {
     }
 
     #[test]
-    fn a_sensor_is_known_by_its_device_and_instance_until_the_instance_is_another_kind() {
+    fn a_sensor_is_known_by_its_device_and_instance_until_the_device_has_others() {
         let inputs = AnswerInputs::new();
-        inputs.note_input(63, 31, true);
-        inputs.note_input(63, 0, true);
-        inputs.note_input(64, 0, true);
-        inputs.note_input(5, 32, true);
+        inputs.note_sensors(63, 1 << 31 | 1);
+        inputs.note_sensors(64, 1);
         assert!(inputs.is_sensor(63, 31) && inputs.is_sensor(63, 0));
         assert!(![(62, 31), (63, 1), (64, 0), (5, 32), (5, 0)].iter().any(|(short, instance)| inputs.is_sensor(*short, *instance)));
-        inputs.note_input(63, 31, false);
+        inputs.note_sensors(63, 1);
         assert!(!inputs.is_sensor(63, 31) && inputs.is_sensor(63, 0));
     }
 

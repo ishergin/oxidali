@@ -4,6 +4,7 @@ use dali2rust_contracts::msg::{ClusterHintTarget, ClusterLampAddress, ClusterRec
 use dali2rust_rules_lang::RulesLangV1;
 use dali2rust_rules_model::testing::StubResolver;
 use dali2rust_rules_model::{GroupRef, LampRef, LightTarget, ReadScope, RuleCompiler};
+use dali2rust_rules_runtime::runtime::engine::Commander;
 use dali2rust_rules_runtime::{
     ActivationOutcome, ClusterInputReading, ClusterLampReading, Effect, Engine, EngineInput, GroupState,
     InputEventKind, LampState, LightVerb, PartialReason, WorldSnapshot, MAX_CHAIN_DEPTH,
@@ -213,6 +214,43 @@ fn while_nobody_knows_the_channel_nor_our_own_lamps_the_lamps_are_asked() {
         port.with(|c| {
             c.channels.insert(CHANNEL, None);
         });
+    }
+}
+
+const fn our_lamp_commanded(by: Commander) -> EngineInput<'static> {
+    EngineInput::LampCommanded { adapter_id: 0, lamp_id: 1, by }
+}
+
+#[test]
+fn the_second_press_on_a_channel_outlives_the_command_of_the_first() {
+    let port = known_cluster();
+    let line = with_our_part(&port, our_part(false, 0b11, false));
+    let at = |now_ms| WorldSnapshot { now_ms, ..line.clone() };
+    let ours = LightTarget::Group(GroupRef { adapter_id: 0, id: OURS });
+    let press = EngineInput::RunRule { name: "far", dry: false };
+    for (by, waiting) in [(Commander::PerhapsThisRule, 1), (Commander::SomebodyElse, 0)] {
+        let mut eng = engine("rule \"far\" cooldown 0ms { when http trigger do cluster.channel(3).toggle() }");
+        assert_eq!((eng.handle(press.clone(), &at(0)), eng.handle(press.clone(), &at(100))), (vec![], vec![]));
+        let first = answered(&mut eng, ours, Some(false), &at(120));
+        assert!(matches!(only(&first).effects[..], [Effect::ClusterLight { verb: LightVerb::On { level: None }, .. }]), "{first:?}");
+        assert_eq!(eng.counters().continuations_pending, 1, "the second press waits");
+        eng.handle(our_lamp_commanded(by), &at(250));
+        assert_eq!(eng.counters().continuations_pending, waiting, "{by:?}");
+    }
+}
+
+#[test]
+fn a_scene_the_rule_recalled_itself_ends_no_question_of_its_own() {
+    let port = known_cluster();
+    let line = with_our_part(&port, our_part(false, 0b11, false));
+    for recall in ["cluster.scene(1).recall()", "scene(1).recall()", "scene(1).apply()"] {
+        for (by, waiting) in [(Commander::PerhapsThisRule, 1), (Commander::SomebodyElse, 0)] {
+            let mut eng = engine(&format!("rule \"far\" {{ when http trigger do {recall} group({OURS}).toggle() }}"));
+            let out = eng.handle(EngineInput::RunRule { name: "far", dry: false }, &line);
+            assert_eq!((only(&out).effects.len(), eng.counters().continuations_pending), (1, 1), "{recall}");
+            eng.handle(our_lamp_commanded(by), &line);
+            assert_eq!(eng.counters().continuations_pending, waiting, "{recall}: {by:?}");
+        }
     }
 }
 

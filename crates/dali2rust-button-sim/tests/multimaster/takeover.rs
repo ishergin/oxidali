@@ -1,14 +1,14 @@
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use dali2rust_button_record::{Step, Target};
-use dali2rust_button_sim::foreign::Errand;
 use dali2rust_button_sim::line::{Meant, Speaker};
 use dali2rust_button_sim::master::MasterSetup;
 use dali2rust_contracts::msg::ProbeAudience;
 use dali2rust_dali_runtime::runtime::executor::arbitration::{enable_peer_controller, probe_application_controller};
 use dali2rust_dali_runtime::runtime::executor::SemanticDaliError;
 use dali2rust_domain::dali::dev103::bus_unit::{BusUnitNvm, FACTORY_NVM};
-use dali2rust_domain::dali::dev103::press_duty::PRESS_SILENCE_MS;
+use dali2rust_domain::dali::dev103::press_duty::{PRESS_SILENCE_MS, QUESTIONS_WITHIN_MS};
 use dali2rust_domain::dali::ses::TransactionPriority;
 use dali2rust_domain::dali::DaliApplicationController;
 use dali2rust_platform::dali::ObservedItem;
@@ -33,6 +33,7 @@ const QUIET_QUESTIONS_MS: u64 = 100;
 const PEER: u8 = 61;
 const ASK_THE_PEER: Meant = (0x7B_FE3D, 24);
 const OTHERS: [Meant; 3] = [(0xA3FF, 16), (0xC300, 16), (0x0705, 16)];
+const OTHERS_PRIORITY: u8 = 4;
 
 type Verdict = Arc<Mutex<Option<bool>>>;
 
@@ -118,7 +119,7 @@ impl Pair {
         button == 1
     }
 
-    fn event_to_second_question(&self) -> u64 {
+    fn event_to_last_question(&self) -> u64 {
         let own = self.rig.by(Speaker::Button(self.button));
         let event = own.iter().rposition(|heard| heard.frame == Some(EVENT)).expect("the event");
         let questions: Vec<_> = own[event..].iter().filter(|heard| heard.frame == Some(QUESTION)).collect();
@@ -145,26 +146,44 @@ fn spread(steps: u64, turn: impl Fn(u64) -> bool + Sync) -> usize {
     })
 }
 
-#[test]
-fn the_silence_after_a_press_outlasts_the_second_question_of_the_button() {
-    let latest = Mutex::new(0);
-    spread(32, |step| {
+fn latest_question(steps: u64, errands_at: impl Fn(u64) -> Vec<u64> + Sync) -> u64 {
+    let latest = AtomicU64::new(0);
+    spread(steps, |step| {
         let mut pair = Pair::new();
         pair.rig.bus.add_master(unit_of(step as u32 + 1, false, 0));
+        let foreign = pair.rig.bus.add_foreign(step as u32 + 9);
         let at = pair.rig.bus.now + 50 * MILLISECOND + step * 311;
         press_at(&mut pair, at);
+        for after in errands_at(step) {
+            pair.pass(at + PRESS_US + after);
+            pair.rig.ask(foreign, OTHERS_PRIORITY, &OTHERS);
+        }
         pair.pass(at + SETTLED_US);
-        let took = pair.event_to_second_question() / MILLISECOND;
-        let mut latest = latest.lock().expect("latest");
-        *latest = took.max(*latest);
+        latest.fetch_max(pair.event_to_last_question() / MILLISECOND, Ordering::Relaxed);
         true
     });
-    let latest = latest.into_inner().expect("latest");
+    latest.into_inner()
+}
+
+#[test]
+fn the_button_asks_for_longer_than_one_silence_on_a_busy_line_and_never_for_longer_than_two() {
+    const STEPS: u64 = 240;
+    let latest = latest_question(STEPS, |step| {
+        let first = step % 16 * 5 * MILLISECOND;
+        vec![first, first + (step / 16 + 1) * 10 * MILLISECOND]
+    });
+    println!("event to the end of the last question on a busy line: {latest} ms");
+    assert!((PRESS_SILENCE_MS..QUESTIONS_WITHIN_MS).contains(&(latest as u32)), "{latest} ms");
+}
+
+#[test]
+fn the_silence_after_a_press_outlasts_the_second_question_of_the_button() {
+    let latest = latest_question(32, |_| Vec::new());
     println!("event to the end of the second question: {latest} ms");
     assert!(latest < QUIET_QUESTIONS_MS && 2 * QUIET_QUESTIONS_MS <= u64::from(PRESS_SILENCE_MS), "{latest} ms");
 }
 
-fn take_over(pair: &mut Pair, standby: usize, press: u64, takeover: u64) {
+fn take_over(pair: &mut Pair, standby: usize, (press, takeover): (u64, u64), others: impl Fn(&mut Pair)) {
     let (button, release) = (pair.button, press + PRESS_US);
     let mut turns = [(press, 0), (release, 1), (takeover, 2)];
     turns.sort_unstable();
@@ -172,7 +191,10 @@ fn take_over(pair: &mut Pair, standby: usize, press: u64, takeover: u64) {
         pair.pass(at);
         match turn {
             0 => pair.rig.press(button, true),
-            1 => pair.rig.press(button, false),
+            1 => {
+                pair.rig.press(button, false);
+                others(pair);
+            }
             _ => pair.rig.bus.masters[standby].take_role(true),
         }
     }
@@ -184,10 +206,8 @@ fn takeovers(steps: u64, errands: usize) -> usize {
         let standby = pair.rig.bus.add_master(unit_of(step as u32 + 1, false, 0));
         let foreign = pair.rig.bus.add_foreign(step as u32 + 9);
         let press = pair.rig.bus.now + 400 * MILLISECOND;
-        for _ in 0..errands {
-            pair.rig.bus.foreigners[foreign].ask(press + PRESS_US, Errand { priority: 4, frames: OTHERS.to_vec() });
-        }
-        take_over(&mut pair, standby, press, press + step * SWEEP_STEP_US);
+        let others = |pair: &mut Pair| (0..errands).for_each(|_| pair.rig.ask(foreign, OTHERS_PRIORITY, &OTHERS));
+        take_over(&mut pair, standby, (press, press + step * SWEEP_STEP_US), others);
         pair.pass(press + SETTLED_US + errands as u64 * ERRAND_US);
         pair.assert_done_once(&format!("a takeover {} ms after the press began", step * SWEEP_STEP_US / MILLISECOND))
     })
@@ -285,12 +305,19 @@ fn presses_without_a_pause_through_a_return_are_never_lost() {
     });
 }
 
-fn hand_over(pair: &mut Pair, leader: usize) -> Option<Result<(), SemanticDaliError>> {
-    let outcome = Arc::new(Mutex::new(None));
+type HandOver = Arc<Mutex<Option<Result<(), SemanticDaliError>>>>;
+
+fn hand_over_begun(pair: &mut Pair, leader: usize) -> HandOver {
+    let outcome = HandOver::default();
     let told = Arc::clone(&outcome);
     pair.rig.bus.masters[leader].start(pair.rig.bus.now, move |c| {
         *told.lock().expect("outcome") = Some(enable_peer_controller(c, PEER));
     });
+    outcome
+}
+
+fn hand_over(pair: &mut Pair, leader: usize) -> Option<Result<(), SemanticDaliError>> {
+    let outcome = hand_over_begun(pair, leader);
     let until = pair.rig.bus.now + SETTLED_US;
     while pair.rig.bus.now < until && outcome.lock().expect("outcome").is_none() {
         pair.pass(pair.rig.bus.now + MILLISECOND);
@@ -319,4 +346,46 @@ fn a_switchover_at_any_moment_after_a_press_is_confirmed_by_the_peer() {
         pair.rig.runs(Speaker::Master(leader), &[ASK_THE_PEER]).len() == 2
     });
     assert!((1..STEPS as usize).contains(&asked_twice), "{asked_twice} of {STEPS}");
+}
+
+fn press_while_the_role_moves(pair: &mut Pair, leader: usize, at: u64, outcome: &HandOver) {
+    let mut leads = true;
+    while pair.rig.bus.now < at + PRESS_US + SETTLED_US {
+        pair.pass(pair.rig.bus.now + ROLE_DELAY_US);
+        let (button, now) = (pair.button, pair.rig.bus.now);
+        if now == at || now == at + PRESS_US {
+            pair.rig.press(button, now == at);
+        }
+        if leads && outcome.lock().expect("outcome").is_some() {
+            pair.rig.bus.masters[leader].take_role(false);
+            leads = false;
+        }
+    }
+}
+
+fn second_press_during_a_switchover(after_us: u64) -> (usize, usize) {
+    const EVENT_HEARD_US: u64 = 60 * MILLISECOND;
+    let mut pair = Pair::new();
+    let leader = pair.rig.bus.add_master(unit_of(1, true, 0));
+    pair.rig.bus.add_master(unit_of(PEER.into(), false, 0));
+    let first = pair.rig.bus.now + 300 * MILLISECOND;
+    press_at(&mut pair, first);
+    pair.pass(first + PRESS_US + EVENT_HEARD_US);
+    let outcome = hand_over_begun(&mut pair, leader);
+    let second = pair.rig.bus.now + after_us;
+    press_while_the_role_moves(&mut pair, leader, second, &outcome);
+    let (controllers, button) = pair.done_by();
+    (pair.rig.runs(Speaker::Button(pair.button), &[EVENT]).len(), controllers + button)
+}
+
+#[test]
+fn a_second_press_during_a_switchover_is_never_lost_and_may_be_done_by_both_units() {
+    const STEPS: u64 = 60;
+    let by_both = spread(STEPS, |step| {
+        let (events, done) = second_press_during_a_switchover((step + 1) * 2 * ROLE_DELAY_US);
+        assert!((events..=events + 1).contains(&done), "step {step}: {events} presses done {done} times");
+        done > events
+    });
+    println!("{by_both} of {STEPS} second presses were done by both units");
+    assert!((1..STEPS as usize).contains(&by_both), "{by_both} of {STEPS}");
 }

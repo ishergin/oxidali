@@ -977,7 +977,7 @@ mod tests {
         let who_leads = Device103Command::QueryApplicationControlEnabled.frame(Device103Address::Broadcast).as_bytes();
         let answers = |role: bool, heard: &[[u8; 3]]| {
             let inputs = inputs_at(BusUnitNvm { application_active: false, ..operator_nvm() }, ADOPTED_REVISION, 0);
-            inputs.note_input(5, 1, true);
+            inputs.note_sensors(5, 1 << 1);
             let mut tap = UnitTap::default();
             tap.attach(Some(&IDENTITY), entropy);
             tap.on_poll(Some(&inputs), START_MS, true);
