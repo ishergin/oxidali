@@ -1,7 +1,7 @@
 use std::collections::VecDeque;
 
 use dali2rust_rules_model::limits::MAX_ACTIONS_EXPANDED;
-use dali2rust_rules_model::{Condition, Rule, ValueExpr};
+use dali2rust_rules_model::{Action, AskedTarget, Condition, LightOp, Rule, ValueExpr};
 
 use super::cause::{Cause, EventCtx};
 use super::counters::{bump, EngineCounters};
@@ -67,6 +67,14 @@ impl Job {
     pub fn resumed(held: Continuation, env: &ExecEnv<'_>) -> Job {
         let hold_hcl = env.book.rule(&held.rule).is_none_or(|rule| rule.hold_hcl);
         Job::new(held.rule, held.cause, hold_hcl, held.budget_left, held.steps.into())
+    }
+
+    pub fn dimmed_next(&self) -> impl Iterator<Item = AskedTarget> + '_ {
+        self.steps.iter().map_while(|step| match step {
+            FlatStep::Prim(Action::Light(light)) if light.op == LightOp::DimAlternate => Some(AskedTarget::Local(light.target)),
+            FlatStep::Prim(Action::ClusterLight(light)) if light.op == LightOp::DimAlternate => Some(AskedTarget::Cluster(light.target)),
+            _ => None,
+        })
     }
 
     fn note(&mut self, reason: PartialReason) {

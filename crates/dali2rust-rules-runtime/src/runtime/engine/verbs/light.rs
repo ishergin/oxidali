@@ -1,8 +1,8 @@
 use dali2rust_contracts::msg::StepKind;
-use dali2rust_domain::dali::dev103::ButtonEvent;
 use dali2rust_rules_model::limits::MAX_LEVEL;
-use dali2rust_rules_model::{CctSpec, DimDirection, LampRef, LevelSpec, LightAction, LightOp, LightTarget, ValueExpr};
+use dali2rust_rules_model::{AskedTarget, CctSpec, DimDirection, LampRef, LevelSpec, LightAction, LightOp, LightTarget, ValueExpr};
 
+use super::dim::alternated;
 use super::Acted;
 use crate::runtime::engine::eval::Unevaluable;
 use crate::runtime::engine::exec::{ExecEnv, Job};
@@ -10,25 +10,11 @@ use crate::runtime::engine::outcome::{Effect, LightVerb};
 use crate::runtime::engine::world::LampState;
 
 pub(super) fn act(env: &mut ExecEnv<'_>, job: &mut Job, action: &LightAction) -> Acted {
-    let lit = is_lit(env, &action.target);
-    let verb = match alternated(env, job, &action.op, lit.ok()) {
+    let verb = match alternated(env, job, &action.op, AskedTarget::Local(action.target)) {
         Some(verb) => verb,
-        None => verb_of(env, job, &action.op, &action.target, lit)?,
+        None => verb_of(env, job, &action.op, &action.target, is_lit(env, &action.target))?,
     };
     Ok(Some(Effect::Light { target: action.target, verb, hold_hcl: action.hold_hcl.unwrap_or(job.hold_hcl) }))
-}
-
-pub(super) fn alternated(env: &mut ExecEnv<'_>, job: &mut Job, op: &LightOp, lit: Option<bool>) -> Option<LightVerb> {
-    if *op != LightOp::DimAlternate {
-        return None;
-    }
-    let starts = job.cause.ctx.value == Some(i64::from(ButtonEvent::LongPressStart.code()));
-    let dry = job.cause.is_dry();
-    let verb = job.dim.get_or_insert_with(|| match env.vol.next_dim(&job.rule, starts.then_some(lit), dry) {
-        DimDirection::Up if lit == Some(false) => LightVerb::Step(StepKind::OnAndUp),
-        direction => held(direction),
-    });
-    Some(*verb)
 }
 
 pub(super) const fn held(direction: DimDirection) -> LightVerb {

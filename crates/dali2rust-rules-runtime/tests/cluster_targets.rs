@@ -1,6 +1,7 @@
 mod support;
 
-use dali2rust_contracts::msg::{ClusterHintTarget, ClusterLampAddress, ClusterRecallScope, ClusterSourceClass, ClusterTarget};
+use dali2rust_contracts::msg::{ClusterHintTarget, ClusterLampAddress, ClusterRecallScope, ClusterSourceClass, ClusterTarget, StepKind};
+use dali2rust_domain::dali::dev103::ButtonEvent;
 use dali2rust_rules_lang::RulesLangV1;
 use dali2rust_rules_model::testing::StubResolver;
 use dali2rust_rules_model::{LampRef, LightTarget, ReadScope, RuleCompiler};
@@ -131,6 +132,39 @@ fn a_channel_takes_the_group_verbs_and_toggles_by_its_lit_members() {
         c.channels.insert(CHANNEL, None);
     });
     assert_eq!(refused("cluster.channel(3).toggle()", &port), Some(PartialReason::ClusterStateUnknown));
+}
+
+#[test]
+fn a_channel_of_unknown_state_leaves_the_way_of_a_hold_to_the_lamp_after_it() {
+    let port = known_cluster();
+    let mut eng = engine(
+        "rule \"hold\" { when input(dev=3, inst=0) is long_press_start do cluster.channel(3).dim_alternate() lamp(2).dim_alternate() }",
+    );
+    let mut hold = |channel, lit| {
+        port.with(|c| {
+            c.channels.insert(CHANNEL, channel);
+        });
+        let lamp = LampState { adapter_id: 0, id: 2, is_on: lit, level: None, cct_kelvin: None, last_level: None, bound: true, power_known: true };
+        let start = EngineInput::InputEvent {
+            adapter_id: 0,
+            short_address: Some(3),
+            instance_number: Some(0),
+            instance_type: Some(1),
+            instance_groups: [None; 3],
+            kind: InputEventKind::LongPressStart,
+            value: ButtonEvent::LongPressStart.code(),
+        };
+        let out = eng.handle(start, &world(&port, 0).with_view(|view| view.lamps.push(lamp)));
+        let verbs = only(&out).effects.iter().map(|effect| match effect {
+            Effect::ClusterLight { verb, .. } | Effect::Light { verb, .. } => *verb,
+            other => panic!("{other:?}"),
+        });
+        verbs.collect::<Vec<_>>()
+    };
+    let raised = LightVerb::Step(StepKind::OnAndUp);
+    assert_eq!(hold(None, false), [raised; 2], "the lamp is dark");
+    assert_eq!(hold(None, true), [LightVerb::DimDown; 2], "the lamp is lit");
+    assert_eq!(hold(Some(false), true), [raised; 2], "a channel that is known decides");
 }
 
 #[test]

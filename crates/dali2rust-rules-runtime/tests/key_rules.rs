@@ -238,6 +238,67 @@ fn the_first_lamp_decides_how_a_hold_dims_all_the_lamps() {
     }
 }
 
+const RAISED: LightVerb = LightVerb::Step(StepKind::OnAndUp);
+
+fn holds(engine: &mut Engine, world: &WorldSnapshot) -> Vec<LightVerb> {
+    let hold = |engine: &mut Engine| {
+        let start = event(0, InputEventKind::LongPressStart, ButtonEvent::LongPressStart.code());
+        let verbs: Vec<_> = effects(engine, start, world).iter().filter_map(verb_in).collect();
+        assert!(verbs.windows(2).all(|two| two[0] == two[1]), "one hold, one way: {verbs:?}");
+        verbs[0]
+    };
+    vec![hold(engine), hold(engine)]
+}
+
+fn verb_in(effect: &Effect) -> Option<LightVerb> {
+    match effect {
+        Effect::Light { verb, .. } | Effect::ClusterLight { verb, .. } => Some(*verb),
+        _ => None,
+    }
+}
+
+#[test]
+fn the_first_lamp_that_is_there_and_known_decides_how_a_hold_dims() {
+    let (up, down) = (LightVerb::DimUp, LightVerb::DimDown);
+    let unbound = |mut world: WorldSnapshot, is_on| {
+        world = world.with_view(|view| (view.lamps[0].bound, view.lamps[0].is_on, view.lamps[0].power_known) = (false, is_on, is_on));
+        world
+    };
+    let of = |hall, porch| powered(&[(HALL, hall), (PORCH, porch)]);
+    for (said, world, expected) in [
+        ("deleted, then lit", powered(&[(PORCH, Some(true))]), [up, down]),
+        ("deleted, then dark", powered(&[(PORCH, Some(false))]), [RAISED, RAISED]),
+        ("deleted, then unknown", powered(&[(PORCH, None)]), [RAISED, RAISED]),
+        ("unbound, then lit", unbound(of(None, Some(true)), false), [up, down]),
+        ("unbound, then dark", unbound(of(None, Some(false)), false), [RAISED, RAISED]),
+        ("unbound with an old state, then dark", unbound(of(None, Some(false)), true), [RAISED, RAISED]),
+        ("unknown, then lit", of(None, Some(true)), [up, down]),
+        ("unknown, then dark", of(None, Some(false)), [RAISED, RAISED]),
+        ("dark, then lit", of(Some(false), Some(true)), [RAISED, RAISED]),
+        ("lit, then dark", of(Some(true), Some(false)), [up, down]),
+        ("nobody known", of(None, None), [RAISED, RAISED]),
+    ] {
+        let mut engine = with(rules(0, ButtonEvent::LongPressStart, &[lamp(HALL), lamp(PORCH)], KeyEffect::Dim));
+        assert_eq!(holds(&mut engine, &world), expected, "{said}");
+    }
+}
+
+#[test]
+fn a_group_without_lamps_lets_the_next_one_decide_how_a_hold_dims() {
+    let group = KeyTarget::Group { adapter_id: 0, id: 1 };
+    for (members, any_on, power_known, porch, expected) in [
+        (0, false, true, true, [LightVerb::DimUp, LightVerb::DimDown]),
+        (0b11, false, false, true, [LightVerb::DimUp, LightVerb::DimDown]),
+        (0b11, false, true, true, [RAISED, RAISED]),
+        (0b11, true, false, false, [LightVerb::DimUp, LightVerb::DimDown]),
+    ] {
+        let row = GroupState { adapter_id: 0, id: 1, any_on, all_off: !any_on, members, power_known };
+        let world = powered(&[(PORCH, Some(porch))]).with_view(|view| view.groups.push(row));
+        let mut engine = with(rules(0, ButtonEvent::LongPressStart, &[group, lamp(PORCH)], KeyEffect::Dim));
+        assert_eq!(holds(&mut engine, &world), expected, "{row:?}");
+    }
+}
+
 #[test]
 fn another_action_of_the_same_key_ends_the_pause_of_the_last_one() {
     let hold = || event(0, InputEventKind::LongPressStart, ButtonEvent::LongPressStart.code());
