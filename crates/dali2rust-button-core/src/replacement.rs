@@ -430,6 +430,21 @@ fn a_turn_asks_once_until_the_knob_rests() {
 }
 
 #[test]
+fn a_command_already_sent_takes_no_place_from_the_detents_after_it() {
+    let mut bus = button(PortMode::EncoderAndTwoKeys, None, &[knob(Turn::Clockwise, &[Step::StepUp(LAMP)])], |_, _| SILENCE);
+    let detent = |bus: &mut Bus| [0b01, 0b11, 0b10, 0b00].iter().for_each(|contacts| bus.core.inputs(bus.now, *contacts));
+    bus.keys(0, 40);
+    detent(&mut bus);
+    let mut sent = Vec::new();
+    for turned in [2, 0, 0, 0] {
+        sent.extend(bus.core.next(bus.now).map(|frame| frame.data));
+        bus.core.transmitted(bus.now, SILENCE);
+        (0..turned).for_each(|_| detent(&mut bus));
+    }
+    assert_eq!(sent, [0x0B03; 3]);
+}
+
+#[test]
 fn a_push_that_turned_the_knob_is_no_press() {
     let actions = [
         knob(Turn::PressedClockwise, &[Step::Warmer(LAMP)]), knob(Turn::PressedCounterClockwise, &[Step::Cooler(LAMP)]),
