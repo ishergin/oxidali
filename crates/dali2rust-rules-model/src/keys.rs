@@ -67,7 +67,7 @@ pub fn key_rules(origin: &KeyOrigin<'_>, action: &KeyAction) -> Vec<Rule> {
     }
 }
 
-// IEC 62386-301 Table 2, note a
+// IEC 62386-301 Table 2
 const fn told_in_place_of(event: ButtonEvent) -> &'static [ButtonEvent] {
     match event {
         ButtonEvent::Press => &[ButtonEvent::DoublePress],
