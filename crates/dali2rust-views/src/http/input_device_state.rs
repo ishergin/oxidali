@@ -7,6 +7,7 @@ use serde::Serialize;
 
 use super::button_settings::ButtonSettingsDto;
 use super::button_statistics::ButtonStatisticsDto;
+use super::hex_id::HexId;
 use dali2rust_domain::dali::db4b::Settings;
 
 #[derive(Clone, Debug, Serialize)]
@@ -170,7 +171,7 @@ impl InputButtonDto {
             identity: InputButtonIdentityDto {
                 gtin: identity.gtin.map(gtin_text),
                 firmware: identity.firmware.map(version_text),
-                serial: serial_text(identity.serial),
+                serial: HexId(identity.serial).to_string(),
                 hardware: identity.hardware.map(version_text),
             },
             port_mode: button.port_mode.map(port_mode_name),
@@ -187,10 +188,6 @@ fn gtin_text(gtin: [u8; 6]) -> String {
 
 fn version_text([major, minor]: [u8; 2]) -> String {
     format!("{major}.{minor}")
-}
-
-fn serial_text(serial: [u8; 8]) -> String {
-    serial.iter().map(|byte| format!("{byte:02X}")).collect()
 }
 
 #[must_use]

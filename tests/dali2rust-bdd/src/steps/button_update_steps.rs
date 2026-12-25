@@ -8,12 +8,15 @@ use dali2rust_test_support::try_wait_until;
 use serde_json::Value;
 
 use super::button_controller_steps::{pass, wire};
-use super::button_steps::{MILLISECOND, SECOND};
+use super::button_steps::{numbers, MILLISECOND, SECOND};
 use super::polling::fetch_json;
 use crate::button_wire::ButtonWire;
 use crate::DaliWorld;
 
 const RESOURCE: &str = "/api/v1/button-firmware";
+const BUTTONS: &str = "/api/v1/button-firmware/buttons";
+const UPDATES: &str = "/api/v1/button-firmware/updates";
+const NO_ID: &str = "0000000000000000";
 const PARTS: &str = "/api/v1/button-firmware/package/parts";
 const PART_BYTES: usize = 16 * 1024;
 const DAMAGED_AT: usize = 5_000;
@@ -41,7 +44,9 @@ fn crc32(bytes: &[u8]) -> u32 {
 }
 
 fn package((major, minor): (u8, u8), pages: usize, confirms: bool) -> Vec<u8> {
-    Image::new([major, minor], pages, confirms).package().concat()
+    let mut session = *b"BDD-0000";
+    session[4..].copy_from_slice(&(pages as u32).to_be_bytes());
+    Image::new([major, minor], pages, confirms).in_session(session).package().concat()
 }
 
 fn put_part(world: &mut DaliWorld, part: usize, bytes: &[u8]) {
@@ -65,6 +70,23 @@ fn update(world: &DaliWorld) -> Value {
     fetch_json(world.server_port(), RESOURCE).map_or(Value::Null, |resource| resource["update"].clone())
 }
 
+fn reading(world: &DaliWorld) -> Value {
+    let read = |path| fetch_json(world.server_port(), path).unwrap_or_default();
+    serde_json::json!({ "package": read(RESOURCE)["package"]["id"], "buttons": read(BUTTONS) })
+}
+
+fn order_update(world: &mut DaliWorld, read: &Value, addresses: &str) {
+    let id = |value: &Value| value.as_str().unwrap_or(NO_ID).to_owned();
+    let known = read["buttons"].as_array().cloned().unwrap_or_default();
+    let chosen = numbers(addresses).into_iter().map(|address| {
+        let button = known.iter().find(|button| button["short_address"] == address);
+        serde_json::json!({ "short_address": address, "serial": id(button.map_or(&Value::Null, |button| &button["serial"])) })
+    });
+    let buttons: Vec<Value> = chosen.collect();
+    let body = serde_json::json!({ "adapter_id": 0, "package": id(&read["package"]), "buttons": buttons }).to_string();
+    world.send_http_request("POST", UPDATES, Some(body.as_bytes()), "application/json");
+}
+
 fn reaches(world: &DaliWorld, what: &str, there: impl Fn(&Value) -> bool) {
     let reached = try_wait_until(|| there(&update(world)), UPDATE_TIMEOUT);
     assert!(reached, "{what}: {}", update(world));
@@ -85,7 +107,7 @@ fn page_starts(wire: &ButtonWire) -> Vec<u32> {
     own_update_frames(wire).filter(|data| data >> 24 == BEGIN_BLOCK).map(|data| data & BLOCK_NUMBER).collect()
 }
 
-// KEYPAD-104 KEYPAD-105 KEYPAD-106 KEYPAD-107 KEYPAD-108 KEYPAD-109 KEYPAD-110 KEYPAD-113 KEYPAD-114 KEYPAD-115 KEYPAD-116 KEYPAD-117 KEYPAD-118 KEYPAD-119 KEYPAD-120 KEYPAD-121 KEYPAD-122 KEYPAD-123 KEYPAD-124 KEYPAD-125 RED-079
+// KEYPAD-104 KEYPAD-105 KEYPAD-106 KEYPAD-107 KEYPAD-108 KEYPAD-109 KEYPAD-110 KEYPAD-113 KEYPAD-114 KEYPAD-115 KEYPAD-116 KEYPAD-117 KEYPAD-118 KEYPAD-119 KEYPAD-120 KEYPAD-121 KEYPAD-122 KEYPAD-123 KEYPAD-124 KEYPAD-125 RED-079 KEYPAD-144 KEYPAD-145 KEYPAD-146
 #[when(regex = r#"^firmware "(\d+)\.(\d+)" of (\d+) pages is uploaded for the buttons$"#)]
 async fn good_firmware(world: &mut DaliWorld, major: u8, minor: u8, pages: usize) {
     upload(world, &package((major, minor), pages, true));
@@ -138,19 +160,53 @@ async fn declared(world: &mut DaliWorld) {
     declare(world, &bytes);
 }
 
-// KEYPAD-104 KEYPAD-106 KEYPAD-107 KEYPAD-109 KEYPAD-113 KEYPAD-114 KEYPAD-116 KEYPAD-117 KEYPAD-118 KEYPAD-120 KEYPAD-123 RED-079
+// KEYPAD-104 KEYPAD-105 KEYPAD-106 KEYPAD-107 KEYPAD-108 KEYPAD-109 KEYPAD-110 KEYPAD-111 KEYPAD-112 KEYPAD-113 KEYPAD-114 KEYPAD-115 KEYPAD-116 KEYPAD-117 KEYPAD-118 KEYPAD-119 KEYPAD-120 KEYPAD-121 KEYPAD-122 KEYPAD-123 KEYPAD-124 KEYPAD-125 KEYPAD-144 KEYPAD-145 KEYPAD-146 RED-079
+#[when(regex = r#"^I order the update of buttons "([\d, ]+)"$"#)]
+async fn ordered(world: &mut DaliWorld, addresses: String) {
+    let read = reading(world);
+    order_update(world, &read, &addresses);
+}
+
+// KEYPAD-125 KEYPAD-144
+#[when("the package and the buttons are read")]
+async fn read_for_an_update(world: &mut DaliWorld) {
+    world.remembered_json = Some(reading(world));
+}
+
+// KEYPAD-125 KEYPAD-144
+#[when(regex = r#"^I order the update of buttons "([\d, ]+)" by that reading$"#)]
+async fn ordered_by_an_old_reading(world: &mut DaliWorld, addresses: String) {
+    let read = world.remembered_json.take().expect("a reading");
+    order_update(world, &read, &addresses);
+}
+
+// KEYPAD-144 KEYPAD-145
+#[when(regex = r"^the button at address (\d+) is swapped for another one at the same address$")]
+async fn swapped(world: &mut DaliWorld, address: u8) {
+    wire(world).rig.swap_the_button_at(address);
+}
+
+// KEYPAD-146
+#[when(regex = r"^the memory of button (\d+) stores no choice of an image$")]
+async fn stores_no_choice(world: &mut DaliWorld, address: u8) {
+    let rig = &mut wire(world).rig;
+    let index = rig.at(address);
+    rig.bus.buttons[index].chip_mut().stores_the_choice = false;
+}
+
+// KEYPAD-104 KEYPAD-106 KEYPAD-107 KEYPAD-109 KEYPAD-113 KEYPAD-114 KEYPAD-116 KEYPAD-117 KEYPAD-118 KEYPAD-120 KEYPAD-123 KEYPAD-145 RED-079
 #[when(regex = r"^the transfer is held at page (\d+)$")]
 async fn hold_transfer(world: &mut DaliWorld, page: u32) {
     world.button_storage.hold_at_page(page);
 }
 
-// KEYPAD-104 KEYPAD-106 KEYPAD-107 KEYPAD-109 KEYPAD-113 KEYPAD-114 KEYPAD-116 KEYPAD-117 KEYPAD-118 KEYPAD-120 KEYPAD-123 RED-079
+// KEYPAD-104 KEYPAD-106 KEYPAD-107 KEYPAD-109 KEYPAD-113 KEYPAD-114 KEYPAD-116 KEYPAD-117 KEYPAD-118 KEYPAD-120 KEYPAD-123 RED-079 KEYPAD-145
 #[then("the transfer waits at its page")]
 async fn transfer_waits(world: &mut DaliWorld) {
     assert!(try_wait_until(|| world.button_storage.holds(), UPDATE_TIMEOUT), "{}", update(world));
 }
 
-// KEYPAD-104 KEYPAD-106 KEYPAD-107 KEYPAD-113 KEYPAD-114 KEYPAD-117 KEYPAD-118 KEYPAD-120 KEYPAD-123 RED-079
+// KEYPAD-104 KEYPAD-106 KEYPAD-107 KEYPAD-113 KEYPAD-114 KEYPAD-117 KEYPAD-118 KEYPAD-120 KEYPAD-123 RED-079 KEYPAD-145
 #[when("the held transfer goes on")]
 async fn transfer_goes_on(world: &mut DaliWorld) {
     world.button_storage.release();
@@ -189,12 +245,21 @@ async fn stands_at(world: &mut DaliWorld, percent: u64) {
     assert_eq!((update["percent"].as_u64(), &update["seconds_left"]), (Some(percent), &Value::Null), "{update}");
 }
 
+fn openings(world: &DaliWorld, address: u8) -> usize {
+    let start = DEVICE_ADDRESS(address) << 24 | START_TRANSFER << 8;
+    own_update_frames(&wire(world)).filter(|data| *data == start).count()
+}
+
 // KEYPAD-117
 #[then(regex = r"^button (\d+) was opened for the transfer (once|twice)$")]
 async fn opened(world: &mut DaliWorld, address: u8, times: String) {
-    let start = DEVICE_ADDRESS(address) << 24 | START_TRANSFER << 8;
-    let frames = own_update_frames(&wire(world)).filter(|data| *data == start).count();
-    assert_eq!(frames, if times == "once" { SENT_TWICE } else { 2 * SENT_TWICE });
+    assert_eq!(openings(world, address), if times == "once" { SENT_TWICE } else { 2 * SENT_TWICE });
+}
+
+// KEYPAD-144
+#[then(regex = r"^button (\d+) was never opened for the transfer$")]
+async fn never_opened(world: &mut DaliWorld, address: u8) {
+    assert_eq!(openings(world, address), 0);
 }
 
 // KEYPAD-109 KEYPAD-116
@@ -215,7 +280,7 @@ async fn bus_loses_power(world: &mut DaliWorld, seconds: u64) {
     wire(world).rig.bus.set_power(true);
 }
 
-// KEYPAD-104 KEYPAD-105 KEYPAD-106 KEYPAD-110 KEYPAD-111 KEYPAD-116 KEYPAD-118 KEYPAD-122 KEYPAD-123 KEYPAD-124 KEYPAD-125
+// KEYPAD-104 KEYPAD-105 KEYPAD-106 KEYPAD-110 KEYPAD-111 KEYPAD-116 KEYPAD-118 KEYPAD-122 KEYPAD-123 KEYPAD-124 KEYPAD-125 KEYPAD-145
 #[when("half an hour passes on this bus")]
 async fn half_an_hour(world: &mut DaliWorld) {
     let mut wire = wire(world);
@@ -223,19 +288,19 @@ async fn half_an_hour(world: &mut DaliWorld) {
     world.button_storage.clock.skip(HALF_AN_HOUR);
 }
 
-// KEYPAD-104 KEYPAD-105 KEYPAD-107 KEYPAD-108 KEYPAD-109 KEYPAD-110 KEYPAD-111 KEYPAD-113 KEYPAD-115 KEYPAD-116 KEYPAD-117 KEYPAD-118 KEYPAD-119 KEYPAD-120 KEYPAD-122 KEYPAD-123 KEYPAD-124 KEYPAD-125
+// KEYPAD-104 KEYPAD-105 KEYPAD-107 KEYPAD-108 KEYPAD-109 KEYPAD-110 KEYPAD-111 KEYPAD-113 KEYPAD-115 KEYPAD-116 KEYPAD-117 KEYPAD-118 KEYPAD-119 KEYPAD-120 KEYPAD-122 KEYPAD-123 KEYPAD-124 KEYPAD-125 KEYPAD-144 KEYPAD-145 KEYPAD-146
 #[then(regex = r#"^the update of the buttons is eventually "([a-z]+)"$"#)]
 async fn update_reaches(world: &mut DaliWorld, phase: String) {
     reaches(world, &phase, |update| update["phase"] == phase.as_str());
 }
 
-// KEYPAD-104 KEYPAD-105 KEYPAD-106 KEYPAD-107 KEYPAD-109 KEYPAD-110 KEYPAD-111 KEYPAD-114 KEYPAD-116 KEYPAD-118 KEYPAD-120 KEYPAD-122 KEYPAD-123 KEYPAD-124 KEYPAD-125
+// KEYPAD-104 KEYPAD-105 KEYPAD-106 KEYPAD-107 KEYPAD-109 KEYPAD-110 KEYPAD-111 KEYPAD-114 KEYPAD-116 KEYPAD-118 KEYPAD-120 KEYPAD-122 KEYPAD-123 KEYPAD-124 KEYPAD-125 KEYPAD-145 KEYPAD-146 KEYPAD-144
 #[then(regex = r#"^the buttons of the update stand as "([^"]+)"$"#)]
 async fn buttons_stand(world: &mut DaliWorld, expected: String) {
     reaches(world, &expected, |update| stand(update) == expected);
 }
 
-// KEYPAD-104 KEYPAD-105 KEYPAD-106 KEYPAD-109 KEYPAD-110 KEYPAD-111 KEYPAD-114 KEYPAD-116 KEYPAD-118 KEYPAD-120 KEYPAD-122 KEYPAD-125
+// KEYPAD-104 KEYPAD-105 KEYPAD-106 KEYPAD-109 KEYPAD-110 KEYPAD-111 KEYPAD-114 KEYPAD-116 KEYPAD-118 KEYPAD-120 KEYPAD-122 KEYPAD-125 KEYPAD-145 KEYPAD-146 KEYPAD-144
 #[then(regex = r#"^the operation of the update eventually is "([a-z]+)"$"#)]
 async fn operation_reaches(world: &mut DaliWorld, status: String) {
     let path = operation_path(world);
@@ -261,7 +326,7 @@ async fn cancel_last(world: &mut DaliWorld) {
     world.send_http_request("POST", &format!("/api/v1/operations/{last}/cancel"), Some(b"{}"), "application/json");
 }
 
-// KEYPAD-105 KEYPAD-106 KEYPAD-108 KEYPAD-109 KEYPAD-110 KEYPAD-111 KEYPAD-114 KEYPAD-116 KEYPAD-117 KEYPAD-122 RED-079
+// KEYPAD-105 KEYPAD-106 KEYPAD-108 KEYPAD-109 KEYPAD-110 KEYPAD-111 KEYPAD-114 KEYPAD-116 KEYPAD-117 KEYPAD-122 RED-079 KEYPAD-144 KEYPAD-145 KEYPAD-146
 #[then(regex = r#"^button (\d+) on this bus runs firmware "(\d+)\.(\d+)"$"#)]
 async fn button_runs(world: &mut DaliWorld, address: u8, major: u8, minor: u8) {
     let version = wire(world).rig.bus.read_bank(address, 0, FIRMWARE_VERSION_AT, 2);

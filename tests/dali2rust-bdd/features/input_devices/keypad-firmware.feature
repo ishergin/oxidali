@@ -12,7 +12,7 @@ Feature: A new firmware reaches the buttons over the bus while they keep working
     When input devices are scanned on adapter 0 and the scan succeeds
     And firmware "2.0" of 60 pages is uploaded for the buttons
     And the transfer is held at page 40
-    And I POST JSON {"adapter_id":0,"short_addresses":[5,6]} to "/api/v1/button-firmware/updates"
+    And I order the update of buttons "5, 6"
     Then the transfer waits at its page
     When the button at address 6 burns out
     And the held transfer goes on
@@ -32,7 +32,7 @@ Feature: A new firmware reaches the buttons over the bus while they keep working
     And the controller under test runs on this bus
     When input devices are scanned on adapter 0 and the scan succeeds
     And firmware "2.0" of 12 pages is uploaded for the buttons
-    And I POST JSON {"adapter_id":0,"short_addresses":[5]} to "/api/v1/button-firmware/updates"
+    And I order the update of buttons "5"
     Then the update of the buttons is eventually "trying"
     When I PATCH JSON {"enabled":true,"role":"standby","boot_listen_ms":0} to "/api/v1/settings/redundancy"
     Then the JSON pointer "/active" at "/api/v1/redundancy" should eventually be "false"
@@ -49,7 +49,7 @@ Feature: A new firmware reaches the buttons over the bus while they keep working
     When input devices are scanned on adapter 0 and the scan succeeds
     And firmware "2.0" of 60 pages is uploaded for the buttons
     And the transfer is held at page 40
-    And I POST JSON {"adapter_id":0,"short_addresses":[5,6]} to "/api/v1/button-firmware/updates"
+    And I order the update of buttons "5, 6"
     Then the transfer waits at its page
     When the button at address 6 burns out
     And the held transfer goes on
@@ -68,7 +68,7 @@ Feature: A new firmware reaches the buttons over the bus while they keep working
     When input devices are scanned on adapter 0 and the scan succeeds
     And firmware "2.0" of 60 pages is uploaded for the buttons
     And the transfer is held at page 40
-    And I POST JSON {"adapter_id":0,"short_addresses":[5,6]} to "/api/v1/button-firmware/updates"
+    And I order the update of buttons "5, 6"
     Then the transfer waits at its page
     When the button at address 6 burns out
     And the held transfer goes on
@@ -84,7 +84,7 @@ Feature: A new firmware reaches the buttons over the bus while they keep working
     And the controller under test restarts
     Then the JSON pointer "/package/version" at "/api/v1/button-firmware" should eventually be "2.0"
     When input devices are scanned on adapter 0 and the scan succeeds
-    And I POST JSON {"adapter_id":0,"short_addresses":[5]} to "/api/v1/button-firmware/updates"
+    And I order the update of buttons "5"
     Then the update of the buttons is eventually "trying"
     And button 5 on this bus runs firmware "2.0"
 
@@ -95,7 +95,7 @@ Feature: A new firmware reaches the buttons over the bus while they keep working
     When input devices are scanned on adapter 0 and the scan succeeds
     And firmware "2.0" of 60 pages is uploaded for the buttons
     And the transfer is held at page 40
-    And I POST JSON {"adapter_id":0,"short_addresses":[5]} to "/api/v1/button-firmware/updates"
+    And I order the update of buttons "5"
     Then the transfer waits at its page
     When the stored package decays and the controller under test restarts
     Then the update keeps its operation
@@ -112,7 +112,7 @@ Feature: A new firmware reaches the buttons over the bus while they keep working
     When input devices are scanned on adapter 0 and the scan succeeds
     And firmware "2.0" of 12 pages is uploaded for the buttons
     Then the JSON pointer "/0/obstacle" at "/api/v1/button-firmware/buttons" should eventually be null
-    When I POST JSON {"adapter_id":0,"short_addresses":[5,6]} to "/api/v1/button-firmware/updates"
+    When I order the update of buttons "5, 6"
     Then the response status should be 202
     And the update of the buttons is eventually "trying"
     And the buttons of the update stand as "5 trying, 6 trying"
@@ -123,7 +123,7 @@ Feature: A new firmware reaches the buttons over the bus while they keep working
     And button 5 on this bus runs firmware "2.0"
     And button 6 on this bus runs firmware "2.0"
     And the JSON pointer "/1/firmware_version" at "/api/v1/button-firmware/buttons" should eventually be "2.0"
-    When I POST JSON {"adapter_id":0,"short_addresses":[5]} to "/api/v1/button-firmware/updates"
+    When I order the update of buttons "5"
     Then the response status should be 422
     And the JSON error should be "up_to_date"
 
@@ -133,7 +133,7 @@ Feature: A new firmware reaches the buttons over the bus while they keep working
     And the controller under test runs on this bus
     When input devices are scanned on adapter 0 and the scan succeeds
     And firmware "2.0" of 12 pages that never confirms itself is uploaded for the buttons
-    And I POST JSON {"adapter_id":0,"short_addresses":[5]} to "/api/v1/button-firmware/updates"
+    And I order the update of buttons "5"
     Then the update of the buttons is eventually "trying"
     When half an hour passes on this bus
     Then the update of the buttons is eventually "completed"
@@ -161,7 +161,7 @@ Feature: A new firmware reaches the buttons over the bus while they keep working
     When I send a DELETE request to "/api/v1/button-firmware/package"
     Then the response status should be 202
     And the JSON pointer "/package" at "/api/v1/button-firmware" should eventually be null
-    When I POST JSON {"adapter_id":0,"short_addresses":[5]} to "/api/v1/button-firmware/updates"
+    When I order the update of buttons "5"
     Then the response status should be 409
     And the JSON pointer "/message" should be "no_package"
 
@@ -182,7 +182,7 @@ Feature: A new firmware reaches the buttons over the bus while they keep working
     When input devices are scanned on adapter 0 and the scan succeeds
     And firmware "2.0" of 60 pages is uploaded for the buttons
     And the transfer is held at page 40
-    And I POST JSON {"adapter_id":0,"short_addresses":[5]} to "/api/v1/button-firmware/updates"
+    And I order the update of buttons "5"
     Then the transfer waits at its page
     When the parts of firmware "2.1" of 12 pages are uploaded without part 1
     Then the response status should be 409
@@ -193,7 +193,7 @@ Feature: A new firmware reaches the buttons over the bus while they keep working
     When I send a DELETE request to "/api/v1/button-firmware/package"
     Then the response status should be 409
     And the JSON pointer "/package/version" at "/api/v1/button-firmware" should eventually be "2.0"
-    When I POST JSON {"adapter_id":0,"short_addresses":[5]} to "/api/v1/button-firmware/updates"
+    When I order the update of buttons "5"
     Then the response status should be 409
     When I POST JSON {} to "/api/v1/adapters/0/input-devices/scan"
     Then the response status should be 409
@@ -220,7 +220,7 @@ Feature: A new firmware reaches the buttons over the bus while they keep working
     When input devices are scanned on adapter 0 and the scan succeeds
     And firmware "2.0" of 60 pages is uploaded for the buttons
     And the transfer is held at page 40
-    And I POST JSON {"adapter_id":0,"short_addresses":[5]} to "/api/v1/button-firmware/updates"
+    And I order the update of buttons "5"
     Then the transfer waits at its page
     When I cancel the operation of the update
     Then the response status should be 202
@@ -244,7 +244,7 @@ Feature: A new firmware reaches the buttons over the bus while they keep working
     And the controller under test runs on this bus
     When input devices are scanned on adapter 0 and the scan succeeds
     And firmware "2.0" of 12 pages is uploaded for the buttons
-    And I POST JSON {"adapter_id":0,"short_addresses":[5]} to "/api/v1/button-firmware/updates"
+    And I order the update of buttons "5"
     Then the update of the buttons is eventually "trying"
     When I cancel the operation of the update
     Then the response status should be 409
@@ -257,7 +257,7 @@ Feature: A new firmware reaches the buttons over the bus while they keep working
     When input devices are scanned on adapter 0 and the scan succeeds
     And firmware "2.0" of 60 pages is uploaded for the buttons
     And the transfer is held at page 40
-    And I POST JSON {"adapter_id":0,"short_addresses":[5]} to "/api/v1/button-firmware/updates"
+    And I order the update of buttons "5"
     Then the transfer waits at its page
     When the controller under test restarts
     Then the update keeps its operation
@@ -275,7 +275,7 @@ Feature: A new firmware reaches the buttons over the bus while they keep working
     When input devices are scanned on adapter 0 and the scan succeeds
     And firmware "2.0" of 60 pages is uploaded for the buttons
     And the transfer is held at page 40
-    And I POST JSON {"adapter_id":0,"short_addresses":[5]} to "/api/v1/button-firmware/updates"
+    And I order the update of buttons "5"
     Then the transfer waits at its page
     And button 5 was opened for the transfer once
     When this bus loses its power for 3 seconds
@@ -291,7 +291,7 @@ Feature: A new firmware reaches the buttons over the bus while they keep working
     When input devices are scanned on adapter 0 and the scan succeeds
     And firmware "2.0" of 60 pages is uploaded for the buttons
     And the transfer is held at page 40
-    And I POST JSON {"adapter_id":0,"short_addresses":[5,6]} to "/api/v1/button-firmware/updates"
+    And I order the update of buttons "5, 6"
     Then the transfer waits at its page
     When the button at address 6 burns out
     And the held transfer goes on
@@ -317,7 +317,7 @@ Feature: A new firmware reaches the buttons over the bus while they keep working
     When I PUT JSON {"base_revision":0,"source":"rule \"on\" {\n  when input(dev=5, inst=0) is short_press\n  do broadcast.on()\n}\n"} to "/api/v1/rules"
     Then the last operation eventually succeeds
     When firmware "2.0" of 250 pages is uploaded for the buttons
-    And I POST JSON {"adapter_id":0,"short_addresses":[5]} to "/api/v1/button-firmware/updates"
+    And I order the update of buttons "5"
     And a person holds key 1 of button 5 for 200 ms during the transfer
     Then lamps 20 and 21 on this bus turn on
     And the update of the buttons is eventually "trying"
@@ -330,7 +330,7 @@ Feature: A new firmware reaches the buttons over the bus while they keep working
     When input devices are scanned on adapter 0 and the scan succeeds
     And firmware "2.0" of 250 pages is uploaded for the buttons
     And the transfer is held at page 40
-    And I POST JSON {"adapter_id":0,"short_addresses":[5]} to "/api/v1/button-firmware/updates"
+    And I order the update of buttons "5"
     Then the transfer waits at its page
     When I PATCH JSON {"enabled":true,"role":"standby","boot_listen_ms":0} to "/api/v1/settings/redundancy"
     And the held transfer goes on
@@ -347,7 +347,7 @@ Feature: A new firmware reaches the buttons over the bus while they keep working
     And firmware "2.0" of 12 pages is uploaded for the buttons
     Given an open WebSocket connection
     And the WebSocket client is subscribed to "operations"
-    When I POST JSON {"adapter_id":0,"short_addresses":[5]} to "/api/v1/button-firmware/updates"
+    When I order the update of buttons "5"
     Then the WebSocket client sees the update "sending" and then "trying"
     And the last such frame is the answer of "/api/v1/button-firmware" word for word
 
@@ -364,7 +364,7 @@ Feature: A new firmware reaches the buttons over the bus while they keep working
     Then the last operation eventually succeeds within the full-segment budget
     And the JSON pointer "/mode" at "/api/v1/adapters/0/input-devices/5/button/settings" should eventually be "autonomous"
     When firmware "2.0" of 250 pages is uploaded for the buttons
-    And I POST JSON {"adapter_id":0,"short_addresses":[5]} to "/api/v1/button-firmware/updates"
+    And I order the update of buttons "5"
     And a person holds key 1 of button 5 for 200 ms during the transfer
     Then lamps 20 and 21 on this bus turn on
     And the update of the buttons is eventually "trying"
@@ -394,7 +394,7 @@ Feature: A new firmware reaches the buttons over the bus while they keep working
     Then the last operation eventually succeeds within the full-segment budget
     When firmware "2.0" of 60 pages is uploaded for the buttons
     And the transfer is held at page 40
-    And I POST JSON {"adapter_id":0,"short_addresses":[5]} to "/api/v1/button-firmware/updates"
+    And I order the update of buttons "5"
     Then the transfer waits at its page
     When I PUT JSON {"action":{"kind":"toggle","targets":[{"scope":"group","adapter_id":0,"id":3}],"level":200}} to "/api/v1/adapters/0/input-devices/5/keys/0/short_press"
     Then the response status should be 202
@@ -428,7 +428,7 @@ Feature: A new firmware reaches the buttons over the bus while they keep working
     Then the response status should be 202
     When I POST JSON {} to "/api/v1/adapters/0/input-devices/6/button/factory-reset"
     Then the response status should be 202
-    When I POST JSON {"adapter_id":0,"short_addresses":[5,6]} to "/api/v1/button-firmware/updates"
+    When I order the update of buttons "5, 6"
     Then the response status should be 202
     And the update of the buttons is eventually "trying"
     And the JSON pointer "/action/kind" at "/api/v1/adapters/0/input-devices/5/keys/0/short_press" should eventually be "toggle"
@@ -444,7 +444,7 @@ Feature: A new firmware reaches the buttons over the bus while they keep working
     And lamps 20 and 21 on this bus turn on
 
   @id:KEYPAD-125
-  Scenario: An update asked for behind a replacement reaches the new button at the address it took
+  Scenario: An update by a list read before a replacement does not reach the new button at that address
     Given a DALI bus with buttons at addresses "0"
     And the controller under test runs on this bus
     When input devices are scanned on adapter 0 and the scan succeeds
@@ -458,13 +458,73 @@ Feature: A new firmware reaches the buttons over the bus while they keep working
     When input devices are scanned on adapter 0 and the scan succeeds
     Then the JSON pointer "/identity/serial" at "/api/v1/adapters/0/input-devices/1/button" should eventually be "DB4BB76875C50EF7"
     When firmware "2.0" of 12 pages is uploaded for the buttons
+    And the package and the buttons are read
     And I POST JSON {"new_short_address":1} to "/api/v1/adapters/0/input-devices/0/button/replace"
-    Then the response status should be 202
-    When I POST JSON {"adapter_id":0,"short_addresses":[0]} to "/api/v1/button-firmware/updates"
-    Then the response status should be 202
+    Then the last operation eventually succeeds within the full-segment budget
     And the JSON pointer "/identity/serial" at "/api/v1/adapters/0/input-devices/0/button" should eventually be "DB4BB76875C50EF7"
+    When I order the update of buttons "0" by that reading
+    Then the response status should be 409
+    And the JSON pointer "/message" should be "button_replaced"
+    When I order the update of buttons "0"
+    Then the response status should be 202
     And the update of the buttons is eventually "trying"
     When half an hour passes on this bus
     Then the update of the buttons is eventually "completed"
     And the buttons of the update stand as "0 updated"
     And the operation of the update eventually is "succeeded"
+
+  @id:KEYPAD-144
+  Scenario: An update reaches only the button and carries only the package the person saw
+    Given a DALI bus with buttons at addresses "5"
+    And the controller under test runs on this bus
+    When input devices are scanned on adapter 0 and the scan succeeds
+    And firmware "2.0" of 12 pages is uploaded for the buttons
+    And the package and the buttons are read
+    And firmware "2.0" of 13 pages is uploaded for the buttons
+    And I order the update of buttons "5" by that reading
+    Then the response status should be 409
+    And the JSON pointer "/message" should be "package_changed"
+    When the button at address 5 is swapped for another one at the same address
+    And I order the update of buttons "5"
+    Then the response status should be 202
+    And the update of the buttons is eventually "completed"
+    And the buttons of the update stand as "5 replaced"
+    And the operation of the update eventually is "failed"
+    And button 5 was never opened for the transfer
+    And button 5 on this bus runs firmware "1.0"
+    When input devices are scanned on adapter 0 and the scan succeeds
+    Then the JSON pointer "/0/in_update" at "/api/v1/button-firmware/buttons" should eventually be "false"
+    When I order the update of buttons "5"
+    Then the update of the buttons is eventually "trying"
+    And button 5 on this bus runs firmware "2.0"
+
+  @id:KEYPAD-145
+  Scenario: A button swapped for another during the transfer leaves the new one as it was
+    Given a DALI bus with buttons at addresses "5, 6"
+    And the controller under test runs on this bus
+    When input devices are scanned on adapter 0 and the scan succeeds
+    And firmware "2.0" of 60 pages is uploaded for the buttons
+    And the transfer is held at page 40
+    And I order the update of buttons "5, 6"
+    Then the transfer waits at its page
+    When the button at address 6 is swapped for another one at the same address
+    And the held transfer goes on
+    Then the buttons of the update stand as "5 trying, 6 replaced"
+    When half an hour passes on this bus
+    Then the update of the buttons is eventually "completed"
+    And the buttons of the update stand as "5 updated, 6 replaced"
+    And the operation of the update eventually is "failed"
+    And button 6 on this bus runs firmware "1.0"
+
+  @id:KEYPAD-146
+  Scenario: A button that cannot store its choice of the new image is not said to have gone back
+    Given a DALI bus with buttons at addresses "5"
+    And the controller under test runs on this bus
+    When input devices are scanned on adapter 0 and the scan succeeds
+    And firmware "2.0" of 12 pages is uploaded for the buttons
+    And the memory of button 5 stores no choice of an image
+    And I order the update of buttons "5"
+    Then the update of the buttons is eventually "completed"
+    And the buttons of the update stand as "5 not_started"
+    And the operation of the update eventually is "failed"
+    And button 5 on this bus runs firmware "1.0"

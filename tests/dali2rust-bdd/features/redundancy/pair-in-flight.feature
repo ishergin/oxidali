@@ -195,7 +195,7 @@ Feature: Redundancy — work that is under way when the bus changes hands
   Scenario: A firmware update cut off by the death of the primary leaves the button working for the standby
     When firmware "2.0" of 60 pages is uploaded for the buttons
     And the transfer is held at page 40
-    And I POST JSON {"adapter_id":0,"short_addresses":[5]} to "/api/v1/button-firmware/updates"
+    And I order the update of buttons "5"
     Then the transfer waits at its page
     When this controller loses power
     And the held transfer goes on

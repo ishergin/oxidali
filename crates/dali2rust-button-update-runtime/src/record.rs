@@ -5,7 +5,7 @@ use dali2rust_bsp::slice_store_core::RawFlash;
 use dali2rust_platform::slice_store::StoreError;
 use serde::{Deserialize, Serialize};
 
-use crate::package::Version;
+use crate::package::{Serial, Version};
 use crate::store::{JOURNAL_BYTES, JOURNAL_OFFSET};
 
 const SLOT_BYTES: u32 = 1024;
@@ -15,7 +15,7 @@ const ERASED_BYTE: u8 = 0xFF;
 const HEADER_WORDS: usize = 4;
 const HEADER_BYTES: usize = HEADER_WORDS * size_of::<u32>();
 const PAYLOAD_BYTES_MAX: usize = SLOT_BYTES as usize - HEADER_BYTES;
-const SLOT_MAGIC: u32 = u32::from_le_bytes(*b"DBJ3");
+const SLOT_MAGIC: u32 = u32::from_le_bytes(*b"DBJ4");
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ButtonState {
@@ -34,6 +34,9 @@ pub enum ButtonState {
     Cancelled,
     Interrupted,
     Unjudged,
+    Replaced,
+    UpToDate,
+    NotStarted,
 }
 
 impl ButtonState {
@@ -54,6 +57,9 @@ impl ButtonState {
             Self::Cancelled => "cancelled",
             Self::Interrupted => "interrupted",
             Self::Unjudged => "verdict_unknown",
+            Self::Replaced => "replaced",
+            Self::UpToDate => "up_to_date",
+            Self::NotStarted => "not_started",
         }
     }
 
@@ -74,12 +80,17 @@ impl ButtonState {
 
     #[must_use]
     pub const fn got_the_image(self) -> bool {
-        self.is_on_trial() || matches!(self, Self::Updated | Self::WentBack | Self::Unjudged)
+        self.is_on_trial() || matches!(self, Self::Updated | Self::WentBack | Self::Unjudged | Self::NotStarted)
+    }
+
+    #[must_use]
+    pub const fn ends_on_the_new_image(self) -> bool {
+        matches!(self, Self::Updated | Self::UpToDate)
     }
 
     #[must_use]
     pub const fn may_be_in_the_session(self) -> bool {
-        self.wants_the_image() || matches!(self, Self::Incomplete | Self::NoAnswer)
+        self.wants_the_image() || matches!(self, Self::Incomplete | Self::NoAnswer | Self::Replaced)
     }
 }
 
@@ -113,6 +124,7 @@ impl Phase {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ButtonProgress {
     pub short_address: u8,
+    pub serial: Serial,
     pub from_version: Option<Version>,
     pub state: ButtonState,
     pub joined: bool,
@@ -120,8 +132,8 @@ pub struct ButtonProgress {
 
 impl ButtonProgress {
     #[must_use]
-    pub const fn waiting(short_address: u8) -> Self {
-        Self { short_address, from_version: None, state: ButtonState::Waiting, joined: false }
+    pub const fn waiting(short_address: u8, serial: Serial) -> Self {
+        Self { short_address, serial, from_version: None, state: ButtonState::Waiting, joined: false }
     }
 }
 
@@ -167,6 +179,11 @@ impl UpdateRecord {
 
     pub(crate) fn any(&self, wanted: impl Fn(ButtonState) -> bool) -> bool {
         self.buttons.iter().any(|button| wanted(button.state))
+    }
+
+    #[must_use]
+    pub fn chose(&self, short_address: u8, serial: Serial) -> bool {
+        self.buttons.iter().any(|button| (button.short_address, button.serial) == (short_address, serial))
     }
 
     #[must_use]
@@ -266,7 +283,7 @@ mod tests {
 
     fn record(next_block: u32) -> UpdateRecord {
         let button = |short_address| ButtonProgress {
-            short_address, from_version: Some([255; 2]), state: ButtonState::Unjudged, joined: true,
+            short_address, serial: [255; 8], from_version: Some([255; 2]), state: ButtonState::NotStarted, joined: true,
         };
         UpdateRecord {
             operation_key: "k".repeat(32),

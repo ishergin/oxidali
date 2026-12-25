@@ -2,7 +2,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use dali2rust_views::http::button_firmware_state::{
-    ButtonCandidateDto, ButtonFirmwareDto, ButtonFirmwareHttpState, ButtonPackageDto, UploadRefusal,
+    ButtonCandidateDto, ButtonFirmwareDto, ButtonFirmwareHttpState, ButtonPackageDto, ButtonUpdateOrder, UploadRefusal,
 };
 use dali2rust_views::http::cluster_info_state::{ClusterInfoHttpState, ClusterInfoNodeDto};
 use dali2rust_views::http::cluster_lamps_state::{ClusterLampDto, ClusterLampsHttpState, ClusterLampsNodeDto};
@@ -158,6 +158,8 @@ impl ButtonFirmwareHttpState for NoButtonFirmware {
     fn candidates(&self) -> Vec<ButtonCandidateDto> {
         Vec::new()
     }
+
+    fn place_order(&self, _order: ButtonUpdateOrder) {}
 
     fn put_part(&self, _part: usize, _bytes: &[u8]) -> Result<(), UploadRefusal> {
         Err(UploadRefusal::Damaged("no_such_part"))

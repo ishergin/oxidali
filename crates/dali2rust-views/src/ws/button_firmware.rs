@@ -13,8 +13,10 @@ pub fn button_firmware_frame(state: &dyn ButtonFirmwareHttpState, ts_ms: u64) ->
 mod tests {
     use super::*;
     use crate::http::button_firmware_state::{
-        ButtonCandidateDto, ButtonFirmwareDto, ButtonPackageDto, ButtonParticipantDto, ButtonUpdateDto, UploadRefusal,
+        ButtonCandidateDto, ButtonFirmwareDto, ButtonPackageDto, ButtonParticipantDto, ButtonUpdateDto, ButtonUpdateOrder,
+        UploadRefusal,
     };
+    use crate::http::hex_id::HexId;
 
     const WIDEST_KEY: &str = "btn-fw-255-18446744073709551615";
     const ADDRESSES: usize = 64;
@@ -26,6 +28,7 @@ mod tests {
             let version = || "255.255".to_owned();
             let participant = ButtonParticipantDto { short_address: 63, from_version: Some(version()), state: "left_the_transfer" };
             let package = ButtonPackageDto {
+                id: HexId([u8::MAX; 8]),
                 version: version(),
                 image_bytes: u32::MAX,
                 gtin: "281474976710655".into(),
@@ -51,6 +54,8 @@ mod tests {
         fn candidates(&self) -> Vec<ButtonCandidateDto> {
             Vec::new()
         }
+
+        fn place_order(&self, _order: ButtonUpdateOrder) {}
 
         fn put_part(&self, _part: usize, _bytes: &[u8]) -> Result<(), UploadRefusal> {
             Ok(())

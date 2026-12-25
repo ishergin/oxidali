@@ -9,7 +9,8 @@ use dali2rust_contracts::msg::{
 };
 use dali2rust_contracts::SOURCE_ID_UNSPECIFIED;
 use dali2rust_domain::registry::OperationReadPort;
-use dali2rust_views::http::button_firmware_state::{ButtonFirmwareHttpState, UploadRefusal};
+use dali2rust_views::http::button_firmware_state::{ButtonFirmwareHttpState, ButtonUpdateOrder, ChosenButton, UploadRefusal};
+use dali2rust_views::http::hex_id::HexId;
 use dali2rust_views::http::types::HttpResponse;
 use serde::Deserialize;
 
@@ -26,6 +27,8 @@ type PathParams = HashMap<String, String>;
 
 const UPDATE_IN_PROGRESS: &str = "update_in_progress";
 const NO_PACKAGE: &str = "no_package";
+const PACKAGE_CHANGED: &str = "package_changed";
+const BUTTON_REPLACED: &str = "button_replaced";
 
 fn conflict(cause: &str) -> HttpResponse {
     json_err_with_message(409, "conflict", cause)
@@ -179,27 +182,34 @@ declare_handler_shell! {
 #[serde(deny_unknown_fields)]
 struct UpdateRequest {
     adapter_id: u8,
-    short_addresses: Vec<u8>,
+    package: HexId,
+    buttons: Vec<ChosenButton>,
 }
 
 impl ButtonUpdateHandler {
     fn begin(&self, body: &[u8]) -> Result<HttpResponse, HttpResponse> {
         let request: UpdateRequest = parse_strict_body(body)?;
-        let chosen = mask_of(&request.short_addresses)?;
+        reject_unless_each_place_is_named_once(&request.buttons)?;
         reject_while_updating(self.state.as_ref())?;
         reject_if_bus_job_active(self.operations.as_ref(), request.adapter_id)?;
-        if self.state.button_firmware().package.is_none() {
-            return Err(conflict(NO_PACKAGE));
-        }
+        self.is_the_package_seen(request.package)?;
         self.each_fits(&request)?;
-        self.order(request.adapter_id, chosen)
+        self.order(request)
+    }
+
+    fn is_the_package_seen(&self, seen: HexId) -> Result<(), HttpResponse> {
+        let package = self.state.button_firmware().package.ok_or_else(|| conflict(NO_PACKAGE))?;
+        if package.id == seen { Ok(()) } else { Err(conflict(PACKAGE_CHANGED)) }
     }
 
     fn each_fits(&self, request: &UpdateRequest) -> Result<(), HttpResponse> {
         let known = self.state.candidates();
-        for &short_address in &request.short_addresses {
+        for &ChosenButton { short_address, serial } in &request.buttons {
             let button = known.iter().find(|button| (button.adapter_id, button.short_address) == (request.adapter_id, short_address));
             let button = button.ok_or_else(|| json_err(404, "button_not_found"))?;
+            if button.serial != serial {
+                return Err(conflict(BUTTON_REPLACED));
+            }
             if let Some(obstacle) = button.obstacle {
                 return Err(json_err_with_message(422, obstacle, &format!("button {short_address}")));
             }
@@ -207,23 +217,22 @@ impl ButtonUpdateHandler {
         Ok(())
     }
 
-    fn order(&self, adapter_id: u8, short_addresses: u64) -> Result<HttpResponse, HttpResponse> {
+    fn order(&self, UpdateRequest { adapter_id, package, buttons }: UpdateRequest) -> Result<HttpResponse, HttpResponse> {
         let workflow = self.correlation.next_id();
         let key = OperationKey::of(&format!("btn-fw-{adapter_id}"), workflow);
-        let command = ButtonFirmwareUpdateCommand {
-            registry_adapter_id: adapter_id,
-            short_addresses,
-            operation_key: fixed_text_32(key.as_str()),
-        };
+        self.state.place_order(ButtonUpdateOrder { operation_id: key.as_str().to_owned(), package, buttons });
+        let command =
+            ButtonFirmwareUpdateCommand { registry_adapter_id: adapter_id, operation_key: fixed_text_32(key.as_str()) };
         publish(&self.publisher, self.bus_id, workflow, (&key, OperationType::ButtonFirmwareUpdate), command)
     }
 }
 
-fn mask_of(short_addresses: &[u8]) -> Result<u64, HttpResponse> {
-    if short_addresses.is_empty() || short_addresses.iter().any(|&address| address > MAX_SHORT_ADDRESS) {
-        return Err(json_err(422, "invalid_value"));
-    }
-    Ok(short_addresses.iter().fold(0, |mask, &address| mask | 1 << address))
+fn reject_unless_each_place_is_named_once(buttons: &[ChosenButton]) -> Result<(), HttpResponse> {
+    let mut named = [false; MAX_SHORT_ADDRESS as usize + 1];
+    let is_new = |button: &ChosenButton| {
+        named.get_mut(usize::from(button.short_address)).is_some_and(|named| !core::mem::replace(named, true))
+    };
+    if !buttons.is_empty() && buttons.iter().all(is_new) { Ok(()) } else { Err(json_err(422, "invalid_value")) }
 }
 
 impl ApiHandler for ButtonUpdateHandler {

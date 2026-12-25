@@ -6,6 +6,8 @@ use dali2rust_domain::dali::db4b::crc16;
 use dali2rust_domain::dali::dev105::BLOCK_BYTES_MAX;
 
 pub type Version = [u8; 2];
+pub type Serial = [u8; 8];
+pub type PackageId = [u8; 8];
 
 const INFORMATION_BYTES: usize = 0x3D;
 const PAGE_BYTES: usize = 128;
@@ -119,7 +121,7 @@ pub struct PackageInfo {
     pub hardware: Span<2>,
     pub firmware: Span<2>,
     pub serial: Span<8>,
-    pub session: [u8; 8],
+    pub session: PackageId,
     pub pages: u32,
 }
 

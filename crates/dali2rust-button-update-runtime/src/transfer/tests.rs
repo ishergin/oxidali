@@ -29,6 +29,8 @@ const RESTART_0: [u8; 4] = [0x01, 0xFB, 0x01, 0x00];
 const RESTART_1: [u8; 4] = [0x03, 0xFB, 0x01, 0x00];
 const CANCEL: [u8; 4] = [0xBF, 0xFB, 0x04, 0x00];
 const FEATURES_0: [u8; 4] = [0x01, 0xFB, 0x05, 0x00];
+const START_BOTH: [[u8; 4]; 2] = [START_0, START_1];
+const NEWCOMER: Serial = [0x77; 8];
 const HOLDS_1: [u8; 4] = [0x03, 0xFB, 0x06, 0x00];
 const BEGIN_50: [u8; 4] = [0xCB, 0x00, 0x00, 50];
 
@@ -63,19 +65,30 @@ struct Bus {
     on_frame: Vec<Hook>,
     cancelled_when: Option<ButtonState>,
     preempted_reads: u32,
+    misread_serials: u32,
+    unreadable: Option<u8>,
+    replaced_at: Option<(u32, usize)>,
 }
 
-fn identity(short: u8, gtin: [u8; 6]) -> [u8; 18] {
-    [&gtin[..], &OLD, &[short; 8], &Image::HARDWARE].concat().try_into().expect("the identity of bank 0")
+fn identity(serial: Serial, version: Version, gtin: [u8; 6]) -> [u8; 18] {
+    [&gtin[..], &version, &serial, &Image::HARDWARE].concat().try_into().expect("the identity of bank 0")
 }
 
 fn button((short, gtin): (u8, &[u8; 6])) -> DeviceFleet {
+    button_of(short, identity(serial_of(short), OLD, *gtin))
+}
+
+const fn serial_of(short: u8) -> Serial {
+    [short; 8]
+}
+
+fn button_of(short: u8, identity: [u8; 18]) -> DeviceFleet {
     let spec = InputDeviceSpec {
         short_address: Some(short),
         random_address: u32::from(short),
         application_controller: false,
         manual_config: None,
-        button: Some(ButtonSpec { identity: identity(short, *gtin), port_mode: PortMode::FourKeys, generation: 1 }),
+        button: Some(ButtonSpec { identity, port_mode: PortMode::FourKeys, generation: 1 }),
         instances: vec![InstanceSpec { instance_type: 1, feedback: None }],
     };
     DeviceFleet::new(vec![spec])
@@ -106,6 +119,9 @@ impl Bus {
             on_frame: Vec::new(),
             cancelled_when: None,
             preempted_reads: 0,
+            misread_serials: 0,
+            unreadable: None,
+            replaced_at: None,
         }
     }
 
@@ -176,6 +192,14 @@ impl Bus {
         self.power(button, true);
     }
 
+    fn replace(&mut self, button: usize) {
+        self.buttons[button] = button_of(button as u8, identity(NEWCOMER, OLD, Image::GTIN));
+    }
+
+    fn sent_since(&self, begun: usize, frame: [u8; 4]) -> bool {
+        self.sent[begun..].contains(&frame)
+    }
+
     fn bring_back(&mut self) {
         if let Some((_, buttons)) = self.returns.take_if(|(at, _)| self.now >= *at) {
             buttons.into_iter().for_each(|button| self.power(button, true));
@@ -198,14 +222,46 @@ impl Bus {
     }
 
     fn installed(&mut self, short: u8) -> Option<Version> {
+        self.found(short).map(|found| found.version)
+    }
+
+    fn found(&mut self, short: u8) -> Option<Found> {
         let button = self.buttons.get_mut(usize::from(short))?;
         button.exchange24([0xC1, 0x31, 0x00], false);
         button.exchange24([0xC1, 0x30, 0x09], false);
-        let mut byte = || match button.exchange24([short << 1 | 1, 0xFE, 0x3C], true) {
-            TransferOutcome::Answer(value) => Some(value),
-            _ => None,
+        let mut bytes = [0; 10];
+        for byte in &mut bytes {
+            let TransferOutcome::Answer(value) = button.exchange24([short << 1 | 1, 0xFE, 0x3C], true) else {
+                return None;
+            };
+            *byte = value;
+        }
+        let (version, serial) = bytes.split_first_chunk::<2>()?;
+        Some(Found { version: *version, serial: serial.try_into().ok()? })
+    }
+
+    fn seek(&mut self, short_address: u8) -> Result<Reading<Found>, Passive> {
+        if self.passive {
+            return Err(Passive);
+        }
+        if self.preempted_reads > 0 {
+            self.preempted_reads -= 1;
+            return Ok(Reading::NotAsked);
+        }
+        let away = self.hears_nothing_until.is_some_and(|(button, until)| button == usize::from(short_address) && self.now < until);
+        if self.dead || away {
+            return Ok(Reading::Silence);
+        }
+        let back = self.rolls_back.is_some_and(|(short, after)| short == short_address && self.now >= after);
+        let Some(mut found) = self.found(short_address) else {
+            return Ok(Reading::Silence);
         };
-        Some([byte()?, byte()?])
+        found.version = if back { OLD } else { found.version };
+        if self.misread_serials > 0 {
+            self.misread_serials -= 1;
+            found.serial[0] ^= 1 << (self.misread_serials % 8);
+        }
+        Ok(Reading::Got(found))
     }
 
     fn happen(&mut self, block: u32) {
@@ -285,28 +341,16 @@ impl UpdateLink for Bus {
     }
 
     fn presence(&mut self, short_address: u8) -> Result<Reading<()>, Passive> {
-        Ok(match self.version(short_address)? {
+        Ok(match self.seek(short_address)? {
             Reading::Got(_) => Reading::Got(()),
             Reading::Silence => Reading::Silence,
             Reading::NotAsked => Reading::NotAsked,
         })
     }
 
-    fn version(&mut self, short_address: u8) -> Result<Reading<Version>, Passive> {
-        if self.passive {
-            return Err(Passive);
-        }
-        if self.preempted_reads > 0 {
-            self.preempted_reads -= 1;
-            return Ok(Reading::NotAsked);
-        }
-        let away = self.hears_nothing_until.is_some_and(|(button, until)| button == usize::from(short_address) && self.now < until);
-        if self.dead || away {
-            return Ok(Reading::Silence);
-        }
-        let back = self.rolls_back.is_some_and(|(short, after)| short == short_address && self.now >= after);
-        let version = self.installed(short_address);
-        Ok(version.map_or(Reading::Silence, |version| Reading::Got(if back { OLD } else { version })))
+    fn identity(&mut self, short_address: u8) -> Result<Reading<Found>, Passive> {
+        let found = self.seek(short_address)?;
+        Ok(if self.unreadable == Some(short_address) { Reading::NotAsked } else { found })
     }
 
     fn now_ms(&self) -> u32 {
@@ -318,6 +362,9 @@ impl UpdateLink for Bus {
         self.now += ms;
         self.passive &= self.active_at.is_none_or(|at| self.now < at);
         self.bring_back();
+        if let Some((_, button)) = self.replaced_at.take_if(|(at, _)| self.now >= *at) {
+            self.replace(button);
+        }
         Ok(())
     }
 
@@ -348,7 +395,7 @@ fn begun() -> UpdateRecord {
         phase: Phase::Sending,
         session_open: false,
         cancelled: false,
-        buttons: vec![ButtonProgress::waiting(0), ButtonProgress::waiting(1)],
+        buttons: (0..2).map(|short| ButtonProgress::waiting(short, serial_of(short))).collect(),
     }
 }
 
@@ -612,10 +659,10 @@ impl UpdateLink for Silenced<'_> {
         self.bus.presence(short_address)
     }
 
-    fn version(&mut self, short_address: u8) -> Result<Reading<Version>, Passive> {
-        let version = self.bus.version(short_address)?;
-        let silenced = short_address == self.short && version == Reading::Got(NEW);
-        Ok(if silenced { Reading::Silence } else { version })
+    fn identity(&mut self, short_address: u8) -> Result<Reading<Found>, Passive> {
+        let found = self.bus.identity(short_address)?;
+        let silenced = short_address == self.short && matches!(found, Reading::Got(Found { version: NEW, .. }));
+        Ok(if silenced { Reading::Silence } else { found })
     }
 
     fn now_ms(&self) -> u32 {
@@ -1082,4 +1129,112 @@ fn a_checkpoint_after_an_accepted_cancel_remembers_it() {
     let mut bus = Bus::two().after(FEATURES_0, |bus| bus.cancelled = true);
     let _ended = run(&mut bus);
     assert!(bus.kept.iter().any(|record| record.phase == Phase::Sending && record.cancelled));
+}
+
+#[test]
+fn a_button_that_took_the_place_of_the_chosen_one_is_not_updated() {
+    let mut bus = Bus::two();
+    bus.replace(1);
+    let ended = run(&mut bus);
+    assert_eq!((ended.phase, states(&ended)), (Phase::Completed, vec![ButtonState::Updated, ButtonState::Replaced]));
+    assert!(!bus.sent.contains(&START_1) && !bus.sent.contains(&RESTART_1));
+    assert_eq!((bus.installed(1), ended.buttons[1].from_version), (Some(OLD), None));
+}
+
+#[test]
+fn a_button_replaced_during_the_transfer_leaves_the_new_one_as_it_is() {
+    let mut bus = Bus::two().at(40, |bus| {
+        bus.replace(1);
+        bus.power(1, false);
+        bus.returns = Some((bus.now + 60 * FRAME_MS * BLOCKS_BETWEEN_LOOKS, vec![1]));
+        bus.sent.clear();
+    });
+    let ended = run(&mut bus);
+    assert_eq!(states(&ended), [ButtonState::Updated, ButtonState::Replaced]);
+    assert!(!bus.sent.contains(&START_1) && !bus.sent.contains(&RESTART_1));
+    assert_eq!(bus.installed(1), Some(OLD));
+}
+
+#[test]
+fn a_button_replaced_before_its_restart_gives_the_new_one_no_restart() {
+    let mut bus = Bus::two().after(FINISH, |bus| bus.replace(1));
+    bus.mutes = vec![(1, FINISH, 1)];
+    let ended = run(&mut bus);
+    assert_eq!(states(&ended), [ButtonState::Updated, ButtonState::Replaced]);
+    assert!(!bus.sent.contains(&RESTART_1));
+}
+
+#[test]
+fn a_button_replaced_in_its_trial_has_no_verdict() {
+    for replaced_at in [MINUTE, 25 * MINUTE] {
+        let mut bus = Bus::two().after(RESTART_1, move |bus| bus.replaced_at = Some((bus.now + replaced_at, 1)));
+        let ended = run(&mut bus);
+        assert_eq!(states(&ended), [ButtonState::Updated, ButtonState::Replaced]);
+        assert!(bus.replaced_at.is_none() && bus.installed(1) == Some(OLD));
+    }
+}
+
+#[test]
+fn a_cancel_does_not_start_a_transfer_in_a_button_nobody_chose() {
+    let mut bus = Bus::two().after(HOLDS_1, |bus| {
+        bus.replace(1);
+        bus.cancelled = true;
+        bus.sent.clear();
+    });
+    let ended = run(&mut bus);
+    assert_eq!((ended.phase, states(&ended)), (Phase::Cancelled, vec![ButtonState::Cancelled, ButtonState::Replaced]));
+    assert!(bus.sent.contains(&START_0) && !bus.sent.contains(&START_1));
+}
+
+#[test]
+fn a_serial_read_wrong_once_is_not_a_replacement() {
+    for wrong in [1, 2] {
+        let mut bus = Bus::two();
+        bus.misread_serials = wrong;
+        assert_eq!(states(&run(&mut bus)), [ButtonState::Updated; 2]);
+    }
+}
+
+#[test]
+fn a_button_whose_serial_is_never_read_gets_no_start() {
+    let mut bus = Bus::two();
+    bus.unreadable = Some(1);
+    let ended = run(&mut bus);
+    assert_eq!(states(&ended), [ButtonState::Updated, ButtonState::Incomplete]);
+    assert!(!bus.sent.contains(&START_1) && !bus.sent.contains(&RESTART_1));
+}
+
+#[test]
+fn a_button_that_runs_the_image_already_is_passed_by_as_up_to_date() {
+    let mut bus = Bus::two();
+    bus.buttons[1] = button_of(1, identity(serial_of(1), NEW, Image::GTIN));
+    let ended = run(&mut bus);
+    assert_eq!((states(&ended), ended.buttons[1].from_version), (vec![ButtonState::Updated, ButtonState::UpToDate], Some(NEW)));
+    assert!(!bus.sent.contains(&START_1));
+
+    let mut bus = Bus::two();
+    (0..2).for_each(|short| bus.buttons[usize::from(short)] = button_of(short, identity(serial_of(short), NEW, Image::GTIN)));
+    let ended = run(&mut bus);
+    assert_eq!((ended.phase, states(&ended), ended.percent()), (Phase::Completed, vec![ButtonState::UpToDate; 2], 0));
+    assert!(bus.blocks.is_empty() && !START_BOTH.iter().any(|start| bus.sent.contains(start)));
+}
+
+#[test]
+fn a_button_that_did_not_start_the_image_it_holds_is_told_from_one_that_went_back() {
+    let mut bus = Bus::two();
+    bus.mutes = vec![(1, RESTART_1, u32::MAX)];
+    let ended = run(&mut bus);
+    assert_eq!((ended.phase, states(&ended)), (Phase::Completed, vec![ButtonState::Updated, ButtonState::NotStarted]));
+    assert!(bus.ask(HOLDS_1), "it still holds the whole image");
+}
+
+#[test]
+fn a_restart_of_the_controller_remembers_which_button_was_chosen() {
+    let mut bus = Bus::two();
+    let record = stopped_by_a_crash(&mut bus, 40);
+    bus.replace(1);
+    let begun = bus.sent.len();
+    let ended = Transfer::new(&mut bus, record).resumed().run();
+    assert_eq!(states(&ended), [ButtonState::Updated, ButtonState::Replaced]);
+    assert!(!bus.sent_since(begun, START_1) && !bus.sent_since(begun, RESTART_1));
 }

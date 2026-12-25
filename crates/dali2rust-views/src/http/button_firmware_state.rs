@@ -1,4 +1,6 @@
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
+
+use crate::http::hex_id::HexId;
 
 pub type VersionNumber = [u8; 2];
 
@@ -15,6 +17,7 @@ pub struct ButtonFirmwareDto {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct ButtonPackageDto {
+    pub id: HexId,
     pub version: String,
     pub image_bytes: u32,
     pub gtin: String,
@@ -44,8 +47,24 @@ pub struct ButtonParticipantDto {
 pub struct ButtonCandidateDto {
     pub adapter_id: u8,
     pub short_address: u8,
+    pub serial: HexId,
     pub firmware_version: Option<String>,
     pub obstacle: Option<&'static str>,
+    pub in_update: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ChosenButton {
+    pub short_address: u8,
+    pub serial: HexId,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ButtonUpdateOrder {
+    pub operation_id: String,
+    pub package: HexId,
+    pub buttons: Vec<ChosenButton>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -58,6 +77,7 @@ pub trait ButtonFirmwareHttpState: Send + Sync {
     fn button_firmware(&self) -> ButtonFirmwareDto;
     fn is_updating(&self) -> bool;
     fn candidates(&self) -> Vec<ButtonCandidateDto>;
+    fn place_order(&self, order: ButtonUpdateOrder);
     fn put_part(&self, part: usize, bytes: &[u8]) -> Result<(), UploadRefusal>;
     fn check_upload(&self, size_bytes: usize, crc32: u32) -> Result<ButtonPackageDto, UploadRefusal>;
 }

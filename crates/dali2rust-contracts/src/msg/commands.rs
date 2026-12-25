@@ -1681,12 +1681,10 @@ declare_bus_payloads! {
 
     pub struct ButtonFirmwareUpdateCommand {
         pub registry_adapter_id: u8,
-        pub short_addresses: u64,
         pub operation_key: FixedText32,
     }
     budget = ButtonFirmwareUpdateCommand {
         registry_adapter_id: u8::MAX,
-        short_addresses: u64::MAX,
         operation_key: crate::msg::payload_test_samples::worst_text32(),
     };
 
