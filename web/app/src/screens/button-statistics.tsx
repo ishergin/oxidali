@@ -34,7 +34,7 @@ function ReadingCard({ read, silent, again }: { read: ButtonStatistics | null; s
     <Card title="Reading">
       {absence !== null && <div class="empty">{absence}</div>}
       {counted !== null && (
-        <Row controls k="Counted for" hint="Since the button last got power. A power cut starts every counter from zero.">
+        <Row controls k="Counted for" hint="Since the button last started. A power cut longer than its own reserve starts every counter from zero.">
           <span class="mono">{uptime(counted)}</span>
         </Row>
       )}
