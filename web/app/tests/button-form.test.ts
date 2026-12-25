@@ -8,6 +8,7 @@ import {
   changedOnTheButton,
   editButton,
   heldSettings,
+  knobParts,
   overTheNewSettings,
   owesEvents,
   pendingDraft,
@@ -39,6 +40,16 @@ test('settings nobody has read hold nothing to edit', () => {
   assert.equal(heldSettings(null), null)
   assert.equal(heldSettings({ generation: null, read_at_ms: null, settings: null, mode: null }), null)
   assert.deepEqual(heldSettings({ generation: 7, read_at_ms: 1, mode: 'spare', settings: RECORD }), HELD)
+})
+
+test('a knob where keys were names the parts of the board it needs, and nothing else does', () => {
+  const knob = { ...RECORD, port_mode: 'encoder_and_two_keys' as const }
+  const pushed = { ...RECORD, port_mode: 'encoder_with_push_and_key' as const }
+  assert.match(knobParts(RECORD, knob) ?? '', /10 nF at C26 and C27/)
+  assert.match(knobParts(RECORD, pushed) ?? '', /10 nF at C26 and C27/)
+  assert.equal(knobParts(knob, pushed), null, 'the board already has a knob')
+  assert.equal(knobParts(knob, RECORD), null)
+  assert.equal(knobParts(RECORD, { ...RECORD, indicators_fitted: false }), null)
 })
 
 test('other wiring asks a button that acts itself what it does without commands, and nothing else asks', () => {

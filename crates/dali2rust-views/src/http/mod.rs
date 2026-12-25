@@ -6,6 +6,7 @@ pub mod group_state;
 pub mod ha_device;
 pub mod hcl_state;
 pub mod health_state;
+pub mod hex_id;
 pub mod lenient;
 pub mod button_firmware_state;
 pub mod button_settings;

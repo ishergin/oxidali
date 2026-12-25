@@ -6,6 +6,8 @@ use dali2rust_domain::dali::db4b::crc16;
 use dali2rust_domain::dali::dev105::BLOCK_BYTES_MAX;
 
 pub type Version = [u8; 2];
+pub type Serial = [u8; 8];
+pub type PackageId = [u8; 8];
 
 const INFORMATION_BYTES: usize = 0x3D;
 const PAGE_BYTES: usize = 128;
@@ -35,6 +37,8 @@ const HEADER_MAGIC: &[u8] = b"DB4B";
 const HEADER_LENGTH: Range<usize> = 4..8;
 const HEADER_VERSION: Range<usize> = 8..10;
 const HEADER_HARDWARE_AT: usize = 10;
+const HEADER_PURPOSE_AT: usize = 14;
+const PRODUCT_IMAGE: u8 = 0;
 const HEADER_CRC: Range<usize> = 16..20;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -46,6 +50,7 @@ pub enum PackageFault {
     ImageHeader,
     ImageChecksum,
     Hardware,
+    ServiceImage,
 }
 
 impl PackageFault {
@@ -59,6 +64,7 @@ impl PackageFault {
             Self::ImageHeader => "image_header",
             Self::ImageChecksum => "image_checksum",
             Self::Hardware => "image_hardware",
+            Self::ServiceImage => "image_for_service",
         }
     }
 }
@@ -115,7 +121,7 @@ pub struct PackageInfo {
     pub hardware: Span<2>,
     pub firmware: Span<2>,
     pub serial: Span<8>,
-    pub session: [u8; 8],
+    pub session: PackageId,
     pub pages: u32,
 }
 
@@ -230,6 +236,9 @@ fn judge_header(header: &[u8], info: PackageInfo, checksum: u32) -> Result<Packa
     }
     if field(header, HEADER_CRC).map(u32::from_le_bytes) != Some(checksum) {
         return Err(PackageFault::ImageChecksum);
+    }
+    if header.get(HEADER_PURPOSE_AT) != Some(&PRODUCT_IMAGE) {
+        return Err(PackageFault::ServiceImage);
     }
     let runs_on = Span::at(header, HEADER_HARDWARE_AT).ok_or(PackageFault::ImageHeader)?;
     let hardware = info.hardware.shared_with(&runs_on).ok_or(PackageFault::Hardware)?;

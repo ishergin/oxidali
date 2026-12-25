@@ -12,9 +12,10 @@ IMAGE_PAGES_MIN = 2
 IMAGE_ADDRESS = 0x08001000
 MAGIC = b"DB4B"
 HEADER_OFFSET = 0xC0
-HEADER = struct.Struct("<4sI2s2s2s2xI")
+HEADER = struct.Struct("<4sI2s2s2sBxI")
 HEADER_END = HEADER_OFFSET + HEADER.size
 CRC_AT = HEADER_END - 4
+PURPOSE_PRODUCT = 0
 RAM_START, RAM_END = 0x20000000, 0x20005000
 ELF_HEADER = struct.Struct("<4sBB10xHHIIIIIHHHHHH")
 ELF_PROGRAM = struct.Struct("<8I")
@@ -84,7 +85,12 @@ def check_vectors(image):
         raise PackageError(f"the reset vector 0x{entry:08x} is outside the image at 0x{IMAGE_ADDRESS:08x}")
 
 
-def finalise(raw, firmware, hardware):
+def built_for(image):
+    *_, first, last, purpose, _ = HEADER.unpack_from(image, HEADER_OFFSET)
+    return (first, last), purpose
+
+
+def finalise(raw, firmware):
     if raw[HEADER_OFFSET:HEADER_OFFSET + len(MAGIC)] != MAGIC or len(raw) <= HEADER_END:
         raise PackageError(f"the image reserves no header at 0x{HEADER_OFFSET:x}")
     pages = max(IMAGE_PAGES_MIN, -(-len(raw) // PAGE_BYTES))
@@ -92,7 +98,10 @@ def finalise(raw, firmware, hardware):
         raise PackageError(f"{pages} pages exceed the {SLOT_PAGES} pages of a slot")
     image = bytearray(raw.ljust(pages * PAGE_BYTES, b"\0"))
     check_vectors(image)
-    HEADER.pack_into(image, HEADER_OFFSET, MAGIC, len(image), firmware, *hardware, 0)
+    hardware, purpose = built_for(image)
+    if not any(hardware[0]):
+        raise PackageError("the image does not say what hardware it is built for")
+    HEADER.pack_into(image, HEADER_OFFSET, MAGIC, len(image), firmware, *hardware, purpose, 0)
     crc = zlib.crc32(image[HEADER_END:], zlib.crc32(image[:CRC_AT]))
     image[CRC_AT:HEADER_END] = struct.pack("<I", crc)
     return bytes(image)
@@ -162,14 +171,13 @@ def arguments():
     parser.add_argument("application", type=Path, nargs="?", help="linked ELF or raw image")
     parser.add_argument("--image-only", action="store_true", help="write the image for wired programming")
     parser.add_argument("--firmware", type=version, help="version of this image, 1.2")
-    parser.add_argument("--hardware", type=version_range, help="hardware it runs on, 4.0-4.255")
     parser.add_argument("--from-firmware", type=version_range, default="0.0-255.255", help="versions it replaces")
     parser.add_argument("--gtin", type=gtin_number)
     parser.add_argument("--date", type=datetime.date.fromisoformat, default=datetime.date.today())
     parser.add_argument("--notes", type=Path, help="text of the change log")
     parser.add_argument("--out", type=Path)
     args = parser.parse_args()
-    needed = ["application", "firmware", "hardware", "out"]
+    needed = ["application", "firmware", "out"]
     needed += [] if args.image_only else ["gtin", "notes"]
     missing = [name for name in needed if getattr(args, name) is None]
     if missing:
@@ -177,14 +185,17 @@ def arguments():
     return args
 
 
+def update(args, image):
+    hardware, purpose = built_for(image)
+    if purpose != PURPOSE_PRODUCT:
+        raise PackageError("a service image goes in with a programmer and never over the bus")
+    notes = release_notes(args.date, args.firmware, args.gtin, hardware, args.notes.read_text())
+    return update_file(notes, blocks(image, args.gtin, hardware, args.from_firmware, secrets.token_bytes(SESSION_BYTES)))
+
+
 def run(args):
-    image = finalise(load_image(args.application), args.firmware, args.hardware)
-    content = image
-    if not args.image_only:
-        notes = release_notes(args.date, args.firmware, args.gtin, args.hardware, args.notes.read_text())
-        session = secrets.token_bytes(SESSION_BYTES)
-        content = update_file(notes, blocks(image, args.gtin, args.hardware, args.from_firmware, session))
-    args.out.write_bytes(content)
+    image = finalise(load_image(args.application), args.firmware)
+    args.out.write_bytes(image if args.image_only else update(args, image))
     print(f"{args.out}: {len(image)} bytes, {len(image) // PAGE_BYTES} pages")
 
 

@@ -66,6 +66,9 @@
 | Прошивка | `FirmwareUpdateBeginCommand` | OTA worker | HTTP | `202` + операция `firmware_update` |
 | Прошивка кнопок | `ButtonFirmwarePackageCommand`, `ButtonFirmwareUpdateCommand`, `OperationCancelCommand` | воркер обновления | HTTP | `202` + операция `config_write` для пакета, `button_firmware_update` для обновления; отмена — подтверждение запроса |
 
+Кого обновлять и каким пакетом, `ButtonFirmwareUpdateCommand` не несёт: список номеров в кадр не
+помещается. HTTP кладёт заказ в общий с воркером слот под ключом операции, а команда его называет.
+
 `OperationRegistryResetCommand` (терминирует все активные операции с
 `registry_reset`) продового издателя не имеет.
 
@@ -189,6 +192,7 @@ Volatile runtime-состояние меняют только `RegistryRuntimeUp
 |---|---|
 | `discovery` | `DaliDiscoverDevicesCommand`, `Dali103ScanCommand` |
 | `attribute_read` | `DaliReadAttributesCommand` (банки памяти — через пресет в этой же команде) |
+| `memory_bank_read` | `Dali103ButtonSettingsReadCommand`, `Dali103ButtonStatisticsReadCommand` |
 | `attribute_write` | `DaliWriteAttributesCommand` с `signals_operation = true`, `DaliWriteMemoryLuminaireCommand` |
 | `group_apply` / `scene_apply` | `GroupApplyExecuteCommand` / `SceneApplyExecuteCommand` → ячейки `DaliProgram*Command` |
 | `policy_apply` | `PolicyApplyExecuteCommand` → ячейки `DaliWriteAttributesCommand` с `signals_operation = false` |
@@ -202,8 +206,8 @@ Volatile runtime-состояние меняют только `RegistryRuntimeUp
 
 `signals_operation` говорит, чья операция: у маршрута `write-attributes` терминал —
 сигнал `DaliWorker`, у ячейки применения политики корреляция принадлежит прогону, и
-операцию закрывает оркестратор после последней ячейки. Тип `memory_bank_read`
-объявлен, но публичного маршрута у `DaliReadMemoryBankCommand` нет.
+операцию закрывает оркестратор после последней ячейки. Публичного маршрута у
+`DaliReadMemoryBankCommand` нет.
 
 ## Конверт
 

@@ -99,6 +99,11 @@ export function rulesOnKeys(rules: readonly RuleJson[], adapter: number, short: 
   return rules.filter((rule) => rule.enabled && rule.triggers.some(onKey)).map((rule) => rule.name)
 }
 
+export function knobParts(held: ButtonRecord, wanted: ButtonRecord): string | null {
+  if (hasKnob(held.port_mode) || !hasKnob(wanted.port_mode)) return null
+  return 'A knob needs 10 nF at C26 and C27 of the board. A board made for keys has 100 nF there, and a quick turn loses steps with them.'
+}
+
 const CLEARS = 'Clears the actions, timers and event filters of all keys.'
 
 export function portChangeCost(rules: readonly string[] | null): string {

@@ -5,6 +5,7 @@ import type {
   ButtonParticipant,
   ButtonUpdate,
   ButtonUpdateState,
+  ChosenButton,
 } from '../api/types.js'
 import { pad2 } from '../format.js'
 
@@ -21,10 +22,12 @@ export interface KnownButton {
 
 export interface FirmwareRow {
   short: number
+  serial: string
   name: string
   version: string
   state: Tone
   selectable: boolean
+  older: boolean
 }
 
 const OBSTACLES: Record<string, Tone> = {
@@ -44,6 +47,7 @@ const RETRIED: ReadonlySet<ButtonUpdateState> = new Set([
   'incomplete',
   'cancelled',
   'interrupted',
+  'not_started',
 ])
 
 function stateTone(state: ButtonUpdateState, version: string, from: string): Tone {
@@ -62,6 +66,9 @@ function stateTone(state: ButtonUpdateState, version: string, from: string): Ton
     cancelled: { cls: 'idle', text: `stays on ${from}` },
     interrupted: { cls: 'warn', text: 'interrupted' },
     verdict_unknown: { cls: 'warn', text: `${version} not confirmed` },
+    replaced: { cls: 'warn', text: 'another button here' },
+    up_to_date: { cls: 'ok', text: `already on ${version}` },
+    not_started: { cls: 'err', text: `did not start ${version}` },
   }
   return tones[state]
 }
@@ -69,10 +76,23 @@ function stateTone(state: ButtonUpdateState, version: string, from: string): Ton
 function choiceTone(candidate: ButtonCandidate, link: ButtonLink | null, offered: string | null): Tone {
   if (candidate.obstacle !== null) return OBSTACLES[candidate.obstacle] ?? { cls: 'idle', text: candidate.obstacle }
   if (link === 'not_answering') return NOT_ANSWERING
+  if (isOlder(offered, candidate.firmware_version)) return { cls: 'warn', text: `${offered} is older` }
   return { cls: 'idle', text: offered === null ? 'no file' : `${offered} available` }
 }
 
-const RUNS_THE_NEW_ONE: ReadonlySet<ButtonUpdateState> = new Set(['trying', 'updated', 'verdict_unknown'])
+function isOlder(offered: string | null, runs: string | null): boolean {
+  if (offered === null || runs === null) return false
+  const [major, minor] = offered.split('.').map(Number)
+  const [ownMajor, ownMinor] = runs.split('.').map(Number)
+  return major < ownMajor || (major === ownMajor && minor < ownMinor)
+}
+
+const RUNS_THE_NEW_ONE: ReadonlySet<ButtonUpdateState> = new Set(['trying', 'updated', 'verdict_unknown', 'up_to_date'])
+
+function partOf(candidate: ButtonCandidate, update: ButtonUpdate | null): ButtonParticipant | undefined {
+  const part = update?.participants.find((one) => one.short_address === candidate.short_address)
+  return part !== undefined && (candidate.in_update || part.state === 'replaced') ? part : undefined
+}
 
 export function firmwareRows(
   candidates: ButtonCandidate[],
@@ -83,18 +103,29 @@ export function firmwareRows(
   return candidates.map((candidate) => {
     const short = candidate.short_address
     const button = known.find((one) => one.short === short)
-    const part = update?.participants.find((one) => one.short_address === short)
+    const part = partOf(candidate, update)
     const from = part?.from_version ?? candidate.firmware_version ?? '—'
     const runsTheNew = part !== undefined && update !== null && RUNS_THE_NEW_ONE.has(part.state)
     const link = button?.link ?? null
     return {
       short,
+      serial: candidate.serial,
       name: button?.name || `SA ${pad2(short)}`,
       version: runsTheNew ? update.version : part ? from : (candidate.firmware_version ?? '—'),
       state: part && update ? stateTone(part.state, update.version, from) : choiceTone(candidate, link, offered),
       selectable: offered !== null && candidate.obstacle === null && link !== 'not_answering',
+      older: isOlder(offered, candidate.firmware_version),
     }
   })
+}
+
+export function firstChoice(rows: FirmwareRow[]): ReadonlySet<string> {
+  return new Set(rows.filter((row) => row.selectable && !row.older).map((row) => row.serial))
+}
+
+export function chosenButtons(rows: FirmwareRow[], picked: ReadonlySet<string>): ChosenButton[] {
+  const chosen = rows.filter((row) => row.selectable && picked.has(row.serial))
+  return chosen.map(({ short, serial }) => ({ short_address: short, serial }))
 }
 
 export function isRunning({ phase }: ButtonUpdate): boolean {
@@ -144,6 +175,9 @@ const OUTCOMES: [ButtonUpdateState, string][] = [
   ['cancelled', 'cancelled'],
   ['interrupted', 'interrupted'],
   ['verdict_unknown', 'not confirmed'],
+  ['not_started', 'did not start it'],
+  ['up_to_date', 'already up to date'],
+  ['replaced', 'replaced by another button'],
 ]
 
 export function outcomeTitle(update: ButtonUpdate): string {
@@ -153,7 +187,14 @@ export function outcomeTitle(update: ButtonUpdate): string {
   return met.map(({ count, text }) => `${count} ${text}`).join(', ')
 }
 
-const ON_THE_OLD_ONE: ReadonlySet<ButtonUpdateState> = new Set(['went_back', 'refused', 'incomplete', 'cancelled', 'interrupted'])
+const ON_THE_OLD_ONE: ReadonlySet<ButtonUpdateState> = new Set([
+  'went_back',
+  'refused',
+  'incomplete',
+  'cancelled',
+  'interrupted',
+  'not_started',
+])
 
 function asBefore(update: ButtonUpdate, nameOf: NameOf): string {
   const old = inStates(update, ON_THE_OLD_ONE)
@@ -174,17 +215,24 @@ function notConfirmed(update: ButtonUpdate, nameOf: NameOf): string {
   return `${namesOf(open, nameOf)} ${runs} ${update.version}, but whether ${stays} was not read. Scan the input devices later.`
 }
 
+function leftAlone(update: ButtonUpdate): string {
+  const places = inStates(update, new Set(['replaced'])).map((one) => `SA ${pad2(one.short_address)}`)
+  if (places.length === 0) return ''
+  return `At ${places.join(', ')} there is another button now, and nothing was sent to it. Scan the input devices.`
+}
+
 export function outcomeHint(update: ButtonUpdate, nameOf: NameOf, offered: string | null): string | null {
   const stopped = update.phase === 'interrupted' ? 'This controller could not finish it.' : ''
   const next = offered === null ? REFUSALS.no_package : 'Start again when it drives the bus.'
   const again = inStates(update, new Set(['interrupted'])).length > 0 ? next : ''
-  const told = [stopped, asBefore(update, nameOf), notConfirmed(update, nameOf), again].filter((one) => one !== '')
+  const told = [stopped, asBefore(update, nameOf), notConfirmed(update, nameOf), leftAlone(update), again].filter((one) => one !== '')
   return told.length === 0 ? null : told.join(' ')
 }
 
-export function retryable(update: ButtonUpdate, candidates: ButtonCandidate[], offered: string | null): number[] {
-  const fits = (short: number) => candidates.some((one) => one.short_address === short && one.obstacle === null)
-  return inStates(update, RETRIED).map((one) => one.short_address).filter((short) => offered !== null && fits(short))
+export function retryable(update: ButtonUpdate, candidates: ButtonCandidate[], offered: string | null): ChosenButton[] {
+  const missed = inStates(update, RETRIED).map((one) => one.short_address)
+  const fits = (one: ButtonCandidate) => one.in_update && one.obstacle === null && missed.includes(one.short_address)
+  return offered === null ? [] : candidates.filter(fits).map(({ short_address, serial }) => ({ short_address, serial }))
 }
 
 export function emptyText(candidates: ButtonCandidate[] | null, error: string | null): string | null {
@@ -196,6 +244,7 @@ const SEND_AGAIN = 'Not all of the file arrived. Send it again.'
 
 const REFUSALS: Record<string, string> = {
   package_not_for_db4b: 'This file is for another device.',
+  image_for_service: 'This is a service file. It goes in with a programmer, not over the bus.',
   package_checksum: 'The file changed on its way to the controller. Send it again.',
   update_in_progress: 'An update is running. The file can be changed when it ends.',
   button_update_active: 'An update is already running.',
@@ -207,6 +256,8 @@ const REFUSALS: Record<string, string> = {
   no_such_part: 'The file is too large for a button.',
   part_length: SEND_AGAIN,
   parts_missing: SEND_AGAIN,
+  package_changed: 'The file on the controller is another one now. Look at the list and start again.',
+  button_replaced: 'Another button is at one of these addresses now. Look at the list and start again.',
   no_package: 'The controller has no file. Choose it again.',
   button_not_found: 'The button is no longer known. Scan the input devices.',
   up_to_date: 'already runs this version.',

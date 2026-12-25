@@ -1,8 +1,11 @@
+use std::ops::Range;
+
 use dali2rust_button_core::crc::crc32;
 use dali2rust_button_link::boot::{
-    decide, decide_unstored, newest, place_for, BootPlan, BootRecord, BootRecords, BootState, Slot, ATTEMPTS, RECORDS,
-    RECORD_WORDS,
+    decide, decide_unstored, newest, place_for, stored as kept, try_other, BootPlan, BootRecord, BootRecords, BootState,
+    Slot, StateBank, StateMemory, ATTEMPTS, RECORDS, RECORD_WORDS,
 };
+use dali2rust_button_link::io::Io;
 use Slot::{First, Second};
 
 const EMPTY: BootRecords = [[0; RECORD_WORDS]; RECORDS];
@@ -165,5 +168,76 @@ fn retries_visit_other_places() {
     bank[RECORDS - 1] = active(2, First).record();
     for retry in 0..RECORDS - 1 {
         assert_eq!(place_for(&bank, retry), retry);
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Fault {
+    Refuses,
+    Fails,
+    Loses,
+    Hangs,
+}
+
+const FAULTS: [Fault; 4] = [Fault::Refuses, Fault::Fails, Fault::Loses, Fault::Hangs];
+
+struct Memory {
+    high: BootRecords,
+    fault: Fault,
+    spoilt: Range<usize>,
+    writes: usize,
+    begun: (usize, u32),
+}
+
+impl Memory {
+    fn new(fault: Fault, spoilt: Range<usize>) -> Self {
+        Self { high: EMPTY, fault, spoilt, writes: 0, begun: (0, 0) }
+    }
+
+    fn fault(&self) -> Option<Fault> {
+        self.spoilt.contains(&(self.writes - 1)).then_some(self.fault)
+    }
+}
+
+impl StateMemory for Memory {
+    fn records(&self, bank: StateBank) -> BootRecords {
+        if bank == StateBank::High { self.high } else { EMPTY }
+    }
+
+    fn begin(&mut self, word: usize, value: u32) -> bool {
+        self.writes += 1;
+        self.begun = (word, value);
+        self.fault() != Some(Fault::Refuses)
+    }
+
+    fn poll(&mut self) -> Io {
+        match self.fault() {
+            Some(Fault::Hangs) => Io::Busy,
+            Some(Fault::Loses) => Io::Done,
+            Some(_) => Io::Failed,
+            None => {
+                let (word, value) = self.begun;
+                self.high[word / RECORD_WORDS][word % RECORD_WORDS] = value;
+                Io::Done
+            }
+        }
+    }
+}
+
+#[test]
+fn a_choice_the_memory_never_takes_is_reported_and_changes_nothing() {
+    for fault in FAULTS {
+        let mut memory = Memory::new(fault, 0..usize::MAX);
+        assert!(!try_other(&mut memory, First));
+        assert_eq!(kept(&memory), BootState::FRESH);
+    }
+}
+
+#[test]
+fn a_choice_with_one_spoilt_word_goes_to_the_next_place() {
+    for (fault, word) in FAULTS.into_iter().flat_map(|fault| (0..RECORD_WORDS).map(move |word| (fault, word))) {
+        let mut memory = Memory::new(fault, word..word + 1);
+        assert!(try_other(&mut memory, First));
+        assert_eq!(kept(&memory), trial(1, Second, ATTEMPTS));
     }
 }

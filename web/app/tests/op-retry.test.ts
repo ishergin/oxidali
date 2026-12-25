@@ -43,6 +43,12 @@ test('a first start that fails is not a retry', async () => {
   assert.deepEqual(seen.willRetry, [])
 })
 
+test('an attempt that stood down is not repeated once nobody wants it', async () => {
+  const { ports: p, seen } = ports(['accept', 'accept'], [PREEMPTED, SUCCEEDED])
+  assert.equal(await runWithRetries({ ...p, wanted: () => false }, 3), PREEMPTED)
+  assert.equal(seen.starts, 1)
+})
+
 test('a start that fails after an accepted attempt stood down is a retry', async () => {
   const { ports: p, seen } = ports(['accept', 'refuse'], [PREEMPTED])
   assert.equal(await runWithRetries(p, 3), null)

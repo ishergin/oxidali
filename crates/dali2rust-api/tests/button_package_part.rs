@@ -8,7 +8,7 @@ use dali2rust_bus::{BusConfig, BusHost, BusId, CorrelationIdAllocator};
 use dali2rust_contracts::msg::{BusCommandPayload, ButtonPackageAction};
 use dali2rust_test_support::recv_command_matching;
 use dali2rust_views::http::button_firmware_state::{
-    ButtonCandidateDto, ButtonFirmwareDto, ButtonFirmwareHttpState, ButtonPackageDto, UploadRefusal,
+    ButtonCandidateDto, ButtonFirmwareDto, ButtonFirmwareHttpState, ButtonPackageDto, ButtonUpdateOrder, UploadRefusal,
 };
 
 const BUDGET: Duration = Duration::from_secs(10);
@@ -28,6 +28,8 @@ impl ButtonFirmwareHttpState for Takes {
     fn candidates(&self) -> Vec<ButtonCandidateDto> {
         Vec::new()
     }
+
+    fn place_order(&self, _order: ButtonUpdateOrder) {}
 
     fn put_part(&self, _part: usize, _bytes: &[u8]) -> Result<(), UploadRefusal> {
         self.0

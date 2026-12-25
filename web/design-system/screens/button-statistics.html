@@ -138,7 +138,7 @@ button { cursor: pointer; }
     <div class="card">
       <header><h3>Lost presses</h3></header>
       <div class="attr"><span class="k">Events never sent<span class="rowhint">Presses and turns the button could not tell in time.</span></span><span class="v">0</span></div>
-      <div class="attr"><span class="k">Own actions dropped<span class="rowhint">Its own part of a press that the button gave up or left unfinished.</span></span><span class="v">0</span></div>
+      <div class="attr"><span class="k">Own actions dropped<span class="rowhint">Its own part of a press that the button gave up or left unfinished. Steps of a turn or a hold that run together while the line is busy are not counted.</span></span><span class="v">0</span></div>
     </div>
   </div>
   <div class="stack">
@@ -190,7 +190,7 @@ button { cursor: pointer; }
     <div class="card">
       <header><h3>Lost presses</h3></header>
       <div class="attr"><span class="k">Events never sent<span class="rowhint">Presses and turns the button could not tell in time.</span></span><span class="v">6</span></div>
-      <div class="attr"><span class="k">Own actions dropped<span class="rowhint">Its own part of a press that the button gave up or left unfinished.</span></span><span class="v">1</span></div>
+      <div class="attr"><span class="k">Own actions dropped<span class="rowhint">Its own part of a press that the button gave up or left unfinished. Steps of a turn or a hold that run together while the line is busy are not counted.</span></span><span class="v">1</span></div>
       <div class="hintbox">Events never sent: The controller never got these messages: the line had no power, stayed busy too long, or the keys were pressed faster than the line can carry.</div>
       <div class="hintbox">Own actions dropped: Too many presses came at once, or the line had no power or stayed busy. A controller that heard the event still did its work.</div>
     </div>
@@ -215,6 +215,21 @@ button { cursor: pointer; }
       <div class="attr"><span class="k">Commands to lamps<span class="rowhint">Sent when the button acts itself.</span></span><span class="v">19</span></div>
       <div class="attr"><span class="k">Questions<span class="rowhint">Whether a controller is there, and whether a lamp is lit.</span></span><span class="v">78</span></div>
     </div>
+  </div>
+</div>
+<div class="state-label"><span>A reading that runs, and one that gave nothing</span><span class="ln"></span></div>
+<!-- The figures of the last reading stay on the screen in both, and the foot
+     says how old they are. While a reading runs a second one is not offered. -->
+<div class="cols">
+  <div class="card">
+    <header><h3>Reading</h3></header>
+    <div class="attr"><span class="k">Counted for<span class="rowhint">Since the button last started. A power cut longer than its own reserve starts every counter from zero.</span></span><span class="v">3 d 4 h</span></div>
+    <div class="foot"><span>Reading from the button…</span><span class="spacer"></span><button class="btn sm" disabled title="Read the counters from the button again; it takes several seconds">Read again</button></div>
+  </div>
+  <div class="card">
+    <header><h3>Reading</h3></header>
+    <div class="attr"><span class="k">Counted for<span class="rowhint">Since the button last started. A power cut longer than its own reserve starts every counter from zero.</span></span><span class="v">3 d 4 h</span></div>
+    <div class="foot"><span>Not read: no answer — check that it has power and is on the line, then read again. Shown as it was 12 m ago.</span><span class="spacer"></span><button class="btn sm" title="Read the counters from the button again; it takes several seconds">Read again</button></div>
   </div>
 </div>
 <div class="state-label"><span>Older firmware, and a button nobody has read</span><span class="ln"></span></div>

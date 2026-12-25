@@ -33,6 +33,13 @@ impl Checksum for SoftwareCrc {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(u8)]
+pub enum Purpose {
+    Product = 0,
+    Service = 1,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(C)]
 pub struct ImageHeader {
     pub magic: u32,
@@ -40,33 +47,39 @@ pub struct ImageHeader {
     pub firmware: [u8; 2],
     pub hardware_min: [u8; 2],
     pub hardware_max: [u8; 2],
-    pub reserved: [u8; 2],
+    pub purpose: u8,
+    pub reserved: u8,
     pub crc: u32,
 }
 
 impl ImageHeader {
-    pub const RESERVED: Self = Self {
-        magic: MAGIC,
-        length: 0,
-        firmware: [0; 2],
-        hardware_min: [0; 2],
-        hardware_max: [0; 2],
-        reserved: [0; 2],
-        crc: 0,
-    };
+    #[must_use]
+    pub const fn unsealed(hardware: [u8; 2], purpose: Purpose) -> Self {
+        Self {
+            magic: MAGIC,
+            length: 0,
+            firmware: [0; 2],
+            hardware_min: hardware,
+            hardware_max: hardware,
+            purpose: purpose as u8,
+            reserved: 0,
+            crc: 0,
+        }
+    }
 
     #[must_use]
     pub fn read(image: &[u32]) -> Option<Self> {
         let words: &[u32; HEADER_WORDS] = image.get(VECTOR_WORDS..)?.first_chunk()?;
         let [magic, length, versions, limits, crc] = *words;
         let [firmware_major, firmware_minor, min_major, min_minor] = versions.to_le_bytes();
-        let [max_major, max_minor, reserved @ ..] = limits.to_le_bytes();
+        let [max_major, max_minor, purpose, reserved] = limits.to_le_bytes();
         Some(Self {
             magic,
             length,
             firmware: [firmware_major, firmware_minor],
             hardware_min: [min_major, min_minor],
             hardware_max: [max_major, max_minor],
+            purpose,
             reserved,
             crc,
         })
@@ -82,6 +95,7 @@ pub enum ImageFault {
     BadHeader,
     WrongLength,
     WrongHardware,
+    NotForTheBus,
     BadCrc,
 }
 
@@ -124,6 +138,9 @@ pub fn check(
     }
     if !header.fits(hardware) {
         return Err(ImageFault::WrongHardware);
+    }
+    if header.purpose != Purpose::Product as u8 {
+        return Err(ImageFault::NotForTheBus);
     }
     if sealed(image, &header, checksum) { Ok(()) } else { Err(ImageFault::BadCrc) }
 }

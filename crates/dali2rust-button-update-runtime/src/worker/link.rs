@@ -7,10 +7,9 @@ use dali2rust_contracts::msg::{
 use dali2rust_domain::dali::frame::HoldCause;
 
 use super::{ButtonUpdateWorker, TICK};
-use crate::package::Version;
 use crate::record::UpdateRecord;
 use crate::shared::Progress;
-use crate::transfer::{Pace, Passive, Reading, UpdateLink};
+use crate::transfer::{Found, Pace, Passive, Reading, UpdateLink};
 
 const REPLY_PATIENCE_MS: u32 = 30_000;
 
@@ -70,11 +69,12 @@ impl UpdateLink for ButtonUpdateWorker {
         })
     }
 
-    fn version(&mut self, short_address: u8) -> Result<Reading<Version>, Passive> {
+    fn identity(&mut self, short_address: u8) -> Result<Reading<Found>, Passive> {
         let registry_adapter_id = self.adapter_id;
         Ok(match self.ask(Dali103ButtonIdentityReadCommand { registry_adapter_id, short_address })? {
             Some(BusEventPayload::Dali103ButtonReadEvent(fact)) => fact.button.map_or(Reading::Silence, |button| {
-                button.identity.firmware.map_or(Reading::NotAsked, Reading::Got)
+                let serial = button.identity.serial;
+                button.identity.firmware.map_or(Reading::NotAsked, |version| Reading::Got(Found { serial, version }))
             }),
             _ => Reading::NotAsked,
         })

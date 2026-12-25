@@ -5,6 +5,7 @@ use dali2rust_domain::dali::dev105::{FirmwareBlockReadPort, BLOCK_BYTES_MAX};
 use dali2rust_platform::firmware::MaintenanceHold;
 use dali2rust_platform::slice_store::StoreError;
 
+use crate::package::{PackageId, Serial};
 use crate::record::{Journal, UpdateRecord};
 use crate::store::PackageStore;
 use crate::transfer::Pace;
@@ -25,8 +26,16 @@ impl Progress {
     }
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct UpdateOrder {
+    pub operation_key: String,
+    pub package: PackageId,
+    pub buttons: Vec<(u8, Serial)>,
+}
+
 pub struct ButtonUpdates {
     pub package: PackageStore,
+    order: Mutex<Option<UpdateOrder>>,
     progress: Mutex<Option<Progress>>,
     journal: Mutex<Journal>,
     hold: Arc<MaintenanceHold>,
@@ -43,6 +52,7 @@ impl ButtonUpdates {
         let (journal, found) = Journal::open(Arc::clone(&flash));
         let updates = Self {
             package: PackageStore::open(flash),
+            order: Mutex::new(None),
             progress: Mutex::new(None),
             journal: Mutex::new(journal),
             hold: Arc::default(),
@@ -56,6 +66,14 @@ impl ButtonUpdates {
     #[must_use]
     pub const fn hold(&self) -> &Arc<MaintenanceHold> {
         &self.hold
+    }
+
+    pub fn place_order(&self, order: UpdateOrder) {
+        *lock(&self.order) = Some(order);
+    }
+
+    pub(crate) fn take_the_order(&self, operation_key: &str) -> Option<UpdateOrder> {
+        lock(&self.order).take_if(|order| order.operation_key == operation_key)
     }
 
     #[must_use]

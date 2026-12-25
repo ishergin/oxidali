@@ -4,6 +4,7 @@ import { subscribe as subscribeWs } from './ws'
 import type {
   ButtonCandidate,
   ButtonFirmware,
+  ChosenButton,
   ButtonMode,
   ButtonRecord,
   ButtonSettings,
@@ -408,8 +409,8 @@ export const api = {
     putBytes(`/button-firmware/package/parts/${part}`, bytes),
   storeButtonPackage: (size: number, crc32: number) =>
     post<OperationAccepted>('/button-firmware/package', { size_bytes: size, crc32 }),
-  startButtonUpdate: (a: number, shorts: number[]) =>
-    post<OperationAccepted>('/button-firmware/updates', { adapter_id: a, short_addresses: shorts }),
+  startButtonUpdate: (a: number, id: string, buttons: ChosenButton[]) =>
+    post<OperationAccepted>('/button-firmware/updates', { adapter_id: a, package: id, buttons }),
   cancelOperation: (id: string) => post<OperationAccepted>(`/operations/${encodeURIComponent(id)}/cancel`),
 
   pollerSettings: () => get<PollerSettings>('/settings/poller'),

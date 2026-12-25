@@ -82,7 +82,7 @@ PendSV does all the counting; TIM2 does none. The map is in [`statistics.rs`](..
 | `0x08018000` | Unused, mirrors the bootloader's place |
 | `0x08019000` | Slot 2, 92 KiB |
 
-An image starts with its vectors, then a header at `0xC0` with length, versions and CRC-32. The same image runs from either slot: for slot 2 the bootloader maps bank 2 to the address of bank 1.
+An image starts with its vectors, then a header at `0xC0` with length, versions, purpose and CRC-32. The same image runs from either slot: for slot 2 the bootloader maps bank 2 to the address of bank 1.
 
 The running image writes only the other flash bank and the EEPROM bank mapped with it, so code never waits for its own memory. Variables and settings live in two journals of 32 and 3 slots there. Records are read from both banks, and the newest valid one wins, so an update keeps them. The last 32 words of each EEPROM bank hold the boot state.
 
@@ -91,10 +91,11 @@ The running image writes only the other flash bank and the EEPROM bank mapped wi
 ```sh
 sh build.sh /tmp/db4b device
 sh build_boot.sh /tmp/db4b
-python3 package.py /tmp/db4b/db4b-device.elf --firmware 1.1 --hardware 4.1-4.1 --gtin ... --out /tmp/db4b/update
+python3 package.py /tmp/db4b/db4b-device.elf --firmware 1.1 --gtin ... --out /tmp/db4b/update
 ```
 
-- `DB4B_NFC=1` adds the tag. The tag itself is prepared by the provisioning image ([NFC.md](NFC.md)).
+- `device` is the image of a board without a tag and `device-nfc` of a board with one. They are hardware 4.1 and 4.2, so neither installs an update of the other. The tag itself is prepared by the `provision` image ([NFC.md](NFC.md)).
+- The build writes the hardware and the purpose into the header, and `package.py` only carries them over. A `provision` or `device-test` image is marked as a service image: a programmer writes it, while `package.py` makes no update file of it, the controller refuses such a file and the button does not start it after a transfer.
 - `package.py --image-only` writes the finished image for a programmer.
 - The image does not set the brownout level. Program `BOR_LEV` in the option bytes over SWD in production ([assembly](../assembly/README.md#programming)); `db4b_brownout` shows what the part has.
 
@@ -115,7 +116,7 @@ A transfer follows IEC 62386-105. Block 0 selects the units by GTIN, hardware an
 
 `FINISH FW UPDATE` answers when something is missing. After it the image is checked at thread level while the button keeps working: header, length, hardware and CRC. An image is not signed: these checks find damage and a wrong product, not a stranger. `QUERY FW RESTART ENABLED` tells when it is ready. A refused image loses its first page, never starts and has to be sent again.
 
-`RESTART FW` starts the new image on trial. One valid frame confirms it: a frame from the bus, or its own frame heard back without an error. Without one it restarts after ten minutes, and after three attempts the bootloader returns to the previous image. A hang is covered by the watchdog.
+`RESTART FW` starts the new image on trial. One valid frame confirms it: a frame from the bus, or its own frame heard back without an error. Without one it restarts after ten minutes, and after three attempts the bootloader returns to the previous image. A hang is covered by the watchdog. When the boot state cannot be written, the button does not restart: it runs on, keeps the checked image and answers `QUERY FW RESTART ENABLED` again, so the next `RESTART FW` repeats the attempt.
 
 A phone sends the same blocks through the tag's mailbox ([NFC.md](NFC.md)). A transfer over the bus keeps a phone out.
 

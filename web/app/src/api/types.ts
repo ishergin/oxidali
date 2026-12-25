@@ -1783,6 +1783,7 @@ export type InputButton = {
 }
 
 export type ButtonPackage = {
+  id: string
   version: string
   image_bytes: number
   gtin: string
@@ -1805,6 +1806,9 @@ export type ButtonUpdateState =
   | 'cancelled'
   | 'interrupted'
   | 'verdict_unknown'
+  | 'replaced'
+  | 'up_to_date'
+  | 'not_started'
 
 export type ButtonParticipant = {
   short_address: number
@@ -1827,9 +1831,13 @@ export type ButtonFirmware = { package: ButtonPackage | null; update: ButtonUpda
 export type ButtonCandidate = {
   adapter_id: number
   short_address: number
+  serial: string
   firmware_version: string | null
   obstacle: string | null
+  in_update: boolean
 }
+
+export type ChosenButton = { short_address: number; serial: string }
 
 export type ButtonTarget = { scope: 'short' | 'group' | 'broadcast'; address?: number }
 

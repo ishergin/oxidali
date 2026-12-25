@@ -3,7 +3,7 @@ use dali2rust_contracts::msg::{
     FirmwareSessionAction,
 };
 
-use crate::package::Version;
+use crate::package::{Serial, Version};
 use crate::record::{ButtonState, Phase, UpdateRecord};
 
 mod blocks;
@@ -17,6 +17,7 @@ const ASK_TRIES: u32 = 5;
 const ASK_RETRY_MS: u32 = 100;
 const CANCEL_ROUNDS: u32 = 3;
 const TAKE_BACK_ROUNDS: u32 = 3;
+const SERIAL_READS: u32 = 3;
 const RESUME_PATIENCE_MS: u32 = 60_000;
 const RESUME_RETRY_MS: u32 = 1_000;
 
@@ -39,11 +40,24 @@ impl<T> Reading<T> {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Found {
+    pub serial: Serial,
+    pub version: Version,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Occupant {
+    Chosen(Version),
+    Stranger,
+    Unread,
+}
+
 pub trait UpdateLink {
     fn step(&mut self, step: DeviceFirmwareStep) -> Result<Option<DeviceFirmwareAnswer>, Passive>;
     fn block(&mut self, block: u32, from_frame: u8) -> Result<Option<FirmwareBlockOutcome>, Passive>;
     fn presence(&mut self, short_address: u8) -> Result<Reading<()>, Passive>;
-    fn version(&mut self, short_address: u8) -> Result<Reading<Version>, Passive>;
+    fn identity(&mut self, short_address: u8) -> Result<Reading<Found>, Passive>;
     fn now_ms(&self) -> u32;
     fn wait(&mut self, ms: u32) -> Result<(), Passive>;
     fn is_cancelled(&self) -> bool;
@@ -83,6 +97,7 @@ struct Attendance {
     partial_passes: u8,
     took_part: bool,
     came_midway: bool,
+    unread_restarts: u8,
     absent_since: Option<u32>,
     last_block: u32,
     restart: RestartOrder,
@@ -207,11 +222,20 @@ impl<'a, L: UpdateLink> Transfer<'a, L> {
 
     fn take_the_image_back(&mut self) -> Result<(), Passive> {
         for short_address in self.in_state(ButtonState::Ready) {
-            for _ in 0..TAKE_BACK_ROUNDS {
-                self.step(device(short_address, DeviceFirmwareAction::StartTransfer))?;
-                if !self.holds_the_image(short_address)? {
-                    break;
-                }
+            match self.occupant(short_address)? {
+                Occupant::Chosen(_) => self.wipe_the_image(short_address)?,
+                Occupant::Stranger => self.mark(short_address, ButtonState::Replaced),
+                Occupant::Unread => {}
+            }
+        }
+        Ok(())
+    }
+
+    fn wipe_the_image(&mut self, short_address: u8) -> Result<(), Passive> {
+        for _ in 0..TAKE_BACK_ROUNDS {
+            self.step(device(short_address, DeviceFirmwareAction::StartTransfer))?;
+            if !self.holds_the_image(short_address)? {
+                break;
             }
         }
         Ok(())
@@ -306,8 +330,20 @@ impl<'a, L: UpdateLink> Transfer<'a, L> {
         Ok(None)
     }
 
-    fn version(&mut self, short_address: u8) -> Result<Option<Version>, Passive> {
-        self.read(|link| link.version(short_address))
+    fn occupant(&mut self, short_address: u8) -> Result<Occupant, Passive> {
+        let mut stranger = None;
+        for _ in 0..SERIAL_READS {
+            let Some(found) = self.read(|link| link.identity(short_address))? else {
+                break;
+            };
+            if self.record.chose(short_address, found.serial) {
+                return Ok(Occupant::Chosen(found.version));
+            }
+            if stranger.replace(found.serial) == Some(found.serial) {
+                return Ok(Occupant::Stranger);
+            }
+        }
+        Ok(Occupant::Unread)
     }
 }
 

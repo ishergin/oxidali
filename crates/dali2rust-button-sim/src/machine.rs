@@ -8,7 +8,7 @@ use dali2rust_button_link::tag::{TagBus, Transfer};
 use dali2rust_button_link::time::Micros;
 use dali2rust_button_link::wire::Board;
 
-use crate::chip::{Chip, RestartRequest};
+use crate::chip::Chip;
 use crate::image::Image;
 use crate::tag::Tag;
 
@@ -64,8 +64,13 @@ impl Machine for SimMachine<'_> {
         boot::confirm(self.chip, running)
     }
 
-    fn restart(&mut self, new_image: bool) {
-        self.chip.restart = Some(if new_image { RestartRequest::New } else { RestartRequest::Same });
+    fn try_new_image(&mut self) -> bool {
+        let running = self.chip.running_slot();
+        boot::try_other(self.chip, running)
+    }
+
+    fn restart(&mut self) {
+        self.chip.restart = true;
     }
 
     fn now(&self) -> Micros {

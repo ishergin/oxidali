@@ -219,10 +219,14 @@ impl Stack {
     }
 
     fn publish(&self, correlation_id: u64, payload: impl Into<BusCommandPayload>) {
+        self.publish_from(Origin::Api, correlation_id, payload);
+    }
+
+    fn publish_from(&self, origin: Origin, correlation_id: u64, payload: impl Into<BusCommandPayload>) {
         let bus_id = BusId::default().0;
         let command: BusCommandPayload = payload.into();
         let envelope =
-            dali2rust_contracts::bus::command_envelope(SOURCE_ID_UNSPECIFIED, correlation_id, bus_id, Some(Origin::Api), command);
+            dali2rust_contracts::bus::command_envelope(SOURCE_ID_UNSPECIFIED, correlation_id, bus_id, Some(origin), command);
         publish_queued(&self.publisher, BusChannel::Commands, BusFrame::command(envelope));
     }
 
@@ -261,6 +265,11 @@ impl Stack {
         let write = Dali103ButtonSettingsWriteCommand { registry_adapter_id, short_address, base_generation, application_controller };
         self.publish(WRITE, write);
         self.outcome(WRITE)
+    }
+
+    fn locations_read(&self) -> usize {
+        let read = Device103Command::ReadMemoryLocation.frame(Device103Address::Short(BUTTON)).as_bytes();
+        self.transport.lock().expect("wire lock").sent.iter().filter(|frame| **frame == read).count()
     }
 
     fn outcome(&self, correlation_id: u64) -> Result<(), String> {
@@ -465,11 +474,26 @@ fn an_unchanged_header_is_not_proof_of_identity_for_a_write() {
     let before = stack.header_on_the_wire();
     stack.answer_with(OTHER_SERIAL, base.settings.port_mode(), base.generation);
     assert_eq!(stack.header_on_the_wire(), before);
-    stack.publish(READ, Dali103ButtonSettingsReadCommand { registry_adapter_id: ADAPTER, short_address: BUTTON });
-    assert_eq!(stack.outcome(READ), Ok(()));
+    stack.transport.lock().expect("wire lock").sent.clear();
+    let poll = Dali103ButtonSettingsReadCommand { registry_adapter_id: ADAPTER, short_address: BUTTON };
+    stack.publish_from(Origin::Poller, READ, poll);
+    wait_until(|| stack.locations_read() == HEADER_LEN, WAIT);
     assert_eq!(stack.write(&base.settings, base.generation, WHOLE), Err("button_replaced".to_string()));
     assert_eq!(stack.header_on_the_wire(), before);
     wait_until(|| stack.copy().is_none(), WAIT);
+}
+
+#[test]
+fn a_person_who_reads_a_replaced_button_with_the_same_settings_is_told_of_it() {
+    let stack = Stack::scanned();
+    let base = stack.copy().expect("a copy");
+    let before = stack.header_on_the_wire();
+    stack.answer_with(OTHER_SERIAL, base.settings.port_mode(), base.generation);
+    assert_eq!(stack.header_on_the_wire(), before);
+    stack.publish(READ, Dali103ButtonSettingsReadCommand { registry_adapter_id: ADAPTER, short_address: BUTTON });
+    assert_eq!(stack.outcome(READ), Err("button_replaced".to_string()));
+    wait_until(|| stack.store.input_device_button(ADAPTER, BUTTON).is_some_and(|it| it.identity.serial == OTHER_SERIAL), WAIT);
+    assert_eq!(stack.copy(), None);
 }
 
 #[test]

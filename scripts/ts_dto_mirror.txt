@@ -21,6 +21,7 @@ ButtonTargetDto ButtonTarget
 ButtonUpdateDto ButtonUpdate
 CapabilityFlagsDto CapabilityFlags
 ChannelCountersDto ChannelCounters
+ChosenButton ChosenButton
 ClusterBirthMarkDto ClusterBirthMark
 ClusterBlockDto ClusterBlock
 ClusterChannelStateDto ClusterChannelState
@@ -188,6 +189,7 @@ unchecked MemoryDiagnosticsAttributesDto manual Serialize impl: map with control
 unchecked MemoryEnergyAttributesDto manual Serialize impl: map with active, apparent, loadside keys (TS MemoryEnergy)
 unchecked ScenesAttributesDto manual Serialize impl: scene_0..scene_15 keys
 unchecked AttributeSectionDto manual Serialize impl: dispatches to the section structs
+unchecked HexId serde through String: sixteen hexadecimal digits, string in TypeScript
 
 unchecked PhysicalDeviceList built with write! in crates/dali2rust-api/src/http/handlers/physical_devices.rs (list streamed row by row)
 unchecked PhysicalDeviceAttributes built with write! in crates/dali2rust-api/src/http/handlers/physical_devices.rs (sections streamed one at a time)

@@ -107,6 +107,12 @@ fn a_package_for_hardware_its_image_does_not_run_on_is_refused() {
 }
 
 #[test]
+fn an_image_for_a_programmer_is_refused() {
+    let service = Image::new(NEW, PAGES, true).for_service().package();
+    assert_eq!(judged(&service), Err(PackageFault::ServiceImage));
+}
+
+#[test]
 fn a_button_the_package_is_not_for_is_told_apart_by_its_cause() {
     let mut info = judged(&blocks()).expect("a good package");
     info.serial = Span { first: [1; 8], last: [8; 8] };

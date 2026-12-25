@@ -60,7 +60,7 @@ An encoder on K1 and K2 needs C26 and C27 of 10 nF, [CL05B103KB5NNNC](https://jl
 
 ## Programming
 
-Program the option bytes over SWD together with the first image. Set `BOR_LEV` to 1011 (falling threshold about 2.5 V) and read it back; `db4b_brownout` in the `device` image shows the level in use. Do not rely on the level the part arrives with: the reference manual contradicts itself on it. Without the brownout reset the controller keeps running below its minimum supply each time the bus goes away.
+Write the `device` image to a board without U9 and `device-nfc` to a board with it, after `provision` has prepared the tag ([BUTTON.md](../firmware/BUTTON.md#build)). An update over the bus never turns one into the other. Program the option bytes over SWD together with the first image. Set `BOR_LEV` to 1011 (falling threshold about 2.5 V) and read it back; `db4b_brownout` in the `device` image shows the level in use. Do not rely on the level the part arrives with: the reference manual contradicts itself on it. Without the brownout reset the controller keeps running below its minimum supply each time the bus goes away.
 
 ## Rebuild
 

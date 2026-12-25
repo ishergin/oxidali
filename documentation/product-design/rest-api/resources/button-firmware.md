@@ -23,7 +23,8 @@ BDD — [`keypad-firmware.feature`](../../../../tests/dali2rust-bdd/features/inp
 
 ## `GET /button-firmware`
 
-- `package` — `null` или `version`, `image_bytes`, `gtin`, `hardware_from`, `hardware_to`.
+- `package` — `null` или `id` (номер сборки пакета, 16 шестнадцатеричных цифр: у другой сборки
+  той же версии он другой), `version`, `image_bytes`, `gtin`, `hardware_from`, `hardware_to`.
 - `update` — `null` или последнее обновление, в том числе законченное: `operation_id`,
   `adapter_id`, `version`, `phase`, `percent`, `seconds_left` и `participants`. Есть с приёма
   команды, раньше первого кадра в шину, и переживает перезагрузку контроллера.
@@ -35,14 +36,20 @@ BDD — [`keypad-firmware.feature`](../../../../tests/dali2rust-bdd/features/inp
   - `participants` — `short_address`, `from_version` и `state`: `waiting`, `receiving`,
     `left_the_transfer`, `not_answering`, `restarting`, `trying`, а в конце `updated`,
     `went_back`, `no_answer`, `refused` (не принимает этот образ), `incomplete` (после всех
-    проходов образ не полон), `cancelled`, `interrupted` (осталась на прежней прошивке) или
-    `verdict_unknown` (перешла на новую, а подтвердила ли её, контроллер не прочёл).
+    проходов образ не полон), `cancelled`, `interrupted` (осталась на прежней прошивке),
+    `verdict_unknown` (перешла на новую, а подтвердила ли её, контроллер не прочёл),
+    `up_to_date` (эта версия на ней уже была), `not_started` (образ приняла и держит, но в него
+    не перешла) или `replaced` (по адресу другая кнопка, ей ничего не послано).
 
 ## `GET /button-firmware/buttons`
 
-Строка на кнопку: `adapter_id`, `short_address`, `firmware_version` и `obstacle` — почему
-пакет ей не послать: `another_product`, `another_hardware`, `another_firmware`,
-`another_serial`, `identity_unknown`, `up_to_date`; `null`, если подходит или пакета нет.
+Строка на кнопку:
+
+- `adapter_id`, `short_address`, `serial` (16 шестнадцатеричных цифр), `firmware_version`;
+- `obstacle` — почему пакет ей не послать: `another_product`, `another_hardware`,
+  `another_firmware`, `another_serial`, `identity_unknown`, `up_to_date`; `null`, если подходит
+  или пакета нет;
+- `in_update` — эта самая кнопка, а не другая на том же адресе, выбрана в последнем обновлении.
 
 ## Загрузка пакета
 
@@ -62,19 +69,22 @@ BDD — [`keypad-firmware.feature`](../../../../tests/dali2rust-bdd/features/inp
 | `422 package_length`, `package_information`, `package_block` | это не пакет или в нём испорчен блок |
 | `422 package_not_for_db4b` | пакет другого изделия |
 | `422 image_header`, `image_checksum`, `image_hardware` | образ внутри пакета не сходится сам с собой или с пакетом |
+| `422 image_for_service` | образ для программатора: подготовка NFC-метки или эмулятор |
 
 ## `POST /button-firmware/updates`
 
-Тело — `{"adapter_id": 0, "short_addresses": [5, 6]}`. Операция кончается `succeeded`, только
-если обновлены все; иначе `failed` с `message = not_every_button_updated` или `interrupted`,
+Тело — `{"adapter_id": 0, "package": "<id>", "buttons": [{"short_address": 5, "serial": "<serial>"}]}`:
+пакет и кнопки названы так, как их прочёл клиент. Обновится только то, что он видел: сменился
+пакет или кнопка по адресу — отказ, а замена уже во время обновления кончается `replaced`.
+Операция кончается `succeeded`, только если все на новой версии; иначе `failed` с `message = not_every_button_updated` или `interrupted`,
 а что с каждой кнопкой — говорит `participants`.
 
 | Ошибка | Когда |
 |---|---|
-| `422 invalid_value` | список пуст или адрес больше 63 |
+| `422 invalid_value` | список пуст, адрес больше 63 или назван дважды |
 | `404 button_not_found` | по адресу нет узнанной кнопки DB4B |
 | `422` с кодом из `obstacle` | пакет этой кнопке не подходит; `message` называет кнопку |
-| `409 conflict` | `no_package`; `update_in_progress` или `button_update_active` — обновление уже идёт; `commissioning_active`, `discovery_active` |
+| `409 conflict` | `no_package`; `package_changed` — на контроллере другой пакет; `button_replaced` — по адресу другая кнопка; `update_in_progress` или `button_update_active` — обновление уже идёт; `commissioning_active`, `discovery_active` |
 
 Пока обновление не кончилось, скан, discovery, адресация, опознание, замена и сброс кнопки на
 этом адаптере отвечают `409 conflict` с `button_update_active`. Клавиши и настройки кнопки

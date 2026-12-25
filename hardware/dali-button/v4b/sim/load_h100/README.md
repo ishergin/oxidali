@@ -1,6 +1,6 @@
 # H100 combined Cortex-M0+ load
 
-This experiment runs the `device` image with `NFC_PROVISION=1` in Renode 1.17.1:
+This experiment runs the `provision` image in Renode 1.17.1:
 the clock, STORE and tag drivers all execute, along with TIM2, the PendSV wire
 service and the service loop. It is an optional stress case; the
 [same traffic without the tag](../clock_h100/README.md) is the normal workload

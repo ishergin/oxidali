@@ -47,7 +47,7 @@ export function Row({
   prov?: ReadValue<unknown> | null
 }) {
   const sourced = prov !== undefined
-  const shape = below ? ' below' : controls ? ' controls' : ''
+  const shape = below ? (sourced ? ' below' : ' below bare') : controls ? ' controls' : ''
   return (
     <div class={`attr${shape}${controls && sourced ? ' srccol' : ''}`}>
       <span class="k" title={title}>
@@ -55,7 +55,7 @@ export function Row({
         {hint && <span class="rowhint">{hint}</span>}
       </span>
       <span class="v">{children}</span>
-      {sourced ? <Prov v={prov ?? undefined} /> : <span />}
+      {sourced ? <Prov v={prov ?? undefined} /> : !below && <span />}
     </div>
   )
 }

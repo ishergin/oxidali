@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
+import type { ComponentChildren } from 'preact'
+import { useMemo, useRef, useState } from 'preact/hooks'
 
 import { api } from '../api/client'
 import type { ButtonMode, InputButton, InputDeviceDetail, KeyRow, KeyTarget } from '../api/types'
@@ -7,6 +8,8 @@ import { ADAPTER } from '../format'
 import { useLive } from '../hooks'
 import type { InputFeedPayload } from '../rule-feed'
 import { mutate } from '../toast'
+import { ReadAgain, useButtonReading } from './button-reading'
+import { type Reading, readingLine, wasNotRead } from './button-reads'
 import { KeyEditor, stored } from './key-editor'
 import { drafted, draftOf, isUnsaved, saveBody } from './key-form'
 import { type Planned, overlaid } from './key-layouts'
@@ -295,6 +298,15 @@ function Hint({
   )
 }
 
+function NotRead({ readAt, ...asked }: { readAt: number | null; button: InputButton | undefined; reading: Reading; read: () => void }) {
+  if (wasNotRead(asked.reading, readAt) === null) return null
+  return (
+    <p class="hint w" role="status">
+      {readingLine(asked.reading, readAt)} <ReadAgain title="Read the settings from the button again" {...asked} />
+    </p>
+  )
+}
+
 function ItselfHint({ short }: { short: number }) {
   return (
     <p class="hint">
@@ -315,7 +327,7 @@ export function KeysTab({
 }) {
   const own = device.product === 'db4b'
   const [heard, setHeard] = useState<Heard | null>(null)
-  const { data, reload } = useLive(() => api.keys(ADAPTER, short), ['input', 'rules'], {
+  const { data, error, reload } = useLive(() => api.keys(ADAPTER, short), ['input', 'rules'], {
     deps: [short],
     onEvent: (event) => {
       const pressed = heardKey(event, short)
@@ -327,8 +339,8 @@ export function KeysTab({
     deps: [short, own],
     onEvent: (event) => !KEY_EVENTS.has(event.type),
   })
-  useEffect(() => void (own && api.refreshButtonSettings(ADAPTER, short).catch(() => undefined)), [short, own])
-  if (!data) return <div class="empty">Loading…</div>
+  const asked = useButtonReading(short, own ? button : undefined, () => api.refreshButtonSettings(ADAPTER, short), settings.reload)
+  if (!data) return <div class="empty">{error === null ? 'Loading…' : `Could not load the keys: ${error}`}</div>
   const read = !own || settings.data?.settings != null
   const works = settings.data?.mode ?? null
   const itself = works === 'autonomous'
@@ -346,6 +358,9 @@ export function KeysTab({
       read={read}
       heard={heard}
       reload={() => Promise.all([reload(), settings.reload()])}
+      notRead={
+        own && <NotRead readAt={settings.data?.read_at_ms ?? null} button={button} {...asked} />
+      }
     />
   )
 }
@@ -378,6 +393,7 @@ function KeysWork({
   read,
   heard,
   reload,
+  notRead,
 }: {
   short: number
   device: InputDeviceDetail
@@ -390,6 +406,7 @@ function KeysWork({
   read: boolean
   heard: Heard | null
   reload: () => Promise<unknown>
+  notRead: ComponentChildren
 }) {
   const mode = button?.port_mode ?? null
   const own = device.product === 'db4b'
@@ -452,6 +469,7 @@ function KeysWork({
         ) : (
           <Hint short={short} own={own} read={read} works={works} alone={alone} rows={plan.length > 0 ? rows : held} show={() => setAlone(true)} />
         )}
+        {notRead}
       </div>
       {isNew && <NewButton short={short} lights={lights} plan={plan} busy={busy} propose={propose} save={() => void saveThePlan()} />}
       {now && open && (

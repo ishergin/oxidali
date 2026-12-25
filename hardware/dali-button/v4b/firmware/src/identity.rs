@@ -1,9 +1,14 @@
 use dali2rust_button_core::banks::{serial_number, Identity, UID_BYTES};
-use dali2rust_button_link::image::{HEADER_OFFSET, IMAGE_ADDRESS};
+use dali2rust_button_link::image::{Purpose, HEADER_OFFSET, IMAGE_ADDRESS};
 
 use crate::registers::Registers;
 
-pub const HARDWARE: [u8; 2] = [4, 1];
+const WITHOUT_A_TAG: [u8; 2] = [4, 1];
+const WITH_A_TAG: [u8; 2] = [4, 2];
+
+pub const HARDWARE: [u8; 2] = if cfg!(feature = "nfc") { WITH_A_TAG } else { WITHOUT_A_TAG };
+pub const PURPOSE: Purpose =
+    if cfg!(any(feature = "provision", feature = "emulation")) { Purpose::Service } else { Purpose::Product };
 
 const GTIN: [u8; 6] = [0x04, 0x65, 0x2A, 0x10, 0x20, 0x30];
 const FIRMWARE_ADDRESS: u32 = IMAGE_ADDRESS + HEADER_OFFSET + 8;

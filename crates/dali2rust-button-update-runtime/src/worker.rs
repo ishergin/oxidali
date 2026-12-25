@@ -19,8 +19,8 @@ use dali2rust_domain::registry::DaliSettingsReadPort;
 use dali2rust_platform::clock::Clock;
 
 use crate::package::PackageInfo;
-use crate::record::{ButtonProgress, ButtonState, Phase, UpdateRecord};
-use crate::shared::ButtonUpdates;
+use crate::record::{ButtonProgress, Phase, UpdateRecord};
+use crate::shared::{ButtonUpdates, UpdateOrder};
 use crate::transfer::{close_the_left_session, elapsed, Pace, Passive, Transfer, UpdateLink};
 
 mod link;
@@ -44,6 +44,7 @@ const UPDATE_IN_PROGRESS: &str = "update_in_progress";
 const NO_SUCH_UPDATE: &str = "no_such_update";
 const TOO_LATE: &str = "too_late_to_cancel";
 const NO_PACKAGE: &str = "no_package";
+const PACKAGE_CHANGED: &str = "package_changed";
 const NO_BUTTONS: &str = "no_buttons";
 const INTERRUPTED: &str = "interrupted";
 const NOT_EVERY_BUTTON: &str = "not_every_button_updated";
@@ -249,12 +250,7 @@ impl ButtonUpdateWorker {
     }
 
     fn on_update(&mut self, workflow: u64, command: &ButtonFirmwareUpdateCommand) {
-        let begun = if self.is_busy() {
-            Err((ErrorCode::Conflict, UPDATE_IN_PROGRESS))
-        } else {
-            self.shared.package.info().ok_or((ErrorCode::Conflict, NO_PACKAGE)).and_then(|package| self.begin(command, &package))
-        };
-        match begun {
+        match self.begin(command) {
             Ok(record) => {
                 self.forget_the_upload();
                 self.show(&record, Pace::default());
@@ -326,25 +322,33 @@ impl ButtonUpdateWorker {
         publish_required(&self.publisher, channel, frame, schedule, REQUIRED_PUBLISH_UNCAPPED, "button-update").queued
     }
 
-    fn begin(&self, command: &ButtonFirmwareUpdateCommand, package: &PackageInfo) -> Result<UpdateRecord, Refusal> {
-        let chosen = (0..u64::BITS as u8).filter(|short| command.short_addresses >> short & 1 != 0);
-        let buttons: Vec<ButtonProgress> = chosen.map(ButtonProgress::waiting).collect();
-        if buttons.is_empty() {
+    fn begin(&self, command: &ButtonFirmwareUpdateCommand) -> Result<UpdateRecord, Refusal> {
+        let order = self.shared.take_the_order(command.operation_key.as_str());
+        let order = order.filter(|_| !self.is_busy()).ok_or((ErrorCode::Conflict, UPDATE_IN_PROGRESS))?;
+        let package = self.shared.package.info().ok_or((ErrorCode::Conflict, NO_PACKAGE))?;
+        if package.session != order.package {
+            return Err((ErrorCode::Conflict, PACKAGE_CHANGED));
+        }
+        if order.buttons.is_empty() {
             return Err((ErrorCode::Conflict, NO_BUTTONS));
         }
-        Ok(UpdateRecord {
-            operation_key: command.operation_key.as_str().to_owned(),
-            adapter_id: command.registry_adapter_id,
+        Ok(self.record_of(command.registry_adapter_id, order, &package))
+    }
+
+    fn record_of(&self, adapter_id: u8, order: UpdateOrder, package: &PackageInfo) -> UpdateRecord {
+        UpdateRecord {
+            operation_key: order.operation_key,
+            adapter_id,
             version: package.version,
             session: package.session,
             pages: package.pages,
             next_block: 1,
             sent: 0,
             phase: Phase::Sending,
-            session_open: self.left_a_session_open(command.registry_adapter_id),
+            session_open: self.left_a_session_open(adapter_id),
             cancelled: false,
-            buttons,
-        })
+            buttons: order.buttons.into_iter().map(|(short, serial)| ButtonProgress::waiting(short, serial)).collect(),
+        }
     }
 
     fn left_a_session_open(&self, adapter_id: u8) -> bool {
@@ -354,7 +358,7 @@ impl ButtonUpdateWorker {
 }
 
 fn outcome(workflow: u64, ended: &UpdateRecord) -> OperationWorkerSignalEvent {
-    let updated = ended.buttons.iter().all(|button| button.state == ButtonState::Updated);
+    let updated = ended.buttons.iter().all(|button| button.state.ends_on_the_new_image());
     match ended.phase {
         Phase::Cancelled => OperationWorkerSignalEvent::cancelled(workflow),
         Phase::Interrupted => OperationWorkerSignalEvent::failed(workflow, ErrorCode::ExecutionFailed, INTERRUPTED),

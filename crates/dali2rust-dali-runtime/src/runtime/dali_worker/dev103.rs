@@ -166,6 +166,7 @@ pub(super) fn set_application_controller_and_tell(
         registry_adapter_id: cmd.registry_adapter_id,
         short_address: cmd.short_address,
         device_status: proof.seen,
+        written: true,
     };
     let recorded = proof.pair_left
         && publish_device_configured(publisher, adapter_id, correlation_id, body, counters);

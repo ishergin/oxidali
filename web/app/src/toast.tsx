@@ -6,6 +6,7 @@ import {
   isPreempted,
   notKnownToast,
   opFailure,
+  opNotDone,
   opStatusChip,
   opStatusLabel,
   opSummary,
@@ -131,14 +132,27 @@ export function notifyStartFailure(title: string, e: unknown, retried: boolean) 
   setTimeout(() => dismissToast(id), FAILURE_DISMISS_MS)
 }
 
+const pause = () => new Promise<void>((r) => setTimeout(r, PREEMPT_RETRY_MS))
+
 export function runOp(title: string, start: () => Promise<OperationAccepted>): Promise<Operation | null> {
   const ports: RetryPorts = {
     start,
     track: (accepted, willRetry) => trackOp(title, accepted, willRetry),
     startFailed: (e, retried) => notifyStartFailure(title, e, retried),
-    pause: () => new Promise((r) => setTimeout(r, PREEMPT_RETRY_MS)),
+    pause,
   }
   return runWithRetries(ports, PREEMPT_RETRIES)
+}
+
+export async function whyNotDone(start: () => Promise<OperationAccepted>, wanted: () => boolean): Promise<string | null> {
+  let why = ''
+  const failed = (e: unknown) => {
+    why = errorMessage(e)
+    return null
+  }
+  const ports: RetryPorts = { start, track: (accepted) => awaitOperation(accepted).catch(failed), startFailed: failed, pause, wanted }
+  const op = await runWithRetries(ports, PREEMPT_RETRIES)
+  return op === null ? why : opNotDone(op)
 }
 
 export interface SaveThenApply {

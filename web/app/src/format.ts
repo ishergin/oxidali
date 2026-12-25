@@ -416,6 +416,8 @@ export function opTitle(op: Pick<Operation, 'operation_id' | 'type'>): string {
       return 'Attribute read'
     case 'attribute_write':
       return 'Attribute write'
+    case 'memory_bank_read':
+      return 'Memory bank read'
     case 'policy_apply':
       return 'Policy apply'
     default:
@@ -451,6 +453,13 @@ const SUBJECT_SENTENCES: Record<string, string> = {
   settings_not_read: 'the settings of the old button were never read, so there is nothing to carry over',
   button_reset_unproved: 'the button does not say that its factory settings are in force — reset again',
   button_replaced: 'another button answers at this address — its settings were not taken for the old one',
+  button_record_in_change: 'a phone or another controller is changing the settings of the button right now — read again in a moment',
+  memory_bank_pointer_unconfirmed: 'no answer — check that it has power and is on the line, then read again',
+  memory_bank_location_unanswered: 'it stopped answering halfway — read again',
+  memory_bank_latch_lost: 'the reading was cut off halfway — read again',
+  memory_bank_read_misaligned: 'somebody else was reading from it at the same time — read again',
+  button_record_unknown: 'the settings of the button have a format this controller does not know',
+  button_statistics_unknown: 'the counters of the button have a format this controller does not know',
   bank1_readback: 'the writes went out, but the read-back of bank 1 did not finish, so none is proved — read bank 1',
 }
 
@@ -482,6 +491,12 @@ export function opEnd(op: Pick<Operation, 'status'> | null): OpEnd {
 }
 
 export const PREEMPTED_DETAIL = 'Stood down for an operator command'
+
+export function opNotDone(op: Pick<Operation, 'status' | 'error'>): string | null {
+  if (op.status === 'succeeded') return null
+  if (isPreempted(op)) return 'the line is busy with commands — read again in a moment'
+  return opFailureDetail(op) ?? op.error?.code ?? opStatusLabel(op)
+}
 
 const READ_ONLY_TYPES = new Set(['attribute_read', 'memory_bank_read'])
 

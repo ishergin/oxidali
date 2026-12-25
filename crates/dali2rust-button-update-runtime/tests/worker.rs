@@ -8,7 +8,7 @@ use dali2rust_bus::{
     BusChannel, BusConfig, BusFrame, BusHost, BusId, BusPublisher, BusSubscriberRx, CorrelationIdAllocator, PublishResult,
 };
 use dali2rust_button_update_runtime::record::{ButtonState, Phase, UpdateRecord};
-use dali2rust_button_update_runtime::shared::ButtonUpdates;
+use dali2rust_button_update_runtime::shared::{ButtonUpdates, UpdateOrder};
 use dali2rust_button_update_runtime::store::PACKAGE_PART_BYTES;
 use dali2rust_button_update_runtime::worker::{
     spawn_button_update_worker, ButtonUpdateSeams, BUTTON_UPDATE_HANDLED_COMMANDS, BUTTON_UPDATE_HANDLED_EVENTS,
@@ -16,7 +16,7 @@ use dali2rust_button_update_runtime::worker::{
 use dali2rust_bsp::slice_store_core::RawFlash;
 use dali2rust_contracts::msg::{
     BusCommandPayload, BusEventPayload, ButtonFirmwarePackageCommand, ButtonFirmwareUpdateCommand, ButtonPackageAction,
-    fixed_text_32, DaliSettingsChangedEvent, DeliveryStatus, FixedText32, OperationCancelCommand, OperationWorkerSignal, Origin,
+    fixed_text_32, DaliSettingsChangedEvent, DeliveryStatus, DeviceFirmwareAction, DeviceFirmwareStep, FixedText32, OperationCancelCommand, OperationWorkerSignal, Origin,
 };
 use dali2rust_dali_runtime::{
     spawn_dali_worker_with_firmware_blocks, DaliController, DaliRuntimeConfig, DaliWorkerCounters, StdClock,
@@ -32,6 +32,8 @@ use dali2rust_test_support::{
 };
 
 const BUTTON: u8 = 2;
+const SERIAL: [u8; 8] = [0xDB, 0x4B, 0x42, 0x7A, 0x90, 0x13, 0x5C, 0xE8];
+const NEWCOMER: [u8; 8] = [0xDB, 0x4B, 9, 9, 9, 9, 9, 9];
 const NEW: [u8; 2] = [1, 1];
 const PAGES: usize = 250;
 const KEY: &str = "btn-fw-0-7";
@@ -167,8 +169,14 @@ impl Controller {
     }
 
     fn ask_for_an_update(&self) {
-        let command = ButtonFirmwareUpdateCommand { registry_adapter_id: 0, short_addresses: 1 << BUTTON, operation_key: key(KEY) };
-        self.publish(UPDATE, command);
+        let package = self.shared.package.info().map_or([0; 8], |package| package.session);
+        self.order(UPDATE, UpdateOrder { operation_key: KEY.into(), package, buttons: vec![(BUTTON, SERIAL)] });
+    }
+
+    fn order(&self, workflow: u64, order: UpdateOrder) {
+        let operation_key = key(&order.operation_key);
+        self.shared.place_order(order);
+        self.publish(workflow, ButtonFirmwareUpdateCommand { registry_adapter_id: 0, operation_key });
     }
 
     fn package(&self, workflow: u64, action: ButtonPackageAction) -> (OperationWorkerSignal, Option<String>) {
@@ -241,6 +249,7 @@ fn an_update_goes_through_the_bus_and_ends_with_the_verdict_of_the_second_read()
     controller.wait_for(|record| record.phase == Phase::Trying);
     assert_eq!(controller.record().buttons[0].state, ButtonState::Trying);
     assert!(!controller.shared.hold().engaged(), "the bus is free again");
+    assert!(controller.started_a_transfer());
     board.clock.skip(TRIAL);
     assert_eq!(controller.signal(UPDATE), (OperationWorkerSignal::WorkerSucceeded, None));
     let ended = controller.record();
@@ -348,8 +357,8 @@ fn the_package_and_a_second_update_wait_for_the_running_one() {
         controller.publish(workflow, ButtonFirmwarePackageCommand { action });
         assert_eq!(controller.signal(workflow), refused);
     }
-    let second = ButtonFirmwareUpdateCommand { registry_adapter_id: 0, short_addresses: 1, operation_key: key("btn-fw-0-9") };
-    controller.publish(UPDATE + 1, second);
+    let package = controller.shared.package.info().expect("a package").session;
+    controller.order(UPDATE + 1, UpdateOrder { operation_key: "btn-fw-0-9".into(), package, buttons: vec![(BUTTON, SERIAL)] });
     assert_eq!(controller.signal(UPDATE + 1), refused);
     assert_eq!(controller.shared.package.info().map(|info| info.version), Some(NEW));
     controller.gate.open();
@@ -502,4 +511,60 @@ fn an_update_takes_the_place_of_an_upload() {
     assert_eq!(controller.package(PACKAGE, ButtonPackageAction::Store).0, OperationWorkerSignal::WorkerFailed);
     assert!(!controller.shared.package.has_an_upload(), "a refused store keeps the memory");
     controller.gate.open();
+}
+
+impl Controller {
+    fn session(&self) -> [u8; 8] {
+        self.shared.package.info().expect("a package").session
+    }
+
+    fn started_a_transfer(&self) -> bool {
+        let start = |step: &DeviceFirmwareStep| matches!(step, DeviceFirmwareStep::Device { action: DeviceFirmwareAction::StartTransfer, .. });
+        self.commands.try_iter().any(|frame| {
+            matches!(frame, BusFrame::Command(command) if matches!(&command.payload, BusCommandPayload::Dali105FirmwareStepCommand(step) if start(&step.step)))
+        })
+    }
+}
+
+#[test]
+fn an_order_for_a_package_that_is_no_longer_stored_is_refused() {
+    let board = Board::holding(NEW);
+    let controller = board.start();
+    controller.order(UPDATE, UpdateOrder { operation_key: KEY.into(), package: *b"ANOTHER1", buttons: vec![(BUTTON, SERIAL)] });
+    assert_eq!(controller.signal(UPDATE), (OperationWorkerSignal::WorkerFailed, Some("package_changed".to_owned())));
+    assert!(controller.shared.progress().is_none() && !controller.started_a_transfer());
+}
+
+#[test]
+fn a_command_whose_order_gave_way_to_a_later_one_is_refused() {
+    let board = Board::holding(NEW);
+    let controller = board.start();
+    let later = UpdateOrder { operation_key: "btn-fw-0-9".into(), package: controller.session(), buttons: vec![(BUTTON, SERIAL)] };
+    controller.shared.place_order(later);
+    controller.publish(UPDATE, ButtonFirmwareUpdateCommand { registry_adapter_id: 0, operation_key: key(KEY) });
+    assert_eq!(controller.signal(UPDATE), (OperationWorkerSignal::WorkerFailed, Some("update_in_progress".to_owned())));
+    controller.publish(UPDATE + 1, ButtonFirmwareUpdateCommand { registry_adapter_id: 0, operation_key: key("btn-fw-0-9") });
+    assert_eq!(controller.signal(UPDATE + 1), (OperationWorkerSignal::WorkerStarted, None));
+}
+
+#[test]
+fn a_button_with_another_serial_gets_no_transfer_and_the_operation_says_so() {
+    let board = Board::holding(NEW);
+    let controller = board.start();
+    let package = controller.session();
+    controller.order(UPDATE, UpdateOrder { operation_key: KEY.into(), package, buttons: vec![(BUTTON, NEWCOMER)] });
+    assert_eq!(controller.signal(UPDATE).0, OperationWorkerSignal::WorkerStarted);
+    assert_eq!(controller.signal(UPDATE), (OperationWorkerSignal::WorkerFailed, Some("not_every_button_updated".to_owned())));
+    assert_eq!((controller.record().phase, controller.record().buttons[0].state), (Phase::Completed, ButtonState::Replaced));
+    assert!(!controller.started_a_transfer());
+}
+
+#[test]
+fn a_button_that_runs_the_package_already_is_a_success_without_a_transfer() {
+    let board = Board::holding([1, 0]);
+    let controller = board.start();
+    controller.begin();
+    assert_eq!(controller.signal(UPDATE), (OperationWorkerSignal::WorkerSucceeded, None));
+    assert_eq!(controller.record().buttons[0].state, ButtonState::UpToDate);
+    assert!(!controller.started_a_transfer());
 }

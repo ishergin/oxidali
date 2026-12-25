@@ -1,11 +1,11 @@
-import { useEffect } from 'preact/hooks'
+import type { ComponentChildren } from 'preact'
 
 import { api } from '../api/client'
-import type { ButtonStatistics } from '../api/types'
+import type { ButtonStatistics, InputButton } from '../api/types'
 import { Card } from '../components/ui'
-import { ADAPTER, ago, uptime } from '../format'
+import { ADAPTER, uptime } from '../format'
 import { useLive } from '../hooks'
-import { runOp } from '../toast'
+import { ReadFoot, useButtonReading } from './button-reading'
 import { type CountGroup, countGroups, countText, countedMs, noCounters } from './button-statistics-view'
 import { BUTTON_TYPES } from './button-view'
 import { Row } from './input-rows'
@@ -27,9 +27,9 @@ function CountCard({ group }: { group: CountGroup }) {
   )
 }
 
-function ReadingCard({ read, silent, again }: { read: ButtonStatistics | null; silent: boolean; again: () => void }) {
+function ReadingCard({ read, error, children }: { read: ButtonStatistics | null; error: string | null; children: ComponentChildren }) {
   const counted = read && countedMs(read)
-  const absence = noCounters(read)
+  const absence = noCounters(read, error)
   return (
     <Card title="Reading">
       {absence !== null && <div class="empty">{absence}</div>}
@@ -38,35 +38,29 @@ function ReadingCard({ read, silent, again }: { read: ButtonStatistics | null; s
           <span class="mono">{uptime(counted)}</span>
         </Row>
       )}
-      <div class="foot">
-        <span>{read?.read_at_ms ? `Read from the button ${ago(read.read_at_ms)}` : 'Never read'}</span>
-        <span class="spacer" />
-        <button
-          class="btn sm"
-          disabled={silent}
-          title={silent ? 'The button does not answer' : 'Read the counters from the button again; it takes several seconds'}
-          onClick={again}
-        >
-          Read again
-        </button>
-      </div>
+      {children}
     </Card>
   )
 }
 
-export function ButtonStatisticsTab({ short, silent }: { short: number; silent: boolean }) {
-  const { data, reload } = useLive(() => api.buttonStatistics(ADAPTER, short), ['input'], {
+export function ButtonStatisticsTab({ short, button }: { short: number; button: InputButton | undefined }) {
+  const { data, error, reload } = useLive(() => api.buttonStatistics(ADAPTER, short), ['input'], {
     deps: [short],
     onEvent: (event) => !BUTTON_TYPES.has(event.type),
   })
-  useEffect(() => void api.refreshButtonStatistics(ADAPTER, short).catch(() => undefined), [short])
-  const again = () =>
-    void runOp('button counters', () => api.refreshButtonStatistics(ADAPTER, short)).then(reload)
+  const asked = useButtonReading(short, button, () => api.refreshButtonStatistics(ADAPTER, short), reload)
   const [controller, presses, line, traffic] = data?.counters ? countGroups(data.counters) : []
   return (
     <div class="cols">
       <div class="stack">
-        <ReadingCard read={data ?? null} silent={silent} again={again} />
+        <ReadingCard read={data ?? null} error={error}>
+          <ReadFoot
+            readAt={data?.read_at_ms ?? null}
+            button={button}
+            title="Read the counters from the button again; it takes several seconds"
+            {...asked}
+          />
+        </ReadingCard>
         {controller && <CountCard group={controller} />}
         {presses && <CountCard group={presses} />}
       </div>

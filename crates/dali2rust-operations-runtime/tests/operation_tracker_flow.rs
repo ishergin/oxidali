@@ -548,12 +548,13 @@ fn a_commissioning_begin_never_marks_a_running_one_cancelled() {
 }
 
 #[test]
-fn a_second_write_of_one_device_leaves_the_first_its_own_outcome() {
+fn a_second_write_or_button_reading_of_one_device_leaves_the_first_its_own_outcome() {
     let (publisher, tracker, _host) = spawn_harness();
-    for (corr, family) in [(9950u64, "pd-wattr"), (9960, "pd-memlum")] {
+    let (write, reading) = (OperationType::AttributeWrite, OperationType::MemoryBankRead);
+    for (corr, family, op_type) in [(9950u64, "pd-wattr", write), (9960, "pd-memlum", write), (9970, "inp-btn", reading)] {
         let (first, second) = (format!("{family}-0-3-{corr}"), format!("{family}-0-3-{}", corr + 1));
         for (workflow, key) in [(corr, &first), (corr + 1, &second)] {
-            publish(&publisher, BusChannel::Commands, begin_envelope(workflow, key, OperationType::AttributeWrite, 600_000));
+            publish(&publisher, BusChannel::Commands, begin_envelope(workflow, key, op_type, 600_000));
         }
         wait_until(
             || tail_for(&tracker, &second).first().copied() == Some(OperationStatus::Accepted),
@@ -568,7 +569,7 @@ fn a_second_write_of_one_device_leaves_the_first_its_own_outcome() {
         assert_eq!(
             tail_for(&tracker, &first),
             vec![OperationStatus::Accepted, OperationStatus::Failed],
-            "the worker runs both writes in turn, so the first's own outcome is the one to show"
+            "the worker runs both in turn, so the first's own outcome is the one to show"
         );
         assert_eq!(last_error_for(&tracker, &first), Some(ErrorCode::VerifyFailed));
     }

@@ -215,7 +215,7 @@ def measure(work, clock_hz):
     metadata = json.loads((work / "run.json").read_text())
     if metadata["clock_hz"] != clock_hz:
         raise ValueError("Trace frequency does not match run metadata")
-    timeline, invocations, max_mask = steps_measured(work / "db4b-device.elf", work / "load.trace")
+    timeline, invocations, max_mask = steps_measured(work / metadata["image"], work / "load.trace")
     stats = service_statistics(invocations)
     bins = reduce_bins(timeline.intervals, clock_hz)
     response_limit = min(RX_HALF_MIN_US, TX_HALF_US - LATE_US - CHECK_US) * clock_hz / 1e6

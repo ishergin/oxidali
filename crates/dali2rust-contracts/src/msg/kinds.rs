@@ -296,6 +296,7 @@ impl OperationType {
             self,
             Self::ConfigWrite
                 | Self::AttributeWrite
+                | Self::MemoryBankRead
                 | Self::GroupApply
                 | Self::SceneApply
                 | Self::PolicyApply

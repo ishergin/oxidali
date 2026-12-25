@@ -151,7 +151,7 @@ def monitor(image, speed, trace, smoke=False, latency=False, separate=False, pha
 
 
 def build(work, provision=True):
-    image = emulate.build(work, "device", NFC_PROVISION=provision)
+    image = emulate.build(work, "provision" if provision else "device")
     for source in ("load_fixture.cs", "EmulatorEcho.cs"):
         shutil.copyfile(HERE / source, work / source)
     return image
@@ -212,6 +212,7 @@ def prepare(work, platform, speed, provision, separate=False, phase_s=0., **meta
     work.mkdir(parents=True, exist_ok=True)
     image = build(work, provision)
     metadata |= dict(clock_hz=speed.clock_hz, mips=speed.mips, dilation=speed.dilation, nfc_provision=provision,
+                     image=image.name,
                      frames_ms=frames_ms(speed, phase_s, separate),
                      binary_sha256=hashlib.sha256((work/"application.bin").read_bytes()).hexdigest())
     (work/"run.json").write_text(json.dumps(metadata, indent=2)+"\n")

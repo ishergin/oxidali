@@ -144,11 +144,12 @@ impl Machine for Board {
         boot::confirm(&mut self.flash, running)
     }
 
-    fn restart(&mut self, new_image: bool) {
-        if new_image {
-            let running = self.flash.running_slot();
-            boot::try_other(&mut self.flash, running);
-        }
+    fn try_new_image(&mut self) -> bool {
+        let running = self.flash.running_slot();
+        boot::try_other(&mut self.flash, running)
+    }
+
+    fn restart(&mut self) {
         restart()
     }
 

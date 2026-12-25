@@ -1,6 +1,6 @@
 use dali2rust_contracts::msg::DeviceFirmwareAction;
 
-use super::{device, elapsed, Passive, Transfer, UpdateLink};
+use super::{device, elapsed, Occupant, Passive, Transfer, UpdateLink};
 use crate::record::{ButtonState, Phase};
 
 // IEC 62386-105 §11.3.1.2
@@ -9,6 +9,7 @@ pub(super) const RESTART_POLL_MS: u32 = 2_000;
 const TRIAL_MS: u32 = 30 * 60 * 1_000;
 const VERDICT_TRIES: u32 = 5;
 const VERDICT_RETRY_MS: u32 = 5_000;
+const UNREAD_RESTARTS_MAX: u8 = 3;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(super) enum RestartOrder {
@@ -25,7 +26,7 @@ impl<L: UpdateLink> Transfer<'_, L> {
             self.record.settle(|state| state == ButtonState::Ready, ButtonState::Restarting);
             self.keep();
         }
-        let met = ready.into_iter().try_for_each(|short_address| self.restart(short_address)).and_then(|()| self.meet_the_restarting());
+        let met = ready.into_iter().try_for_each(|short_address| self.meet(short_address)).and_then(|()| self.meet_the_restarting());
         if met.is_err() {
             self.spare_those_not_restarted();
         }
@@ -73,33 +74,52 @@ impl<L: UpdateLink> Transfer<'_, L> {
     }
 
     fn meet_the_restarted(&mut self) -> Result<(), Passive> {
-        for short_address in self.in_state(ButtonState::Restarting) {
-            if self.version(short_address)? == Some(self.record.version) {
-                self.mark(short_address, ButtonState::Trying);
-            } else {
-                self.restart(short_address)?;
-            }
+        self.in_state(ButtonState::Restarting).into_iter().try_for_each(|short_address| self.meet(short_address))
+    }
+
+    fn meet(&mut self, short_address: u8) -> Result<(), Passive> {
+        match self.occupant(short_address)? {
+            Occupant::Chosen(version) if version == self.record.version => self.mark(short_address, ButtonState::Trying),
+            Occupant::Chosen(_) => self.restart(short_address)?,
+            Occupant::Stranger => self.mark(short_address, ButtonState::Replaced),
+            Occupant::Unread => {}
         }
         Ok(())
     }
 
     fn judge_the_silent(&mut self) -> Result<(), Passive> {
         for at in 0..self.record.buttons.len() {
-            let button = self.record.buttons[at];
-            if button.state == ButtonState::Restarting {
-                let version = self.version(button.short_address)?;
-                let order = core::mem::take(&mut self.attendance[at].restart);
-                let untried = if self.record.phase == Phase::Sending { ButtonState::Left } else { ButtonState::Interrupted };
-                let state = match (version, order) {
-                    (Some(version), _) if version == self.record.version => ButtonState::Trying,
-                    (Some(_), RestartOrder::GivenToTheImage) => ButtonState::WentBack,
-                    (None, RestartOrder::GivenToTheImage | RestartOrder::Unknown) => ButtonState::Trying,
-                    _ => untried,
-                };
-                self.mark(button.short_address, state);
+            if self.record.buttons[at].state == ButtonState::Restarting {
+                let state = self.after_the_restart(at)?;
+                self.mark(self.record.buttons[at].short_address, state);
             }
         }
         Ok(())
+    }
+
+    fn after_the_restart(&mut self, at: usize) -> Result<ButtonState, Passive> {
+        let short_address = self.record.buttons[at].short_address;
+        let occupant = self.occupant(short_address)?;
+        let order = core::mem::take(&mut self.attendance[at].restart);
+        Ok(match (occupant, order) {
+            (Occupant::Stranger, _) => ButtonState::Replaced,
+            (Occupant::Chosen(version), _) if version == self.record.version => ButtonState::Trying,
+            (Occupant::Chosen(_), RestartOrder::GivenToTheImage) if self.holds_the_image(short_address)? => ButtonState::NotStarted,
+            (Occupant::Chosen(_), RestartOrder::GivenToTheImage) => ButtonState::WentBack,
+            (Occupant::Unread, RestartOrder::GivenToTheImage | RestartOrder::Unknown) => ButtonState::Trying,
+            (Occupant::Unread, RestartOrder::NotGiven) => self.untried_and_unread(at),
+            (Occupant::Chosen(_), RestartOrder::NotGiven | RestartOrder::Unknown) => self.untried(),
+        })
+    }
+
+    fn untried(&self) -> ButtonState {
+        if self.record.phase == Phase::Sending { ButtonState::Left } else { ButtonState::Interrupted }
+    }
+
+    fn untried_and_unread(&mut self, at: usize) -> ButtonState {
+        let unread = &mut self.attendance[at].unread_restarts;
+        *unread += 1;
+        if *unread >= UNREAD_RESTARTS_MAX { ButtonState::NoAnswer } else { self.untried() }
     }
 
     pub(super) fn try_the_image(&mut self) {
@@ -125,11 +145,12 @@ impl<L: UpdateLink> Transfer<'_, L> {
 
     fn judge(&mut self, short_address: u8) -> ButtonState {
         for _ in 0..VERDICT_TRIES {
-            match self.version(short_address) {
-                Ok(Some(version)) if version == self.record.version => return ButtonState::Updated,
-                Ok(Some(_)) => return ButtonState::WentBack,
-                Ok(None) if self.link.wait(VERDICT_RETRY_MS).is_ok() => {}
-                Ok(None) | Err(Passive) => return ButtonState::Unjudged,
+            match self.occupant(short_address) {
+                Ok(Occupant::Chosen(version)) if version == self.record.version => return ButtonState::Updated,
+                Ok(Occupant::Chosen(_)) => return ButtonState::WentBack,
+                Ok(Occupant::Stranger) => return ButtonState::Replaced,
+                Ok(Occupant::Unread) if self.link.wait(VERDICT_RETRY_MS).is_ok() => {}
+                Ok(Occupant::Unread) | Err(Passive) => return ButtonState::Unjudged,
             }
         }
         ButtonState::NoAnswer

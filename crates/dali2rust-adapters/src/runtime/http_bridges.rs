@@ -2,15 +2,16 @@ use core::sync::atomic::Ordering::Relaxed;
 use std::sync::Arc;
 
 use dali2rust_button_update_runtime::package::PackageInfo;
-use dali2rust_button_update_runtime::record::ButtonProgress;
-use dali2rust_button_update_runtime::shared::{ButtonUpdates, Progress};
+use dali2rust_button_update_runtime::record::{ButtonProgress, UpdateRecord};
+use dali2rust_button_update_runtime::shared::{ButtonUpdates, Progress, UpdateOrder};
 use dali2rust_button_update_runtime::store::UploadFault;
 use dali2rust_contracts::msg::ButtonIdentity;
 use dali2rust_domain::dali::dev103::MAX_SHORT_ADDRESS;
 use dali2rust_views::http::button_firmware_state::{
     version_text, ButtonCandidateDto, ButtonFirmwareDto, ButtonFirmwareHttpState, ButtonPackageDto, ButtonParticipantDto,
-    ButtonUpdateDto, UploadRefusal,
+    ButtonUpdateDto, ButtonUpdateOrder, UploadRefusal,
 };
+use dali2rust_views::http::hex_id::HexId;
 use dali2rust_api::confirmation_bridge::PendingConfirmationSlots;
 use dali2rust_api::http::handlers::channel_group_guard::{ChannelGroupsHttpState, ChannelGroupsHttpStateBridge};
 use dali2rust_views::http::cluster_status_state::{
@@ -2678,6 +2679,7 @@ pub(crate) struct ButtonFirmwareBridge {
 
 fn button_package_dto(info: &PackageInfo) -> ButtonPackageDto {
     ButtonPackageDto {
+        id: HexId(info.session),
         version: version_text(info.version),
         image_bytes: info.image_bytes(),
         gtin: gtin_text(info.gtin),
@@ -2725,9 +2727,16 @@ impl ButtonFirmwareBridge {
         Some(ButtonCandidateDto {
             adapter_id,
             short_address,
+            serial: HexId(identity.serial),
             firmware_version: identity.firmware.map(version_text),
             obstacle: self.obstacle(&identity),
+            in_update: self.is_in_the_update(adapter_id, short_address, &identity),
         })
+    }
+
+    fn is_in_the_update(&self, adapter_id: u8, short_address: u8, identity: &ButtonIdentity) -> bool {
+        let chose = |record: &UpdateRecord| record.adapter_id == adapter_id && record.chose(short_address, identity.serial);
+        self.updates.progress().is_some_and(|progress| chose(&progress.record))
     }
 
     fn obstacle(&self, identity: &ButtonIdentity) -> Option<&'static str> {
@@ -2752,6 +2761,11 @@ impl ButtonFirmwareHttpState for ButtonFirmwareBridge {
         let adapters = 0..self.store.adapter_count();
         let places = adapters.flat_map(|adapter| (0..=MAX_SHORT_ADDRESS).map(move |short| (adapter, short)));
         places.filter_map(|(adapter, short)| self.candidate(adapter, short)).collect()
+    }
+
+    fn place_order(&self, order: ButtonUpdateOrder) {
+        let buttons = order.buttons.iter().map(|button| (button.short_address, button.serial.0)).collect();
+        self.updates.place_order(UpdateOrder { operation_key: order.operation_id, package: order.package.0, buttons });
     }
 
     fn put_part(&self, part: usize, bytes: &[u8]) -> Result<(), UploadRefusal> {

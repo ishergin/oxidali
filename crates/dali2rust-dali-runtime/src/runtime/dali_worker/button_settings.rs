@@ -79,7 +79,7 @@ pub(super) fn handle_button_settings_read(
 ) {
     let (registry_adapter_id, short_address) = (cmd.registry_adapter_id, cmd.short_address);
     let job = ButtonJob { env, correlation_id, origin, registry_adapter_id, short_address };
-    let recorded = if origin == Origin::Poller { job.read(controller) } else { job.read_anew(controller) };
+    let recorded = if origin == Origin::Poller { job.read(controller) } else { job.read_for_a_person(controller) };
     job.close(recorded);
 }
 
@@ -154,11 +154,16 @@ impl ButtonJob<'_> {
         Ok(self.tell(read.header, read.changed.as_ref(), is_ours))
     }
 
+    fn read_for_a_person(&self, controller: &mut impl DaliApplicationController) -> Result<bool, SemanticDaliError> {
+        self.prove_the_button(controller)?;
+        self.read_anew(controller)
+    }
+
     pub(super) fn read_anew(&self, controller: &mut impl DaliApplicationController) -> Result<bool, SemanticDaliError> {
         let told = self.read(controller)?;
         let device_status = Some(read_device_status(controller, self.short_address)?);
         let (registry_adapter_id, short_address) = (self.registry_adapter_id, self.short_address);
-        let body = Dali103DeviceConfiguredEvent { registry_adapter_id, short_address, device_status };
+        let body = Dali103DeviceConfiguredEvent { registry_adapter_id, short_address, device_status, written: false };
         let WorkerEnv { publisher, adapter_id, counters, .. } = *self.env;
         Ok(publish_device_configured(publisher, adapter_id, self.correlation_id, body, counters) && told)
     }

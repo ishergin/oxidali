@@ -56,7 +56,10 @@
 :root { color-scheme: dark; }
 /* One panel changes its first line as the update goes on; the table under it
    stays, so the operator watches one row per button from start to end. The
-   outcome stays until "All buttons", which leads back to the choice */
+   outcome stays until "All buttons", which leads back to the choice.
+   A tick follows the serial number, not the address: a button that takes the
+   place of another is neither ticked nor given its outcome. An older file is
+   said to be older and is never ticked by itself */
 * { box-sizing: border-box; min-width: 0; } [hidden] { display: none !important; }
 body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 var(--font); -webkit-font-smoothing: antialiased; }
 button, select, input, textarea { font: inherit; color: inherit; }
@@ -111,6 +114,7 @@ td { padding: 8px 14px; border-bottom: 1px solid var(--border-soft); height: 40p
 </thead><tbody><tr><td><label class="ck"><input type="checkbox" id="fw05" checked="" aria-label="зал, у двери" value="on"></label></td><td><label for="fw05">зал, у двери</label><span class="narrow"><span class="chip">1.1 available</span></span></td><td><span class="badge addr">SA 05</span></td><td class="mono">1.0</td><td class="st"><span class="chip">1.1 available</span></td></tr>
 <tr><td><label class="ck"><input type="checkbox" id="fw06" checked="" aria-label="зал, у окна" value="on"></label></td><td><label for="fw06">зал, у окна</label><span class="narrow"><span class="chip">1.1 available</span></span></td><td><span class="badge addr">SA 06</span></td><td class="mono">1.0</td><td class="st"><span class="chip">1.1 available</span></td></tr>
 <tr><td><label class="ck"><input type="checkbox" id="fw09" checked="" aria-label="кухня" value="on"></label></td><td><label for="fw09">кухня</label><span class="narrow"><span class="chip">1.1 available</span></span></td><td><span class="badge addr">SA 09</span></td><td class="mono">1.0</td><td class="st"><span class="chip">1.1 available</span></td></tr>
+<tr><td><label class="ck"><input type="checkbox" id="fw14" aria-label="спальня" value="on"></label></td><td><label for="fw14">спальня</label><span class="narrow"><span class="chip warn">1.1 is older</span></span></td><td><span class="badge addr">SA 14</span></td><td class="mono">1.2</td><td class="st"><span class="chip warn">1.1 is older</span></td></tr>
 <tr><td><label class="ck"><input type="checkbox" id="fw11" disabled="" aria-label="гараж" value="on"></label></td><td><label for="fw11">гараж</label><span class="narrow"><span class="chip warn">not answering</span></span></td><td><span class="badge addr">SA 11</span></td><td class="mono">1.0</td><td class="st"><span class="chip warn">not answering</span></td></tr>
 <tr><td><label class="ck"><input type="checkbox" id="fw12" disabled="" aria-label="лестница" value="on"></label></td><td><label for="fw12">лестница</label><span class="narrow"><span class="chip ok">up to date</span></span></td><td><span class="badge addr">SA 12</span></td><td class="mono">1.1</td><td class="st"><span class="chip ok">up to date</span></td></tr>
 </tbody></table></div>
@@ -205,6 +209,19 @@ td { padding: 8px 14px; border-bottom: 1px solid var(--border-soft); height: 40p
 <div class="wrap"><table><thead><tr><th>Name</th><th>SA</th><th>Version</th><th class="st">State</th></tr>
 </thead><tbody><tr><td>зал, у двери<span class="narrow"><span class="chip warn">1.1 not confirmed</span></span></td><td><span class="badge addr">SA 05</span></td><td class="mono">1.1</td><td class="st"><span class="chip warn">1.1 not confirmed</span></td></tr>
 <tr><td>гараж<span class="narrow"><span class="chip warn">interrupted</span></span></td><td><span class="badge addr">SA 11</span></td><td class="mono">1.0</td><td class="st"><span class="chip warn">interrupted</span></td></tr>
+</tbody></table></div>
+</div>
+
+  <div class="state-label"><span>One button was replaced under way, one did not start the file: the new one at SA 09 wears no outcome of the old</span><span class="ln"></span></div>
+<div class="head"><h1>Button firmware</h1><span class="crumb">System</span></div>
+<div class="card"><div class="bfw-head"><span class="k">1 updated, 1 did not start it, 1 already up to date, 1 replaced by another button<span class="rowhint">зал, у окна works as before, on 1.0. At SA 09 there is another button now, and nothing was sent to it. Scan the input devices.</span></span><span class="v"><button class="btn ghost">All buttons</button>
+<button class="btn">Try зал, у окна again</button>
+</span></div>
+<div class="wrap"><table><thead><tr><th>Name</th><th>SA</th><th>Version</th><th class="st">State</th></tr>
+</thead><tbody><tr><td>зал, у двери<span class="narrow"><span class="chip ok">updated</span></span></td><td><span class="badge addr">SA 05</span></td><td class="mono">1.1</td><td class="st"><span class="chip ok">updated</span></td></tr>
+<tr><td>зал, у окна<span class="narrow"><span class="chip err">did not start 1.1</span></span></td><td><span class="badge addr">SA 06</span></td><td class="mono">1.0</td><td class="st"><span class="chip err">did not start 1.1</span></td></tr>
+<tr><td>кухня<span class="narrow"><span class="chip warn">another button here</span></span></td><td><span class="badge addr">SA 09</span></td><td class="mono">1.0</td><td class="st"><span class="chip warn">another button here</span></td></tr>
+<tr><td>лестница<span class="narrow"><span class="chip ok">already on 1.1</span></span></td><td><span class="badge addr">SA 12</span></td><td class="mono">1.1</td><td class="st"><span class="chip ok">already on 1.1</span></td></tr>
 </tbody></table></div>
 </div>
 

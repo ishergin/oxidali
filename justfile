@@ -152,7 +152,8 @@ button_target := "thumbv6m-none-eabi"
 button-fw-check:
     sh {{button_fw}}/test.sh
     sh {{button_fw}}/build.sh {{button_images}} device
-    DB4B_NFC=1 sh {{button_fw}}/build.sh {{button_images}} device
+    sh {{button_fw}}/build.sh {{button_images}} device-nfc
+    sh {{button_fw}}/build.sh {{button_images}} provision
     sh {{button_fw}}/build_boot.sh {{button_images}}
     for features in mcu mcu,nfc mcu,provision mcu,emulation; do \
         (cd {{button_fw}} && cargo clippy --locked --release --target {{button_target}} -Zbuild-std=core \

@@ -4,8 +4,10 @@ import test from 'node:test'
 import type { ButtonCandidate, ButtonUpdate, ButtonUpdateState } from '../src/api/types.js'
 import {
   buttonsText,
+  chosenButtons,
   emptyText,
   firmwareRows,
+  firstChoice,
   isRunning,
   type KnownButton,
   outcomeHint,
@@ -16,12 +18,18 @@ import {
   shownUpdate,
 } from '../src/screens/button-firmware-view.js'
 
+const serialOf = (short: number) => `DB4B0000000000${String(short).padStart(2, '0')}`
+
 const candidate = (short: number, obstacle: string | null = null, version = '1.0'): ButtonCandidate => ({
   adapter_id: 0,
   short_address: short,
+  serial: serialOf(short),
   firmware_version: version,
   obstacle,
+  in_update: true,
 })
+
+const chosen = (...shorts: number[]) => shorts.map((short) => ({ short_address: short, serial: serialOf(short) }))
 
 const known: KnownButton[] = [
   { short: 5, name: 'hall', link: 'present' },
@@ -38,7 +46,7 @@ function update(phase: ButtonUpdate['phase'], states: Record<number, ButtonUpdat
   return { operation_id: 'btn-fw-0-7', adapter_id: 0, version: '1.1', phase, percent: 44, seconds_left: 700, participants }
 }
 
-const held = { version: '1.1', image_bytes: 57344, gtin: '1', hardware_from: '4.1', hardware_to: '4.1' }
+const held = { id: 'A1A1A1A1A1A1A1A1', version: '1.1', image_bytes: 57344, gtin: '1', hardware_from: '4.1', hardware_to: '4.1' }
 const table = (rows: ReturnType<typeof firmwareRows>) =>
   rows.map((row) => [row.name, row.version, row.state.text, row.selectable])
 
@@ -51,6 +59,52 @@ test('before an update each button says whether it can take the file', () => {
     ['SA 12', '1.0', 'another board', false],
   ])
   assert.deepEqual(table(firmwareRows([candidate(5)], known, null, null)), [['hall', '1.0', 'no file', false]])
+})
+
+test('an older file is not chosen by itself, and the operator may still choose it', () => {
+  const rows = firmwareRows([candidate(5), candidate(9, null, '1.10'), candidate(12, 'another_hardware')], known, '1.9', null)
+  assert.deepEqual(table(rows).map((row) => row.slice(1)), [
+    ['1.0', '1.9 available', true],
+    ['1.10', '1.9 is older', true],
+    ['1.0', 'another board', false],
+  ])
+  assert.deepEqual([...firstChoice(rows)], [serialOf(5)])
+  assert.deepEqual(chosenButtons(rows, new Set([9, 12].map(serialOf))), chosen(9))
+})
+
+test('a choice follows the button and not its address', () => {
+  const picked = firstChoice(firmwareRows([candidate(5)], known, '1.1', null))
+  const moved = { ...candidate(5), short_address: 9 }
+  const stranger = { ...candidate(5), serial: serialOf(77) }
+  assert.deepEqual(chosenButtons(firmwareRows([moved, stranger], known, '1.1', null), picked), [
+    { short_address: 9, serial: serialOf(5) },
+  ])
+})
+
+test('another button at the address of a participant does not wear its outcome', () => {
+  const ended = update('completed', { 5: 'updated', 9: 'replaced' })
+  const strangers = [candidate(5), candidate(9)].map((one) => ({ ...one, in_update: false }))
+  assert.deepEqual(table(firmwareRows(strangers, known, '1.1', ended)), [
+    ['hall', '1.0', '1.1 available', true],
+    ['stairs', '1.0', 'another button here', true],
+  ])
+  assert.equal(outcomeTitle(ended), '1 updated, 1 replaced by another button')
+  assert.equal(
+    outcomeHint(ended, names, '1.1'),
+    'At SA 09 there is another button now, and nothing was sent to it. Scan the input devices.',
+  )
+})
+
+test('a button that did not start the file and one that already had it are told apart', () => {
+  const ended = update('completed', { 5: 'not_started', 9: 'up_to_date' })
+  const rows = firmwareRows([candidate(5), candidate(9)], known, '1.1', ended)
+  assert.deepEqual(rows.map((row) => [row.version, row.state.text]), [
+    ['1.0', 'did not start 1.1'],
+    ['1.1', 'already on 1.1'],
+  ])
+  assert.equal(outcomeTitle(ended), '1 did not start it, 1 already up to date')
+  assert.equal(outcomeHint(ended, names, '1.1'), 'hall works as before, on 1.0.')
+  assert.deepEqual(retryable(ended, [candidate(5), candidate(9)], '1.1'), chosen(5))
 })
 
 test('during and after an update a participant shows its own state and the version it runs', () => {
@@ -121,7 +175,9 @@ test('an update whose file is gone asks for the file and not for the bus', () =>
 test('only a button that can take the file now is offered it again', () => {
   const ended = update('completed', { 5: 'updated', 6: 'went_back', 9: 'refused', 12: 'no_answer', 13: 'verdict_unknown', 14: 'incomplete' })
   const now = [candidate(5, 'up_to_date'), candidate(6), candidate(9), candidate(12), candidate(13)]
-  assert.deepEqual(retryable(ended, now, '1.1'), [6, 12])
+  assert.deepEqual(retryable(ended, now, '1.1'), chosen(6, 12))
+  const replaced = now.map((one) => ({ ...one, in_update: false }))
+  assert.deepEqual(retryable(ended, replaced, '1.1'), [], 'the button at the address is another one')
   assert.deepEqual(retryable(ended, now, null), [], 'there is no file to send')
 })
 
@@ -159,9 +215,9 @@ test('a refusal is told by its cause', () => {
 test('no code of the resource reaches the operator as it is', () => {
   const codes = [
     'no_such_part', 'part_length', 'parts_missing', 'package_checksum', 'package_length', 'package_information', 'package_block',
-    'package_not_for_db4b', 'image_header', 'image_checksum', 'image_hardware', 'no_package', 'button_not_found', 'no_such_update',
+    'package_not_for_db4b', 'image_header', 'image_checksum', 'image_hardware', 'image_for_service', 'no_package', 'button_not_found', 'no_such_update',
     'update_in_progress', 'button_update_active', 'commissioning_active', 'discovery_active', 'too_late_to_cancel',
-    'identity_unknown', 'another_product', 'another_hardware', 'another_firmware', 'another_serial', 'up_to_date',
+    'package_changed', 'button_replaced', 'identity_unknown', 'another_product', 'another_hardware', 'another_firmware', 'another_serial', 'up_to_date',
   ]
   for (const code of codes) assert.doesNotMatch(refusalText({ code, message: code }), /_|refused it/, code)
 })

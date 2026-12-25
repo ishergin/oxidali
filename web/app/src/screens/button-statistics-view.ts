@@ -14,8 +14,8 @@ export function countedMs(read: ButtonStatistics): number | null {
   return read.counted_s === null ? null : read.counted_s * 1_000
 }
 
-export function noCounters(read: ButtonStatistics | null): string | null {
-  if (read === null) return 'Loading…'
+export function noCounters(read: ButtonStatistics | null, error: string | null = null): string | null {
+  if (read === null) return error === null ? 'Loading…' : `Could not load the counters: ${error}`
   if (read.supported === false)
     return 'The firmware of this button does not count. Everything else works as before; a newer firmware adds the counters.'
   return read.counters === null ? 'The counters of this button have not been read yet.' : null
@@ -54,7 +54,7 @@ function lostRows({ discarded }: ButtonCounters): CountRow[] {
     trouble(
       'Own actions dropped',
       discarded.actions,
-      'Its own part of a press that the button gave up or left unfinished.',
+      'Its own part of a press that the button gave up or left unfinished. Steps of a turn or a hold that run together while the line is busy are not counted.',
       'Too many presses came at once, or the line had no power or stayed busy. A controller that heard the event still did its work.',
     ),
   ]

@@ -6,6 +6,7 @@ export interface RetryPorts {
   track: (accepted: OperationAccepted, willRetry: boolean) => Promise<Operation | null>
   startFailed: (e: unknown, retried: boolean) => void
   pause: () => Promise<void>
+  wanted?: () => boolean
 }
 
 export async function runWithRetries(ports: RetryPorts, retries: number): Promise<Operation | null> {
@@ -20,5 +21,6 @@ export async function runWithRetries(ports: RetryPorts, retries: number): Promis
     const op = await ports.track(accepted, attempt < retries)
     if (!isPreempted(op) || attempt >= retries) return op
     await ports.pause()
+    if (ports.wanted?.() === false) return op
   }
 }

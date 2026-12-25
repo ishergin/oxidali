@@ -528,6 +528,11 @@ td { padding: 8px 14px; border-bottom: 1px solid var(--border-soft); height: 40p
   <!-- Said in both views: with the controller alive nothing else would show it -->
 <p class="hint w">This button may not act itself: without the controller its keys do nothing. It can be allowed to on <a href="#keys">Settings</a>.</p>
 
+  <div class="state-label"><span>The settings of the button could not be read</span><span class="ln"></span></div>
+  <!-- The keys show the copy the controller holds; under them it is said that the
+       button gave no fresher one, and why -->
+<p class="hint w">Not read: no answer — check that it has power and is on the line, then read again. Shown as it was 9 m ago. <button class="btn sm" title="Read the settings from the button again">Read again</button></p>
+
   <div class="state-label"><span>Nobody is asked</span><span class="ln"></span></div>
 <div class="attr kf"><span class="k">Ask if it is on<span class="rowhint">The button goes by its own last press. After another switch or the controller changed the light, its first press may do nothing.</span></span><span class="v"><select class="sel" aria-label="Ask if it is on"><option value="mem" selected="">Do not ask</option></select></span></div>
 

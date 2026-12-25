@@ -17,7 +17,7 @@ test('a button that answers is not replaced, and one that nobody has asked may b
   assert.equal(replaceBlock(button('present'), true), 'This button still answers')
   assert.equal(replaceBlock(button('not_answering'), true), null)
   assert.equal(replaceBlock(button(null), true), null)
-  assert.equal(replaceBlock(undefined, true), null)
+  assert.match(replaceBlock(undefined, true) ?? '', /not known yet/)
 })
 
 test('a button whose settings were never read has nothing to hand over', () => {
@@ -28,6 +28,7 @@ test('only a button that answers is reset', () => {
   assert.equal(resetBlock(button('present')), null)
   assert.equal(resetBlock(button(null)), null)
   assert.equal(resetBlock(button('not_answering')), 'This button does not answer')
+  assert.match(resetBlock(undefined) ?? '', /not known yet/)
 })
 
 test('the new button is named by its address, and what it loses is said before it goes', () => {

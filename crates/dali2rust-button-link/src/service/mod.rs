@@ -47,7 +47,8 @@ pub trait Machine {
     fn light(&mut self, duty: [u8; KEYS]);
     fn check_image(&mut self, pages: Option<u32>) -> Io;
     fn confirm(&mut self) -> bool;
-    fn restart(&mut self, new_image: bool);
+    fn try_new_image(&mut self) -> bool;
+    fn restart(&mut self);
     fn now(&self) -> Micros;
 }
 
@@ -96,6 +97,7 @@ pub struct Service {
     checking: bool,
     confirmed: bool,
     visited: bool,
+    not_started: bool,
 }
 
 impl Service {
@@ -117,6 +119,7 @@ impl Service {
             checking: false,
             confirmed: !on_trial,
             visited: false,
+            not_started: false,
         }
     }
 
@@ -150,6 +153,9 @@ impl Service {
         }
         if let Some(intact) = self.verdict.take() {
             core.update.checked(intact);
+        }
+        if core::mem::take(&mut self.not_started) {
+            core.update.not_started();
         }
     }
 
@@ -215,9 +221,14 @@ impl Service {
             return;
         }
         let settled = !self.journals.is_pending() && !self.io_runs() && power.suits_flash();
-        if reached(now, at) || settled && machine.reserve_line(now) {
-            machine.restart(wanted == Restart::NewImage);
+        if !(reached(now, at) || (settled && machine.reserve_line(now))) {
+            return;
         }
+        if wanted == Restart::NewImage && !machine.try_new_image() {
+            (self.restart_at, self.not_started) = (None, true);
+            return machine.release_line();
+        }
+        machine.restart();
     }
 
     fn follow_trial(&mut self, machine: &mut impl Machine, power: &Power) {
@@ -225,7 +236,7 @@ impl Service {
             return;
         }
         if reached(power.now, self.trial_until) {
-            machine.restart(false);
+            machine.restart();
         }
         let idle = !self.io_runs() && !self.checking && power.suits_flash();
         if !machine.has_heard() || !idle || !machine.reserve_line(power.now) {
@@ -245,7 +256,7 @@ impl Service {
         let now = power.now;
         self.poll_page(machine.flash());
         if self.io_runs() && now.wrapping_sub(self.io_at) >= IO_LATEST_US {
-            machine.restart(false);
+            machine.restart();
         }
         let Some(traded) = machine.with_core(|core| self.collect(core, power)) else {
             return sooner(now, next, now.wrapping_add(HOLD_RETRY_US));

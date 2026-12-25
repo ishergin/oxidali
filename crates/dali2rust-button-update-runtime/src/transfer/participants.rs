@@ -3,7 +3,7 @@ use dali2rust_contracts::msg::{
 };
 
 use super::trial::{RESTART_MS, RESTART_POLL_MS};
-use super::{device, elapsed, Attendance, Passive, Stop, Transfer, UpdateLink, SOMEONE_RECEIVES};
+use super::{device, elapsed, Attendance, Occupant, Passive, Stop, Transfer, UpdateLink, SOMEONE_RECEIVES};
 use crate::record::ButtonState;
 
 pub(super) const BLOCKS_BETWEEN_LOOKS: u32 = 32;
@@ -42,24 +42,25 @@ impl<L: UpdateLink> Transfer<'_, L> {
     pub(super) fn read_versions(&mut self) -> Result<(), Stop> {
         for at in 0..self.record.buttons.len() {
             if self.record.buttons[at].state.wants_the_image() {
-                self.sort_by_version(at)?;
+                self.sort_by_identity(at)?;
             }
         }
         self.keep();
         Ok(())
     }
 
-    fn sort_by_version(&mut self, at: usize) -> Result<(), Stop> {
-        let version = self.version(self.record.buttons[at].short_address)?;
-        let runs_the_new = version == Some(self.record.version);
+    fn sort_by_identity(&mut self, at: usize) -> Result<(), Stop> {
+        let occupant = self.occupant(self.record.buttons[at].short_address)?;
+        let new = self.record.version;
         let button = &mut self.record.buttons[at];
-        button.state = match (runs_the_new, button.joined) {
-            (true, true) => ButtonState::Trying,
-            (true, false) => ButtonState::Updated,
-            (false, _) => ButtonState::Left,
+        button.state = match occupant {
+            Occupant::Stranger => ButtonState::Replaced,
+            Occupant::Chosen(version) if version == new && button.joined => ButtonState::Trying,
+            Occupant::Chosen(version) if version == new => ButtonState::UpToDate,
+            Occupant::Chosen(_) | Occupant::Unread => ButtonState::Left,
         };
-        if !button.joined && !runs_the_new {
-            button.from_version = version.or(button.from_version);
+        if let (Occupant::Chosen(version), false) = (occupant, button.joined) {
+            button.from_version = Some(version);
         }
         Ok(())
     }
@@ -179,7 +180,23 @@ impl<L: UpdateLink> Transfer<'_, L> {
         }
     }
 
+    fn pass_by_all_but_the_chosen(&mut self, chosen: &[u8]) -> Result<(), Stop> {
+        for at in 0..self.record.buttons.len() {
+            let button = self.record.buttons[at];
+            if button.state != ButtonState::Left || !chosen.contains(&button.short_address) {
+                continue;
+            }
+            match self.occupant(button.short_address)? {
+                Occupant::Chosen(_) => {}
+                Occupant::Stranger => self.mark(button.short_address, ButtonState::Replaced),
+                Occupant::Unread => self.note_attendance(at, ButtonState::Absent),
+            }
+        }
+        Ok(())
+    }
+
     fn open_these(&mut self, chosen: &[u8]) -> Result<FirmwareBlockOutcome, Stop> {
+        self.pass_by_all_but_the_chosen(chosen)?;
         let mut informed = FirmwareBlockOutcome::Faulty;
         for _ in 0..OPENING_ROUNDS {
             let left = self.still_left(chosen);
