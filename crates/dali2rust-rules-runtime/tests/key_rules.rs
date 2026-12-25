@@ -257,6 +257,20 @@ fn another_action_of_the_same_key_ends_the_pause_of_the_last_one() {
 }
 
 #[test]
+fn rules_written_as_text_end_no_pause_however_they_are_named() {
+    let document = "rule \"hall on\" { when input(5, 0) is short_press do lamp(6).off() wait 1s lamp(7).off() }\n\
+                    rule \"hall off\" { when input(5, 0) is double_press do lamp(6).recall_max() }";
+    let mut engine = with(Vec::new());
+    engine.set_rules(Some(compile(document)), 0);
+    let double = event(0, InputEventKind::DoublePress, ButtonEvent::DoublePress.code());
+    for (input, now_ms) in [(press(), 0), (press(), 200), (double, 400)] {
+        effects(&mut engine, input, &world(now_ms, &[HALL]));
+    }
+    let rest = effects(&mut engine, EngineInput::Tick, &world(2 * SECOND, &[HALL]));
+    assert_eq!(rest, [on(PORCH, LightVerb::Off), on(PORCH, LightVerb::Off)], "each press carries its list to the end");
+}
+
+#[test]
 fn a_light_that_goes_out_by_itself_ends_no_pause_of_its_key() {
     let mut keys = timed();
     let owed = [KeyStep::Wait(10_000), KeyStep::Light { target: lamp(PORCH), verb: KeyVerb::Max }];
