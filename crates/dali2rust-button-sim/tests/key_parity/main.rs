@@ -52,6 +52,7 @@ fn pressed_from(controller: &mut Controller, button: &mut Button, case: &Case, s
     let lamps = controller.lamps();
     let sent_before = controller.sent().len();
     let Alone { lamps: alone, told, sent } = button.acts_alone(&lamps, &case.contacts);
+    assert!(told.iter().any(|told| starts_the_action(case, told.info)), "{}: {told:?}", case.name);
     let last = told.iter().rposition(|told| starts_the_action(case, told.info));
     for (at, told) in told.iter().enumerate() {
         controller.told(device_of(case.gesture), told, starts_the_action(case, told.info), Some(at) == last);

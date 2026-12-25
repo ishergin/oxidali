@@ -14,6 +14,7 @@ const FORWARD_24: u8 = 24;
 const FORWARD_16: u8 = 16;
 const INSTANCE_COMMAND: u32 = 0x01_0000;
 const EVERY_EVENT: u8 = 0xFF;
+const DOUBLE_PRESS: u8 = 1 << 3;
 pub const DOUBLE_TIME: u8 = 20;
 const SETTLED: u64 = 4 * SECOND;
 
@@ -36,7 +37,8 @@ fn at_the_wall(settings: &Settings, double_time: u8) -> Bus {
     bus.run_for(SECOND);
     bus.set_dtr(0, SHORT_ADDRESS);
     bus.command_twice([0xFD, 0xFE, 0x14]);
-    for (value, opcode) in [(EVERY_EVENT, 0x68), (double_time, 0x01)] {
+    let filter = if double_time == 0 { EVERY_EVENT & !DOUBLE_PRESS } else { EVERY_EVENT };
+    for (value, opcode) in [(filter, 0x68), (double_time, 0x01)] {
         bus.set_dtr(0, value);
         bus.command_twice([SHORT_ADDRESS << 1 | 1, 0, opcode]);
     }
