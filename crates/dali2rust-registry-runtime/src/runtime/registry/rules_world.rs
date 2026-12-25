@@ -1,9 +1,10 @@
-use dali2rust_contracts::msg::PowerState;
+use dali2rust_contracts::msg::{DeviceType, PowerState};
 use dali2rust_domain::dali::db4b::record::PortMode;
 use dali2rust_domain::dali::dev103::{instance_type, OccupancyEvent};
 
 use super::groups::GROUP_COUNT;
 use super::input_devices::InstanceRecord;
+use super::physical_devices::PhysicalDeviceRecord;
 use super::store::{Inner, RegistryStore};
 use super::virtual_lamps::VlRecord;
 
@@ -70,6 +71,10 @@ fn age_since(now_mono_ms: u32, at_mono_ms: u32) -> u32 {
     }
 }
 
+fn may_have_a_temperature(device: &PhysicalDeviceRecord) -> bool {
+    device.cap_cct || matches!(device.effective_device_type(), DeviceType::Dt8Color | DeviceType::Unknown)
+}
+
 fn lamp_row(g: &Inner, adapter_id: u8, lamp_id: u8, lamp: &VlRecord) -> RulesLampRow {
     let rt = lamp
         .binding_short
@@ -80,7 +85,7 @@ fn lamp_row(g: &Inner, adapter_id: u8, lamp_id: u8, lamp: &VlRecord) -> RulesLam
         id: u16::from(lamp_id),
         is_on: rt.is_some_and(|pd| pd.runtime.power == PowerState::On),
         level,
-        cct_kelvin: rt.and_then(|pd| pd.runtime.kelvin),
+        cct_kelvin: rt.filter(|pd| may_have_a_temperature(pd)).and_then(|pd| pd.runtime.kelvin),
         last_level: level.map(|l| l.max(1)),
         bound: lamp.binding_short.is_some(),
         power_known: rt.is_some_and(|pd| pd.runtime.power != PowerState::Unknown),

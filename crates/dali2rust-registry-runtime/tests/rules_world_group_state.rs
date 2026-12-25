@@ -4,13 +4,13 @@ use std::time::Duration;
 
 use dali2rust_bus::BusId;
 use dali2rust_contracts::msg::{
-    fixed_text_64, LightSetpoint, PowerState, RuntimeRegistryUpdateEntry,
-    VirtualLampConfigUpdateCommand, VirtualLampUnbindCommand,
+    fixed_text_64, ColorMode, ColorValue, DeviceType, LightSetpoint, PowerState, RuntimeRegistryUpdateEntry,
+    VirtualLampBindCommand, VirtualLampConfigUpdateCommand, VirtualLampUnbindCommand,
 };
 use dali2rust_contracts::SOURCE_ID_UNSPECIFIED;
 use dali2rust_registry_runtime::RulesLampRow;
 use dali2rust_test_support::wait_until;
-use support::{core_view_of, publish_cmd, seed_bound_group_member, spawn_registry_stack};
+use support::{core_view_of, publish_cmd, seed_bound_group_member, seed_physical_via_discovery, spawn_registry_stack};
 
 const WAIT: Duration = Duration::from_secs(2);
 
@@ -258,6 +258,23 @@ fn a_lamp_row_carries_the_level_and_a_last_level_that_is_never_zero() {
         (Some(0), Some(1)),
         "a level of 0 is a level, and the level to come back to is at least 1"
     );
+}
+
+#[test]
+fn a_lamp_without_colour_has_no_temperature_after_a_group_command_that_carried_one() {
+    let stack = spawn_registry_stack(1, 32);
+    seed_bound_group_member(&stack, DARK.0, DARK.1, DARK.2, 10);
+    seed_physical_via_discovery(&stack.publisher, 20, LIT.1, DeviceType::Dt6Led, &stack.store);
+    api_command(&stack, 21, VirtualLampBindCommand { adapter_id: 0, virtual_lamp_id: LIT.0, physical_short_address: LIT.1 });
+    wait_until(|| lamp_bound(&stack, LIT.0) == Some(true), WAIT);
+    let warm = ColorValue { mode: ColorMode::Cct, color_temperature_kelvin: 3_000, ..ColorValue::default() };
+    let setpoint = LightSetpoint { power: PowerState::On, level: Some(DIM_LEVEL), color: Some(warm) };
+    for (correlation_id, lamp) in [(30, LIT), (31, DARK)] {
+        commit_setpoint(&stack, correlation_id, lamp, &setpoint);
+    }
+    let row = |lamp: (u8, u8, u8)| lamp_row(&stack, lamp.0).expect("the lamp row");
+    wait_until(|| row(LIT).is_on && row(DARK).is_on, WAIT);
+    assert_eq!((row(LIT).cct_kelvin, row(DARK).cct_kelvin), (None, Some(3_000)));
 }
 
 #[test]
