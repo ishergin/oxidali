@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from 'preact/hooks'
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 
 import type { InputButton, OperationAccepted } from '../api/types'
+import { deviceNow } from '../format'
 import { whyNotDone } from '../toast'
-import { askBlock, mayBeAsked, type Reading, readingLine } from './button-reads'
+import { type Reading, type ReadingPorts, askBlock, buttonReader, readingLine } from './button-reads'
 
 export function useButtonReading(
   short: number,
@@ -10,25 +11,16 @@ export function useButtonReading(
   start: () => Promise<OperationAccepted>,
   reload: () => Promise<unknown>,
 ): { reading: Reading; read: () => void } {
-  const [reading, setReading] = useState<Reading>('idle')
-  const turn = useRef(0)
-  const askable = mayBeAsked(button)
-  const read = async () => {
-    const mine = ++turn.current
-    setReading('asking')
-    const failed = await whyNotDone(start)
-    if (turn.current !== mine) return
-    await reload()
-    if (turn.current === mine) setReading(failed === null ? 'idle' : { failed })
-  }
+  const [reading, show] = useState<Reading>('idle')
+  const ports = useRef<ReadingPorts>()
+  ports.current = { ask: (wanted) => whyNotDone(start, wanted), reload, now: deviceNow, show }
+  const reader = useMemo(() => buttonReader(() => ports.current!), [])
+  const askable = askBlock(button) === null
   useEffect(() => {
-    if (askable) void read()
-    return () => {
-      turn.current++
-      setReading('idle')
-    }
+    if (askable) void reader.read()
+    return reader.leave
   }, [short, askable, button?.identity.serial])
-  return { reading, read: () => void read() }
+  return { reading, read: () => void reader.read() }
 }
 
 export function ReadAgain({ button, reading, title, read }: { button: InputButton | undefined; reading: Reading; title: string; read: () => void }) {

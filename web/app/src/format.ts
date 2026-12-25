@@ -494,7 +494,7 @@ export const PREEMPTED_DETAIL = 'Stood down for an operator command'
 
 export function opNotDone(op: Pick<Operation, 'status' | 'error'>): string | null {
   if (op.status === 'succeeded') return null
-  if (isPreempted(op)) return PREEMPTED_DETAIL.toLowerCase()
+  if (isPreempted(op)) return 'the line is busy with commands — read again in a moment'
   return opFailureDetail(op) ?? op.error?.code ?? opStatusLabel(op)
 }
 

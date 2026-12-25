@@ -256,7 +256,7 @@ function HeldRecord({
   const conflict = changedOnTheButton(held, draft)
   const mine = recordOf(held, draft)
   const parts = knobParts(held.settings, mine)
-  useUnsaved(draft && 'The new setup of the button', unsaved)
+  useUnsaved(busy ? null : draft && 'The new setup of the button', unsaved)
   const run = async (title: string, job: () => Promise<OperationAccepted>) => {
     setBusy(true)
     const done = opCommitted(await runOp(title, job))
@@ -390,7 +390,7 @@ function ModeChoice({
   const [asked, ask] = useState<ButtonMode | null>(null)
   const [busy, setBusy] = useState(false)
   const wanted = asked === read.mode ? null : asked
-  useUnsaved(wanted && 'The new way the button works', unsaved)
+  useUnsaved(busy ? null : wanted && 'The new way the button works', unsaved)
   const change = async (mode: ButtonMode) => {
     setBusy(true)
     const body = { base_generation: held.generation, settings: held.settings, mode }
@@ -494,7 +494,8 @@ export function ButtonSettingsTab({
   const asking = useButtonReading(short, button, () => api.refreshButtonSettings(ADAPTER, short), reloadAll)
   const [newSetup, tellSetup] = useState<string | null>(null)
   const [newMode, tellMode] = useState<string | null>(null)
-  const [, leaveBar] = useLeaveGuard(newSetup ?? newMode, () => undefined)
+  const unsaved = newSetup && newMode ? 'What you changed here' : (newSetup ?? newMode)
+  const [, leaveBar] = useLeaveGuard(unsaved, () => undefined)
   const foot = (
     <ReadFoot readAt={data?.read_at_ms ?? null} button={button} title="Read the settings from the button again" {...asking} />
   )

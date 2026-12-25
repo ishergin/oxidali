@@ -68,7 +68,14 @@ function Head({ title, hint, children }: { title: string; hint: string | null; c
   )
 }
 
-function Rows({ rows, picked, toggle }: { rows: FirmwareRow[]; picked?: ReadonlySet<string>; toggle?: (serial: string) => void }) {
+interface Listed {
+  rows: FirmwareRow[]
+  picked?: ReadonlySet<string>
+  toggle?: (serial: string) => void
+  waits?: boolean
+}
+
+function Rows({ rows, picked, toggle, waits = false }: Listed) {
   const chip = ({ state }: FirmwareRow) => <Chip cls={state.cls}>{state.text}</Chip>
   return (
     <div class="wrap">
@@ -92,7 +99,7 @@ function Rows({ rows, picked, toggle }: { rows: FirmwareRow[]; picked?: Readonly
                       type="checkbox"
                       id={`bfw${row.short}`}
                       aria-label={row.name}
-                      disabled={!row.selectable}
+                      disabled={waits || !row.selectable}
                       checked={row.selectable && (picked?.has(row.serial) ?? false)}
                       onChange={() => toggle(row.serial)}
                     />
@@ -124,6 +131,8 @@ interface Actions {
   upload: (file: File) => void
 }
 
+const NOTHING: ReadonlySet<string> = new Set()
+
 interface Choosing {
   held: ButtonPackage | null
   rows: FirmwareRow[]
@@ -132,16 +141,18 @@ interface Choosing {
 }
 
 function Choice({ held, rows, readFor, act }: Choosing) {
-  const [picked, setPicked] = useState<{ file: string | null; serials: ReadonlySet<string> }>({ file: null, serials: new Set() })
+  const [picked, setPicked] = useState<{ file: string | null; serials: ReadonlySet<string> }>({ file: null, serials: NOTHING })
   const file = held?.id ?? null
   useEffect(() => {
     if (file !== null && readFor === file && picked.file !== file) setPicked({ file, serials: firstChoice(rows) })
   }, [file, readFor, picked.file, rows])
-  const chosen = picked.file === file ? chosenButtons(rows, picked.serials) : []
+  const waits = picked.file !== file
+  const serials = waits ? NOTHING : picked.serials
+  const chosen = chosenButtons(rows, serials)
   const toggle = (serial: string) => {
-    const serials = new Set(picked.serials)
-    if (!serials.delete(serial)) serials.add(serial)
-    setPicked({ file, serials })
+    const next = new Set(serials)
+    if (!next.delete(serial)) next.add(serial)
+    setPicked({ file, serials: next })
   }
   const title = held ? `DB4B ${held.version}` : 'No file yet'
   const hint = held ? `${bytes(held.image_bytes)}, ${boardText(held)}` : 'Choose the update file made with the firmware.'
@@ -155,7 +166,7 @@ function Choice({ held, rows, readFor, act }: Choosing) {
           </button>
         )}
       </Head>
-      <Rows rows={rows} picked={picked.serials} toggle={toggle} />
+      <Rows rows={rows} picked={serials} toggle={toggle} waits={waits} />
     </>
   )
 }
@@ -213,10 +224,11 @@ function Outcome({ update, rows, offered, again, act, leave }: Ended) {
   )
 }
 
-function useKnownButtons(): KnownButton[] {
+function useKnownButtons(): { known: KnownButton[]; asked: boolean } {
   const list = useLive(() => api.inputDevices(ADAPTER), ['input'])
   const rows = list.data?.input_devices ?? []
-  return rows.map(({ short_address: short, name, link }) => ({ short, name, link }))
+  const known = rows.map(({ short_address: short, name, link }) => ({ short, name, link }))
+  return { known, asked: list.data !== null || list.error !== null }
 }
 
 function useButtonFirmware() {
@@ -241,7 +253,7 @@ function useButtonFirmware() {
 }
 
 export function ButtonFirmwareScreen() {
-  const known = useKnownButtons()
+  const { known, asked } = useKnownButtons()
   const { firmware, loaded, error, reload, candidates } = useButtonFirmware()
   const [busy, setBusy] = useState(false)
   const [left, setLeft] = useState<string | null>(null)
@@ -275,7 +287,7 @@ export function ButtonFirmwareScreen() {
       </div>
       <div class="card">
         {update === null ? (
-          <Choice held={firmware.package} rows={rows} readFor={candidates.data?.file ?? null} act={act} />
+          <Choice held={firmware.package} rows={rows} readFor={asked ? (candidates.data?.file ?? null) : null} act={act} />
         ) : isRunning(update) ? (
           <Running update={update} rows={rows} busy={busy} cancel={() => void during(() => api.cancelOperation(update.operation_id))} />
         ) : (

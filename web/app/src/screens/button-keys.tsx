@@ -9,7 +9,7 @@ import { useLive } from '../hooks'
 import type { InputFeedPayload } from '../rule-feed'
 import { mutate } from '../toast'
 import { ReadAgain, useButtonReading } from './button-reading'
-import { type Reading, readingLine } from './button-reads'
+import { type Reading, readingLine, wasNotRead } from './button-reads'
 import { KeyEditor, stored } from './key-editor'
 import { drafted, draftOf, isUnsaved, saveBody } from './key-form'
 import { type Planned, overlaid } from './key-layouts'
@@ -299,7 +299,7 @@ function Hint({
 }
 
 function NotRead({ readAt, ...asked }: { readAt: number | null; button: InputButton | undefined; reading: Reading; read: () => void }) {
-  if (typeof asked.reading !== 'object') return null
+  if (wasNotRead(asked.reading, readAt) === null) return null
   return (
     <p class="hint w" role="status">
       {readingLine(asked.reading, readAt)} <ReadAgain title="Read the settings from the button again" {...asked} />

@@ -163,7 +163,7 @@ test('why a reading gave nothing is said in words, whatever ended it', () => {
   assert.equal(opNotDone({ status: 'succeeded' }), null)
   assert.match(failed('operation_failed', 'memory_bank_pointer_unconfirmed') ?? '', /^no answer/)
   assert.match(failed('conflict', 'button_replaced') ?? '', /^another button answers/)
-  assert.equal(failed('preempted'), 'stood down for an operator command')
+  assert.match(failed('preempted') ?? '', /^the line is busy with commands/)
   assert.equal(failed('internal'), 'internal')
   assert.equal(opNotDone({ status: 'timed_out' }), 'timed out')
 })

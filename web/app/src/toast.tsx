@@ -144,13 +144,13 @@ export function runOp(title: string, start: () => Promise<OperationAccepted>): P
   return runWithRetries(ports, PREEMPT_RETRIES)
 }
 
-export async function whyNotDone(start: () => Promise<OperationAccepted>): Promise<string | null> {
+export async function whyNotDone(start: () => Promise<OperationAccepted>, wanted: () => boolean): Promise<string | null> {
   let why = ''
   const failed = (e: unknown) => {
     why = errorMessage(e)
     return null
   }
-  const ports: RetryPorts = { start, track: (accepted) => awaitOperation(accepted).catch(failed), startFailed: failed, pause }
+  const ports: RetryPorts = { start, track: (accepted) => awaitOperation(accepted).catch(failed), startFailed: failed, pause, wanted }
   const op = await runWithRetries(ports, PREEMPT_RETRIES)
   return op === null ? why : opNotDone(op)
 }

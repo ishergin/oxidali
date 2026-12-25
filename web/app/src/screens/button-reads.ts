@@ -1,5 +1,6 @@
 import type { InputButton } from '../api/types.js'
 import { ago } from '../format.js'
+import { pauseText } from './button-view.js'
 
 export type Buttons = ReadonlyMap<number, InputButton>
 
@@ -26,22 +27,49 @@ export async function readButtons(
   return buttons
 }
 
-export type Reading = 'idle' | 'asking' | { failed: string }
-
-export const wasNotRead = (reading: Reading): string | null => (typeof reading === 'object' ? reading.failed : null)
-
-export function mayBeAsked(button: InputButton | undefined): boolean {
-  return button !== undefined && button.presence.link !== 'not_answering'
-}
+export type Reading = 'idle' | 'asking' | { failed: string; since: number | null }
 
 export function askBlock(button: InputButton | undefined): string | null {
   if (button === undefined) return 'Whether this button answers is not known yet'
-  return mayBeAsked(button) ? null : 'The button does not answer'
+  if (button.presence.link === 'paused') return `The button is not asked now: ${pauseText(button) ?? 'paused'}`
+  return button.presence.link === 'not_answering' ? 'The button does not answer' : null
+}
+
+export function wasNotRead(reading: Reading, readAt: number | null): string | null {
+  if (typeof reading !== 'object') return null
+  const readSince = readAt !== null && reading.since !== null && readAt > reading.since
+  return readSince ? null : reading.failed
+}
+
+export interface ReadingPorts {
+  ask: (wanted: () => boolean) => Promise<string | null>
+  reload: () => Promise<unknown>
+  now: () => number | null
+  show: (reading: Reading) => void
+}
+
+export function buttonReader(ports: () => ReadingPorts) {
+  let turn = 0
+  const read = async () => {
+    const mine = ++turn
+    const wanted = () => turn === mine
+    const since = ports().now()
+    ports().show('asking')
+    const failed = await ports().ask(wanted)
+    if (!wanted()) return
+    await ports().reload()
+    if (wanted()) ports().show(failed === null ? 'idle' : { failed, since })
+  }
+  const leave = () => {
+    turn++
+    ports().show('idle')
+  }
+  return { read, leave }
 }
 
 export function readingLine(reading: Reading, readAt: number | null): string {
   if (reading === 'asking') return 'Reading from the button…'
-  const why = wasNotRead(reading)
+  const why = wasNotRead(reading, readAt)
   if (why === null) return readAt === null ? 'Never read' : `Read from the button ${ago(readAt)}`
   return `Not read: ${why}.${readAt === null ? '' : ` Shown as it was ${ago(readAt)}.`}`
 }
