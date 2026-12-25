@@ -439,6 +439,7 @@ const SUBJECT_SENTENCES: Record<string, string> = {
   no_free_short_address: 'every short address is taken, so a device stayed without one — forget the devices that are gone, then try again',
   no_controllers_group: 'the button is in no group of controllers yet, so it would act together with this one — the controller picks one when the button answers its next check, then save again',
   unaddressed_device_not_reached: 'a device without an address is on the line, but the search did not reach it — try again',
+  unaddressed_gear_not_reached: 'a gear without an address is on the line, but the search did not reach it — try again',
   replacement_not_a_button: 'the new device does not say it is a DB4B button',
   replacement_not_stored: 'the controller could not write down what goes where, so nothing was changed — try again',
   replacement_not_recorded: 'the replacement was called off before the new button moved — start it again',
