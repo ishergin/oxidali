@@ -142,7 +142,7 @@ impl Rig {
             &[],
             HttpTestPorts::default(),
         );
-        let mut rig = Self { router, wire, absent: Vec::new(), told: Vec::new(), marks: 0, _runtime: runtime };
+        let rig = Self { router, wire, absent: Vec::new(), told: Vec::new(), marks: 0, _runtime: runtime };
         rig.send("POST", "/api/v1/adapters/0/discovery-runs", &json!({ "mode": "scan_known_short_addresses" }));
         assert!(try_wait_until(|| rig.devices().len() == LAMPS.len(), SCAN_PATIENCE), "{:?}", rig.devices());
         for short in 0..LAMPS.len() {
