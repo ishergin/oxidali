@@ -1,4 +1,5 @@
 use log::warn;
+use dali2rust_platform::slice_store::SliceKey;
 
 use super::super::store::{Inner, RegistryStore};
 use super::{Buttons, DeviceKey};
@@ -10,11 +11,11 @@ impl Buttons {
 }
 
 impl Inner {
-    fn finish_the_stored_replacements(&mut self) -> bool {
-        let finished: Vec<_> = self.buttons.replacements.finished().collect();
+    fn bring_the_leftovers_home(&mut self) -> bool {
+        let leaving: Vec<_> = self.buttons.replacements.leaving_a_device().collect();
         let mut brought = false;
-        for (home, left) in finished {
-            brought |= self.bring_the_device_home(home, left);
+        for (home, left) in leaving {
+            brought |= self.buttons.at(left).is_none() && self.bring_the_device_home(home, left);
         }
         brought
     }
@@ -29,19 +30,23 @@ impl Inner {
 
 impl RegistryStore {
     pub(crate) fn settle_stored_buttons(&self) {
-        if self.input_devices_held() {
-            return;
-        }
         let mut inner = self.write_inner();
-        let brought = inner.finish_the_stored_replacements();
-        let dropped = inner.drop_buttons_of_no_device();
-        drop(inner);
-        if brought {
+        if inner.bring_the_leftovers_home() {
             warn!("persistence: finished a button replacement whose device list was not saved");
             self.dirty.mark_input_devices_dirty();
+        } else if inner.buttons.replacements.leave_nothing() {
+            self.dirty.mark_buttons_dirty();
         }
-        if dropped {
+        if inner.drop_buttons_of_no_device() {
             warn!("persistence: dropped stored buttons no input device backs");
+            self.dirty.mark_buttons_dirty();
+        }
+    }
+
+    pub(crate) fn note_the_devices_left_are_saved(&self) {
+        let mut inner = self.write_inner();
+        let saved = !self.input_devices_held() && !self.dirty.unflushed(SliceKey::InputDevices { bank: 0 });
+        if saved && inner.buttons.replacements.leave_nothing() {
             self.dirty.mark_buttons_dirty();
         }
     }

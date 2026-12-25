@@ -100,3 +100,96 @@ fn a_stored_button_outlives_a_device_list_of_another_version() {
     write_slice(&flash, PANELS, &[0xFF]);
     assert_eq!(rows(&booted(&flash)), [OLD, NEW]);
 }
+
+const STRANGER: u8 = 10;
+
+fn all_flushed(store: &RegistryStore) -> ProbeStore {
+    let flash = ProbeStore::default();
+    store.dirty.mark_buttons_dirty();
+    store.dirty.mark_input_devices_dirty();
+    store.flush_dirty_slices(&flash);
+    flash
+}
+
+fn both_stand_after_a_boot_and_a_reload(flash: &ProbeStore, what: &str) {
+    let store = booted(flash);
+    let before = rows(&store);
+    assert_eq!(listed(&store), [OLD, NEW], "{what}: the boot");
+    for read in [vec![SliceKey::Buttons, PANELS], vec![SliceKey::Buttons], vec![PANELS]] {
+        store.hydrate_counts_of(flash, 1, HeldSlices::read_after_writing(&read));
+        assert_eq!((listed(&store), rows(&store)), (vec![OLD, NEW], before.clone()), "{what}: a reload of {read:?}");
+    }
+}
+
+#[test]
+fn another_device_at_the_address_the_newcomer_left_outlives_the_boot_and_every_reload() {
+    for (what, found) in [("another button", Some(button(STRANGER))), ("a panel", None)] {
+        let store = a_replacement_on_its_way();
+        store.apply_button_read(NEW, found);
+        found_at_home(&store);
+        assert_eq!(listed(&store), [OLD, NEW], "{what}");
+        both_stand_after_a_boot_and_a_reload(&all_flushed(&store), what);
+    }
+}
+
+#[test]
+fn another_device_at_the_left_address_outlives_a_cut_replacement() {
+    for (what, found) in [("another button", Some(button(STRANGER))), ("a panel", None)] {
+        let before = a_replacement_on_its_way();
+        before.apply_button_read(NEW, found);
+        for writes in 0..=WRITES_OF_A_BUTTON {
+            let (_, flash) = cut_after(writes, &before, found_at_home);
+            assert_eq!(listed(&booted(&flash)), [OLD, NEW], "{what}, cut after {writes}");
+        }
+    }
+}
+
+#[test]
+fn a_device_found_later_at_the_left_address_needs_no_write_of_the_buttons_to_stay() {
+    let store = a_replacement_on_its_way();
+    found_at_home(&store);
+    let flash = all_flushed(&store);
+    store.flush_dirty_slices(&flash);
+    flash.refuse_writes_to(Some(SliceKey::Buttons));
+    scanned(&store, NEW);
+    store.flush_dirty_slices(&flash);
+    assert_eq!(listed(&booted(&flash)), [OLD, NEW]);
+}
+
+#[test]
+fn a_device_list_newer_than_the_buttons_loses_nothing_to_a_reload() {
+    let cut = cut_after(1, &a_replacement_on_its_way(), found_at_home).1;
+    let newer = store_with(&[OLD, NEW]);
+    write_slice(&cut, PANELS, &all_flushed(&newer).load(PANELS).expect("a stored bank"));
+    let store = store_with(&[OLD, NEW]);
+    store.hydrate_counts_of(&cut, 1, HeldSlices::read_after_writing(&[SliceKey::Buttons, PANELS]));
+    assert_eq!(listed(&store), [OLD, NEW]);
+}
+
+#[test]
+fn a_device_heard_at_the_left_address_before_the_list_was_whole_is_no_leftover() {
+    type Heard = fn(&RegistryStore);
+    let ways: [(&str, Heard); 2] = [
+        ("a scan", |store| scanned(store, NEW)),
+        ("a power cycle", |store| assert!(store.note_input_device_power_cycle(NEW.0, NEW.1, 1))),
+    ];
+    for (way, heard) in ways {
+        let (_, flash) = cut_after(1, &a_replacement_on_its_way(), found_at_home);
+        flash.fail_reads_of(Some(SliceKey::InputDevices { bank: 1 }));
+        let store = booted(&flash);
+        assert_eq!(listed(&store), [OLD, NEW], "an unread bank: nothing is settled");
+        heard(&store);
+        store.flush_dirty_slices(&flash);
+        flash.fail_reads_of(None);
+        assert_eq!(listed(&booted(&flash)), [OLD, NEW], "{way}");
+    }
+}
+
+#[test]
+fn a_reload_of_the_buttons_alone_drops_no_row_the_device_list_was_never_read_for() {
+    let flash = stored_with_a_row_of_no_device();
+    write_slice(&flash, PANELS, &[0xFF]);
+    let store = booted(&flash);
+    store.hydrate_counts_of(&flash, 1, HeldSlices::read_after_writing(&[SliceKey::Buttons]));
+    assert_eq!(rows(&store), [OLD, NEW]);
+}

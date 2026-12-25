@@ -517,20 +517,20 @@ impl RegistryStore {
         else {
             return false;
         };
-        if !record.apply_scan_progress(progress, now_ms) {
+        let moved = record.apply_scan_progress(progress, now_ms);
+        if g.buttons.forget_the_replacement_from(key) {
+            self.dirty.mark_buttons_dirty();
+        }
+        if !moved {
             return false;
         }
         g.input_devices_revision = g.input_devices_revision.saturating_add(1);
-        let vacancy_taken = created && g.buttons.forget_the_replacement_from(key);
         let placed = born && g.cluster_placement.place_born(key.0, ClusterPlacementEntity::InputDevice(key.1));
         drop(g);
         if created {
             self.note_a_moved_record(SliceKey::InputDevices { bank: 0 }, Device::input(key));
         }
         self.dirty.mark_input_devices_dirty();
-        if vacancy_taken {
-            self.dirty.mark_buttons_dirty();
-        }
         if placed {
             self.dirty.edits.add(SliceKey::ClusterPlacement);
             self.dirty.mark_cluster_placement_dirty();
@@ -555,6 +555,9 @@ impl RegistryStore {
         let mut g = self.write_inner();
         let is_there = note(g.input_devices.get_mut(&key)?);
         let presence_moved = is_there && g.hear_from_button(key);
+        if is_there && g.buttons.forget_the_replacement_from(key) {
+            self.dirty.mark_buttons_dirty();
+        }
         drop(g);
         if presence_moved {
             self.announce_button_presence(key);

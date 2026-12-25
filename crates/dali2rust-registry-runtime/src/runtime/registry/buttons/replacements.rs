@@ -4,7 +4,7 @@ use dali2rust_contracts::msg::{ButtonReplacementIntentCommand, ErrorCode};
 use dali2rust_domain::dali::db4b::ButtonSerial;
 use dali2rust_platform::slice_store::{SliceKey, SliceStore};
 
-use super::super::persistence_slices::PersistableButtonReplacement;
+use super::super::persistence_slices::{PersistableButtonReplacement, ReplacementStage};
 use super::super::store::{Inner, RegistryStore, MAX_DIRTY_ADAPTERS};
 use super::super::withheld_slices::BUTTONS;
 use super::{DeviceKey, LAST_SHORT_ADDRESS};
@@ -18,12 +18,16 @@ type Refusal = (ErrorCode, &'static str);
 pub(super) struct Replacement {
     home: DeviceKey,
     left: u8,
-    pub(super) finished: bool,
+    stage: ReplacementStage,
 }
 
 impl Replacement {
     fn left(&self) -> DeviceKey {
         (self.home.0, self.left)
+    }
+
+    fn is_awaited(&self) -> bool {
+        self.stage == ReplacementStage::Awaited
     }
 }
 
@@ -38,22 +42,22 @@ impl Replacements {
     }
 
     fn intend(&mut self, home: DeviceKey, left: u8, serial: ButtonSerial) -> bool {
-        let wanted = Replacement { home, left, finished: false };
-        let over = self.keep(|at, known| known.home != home || !known.finished && (known.left != left || *at == serial));
+        let wanted = Replacement { home, left, stage: ReplacementStage::Awaited };
+        let over = self.keep(|at, known| known.home != home || known.is_awaited() && (known.left != left || *at == serial));
         self.0.insert(serial, wanted) != Some(wanted) || over
     }
 
-    pub(super) fn finish(&mut self, home: DeviceKey, serial: ButtonSerial) {
+    pub(super) fn finish(&mut self, home: DeviceKey, serial: ButtonSerial, stage: ReplacementStage) {
         self.keep(|known, replacement| replacement.home != home || *known == serial);
         if let Some(replacement) = self.0.get_mut(&serial) {
-            replacement.finished = true;
+            replacement.stage = stage;
         }
     }
 
     pub(super) fn met(&mut self, at: DeviceKey, serial: ButtonSerial) -> bool {
         self.keep(|known, replacement| {
             let found = *known == serial;
-            let in_place = replacement.home == at || replacement.left() == at && !replacement.finished;
+            let in_place = replacement.home == at || replacement.left() == at && replacement.is_awaited();
             if found { in_place } else { replacement.home != at }
         })
     }
@@ -62,20 +66,30 @@ impl Replacements {
         self.keep(|_, replacement| replacement.home != device && replacement.left() != device)
     }
 
-    pub(super) fn finished(&self) -> impl Iterator<Item = (DeviceKey, DeviceKey)> + '_ {
-        self.0.values().filter(|replacement| replacement.finished).map(|replacement| (replacement.home, replacement.left()))
+    pub(super) fn leaving_a_device(&self) -> impl Iterator<Item = (DeviceKey, DeviceKey)> + '_ {
+        let leaving = self.0.values().filter(|replacement| replacement.stage == ReplacementStage::LeavesItsDevice);
+        leaving.map(|replacement| (replacement.home, replacement.left()))
+    }
+
+    pub(super) fn leave_nothing(&mut self) -> bool {
+        let mut left_one = false;
+        for replacement in self.0.values_mut().filter(|replacement| replacement.stage == ReplacementStage::LeavesItsDevice) {
+            replacement.stage = ReplacementStage::Finished;
+            left_one = true;
+        }
+        left_one
     }
 
     pub(super) fn forget_finished_from(&mut self, left: DeviceKey) -> bool {
-        self.keep(|_, replacement| !replacement.finished || replacement.left() != left)
+        self.keep(|_, replacement| replacement.is_awaited() || replacement.left() != left)
     }
 
     fn abandon(&mut self, home: DeviceKey, left: DeviceKey) -> bool {
-        self.keep(|_, replacement| replacement.finished || (replacement.home, replacement.left()) != (home, left))
+        self.keep(|_, replacement| !replacement.is_awaited() || (replacement.home, replacement.left()) != (home, left))
     }
 
     pub(super) fn awaited_at(&self, home: DeviceKey, serial: ButtonSerial) -> Option<DeviceKey> {
-        let awaited = self.0.get(&serial).filter(|replacement| replacement.home == home && !replacement.finished);
+        let awaited = self.0.get(&serial).filter(|replacement| replacement.home == home && replacement.is_awaited());
         awaited.map(Replacement::left)
     }
 
@@ -90,16 +104,16 @@ impl Replacements {
             adapter_id: replacement.home.0,
             short_address: replacement.home.1,
             left_short_address: replacement.left,
-            finished: replacement.finished,
+            stage: replacement.stage,
         })
     }
 
     pub(super) fn restored(rows: &[PersistableButtonReplacement]) -> Option<Self> {
         let mut known = BTreeMap::new();
         for row in rows {
-            let PersistableButtonReplacement { serial, adapter_id, short_address, left_short_address: left, finished } = *row;
+            let PersistableButtonReplacement { serial, adapter_id, short_address, left_short_address: left, stage } = *row;
             let addressed = usize::from(adapter_id) < MAX_DIRTY_ADAPTERS && short_address.max(left) <= LAST_SHORT_ADDRESS;
-            let replacement = Replacement { home: (adapter_id, short_address), left, finished };
+            let replacement = Replacement { home: (adapter_id, short_address), left, stage };
             if !addressed || known.insert(serial, replacement).is_some() {
                 return None;
             }

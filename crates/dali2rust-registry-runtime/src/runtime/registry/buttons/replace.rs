@@ -8,6 +8,7 @@ use dali2rust_platform::slice_store::SliceKey;
 
 use super::super::device_references::Device;
 use super::super::input_devices::{InputDeviceRecord, InstanceRecord};
+use super::super::persistence_slices::ReplacementStage;
 use super::super::store::{Inner, RegistryStore};
 use super::port_mode::listed;
 use super::{Buttons, DeviceKey, Heard, HeldButton};
@@ -149,7 +150,8 @@ impl Inner {
         let serial = newcomer.serial;
         let vacated = self.buttons.holds(left, serial) && self.bring_the_device_home(home, left);
         self.buttons.take_the_place(home, left, newcomer);
-        self.buttons.replacements.finish(home, serial);
+        let stage = if vacated { ReplacementStage::LeavesItsDevice } else { ReplacementStage::Finished };
+        self.buttons.replacements.finish(home, serial, stage);
         self.input_devices_revision = self.input_devices_revision.saturating_add(1);
         log::info!("registry: button a{}/s{} was replaced by the one from s{}", home.0, home.1, left.1);
         self.key_actions.forget_the_displaced(serial);
