@@ -25,6 +25,7 @@ use dali2rust_domain::dali::pres::standard::StandardCommand;
 use dali2rust_domain::dali::types::DaliAddress;
 use dali2rust_platform::dali::TransferOutcome;
 
+use crate::fade::{fade_time_ms, RunningFade};
 use crate::luminaire::LuminaireBank;
 use crate::switching::Switching;
 
@@ -308,6 +309,8 @@ pub struct Gear {
     pub fade_time: u8,
     pub fade_rate: u8,
     pub extended_fade_time: u8,
+    fade: Option<RunningFade>,
+    now_ms: u64,
     pub groups: u16,
     pub scenes: [u8; SCENE_COUNT],
     pub lamp_failure: bool,
@@ -534,6 +537,8 @@ impl Gear {
             fade_time: DEFAULT_FADE_TIME,
             fade_rate: DEFAULT_FADE_RATE,
             extended_fade_time: 0,
+            fade: None,
+            now_ms: 0,
             groups: 0,
             scenes: [SCENE_UNSET; SCENE_COUNT],
             lamp_failure: false,
@@ -562,6 +567,7 @@ impl Gear {
     // IEC 62386-102 §9.13, Table 14
     // IEC 62386-209 Table 8
     pub fn power_cycle(&mut self) {
+        self.fade = None;
         if self.power_on.level != DAPC_MASK_LEVEL {
             self.level = self.power_on.level;
         }
@@ -994,14 +1000,47 @@ impl Gear {
     }
 
     pub fn set_level(&mut self, level: u8) {
-        self.level = match level {
-            0 => 0,
-            l => l.clamp(self.min_level, self.max_level),
-        };
+        self.move_to(level, 0);
+    }
+
+    // IEC 62386-102 §9.5.5
+    fn fade_to(&mut self, level: u8) {
+        self.move_to(level, fade_time_ms(self.fade_time, self.extended_fade_time));
+    }
+
+    fn move_to(&mut self, level: u8, lasts_ms: u64) {
+        self.stop_fade();
+        let target = if level == 0 { 0 } else { level.clamp(self.min_level, self.max_level) };
         // IEC 62386-102 §9.16.5
-        self.limit_error = level != 0 && self.level != level;
-        if self.level > 0 {
+        self.limit_error = level != 0 && target != level;
+        if target > 0 {
+            self.last_active_level = target;
+        }
+        if lasts_ms == 0 || target == self.level {
+            self.level = target;
+            return;
+        }
+        // IEC 62386-102 §9.5.1
+        self.level = self.level.max(self.min_level);
+        let (from, started_ms) = (self.level, self.now_ms);
+        self.fade = Some(RunningFade { from, target, started_ms, lasts_ms });
+    }
+
+    // IEC 62386-102 §9.5.9
+    fn stop_fade(&mut self) {
+        if self.fade.take().is_some() {
             self.last_active_level = self.level;
+        }
+    }
+
+    pub(crate) fn advance_to_ms(&mut self, now_ms: u64) {
+        self.now_ms = now_ms;
+        let Some(fade) = self.fade else {
+            return;
+        };
+        self.level = fade.level_at(now_ms, self.min_level);
+        if fade.over(now_ms) {
+            self.fade = None;
         }
     }
 
@@ -1020,6 +1059,7 @@ impl Gear {
         if self.levels_fixed() {
             return;
         }
+        self.stop_fade();
         let floor = self.min_level_floor();
         self.min_level = if dtr0 <= floor {
             floor
@@ -1032,6 +1072,7 @@ impl Gear {
     }
 
     fn set_max_level(&mut self, dtr0: u8) {
+        self.stop_fade();
         self.max_level = if self.min_level >= dtr0 {
             self.min_level
         } else if dtr0 == DAPC_MASK_LEVEL {
@@ -1057,8 +1098,10 @@ impl Gear {
     pub fn apply_dapc(&mut self, level: u8) {
         // IEC 62386-102 §9.16.9
         self.power_cycle_seen = false;
-        if level != DAPC_MASK_LEVEL {
-            self.set_level(level);
+        if level == DAPC_MASK_LEVEL {
+            self.stop_fade();
+        } else {
+            self.fade_to(level);
         }
     }
 
@@ -1098,6 +1141,9 @@ impl Gear {
         }
         if self.limit_error {
             raw |= STATUS_LIMIT_ERROR;
+        }
+        if self.fade.is_some() {
+            raw |= STATUS_FADE_RUNNING;
         }
         if self.reset_state {
             raw |= STATUS_RESET_STATE;
@@ -1374,7 +1420,7 @@ fn apply_level_write(gear: &mut Gear, command: StandardCommand) {
         StandardCommand::Off => gear.set_level(0),
         StandardCommand::RecallMaxLevel => gear.set_level(gear.max_level),
         StandardCommand::RecallMinLevel => gear.set_level(gear.min_level),
-        StandardCommand::GoToLastActiveLevel => gear.set_level(gear.last_active_level),
+        StandardCommand::GoToLastActiveLevel => go_to_last_active_level(gear),
         StandardCommand::Up => level_up(gear, UP_DOWN_LEVEL_STEP),
         StandardCommand::Down => level_down(gear, UP_DOWN_LEVEL_STEP),
         StandardCommand::StepUp => level_up(gear, 1),
@@ -1382,8 +1428,15 @@ fn apply_level_write(gear: &mut Gear, command: StandardCommand) {
         StandardCommand::StepDownAndOff => step_down_and_off(gear),
         StandardCommand::OnAndStepUp => on_and_step_up(gear),
         StandardCommand::GoToScene { scene } => recall_scene(gear, scene),
+        StandardCommand::IdentifyDevice | StandardCommand::SavePersistentVariables => gear.stop_fade(),
         _ => {}
     }
+}
+
+// IEC 62386-102 §9.5.9, §11.3.12
+fn go_to_last_active_level(gear: &mut Gear) {
+    gear.stop_fade();
+    gear.fade_to(gear.last_active_level);
 }
 
 // IEC 62386-102 §11.3.3, §11.3.5
@@ -1430,7 +1483,7 @@ fn recall_scene(gear: &mut Gear, scene: u8) {
     }
     if let Some(&level) = gear.scenes.get(usize::from(scene)) {
         if level != SCENE_UNSET {
-            gear.set_level(level);
+            gear.fade_to(level);
         }
     }
 }
@@ -1490,6 +1543,7 @@ fn reset_gear(gear: &mut Gear) {
     let enabled = gear.enabled;
     let faults = gear.faults;
     let executes_now = gear.executes_now;
+    let now_ms = gear.now_ms;
     let color_mode = gear.color_mode;
     let (color_x, color_y, color_ct) = (gear.color_x, gear.color_y, gear.color_ct);
     let tc_out_of_range = gear.tc_out_of_range;
@@ -1500,6 +1554,7 @@ fn reset_gear(gear: &mut Gear) {
     gear.enabled = enabled;
     gear.faults = faults;
     gear.executes_now = executes_now;
+    gear.now_ms = now_ms;
     gear.power_cycle_seen = false;
     gear.color_mode = color_mode;
     gear.color_x = color_x;
