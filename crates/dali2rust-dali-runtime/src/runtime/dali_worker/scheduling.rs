@@ -191,10 +191,11 @@ enum Fate {
     CarriedBy(usize),
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 struct Heir {
     index: usize,
     apart: bool,
+    from_here_on: Option<LightSetpoint>,
 }
 
 fn settle_fates(batch: &mut [Queued], adapter_id: BusId) -> Vec<Fate> {
@@ -202,7 +203,12 @@ fn settle_fates(batch: &mut [Queued], adapter_id: BusId) -> Vec<Fate> {
     let mut heirs = std::collections::HashMap::<SupersedeKey, Heir>::new();
     for index in (0..batch.len()).rev() {
         let key = supersede_coalesce_key(&batch[index].frame, adapter_id);
-        let fate = key.and_then(|key| heirs.get(&key).copied()).map_or(Fate::Kept, |heir| yield_to(batch, index, heir));
+        let from_here_on = target_state_setpoint(&batch[index].frame).cloned();
+        let heir = key.and_then(|key| heirs.get_mut(&key));
+        let (fate, from_here_on) = match heir {
+            Some(heir) => (yield_to(batch, index, heir), heir.from_here_on.clone()),
+            None => (Fate::Kept, from_here_on),
+        };
         fates[index] = fate;
         if fate != Fate::Kept {
             continue;
@@ -214,32 +220,38 @@ fn settle_fates(batch: &mut [Queued], adapter_id: BusId) -> Vec<Fate> {
             }
         }
         if let Some(key) = key {
-            heirs.insert(key, Heir { index, apart: false });
+            heirs.insert(key, Heir { index, apart: false, from_here_on });
         }
     }
     fates
 }
 
-fn yield_to(batch: &mut [Queued], index: usize, heir: Heir) -> Fate {
+fn yield_to(batch: &mut [Queued], index: usize, heir: &mut Heir) -> Fate {
     let setpoints = (target_state_setpoint(&batch[index].frame), target_state_setpoint(&batch[heir.index].frame));
-    let (Some(earlier), Some(later)) = setpoints else {
+    let ((Some(earlier), Some(next)), Some(later)) = (setpoints, &heir.from_here_on) else {
         return Fate::Superseded;
     };
-    let mut both = earlier.clone();
-    both.merge_from(later);
-    if both == *later {
+    let from_here_on = merged(earlier, later);
+    if from_here_on == *later {
         return Fate::Superseded;
     }
+    heir.from_here_on = Some(from_here_on);
     if heir.apart || !same_origin(&batch[index].frame, &batch[heir.index].frame) {
         return Fate::Kept;
     }
-    match frame_with_setpoint(&batch[heir.index].frame, both) {
+    match frame_with_setpoint(&batch[heir.index].frame, merged(earlier, next)) {
         Some(folded) => {
             batch[heir.index].frame = folded;
             Fate::CarriedBy(heir.index)
         }
         None => Fate::Kept,
     }
+}
+
+fn merged(earlier: &LightSetpoint, later: &LightSetpoint) -> LightSetpoint {
+    let mut both = earlier.clone();
+    both.merge_from(later);
+    both
 }
 
 fn supersede_coalesce_key(frame: &BusFrame, adapter_id: BusId) -> Option<SupersedeKey> {
@@ -586,15 +598,62 @@ mod tests {
         assert_eq!(left_of(batch), [(SECOND, 2, Some(50), false), (RIDER, 1, Some(30), false)]);
     }
 
-    #[test]
-    fn a_setpoint_of_another_origin_is_kept_until_it_is_restated() {
-        let mut foreign_colour = group_colour(SECOND, 1);
-        let BusFrame::Command(ce) = &mut foreign_colour.frame else {
+    fn from_the_schedule(mut queued: Queued) -> Queued {
+        let BusFrame::Command(ce) = &queued.frame else {
             panic!("a command");
         };
         let mut envelope = (**ce).clone();
         envelope.meta.origin = Origin::Hcl;
-        foreign_colour.frame = BusFrame::command(envelope);
+        queued.frame = BusFrame::command(envelope);
+        queued
+    }
+
+    const ROUNDS: u64 = 50;
+
+    #[test]
+    fn levels_and_colours_of_two_groups_by_turns_leave_the_last_of_each() {
+        let rounds = (0..ROUNDS).flat_map(|round| {
+            let (first, level) = (round * 4, 1 + round as u8);
+            [group_setpoint(first, 1, level), group_setpoint(first + 1, 2, level), group_colour(first + 2, 1), group_colour(first + 3, 2)]
+        });
+        let last = (ROUNDS - 1) * 4;
+        let level = Some(ROUNDS as u8);
+        assert_eq!(
+            left_of(rounds.collect()),
+            [(last, 1, level, false), (last + 1, 2, level, false), (last + 2, 1, None, true), (last + 3, 2, None, true)],
+            "the lamps would replay a backlog after the hand has stopped"
+        );
+    }
+
+    #[test]
+    fn two_origins_by_turns_on_one_group_leave_the_last_of_each() {
+        let rounds = (0..ROUNDS).flat_map(|round| {
+            [group_setpoint(round * 2, 1, 1 + round as u8), from_the_schedule(group_colour(round * 2 + 1, 1))]
+        });
+        let last = (ROUNDS - 1) * 2;
+        assert_eq!(left_of(rounds.collect()), [(last, 1, Some(ROUNDS as u8), false), (last + 1, 1, None, true)]);
+    }
+
+    #[test]
+    fn every_command_of_a_backlog_is_either_kept_carried_or_answered() {
+        let mut batch: Vec<Queued> = (0..ROUNDS)
+            .flat_map(|round| {
+                let first = round * 5;
+                let another = group_setpoint(first + 1, 2, 7);
+                [group_setpoint(first, 1, 9), another, group_colour(first + 2, 1), group_colour(first + 3, 1), group_setpoint(first + 4, 1, 5)]
+            })
+            .collect();
+        let fates = settle_fates(&mut batch, BusId::default());
+        let (kept, superseded) = settle_batch(batch, &fates);
+        let waiting = kept.iter().flat_map(|queued| command_correlation(&queued.frame).into_iter().chain(queued.riders.iter().copied()));
+        let mut heard: Vec<u64> = waiting.chain(superseded).collect();
+        heard.sort_unstable();
+        assert_eq!(heard, (0..ROUNDS * 5).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn a_setpoint_of_another_origin_is_kept_until_it_is_restated() {
+        let foreign_colour = from_the_schedule(group_colour(SECOND, 1));
         let batch = vec![group_setpoint(FIRST, 1, 100), foreign_colour];
         assert_eq!(left_of(batch), [(FIRST, 1, Some(100), false), (SECOND, 1, None, true)]);
     }
