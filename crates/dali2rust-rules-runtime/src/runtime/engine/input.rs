@@ -35,6 +35,27 @@ pub enum ChangeOrigin {
     Unproven,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Commander {
+    SomebodyElse,
+    PerhapsThisRule,
+}
+
+impl Commander {
+    #[must_use]
+    pub const fn of(source: RuntimeSource) -> Option<Self> {
+        match source {
+            RuntimeSource::Api | RuntimeSource::Mqtt | RuntimeSource::Sniffer => Some(Self::SomebodyElse),
+            RuntimeSource::Rules | RuntimeSource::Cluster => Some(Self::PerhapsThisRule),
+            RuntimeSource::Hcl
+            | RuntimeSource::ClusterHcl
+            | RuntimeSource::Readback
+            | RuntimeSource::Poller
+            | RuntimeSource::AdapterProxy => None,
+        }
+    }
+}
+
 impl From<RuntimeSource> for ChangeOrigin {
     fn from(source: RuntimeSource) -> Self {
         match source {
@@ -121,9 +142,10 @@ pub enum EngineInput<'a> {
         target: LightTarget,
         lit: Option<bool>,
     },
-    LampCommandedByOthers {
+    LampCommanded {
         adapter_id: u8,
         lamp_id: u8,
+        by: Commander,
     },
     Tick,
     RuleFailed {

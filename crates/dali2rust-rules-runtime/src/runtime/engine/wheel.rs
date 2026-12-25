@@ -132,15 +132,16 @@ impl Wheel {
     }
 
     pub fn answered(&mut self, target: &LightTarget, lit: Option<bool>, now_ms: u64) {
-        self.resume_first_asked(&|asked| asked == target, now_ms.saturating_add(NEWS_WITHIN_MS), &mut |held| {
+        self.resume_first_asked(&|_, asked| asked.target == *target, now_ms.saturating_add(NEWS_WITHIN_MS), &mut |held| {
             if let Some(asked) = held.cause.ctx.asked.as_mut() {
                 asked.lit = lit;
             }
         });
     }
 
-    pub fn done_by_others(&mut self, touched: &dyn Fn(&LightTarget) -> bool, now_ms: u64) {
-        self.resume_first_asked(touched, now_ms, &mut |held| {
+    pub fn done_by_others(&mut self, touched: &dyn Fn(&str, &LightTarget) -> bool, now_ms: u64) {
+        let one_of = |rule: &str, asked: &Asked| asked.rows().any(|(target, _)| touched(rule, &target));
+        self.resume_first_asked(&one_of, now_ms, &mut |held| {
             held.cause.ctx.asked = None;
             skip_first(&mut held.steps);
         });
@@ -148,14 +149,16 @@ impl Wheel {
 
     fn resume_first_asked(
         &mut self,
-        is_meant: &dyn Fn(&LightTarget) -> bool,
+        is_meant: &dyn Fn(&str, &Asked) -> bool,
         at_ms: u64,
         settle: &mut dyn FnMut(&mut Continuation),
     ) {
-        let waits = |pending: &&mut Pending| pending.asked().is_some_and(|asked| is_meant(&asked.target));
-        let earliest = self.pending.iter().filter_map(Pending::asked).filter(|asked| is_meant(&asked.target)).map(|asked| asked.at_ms).min();
-        for pending in self.pending.iter_mut().filter(waits) {
-            if pending.asked().map(|asked| asked.at_ms) == earliest {
+        let since = |pending: &Pending| pending.asked().filter(|asked| is_meant(&pending.held.rule, asked)).map(|asked| asked.since_ms);
+        let Some(earliest) = self.pending.iter().filter_map(since).min() else {
+            return;
+        };
+        for pending in &mut self.pending {
+            if since(pending) == Some(earliest) {
                 settle(&mut pending.held);
                 pending.due_ms = pending.due_ms.min(at_ms);
             }

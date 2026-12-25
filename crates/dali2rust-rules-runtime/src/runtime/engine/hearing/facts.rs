@@ -21,7 +21,7 @@ pub(super) fn matches(trigger: &Trigger, input: &EngineInput<'_>, world: &WorldS
         | EngineInput::RunRule { .. }
         | EngineInput::Tick
         | EngineInput::LitAnswered { .. }
-        | EngineInput::LampCommandedByOthers { .. }
+        | EngineInput::LampCommanded { .. }
         | EngineInput::ButtonSettingsChanged { .. }
         | EngineInput::ClusterLampChanged { .. }
         | EngineInput::ClusterChannelChanged { .. }

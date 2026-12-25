@@ -130,6 +130,7 @@ pub(crate) fn run(env: &mut ExecEnv<'_>, mut job: Job) -> Option<ActivationOutco
             FlatStep::AfterSched { delay_ms, body } => after(env, &mut job, delay_ms, body),
             FlatStep::Fail => stopped(env, &mut job, Stop::Unevaluable),
         }
+        job.cause.ctx.asked = None;
     }
     Some(finished(env, job))
 }
@@ -159,6 +160,7 @@ fn finished(env: &mut ExecEnv<'_>, job: Job) -> ActivationOutcome {
 pub(crate) fn note_outcome(vol: &mut Volatile, counters: &mut EngineCounters, world: &WorldSnapshot, outcome: &ActivationOutcome) {
     for effect in &outcome.effects {
         vol.chain.effect(world, effect, outcome.depth);
+        vol.own_light.note(&outcome.rule, effect, world.now_ms);
     }
     counters.effects_emitted = counters.effects_emitted.saturating_add(outcome.effects.len() as u32);
     if outcome.partial.is_some() {
@@ -206,9 +208,7 @@ fn suspend(env: &mut ExecEnv<'_>, job: &mut Job, delay_ms: u32, steps: Vec<FlatS
         bump(&mut env.counters.continuations_dropped);
         return;
     }
-    let mut cause = job.cause.clone();
-    cause.ctx.asked = None;
-    let held = Continuation { rule: job.rule.clone(), cause, budget_left: job.budget_left, steps };
+    let held = Continuation { rule: job.rule.clone(), cause: job.cause.clone(), budget_left: job.budget_left, steps };
     env.vol.wheel.suspend(held, env.world.now_ms.saturating_add(u64::from(delay_ms)));
     bump(&mut env.counters.continuations_scheduled);
 }

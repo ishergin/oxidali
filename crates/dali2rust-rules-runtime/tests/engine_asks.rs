@@ -1,7 +1,7 @@
 mod support;
 
 use dali2rust_rules_model::{GroupRef, LampRef, LightTarget};
-use dali2rust_rules_runtime::runtime::engine::{Engine, EngineInput, GroupState, LampState, LightVerb, WorldSnapshot, MAX_PENDING_CONTINUATIONS};
+use dali2rust_rules_runtime::runtime::engine::{Commander, Engine, EngineInput, GroupState, LampState, LightVerb, WorldSnapshot, MAX_PENDING_CONTINUATIONS};
 use dali2rust_rules_runtime::Effect;
 
 use support::{engine, event_at, group, lamp, world, NEWS_WITHIN_MS};
@@ -10,6 +10,7 @@ use dali2rust_rules_runtime::runtime::engine::InputEventKind;
 const LAMP: u16 = 1;
 const OTHER: u16 = 2;
 const ANSWER_WITHIN_MS: u64 = 400;
+const ALL_ANSWERS_WITHIN_MS: u64 = 1_000;
 const TOGGLE: &str = "rule \"key\" cooldown 0ms { when input(dev=5, inst=0) is press do lamp(1).toggle() }";
 
 const fn at(id: u16) -> LightTarget {
@@ -103,7 +104,7 @@ fn a_press_another_controller_did_meanwhile_is_not_done_again_and_the_steps_afte
         let mut eng = engine(&format!("rule \"key\" cooldown 0ms {{ when input(dev=5, inst=0) is press do {body} }}"));
         let after = |now_ms| seen(now_ms, vec![lamp(LAMP, false, Some(0)), lamp(OTHER, true, None)]);
         assert_eq!(pressed(&mut eng, &seen(0, vec![unread(LAMP), lamp(OTHER, true, None)])), []);
-        let commanded = |lamp_id| EngineInput::LampCommandedByOthers { adapter_id: 0, lamp_id };
+        let commanded = |lamp_id| EngineInput::LampCommanded { adapter_id: 0, lamp_id, by: Commander::SomebodyElse };
         assert_eq!(told(&mut eng, commanded(OTHER as u8), &after(20)), [], "{body}: another lamp says nothing of this one");
         assert_eq!(told(&mut eng, commanded(LAMP as u8), &after(20)), [LightVerb::Off], "{body}: only lamp 2 is left");
         assert_eq!(told(&mut eng, answer(LAMP, Some(false)), &after(60)), [], "{body}");
@@ -116,7 +117,7 @@ fn a_command_of_another_controller_told_after_the_answer_still_stops_the_step() 
     let dark = |now_ms| seen(now_ms, vec![lamp(LAMP, false, Some(0))]);
     assert_eq!(pressed(&mut eng, &seen(0, vec![unread(LAMP)])), []);
     assert_eq!(told(&mut eng, answer(LAMP, Some(false)), &dark(60)), []);
-    assert_eq!(told(&mut eng, EngineInput::LampCommandedByOthers { adapter_id: 0, lamp_id: LAMP as u8 }, &dark(61)), []);
+    assert_eq!(told(&mut eng, EngineInput::LampCommanded { adapter_id: 0, lamp_id: LAMP as u8, by: Commander::SomebodyElse }, &dark(61)), []);
     assert_eq!(told(&mut eng, EngineInput::Tick, &dark(60 + NEWS_WITHIN_MS)), []);
 }
 
@@ -149,9 +150,9 @@ fn a_command_of_another_controller_to_a_member_counts_for_the_group_and_for_the_
         let mut eng = engine(&format!("rule \"key\" cooldown 0ms {{ when input(dev=5, inst=0) is press do {place}.toggle() }}"));
         assert_eq!((pressed(&mut eng, &of(0)), eng.take_asks()), (vec![], vec![target]), "{place}");
         let (adapter_id, lamp_id) = stranger;
-        told(&mut eng, EngineInput::LampCommandedByOthers { adapter_id, lamp_id }, &of(1));
+        told(&mut eng, EngineInput::LampCommanded { adapter_id, lamp_id, by: Commander::SomebodyElse }, &of(1));
         assert_eq!(eng.counters().continuations_pending, 1, "{place}: a lamp outside says nothing");
-        told(&mut eng, EngineInput::LampCommandedByOthers { adapter_id: 0, lamp_id: LAMP as u8 }, &of(1));
+        told(&mut eng, EngineInput::LampCommanded { adapter_id: 0, lamp_id: LAMP as u8, by: Commander::SomebodyElse }, &of(1));
         assert_eq!(eng.counters().continuations_pending, 0, "{place}");
     }
 }
@@ -196,4 +197,91 @@ fn a_toggle_with_no_room_to_wait_turns_the_lamp_on_at_once() {
         eng.handle(event_at((6, 0), InputEventKind::Press, 1), &unknown);
     }
     assert_eq!((pressed(&mut eng, &unknown), eng.take_asks()), (vec![ON], vec![]));
+}
+
+fn commanded(id: u16, by: Commander) -> EngineInput<'static> {
+    EngineInput::LampCommanded { adapter_id: 0, lamp_id: id as u8, by }
+}
+
+#[test]
+fn a_lamp_another_rule_or_another_node_lit_meanwhile_is_not_toggled_back() {
+    let mut eng = engine(&format!("{TOGGLE}\nrule \"other\" cooldown 0ms {{ when input(dev=6, inst=0) is press do lamp(1).on() }}"));
+    assert_eq!(pressed(&mut eng, &seen(0, vec![unread(LAMP)])), []);
+    assert_eq!(told(&mut eng, event_at((6, 0), InputEventKind::Press, 1), &seen(20, vec![unread(LAMP)])), [ON]);
+    let lit = |now_ms| seen(now_ms, vec![lamp(LAMP, true, Some(200))]);
+    assert_eq!(told(&mut eng, commanded(LAMP, Commander::PerhapsThisRule), &lit(50)), []);
+    assert_eq!(told(&mut eng, answer(LAMP, Some(true)), &lit(60)), []);
+    assert_eq!(told(&mut eng, EngineInput::Tick, &lit(ANSWER_WITHIN_MS)), [], "the other key has done it");
+}
+
+#[test]
+fn what_the_rule_did_itself_ends_no_question_of_its_own() {
+    let own = "rule \"key\" cooldown 0ms { when input(dev=5, inst=0) is press do lamp(1).on() group(3).toggle() }";
+    let line = |now_ms, first: LampState| {
+        seen(now_ms, vec![first, unread(OTHER)]).with_view(|view| view.groups = vec![GroupState { power_known: false, ..group(3, false, 0b110) }])
+    };
+    let mut eng = engine(own);
+    assert_eq!(pressed(&mut eng, &line(0, unread(LAMP))), [ON]);
+    for by in [Commander::PerhapsThisRule, Commander::SomebodyElse] {
+        told(&mut eng, commanded(LAMP, by), &line(20, unread(LAMP)));
+        assert_eq!(eng.counters().continuations_pending, u32::from(by == Commander::PerhapsThisRule), "{by:?}");
+    }
+    let mut eng = engine(own);
+    assert_eq!(pressed(&mut eng, &line(0, unread(LAMP))), [ON]);
+    told(&mut eng, commanded(OTHER, Commander::PerhapsThisRule), &line(20, unread(LAMP)));
+    assert_eq!(eng.counters().continuations_pending, 0, "a member this rule never touched");
+}
+
+#[test]
+fn the_second_press_outlives_the_command_of_the_first() {
+    let mut eng = engine(TOGGLE);
+    let unknown = |now_ms| seen(now_ms, vec![unread(LAMP)]);
+    let lit = |now_ms| seen(now_ms, vec![lamp(LAMP, true, Some(200))]);
+    assert_eq!((pressed(&mut eng, &unknown(0)), pressed(&mut eng, &unknown(100))), (vec![], vec![]));
+    assert_eq!(answered(&mut eng, (LAMP, Some(false)), &unknown, 120), [ON]);
+    assert_eq!(told(&mut eng, commanded(LAMP, Commander::PerhapsThisRule), &lit(250)), []);
+    assert_eq!(told(&mut eng, EngineInput::Tick, &lit(100 + ANSWER_WITHIN_MS)), [LightVerb::Off]);
+}
+
+const FIRST_OF_THREE: &str = "rule \"key\" cooldown 0ms { when input(dev=5, inst=0) is press do if first_known(lamp(1), lamp(2), lamp(3)) is on { lamp(1).off() } else { lamp(1).on() } }";
+
+fn three_unread(now_ms: u64) -> WorldSnapshot {
+    seen(now_ms, vec![unread(LAMP), unread(OTHER), unread(3)])
+}
+
+#[test]
+fn a_silent_lamp_passes_the_question_on_until_one_answers_or_all_were_asked() {
+    for (said, verb) in [(Some(true), LightVerb::Off), (Some(false), ON)] {
+        let mut eng = engine(FIRST_OF_THREE);
+        assert_eq!((pressed(&mut eng, &three_unread(0)), eng.take_asks()), (vec![], vec![at(LAMP)]));
+        assert_eq!((answered(&mut eng, (LAMP, None), &three_unread, 50), eng.take_asks()), (vec![], vec![at(OTHER)]));
+        assert_eq!((answered(&mut eng, (OTHER, said), &three_unread, 200), eng.take_asks()), (vec![verb], vec![]), "{said:?}");
+    }
+    let mut eng = engine(FIRST_OF_THREE);
+    pressed(&mut eng, &three_unread(0));
+    assert_eq!(answered(&mut eng, (LAMP, None), &three_unread, 50), []);
+    assert_eq!(answered(&mut eng, (OTHER, None), &three_unread, 200), []);
+    eng.take_asks();
+    assert_eq!((answered(&mut eng, (3, None), &three_unread, 350), eng.take_asks()), (vec![ON], vec![]), "all were asked");
+}
+
+#[test]
+fn the_questions_of_one_step_end_a_second_after_the_first() {
+    let mut eng = engine(FIRST_OF_THREE);
+    pressed(&mut eng, &three_unread(0));
+    for now_ms in [ANSWER_WITHIN_MS, 2 * ANSWER_WITHIN_MS] {
+        assert_eq!(told(&mut eng, EngineInput::Tick, &three_unread(now_ms)), []);
+    }
+    assert_eq!(eng.take_asks(), [at(LAMP), at(OTHER), at(3)]);
+    assert_eq!(told(&mut eng, EngineInput::Tick, &three_unread(ALL_ANSWERS_WITHIN_MS - 1)), []);
+    assert_eq!(told(&mut eng, EngineInput::Tick, &three_unread(ALL_ANSWERS_WITHIN_MS)), [ON]);
+}
+
+#[test]
+fn a_command_to_a_lamp_that_was_asked_before_still_ends_the_step() {
+    let mut eng = engine(FIRST_OF_THREE);
+    pressed(&mut eng, &three_unread(0));
+    assert_eq!(answered(&mut eng, (LAMP, None), &three_unread, 50), []);
+    told(&mut eng, commanded(LAMP, Commander::SomebodyElse), &three_unread(200));
+    assert_eq!(eng.counters().continuations_pending, 0);
 }

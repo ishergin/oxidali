@@ -32,7 +32,7 @@ fn branch(condition: &str, at: &WorldSnapshot) -> Option<bool> {
         "{HELPERS}rule \"r\" {{ when http trigger do if {condition} {{ log(\"yes\") }} else {{ log(\"no\") }} log(\"after\") }}"
     ));
     let mut out = eng.handle(run("r"), at);
-    for target in eng.take_asks() {
+    while let Some(target) = eng.take_asks().pop() {
         out.extend(answered(&mut eng, target, None, at));
     }
     let outcome = out.remove(0);

@@ -1,4 +1,5 @@
 use dali2rust_contracts::msg::ClusterHintTarget;
+use dali2rust_rules_model::limits::MAX_ASKED_TARGETS;
 use dali2rust_rules_model::{LightTarget, TriggerKind};
 
 use super::chain::ChainKey;
@@ -37,9 +38,35 @@ pub(crate) struct EventCtx {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Asked {
+    pub since_ms: u64,
     pub target: LightTarget,
-    pub at_ms: u64,
     pub lit: Option<bool>,
+    before: [Option<(LightTarget, Option<bool>)>; MAX_ASKED_TARGETS - 1],
+}
+
+impl Asked {
+    pub const fn first(target: LightTarget, since_ms: u64) -> Self {
+        Self { since_ms, target, lit: None, before: [None; MAX_ASKED_TARGETS - 1] }
+    }
+
+    pub fn has_room(&self) -> bool {
+        self.before.iter().any(Option::is_none)
+    }
+
+    pub fn then(mut self, target: LightTarget) -> Self {
+        if let Some(free) = self.before.iter_mut().find(|row| row.is_none()) {
+            *free = Some((self.target, self.lit));
+        }
+        Self { target, lit: None, ..self }
+    }
+
+    pub fn rows(&self) -> impl Iterator<Item = (LightTarget, Option<bool>)> + '_ {
+        self.before.iter().copied().flatten().chain(std::iter::once((self.target, self.lit)))
+    }
+
+    pub fn includes(&self, target: &LightTarget) -> bool {
+        self.rows().any(|(asked, _)| asked == *target)
+    }
 }
 
 impl EventCtx {

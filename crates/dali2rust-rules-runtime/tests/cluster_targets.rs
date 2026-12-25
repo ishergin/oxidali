@@ -217,6 +217,53 @@ fn while_nobody_knows_the_channel_nor_our_own_lamps_the_lamps_are_asked() {
 }
 
 #[test]
+fn every_own_group_of_a_channel_is_asked_until_one_is_lit() {
+    let toggle = "rule \"far\" { when http trigger do cluster.channel(3).toggle() }";
+    let run = EngineInput::RunRule { name: "far", dry: false };
+    let whole = |id| LightTarget::Group(GroupRef { adapter_id: 0, id });
+    let on = LightVerb::On { level: None };
+    for (first, second, verb) in [
+        (Some(false), Some(true), LightVerb::Off),
+        (None, Some(true), LightVerb::Off),
+        (Some(false), Some(false), on),
+        (Some(false), None, on),
+        (None, Some(false), on),
+    ] {
+        let port = known_cluster();
+        let both = with_our_part(&port, our_part(false, 0b11, false)).with_view(|view| view.groups.push(GroupState { id: OURS + 1, ..our_part(false, 0b100, false) }));
+        port.with(|c| c.linked = vec![(0, OURS as u8), (0, OURS as u8 + 1)]);
+        let mut eng = engine(toggle);
+        assert_eq!((eng.handle(run.clone(), &both), eng.take_asks()), (vec![], vec![whole(OURS)]));
+        assert_eq!((answered(&mut eng, whole(OURS), first, &both), eng.take_asks()), (vec![], vec![whole(OURS + 1)]), "{first:?}");
+        let out = answered(&mut eng, whole(OURS + 1), second, &both);
+        let Some(Effect::ClusterLight { verb: done, .. }) = only(&out).effects.first() else { panic!("{first:?} {second:?}: {out:?}") };
+        assert_eq!(*done, verb, "{first:?} {second:?}");
+    }
+}
+
+#[test]
+fn a_lit_group_of_ours_needs_no_second_question_and_a_silent_one_leaves_the_known_dark_one() {
+    let toggle = "rule \"far\" { when http trigger do cluster.channel(3).toggle() }";
+    let run = EngineInput::RunRule { name: "far", dry: false };
+    let whole = |id| LightTarget::Group(GroupRef { adapter_id: 0, id });
+    let at = |port: &FakePort, first_is_known| {
+        let both = with_our_part(port, our_part(false, 0b11, first_is_known)).with_view(|view| view.groups.push(GroupState { id: OURS + 1, ..our_part(false, 0b100, false) }));
+        port.with(|c| c.linked = vec![(0, OURS as u8), (0, OURS as u8 + 1)]);
+        both
+    };
+    for (first_is_known, asked, said, done) in [(false, OURS, Some(true), LightVerb::Off), (true, OURS + 1, None, LightVerb::On { level: None })] {
+        let port = known_cluster();
+        let world = at(&port, first_is_known);
+        let mut eng = engine(toggle);
+        assert_eq!((eng.handle(run.clone(), &world), eng.take_asks()), (vec![], vec![whole(asked)]));
+        let out = answered(&mut eng, whole(asked), said, &world);
+        assert_eq!(eng.take_asks(), []);
+        let Some(Effect::ClusterLight { verb, .. }) = only(&out).effects.first() else { panic!("{out:?}") };
+        assert_eq!(*verb, done);
+    }
+}
+
+#[test]
 fn a_condition_on_the_channel_never_takes_our_own_part_for_the_whole() {
     let port = known_cluster();
     let dark = with_our_part(&port, our_part(false, 0b11, true));

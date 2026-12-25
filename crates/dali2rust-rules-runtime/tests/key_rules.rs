@@ -110,7 +110,7 @@ fn powered(states: &[(u8, Option<bool>)]) -> WorldSnapshot {
 
 fn verb_of(engine: &mut Engine, world: &WorldSnapshot) -> Option<LightVerb> {
     let mut acted = effects(engine, press(), world);
-    for target in engine.take_asks() {
+    while let Some(target) = engine.take_asks().pop() {
         acted.extend(answered(engine, target, None, world).into_iter().flat_map(|outcome| outcome.effects));
     }
     match acted.first() {
