@@ -1,12 +1,12 @@
 use std::collections::VecDeque;
 
 use dali2rust_rules_model::limits::MAX_ACTIONS_EXPANDED;
-use dali2rust_rules_model::{Condition, DimDirection, Rule, ValueExpr};
+use dali2rust_rules_model::{Condition, Rule, ValueExpr};
 
 use super::cause::{Cause, EventCtx};
 use super::counters::{bump, EngineCounters};
 use super::eval::{eval_condition, eval_value, false_because, EvalEnv, Unevaluable};
-use super::outcome::{ActivationOutcome, Effect, PartialReason};
+use super::outcome::{ActivationOutcome, Effect, LightVerb, PartialReason};
 use super::rulebook::Rulebook;
 use super::state::Volatile;
 use super::steps::{flatten, FlatStep};
@@ -47,7 +47,7 @@ pub(crate) struct Job {
     pub rule: String,
     pub cause: Cause,
     pub hold_hcl: bool,
-    pub dim: Option<DimDirection>,
+    pub dim: Option<LightVerb>,
     budget_left: u32,
     steps: VecDeque<FlatStep>,
     effects: Vec<Effect>,

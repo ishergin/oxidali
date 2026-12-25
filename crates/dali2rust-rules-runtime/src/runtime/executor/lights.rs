@@ -17,12 +17,34 @@ pub(super) struct MergedLight {
     setpoint: LightSetpoint,
     hold_hcl: bool,
     bound: bool,
+    lamps: u64,
 }
 
 impl MergedLight {
     fn absorb(&mut self, later: &MergedLight) {
         self.setpoint.merge_from(&later.setpoint);
     }
+
+    fn moves_lamps_of(&self, other: &MergedLight) -> bool {
+        adapter_of(&self.target) == adapter_of(&other.target) && self.lamps & other.lamps != 0
+    }
+}
+
+const fn adapter_of(target: &LightTarget) -> u8 {
+    match target {
+        LightTarget::Lamp(lamp) => lamp.adapter_id,
+        LightTarget::Group(group) => group.adapter_id,
+        LightTarget::Broadcast { adapter_id } => *adapter_id,
+    }
+}
+
+fn lamps_of(target: &LightTarget, snapshot: &WorldSnapshot) -> u64 {
+    let known = match target {
+        LightTarget::Lamp(lamp) => 1u64.checked_shl(u32::from(lamp.id)),
+        LightTarget::Group(group) => snapshot.group(group.adapter_id, group.id).map(|group| group.members),
+        LightTarget::Broadcast { .. } => None,
+    };
+    known.filter(|lamps| *lamps != 0).unwrap_or(u64::MAX)
 }
 
 #[derive(Default)]
@@ -41,6 +63,8 @@ impl LightSeries {
             self.lights.push(light);
             return;
         };
+        let lights = &self.lights;
+        self.open.retain(|(open, slot)| *open == key || !lights[*slot].moves_lamps_of(&light));
         match self.open.iter_mut().find(|(open, _)| *open == key) {
             Some((_, slot)) if self.lights[*slot].hold_hcl == light.hold_hcl => {
                 self.lights[*slot].absorb(&light);
@@ -109,7 +133,7 @@ impl EffectExecutor<'_> {
             }
             None => LightSetpoint::default(),
         };
-        Some(MergedLight { at, target: *target, setpoint, hold_hcl, bound })
+        Some(MergedLight { at, target: *target, setpoint, hold_hcl, bound, lamps: lamps_of(target, snapshot) })
     }
 
     pub(super) fn publish_light(&self, light: MergedLight, corr: u64) -> bool {
@@ -245,7 +269,9 @@ impl EffectExecutor<'_> {
 #[cfg(test)]
 mod merge_tests {
     use super::*;
+    use crate::runtime::engine::GroupState;
     use dali2rust_contracts::msg::{ColorMode, ColorValue, PowerState};
+    use dali2rust_rules_model::{GroupRef, LampRef};
 
     fn sp(power: PowerState, level: Option<u8>, color: Option<ColorValue>) -> LightSetpoint {
         LightSetpoint { power, level, color }
@@ -287,7 +313,43 @@ mod merge_tests {
     }
 
     fn light(at: usize, target: LightTarget, setpoint: LightSetpoint) -> MergedLight {
-        MergedLight { at, target, setpoint, hold_hcl: true, bound: true }
+        let lamps = lamps_of(&target, &WorldSnapshot::empty(0).with_view(|view| view.groups.extend([room(1, 0b0011), room(2, 0b1100)])));
+        MergedLight { at, target, setpoint, hold_hcl: true, bound: true, lamps }
+    }
+
+    fn room(id: u16, members: u64) -> GroupState {
+        GroupState { adapter_id: 0, id, any_on: true, all_off: false, members, power_known: true }
+    }
+
+    fn merged(lights: &[(LightTarget, LightSetpoint)]) -> Vec<(usize, Option<u8>)> {
+        let mut series = LightSeries::default();
+        for (at, (target, setpoint)) in lights.iter().enumerate() {
+            series.absorb(light(at, *target, setpoint.clone()));
+        }
+        series.lights.iter().map(|light| (light.at, light.setpoint.level)).collect()
+    }
+
+    #[test]
+    fn a_light_is_not_moved_before_another_that_drives_the_same_lamps() {
+        let at = |level| sp(PowerState::On, Some(level), None);
+        let lamp = |id| LightTarget::Lamp(LampRef { id, adapter_id: 0 });
+        let group = |id| LightTarget::Group(GroupRef { id, adapter_id: 0 });
+        let (all, other_line) = (LightTarget::Broadcast { adapter_id: 0 }, LightTarget::Broadcast { adapter_id: 1 });
+        let kept = vec![(0, Some(10)), (1, Some(20)), (2, Some(30))];
+        let joined = vec![(0, Some(30)), (1, Some(20))];
+        for (first, between, expected) in [
+            (lamp(0), group(1), &kept),
+            (group(1), lamp(1), &kept),
+            (lamp(0), all, &kept),
+            (group(1), group(9), &kept),
+            (lamp(0), group(2), &joined),
+            (group(1), group(2), &joined),
+            (lamp(0), lamp(1), &joined),
+            (lamp(0), other_line, &joined),
+        ] {
+            let list = [(first, at(10)), (between, at(20)), (first, at(30))];
+            assert_eq!(&merged(&list), expected, "{first:?} {between:?}");
+        }
     }
 
     #[test]

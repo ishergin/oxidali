@@ -24,11 +24,11 @@ pub(super) fn alternated(env: &mut ExecEnv<'_>, job: &mut Job, op: &LightOp, lit
     }
     let starts = job.cause.ctx.value == Some(i64::from(ButtonEvent::LongPressStart.code()));
     let dry = job.cause.is_dry();
-    let direction = *job.dim.get_or_insert_with(|| env.vol.next_dim(&job.rule, starts.then_some(lit), dry));
-    Some(match direction {
+    let verb = job.dim.get_or_insert_with(|| match env.vol.next_dim(&job.rule, starts.then_some(lit), dry) {
         DimDirection::Up if lit == Some(false) => LightVerb::Step(StepKind::OnAndUp),
         direction => held(direction),
-    })
+    });
+    Some(*verb)
 }
 
 pub(super) const fn held(direction: DimDirection) -> LightVerb {

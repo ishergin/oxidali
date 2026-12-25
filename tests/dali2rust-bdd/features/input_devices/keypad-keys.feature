@@ -459,3 +459,57 @@ Feature: The controller runs the action of a key and gives the button its own pa
     And a 24-bit input event frame 06 80 C8 is observed on the bus
     And a 24-bit input event frame 06 82 58 is observed on the bus
     Then the cluster hub should carry from this controller the commands [{"channel":[16,1,5],"dim":"on_and_step_up","source":"rules"}] in this order, each twice with one sequence number
+
+  @id:KEYPAD-140
+  Scenario: A key used again owes nothing of the list that waited in its pause
+    Given adapter 0 has a discovered and bound virtual lamp 1 on physical device 0
+    And an ordinary panel answers at control-device address 5
+    And the keys at address 5 send every event with their address
+    When input devices are scanned on adapter 0 and the scan succeeds
+    And I POST JSON {} to "/api/v1/adapters/0/input-devices/5/events/setup"
+    Then the last operation eventually succeeds within the full-segment budget
+    When I save {"action":{"kind":"commands","depends_on":null,"lit":[{"command":"level","target":{"scope":"virtual_lamp","adapter_id":0,"id":1},"level":200},{"command":"pause","pause_ms":1000},{"command":"off","target":{"scope":"virtual_lamp","adapter_id":0,"id":1}}],"dark":[],"repeats":false}} to key 0 of button 5 for a short_press
+    And I save {"action":{"kind":"on","targets":[{"scope":"virtual_lamp","adapter_id":0,"id":1}],"level":90}} to key 0 of button 5 for a double_press
+    And I save {"action":{"kind":"on_then_off","targets":[{"scope":"group","adapter_id":0,"id":3}],"level":128,"seconds":2}} to key 1 of button 5 for a short_press
+    Given the DALI mock transport trace is cleared
+    When a 24-bit input event frame 0A 80 02 is observed on the bus
+    Then the DALI mock transport forward trace should eventually be exactly "00C8"
+    When a 24-bit input event frame 0A 80 05 is observed on the bus
+    Then the DALI mock transport forward trace should eventually be exactly "00C8, 005A"
+    When a 24-bit input event frame 0A 84 02 is observed on the bus
+    Then the DALI mock transport forward trace should eventually be exactly "00C8, 005A, 8680, 8600"
+
+  @id:KEYPAD-141
+  Scenario: The first lamp of a held key decides how all its lamps are dimmed
+    Given adapter 0 has a discovered and bound virtual lamp 1 on physical device 0
+    And an ordinary panel answers at control-device address 5
+    And the keys at address 5 send every event with their address
+    When input devices are scanned on adapter 0 and the scan succeeds
+    And I POST JSON {} to "/api/v1/adapters/0/input-devices/5/events/setup"
+    Then the last operation eventually succeeds within the full-segment budget
+    When I save {"action":{"kind":"dim","targets":[{"scope":"virtual_lamp","adapter_id":0,"id":1},{"scope":"group","adapter_id":0,"id":3}]}} to key 0 of button 5 for a long_press_start
+    And I PUT JSON {"power":"off"} to "/api/v1/adapters/0/virtual-lamps/1/target-state"
+    Then the JSON pointer "/state/power" at "/api/v1/adapters/0/virtual-lamps/1" should eventually be "off"
+    Given the DALI mock transport trace is cleared
+    When a 24-bit input event frame 0A 80 09 is observed on the bus
+    Then the DALI mock transport forward trace should eventually be exactly "0108, 8708"
+
+  @id:KEYPAD-142
+  Scenario: An imported table of key actions brings back the action that was changed
+    Given adapter 0 has a discovered and bound virtual lamp 1 on physical device 0
+    And an ordinary panel answers at control-device address 5
+    And the keys at address 5 send every event with their address
+    When input devices are scanned on adapter 0 and the scan succeeds
+    And I POST JSON {} to "/api/v1/adapters/0/input-devices/5/events/setup"
+    Then the last operation eventually succeeds within the full-segment budget
+    When I save {"action":{"kind":"on","targets":[{"scope":"virtual_lamp","adapter_id":0,"id":1}],"level":50}} to key 0 of button 5 for a short_press
+    And I export "/api/v1/config/slices/key_actions" once it is stored and keep the body
+    And I save {"action":{"kind":"on","targets":[{"scope":"virtual_lamp","adapter_id":0,"id":1}],"level":90}} to key 0 of button 5 for a short_press
+    Then the JSON pointer "/action/level" at "/api/v1/adapters/0/input-devices/5/keys/0/short_press" should eventually be 90
+    When I PUT the kept body to "/api/v1/config/slices/key_actions"
+    Then the response status should be 202
+    And the last operation eventually succeeds
+    And the JSON pointer "/action/level" at "/api/v1/adapters/0/input-devices/5/keys/0/short_press" should eventually be 50
+    Given the DALI mock transport trace is cleared
+    When a 24-bit input event frame 0A 80 02 is observed on the bus
+    Then the DALI mock transport forward trace should eventually be exactly "0032"

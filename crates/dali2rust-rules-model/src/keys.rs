@@ -40,6 +40,11 @@ pub fn is_reserved_name(name: &str) -> bool {
 }
 
 #[must_use]
+pub fn are_of_one_key(name: &str, other: &str) -> bool {
+    is_reserved_name(name) && name.split(' ').next() == other.split(' ').next()
+}
+
+#[must_use]
 pub fn key_rules(origin: &KeyOrigin<'_>, action: &KeyAction) -> Vec<Rule> {
     let plain = |actions| vec![origin.rule(origin.name.to_owned(), origin.starts(action.repeats()), actions)];
     let each = |op: LightOp| lights(&action.targets, &[op]);

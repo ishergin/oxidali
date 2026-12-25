@@ -1,3 +1,4 @@
+use dali2rust_contracts::msg::StepKind;
 use dali2rust_domain::dali::dev103::ButtonEvent;
 use dali2rust_domain::key_actions::{KeyAction, KeyCommands, KeyEffect, KeyStep, KeyTarget, KeyVerb};
 use dali2rust_rules_lang::RulesLangV1;
@@ -221,6 +222,52 @@ fn a_hold_dims_the_other_way_each_time_and_scenes_follow_one_another() {
         _ => None,
     });
     assert_eq!(scenes, [Some(1), Some(SCENE), Some(1)]);
+}
+
+#[test]
+fn the_first_lamp_decides_how_a_hold_dims_all_the_lamps() {
+    let both = |verb| vec![on(HALL, verb), on(PORCH, verb)];
+    for (lit, verb) in [
+        (&[HALL][..], LightVerb::DimUp),
+        (&[PORCH], LightVerb::Step(StepKind::OnAndUp)),
+        (&[], LightVerb::Step(StepKind::OnAndUp)),
+    ] {
+        let mut engine = with(rules(0, ButtonEvent::LongPressStart, &[lamp(HALL), lamp(PORCH)], KeyEffect::Dim));
+        let start = event(0, InputEventKind::LongPressStart, ButtonEvent::LongPressStart.code());
+        assert_eq!(effects(&mut engine, start, &world(0, lit)), both(verb), "lit {lit:?}");
+    }
+}
+
+#[test]
+fn another_action_of_the_same_key_ends_the_pause_of_the_last_one() {
+    let hold = || event(0, InputEventKind::LongPressStart, ButtonEvent::LongPressStart.code());
+    let mut keys = slow();
+    keys.extend(rules(0, ButtonEvent::LongPressStart, &[lamp(PORCH)], KeyEffect::Off));
+    keys.extend(rules(1, ButtonEvent::ShortPress, &[lamp(PORCH)], KeyEffect::Off));
+    let another_key = || event(1, InputEventKind::ShortPress, ButtonEvent::ShortPress.code());
+    let nexts: [(fn() -> EngineInput<'static>, u32); 3] = [(press, 1), (hold, 1), (another_key, 0)];
+    for (next, dropped) in nexts {
+        let mut engine = with(keys.clone());
+        effects(&mut engine, press(), &world(0, &[]));
+        effects(&mut engine, next(), &world(500, &[HALL]));
+        let rest = effects(&mut engine, EngineInput::Tick, &world(SECOND, &[HALL]));
+        assert_eq!(rest.is_empty(), dropped == 1, "what the first press still owed");
+        assert_eq!(engine.counters().continuations_dropped, dropped);
+    }
+}
+
+#[test]
+fn a_light_that_goes_out_by_itself_ends_no_pause_of_its_key() {
+    let mut keys = timed();
+    let owed = [KeyStep::Wait(10_000), KeyStep::Light { target: lamp(PORCH), verb: KeyVerb::Max }];
+    let list = KeyCommands { depends_on: None, lit: owed.to_vec(), dark: Vec::new(), repeats: false };
+    keys.extend(rules(0, ButtonEvent::DoublePress, &[], KeyEffect::Commands(list)));
+    let mut engine = with(keys);
+    effects(&mut engine, press(), &world(0, &[]));
+    effects(&mut engine, event(0, InputEventKind::DoublePress, ButtonEvent::DoublePress.code()), &world(1, &[HALL]));
+    assert_eq!(effects(&mut engine, EngineInput::Tick, &world(5 * SECOND, &[HALL])), vec![on(HALL, LightVerb::Off)]);
+    let rest = effects(&mut engine, EngineInput::Tick, &world(10 * SECOND + 1, &[]));
+    assert_eq!(rest, vec![on(PORCH, LightVerb::RecallMax)]);
 }
 
 #[test]
