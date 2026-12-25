@@ -520,12 +520,18 @@ fn pump_queue(state: &mut PollerState, deps: &PollerWiring) {
     if probe_ready {
         publish_health_probe(state, deps);
     }
-    if let Some(target) = read_ready
-        .then(|| state.sweep_queue.pop_front().or_else(|| state.queue.pop_front()))
-        .flatten()
-    {
+    if let Some(target) = read_ready.then(|| next_read(state, deps)).flatten() {
         publish_read(state, deps, target);
     }
+}
+
+fn next_read(state: &mut PollerState, deps: &PollerWiring) -> Option<PollTarget> {
+    while let Some(target) = state.sweep_queue.pop_front() {
+        if !target.settles() || deps.read_port.may_be_read(target.adapter_id, target.short_address) {
+            return Some(target);
+        }
+    }
+    state.queue.pop_front()
 }
 
 fn background_may_start(state: &mut PollerState, deps: &PollerWiring) -> bool {
@@ -798,7 +804,7 @@ fn queue_settle_reads(state: &mut PollerState, deps: &PollerWiring, moved: Optio
     let adapter_id = moved.adapter_id;
     let targets = || deps.read_port.list_poll_targets(adapter_id).targets;
     for short_address in settle_shorts(&moved, targets) {
-        queue_settle_read(
+        owe_a_first_settle_read(
             state,
             PollTarget {
                 adapter_id,
@@ -811,13 +817,23 @@ fn queue_settle_reads(state: &mut PollerState, deps: &PollerWiring, moved: Optio
     }
 }
 
-fn queue_settle_read(state: &mut PollerState, target: PollTarget) {
-    let owed = |queued: &PollTarget| {
+fn owed_settle_read<'a>(state: &'a mut PollerState, target: &PollTarget) -> Option<&'a mut PollTarget> {
+    state.sweep_queue.iter_mut().find(|queued| {
         queued.settles()
             && queued.adapter_id == target.adapter_id
             && queued.short_address == target.short_address
-    };
-    if !state.sweep_queue.iter().any(owed) {
+    })
+}
+
+fn owe_a_first_settle_read(state: &mut PollerState, target: PollTarget) {
+    match owed_settle_read(state, &target) {
+        Some(owed) => owed.purpose = target.purpose,
+        None => state.sweep_queue.push_back(target),
+    }
+}
+
+fn queue_settle_read(state: &mut PollerState, target: PollTarget) {
+    if owed_settle_read(state, &target).is_none() {
         state.sweep_queue.push_back(target);
     }
 }
@@ -1096,7 +1112,9 @@ fn cool_absent_device(state: &mut PollerState, counters: &PollerCounters, adapte
 #[cfg(test)]
 mod tests {
     use super::*;
-    use dali2rust_contracts::msg::ButtonAnswer;
+    use dali2rust_contracts::msg::{
+        ButtonAnswer, DaliLevelTransitionAppliedEvent, DaliTargetScope, LevelTransition, RuntimeSource,
+    };
     use dali2rust_test_support::{try_wait_until, ActiveRole, RunningOperation, WatchedButtons};
 
     fn outcomes(identity: AttributeGroupReadOutcome) -> DaliAttributeReadOutcomesEvent {
@@ -1180,6 +1198,7 @@ mod tests {
             declares_switching: false,
             dali_groups: 0,
             last_active_level_known: true,
+            level_limits_known: true,
         };
         let mask = groups_mask_for(&settings, &target);
         assert_eq!(mask & DaliAttributeGroup::SceneColours.mask_bit(), 0);
@@ -1261,6 +1280,10 @@ mod tests {
     impl PollTargetReadPort for NullPort {
         fn list_poll_targets(&self, _adapter_id: u8) -> PollTargetSelection {
             PollTargetSelection { targets: Vec::new(), excluded_unbound: 0, adapter_enabled: true }
+        }
+
+        fn may_be_read(&self, _adapter_id: u8, _short_address: u8) -> bool {
+            true
         }
     }
 
@@ -1381,12 +1404,65 @@ mod tests {
 
     #[test]
     fn a_gear_that_never_ends_its_fade_is_not_read_for_ever() {
-        for (fading_for, read_again) in [(Duration::ZERO, true), (LONGEST_FADE_TIME, false)] {
+        for (fading_for, read_again) in [(LONGEST_FADE_TIME / 2, true), (LONGEST_FADE_TIME, false)] {
             let mut state = test_state();
             let since = Instant::now().checked_sub(fading_for).expect("the clock runs longer than a fade");
             let purpose = ReadPurpose::Settle { contended: 0, fading_since: Some(since) };
             read_again_while_the_fade_runs(&mut state, PollTarget { purpose, ..poll_target(9) }, true);
-            assert_eq!(!state.sweep_queue.is_empty(), read_again, "fading for {fading_for:?}");
+            let queued: Vec<_> = state.sweep_queue.iter().map(|target| target.purpose).collect();
+            let kept: &[ReadPurpose] = if read_again { &[purpose] } else { &[] };
+            assert_eq!(queued, kept, "the fade is timed from the first read that saw it, {fading_for:?} ago");
+        }
+    }
+
+    fn dimmed_again(state: &mut PollerState, deps: &PollerWiring) {
+        let applied = DaliLevelTransitionAppliedEvent {
+            registry_adapter_id: 0,
+            scope: DaliTargetScope::Short,
+            virtual_lamp_id: None,
+            short_address: Some(9),
+            group_id: None,
+            transition: LevelTransition::Up,
+            source: RuntimeSource::Api,
+            applied_at_mono_ms: 0,
+            hold_hcl: false,
+        };
+        queue_settle_reads(state, deps, moved_by_us(&applied));
+    }
+
+    #[test]
+    fn a_fresh_move_starts_the_fade_of_the_read_its_gear_already_owes_anew() {
+        let t = test_deps();
+        let since = Instant::now().checked_sub(LONGEST_FADE_TIME).expect("the clock runs longer than a fade");
+        let late = ReadPurpose::Settle { contended: 2, fading_since: Some(since) };
+        let mut state = test_state();
+        queue_settle_read(&mut state, PollTarget { purpose: late, ..poll_target(9) });
+        dimmed_again(&mut state, &t.deps);
+        let purposes = |state: &PollerState| state.sweep_queue.iter().map(|target| target.purpose).collect::<Vec<_>>();
+        assert_eq!(purposes(&state), [FIRST_SETTLE_READ], "one read, and all of the new fade ahead of it");
+        requeue_target(&mut state, PollTarget { purpose: late, ..poll_target(9) });
+        assert_eq!(purposes(&state), [FIRST_SETTLE_READ], "a read on its way back takes nothing from the newer one");
+    }
+
+    #[test]
+    fn a_settle_read_kept_while_passive_goes_to_no_forgotten_gear_and_no_disabled_adapter() {
+        let ports: [(Arc<dyn PollerReadPort>, Option<u8>); 3] = [
+            (Arc::new(ListsGears(&[1])), Some(1)),
+            (Arc::new(ListsGears(&[2])), None),
+            (Arc::new(TwoAdapters { zero_enabled: AtomicBool::new(false) }), None),
+        ];
+        for (port, read) in ports {
+            let mut t = test_deps();
+            t.deps.role = Arc::new(PassiveRole);
+            let mut state = test_state();
+            state.settings.enabled = false;
+            queue_settle_read(&mut state, PollTarget { purpose: FIRST_SETTLE_READ, ..poll_target(1) });
+            pump_queue(&mut state, &t.deps);
+            assert_eq!(state.sweep_queue.len(), 1, "a passive controller keeps what it owes");
+            (t.deps.role, t.deps.read_port) = (Arc::new(ActiveRole), port);
+            pump_queue(&mut state, &t.deps);
+            assert_eq!(state.outstanding.map(|out| out.target.short_address), read);
+            assert!(state.sweep_queue.is_empty());
         }
     }
 
@@ -1471,6 +1547,7 @@ mod tests {
             declares_switching: false,
             dali_groups: 0,
             last_active_level_known: true,
+            level_limits_known: true,
         }
     }
 
@@ -1480,6 +1557,10 @@ mod tests {
         fn list_poll_targets(&self, _adapter_id: u8) -> PollTargetSelection {
             let targets = self.0.iter().map(|short| gear_view(*short)).collect();
             PollTargetSelection { targets, excluded_unbound: 0, adapter_enabled: true }
+        }
+
+        fn may_be_read(&self, _adapter_id: u8, short_address: u8) -> bool {
+            self.0.contains(&short_address)
         }
     }
 
@@ -1631,6 +1712,10 @@ mod tests {
             let enabled = adapter_id != 0 || self.zero_enabled.load(Ordering::Relaxed);
             let targets = if enabled { vec![gear_view(1)] } else { Vec::new() };
             PollTargetSelection { targets, excluded_unbound: 0, adapter_enabled: enabled }
+        }
+
+        fn may_be_read(&self, adapter_id: u8, short_address: u8) -> bool {
+            self.list_poll_targets(adapter_id).targets.iter().any(|gear| gear.short_address == short_address)
         }
     }
 

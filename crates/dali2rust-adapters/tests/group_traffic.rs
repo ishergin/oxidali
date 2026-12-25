@@ -32,6 +32,14 @@ const OWN_DIMMING: [&str; 6] = ["up", "down", "step_up", "step_down", "on_and_st
 const MIREK_PER_KELVIN: u64 = 1_000_000;
 const TC_RANGE: (u16, u16) = (153, 370);
 const OVERLAPPING_GROUPS: [(u8, u8); 6] = [(0, 1), (1, 0), (1, 2), (2, 1), (1, 3), (3, 1)];
+const GROUP_ZERO: &str = "/api/v1/adapters/0/groups/0/target-state";
+const IN_GROUP_ZERO: [usize; 4] = [0, 1, 2, 6];
+const TO_GROUP_ZERO: u8 = 0x81;
+const RECALL_MAX_LEVEL: u8 = 0x05;
+const RECALL_MIN_LEVEL: u8 = 0x06;
+const STEP_DOWN_AND_OFF: u8 = 0x07;
+const ON_AND_STEP_UP: u8 = 0x08;
+const TWO_SECONDS_OF_FADE: u8 = 4;
 const SEND_PATIENCE: Duration = Duration::from_secs(1);
 
 struct Lamp {
@@ -113,6 +121,17 @@ fn installation() -> SimDaliTransport {
 
 impl Rig {
     fn commissioned() -> Self {
+        let mut rig = Self::scanned();
+        for short in 0..LAMPS.len() {
+            rig.read(short as u64, &["common_102", "groups", "scenes", "runtime_status"]);
+        }
+        rig.settle("the first reading");
+        rig.on_the_wire(&[[BROADCAST & 0xFE, LIT_ONCE]]);
+        rig.settle("the first light");
+        rig
+    }
+
+    fn scanned() -> Self {
         let wire = Arc::new(Mutex::new(installation()));
         let (router, _hub, runtime) = build_http_test_stack(
             "0.1.0-test",
@@ -129,11 +148,7 @@ impl Rig {
         for short in 0..LAMPS.len() {
             let binding = format!("/api/v1/adapters/0/virtual-lamps/{short}/binding");
             rig.send("PUT", &binding, &json!({ "physical_short_address": short }));
-            rig.read(short as u64, &["common_102", "groups", "scenes", "runtime_status"]);
         }
-        rig.settle("the first reading");
-        rig.on_the_wire(&[[BROADCAST & 0xFE, LIT_ONCE]]);
-        rig.settle("the first light");
         rig
     }
 
@@ -153,6 +168,22 @@ impl Rig {
         let answer = self.router.dispatch("GET", DEVICES, &[]).into_body_bytes();
         let list: Value = serde_json::from_slice(&answer).unwrap_or(Value::Null);
         list["physical_devices"].as_array().cloned().unwrap_or_default()
+    }
+
+    fn levels(&self, shorts: [usize; 4]) -> [Option<u64>; 4] {
+        let devices = self.devices();
+        let of = |short| devices.iter().find(|device| device["short_address"] == short);
+        shorts.map(|short| of(short).and_then(|device| device["state"]["level"].as_u64()))
+    }
+
+    fn held(&self, shorts: [usize; 4], of: fn(&Gear) -> u8) -> [Option<u64>; 4] {
+        let wire = self.wire.lock().expect("the simulated wire");
+        shorts.map(|short| Some(u64::from(of(&wire.fleet().gears()[short]))))
+    }
+
+    fn ends_with_what_group_zero_holds(&self, after: &str) {
+        let read = || self.levels(IN_GROUP_ZERO) == self.held(IN_GROUP_ZERO, |gear| gear.level);
+        assert!(try_wait_until(read, SETTLE), "{after}: {:?}, {:?}", self.levels(IN_GROUP_ZERO), self.held(IN_GROUP_ZERO, |gear| gear.level));
     }
 
     fn differences(&self) -> Vec<String> {
@@ -403,4 +434,47 @@ fn a_group_switched_off_before_its_dim_was_read_is_read_when_it_comes_on_again()
     rig.send("PUT", DIMMED, &json!({ "power": "on" }));
     assert!(try_wait_until(|| settle_reads(&rig) == before + 2 * MEMBERS, SETTLE), "nobody knew the level each came back to");
     rig.settle("the light back on");
+}
+
+// IEC 62386-102 §9.4
+#[test]
+fn a_dimmed_group_faded_dark_comes_back_to_its_last_level_and_not_to_one_the_fade_passed() {
+    let mut rig = Rig::commissioned();
+    for gear in rig.wire.lock().expect("the simulated wire").fleet_mut().gears_mut() {
+        gear.fade_time = TWO_SECONDS_OF_FADE;
+    }
+    rig.send("PUT", GROUP_ZERO, &json!({ "dim": "up" }));
+    rig.send("PUT", GROUP_ZERO, &json!({ "power": "off" }));
+    let last = rig.held(IN_GROUP_ZERO, |gear| gear.last_active_level);
+    let caught = |(level, last): (Option<u64>, Option<u64>)| level > Some(0) && level < last && level != Some(u64::from(LIT_ONCE));
+    let read_in_mid_fade = try_wait_until(|| rig.levels(IN_GROUP_ZERO).into_iter().zip(last).any(caught), SETTLE);
+    assert!(read_in_mid_fade, "{:?} on the way from {last:?}", rig.levels(IN_GROUP_ZERO));
+    assert!(try_wait_until(|| rig.levels(IN_GROUP_ZERO) == [Some(0); 4], SETTLE), "{:?}", rig.levels(IN_GROUP_ZERO));
+    rig.send("PUT", GROUP_ZERO, &json!({ "power": "on" }));
+    let back = try_wait_until(|| rig.levels(IN_GROUP_ZERO) == last, SETTLE);
+    assert!(back, "{:?}, and the gears went to {last:?}", rig.levels(IN_GROUP_ZERO));
+    rig.settle("the light back on");
+}
+
+// IEC 62386-102 §9.7.2
+#[test]
+fn a_recall_or_a_step_of_a_group_whose_limits_nobody_read_ends_with_what_the_gears_hold() {
+    let mut rig = Rig::scanned();
+    rig.wire.lock().expect("the simulated wire").fleet_mut().gears_mut().iter_mut().for_each(|gear| gear.set_level(LIT_ONCE));
+    for section in ["groups", "runtime_status"] {
+        IN_GROUP_ZERO.iter().for_each(|short| rig.read(*short as u64, &[section]));
+    }
+    rig.ends_with_what_group_zero_holds("the first reading");
+    let moves = [
+        ("step_up", RECALL_MAX_LEVEL),
+        ("step_down", RECALL_MIN_LEVEL),
+        ("step_down_and_off", ON_AND_STEP_UP),
+        ("on_and_step_up", STEP_DOWN_AND_OFF),
+    ];
+    for (own, foreign) in moves {
+        rig.send("PUT", GROUP_ZERO, &json!({ "dim": own }));
+        rig.ends_with_what_group_zero_holds(own);
+        rig.on_the_wire(&[[TO_GROUP_ZERO, foreign]]);
+        rig.ends_with_what_group_zero_holds(&format!("{foreign:02X}"));
+    }
 }

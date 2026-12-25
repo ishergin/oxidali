@@ -8,20 +8,30 @@ use dali2rust_domain::registry::PollTargetView;
 enum LeftUnknown {
     OnEveryGear,
     WithoutALastActiveLevel,
+    WithoutLevelLimits,
 }
 
 impl LeftUnknown {
-    // IEC 62386-102 §9.8.2, §11.3.3, §11.3.4, §11.3.12
+    // IEC 62386-102 §9.7.2, §9.8.2, §11.3.3, §11.3.4, §11.3.12
     const fn by(transition: LevelTransition) -> Option<Self> {
         match transition {
             LevelTransition::Up | LevelTransition::Down => Some(Self::OnEveryGear),
             LevelTransition::GoToLastActiveLevel => Some(Self::WithoutALastActiveLevel),
-            _ => None,
+            LevelTransition::RecallMaxLevel
+            | LevelTransition::RecallMinLevel
+            | LevelTransition::StepUp
+            | LevelTransition::StepDown
+            | LevelTransition::StepDownAndOff
+            | LevelTransition::OnAndStepUp => Some(Self::WithoutLevelLimits),
         }
     }
 
     fn on(self, gear: &PollTargetView) -> bool {
-        self == Self::OnEveryGear || !gear.last_active_level_known
+        match self {
+            Self::OnEveryGear => true,
+            Self::WithoutALastActiveLevel => !gear.last_active_level_known,
+            Self::WithoutLevelLimits => !gear.level_limits_known,
+        }
     }
 }
 
@@ -138,6 +148,7 @@ mod tests {
             declares_switching: false,
             dali_groups,
             last_active_level_known: short_address != 4,
+            level_limits_known: short_address != 2,
         }
     }
 
@@ -162,9 +173,18 @@ mod tests {
     }
 
     #[test]
-    fn a_transition_whose_level_the_registry_computes_settles_nothing() {
-        for transition in [LevelTransition::RecallMaxLevel, LevelTransition::RecallMinLevel] {
-            assert!(settled(&applied(DaliTargetScope::Broadcast, transition)).is_empty());
+    fn a_transition_the_registry_computes_from_the_limits_settles_the_gear_whose_limits_nobody_read() {
+        let bounded = [
+            LevelTransition::RecallMaxLevel,
+            LevelTransition::RecallMinLevel,
+            LevelTransition::StepUp,
+            LevelTransition::StepDown,
+            LevelTransition::StepDownAndOff,
+            LevelTransition::OnAndStepUp,
+        ];
+        for transition in bounded {
+            assert_eq!(settled(&applied(DaliTargetScope::Broadcast, transition)), vec![2], "{transition:?}");
+            assert!(settled(&applied(DaliTargetScope::Group, transition)).is_empty(), "{transition:?}");
         }
     }
 

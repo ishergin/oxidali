@@ -12,6 +12,7 @@ use super::persistence_slices::{
     decode_grown_slice, PersistablePollerSettingsSlice, PollerSettingsBeforeButtonWatchSlice,
     POLLER_SETTINGS_SLICE_VERSION,
 };
+use super::physical_devices::PhysicalDeviceRecord;
 use super::replaced_slices::ReplacedEntities;
 use super::store::{Inner, RegistryStore};
 
@@ -122,10 +123,7 @@ impl PollerSettingsReadPort for RegistryStore {
 impl PollTargetReadPort for RegistryStore {
     fn list_poll_targets(&self, adapter_id: u8) -> PollTargetSelection {
         let g = self.read_inner();
-        let adapter_enabled = g
-            .adapters
-            .get(usize::from(adapter_id))
-            .is_some_and(|adapter| adapter.enabled);
+        let adapter_enabled = adapter_enabled(&g, adapter_id);
         if !adapter_enabled {
             return PollTargetSelection {
                 targets: Vec::new(),
@@ -140,6 +138,20 @@ impl PollTargetReadPort for RegistryStore {
             adapter_enabled,
         }
     }
+
+    fn may_be_read(&self, adapter_id: u8, short_address: u8) -> bool {
+        let g = self.read_inner();
+        adapter_enabled(&g, adapter_id) && g.physical_devices.contains_key(&(adapter_id, short_address))
+    }
+}
+
+fn adapter_enabled(g: &Inner, adapter_id: u8) -> bool {
+    g.adapters.get(usize::from(adapter_id)).is_some_and(|adapter| adapter.enabled)
+}
+
+fn level_limits_known(rec: &PhysicalDeviceRecord) -> bool {
+    let read = &rec.attributes.common102;
+    read.min_level.is_some() && read.max_level.is_some()
 }
 
 fn poll_targets(g: &Inner, adapter_id: u8) -> (Vec<PollTargetView>, u16) {
@@ -172,6 +184,7 @@ fn poll_targets(g: &Inner, adapter_id: u8) -> (Vec<PollTargetView>, u16) {
                     .is_some_and(|set| set.contains(DomainDeviceType::Switching.code())),
                 dali_groups: rec.attributes.groups.membership.as_ref().map_or(0, |seen| seen.value),
                 last_active_level_known: rec.last_active_level.is_some(),
+                level_limits_known: level_limits_known(rec),
             })
         })
         .collect();
@@ -230,7 +243,25 @@ pub(crate) fn hydrate_poller_settings_inner(inner: &mut Inner, slice: &Persistab
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::runtime::registry::physical_devices::PhysicalDeviceRecord;
+    use dali2rust_domain::registry::{AttributeSource, ObservedValue};
+
+    #[test]
+    fn the_limits_of_a_gear_are_known_once_both_are_read() {
+        let read = |value| {
+            Some(ObservedValue {
+                value,
+                source: AttributeSource::Readback,
+                last_read_ms: Some(1),
+                last_write_confirmed_ms: None,
+            })
+        };
+        for (min, max, known) in [(false, false, false), (true, false, false), (false, true, false), (true, true, true)] {
+            let mut rec = PhysicalDeviceRecord::empty(0);
+            rec.attributes.common102.min_level = min.then(|| read(85)).flatten();
+            rec.attributes.common102.max_level = max.then(|| read(254)).flatten();
+            assert_eq!(level_limits_known(&rec), known, "{min} {max}");
+        }
+    }
     use dali2rust_bsp::psram::PsramBox;
     use dali2rust_contracts::msg::DeviceTypeSet;
     use serde::{Deserialize, Serialize};

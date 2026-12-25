@@ -49,6 +49,14 @@ impl PollTargetReadPort for StubRegistry {
             adapter_enabled: true,
         }
     }
+
+    fn may_be_read(&self, _adapter_id: u8, short_address: u8) -> bool {
+        lists(&self.devices, short_address)
+    }
+}
+
+fn lists(gears: &[PollTargetView], short_address: u8) -> bool {
+    gears.iter().any(|gear| gear.short_address == short_address)
 }
 
 impl PollerSettingsReadPort for StubRegistry {
@@ -58,15 +66,15 @@ impl PollerSettingsReadPort for StubRegistry {
 }
 
 fn device(short_address: u8) -> PollTargetView {
-    PollTargetView { short_address, is_dt8: false, is_dt6: false, declares_energy: false, declares_diagnostics: false, declares_switching: false, dali_groups: 0, last_active_level_known: true }
+    PollTargetView { short_address, is_dt8: false, is_dt6: false, declares_energy: false, declares_diagnostics: false, declares_switching: false, dali_groups: 0, last_active_level_known: true, level_limits_known: true }
 }
 
 fn bound_device(short_address: u8, is_dt8: bool) -> PollTargetView {
-    PollTargetView { short_address, is_dt8, is_dt6: false, declares_energy: false, declares_diagnostics: false, declares_switching: false, dali_groups: 0, last_active_level_known: true }
+    PollTargetView { short_address, is_dt8, is_dt6: false, declares_energy: false, declares_diagnostics: false, declares_switching: false, dali_groups: 0, last_active_level_known: true, level_limits_known: true }
 }
 
 fn bound_dt6_device(short_address: u8) -> PollTargetView {
-    PollTargetView { short_address, is_dt8: false, is_dt6: true, declares_energy: false, declares_diagnostics: false, declares_switching: false, dali_groups: 0, last_active_level_known: true }
+    PollTargetView { short_address, is_dt8: false, is_dt6: true, declares_energy: false, declares_diagnostics: false, declares_switching: false, dali_groups: 0, last_active_level_known: true, level_limits_known: true }
 }
 
 fn outcomes_event(short_address: u8, outcome: AttributeGroupReadOutcome) -> DaliAttributeReadOutcomesEvent {
@@ -1406,6 +1414,10 @@ impl PollTargetReadPort for ReplicatedSettings {
     fn list_poll_targets(&self, _adapter_id: u8) -> PollTargetSelection {
         PollTargetSelection { targets: self.devices.clone(), excluded_unbound: 0, adapter_enabled: true }
     }
+
+    fn may_be_read(&self, _adapter_id: u8, short_address: u8) -> bool {
+        lists(&self.devices, short_address)
+    }
 }
 
 impl PollerSettingsReadPort for ReplicatedSettings {
@@ -1480,6 +1492,10 @@ impl PollTargetReadPort for AdapterGate {
         let targets = if self.enabled { vec![device(1)] } else { Vec::new() };
         PollTargetSelection { targets, excluded_unbound: 0, adapter_enabled: self.enabled }
     }
+
+    fn may_be_read(&self, adapter_id: u8, short_address: u8) -> bool {
+        lists(&self.list_poll_targets(adapter_id).targets, short_address)
+    }
 }
 
 impl PollerSettingsReadPort for AdapterGate {
@@ -1518,6 +1534,10 @@ impl PollTargetReadPort for AdapterZeroSwitch {
         let enabled = adapter_id != 0 || self.enabled.load(Ordering::Relaxed);
         let targets = if enabled { vec![device(1), device(2)] } else { Vec::new() };
         PollTargetSelection { targets, excluded_unbound: 0, adapter_enabled: enabled }
+    }
+
+    fn may_be_read(&self, adapter_id: u8, short_address: u8) -> bool {
+        lists(&self.list_poll_targets(adapter_id).targets, short_address)
     }
 }
 
@@ -1663,6 +1683,7 @@ fn metered_device(short_address: u8, energy: bool, diagnostics: bool) -> PollTar
         declares_switching: false,
         dali_groups: 0,
         last_active_level_known: true,
+        level_limits_known: true,
     }
 }
 
@@ -2013,7 +2034,7 @@ fn an_up_or_down_is_read_back_from_the_gear_it_reached_with_the_poller_off() {
 }
 
 #[test]
-fn a_level_recall_is_not_read_back() {
+fn a_level_recall_between_known_limits_is_not_read_back() {
     let h = spawn_harness(grouped_installation(), true, Some(AttributeGroupReadOutcome::Success));
 
     publish_transition(&h.publisher, DaliTargetScope::Broadcast, 0, LevelTransition::RecallMaxLevel);
@@ -2198,6 +2219,26 @@ fn a_recall_of_a_last_active_level_nobody_knows_is_read_back_from_that_gear_alon
         publish_transition(&h.publisher, DaliTargetScope::Short, 2, LevelTransition::Up);
         wait_until(|| h.seen_len() == 2, WAIT);
         assert_eq!(seen_shorts(&h), vec![4, 2], "gear 1 went to a level the registry already holds");
+    }
+}
+
+// IEC 62386-102 §9.7.2
+#[test]
+fn a_recall_or_a_step_of_a_gear_whose_limits_nobody_read_is_read_back_from_that_gear_alone() {
+    let ours: fn(&BusPublisher, LevelTransition) = |publisher, transition| {
+        publish_transition(publisher, DaliTargetScope::Group, 3, transition);
+    };
+    let foreign: fn(&BusPublisher, LevelTransition) = |publisher, transition| {
+        publish_foreign(publisher, ObservedKind::LevelTransitionObserved, 3, Some(transition));
+    };
+    for (moves, transition) in [(ours, LevelTransition::RecallMaxLevel), (foreign, LevelTransition::StepDown)] {
+        let mut registry = grouped_installation();
+        registry.devices.iter_mut().for_each(|gear| gear.level_limits_known = gear.short_address != 4);
+        let h = spawn_harness(registry, true, Some(AttributeGroupReadOutcome::Success));
+        moves(&h.publisher, transition);
+        publish_transition(&h.publisher, DaliTargetScope::Short, 2, LevelTransition::Up);
+        wait_until(|| h.seen_len() == 2, WAIT);
+        assert_eq!(seen_shorts(&h), vec![4, 2], "{transition:?}: the limits of gear 1 are on record");
     }
 }
 
