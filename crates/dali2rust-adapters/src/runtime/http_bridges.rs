@@ -1705,6 +1705,7 @@ impl dali2rust_rules_runtime::RulesWorldPort for RulesWorldBridge {
                 last_level: row.last_level,
                 bound: row.bound,
                 power_known: row.power_known,
+                limits: row.limits,
             })
             .collect()
     }

@@ -100,6 +100,11 @@ impl Bus {
         self.set_gear(vec![GearSpec::dt8(Some(address), u32::from(address) << 8, (true, true, true), tc_range)]);
     }
 
+    pub fn put_lamps(&mut self, lamps: &[Gear]) {
+        self.set_gear(lamps.iter().map(|lamp| lamp.spec.clone()).collect());
+        self.gear.gears_mut().clone_from_slice(lamps);
+    }
+
     fn set_gear(&mut self, specs: Vec<GearSpec>) {
         self.gear = GearFleet::new(specs, 0, GEAR_SEED);
     }

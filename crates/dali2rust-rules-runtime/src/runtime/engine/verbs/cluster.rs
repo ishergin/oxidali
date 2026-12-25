@@ -1,14 +1,15 @@
 use dali2rust_contracts::msg::{ClusterLampAddress, ClusterRecallScope, ClusterTarget};
 use dali2rust_rules_model::{
-    CctSpec, ClusterChannelRef, ClusterLampRef, ClusterLightAction, ClusterLightTarget, ClusterSceneAction, LevelSpec,
+    AskedTarget, CctSpec, ClusterChannelRef, ClusterLampRef, ClusterLightAction, ClusterLightTarget, ClusterSceneAction, LevelSpec,
     LightAction, LightOp, LightTarget, ReadScope,
 };
 
-use super::light::{absolute, alternated, held, moved_kelvin, moved_level, toggled};
+use super::dim::alternated;
+use super::light::{absolute, held, moved_kelvin, moved_level, toggled};
 use super::{Acted, Stop};
 use crate::runtime::cluster_port::ClusterLampReading;
 use crate::runtime::engine::ask;
-use crate::runtime::engine::cluster::{lamp_byte, part_is_lit, remote_lamp, sender, target_is_lit};
+use crate::runtime::engine::cluster::{known_to_be_lit, lamp_byte, remote_lamp, sender};
 use crate::runtime::engine::exec::{ExecEnv, Job};
 use crate::runtime::engine::group_read::read_channel;
 use crate::runtime::engine::outcome::{Effect, LightVerb, PartialReason};
@@ -40,8 +41,8 @@ fn lamp_light(env: &ExecEnv<'_>, job: &Job, op: &LightOp, lamp: ClusterLampRef, 
 fn channel_light(env: &mut ExecEnv<'_>, job: &mut Job, op: &LightOp, channel: ClusterChannelRef, hold_hcl: bool) -> Acted {
     let asked = ClusterLightTarget::Channel(channel);
     let told = ask::answer_of_our_part(env.world, &job.cause.ctx, &asked);
-    let lit = told.or_else(|| target_is_lit(env.world, &asked)).or_else(|| part_is_lit(env.world, &asked));
-    let alternated = alternated(env, job, op, lit);
+    let lit = told.or_else(|| known_to_be_lit(env.world, &asked));
+    let alternated = alternated(env, job, op, AskedTarget::Cluster(asked));
     let port = sender(env.world)?;
     let reading = read_channel(port, channel.number(), ReadScope::Cluster)?;
     let verb = match alternated {

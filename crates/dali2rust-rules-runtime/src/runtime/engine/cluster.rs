@@ -49,6 +49,10 @@ pub(crate) fn target_is_lit(world: &WorldSnapshot, target: &ClusterLightTarget) 
     }
 }
 
+pub(crate) fn known_to_be_lit(world: &WorldSnapshot, target: &ClusterLightTarget) -> Option<bool> {
+    target_is_lit(world, target).or_else(|| part_is_lit(world, target))
+}
+
 pub(crate) fn part_is_lit(world: &WorldSnapshot, target: &ClusterLightTarget) -> Option<bool> {
     let ClusterLightTarget::Channel(channel) = target else { return None };
     let mut ours = our_groups(world, *channel).peekable();

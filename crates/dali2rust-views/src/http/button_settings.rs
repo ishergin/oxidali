@@ -1,5 +1,6 @@
 use dali2rust_domain::dali::db4b::port_mode_from;
 use dali2rust_domain::dali::db4b::record::{Action, Condition, Gesture, Settings, Source, Step, Target, Turn};
+use dali2rust_domain::dali::devices::dt8_color::dim_level_to_srgb_channel;
 use dali2rust_domain::key_actions::mode::ButtonMode;
 use dali2rust_domain::key_actions::standin::Standin;
 use dali2rust_domain::registry::ButtonSettingsCopy;
@@ -160,7 +161,7 @@ impl From<Step> for ButtonStepDto {
             Step::Level(_, level) => Self { level: Some(level), ..bare },
             Step::Scene(_, scene) => Self { scene: Some(scene), ..bare },
             Step::Temperature(_, mirek) => Self { mirek: Some(mirek), ..bare },
-            Step::Colour(_, rgb) => Self { rgb: Some(rgb), ..bare },
+            Step::Colour(_, channels) => Self { rgb: Some(channels.map(dim_level_to_srgb_channel)), ..bare },
             Step::Pause(pause_ms) => Self { pause_ms: Some(pause_ms), ..bare },
             Step::Raw16 { frame, twice } => Self { frame: Some(format!("{frame:04X}")), twice: Some(twice), ..bare },
             Step::Raw24 { frame: [address, instance, opcode], twice } => {

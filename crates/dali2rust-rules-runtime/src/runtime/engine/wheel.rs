@@ -28,6 +28,7 @@ pub(crate) struct Continuation {
     pub cause: Cause,
     pub budget_left: u32,
     pub steps: Vec<FlatStep>,
+    pub overtaken: bool,
 }
 
 #[derive(Debug)]
@@ -182,6 +183,13 @@ impl Wheel {
     pub fn keep_continuations(&mut self, stays: &dyn Fn(&str) -> bool) -> usize {
         let before = self.pending.len();
         self.pending.retain(|pending| stays(&pending.held.rule));
+        before - self.pending.len()
+    }
+
+    pub fn overtake(&mut self, by_its_key: &dyn Fn(&str) -> bool) -> usize {
+        let before = self.pending.len();
+        self.pending.retain(|pending| pending.asked().is_some() || !by_its_key(&pending.held.rule));
+        self.pending.iter_mut().filter(|pending| by_its_key(&pending.held.rule)).for_each(|pending| pending.held.overtaken = true);
         before - self.pending.len()
     }
 

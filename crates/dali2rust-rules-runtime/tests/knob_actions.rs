@@ -1,10 +1,14 @@
+mod support;
+
 use dali2rust_contracts::msg::{KeyAddress, StepKind};
+use dali2rust_domain::registry::LevelLimits;
 use dali2rust_domain::dali::ses::line_time::{unit_ms, COLOUR_FRAMES};
 use dali2rust_domain::key_actions::{KeyAction, KeyEffect, KeyGesture, KeyTarget};
 use dali2rust_rules_model::{InputRef, LampRef, LightTarget};
 use dali2rust_rules_runtime::{
     ChangeOrigin, Effect, Engine, EngineInput, GroupState, InputEventKind, InputState, KnobAction, LampState, LightVerb, WorldSnapshot,
 };
+use support::cluster::{known_cluster, world, CHANNEL};
 
 const SHORT: u8 = 5;
 const KNOB: u8 = 0;
@@ -19,6 +23,7 @@ const LIMITS: (u16, u16) = (2_700, 6_500);
 #[derive(Clone)]
 struct Room {
     lamps: Vec<(u8, bool, Option<u8>, Option<u16>)>,
+    limits: Vec<(u8, u8, u8)>,
     counts_detents: bool,
     has_push: bool,
     is_absent: bool,
@@ -28,7 +33,16 @@ struct Room {
 impl Room {
     fn lit(levels: &[(u8, u8)]) -> Self {
         let lamps = levels.iter().map(|(id, level)| (*id, *level > 0, Some(*level), None)).collect();
-        Self { lamps, counts_detents: true, has_push: true, is_absent: false, active: true }
+        Self { lamps, limits: Vec::new(), counts_detents: true, has_push: true, is_absent: false, active: true }
+    }
+
+    fn within(self, limits: &[(u8, u8, u8)]) -> Self {
+        Self { limits: limits.to_vec(), ..self }
+    }
+
+    fn limits_of(&self, id: u8) -> LevelLimits {
+        let limits = self.limits.iter().find(|limits| limits.0 == id);
+        limits.map_or_else(LevelLimits::default, |&(_, min, max)| LevelLimits::known(Some(min), Some(max)))
     }
 
     fn at(&self, now_ms: u64) -> WorldSnapshot {
@@ -41,6 +55,7 @@ impl Room {
             last_level: level,
             bound: true,
             power_known: level.is_some(),
+            limits: self.limits_of(id),
         });
         let any_on = self.lamps.iter().any(|lamp| lamp.1);
         let group = GroupState {
@@ -138,7 +153,11 @@ fn knob(gesture: KeyGesture, effect: KeyEffect) -> KnobAction {
 }
 
 fn knob_of(gesture: KeyGesture, target: KeyTarget, effect: KeyEffect) -> KnobAction {
-    let action = KeyAction { targets: vec![target], effect };
+    knob_on(gesture, vec![target], effect)
+}
+
+fn knob_on(gesture: KeyGesture, targets: Vec<KeyTarget>, effect: KeyEffect) -> KnobAction {
+    let action = KeyAction { targets, effect };
     action.check(gesture).expect("a knob may do this");
     let key = KeyAddress { registry_adapter_id: 0, short_address: SHORT, instance_number: KNOB, gesture: gesture.code() };
     KnobAction::of(&key, &action).expect("an action of a knob")
@@ -401,16 +420,55 @@ fn a_refused_recentre_is_asked_again_more_and_more_rarely_while_the_knob_stays_f
 
 #[test]
 fn dark_lamps_light_up_clockwise_and_stay_dark_the_other_way_and_a_turn_never_switches_off() {
-    let mut bench = dimmer(Room::lit(&[(1, 0), (2, 0)]));
-    bench.position(CENTRE - 1);
-    assert_eq!(bench.verbs(), []);
-    bench.wait(2_000);
-    bench.position(CENTRE + 1);
-    assert_eq!(bench.verbs(), [level(16)]);
+    let dark = Room::lit(&[(1, 0), (2, 0)]);
+    for (room, second_level) in [(dark.clone(), 16), (dark.within(&[(1, 10, 254), (2, 10, 254)]), 18)] {
+        let mut bench = dimmer(room);
+        bench.position(CENTRE - 1);
+        assert_eq!(bench.verbs(), []);
+        bench.wait(2_000);
+        bench.position(CENTRE + 1);
+        assert_eq!(bench.verbs(), [level(second_level)], "two detents: to the minimum and a step, or two steps from nothing");
+    }
     let mut bench = dimmer(Room::lit(&[(1, 10)]));
     bench.position(CENTRE - 1);
     bench.position(CENTRE - 5);
     assert_eq!(bench.verbs(), [level(2), level(1)]);
+}
+
+fn levels_at(room: Room, detents: &[i16]) -> Vec<LightVerb> {
+    verbs_of(&mut dimmer(room), detents)
+}
+
+#[test]
+fn a_turn_never_counts_beyond_the_limits_of_the_lamp() {
+    let lamp = |level, min, max| Room::lit(&[(1, level)]).within(&[(1, min, max)]);
+    assert_eq!(levels_at(lamp(0, 85, 254), &[1, 2, 3]), [85, 93, 101].map(level), "from dark the first click is the minimum");
+    assert_eq!(levels_at(lamp(0, 85, 254), &[2, 0, -4, -3]), [93, 85, 93].map(level));
+    assert_eq!(levels_at(lamp(100, 85, 254), &[-1, -2, -5, -4]), [92, 85, 93].map(level), "the first click back changes the light");
+    assert_eq!(levels_at(lamp(190, 1, 200), &[1, 2, 6, 5]), [198, 200, 192].map(level));
+    assert_eq!(levels_at(lamp(10, 85, 254), &[1]), [level(93)], "a lamp told less than its minimum stands at the minimum");
+    assert_eq!(levels_at(lamp(254, 1, 220), &[1, 0]), [level(212)]);
+}
+
+#[test]
+fn a_group_counts_between_the_lowest_minimum_and_the_highest_maximum_that_are_known() {
+    let group = |level| Room::lit(&[(1, level), (2, level), (3, level)]).within(&[(1, 85, 200), (2, 30, 210)]);
+    assert_eq!(levels_at(group(0), &[1, 2]), [30, 38].map(level));
+    assert_eq!(levels_at(group(205), &[1, 2, 1]), [210, 202].map(level));
+    let unknown = Room::lit(&[(1, 0)]);
+    assert_eq!(levels_at(unknown.clone(), &[1, 2]), [8, 16].map(level));
+    assert_eq!(levels_at(unknown.within(&[(1, 255, 0)]), &[1, 2]), [8, 16].map(level));
+}
+
+#[test]
+fn an_absolute_knob_shares_the_way_between_the_limits() {
+    let mut room = Room::lit(&[(1, 100)]).within(&[(1, 85, 200)]);
+    room.counts_detents = false;
+    let mut bench = dimmer(room);
+    for (position, reached) in [(CENTRE, None), (1_023, Some(200)), (500, None), (0, Some(85))] {
+        bench.position(position);
+        reached.into_iter().for_each(|reached| assert_eq!(bench.last(), Some(level(reached))));
+    }
 }
 
 #[test]
@@ -420,6 +478,62 @@ fn lamps_at_different_levels_keep_their_difference_and_a_dark_one_stays_dark() {
     bench.wait(1_000);
     let sent: Vec<_> = bench.sent.iter().map(|(_, target, verb)| (*target, *verb)).collect();
     assert_eq!(sent, [(lamp(1), level(116)), (lamp(2), level(66))]);
+}
+
+fn turned_up(lamps: &[(u8, bool, Option<u8>)], targets: &[u8]) -> Vec<(LightTarget, LightVerb)> {
+    let lamps = lamps.iter().map(|&(id, is_on, level)| (id, is_on, level, None)).collect();
+    let mut bench = Bench::new(Room { lamps, ..Room::lit(&[]) }, &[]);
+    let targets = targets.iter().map(|id| KeyTarget::Lamp { adapter_id: 0, id: *id }).collect();
+    bench.engine.set_knobs(vec![knob_on(KeyGesture::Turn, targets, KeyEffect::TurnBrightness)]);
+    bench.position(CENTRE + 1);
+    bench.wait(1_000);
+    bench.sent.iter().map(|(_, target, verb)| (*target, *verb)).collect()
+}
+
+#[test]
+fn the_first_lamp_of_a_turn_that_is_lit_leaves_the_dark_ones_after_it_dark() {
+    let (dark, unread) = ((2, false, Some(0)), (3, false, None));
+    let of = [(1, true, Some(100)), dark, unread];
+    assert_eq!(turned_up(&of, &[1, 2]), [(lamp(1), level(108))]);
+    assert_eq!(turned_up(&of, &[2, 1]), [(lamp(2), level(8)), (lamp(1), level(108))]);
+    for nobody_knows in [3, 9] {
+        let sent = turned_up(&of, &[nobody_knows, 1, 2]);
+        assert_eq!(sent, [(lamp(nobody_knows), LightVerb::DimUp), (lamp(1), level(108))], "it decides nothing");
+    }
+    assert_eq!(turned_up(&[(1, false, Some(0)), dark], &[1, 2]), [(lamp(1), level(8)), (lamp(2), level(8))]);
+    assert_eq!(turned_up(&[(1, true, None), dark], &[1, 2]), [(lamp(1), LightVerb::DimUp)]);
+}
+
+fn turned_on_a_channel(own_lamp: Option<bool>, position: u16) -> Vec<LightVerb> {
+    let port = known_cluster();
+    port.with(|c| {
+        c.channels.insert(CHANNEL, None);
+        c.linked = vec![(0, GROUP)];
+    });
+    let lamps: Vec<(u8, u8)> = own_lamp.map(|is_lit| (1, if is_lit { 100 } else { 0 })).into_iter().chain([(2, 0)]).collect();
+    let (room, cluster) = (Room::lit(&lamps).at(0), world(&port, 0).cluster);
+    let mut now = WorldSnapshot { cluster, ..room };
+    now = now.with_view(|view| view.groups.iter_mut().for_each(|group| group.members = own_lamp.map_or(0, |_| 0b10)));
+    let mut engine = Engine::new(0);
+    let targets = vec![KeyTarget::Channel(CHANNEL), KeyTarget::Lamp { adapter_id: 0, id: 2 }];
+    engine.set_knobs(vec![knob_on(KeyGesture::Turn, targets, KeyEffect::TurnBrightness)]);
+    let turned = engine.handle(event(KNOB, InputEventKind::PositionChanged, position), &now);
+    let verb = |effect: &Effect| match effect {
+        Effect::ClusterLight { verb, .. } | Effect::Light { verb, .. } => *verb,
+        other => panic!("{other:?}"),
+    };
+    turned.iter().flat_map(|outcome| outcome.effects.iter().map(verb)).collect()
+}
+
+#[test]
+fn our_own_lamps_answer_for_a_channel_nobody_knows_and_the_rest_of_it_is_still_dimmed() {
+    let lights_up = LightVerb::Step(StepKind::OnAndUp);
+    assert_eq!(turned_on_a_channel(Some(true), CENTRE + 1), [LightVerb::DimUp], "its dark lamps and the dark lamp after it stay dark");
+    assert_eq!(turned_on_a_channel(Some(false), CENTRE + 1), [lights_up, level(8)]);
+    assert_eq!(turned_on_a_channel(None, CENTRE + 1), [lights_up, level(8)]);
+    for own_lamp in [Some(true), Some(false), None] {
+        assert_eq!(turned_on_a_channel(own_lamp, CENTRE - 1), [LightVerb::DimDown], "a lamp elsewhere may be lit");
+    }
 }
 
 #[test]
@@ -806,6 +920,22 @@ fn a_key_next_to_a_knob_without_a_push_is_not_its_push() {
     bench.hear(event(PUSH, InputEventKind::Press, 1));
     bench.position(CENTRE + 1);
     assert_eq!(bench.verbs(), [level(108)]);
+}
+
+#[test]
+fn a_temperature_goes_on_from_the_lit_lamps_then_from_the_dark_ones_and_only_then_from_its_limit() {
+    let first_step = |lamps: &[(u8, bool, Option<u16>)]| {
+        let lamps = lamps.iter().map(|&(id, is_on, kelvin)| (id, is_on, Some(if is_on { 100 } else { 0 }), kelvin)).collect();
+        let mut bench = Bench::new(Room { lamps, ..Room::lit(&[]) }, &[(KeyGesture::Turn, white())]);
+        bench.position(CENTRE + 1);
+        bench.last()
+    };
+    let (from_3000, from_4000) = (first_step(&[(1, true, Some(3_000))]), first_step(&[(1, true, Some(4_000))]));
+    assert_ne!(from_3000, from_4000);
+    assert_eq!(first_step(&[(1, false, Some(4_000))]), from_4000, "a dark lamp keeps its temperature");
+    assert_eq!(first_step(&[(1, false, Some(4_000)), (2, true, Some(3_000))]), from_3000, "a lit lamp comes first");
+    assert_eq!(first_step(&[(1, true, None), (2, false, Some(4_000))]), from_4000);
+    assert_eq!(first_step(&[(1, true, None), (2, false, None)]), first_step(&[(1, true, Some(LIMITS.0))]), "nobody knows any");
 }
 
 #[test]

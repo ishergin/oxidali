@@ -1,8 +1,8 @@
 use dali2rust_contracts::msg::StepKind;
-use dali2rust_domain::dali::dev103::ButtonEvent;
 use dali2rust_rules_model::limits::MAX_LEVEL;
-use dali2rust_rules_model::{CctSpec, DimDirection, LampRef, LevelSpec, LightAction, LightOp, LightTarget, ValueExpr};
+use dali2rust_rules_model::{AskedTarget, CctSpec, DimDirection, LampRef, LevelSpec, LightAction, LightOp, LightTarget, ValueExpr};
 
+use super::dim::alternated;
 use super::Acted;
 use crate::runtime::engine::ask;
 use crate::runtime::engine::eval::Unevaluable;
@@ -11,25 +11,14 @@ use crate::runtime::engine::outcome::{Effect, LightVerb};
 use crate::runtime::engine::world::LampState;
 
 pub(super) fn act(env: &mut ExecEnv<'_>, job: &mut Job, action: &LightAction) -> Acted {
-    let lit = ask::answer(&job.cause.ctx, &action.target).map_or_else(|| is_lit(env, &action.target), Ok);
-    let verb = match alternated(env, job, &action.op, lit.ok()) {
+    let verb = match alternated(env, job, &action.op, AskedTarget::Local(action.target)) {
         Some(verb) => verb,
-        None => verb_of(env, job, &action.op, &action.target, lit)?,
+        None => {
+            let lit = ask::answer(&job.cause.ctx, &action.target).map_or_else(|| is_lit(env, &action.target), Ok);
+            verb_of(env, job, &action.op, &action.target, lit)?
+        }
     };
     Ok(Some(Effect::Light { target: action.target, verb, hold_hcl: action.hold_hcl.unwrap_or(job.hold_hcl) }))
-}
-
-pub(super) fn alternated(env: &mut ExecEnv<'_>, job: &mut Job, op: &LightOp, lit: Option<bool>) -> Option<LightVerb> {
-    if *op != LightOp::DimAlternate {
-        return None;
-    }
-    let starts = job.cause.ctx.value == Some(i64::from(ButtonEvent::LongPressStart.code()));
-    let dry = job.cause.is_dry();
-    let direction = *job.dim.get_or_insert_with(|| env.vol.next_dim(&job.rule, starts.then_some(lit), dry));
-    Some(match direction {
-        DimDirection::Up if lit == Some(false) => LightVerb::Step(StepKind::OnAndUp),
-        direction => held(direction),
-    })
 }
 
 pub(super) const fn held(direction: DimDirection) -> LightVerb {

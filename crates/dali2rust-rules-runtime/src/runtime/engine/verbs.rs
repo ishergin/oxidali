@@ -1,4 +1,5 @@
 mod cluster;
+mod dim;
 mod light;
 mod scene;
 mod state;

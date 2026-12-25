@@ -1,9 +1,11 @@
-use dali2rust_contracts::msg::PowerState;
+use dali2rust_contracts::msg::{DeviceType, PowerState};
 use dali2rust_domain::dali::db4b::record::PortMode;
 use dali2rust_domain::dali::dev103::{instance_type, OccupancyEvent};
+use dali2rust_domain::registry::LevelLimits;
 
 use super::groups::GROUP_COUNT;
 use super::input_devices::InstanceRecord;
+use super::physical_devices::PhysicalDeviceRecord;
 use super::store::{Inner, RegistryStore};
 use super::virtual_lamps::VlRecord;
 
@@ -17,6 +19,7 @@ pub struct RulesLampRow {
     pub last_level: Option<u8>,
     pub bound: bool,
     pub power_known: bool,
+    pub limits: LevelLimits,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -70,6 +73,15 @@ fn age_since(now_mono_ms: u32, at_mono_ms: u32) -> u32 {
     }
 }
 
+fn may_have_a_temperature(device: &PhysicalDeviceRecord) -> bool {
+    matches!(device.effective_device_type(), DeviceType::Dt8Color | DeviceType::Unknown)
+}
+
+fn limits_of(device: &PhysicalDeviceRecord) -> LevelLimits {
+    let known = &device.attributes.common102;
+    LevelLimits::known(known.min_level.as_ref().map(|min| min.value), known.max_level.as_ref().map(|max| max.value))
+}
+
 fn lamp_row(g: &Inner, adapter_id: u8, lamp_id: u8, lamp: &VlRecord) -> RulesLampRow {
     let rt = lamp
         .binding_short
@@ -80,10 +92,11 @@ fn lamp_row(g: &Inner, adapter_id: u8, lamp_id: u8, lamp: &VlRecord) -> RulesLam
         id: u16::from(lamp_id),
         is_on: rt.is_some_and(|pd| pd.runtime.power == PowerState::On),
         level,
-        cct_kelvin: rt.and_then(|pd| pd.runtime.kelvin),
+        cct_kelvin: rt.filter(|pd| may_have_a_temperature(pd)).and_then(|pd| pd.runtime.kelvin),
         last_level: level.map(|l| l.max(1)),
         bound: lamp.binding_short.is_some(),
         power_known: rt.is_some_and(|pd| pd.runtime.power != PowerState::Unknown),
+        limits: rt.map(|pd| limits_of(pd)).unwrap_or_default(),
     }
 }
 

@@ -3,6 +3,7 @@ use dali2rust_domain::dali::db4b::port_mode_code;
 use dali2rust_domain::dali::db4b::record::{
     Condition, NewAction, PortMode, RecordError, Settings, SettingsWriter, Source, Step, Target,
 };
+use dali2rust_domain::dali::devices::dt8_color::srgb_channel_to_dim_level;
 use dali2rust_domain::key_actions::standin::Standin;
 use serde_json::Value;
 
@@ -158,7 +159,7 @@ fn step_with_operand(command: &str, node: &Node<'_>) -> Result<Step, String> {
         "level" => Step::Level(target(node)?, node.number("level")?),
         "scene" => Step::Scene(target(node)?, node.number("scene")?),
         "temperature" => Step::Temperature(target(node)?, node.number("mirek")?),
-        "colour" => Step::Colour(target(node)?, node.read("rgb", channels)?),
+        "colour" => Step::Colour(target(node)?, node.read("rgb", channels)?.map(srgb_channel_to_dim_level)),
         "pause" => Step::Pause(node.number("pause_ms")?),
         "raw16" => {
             let [address, opcode] = node.read("frame", frame)?;

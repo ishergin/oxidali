@@ -1,6 +1,7 @@
 use std::cell::OnceCell;
 use std::sync::Arc;
 
+use dali2rust_domain::registry::LevelLimits;
 use dali2rust_rules_model::{LampRef, LightTarget, ReadScope};
 
 use super::group_read::channel_read;
@@ -34,6 +35,7 @@ pub struct LampState {
     pub last_level: Option<u8>,
     pub bound: bool,
     pub power_known: bool,
+    pub limits: LevelLimits,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

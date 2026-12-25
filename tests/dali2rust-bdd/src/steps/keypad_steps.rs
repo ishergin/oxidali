@@ -236,7 +236,7 @@ async fn given_foreign_settings(world: &mut DaliWorld, short: u8) {
     put_on_the_bus(world, Keypad { settings_last: FOREIGN_LAST, ..Keypad::factory(short) });
 }
 
-// KEYPAD-002 KEYPAD-010 KEYPAD-031 KEYPAD-039 KEYPAD-040 KEYPAD-050 KEYPAD-051 KEYPAD-053 KEYPAD-055 KEYPAD-056 KEYPAD-059 KEYPAD-060 KEYPAD-061 KEYPAD-062 KEYPAD-069 KEYPAD-073 KEYPAD-075 KEYPAD-076 KEYPAD-080 KEYPAD-081 KEYPAD-082 KEYPAD-139
+// KEYPAD-002 KEYPAD-010 KEYPAD-031 KEYPAD-039 KEYPAD-040 KEYPAD-050 KEYPAD-051 KEYPAD-053 KEYPAD-055 KEYPAD-056 KEYPAD-059 KEYPAD-060 KEYPAD-061 KEYPAD-062 KEYPAD-069 KEYPAD-073 KEYPAD-075 KEYPAD-076 KEYPAD-080 KEYPAD-081 KEYPAD-082 KEYPAD-139 KEYPAD-140 KEYPAD-141 KEYPAD-142
 #[given(regex = r"^an ordinary panel answers at control-device address (\d+)$")]
 async fn given_ordinary_panel(world: &mut DaliWorld, short: u8) {
     put_a_panel_on_the_bus(world, short);

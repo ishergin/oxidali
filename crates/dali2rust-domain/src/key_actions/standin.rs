@@ -1,10 +1,10 @@
-use dali2rust_button_record::step::LEVEL_MAX;
 use dali2rust_button_record::{
     Action, Condition, Gesture, NewAction, RecordError, Settings, SettingsWriter, Source, Step, Target, Turn,
 };
 
 use super::{KeyAction, KeyCommands, KeyEffect, KeyGesture, KeyStep, KeyTarget, KeyVerb, MAX_KEY_STEPS};
 use crate::dali::dev103::ButtonEvent;
+use crate::dali::devices::dt8_color::{dim_level_to_srgb_channel, srgb_channel_to_dim_level};
 
 const LIT_AND_COLOURED: usize = 2;
 const MIREK_PER_KELVIN: u32 = 1_000_000;
@@ -89,7 +89,7 @@ fn step_with_operand(target: Target, verb: KeyVerb) -> Step {
         KeyVerb::Level(level) => Step::Level(target, level),
         KeyVerb::Scene(scene) => Step::Scene(target, scene),
         KeyVerb::Temperature(kelvin) => Step::Temperature(target, converted(u32::from(kelvin))),
-        KeyVerb::Colour(rgb) => Step::Colour(target, rgb.map(|channel| channel.min(LEVEL_MAX))),
+        KeyVerb::Colour(rgb) => Step::Colour(target, rgb.map(srgb_channel_to_dim_level)),
         _ => Step::StopFading(target),
     }
 }
@@ -299,7 +299,7 @@ fn simple_deed(standin: &Standin) -> Option<KeyEffect> {
         (Step::Temperature(_, mirek), None) => {
             KeyEffect::Temperature { kelvin: converted(u32::from(mirek)), level: None }
         }
-        (Step::Colour(_, rgb), None) => KeyEffect::Colour { rgb, level: None },
+        (Step::Colour(_, channels), None) => KeyEffect::Colour { rgb: channels.map(dim_level_to_srgb_channel), level: None },
         _ => return None,
     };
     Some(deed)
@@ -329,7 +329,7 @@ fn adopted_step(step: Step, place: Adopted<'_>) -> Option<KeyStep> {
         Step::Level(_, level) => KeyVerb::Level(level),
         Step::Scene(_, scene) => KeyVerb::Scene(scene),
         Step::Temperature(_, mirek) => KeyVerb::Temperature(converted(u32::from(mirek))),
-        Step::Colour(_, rgb) => KeyVerb::Colour(rgb),
+        Step::Colour(_, channels) => KeyVerb::Colour(channels.map(dim_level_to_srgb_channel)),
         plain => plain_verb(plain)?,
     };
     Some(KeyStep::Light { target: place(step.target()?)?, verb })

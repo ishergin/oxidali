@@ -1,5 +1,7 @@
 mod support;
 
+use dali2rust_contracts::msg::StepKind;
+use dali2rust_domain::registry::LevelLimits;
 use dali2rust_domain::dali::dev103::ButtonEvent;
 use dali2rust_domain::key_actions::{KeyAction, KeyCommands, KeyEffect, KeyStep, KeyTarget, KeyVerb};
 use dali2rust_rules_lang::RulesLangV1;
@@ -9,7 +11,7 @@ use dali2rust_rules_runtime::{
     rules_started_by, Effect, Engine, EngineInput, GroupState, InputEventKind, KeySource, LampState, LightVerb, WallTime, WorldSnapshot,
 };
 
-use support::answered;
+use support::{answered, NEWS_WITHIN_MS};
 
 const HALL: u8 = 6;
 const PORCH: u8 = 7;
@@ -56,7 +58,7 @@ fn world(now_ms: u64, lit: &[u8]) -> WorldSnapshot {
     let state = |id: u8| {
         let is_on = lit.contains(&id);
         let level = Some(if is_on { 200 } else { 0 });
-        LampState { adapter_id: 0, id: u16::from(id), is_on, level, cct_kelvin: None, last_level: level, bound: true, power_known: true }
+        LampState { adapter_id: 0, id: u16::from(id), is_on, level, cct_kelvin: None, last_level: level, bound: true, power_known: true, limits: LevelLimits::default() }
     };
     WorldSnapshot::empty(now_ms).with_view(|view| view.lamps.extend([HALL, PORCH].map(state)))
 }
@@ -104,6 +106,7 @@ fn powered(states: &[(u8, Option<bool>)]) -> WorldSnapshot {
         last_level: None,
         bound: true,
         power_known: power.is_some(),
+        limits: LevelLimits::default(),
     };
     WorldSnapshot::empty(0).with_view(|view| view.lamps.extend(states.iter().map(state)))
 }
@@ -199,6 +202,17 @@ fn a_light_with_a_time_goes_out_by_itself_and_a_second_press_starts_the_time_aga
 }
 
 #[test]
+fn a_light_with_a_time_goes_out_though_another_action_of_its_key_has_switched_it_on_again() {
+    let mut keys = timed();
+    keys.extend(rules(0, ButtonEvent::DoublePress, &[lamp(HALL)], KeyEffect::On { level: 200 }));
+    let mut engine = with(keys);
+    effects(&mut engine, press(), &world(0, &[]));
+    let twice = event(0, InputEventKind::DoublePress, ButtonEvent::DoublePress.code());
+    assert_eq!(effects(&mut engine, twice, &world(SECOND, &[HALL])), vec![on(HALL, LightVerb::On { level: Some(200) })]);
+    assert_eq!(effects(&mut engine, EngineInput::Tick, &world(5 * SECOND, &[HALL])), vec![on(HALL, LightVerb::Off)]);
+}
+
+#[test]
 fn a_night_level_holds_from_its_first_minute_to_the_one_before_its_last() {
     let night = KeyEffect::Night { level: None, night_level: 30, from_min: 23 * 60, to_min: 7 * 60 };
     let mut engine = with(short(&[lamp(HALL)], night));
@@ -229,6 +243,187 @@ fn a_hold_dims_the_other_way_each_time_and_scenes_follow_one_another() {
         _ => None,
     });
     assert_eq!(scenes, [Some(1), Some(SCENE), Some(1)]);
+}
+
+#[test]
+fn the_first_lamp_decides_how_a_hold_dims_all_the_lamps() {
+    let both = |verb| vec![on(HALL, verb), on(PORCH, verb)];
+    for (lit, verb) in [
+        (&[HALL][..], LightVerb::DimUp),
+        (&[PORCH], LightVerb::Step(StepKind::OnAndUp)),
+        (&[], LightVerb::Step(StepKind::OnAndUp)),
+    ] {
+        let mut engine = with(rules(0, ButtonEvent::LongPressStart, &[lamp(HALL), lamp(PORCH)], KeyEffect::Dim));
+        let start = event(0, InputEventKind::LongPressStart, ButtonEvent::LongPressStart.code());
+        assert_eq!(effects(&mut engine, start, &world(0, lit)), both(verb), "lit {lit:?}");
+    }
+}
+
+const RAISED: LightVerb = LightVerb::Step(StepKind::OnAndUp);
+
+fn holds(engine: &mut Engine, world: &WorldSnapshot) -> Vec<LightVerb> {
+    let hold = |engine: &mut Engine| {
+        let start = event(0, InputEventKind::LongPressStart, ButtonEvent::LongPressStart.code());
+        let verbs: Vec<_> = effects(engine, start, world).iter().filter_map(verb_in).collect();
+        assert!(verbs.windows(2).all(|two| two[0] == two[1]), "one hold, one way: {verbs:?}");
+        verbs[0]
+    };
+    vec![hold(engine), hold(engine)]
+}
+
+fn verb_in(effect: &Effect) -> Option<LightVerb> {
+    match effect {
+        Effect::Light { verb, .. } | Effect::ClusterLight { verb, .. } => Some(*verb),
+        _ => None,
+    }
+}
+
+#[test]
+fn the_first_lamp_that_is_there_and_known_decides_how_a_hold_dims() {
+    let (up, down) = (LightVerb::DimUp, LightVerb::DimDown);
+    let unbound = |mut world: WorldSnapshot, is_on| {
+        world = world.with_view(|view| (view.lamps[0].bound, view.lamps[0].is_on, view.lamps[0].power_known) = (false, is_on, is_on));
+        world
+    };
+    let of = |hall, porch| powered(&[(HALL, hall), (PORCH, porch)]);
+    for (said, world, expected) in [
+        ("deleted, then lit", powered(&[(PORCH, Some(true))]), [up, down]),
+        ("deleted, then dark", powered(&[(PORCH, Some(false))]), [RAISED, RAISED]),
+        ("deleted, then unknown", powered(&[(PORCH, None)]), [RAISED, RAISED]),
+        ("unbound, then lit", unbound(of(None, Some(true)), false), [up, down]),
+        ("unbound, then dark", unbound(of(None, Some(false)), false), [RAISED, RAISED]),
+        ("unbound with an old state, then dark", unbound(of(None, Some(false)), true), [RAISED, RAISED]),
+        ("unknown, then lit", of(None, Some(true)), [up, down]),
+        ("unknown, then dark", of(None, Some(false)), [RAISED, RAISED]),
+        ("dark, then lit", of(Some(false), Some(true)), [RAISED, RAISED]),
+        ("lit, then dark", of(Some(true), Some(false)), [up, down]),
+        ("nobody known", of(None, None), [RAISED, RAISED]),
+    ] {
+        let mut engine = with(rules(0, ButtonEvent::LongPressStart, &[lamp(HALL), lamp(PORCH)], KeyEffect::Dim));
+        assert_eq!(holds(&mut engine, &world), expected, "{said}");
+    }
+}
+
+#[test]
+fn a_group_without_lamps_lets_the_next_one_decide_how_a_hold_dims() {
+    let group = KeyTarget::Group { adapter_id: 0, id: 1 };
+    for (members, any_on, power_known, porch, expected) in [
+        (0, false, true, true, [LightVerb::DimUp, LightVerb::DimDown]),
+        (0b11, false, false, true, [LightVerb::DimUp, LightVerb::DimDown]),
+        (0b11, false, true, true, [RAISED, RAISED]),
+        (0b11, true, false, false, [LightVerb::DimUp, LightVerb::DimDown]),
+    ] {
+        let row = GroupState { adapter_id: 0, id: 1, any_on, all_off: !any_on, members, power_known };
+        let world = powered(&[(PORCH, Some(porch))]).with_view(|view| view.groups.push(row));
+        let mut engine = with(rules(0, ButtonEvent::LongPressStart, &[group, lamp(PORCH)], KeyEffect::Dim));
+        assert_eq!(holds(&mut engine, &world), expected, "{row:?}");
+    }
+}
+
+#[test]
+fn another_action_of_the_same_key_ends_the_pause_of_the_last_one() {
+    let hold = || event(0, InputEventKind::LongPressStart, ButtonEvent::LongPressStart.code());
+    let mut keys = slow();
+    keys.extend(rules(0, ButtonEvent::LongPressStart, &[lamp(PORCH)], KeyEffect::Off));
+    keys.extend(rules(1, ButtonEvent::ShortPress, &[lamp(PORCH)], KeyEffect::Off));
+    let another_key = || event(1, InputEventKind::ShortPress, ButtonEvent::ShortPress.code());
+    let nexts: [(fn() -> EngineInput<'static>, u32); 3] = [(press, 1), (hold, 1), (another_key, 0)];
+    for (next, dropped) in nexts {
+        let mut engine = with(keys.clone());
+        effects(&mut engine, press(), &world(0, &[]));
+        effects(&mut engine, next(), &world(500, &[HALL]));
+        let rest = effects(&mut engine, EngineInput::Tick, &world(SECOND, &[HALL]));
+        assert_eq!(rest.is_empty(), dropped == 1, "what the first press still owed");
+        assert_eq!(engine.counters().continuations_dropped, dropped);
+    }
+}
+
+const fn at(id: u8) -> LightTarget {
+    LightTarget::Lamp(LampRef { adapter_id: 0, id: id as u16 })
+}
+
+fn unread(now_ms: u64) -> WorldSnapshot {
+    WorldSnapshot { now_ms, ..powered(&[(HALL, None), (PORCH, None)]) }
+}
+
+fn effects_of_the_answer(engine: &mut Engine, id: u8, lit: Option<bool>, now_ms: u64) -> Vec<Effect> {
+    answered(engine, at(id), lit, &unread(now_ms)).into_iter().flat_map(|outcome| outcome.effects).collect()
+}
+
+#[test]
+fn a_second_press_while_the_lamp_is_asked_takes_nothing_from_the_first() {
+    let mut engine = with(short(&[lamp(HALL)], KeyEffect::Toggle { level: None }));
+    assert_eq!((effects(&mut engine, press(), &unread(0)), effects(&mut engine, press(), &unread(50))), (vec![], vec![]));
+    assert_eq!(engine.take_asks(), [at(HALL)], "one question on the wire");
+    assert_eq!(effects_of_the_answer(&mut engine, HALL, Some(true), 60), [on(HALL, LightVerb::Off)]);
+    let dark = WorldSnapshot { now_ms: SECOND, ..powered(&[(HALL, Some(false))]) };
+    assert_eq!(effects(&mut engine, EngineInput::Tick, &dark), [on(HALL, LightVerb::On { level: None })]);
+    assert_eq!(engine.counters().continuations_dropped, 0);
+}
+
+#[test]
+fn two_gestures_of_one_press_act_both_when_the_first_waits_for_a_lamp() {
+    let mut keys = rules(0, ButtonEvent::Press, &[lamp(HALL)], KeyEffect::Toggle { level: None });
+    keys.extend(short(&[lamp(PORCH)], KeyEffect::Off));
+    let mut engine = with(keys);
+    let down = event(0, InputEventKind::Press, ButtonEvent::Press.code());
+    assert_eq!(effects(&mut engine, down, &unread(0)), []);
+    assert_eq!(effects(&mut engine, press(), &unread(200)), [on(PORCH, LightVerb::Off)]);
+    assert_eq!(effects_of_the_answer(&mut engine, HALL, Some(false), 210), [on(HALL, LightVerb::On { level: None })]);
+}
+
+#[test]
+fn a_list_overtaken_while_it_asks_acts_up_to_its_pause_and_leaves_none() {
+    let step = |id, verb| KeyStep::Light { target: lamp(id), verb };
+    let lit = vec![step(HALL, KeyVerb::Max), KeyStep::Wait(1_000), step(HALL, KeyVerb::Off)];
+    let list = KeyCommands { depends_on: Some(lamp(HALL)), lit, dark: vec![step(PORCH, KeyVerb::Min)], repeats: false };
+    let mut keys = short(&[], KeyEffect::Commands(list));
+    keys.extend(rules(0, ButtonEvent::DoublePress, &[lamp(PORCH)], KeyEffect::Off));
+    keys.extend(rules(1, ButtonEvent::DoublePress, &[lamp(PORCH)], KeyEffect::Off));
+    for (key, silent_first, owed) in [(0, false, false), (0, true, false), (1, false, true), (1, true, true)] {
+        let mut engine = with(keys.clone());
+        assert_eq!(effects(&mut engine, press(), &unread(0)), []);
+        let other = event(key, InputEventKind::DoublePress, ButtonEvent::DoublePress.code());
+        assert_eq!(effects(&mut engine, other, &unread(20)), [on(PORCH, LightVerb::Off)]);
+        let asked = if silent_first { PORCH } else { HALL };
+        if silent_first {
+            assert_eq!(effects_of_the_answer(&mut engine, HALL, None, 40), []);
+        }
+        assert_eq!(engine.take_asks().last(), Some(&at(asked)));
+        let answered_ms = 60 + NEWS_WITHIN_MS;
+        assert_eq!(effects_of_the_answer(&mut engine, asked, Some(true), answered_ms), [on(HALL, LightVerb::RecallMax)]);
+        let rest = effects(&mut engine, EngineInput::Tick, &unread(3 * SECOND));
+        assert_eq!(rest == [on(HALL, LightVerb::Off)], owed, "key {key}, {silent_first}: {rest:?}");
+        assert_eq!(engine.counters().continuations_dropped, u32::from(!owed));
+    }
+}
+
+#[test]
+fn rules_written_as_text_end_no_pause_however_they_are_named() {
+    let document = "rule \"hall on\" { when input(5, 0) is short_press do lamp(6).off() wait 1s lamp(7).off() }\n\
+                    rule \"hall off\" { when input(5, 0) is double_press do lamp(6).recall_max() }";
+    let mut engine = with(Vec::new());
+    engine.set_rules(Some(compile(document)), 0);
+    let double = event(0, InputEventKind::DoublePress, ButtonEvent::DoublePress.code());
+    for (input, now_ms) in [(press(), 0), (press(), 200), (double, 400)] {
+        effects(&mut engine, input, &world(now_ms, &[HALL]));
+    }
+    let rest = effects(&mut engine, EngineInput::Tick, &world(2 * SECOND, &[HALL]));
+    assert_eq!(rest, [on(PORCH, LightVerb::Off), on(PORCH, LightVerb::Off)], "each press carries its list to the end");
+}
+
+#[test]
+fn a_light_that_goes_out_by_itself_ends_no_pause_of_its_key() {
+    let mut keys = timed();
+    let owed = [KeyStep::Wait(10_000), KeyStep::Light { target: lamp(PORCH), verb: KeyVerb::Max }];
+    let list = KeyCommands { depends_on: None, lit: owed.to_vec(), dark: Vec::new(), repeats: false };
+    keys.extend(rules(0, ButtonEvent::DoublePress, &[], KeyEffect::Commands(list)));
+    let mut engine = with(keys);
+    effects(&mut engine, press(), &world(0, &[]));
+    effects(&mut engine, event(0, InputEventKind::DoublePress, ButtonEvent::DoublePress.code()), &world(1, &[HALL]));
+    assert_eq!(effects(&mut engine, EngineInput::Tick, &world(5 * SECOND, &[HALL])), vec![on(HALL, LightVerb::Off)]);
+    let rest = effects(&mut engine, EngineInput::Tick, &world(10 * SECOND + 1, &[]));
+    assert_eq!(rest, vec![on(PORCH, LightVerb::RecallMax)]);
 }
 
 #[test]

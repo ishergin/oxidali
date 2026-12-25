@@ -377,6 +377,11 @@ impl DeviceFleet {
         true
     }
 
+    #[must_use]
+    pub fn button_settings(&self, device: usize) -> Option<&Settings> {
+        self.devices.get(device)?.memory.settings()
+    }
+
     pub fn set_application_active(&mut self, device: usize, active: bool) {
         if let Some(device) = self.devices.get_mut(device) {
             device.application_active = active && device.application_controller;

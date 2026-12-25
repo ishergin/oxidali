@@ -40,6 +40,11 @@ pub fn is_reserved_name(name: &str) -> bool {
 }
 
 #[must_use]
+pub fn are_of_one_key(name: &str, other: &str) -> bool {
+    is_reserved_name(name) && name.split(' ').next() == other.split(' ').next()
+}
+
+#[must_use]
 pub fn key_rules(origin: &KeyOrigin<'_>, action: &KeyAction) -> Vec<Rule> {
     let plain = |actions| vec![origin.rule(origin.name.to_owned(), origin.starts(action.repeats()), actions)];
     let each = |op: LightOp| lights(&action.targets, &[op]);
@@ -62,6 +67,15 @@ pub fn key_rules(origin: &KeyOrigin<'_>, action: &KeyAction) -> Vec<Rule> {
     }
 }
 
+// IEC 62386-301 Table 2
+const fn told_in_place_of(event: ButtonEvent) -> &'static [ButtonEvent] {
+    match event {
+        ButtonEvent::Press => &[ButtonEvent::DoublePress],
+        ButtonEvent::Release => &[ButtonEvent::LongPressStop, ButtonEvent::ButtonFree],
+        _ => &[],
+    }
+}
+
 impl KeyOrigin<'_> {
     fn rule(&self, name: String, triggers: Vec<Trigger>, actions: Vec<Action>) -> Rule {
         Rule {
@@ -80,8 +94,9 @@ impl KeyOrigin<'_> {
     }
 
     fn starts(&self, repeats: bool) -> Vec<Trigger> {
-        let repeated = repeats.then(|| self.on(ButtonEvent::LongPressRepeat));
-        std::iter::once(self.on(self.event)).chain(repeated).collect()
+        let repeated = repeats.then_some(ButtonEvent::LongPressRepeat);
+        let events = std::iter::once(self.event).chain(told_in_place_of(self.event).iter().copied()).chain(repeated);
+        events.map(|event| self.on(event)).collect()
     }
 
     fn part(&self, suffix: &str) -> String {

@@ -1,3 +1,5 @@
+use dali2rust_rules_model::{are_of_one_key, TriggerKind};
+
 use super::cause::{Cause, EventCtx, Mode};
 use super::chain::{starter_of, ChainKey, MAX_CHAIN_DEPTH};
 use super::counters::bump;
@@ -106,6 +108,14 @@ fn execute(env: &mut ExecEnv<'_>, idx: usize, cause: Cause) -> Option<Activation
     } else {
         bump(&mut env.counters.activations_total);
         env.vol.last_activation_ms.insert(job.rule.clone(), env.world.now_ms);
+        cut_the_pauses_of_its_key(env, &job);
     }
     run(env, job)
+}
+
+fn cut_the_pauses_of_its_key(env: &mut ExecEnv<'_>, job: &Job) {
+    if job.cause.kind == TriggerKind::InputEvent {
+        let cut = env.vol.wheel.overtake(&|held| are_of_one_key(&job.rule, held));
+        env.counters.note_dropped(cut);
+    }
 }

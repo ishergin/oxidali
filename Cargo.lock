@@ -745,6 +745,8 @@ name = "dali2rust-button-sim"
 version = "0.1.0"
 dependencies = [
  "dali2rust-adapters",
+ "dali2rust-api",
+ "dali2rust-bus",
  "dali2rust-button-core",
  "dali2rust-button-link",
  "dali2rust-button-record",
@@ -754,6 +756,9 @@ dependencies = [
  "dali2rust-domain",
  "dali2rust-gear-model",
  "dali2rust-platform",
+ "dali2rust-test-support",
+ "dali2rust-views",
+ "serde_json",
 ]
 
 [[package]]

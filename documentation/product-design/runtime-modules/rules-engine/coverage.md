@@ -90,7 +90,7 @@
 |---|---|---|
 | `light_on`, `light_off`, `light_toggle`, `light_level`, `light_last_active` | воркер — `on_without_a_level_asks_the_gear_for_its_last_active_level`, `a_computed_level_of_zero_goes_out_as_dapc_zero` | `RULE-122`, `RULE-123` |
 | `light_dim` | воркер — `a_dim_from_an_unknown_level_is_skipped_and_counted` | `RULE-123` |
-| `light_dim_hold`, `light_dim_alternate` | `an_alternating_hold_turns_at_each_start_and_keeps_its_way_while_it_repeats` | `RULE-092`, `RULE-093`, `RULE-094`, `RULE-122` |
+| `light_dim_hold`, `light_dim_alternate` | `an_alternating_hold_turns_at_each_start_and_keeps_its_way_while_it_repeats`, `the_first_lamp_decides_how_a_hold_dims_all_the_lamps` | `RULE-092`, `RULE-093`, `RULE-094`, `RULE-122` |
 | `light_cct`, `light_xy`, `light_rgb` | воркер — `every_light_argument_reaches_the_setpoint` | `RULE-122` |
 | `light_stop_fade`, `light_recall_max`, `light_recall_min`, `light_step_up`, `light_step_down`, `light_on_and_step_up`, `light_step_down_and_off` | воркер — `stop_fade_publishes_its_own_command_for_a_group`, `a_recall_publishes_its_own_command_and_carries_the_rule_s_hold`, `a_step_publishes_its_own_kind_on_its_scope_and_carries_the_rule_s_hold` | `RULE-122` |
 | `scene_recall` | воркер — `a_scene_recall_on_a_lamp_is_one_recall_scoped_to_that_lamp` | `RULE-031`, `RULE-122` |

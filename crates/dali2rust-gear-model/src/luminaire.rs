@@ -5,7 +5,7 @@ const LUMINAIRE_LAST_OFFSET: u8 = 0xC9;
 const LUMINAIRE_EXT_LEN: usize =
     (LUMINAIRE_LAST_OFFSET as usize) - (LUMINAIRE_FIRST_OFFSET as usize) + 1;
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct LuminaireBank {
     last_accessible: u8,
     bytes: [u8; LUMINAIRE_EXT_LEN],

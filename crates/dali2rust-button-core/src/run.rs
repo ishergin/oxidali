@@ -116,6 +116,10 @@ impl Run {
         }
     }
 
+    fn is_over(&self, action: &Action<'_>) -> bool {
+        matches!(self.stage, Stage::Steps { step, .. } if steps_at(action, self.lit, step).0.is_none())
+    }
+
     const fn expendable(&self, instance: Place) -> u8 {
         match self.stage {
             _ if self.repeats => 0,
@@ -227,7 +231,7 @@ impl Runner {
         }
         let continues = repeated || matches!(action.source, Source::Knob(_));
         let repeats = continues || action.source == Source::Key(Gesture::LongRepeat);
-        if repeats && self.waits_already(at, gesture) {
+        if repeats && self.waits_already(at, gesture, action) {
             return;
         }
         self.cut_pause(instance, now);
@@ -265,8 +269,8 @@ impl Runner {
         }
     }
 
-    fn waits_already(&self, at: u8, gesture: u8) -> bool {
-        let same = |run: &&Run| run.at == at && run.gesture == gesture && !run.in_transaction();
+    fn waits_already(&self, at: u8, gesture: u8, action: &Action<'_>) -> bool {
+        let same = |run: &&Run| run.at == at && run.gesture == gesture && !run.in_transaction() && !run.is_over(action);
         self.runs.iter().flatten().filter(same).count() > 1
     }
 

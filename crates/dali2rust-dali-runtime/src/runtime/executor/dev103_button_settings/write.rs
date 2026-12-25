@@ -5,10 +5,11 @@ use dali2rust_domain::dali::db4b::record::bank::{
     COMMIT, COMMIT_AT, LOCKED, LOCK_AT, RECENTRE_AT, SETTINGS_AT, UNLOCKED,
 };
 use dali2rust_domain::dali::db4b::{crc16, RecordState, Settings, SettingsHeader, SETTINGS_BANK, SETTINGS_BYTES};
-use dali2rust_domain::dali::dev103::Device103Address;
+use dali2rust_domain::dali::dev103::{Device103Address, Device103Command};
 use dali2rust_domain::registry::ButtonSettingsCopy;
 
 use super::{header, is_copy_of, read_record};
+use crate::runtime::executor::dev103::send;
 use crate::runtime::executor::memory_bank::{write_device_bank, BankHolder, DEVICE_UNIT_BYTES};
 use crate::runtime::executor::SemanticDaliError;
 
@@ -63,7 +64,7 @@ pub fn write_button_settings(
         let _ = found.is_settled() || close_the_lock(controller, button, 1);
         return Err(SemanticDaliError::Conflict(SETTINGS_CHANGED));
     }
-    let opened = put(controller, button, LOCK_AT, &[UNLOCKED]);
+    let opened = open_the_lock(controller, button);
     let written = opened.and_then(|()| put_in_force(controller, button, write, &found));
     let locked = close_the_lock(controller, button, if written.is_ok() { PUT_ATTEMPTS } else { 1 });
     written.map(|header| SettingsWritten { header, locked })
@@ -71,11 +72,18 @@ pub fn write_button_settings(
 
 pub fn recentre_knob(controller: &mut impl DaliApplicationController, short_address: u8) -> Result<(), SemanticDaliError> {
     let button = Device103Address::Short(short_address);
-    let opened = put(controller, button, LOCK_AT, &[UNLOCKED]);
+    let opened = open_the_lock(controller, button);
     let centred = opened.and_then(|()| put(controller, button, RECENTRE_AT, &[RECENTRE]));
     let locked = close_the_lock(controller, button, PUT_ATTEMPTS);
     centred?;
     if locked { Ok(()) } else { Err(SemanticDaliError::OperationFailed(LOCK_NOT_RESTORED)) }
+}
+
+// IEC 62386-103 §9.10.5
+fn open_the_lock(controller: &mut impl DaliApplicationController, button: Device103Address) -> Result<(), SemanticDaliError> {
+    let ends_every_write = Device103Command::QueryDeviceCapabilities.frame(Device103Address::Broadcast);
+    controller.step(|c| send(c, ends_every_write, true))?;
+    put(controller, button, LOCK_AT, &[UNLOCKED])
 }
 
 fn close_the_lock(controller: &mut impl DaliApplicationController, button: Device103Address, attempts: u8) -> bool {

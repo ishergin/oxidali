@@ -296,7 +296,7 @@ pub(crate) struct PendingRandom {
     pub(crate) ready_at_ms: u64,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct Gear {
     pub spec: GearSpec,
     pub enabled: bool,
@@ -347,7 +347,7 @@ pub struct Gear {
     pub metering: Option<Box<crate::metering::MeteringBanks>>,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 struct ProfileBanks {
     bank0: [u8; BANK0_LEN],
     bank1: [u8; BANK1_LEN],
