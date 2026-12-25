@@ -6,7 +6,9 @@ use dali2rust_adapters::dali::MockDaliTransport;
 use dali2rust_adapters::BusStackRuntime;
 use dali2rust_api::http::router::Router;
 use dali2rust_cluster_runtime::frame::{decode, Frame};
-use dali2rust_platform::dali::ObservedRawFrameKind;
+use dali2rust_platform::dali::{
+    DaliTransport, ObservedFrameSender, ObservedItem, ObservedRawFrame, ObservedRawFrameKind, TransferOutcome,
+};
 use dali2rust_test_support::{try_wait_until, ClusterHub, HubDatagram};
 use serde_json::{json, Value};
 
@@ -20,14 +22,33 @@ const QUIET: Duration = Duration::from_secs(1);
 const OK: u16 = 200;
 const PRESS: [u8; 3] = [0x06, 0x80, 0x01];
 const RELEASE: [u8; 3] = [0x06, 0x80, 0x00];
+const SHORT_PRESS: [u8; 3] = [0x06, 0x80, 0x02];
+const OCCUPIED: [u8; 3] = [0x06, 0x0C, 0x03];
 const UNADDRESSED_PRESS: [u8; 3] = [0x82, 0x80, 0x01];
 const PRESSED: u16 = 1;
 const RELEASED: u16 = 0;
 const PANEL: u8 = 3;
 
-struct Node {
+#[derive(Default)]
+struct Ear {
+    sniffer: Option<ObservedFrameSender>,
+}
+
+impl DaliTransport for Ear {
+    type Error = ();
+
+    fn exchange_frame_with_settle(&mut self, _frame: u16, _expects_backward: bool, _min_idle_us: u32) -> Result<TransferOutcome, ()> {
+        Ok(TransferOutcome::NoAnswer)
+    }
+
+    fn set_observed_frame_sender(&mut self, sender: ObservedFrameSender) {
+        self.sniffer = Some(sender);
+    }
+}
+
+struct Node<W = MockDaliTransport> {
     router: Router,
-    wire: Arc<Mutex<MockDaliTransport>>,
+    wire: Arc<Mutex<W>>,
     _runtime: Box<BusStackRuntime>,
 }
 
@@ -35,13 +56,29 @@ struct Node {
 const FIRST: Board = Board { mac: [0x02, 0, 0, 0x0e, 0x0f, 0x01], address: [10, 0, 2, 1], epoch: 41 };
 const SECOND: Board = Board { mac: [0x02, 0, 0, 0x0e, 0x0f, 0x02], address: [10, 0, 2, 2], epoch: 42 };
 
-fn node_on(hub: &Arc<ClusterHub>, board: &Board) -> Node {
-    let wire = Arc::new(Mutex::new(MockDaliTransport::new()));
+fn node_on<W: DaliTransport + Default + Send + 'static>(hub: &Arc<ClusterHub>, board: &Board) -> Node<W> {
+    let wire = Arc::new(Mutex::new(W::default()));
     let (router, runtime) = stack_on(hub, board, PULSE_PERIOD_MS, Arc::clone(&wire));
     Node { router, wire, _runtime: runtime }
 }
 
 impl Node {
+    fn observe(&self, bytes: [u8; 3]) {
+        let injected = self.wire.lock().expect("the mock transport").inject_observed_frame(bytes, ObservedRawFrameKind::Forward24);
+        assert!(injected, "the sniffer seam is attached");
+    }
+}
+
+impl Node<Ear> {
+    fn hears(&self, [first, second, third]: [u8; 3], heard_passive: bool) {
+        let bytes = [first, second, third, 0];
+        let frame = ObservedRawFrame { bytes, kind: ObservedRawFrameKind::Forward24, observed_at_ms: 0, observed_at_mono_ms: 0, heard_passive };
+        let ear = self.wire.lock().expect("the ear");
+        assert!(ear.sniffer.as_ref().expect("the sniffer seam is attached").try_send(ObservedItem::Frame(frame)).is_ok());
+    }
+}
+
+impl<W> Node<W> {
     fn read(&self, path: &str) -> Value {
         let response = self.router.dispatch("GET", path, &[]);
         serde_json::from_slice(&response.into_body_bytes()).unwrap_or(Value::Null)
@@ -60,17 +97,12 @@ impl Node {
         self.read("/api/v1/cluster/status")["own"]["state"] == "running"
     }
 
-    fn observe(&self, bytes: [u8; 3]) {
-        let injected = self.wire.lock().expect("the mock transport").inject_observed_frame(bytes, ObservedRawFrameKind::Forward24);
-        assert!(injected, "the sniffer seam is attached");
-    }
-
     fn stat(&self, counter: &str) -> u64 {
         self.read("/api/v1/stats")["cluster"][counter].as_u64().unwrap_or(u64::MAX)
     }
 }
 
-fn running_pair(hub: &Arc<ClusterHub>) -> (Node, Node) {
+fn running_pair<W: DaliTransport + Default + Send + 'static>(hub: &Arc<ClusterHub>) -> (Node<W>, Node) {
     let (first, second) = (node_on(hub, &FIRST), node_on(hub, &SECOND));
     first.join(0);
     second.join(1);
@@ -156,6 +188,21 @@ fn an_event_without_a_short_address_stays_home_and_is_counted() {
 }
 
 #[test]
+fn a_press_left_to_others_stays_home_and_a_reading_heard_the_same_way_goes_out() {
+    let hub = Arc::new(ClusterHub::new());
+    let (first, second) = running_pair::<Ear>(&hub);
+    drain(&hub);
+    first.hears(PRESS, true);
+    first.hears(OCCUPIED, true);
+    first.hears(SHORT_PRESS, false);
+    assert!(try_wait_until(|| second.stat("input_events_received_total") == 2, SETTLE), "both arrive");
+    let mut infos: Vec<u16> = inputs_from(&hub, &FIRST, QUIET).iter().map(|input| input.event_info).collect();
+    infos.sort_unstable();
+    infos.dedup();
+    assert_eq!(infos, [SHORT_PRESS, OCCUPIED].map(|[.., info]| u16::from(info)));
+}
+
+#[test]
 fn a_node_that_shares_no_input_events_sends_neither_events_nor_its_inputs() {
     let hub = Arc::new(ClusterHub::new());
     let (first, second) = running_pair(&hub);
@@ -175,7 +222,7 @@ fn a_node_that_shares_no_input_events_sends_neither_events_nor_its_inputs() {
 #[test]
 fn a_node_s_inputs_reach_its_neighbour_as_a_whole_set_with_the_owner() {
     let hub = Arc::new(ClusterHub::new());
-    let (_first, second) = running_pair(&hub);
+    let (_first, second) = running_pair::<MockDaliTransport>(&hub);
     let cached = || second.read("/api/v1/cluster/nodes/0/inputs")["source"] == "cached";
     assert!(try_wait_until(cached, SETTLE), "{}", second.read("/api/v1/cluster/nodes/0/inputs"));
     let inputs = second.read("/api/v1/cluster/nodes/0/inputs");
