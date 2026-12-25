@@ -1,6 +1,9 @@
 use log::warn;
 use dali2rust_platform::slice_store::SliceKey;
 
+use super::super::persistence_slices::{
+    decode_versioned_slice, encode_persistence_blob, PersistableButtonReplacement, PersistableButtonsSlice, PersistenceEnvelope, ReplacementStage, BUTTONS_SLICE_VERSION,
+};
 use super::super::store::{Inner, RegistryStore};
 use super::{Buttons, DeviceKey};
 
@@ -8,6 +11,16 @@ impl Buttons {
     pub(crate) fn forget_the_replacement_from(&mut self, left: DeviceKey) -> bool {
         self.replacements.forget_finished_from(left)
     }
+}
+
+pub(crate) fn with_no_device_left_behind(stored: &[u8]) -> Option<Vec<u8>> {
+    let mut slice: PersistableButtonsSlice = decode_versioned_slice(stored, BUTTONS_SLICE_VERSION).ok()?;
+    let is_leaving = |row: &PersistableButtonReplacement| row.stage == ReplacementStage::LeavesItsDevice;
+    if !slice.replacements.iter().any(is_leaving) {
+        return None;
+    }
+    slice.replacements.iter_mut().filter(|row| is_leaving(row)).for_each(|row| row.stage = ReplacementStage::Finished);
+    encode_persistence_blob(&PersistenceEnvelope::new(BUTTONS_SLICE_VERSION, slice)).ok()
 }
 
 impl Inner {

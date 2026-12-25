@@ -169,9 +169,10 @@ fn a_device_list_newer_than_the_buttons_loses_nothing_to_a_reload() {
 #[test]
 fn a_device_heard_at_the_left_address_before_the_list_was_whole_is_no_leftover() {
     type Heard = fn(&RegistryStore);
-    let ways: [(&str, Heard); 2] = [
+    let ways: [(&str, Heard); 3] = [
         ("a scan", |store| scanned(store, NEW)),
         ("a power cycle", |store| assert!(store.note_input_device_power_cycle(NEW.0, NEW.1, 1))),
+        ("an identity read alone", |store| assert_eq!(store.apply_button_read(NEW, Some(button(STRANGER))), [NEW])),
     ];
     for (way, heard) in ways {
         let (_, flash) = cut_after(1, &a_replacement_on_its_way(), found_at_home);
@@ -192,4 +193,56 @@ fn a_reload_of_the_buttons_alone_drops_no_row_the_device_list_was_never_read_for
     let store = booted(&flash);
     store.hydrate_counts_of(&flash, 1, HeldSlices::read_after_writing(&[SliceKey::Buttons]));
     assert_eq!(rows(&store), [OLD, NEW]);
+}
+
+fn with_the_mark_in_the_flash() -> (RegistryStore, ProbeStore) {
+    let store = a_replacement_on_its_way();
+    let flash = all_flushed(&store);
+    flash.refuse_writes_to(Some(PANELS));
+    found_at_home(&store);
+    store.flush_dirty_slices(&flash);
+    (store, flash)
+}
+
+#[test]
+fn a_replacement_stays_unfinished_while_the_device_list_is_not_saved() {
+    let (store, flash) = with_the_mark_in_the_flash();
+    store.dirty.mark_buttons_dirty();
+    store.flush_dirty_slices(&flash);
+    assert_eq!(listed(&booted(&flash)), [OLD], "the write of the list was refused");
+
+    let (_, flash) = with_the_mark_in_the_flash();
+    flash.refuse_writes_to(None);
+    flash.fail_reads_of(Some(SliceKey::InputDevices { bank: 1 }));
+    let held = booted(&flash);
+    for _ in 0..2 {
+        held.dirty.mark_buttons_dirty();
+        held.flush_dirty_slices(&flash);
+    }
+    flash.fail_reads_of(None);
+    assert_eq!(listed(&booted(&flash)), [OLD], "a list that was not read is not written");
+}
+
+fn offered(store: &RegistryStore, flash: &ProbeStore) -> (Vec<u8>, (Option<usize>, u32)) {
+    let bytes = store.export_slice(flash, SliceKey::Buttons).expect("the buttons");
+    let row = store.slice_manifest(flash, 1).into_iter().find(|row| row.key == SliceKey::Buttons).expect("a row");
+    assert_eq!(store.stored_version(flash, SliceKey::Buttons), Some((bytes.len(), row.crc32)));
+    (bytes, (row.bytes, row.crc32))
+}
+
+#[test]
+fn a_peer_is_offered_the_replacement_as_finished_and_deletes_no_device_after_a_cut_pull() {
+    let (store, flash) = with_the_mark_in_the_flash();
+    let (bytes, version) = offered(&store, &flash);
+    assert_eq!(version, (Some(bytes.len()), dali2rust_platform::http_fetch::crc32(&bytes)));
+    let standby = all_flushed(&store_with(&[OLD, NEW]));
+    write_slice(&standby, SliceKey::Buttons, &bytes);
+    let standing_by = booted(&standby);
+    assert_eq!((listed(&standing_by), rows(&standing_by)), (vec![OLD, NEW], vec![OLD]));
+
+    flash.refuse_writes_to(None);
+    store.flush_dirty_slices(&flash);
+    store.flush_dirty_slices(&flash);
+    assert_eq!(flash.load(SliceKey::Buttons).expect("the buttons"), bytes, "saved as it was offered");
+    assert_eq!(offered(&store, &flash), (bytes, version), "nothing to pull again");
 }

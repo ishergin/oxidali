@@ -392,8 +392,13 @@ record in a DT8 colour mode, and a record without colour keeps its mode.
   leftover, so nothing else is removed: not a device that stood there before, not one a scan
   or an event found there since, not an address with a button of its own. Only a boot that
   read every device bank settles; a reload or a configuration pull never does, because its two
-  slices may be of different moments. A leftover a boot could not settle stays listed until
-  somebody deletes it.
+  slices may be of different moments. For the same reason the manifest and the export give the
+  mark as finished: it speaks only of the device banks beside it in the same flash. A leftover a
+  boot could not settle stays listed until somebody deletes it. One gap is known: while
+  the flash still holds the mark, a device found at the left address takes it back with a write
+  of `buttons`. If that write fails, the device banks are written and the power goes before the
+  next try, the boot deletes the device, and a scan has to find it again. The stored device
+  record carries no identity that could tell it from the leftover.
 - What the controller does for a key lives in its own slice, `key_actions`, at version 1: up to
   128 actions by device address, instance and gesture, transferred to the standby. A bump
   empties it, and each button still has the part of its own. An action comes in chunks of one correlation id and is
