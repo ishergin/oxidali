@@ -1,6 +1,7 @@
 mod support;
 
 use dali2rust_contracts::msg::{ClusterHintTarget, ClusterLampAddress, ClusterRecallScope, ClusterSourceClass, ClusterTarget, StepKind};
+use dali2rust_domain::registry::LevelLimits;
 use dali2rust_domain::dali::dev103::ButtonEvent;
 use dali2rust_rules_lang::RulesLangV1;
 use dali2rust_rules_model::testing::StubResolver;
@@ -338,7 +339,7 @@ fn a_condition_on_the_channel_never_takes_our_own_part_for_the_whole() {
 #[test]
 fn a_target_whose_whole_state_is_known_answers_before_a_part_of_a_channel() {
     let port = known_cluster();
-    let lit = LampState { adapter_id: 0, id: 6, is_on: true, level: None, cct_kelvin: None, last_level: None, bound: true, power_known: true };
+    let lit = LampState { adapter_id: 0, id: 6, is_on: true, level: None, cct_kelvin: None, last_level: None, bound: true, power_known: true, limits: LevelLimits::default() };
     let at = with_our_part(&port, our_part(false, 0b11, true)).with_view(|view| view.lamps.push(lit));
     let mut eng = engine("rule \"a\" { when http trigger if first_known(cluster.channel(3), lamp(6)) is on do log(\"x\") }");
     assert_eq!(eng.handle(EngineInput::RunRule { name: "a", dry: false }, &at).len(), 1);
@@ -354,7 +355,7 @@ fn a_channel_of_unknown_state_leaves_the_way_of_a_hold_to_the_lamp_after_it() {
         port.with(|c| {
             c.channels.insert(CHANNEL, channel);
         });
-        let lamp = LampState { adapter_id: 0, id: 2, is_on: lit, level: None, cct_kelvin: None, last_level: None, bound: true, power_known: true };
+        let lamp = LampState { adapter_id: 0, id: 2, is_on: lit, level: None, cct_kelvin: None, last_level: None, bound: true, power_known: true, limits: LevelLimits::default() };
         let start = EngineInput::InputEvent {
             adapter_id: 0,
             short_address: Some(3),
@@ -471,7 +472,7 @@ fn a_lamp_and_an_input_condition_read_the_cache_and_the_own_node_reads_local_sta
                   rule \"c\" { when http trigger if cluster.input(2, 3, 0).light above 300 do log(\"x\") }\n\
                   rule \"d\" { when http trigger if cluster.lamp(1, 6) is on do log(\"x\") }";
     let mut eng = engine(source);
-    let lit = LampState { adapter_id: 0, id: 6, is_on: true, level: Some(1), cct_kelvin: None, last_level: None, bound: true, power_known: true };
+    let lit = LampState { adapter_id: 0, id: 6, is_on: true, level: Some(1), cct_kelvin: None, last_level: None, bound: true, power_known: true, limits: LevelLimits::default() };
     let at = world(&port, 0).with_view(|view| view.lamps.push(lit));
     for rule in ["a", "b", "c", "d"] {
         assert_eq!(eng.handle(EngineInput::RunRule { name: rule, dry: false }, &at).len(), 1, "{rule}");
@@ -492,7 +493,7 @@ fn the_first_target_of_the_house_whose_state_is_known_answers_for_the_others() {
     let port = known_cluster();
     let holds = |condition: &str, dark_lamp: bool| {
         let source = format!("rule \"a\" {{ when http trigger if {condition} do lamp(7).off() }}");
-        let lamp = LampState { adapter_id: 0, id: 6, is_on: !dark_lamp, level: None, cct_kelvin: None, last_level: None, bound: true, power_known: true };
+        let lamp = LampState { adapter_id: 0, id: 6, is_on: !dark_lamp, level: None, cct_kelvin: None, last_level: None, bound: true, power_known: true, limits: LevelLimits::default() };
         let at = world(&port, 0).with_view(|view| view.lamps.push(lamp));
         let ran = engine(&source).handle(EngineInput::RunRule { name: "a", dry: false }, &at);
         ran.iter().map(|outcome| outcome.effects.len()).sum::<usize>()

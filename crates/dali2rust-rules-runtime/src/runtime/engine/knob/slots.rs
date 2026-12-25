@@ -1,13 +1,14 @@
 use dali2rust_contracts::msg::{ClusterTarget, StepKind};
 use dali2rust_domain::key_actions::KeyTarget;
+use dali2rust_domain::registry::LevelLimits;
 use dali2rust_platform::small_sort::insertion_sort_by;
 use dali2rust_rules_model::{place_of, AskedTarget, ClusterLightTarget, LampRef, LightTarget, ReadScope};
 
-use super::super::cluster::{known_to_be_lit, part_is_lit, sender, target_is_lit};
+use super::super::cluster::{known_to_be_lit, sender, target_is_lit};
 use super::super::group_read::read_channel;
 use super::super::outcome::{Effect, LightVerb, PartialReason};
 use super::super::world::{LampState, WorldSnapshot};
-use super::deed::{Deed, UNIT};
+use super::deed::{a_detent_below_the_minimum, Deed, UNIT};
 use super::dial::Travel;
 use super::lines::{Line, Lines};
 use super::room::{Left, Room};
@@ -26,6 +27,7 @@ enum Drive {
 struct Slot {
     place: AskedTarget,
     drive: Drive,
+    limits: LevelLimits,
     lamps: u64,
     lit: u64,
     sent_ms: u64,
@@ -136,7 +138,7 @@ impl Slots {
 
     pub(super) fn move_by(&mut self, deed: Deed, travel: Travel) {
         for slot in &mut self.slots {
-            slot.drive.move_by(deed, travel);
+            slot.drive.move_by(deed, travel, slot.limits);
             if let (Deed::Colour, Drive::To { value, .. }) = (deed, slot.drive) {
                 self.hue = value;
             }
@@ -233,9 +235,9 @@ impl Slot {
 }
 
 impl Drive {
-    fn move_by(&mut self, deed: Deed, travel: Travel) {
+    fn move_by(&mut self, deed: Deed, travel: Travel, limits: LevelLimits) {
         match self {
-            Self::To { value, .. } => *value = deed.moved(*value, travel),
+            Self::To { value, .. } => *value = deed.moved(*value, travel, limits),
             Self::By { travelled, .. } => {
                 *travelled += match travel {
                     Travel::Detents(by) => by,
@@ -268,7 +270,7 @@ impl Drive {
 }
 
 fn slot(deed: Deed, place: AskedTarget, value: i32) -> Slot {
-    Slot { place, drive: Drive::To { value, sent: Some(deed.verb(value)) }, lamps: 0, lit: 0, sent_ms: 0 }
+    Slot { place, drive: Drive::To { value, sent: Some(deed.verb(value)) }, limits: LevelLimits::default(), lamps: 0, lit: 0, sent_ms: 0 }
 }
 
 fn effect(place: AskedTarget, verb: LightVerb, world: &WorldSnapshot) -> Result<Effect, PartialReason> {
@@ -301,21 +303,23 @@ fn brightness_at(places: &[AskedTarget], clockwise: bool, room: &Room<'_>) -> Ve
     slots
 }
 
-fn lit_channel(channel: &ClusterLightTarget, world: &WorldSnapshot) -> Option<bool> {
-    let some_of_ours = || part_is_lit(world, channel).filter(|lit| *lit);
-    target_is_lit(world, channel).or_else(some_of_ours)
-}
-
 fn relative(place: AskedTarget, lit: Option<bool>, clockwise: bool) -> Option<Slot> {
     let acts = clockwise || lit != Some(false);
     let drive = Drive::By { travelled: 0, lit: lit == Some(true) };
-    acts.then_some(Slot { place, drive, lamps: 0, lit: 0, sent_ms: 0 })
+    acts.then_some(Slot { place, drive, limits: LevelLimits::default(), lamps: 0, lit: 0, sent_ms: 0 })
+}
+
+fn counted(place: AskedTarget, level: Option<u8>, lamps: &[LampState], room: &Room<'_>) -> Slot {
+    let limits = lamps.iter().fold(LevelLimits::default(), |limits, lamp| limits.around(lamp.limits));
+    let (low, high) = Deed::Brightness.span(limits);
+    let start = level.map_or_else(|| a_detent_below_the_minimum(limits), |level| (i32::from(level) * UNIT).clamp(low, high));
+    Slot { limits, ..slot(Deed::Brightness, place, start) }.over(lamps, room)
 }
 
 fn brightness_of(place: AskedTarget, clockwise: bool, room: &Room<'_>) -> Vec<Slot> {
     let target = match place {
         AskedTarget::Local(target) => target,
-        AskedTarget::Cluster(channel) => return relative(place, lit_channel(&channel, room.world), clockwise).into_iter().collect(),
+        AskedTarget::Cluster(channel) => return relative(place, target_is_lit(room.world, &channel), clockwise).into_iter().collect(),
     };
     let lamps = room.members(&target);
     let lit: Vec<&LampState> = lamps.iter().filter(|lamp| lamp.is_on).collect();
@@ -324,15 +328,11 @@ fn brightness_of(place: AskedTarget, clockwise: bool, room: &Room<'_>) -> Vec<Sl
         let all = relative(place, (!lit.is_empty()).then_some(true), clockwise);
         return all.map(|slot| slot.over(&lamps, room)).into_iter().collect();
     }
-    let level = |lamp: &LampState| i32::from(lamp.level.unwrap_or_default()) * UNIT;
     let one_level = lit.len() == lamps.len() && lit.windows(2).all(|pair| pair[0].level == pair[1].level);
     match lit.first() {
-        None => clockwise.then(|| slot(Deed::Brightness, place, 0).over(&lamps, room)).into_iter().collect(),
-        Some(first) if one_level => vec![slot(Deed::Brightness, place, level(first)).over(&lamps, room)],
-        Some(_) => {
-            let alone = |lamp: &&LampState| slot(Deed::Brightness, lamp_at(lamp.adapter_id, lamp.id), level(lamp)).over(&[**lamp], room);
-            lit.iter().map(alone).collect()
-        }
+        None => clockwise.then(|| counted(place, None, &lamps, room)).into_iter().collect(),
+        Some(first) if one_level => vec![counted(place, first.level, &lamps, room)],
+        Some(_) => lit.iter().map(|lamp| counted(lamp_at(lamp.adapter_id, lamp.id), lamp.level, &[**lamp], room)).collect(),
     }
 }
 
@@ -350,7 +350,7 @@ const fn adapter_of(target: &LightTarget) -> u8 {
 
 fn temperature_of(deed: Deed, place: AskedTarget, clockwise: bool, room: &Room<'_>) -> Slot {
     let lit = room.lit_at(&place);
-    let (low, high) = deed.span();
+    let (low, high) = deed.span(LevelLimits::default());
     let known = lit.iter().chain(&room.at(&place)).find_map(|lamp| lamp.cct_kelvin).map(|kelvin| deed.place_of_kelvin(kelvin));
     slot(deed, place, known.unwrap_or(if clockwise { low } else { high })).over(&lit, room)
 }

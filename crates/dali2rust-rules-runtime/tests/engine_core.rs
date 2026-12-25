@@ -1,4 +1,5 @@
 use dali2rust_rules_lang::testing::{SECTION7_AWAY, SECTION7_BOOT, SECTION7_NIGHT, SECTION7_ONE_BUTTON};
+use dali2rust_domain::registry::LevelLimits;
 use dali2rust_rules_lang::RulesLangV1;
 use dali2rust_rules_model::testing::StubResolver;
 use dali2rust_rules_model::{
@@ -41,6 +42,7 @@ fn with_lamp(w: WorldSnapshot, lamp: dali2rust_rules_model::LampRef, is_on: bool
         last_level: Some(level),
         bound: true,
         power_known: true,
+        limits: LevelLimits::default(),
     }))
 }
 
@@ -54,6 +56,7 @@ fn with_unknown_level(w: WorldSnapshot, lamp: dali2rust_rules_model::LampRef) ->
         last_level: None,
         bound: true,
         power_known: true,
+        limits: LevelLimits::default(),
     }))
 }
 
@@ -1298,7 +1301,7 @@ rule "будильник" { when at 00:05 do log("б") }
 #[test]
 fn an_input_the_engine_says_reads_no_view_loads_none_while_it_is_handled() {
     let lamp = resolver().resolve_lamp("свет")[0];
-    let lit = LampState { adapter_id: lamp.adapter_id, id: lamp.id, is_on: true, level: Some(200), cct_kelvin: None, last_level: Some(200), bound: true, power_known: true };
+    let lit = LampState { adapter_id: lamp.adapter_id, id: lamp.id, is_on: true, level: Some(200), cct_kelvin: None, last_level: Some(200), bound: true, power_known: true, limits: LevelLimits::default() };
     let port = std::sync::Arc::new(CountingPort { lit: vec![lit], ..CountingPort::default() });
     let loads = || port.loads.load(std::sync::atomic::Ordering::Relaxed);
     let mut eng = engine(VIEW_DOC, 0);

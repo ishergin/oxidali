@@ -210,9 +210,11 @@ fn turned(contacts: [u8; 4], push: u8) -> impl Iterator<Item = (u8, u64)> {
 
 fn is_the_same_turn(effect: &KeyEffect, targets: &[KeyTarget], start: &Start) -> bool {
     let is_lit = |lamp: usize| start.levels[lamp] > 0;
-    let first_is_lit = is_lit(if targets == [lamp(3)] { 3 } else if targets[0] == lamp(4) { 4 } else { 0 });
+    let all_are_dark = !(0..LAMPS).any(is_lit);
+    let first_is_lit = is_lit(if targets[0] == lamp(4) { 4 } else { 0 });
     match effect {
-        KeyEffect::TurnBrightness => first_is_lit,
+        KeyEffect::TurnBrightness if targets == [HALL] => !all_are_dark,
+        KeyEffect::TurnBrightness => targets.len() == 1 || first_is_lit || all_are_dark,
         _ => !start.coloured && targets.len() <= TARGETS_AT_FULL_PACE,
     }
 }
@@ -225,8 +227,8 @@ fn turns(effect: &KeyEffect) -> Vec<Case> {
         Case { starts: case.starts.iter().filter(|start| is_the_same_turn(effect, targets, start)).copied().collect(), ..case }
     };
     let one_way = at_each_place(|targets| [FORWARD, BACK].map(|way| by(KeyGesture::Turn, targets, 0, &[way])).to_vec());
-    let there_and_back = by(KeyGesture::Turn, &[HALL], 0, &[FORWARD, BACK, BACK]);
-    one_way.into_iter().chain([there_and_back, by(KeyGesture::PushAndTurn, &[HALL], PUSH, &[FORWARD])]).collect()
+    let there_and_back = [HALL, lamp(1), lamp(3)].map(|target| by(KeyGesture::Turn, &[target], 0, &[FORWARD, BACK, BACK]));
+    one_way.into_iter().chain(there_and_back).chain([by(KeyGesture::PushAndTurn, &[HALL], PUSH, &[FORWARD])]).collect()
 }
 
 fn every_gesture() -> Vec<Case> {

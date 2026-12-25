@@ -10,6 +10,7 @@ use dali2rust_contracts::msg::{
     RuntimeSource, StepKind,
 };
 use dali2rust_contracts::{CORRELATION_NONE, SOURCE_ID_UNSPECIFIED};
+use dali2rust_domain::registry::LevelLimits;
 use dali2rust_domain::dali::dev103::instance_type;
 use dali2rust_platform::slice_store::SliceStore;
 use dali2rust_test_support::{
@@ -295,6 +296,7 @@ fn bound_lamp(id: u16) -> dali2rust_rules_runtime::runtime::engine::LampState {
         last_level: None,
         bound: true,
         power_known: true,
+        limits: LevelLimits::default(),
     }
 }
 
@@ -713,6 +715,7 @@ fn on_without_a_level_asks_the_gear_for_its_last_active_level() {
             last_level: Some(1),
             bound: true,
             power_known: true,
+            limits: LevelLimits::default(),
         }],
     );
     publish_document(
@@ -1693,6 +1696,7 @@ fn landing_lamp(level: Option<u8>) -> dali2rust_rules_runtime::runtime::engine::
         last_level: level,
         bound: true,
         power_known: true,
+        limits: LevelLimits::default(),
     }
 }
 

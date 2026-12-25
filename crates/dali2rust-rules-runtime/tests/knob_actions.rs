@@ -1,6 +1,7 @@
 mod support;
 
 use dali2rust_contracts::msg::{KeyAddress, StepKind};
+use dali2rust_domain::registry::LevelLimits;
 use dali2rust_domain::dali::ses::line_time::{unit_ms, COLOUR_FRAMES};
 use dali2rust_domain::key_actions::{KeyAction, KeyEffect, KeyGesture, KeyTarget};
 use dali2rust_rules_model::{InputRef, LampRef, LightTarget};
@@ -22,6 +23,7 @@ const LIMITS: (u16, u16) = (2_700, 6_500);
 #[derive(Clone)]
 struct Room {
     lamps: Vec<(u8, bool, Option<u8>, Option<u16>)>,
+    limits: Vec<(u8, u8, u8)>,
     counts_detents: bool,
     has_push: bool,
     is_absent: bool,
@@ -31,7 +33,16 @@ struct Room {
 impl Room {
     fn lit(levels: &[(u8, u8)]) -> Self {
         let lamps = levels.iter().map(|(id, level)| (*id, *level > 0, Some(*level), None)).collect();
-        Self { lamps, counts_detents: true, has_push: true, is_absent: false, active: true }
+        Self { lamps, limits: Vec::new(), counts_detents: true, has_push: true, is_absent: false, active: true }
+    }
+
+    fn within(self, limits: &[(u8, u8, u8)]) -> Self {
+        Self { limits: limits.to_vec(), ..self }
+    }
+
+    fn limits_of(&self, id: u8) -> LevelLimits {
+        let limits = self.limits.iter().find(|limits| limits.0 == id);
+        limits.map_or_else(LevelLimits::default, |&(_, min, max)| LevelLimits::known(Some(min), Some(max)))
     }
 
     fn at(&self, now_ms: u64) -> WorldSnapshot {
@@ -44,6 +55,7 @@ impl Room {
             last_level: level,
             bound: true,
             power_known: level.is_some(),
+            limits: self.limits_of(id),
         });
         let any_on = self.lamps.iter().any(|lamp| lamp.1);
         let group = GroupState {
@@ -408,16 +420,55 @@ fn a_refused_recentre_is_asked_again_more_and_more_rarely_while_the_knob_stays_f
 
 #[test]
 fn dark_lamps_light_up_clockwise_and_stay_dark_the_other_way_and_a_turn_never_switches_off() {
-    let mut bench = dimmer(Room::lit(&[(1, 0), (2, 0)]));
-    bench.position(CENTRE - 1);
-    assert_eq!(bench.verbs(), []);
-    bench.wait(2_000);
-    bench.position(CENTRE + 1);
-    assert_eq!(bench.verbs(), [level(16)]);
+    let dark = Room::lit(&[(1, 0), (2, 0)]);
+    for (room, second_level) in [(dark.clone(), 16), (dark.within(&[(1, 10, 254), (2, 10, 254)]), 18)] {
+        let mut bench = dimmer(room);
+        bench.position(CENTRE - 1);
+        assert_eq!(bench.verbs(), []);
+        bench.wait(2_000);
+        bench.position(CENTRE + 1);
+        assert_eq!(bench.verbs(), [level(second_level)], "two detents: to the minimum and a step, or two steps from nothing");
+    }
     let mut bench = dimmer(Room::lit(&[(1, 10)]));
     bench.position(CENTRE - 1);
     bench.position(CENTRE - 5);
     assert_eq!(bench.verbs(), [level(2), level(1)]);
+}
+
+fn levels_at(room: Room, detents: &[i16]) -> Vec<LightVerb> {
+    verbs_of(&mut dimmer(room), detents)
+}
+
+#[test]
+fn a_turn_never_counts_beyond_the_limits_of_the_lamp() {
+    let lamp = |level, min, max| Room::lit(&[(1, level)]).within(&[(1, min, max)]);
+    assert_eq!(levels_at(lamp(0, 85, 254), &[1, 2, 3]), [85, 93, 101].map(level), "from dark the first click is the minimum");
+    assert_eq!(levels_at(lamp(0, 85, 254), &[2, 0, -4, -3]), [93, 85, 93].map(level));
+    assert_eq!(levels_at(lamp(100, 85, 254), &[-1, -2, -5, -4]), [92, 85, 93].map(level), "the first click back changes the light");
+    assert_eq!(levels_at(lamp(190, 1, 200), &[1, 2, 6, 5]), [198, 200, 192].map(level));
+    assert_eq!(levels_at(lamp(10, 85, 254), &[1]), [level(93)], "a lamp told less than its minimum stands at the minimum");
+    assert_eq!(levels_at(lamp(254, 1, 220), &[1, 0]), [level(212)]);
+}
+
+#[test]
+fn a_group_counts_between_the_lowest_minimum_and_the_highest_maximum_that_are_known() {
+    let group = |level| Room::lit(&[(1, level), (2, level), (3, level)]).within(&[(1, 85, 200), (2, 30, 210)]);
+    assert_eq!(levels_at(group(0), &[1, 2]), [30, 38].map(level));
+    assert_eq!(levels_at(group(205), &[1, 2, 1]), [210, 202].map(level));
+    let unknown = Room::lit(&[(1, 0)]);
+    assert_eq!(levels_at(unknown.clone(), &[1, 2]), [8, 16].map(level));
+    assert_eq!(levels_at(unknown.within(&[(1, 255, 0)]), &[1, 2]), [8, 16].map(level));
+}
+
+#[test]
+fn an_absolute_knob_shares_the_way_between_the_limits() {
+    let mut room = Room::lit(&[(1, 100)]).within(&[(1, 85, 200)]);
+    room.counts_detents = false;
+    let mut bench = dimmer(room);
+    for (position, reached) in [(CENTRE, None), (1_023, Some(200)), (500, None), (0, Some(85))] {
+        bench.position(position);
+        reached.into_iter().for_each(|reached| assert_eq!(bench.last(), Some(level(reached))));
+    }
 }
 
 #[test]

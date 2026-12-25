@@ -1,6 +1,7 @@
 mod support;
 
 use dali2rust_contracts::msg::StepKind;
+use dali2rust_domain::registry::LevelLimits;
 use dali2rust_domain::dali::dev103::ButtonEvent;
 use dali2rust_domain::key_actions::{KeyAction, KeyCommands, KeyEffect, KeyStep, KeyTarget, KeyVerb};
 use dali2rust_rules_lang::RulesLangV1;
@@ -57,7 +58,7 @@ fn world(now_ms: u64, lit: &[u8]) -> WorldSnapshot {
     let state = |id: u8| {
         let is_on = lit.contains(&id);
         let level = Some(if is_on { 200 } else { 0 });
-        LampState { adapter_id: 0, id: u16::from(id), is_on, level, cct_kelvin: None, last_level: level, bound: true, power_known: true }
+        LampState { adapter_id: 0, id: u16::from(id), is_on, level, cct_kelvin: None, last_level: level, bound: true, power_known: true, limits: LevelLimits::default() }
     };
     WorldSnapshot::empty(now_ms).with_view(|view| view.lamps.extend([HALL, PORCH].map(state)))
 }
@@ -105,6 +106,7 @@ fn powered(states: &[(u8, Option<bool>)]) -> WorldSnapshot {
         last_level: None,
         bound: true,
         power_known: power.is_some(),
+        limits: LevelLimits::default(),
     };
     WorldSnapshot::empty(0).with_view(|view| view.lamps.extend(states.iter().map(state)))
 }

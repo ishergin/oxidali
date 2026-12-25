@@ -1,4 +1,5 @@
 use dali2rust_domain::key_actions::{KeyEffect, MAX_KELVIN};
+use dali2rust_domain::registry::LevelLimits;
 
 use super::super::outcome::LightVerb;
 use super::dial::Travel;
@@ -38,9 +39,9 @@ impl Deed {
         std::mem::discriminant(&self) == std::mem::discriminant(&other)
     }
 
-    pub(super) fn span(self) -> (i32, i32) {
+    pub(super) fn span(self, limits: LevelLimits) -> (i32, i32) {
         let (low, high) = match self {
-            Self::Brightness => (LOWEST_LEVEL, HIGHEST_LEVEL),
+            Self::Brightness => (limits.min().map_or(LOWEST_LEVEL, i32::from), limits.max().map_or(HIGHEST_LEVEL, i32::from)),
             Self::Temperature { from, to } => (0, (mirek(from) - mirek(to)).abs()),
             Self::Colour => (0, HUES - 1),
         };
@@ -55,8 +56,8 @@ impl Deed {
         }
     }
 
-    pub(super) fn moved(self, value: i32, travel: Travel) -> i32 {
-        let (low, high) = self.span();
+    pub(super) fn moved(self, value: i32, travel: Travel, limits: LevelLimits) -> i32 {
+        let (low, high) = self.span(limits);
         let moved = match travel {
             Travel::Detents(by) => value + by * self.per_detent() * UNIT,
             Travel::Up { by, of } => value + (high - value) * by / of.max(1),
@@ -69,7 +70,7 @@ impl Deed {
     }
 
     pub(super) fn verb(self, value: i32) -> LightVerb {
-        let value = (value + UNIT / 2) / UNIT;
+        let value = (value.max(0) + UNIT / 2) / UNIT;
         match self {
             Self::Brightness => LightVerb::Level { level: byte(value) },
             Self::Temperature { from, to } => LightVerb::Cct { kelvin: kelvin_at(from, to, value) },
@@ -82,7 +83,7 @@ impl Deed {
 
     pub(super) fn place_of_kelvin(self, kelvin: u16) -> i32 {
         let Self::Temperature { from, .. } = self else { return 0 };
-        let (low, high) = self.span();
+        let (low, high) = self.span(LevelLimits::default());
         let towards = if self.cools() { mirek(from) - mirek(kelvin) } else { mirek(kelvin) - mirek(from) };
         (towards * UNIT).clamp(low, high)
     }
@@ -90,6 +91,10 @@ impl Deed {
     const fn cools(self) -> bool {
         matches!(self, Self::Temperature { from, to } if from < to)
     }
+}
+
+pub(super) fn a_detent_below_the_minimum(limits: LevelLimits) -> i32 {
+    limits.min().map_or(0, |min| (i32::from(min) - LEVELS_PER_DETENT) * UNIT)
 }
 
 fn mirek(kelvin: u16) -> i32 {

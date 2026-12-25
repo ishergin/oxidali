@@ -3,14 +3,16 @@ mod support;
 use std::time::Duration;
 
 use dali2rust_bus::BusId;
+use dali2rust_contracts::bus::event_envelope;
 use dali2rust_contracts::msg::{
-    fixed_text_64, ColorMode, ColorValue, DeviceType, LightSetpoint, PowerState, RuntimeRegistryUpdateEntry,
+    fixed_text_64, ColorMode, ColorValue, DaliAttributeReadChunk, DaliAttributesReadEvent, DeviceType, LightSetpoint, PowerState, RuntimeRegistryUpdateEntry,
     VirtualLampBindCommand, VirtualLampConfigUpdateCommand, VirtualLampUnbindCommand,
 };
 use dali2rust_contracts::SOURCE_ID_UNSPECIFIED;
+use dali2rust_domain::registry::LevelLimits;
 use dali2rust_registry_runtime::RulesLampRow;
 use dali2rust_test_support::wait_until;
-use support::{core_view_of, publish_cmd, seed_bound_group_member, seed_physical_via_discovery, spawn_registry_stack};
+use support::{core_view_of, publish_cmd, publish_event, seed_bound_group_member, seed_physical_via_discovery, spawn_registry_stack};
 
 const WAIT: Duration = Duration::from_secs(2);
 
@@ -279,6 +281,37 @@ fn a_lamp_without_colour_has_no_temperature_after_a_group_command_that_carried_o
     let row = |lamp: (u8, u8, u8)| lamp_row(&stack, lamp.0).expect("the lamp row");
     wait_until(|| [LIT, DARK, unread].iter().all(|lamp| row(*lamp).is_on), WAIT);
     assert_eq!([LIT, DARK, unread].map(|lamp| row(lamp).cct_kelvin), [None, Some(3_000), Some(3_000)]);
+}
+
+fn limits_chunk(min: u8, max: u8) -> DaliAttributeReadChunk {
+    DaliAttributeReadChunk::Common102 {
+        version: None,
+        device_type: None,
+        physical_minimum: None,
+        min_level: Some(min),
+        max_level: Some(max),
+        power_on_level: None,
+        system_failure_level: None,
+        fade_time_ms: None,
+        fade_rate: None,
+        supported_device_types: None,
+        light_source_type: None,
+        light_source_types: None,
+    }
+}
+
+#[test]
+fn a_lamp_row_carries_the_limits_the_registry_has_read_and_stays_small() {
+    let stack = spawn_registry_stack(1, 32);
+    seed_bound_group_member(&stack, LIT.0, LIT.1, LIT.2, 10);
+    let limits = || lamp_row(&stack, LIT.0).expect("the lamp row").limits;
+    assert_eq!(limits(), LevelLimits::default());
+    let read = DaliAttributesReadEvent { registry_adapter_id: 0, short_address: LIT.1, last_chunk: true, chunk: limits_chunk(85, 220) };
+    let origin = Some(dali2rust_contracts::msg::Origin::Internal);
+    publish_event(&stack.publisher, event_envelope(SOURCE_ID_UNSPECIFIED, 30, BusId::default().0, origin, read));
+    wait_until(|| limits() != LevelLimits::default(), WAIT);
+    assert_eq!(limits(), LevelLimits::known(Some(85), Some(220)));
+    assert_eq!(size_of::<RulesLampRow>(), 16);
 }
 
 #[test]

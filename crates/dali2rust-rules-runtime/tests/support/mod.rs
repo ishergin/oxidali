@@ -3,6 +3,7 @@
 pub mod cluster;
 pub mod random;
 
+use dali2rust_domain::registry::LevelLimits;
 use dali2rust_rules_lang::RulesLangV1;
 use dali2rust_rules_model::testing::StubResolver;
 use dali2rust_rules_model::{LightTarget, RuleCompiler, RuleSet};
@@ -45,6 +46,7 @@ pub fn lamp(id: u16, is_on: bool, level: Option<u8>) -> LampState {
         last_level: level,
         bound: true,
         power_known: true,
+        limits: LevelLimits::default(),
     }
 }
 
