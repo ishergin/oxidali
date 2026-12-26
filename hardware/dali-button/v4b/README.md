@@ -6,7 +6,7 @@
 
 [Previous H100 clock, 9.5 V TX, persistent settings and startup reserve](sim/tx95/README.md)
 
-[EasyEDA Pro project](Dali_Button_V4B/Dali_Button_V4B.eprj3) · [Top assembly](previews/assembly.svg) · [Both faces](previews/surfaces.png) · [BOM](assembly/bom.csv) · [Prices and stock](assembly/prices.csv)
+[EasyEDA Pro project](Dali_Button_V4B/Dali_Button_V4B.eprj3) · [Top assembly](previews/assembly.svg) · [Both faces](previews/surfaces.png) · [BOM](assembly/bom.csv) · [Prices and stock](assembly/prices.csv) · [Gerbers and drill files](fabrication)
 
 **H100-P1b is frozen for bench prototyping.** Its circuit is that of H100-P1, so the simulations named after P1 apply to it. The DALI board has no galvanic isolation. Field use and production remain on hold. Open the .eprj3 with its adjacent pcb and sch folders. This is the main four-layer V4B design with a 1,444 mm² bounding rectangle. The layout uses the top face for every component, including through-hole parts. Bottom copper and wire labels remain.
 
@@ -60,7 +60,7 @@ All 72 named nets are connected without relying on the shaped GND pour on Inner1
 
 ## Reproduction
 
-Run here with Python 3, NumPy 2, Shapely 2.1+, ngspice, clang++ and patch. Use the extracted native Gerber directory for the silk check. The router replay reached zero unresolved nets at iteration 69 on the updated pads. It checks a separate solver run. The H100-P1b PCB includes manual escape routing, local adjustments and the EasyEDA ground pour. Its geometry is verified by checks/verify.py and the native exports.
+Run here with Python 3, NumPy 2, Shapely 2.1+, ngspice, clang++ and patch. The [fabrication](fabrication) folder holds the native Gerber and drill export of the board. After a board edit export it again: checks/fabrication.py compares its copper and drills with the project, and checks/silk.py measures its silkscreen and mask gaps. The router replay reached zero unresolved nets at iteration 69 on the updated pads. It checks a separate solver run. The H100-P1b PCB includes manual escape routing, local adjustments and the EasyEDA ground pour. Its geometry is verified by checks/verify.py and the native exports.
 
 ```sh
 python3 checks/release_files.py
@@ -73,5 +73,6 @@ python3 checks/views.py
 python3 routing/replay.py | python3 routing/smooth.py > /tmp/db4b-routes
 python3 assembly/cost.py
 python3 checks/legends.py
-python3 checks/silk.py /path/to/unpacked-gerbers
+python3 checks/silk.py fabrication
+python3 checks/fabrication.py fabrication checks/routes.csv
 ```
