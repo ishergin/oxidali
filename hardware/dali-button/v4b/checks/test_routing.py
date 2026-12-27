@@ -2,6 +2,7 @@ import unittest
 
 from shapely import LineString, Point, box
 
+from copper import MM, pad_shape
 from fabrication import check_drill_subset, check_joins, free_ends, verify_artwork
 
 
@@ -27,6 +28,14 @@ class CopperReview(unittest.TestCase):
         lines = [("main", "GND", 1, LineString([(0, 0), (2, 0)]).buffer(.1))]
         line = dict(netName="GND", layerId=1, startX=1 / .0254, startY=0, endX=1 / .0254, endY=30)
         self.assertEqual(list(free_ends({"tee": line}, lines)), [("tee", "GND", "end")])
+
+    def test_long_oval_pad_has_round_ends_and_turns_with_its_part(self):
+        pad = dict(centerX=0, centerY=0, padAngle=0,
+                   defaultPad=dict(padType="OVAL", width=3 / MM, height=1 / MM))
+        for turn, long_end, corner in ((0, (1.49, 0), (1.45, .45)), (90, (0, 1.49), (.45, 1.45))):
+            shape = pad_shape(pad, dict(layerId=1, angle=turn, x=0, y=0))
+            self.assertTrue(shape.contains(Point(long_end)))
+            self.assertFalse(shape.contains(Point(corner)))
 
 
 if __name__ == "__main__":

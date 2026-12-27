@@ -17,7 +17,7 @@ The native project and Gerber export agree within a 2 µm geometry comparison to
 | Minimum drill separation for vias | 0.450 mm |
 | Via drill to unrelated track | 0.295 mm |
 | PTH drill to unrelated track | 0.570 mm |
-| Ordinary copper clearance outside the pour | 0.1520 mm |
+| Ordinary copper clearance outside the pour | 0.1619 mm |
 | Full voltage spacing | 2.5500 mm for a 2.5000 mm project target |
 | Copper to board outline | 0.3181 mm |
 
@@ -29,7 +29,7 @@ The pour stays at least 0.50 mm from the board edge. The [centerline projection]
 
 ## Layout findings
 
-- The board has 735 segments. The STORE line ends at its via and enters TP2 directly, and the tracks to U6.1 and U9.8 enter their pads at full width. The 0.15 mm neck check of the export audit is an additional design review criterion next to the basic trace width.
+- The board has 739 segments. The STORE line ends at its via and enters TP2 directly, and the tracks to U6.1 and U9.8 enter their pads at full width. The 0.15 mm neck check of the export audit is an additional design review criterion next to the basic trace width.
 - The lead lands of Q2 are 2.6 mm long, so a nominal package keeps a 0.36 mm heel fillet. The shortest package can still end past its pads. Check a sample.
 - The J1 holes are 1.6 mm with a 0.325 mm ring. They take solid wire up to 1.5 mm².
 - Nine solder mask webs are below 0.10 mm. Three separate different nets: C1.1 GND and D1.2 RECT 0.086 mm, R10.2 VIN_RX and D8.3 VIN_N 0.092 mm, C6.2 GND and J2.5 3V3 0.099 mm. Ask the fabricator to keep these webs and inspect the three pairs for solder bridges.

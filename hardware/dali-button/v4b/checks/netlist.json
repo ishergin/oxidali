@@ -690,7 +690,7 @@
   "mpn": "SWPA3015S6R8MT",
   "variant": "BUCK",
   "bom": "yes",
-  "footprint": "DB4_L3030",
+  "footprint": "IND-SMD_L3.0-W3.0_SWPA3010S",
   "pins": {
    "1": "SW",
    "2": "3V3"
@@ -702,7 +702,7 @@
   "mpn": "SSM3K341R,LF",
   "variant": "ALL",
   "bom": "yes",
-  "footprint": "DB4_SOT23",
+  "footprint": "SOT-23F_L2.9-W1.8-P1.90-LS2.4-BR",
   "pins": {
    "1": "GATE",
    "2": "GND",
@@ -1431,7 +1431,7 @@
   "mpn": "LT3092ITS8#TRMPBF",
   "variant": "ALL",
   "bom": "yes",
-  "footprint": "DB4_TS8",
+  "footprint": "TSOT-23-8_L2.9-W1.6-P0.65-LS2.8-BR",
   "pins": {
    "1": "",
    "2": "IOUT",
@@ -1449,7 +1449,7 @@
   "mpn": "MAX16052AUT+T",
   "variant": "ALL",
   "bom": "yes",
-  "footprint": "DB4_SOT23-6",
+  "footprint": "SOT-23-6_L2.9-W1.6-P0.95-LS2.8-BL",
   "pins": {
    "1": "STORE",
    "2": "GND",
@@ -1465,7 +1465,7 @@
   "mpn": "AP63200WU-7",
   "variant": "BUCK",
   "bom": "yes",
-  "footprint": "DB4_TSOT26",
+  "footprint": "SOT-23-6_L2.9-W1.6-P0.95-LS2.8-BR",
   "pins": {
    "1": "FB",
    "2": "RUN",
@@ -1481,7 +1481,7 @@
   "mpn": "TPS70950DBVR",
   "variant": "ALL",
   "bom": "yes",
-  "footprint": "DB4_SOT23-5",
+  "footprint": "SOT-23-5_L3.0-W1.7-P0.95-LS2.8-BR",
   "pins": {
    "1": "STORE",
    "2": "GND",
@@ -1496,7 +1496,7 @@
   "mpn": "SN74LVC1T45DBVR",
   "variant": "ALL",
   "bom": "yes",
-  "footprint": "DB4_SOT23-6",
+  "footprint": "SOT-23-6_L2.9-W1.6-P0.95-LS2.8-BR",
   "pins": {
    "1": "3V3",
    "2": "GND",
@@ -1512,7 +1512,7 @@
   "mpn": "TLV7011DBVR",
   "variant": "ALL",
   "bom": "yes",
-  "footprint": "DB4_SOT23-5",
+  "footprint": "TSOT-23-5_L2.9-W1.6-P0.95-LS2.8-BL",
   "pins": {
    "1": "RX",
    "2": "GND",
@@ -1527,7 +1527,7 @@
   "mpn": "STM32L071CZT6",
   "variant": "ALL",
   "bom": "yes",
-  "footprint": "DB4_LQFP48",
+  "footprint": "LQFP-48_L7.0-W7.0-P0.50-LS9.0-BL",
   "pins": {
    "1": "3V3",
    "2": "",
