@@ -15,11 +15,11 @@
  },
  "C1": {
   "value": "220p 100V",
-  "lcsc": "C5375933",
-  "mpn": "TCC0805COG221J101BT",
+  "lcsc": "C388907",
+  "mpn": "GCM1885C2A221JA16D",
   "variant": "ALL",
   "bom": "yes",
-  "footprint": "CAP-SMD_L2.0-W1.2",
+  "footprint": "C0603",
   "pins": {
    "1": "GND",
    "2": "RECT"
@@ -31,7 +31,7 @@
   "mpn": "CL31A106KBHNNNE",
   "variant": "ALL",
   "bom": "yes",
-  "footprint": "CAP-SMD_L3.2-W1.6",
+  "footprint": "C1206",
   "pins": {
    "1": "STORE",
    "2": "GND"
@@ -123,8 +123,8 @@
  },
  "C18": {
   "value": "1n",
-  "lcsc": "C14442",
-  "mpn": "CL05B102KB5NNNC",
+  "lcsc": "C1523",
+  "mpn": "0402B102K500NT",
   "variant": "ALL",
   "bom": "yes",
   "footprint": "C0402",
@@ -147,11 +147,11 @@
  },
  "C2": {
   "value": "100u 35V",
-  "lcsc": "C432390",
-  "mpn": "35ZLJ100MT16.3X11",
+  "lcsc": "C2798249",
+  "mpn": "35ZLJ100M6.3X11",
   "variant": "ALL",
   "bom": "yes",
-  "footprint": "CAP-TH_BD6.3-P2.50-D0.5-FD-H11.0",
+  "footprint": "CAP-TH_BD6.3-P2.50-D0.5-FD",
   "pins": {
    "1": "STORE",
    "2": "GND"
@@ -279,11 +279,11 @@
  },
  "C3": {
   "value": "15n",
-  "lcsc": "C501821",
-  "mpn": "0402B153K500NT",
+  "lcsc": "C1596",
+  "mpn": "0603B153K500NT",
   "variant": "ALL",
   "bom": "yes",
-  "footprint": "C0402",
+  "footprint": "C0603",
   "pins": {
    "1": "DLY",
    "2": "GND"
@@ -326,9 +326,9 @@
   }
  },
  "C33": {
-  "value": "220p C0G",
-  "lcsc": "C27675",
-  "mpn": "CL10C221JB8NNNC",
+  "value": "220p 100V",
+  "lcsc": "C388907",
+  "mpn": "GCM1885C2A221JA16D",
   "variant": "ALL",
   "bom": "yes",
   "footprint": "C0603",
@@ -338,7 +338,7 @@
   }
  },
  "C34": {
-  "value": "100n",
+  "value": "100nF",
   "lcsc": "C14663",
   "mpn": "CC0603KRX7R9BB104",
   "variant": "ALL",
@@ -363,11 +363,11 @@
  },
  "C36": {
   "value": "2.2nF",
-  "lcsc": "C33353",
-  "mpn": "CL10C222JB8NNNC",
+  "lcsc": "C28260",
+  "mpn": "CL21C222JBFNNNE",
   "variant": "ALL",
   "bom": "yes",
-  "footprint": "0603",
+  "footprint": "C0805",
   "pins": {
    "1": "BRM",
    "2": "DETB"
@@ -439,14 +439,14 @@
   "mpn": "CL31A106KBHNNNE",
   "variant": "BUCK",
   "bom": "yes",
-  "footprint": "CAP-SMD_L3.2-W1.6",
+  "footprint": "C1206",
   "pins": {
    "1": "STORE",
    "2": "GND"
   }
  },
  "C7": {
-  "value": "100n",
+  "value": "100nF",
   "lcsc": "C14663",
   "mpn": "CC0603KRX7R9BB104",
   "variant": "BUCK",
@@ -463,7 +463,7 @@
   "mpn": "CL21A226MAQNNNE",
   "variant": "BUCK",
   "bom": "yes",
-  "footprint": "CAP-SMD_L2.0-W1.2",
+  "footprint": "C0805",
   "pins": {
    "1": "GND",
    "2": "3V3"
@@ -475,7 +475,7 @@
   "mpn": "CL21A226MAQNNNE",
   "variant": "BUCK",
   "bom": "yes",
-  "footprint": "CAP-SMD_L2.0-W1.2",
+  "footprint": "C0805",
   "pins": {
    "1": "GND",
    "2": "3V3"
@@ -483,11 +483,11 @@
  },
  "D1": {
   "value": "SMAJ28CA",
-  "lcsc": "C113964",
+  "lcsc": "C19077546",
   "mpn": "SMAJ28CA",
   "variant": "ALL",
   "bom": "yes",
-  "footprint": "DO-214AC(SMA)",
+  "footprint": "DO-214AC_L4.3-W2.7-LS5.0-BI",
   "pins": {
    "1": "GND",
    "2": "RECT"
@@ -531,11 +531,11 @@
  },
  "D4": {
   "value": "BZT52C10",
-  "lcsc": "C173431",
+  "lcsc": "C19077408",
   "mpn": "BZT52C10",
   "variant": "ALL",
   "bom": "yes",
-  "footprint": "SOD-123",
+  "footprint": "SOD-123_L2.7-W1.6-LS3.7-RD",
   "pins": {
    "1": "HVB",
    "2": "BRM"
@@ -583,7 +583,7 @@
   "mpn": "BAV170,215",
   "variant": "ALL",
   "bom": "yes",
-  "footprint": "SOT-23_L2.9-W1.3-P1.90-LS2.4-BR_NOPASTE",
+  "footprint": "SOT-23_L2.9-W1.3-P1.90-LS2.4-BR",
   "pins": {
    "1": "GND",
    "2": "GND",
@@ -591,9 +591,9 @@
   }
  },
  "D9": {
-  "value": "BAT54C",
-  "lcsc": "C2135",
-  "mpn": "BAT54C",
+  "value": "BAT54C,215",
+  "lcsc": "C37704",
+  "mpn": "BAT54C,215",
   "variant": "ALL",
   "bom": "yes",
   "footprint": "SOT-23",
@@ -736,9 +736,9 @@
   }
  },
  "Q4": {
-  "value": "BC847B",
-  "lcsc": "C57668",
-  "mpn": "BC847B,215",
+  "value": "MMBT2222A",
+  "lcsc": "C82460",
+  "mpn": "MMBT2222ALT1G",
   "variant": "ALL",
   "bom": "yes",
   "footprint": "SOT-23",
@@ -749,9 +749,9 @@
   }
  },
  "Q5": {
-  "value": "BC847B",
-  "lcsc": "C57668",
-  "mpn": "BC847B,215",
+  "value": "MMBT2222A",
+  "lcsc": "C82460",
+  "mpn": "MMBT2222ALT1G",
   "variant": "ALL",
   "bom": "yes",
   "footprint": "SOT-23",
@@ -1019,7 +1019,7 @@
   "mpn": "HV05W8F2203T5E",
   "variant": "ALL",
   "bom": "yes",
-  "footprint": "CAP-SMD_L2.0-W1.25",
+  "footprint": "RES-SMD_L2.0-W1.3_QXDHRJ",
   "pins": {
    "1": "RECT",
    "2": "HVB1"
@@ -1043,7 +1043,7 @@
   "mpn": "HV05W8F2203T5E",
   "variant": "ALL",
   "bom": "yes",
-  "footprint": "CAP-SMD_L2.0-W1.25",
+  "footprint": "RES-SMD_L2.0-W1.3_QXDHRJ",
   "pins": {
    "1": "HVB1",
    "2": "HVB2"
@@ -1055,14 +1055,14 @@
   "mpn": "HV05W8F2203T5E",
   "variant": "ALL",
   "bom": "yes",
-  "footprint": "CAP-SMD_L2.0-W1.25",
+  "footprint": "RES-SMD_L2.0-W1.3_QXDHRJ",
   "pins": {
    "1": "HVB2",
    "2": "HVX"
   }
  },
  "R32": {
-  "value": "330kΩ",
+  "value": "330k",
   "lcsc": "C25778",
   "mpn": "0402WGF3303TCE",
   "variant": "ALL",
@@ -1091,7 +1091,7 @@
   "mpn": "HV05W8F1003T5E",
   "variant": "ALL",
   "bom": "yes",
-  "footprint": "CAP-SMD_L2.0-W1.25",
+  "footprint": "RES-SMD_L2.0-W1.3_QXDHRJ",
   "pins": {
    "1": "RECT",
    "2": "DET1"
@@ -1103,7 +1103,7 @@
   "mpn": "HV05W8F1003T5E",
   "variant": "ALL",
   "bom": "yes",
-  "footprint": "CAP-SMD_L2.0-W1.25",
+  "footprint": "RES-SMD_L2.0-W1.3_QXDHRJ",
   "pins": {
    "1": "DET1",
    "2": "DET2"
@@ -1115,7 +1115,7 @@
   "mpn": "HV05W8F1003T5E",
   "variant": "ALL",
   "bom": "yes",
-  "footprint": "CAP-SMD_L2.0-W1.25",
+  "footprint": "RES-SMD_L2.0-W1.3_QXDHRJ",
   "pins": {
    "1": "DET2",
    "2": "DETZ"
@@ -1139,7 +1139,7 @@
   "mpn": "HV05W8F1003T5E",
   "variant": "ALL",
   "bom": "yes",
-  "footprint": "CAP-SMD_L2.0-W1.25",
+  "footprint": "RES-SMD_L2.0-W1.3_QXDHRJ",
   "pins": {
    "1": "DA_F",
    "2": "RXA1"
@@ -1151,7 +1151,7 @@
   "mpn": "HV05W8F1003T5E",
   "variant": "ALL",
   "bom": "yes",
-  "footprint": "CAP-SMD_L2.0-W1.25",
+  "footprint": "RES-SMD_L2.0-W1.3_QXDHRJ",
   "pins": {
    "1": "RXA1",
    "2": "RXA2"
@@ -1175,7 +1175,7 @@
   "mpn": "HV05W8F1003T5E",
   "variant": "ALL",
   "bom": "yes",
-  "footprint": "CAP-SMD_L2.0-W1.25",
+  "footprint": "RES-SMD_L2.0-W1.3_QXDHRJ",
   "pins": {
    "1": "RXA2",
    "2": "VIN_N"
@@ -1187,7 +1187,7 @@
   "mpn": "HV05W8F1003T5E",
   "variant": "ALL",
   "bom": "yes",
-  "footprint": "CAP-SMD_L2.0-W1.25",
+  "footprint": "RES-SMD_L2.0-W1.3_QXDHRJ",
   "pins": {
    "1": "DA_B",
    "2": "RXB1"
@@ -1199,7 +1199,7 @@
   "mpn": "HV05W8F1003T5E",
   "variant": "ALL",
   "bom": "yes",
-  "footprint": "CAP-SMD_L2.0-W1.25",
+  "footprint": "RES-SMD_L2.0-W1.3_QXDHRJ",
   "pins": {
    "1": "RXB1",
    "2": "RXB2"
@@ -1211,7 +1211,7 @@
   "mpn": "HV05W8F1003T5E",
   "variant": "ALL",
   "bom": "yes",
-  "footprint": "CAP-SMD_L2.0-W1.25",
+  "footprint": "RES-SMD_L2.0-W1.3_QXDHRJ",
   "pins": {
    "1": "RXB2",
    "2": "VIN_N"
@@ -1230,9 +1230,9 @@
   }
  },
  "R45": {
-  "value": "196kΩ",
-  "lcsc": "C273761",
-  "mpn": "RC0603FR-07196KL",
+  "value": "150k",
+  "lcsc": "C22807",
+  "mpn": "0603WAF1503T5E",
   "variant": "BUCK",
   "bom": "yes",
   "footprint": "0603",
@@ -1242,9 +1242,9 @@
   }
  },
  "R46": {
-  "value": "62kΩ",
-  "lcsc": "C137694",
-  "mpn": "RC0603FR-0762KL",
+  "value": "47k",
+  "lcsc": "C25819",
+  "mpn": "0603WAF4702T5E",
   "variant": "FBADJ",
   "bom": "yes",
   "footprint": "R0603",

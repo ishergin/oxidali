@@ -1,6 +1,6 @@
 # Fitted H100 system verification
 
-**HOLD**. This is a model and firmware review of the 38 × 38 mm board, F1 3.3 Ω, AP63200, R2 120 Ω, C1 220 pF, R47 100 Ω and D10 BZT52H-B24. No TBU. The unmodified original board.inc is a historical baseline. The [index](index.json) records the actual include, native netlist and normal MCU binary hashes. [Model coverage](positions.csv) accounts for every reference once. The EasyEDA BOM flag is raw CAD metadata. Consult the [assembly table](../../assembly/bom.csv) for separately installed U9 and other options.
+**HOLD**. This is a model and firmware review of the 38 × 38 mm board, F1 3.3 Ω, AP63200, R2 120 Ω, C1 220 pF, R47 100 Ω and D10 BZT52H-B24. No TBU. The unmodified original board.inc is a historical baseline. The [index](index.json) records the actual include, native netlist and normal MCU binary hashes. [Model coverage](positions.csv) accounts for every reference once. The EasyEDA BOM flag is raw CAD metadata. Consult the [assembly table](../../assembly/bom.csv) for separately installed U9 and other options. The files of this folder use a BZT52C10 of 0.5 W in D4, BC847B in Q4 and Q5 and a 3.329 V rail. [The fitted parts](../parts/README.md) repeat the 415 checks.
 
 ## Current H100-P1 replay
 

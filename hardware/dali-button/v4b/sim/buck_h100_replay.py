@@ -34,10 +34,10 @@ Rsw sw rail 10meg
 Rind sw ind .26
 L1 ind rail 6.8u ic=0
 Rout rail cap .004
-Cout cap 0 40u ic=3.329032258
-R45 rail fb 196k
-R46 fb 0 62k
-C41 rail fb 100p ic=2.529032258
+Cout cap 0 40u ic=3.353191489
+R45 rail fb 150k
+R46 fb 0 47k
+C41 rail fb 100p ic=2.553191489
 Iload rail 0 .618m
 .options method=gear reltol=1m abstol=1n vntol=1u
 """

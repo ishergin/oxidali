@@ -6,7 +6,7 @@ from linked_tx import Trial, CORNERS, device_values, power_params, analog
 from transient import simulate, save, sweep
 
 
-def divider(case, top=330, bottom=95.3, leg=300000, sense_r=43000):
+def divider(case, top=run.RX_DIVIDER_K[0], bottom=run.RX_DIVIDER_K[1], leg=300000, sense_r=43000):
     temp, sign, voltage, bias, bias_b, leak = case
     x = Trial(CORNERS[0], "adj", temp, voltage, 6.1)
     params = run.BASE | power_params(f"adj_{run.R2}r") | device_values(x)
@@ -14,7 +14,7 @@ def divider(case, top=330, bottom=95.3, leg=300000, sense_r=43000):
     delta = 0.01 if high else -0.01
     params.update(rn=sense_r * (1 - delta), rleg=leg * (1 + bias * delta), vcb0=7)
     r13 = bottom * 1000 * (1 + delta)
-    vref = 3.3 * (1 + 3 * delta) * r13 / (top * 1000 * (1 - delta) + r13) + 1.01 * delta
+    vref = run.RAIL_V * (1 + 3 * delta) * r13 / (top * 1000 * (1 - delta) + r13) + 1.01 * delta
     params.update(vref=vref)
     model = swap(analog(), "R10 n ninp 10k", f"R10 n ninp {10000 * (1 + delta)}")
     model = swap(model, "I=160n*tanh", f"I={leak}n*tanh")

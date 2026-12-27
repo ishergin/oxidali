@@ -1,11 +1,11 @@
 adj_120r_cold_230V_180deg_60s_16V_60u_1.0ohm
-.param rf=0.15 brk=1 vz10=10 vz24=24 vz27=27 bvt=34.4 bvt24=28.1 vmov=430 isat=9.6 rdr=1.0 vthh=3.0 rs=1.0 rstr=660k cb=22n vcb0=0 rg=330k igl=0 rdet=300k rbe=47k cbe=2.2n bfq=290 q1w=1u vth=2.0 c33=220p c14=330p r8=4.7k cc=200n rdrv=40 rpd=2.2k vg0=0 iset=2.085m vst0=0 iload=1m rleg=300k rn=43k vref=0.7394545 cbr=34p ctvs=490p rtvs=0.583 cmov=115p pmegis=5.06e-07 isbat=4.44e-08 zleak=1 tvsleak=1 nmov=34.8 kmov=80.8 bmov=10.68 imov=0.362 hmov=7.65 tcmov=-0.0005 icb=50p q1ron=36m cs=1 vos=0 ltrk=15n ltvs=8n q2ilk=1 q2cs=1 q2igs=0 q2gd=0.5 linear=0 eff=0.65 iq=22u crail=25u ifb=12.8u ven=1.23 cstore=88u vout=3.329
+.param rf=0.15 brk=1 vz10=10 vz24=24 vz27=27 bvt=34.4 bvt24=28.1 vmov=430 isat=9.6 rdr=1.0 vthh=3.0 rs=1.0 rstr=660k cb=22n vcb0=0 rg=330k igl=0 rdet=300k rbe=47k cbe=2.2n bfq=290 q1w=1u vth=2.0 c33=220p c14=330p r8=4.7k cc=200n rdrv=40 rpd=2.2k vg0=0 iset=2.085m vst0=0 iload=1m rleg=300k rn=43k vref=0.7513734985567133 cbr=34p ctvs=490p rtvs=0.583 cmov=115p pmegis=5.06e-07 isbat=4.44e-08 zleak=1 tvsleak=1 nmov=34.8 kmov=80.8 bmov=10.68 imov=0.362 hmov=7.65 tcmov=-0.0005 icb=50p q1ron=36m cs=1 vos=0 ltrk=15n ltvs=8n q2ilk=1 q2cs=1 q2igs=0 q2gd=0.5 linear=0 eff=0.65 iq=22u crail=25u ifb=1.7021276595744682e-05 ven=1.23 cstore=88u vout=3.353191489361702
 .model brd d(is=8.77e-9 n=1.545 rs=0.0405 ikf=9.77e-3 isr={7.18e-7*brk} nr=6 jtun={7.21e-7*brk} ntun=1e5 keg=3.98e4 xtitun=0 eg=1.11 xti=3 cjo={cbr*0.685} vj=0.6 m=0.34 bv=1100 ibv=0.6 nbv=175 tbv1=-0.55 tnom=25)
 .model d4148 d(is=3.98e-9 n=2.185 rs=0.803 ikf=0.372 eg=1.094 xti=3.06 jtun=8.98e-7 ntun=1e5 keg=4.28e4 xtitun=0 bv=100 ibv=1m nbv=1 cjo=1.99p vj=0.81 m=0.056 tt=23n tnom=25)
 .model bav170 d(is=3.16e-13 n=1.369 rs=0.554 eg=1.133 xti=2.92 isr=3.13e-12 nr=3.45 cjo=1.9p vj=1.38 m=0.358 tt=1.12u tnom=25)
 .model bat54 d(is={isbat} n=1.035 rs=1.188 trs1=2.38e-3 eg=0.62 xti=0.22 jtun={10.9*isbat} ntun=2671 keg=2291 xtitun=0 cjo=17.4p vj=0.334 m=0.405 tnom=25)
 .model pmeg d(is={pmegis} n=1.052 rs=0.0965 trs1=6.07e-3 eg=0.598 xti=5 jtun={2.34*pmegis} ntun=822 keg=861 xtitun=0 cjo=129p vj=0.34 m=0.461 tnom=25)
-.model z10 d(is=1.5e-14 n=1 rs=15 eg=1.11 xti=3 bv={vz10-0.075} ibv=5m nbv=2.92 tbv1={-5.36e-4*vz10} jtun={zleak*5.179e-10} ntun=51.77 keg=31.02 xtitun=0 tnom=25)
+.model z10 d(is=1.5e-14 n=1 rs=15 eg=1.11 xti=3 bv={vz10-0.075} ibv=5m nbv=0.97 tbv1={-5.36e-4*vz10} jtun={zleak*1.0358e-9} ntun=51.77 keg=31.02 xtitun=0 tnom=25)
 .model z24 d(is=1.5e-14 n=1 rs=15 eg=1.11 xti=3 bv={vz24-0.075} ibv=5m nbv=8.757 tbv1={-6.18e-4*vz24} jtun={zleak*2.639e-10} ntun=124.55 keg=76.59 xtitun=0 tnom=25)
 .model z27 d(is=1.5e-14 n=1 rs=15 eg=1.11 xti=3 bv={vz27-0.075} ibv=5m nbv=10.7 tbv1={-6.08e-4*vz27} jtun={zleak*2.928e-10} ntun=140.12 keg=85.82 xtitun=0 tnom=25)
 .model tvs d(is=5e-12 n=1.2 rs={rtvs} eg=1.11 xti=3 bv={bvt-0.592} ibv=1m nbv=2 tbv1={-6e-4*bvt} jtun={tvsleak*1.771e-09} ntun=169.53 keg=105.81 xtitun=0 cjo={ctvs} vj=0.7 m=0.324 tnom=25)
@@ -134,10 +134,10 @@ Dzd hz hy z24
 Ds hz b4 d4148
 Rbe b4 brm {rbe}
 Cbe b4 brm {cbe}
-Qov c4 b4 brm qn
+Qov c4 b4 brm qlim
 Bcb4 c4 b4 I={icb}*pow(2,(temper-25)/10)*(1-exp(-max(v(c4,b4),0)/0.25))
 Vic5 hvb c5 0
-Qhold c5 b4 brm qn
+Qhold c5 b4 brm qlim
 Bcb5 c5 b4 I={icb}*pow(2,(temper-25)/10)*(1-exp(-max(v(c5,b4),0)/0.25))
 Vit rect tx0 0
 Ltvs tx0 tx {ltvs}

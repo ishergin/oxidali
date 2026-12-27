@@ -33,7 +33,7 @@ HAND_MINIMUM = D("0.25")
 STANDARD_SIDE = D("33.77")
 ECONOMIC_SIDE = D("9.71")
 HARD_TO_HAND = {"BR1", "D1", "Q2", "U1", "U4", "U8", "Y1"}
-HAND_FIT = {"D8", "U9"}
+HAND_FIT = {"U9"}
 FIXED = {
     "U4": ("AP63203WU-7", "C780769", "AP63203WU-7"),
     "L1": ("4.7µH", "C19398", "SWPA3015S4R7MT"),

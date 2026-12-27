@@ -28,7 +28,7 @@ class SupplyReserve(unittest.TestCase):
 
     def test_one_case_is_reproduced(self):
         row = reserve.evaluate((1., .5))
-        self.assertAlmostEqual(row["store_v"], 5.99057, places=4)
+        self.assertAlmostEqual(row["store_v"], 5.9868, places=4)
         self.assertEqual(row["verdict"], "FAIL")
 
 

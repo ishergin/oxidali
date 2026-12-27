@@ -433,7 +433,7 @@ With them, 0.08 mA for the board and 0.07 mA while the ADC regulator is on, the
 at 3.3 V on average and 1.14 mA in its busiest millisecond. At 9.5 V, the
 lowest charging current and 50 % conversion efficiency the store is at 6.13 V
 when the button starts to transmit and does not fall below 5.83 V; 0.2 mA more
-leaves 6.10 V and 5.75 V, against a start level of 6.00 V, which the ADC reads anywhere from
+leaves 6.09 V and 5.74 V, against a start level of 6.00 V, which the ADC reads anywhere from
 [5.814 to 6.175 V](../sim/precision_h100/README.md#admission-at-95-v). The replay
 does not evaluate the gate, so a button at the upper end of that spread may wait
 under this traffic. The LT3092 holds the

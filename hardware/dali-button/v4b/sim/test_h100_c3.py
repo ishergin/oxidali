@@ -24,7 +24,7 @@ class PrecisionDivider(unittest.TestCase):
         project = Path(__file__).resolve().parents[1]
         parts = json.loads((project / "checks/netlist.json").read_text())
         self.assertEqual([(parts[r]["value"], parts[r]["lcsc"]) for r in ("R14","R15","C3","C18")],
-                         [("470k","C319591"),("47k","C5122071"),("15n","C501821"),("1n","C14442")])
+                         [("470k","C319591"),("47k","C5122071"),("15n","C1596"),("1n","C1523")])
 
     def test_short_and_long_delay_against_adverse_thresholds(self):
         from h100_c3 import build, replay, trial

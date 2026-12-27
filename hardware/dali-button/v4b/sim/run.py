@@ -13,10 +13,16 @@ OUT = HERE / "out"
 HALF = 416.7e-6
 R2 = 120
 BUDGET_MA = 3.0
+BUCK_FB_V = 0.8
+RAIL_DIVIDER_K = (150, 47)
+RX_DIVIDER_K = (330, 95.3)
+RAIL_V = BUCK_FB_V * (1 + RAIL_DIVIDER_K[0] / RAIL_DIVIDER_K[1])
+RAIL_DIVIDER_A = BUCK_FB_V / (RAIL_DIVIDER_K[1] * 1000)
+VREF_V = RAIL_V * RX_DIVIDER_K[1] / sum(RX_DIVIDER_K)
 BASE = dict(rf=3.3, brk=1, vz10=10, vz24=24, vz27=27, bvt=32.75, bvt24=28.1, vmov=430, isat=9.6, rdr=1.0, vthh=3.0,
             rs=1.0, rstr="660k", cb="22n", vcb0=9, rg="330k", igl=0, rdet="300k", rbe="47k", cbe="2.2n", bfq=290, q1w="1u", vth=2.0,
             c33="220p", c14="330p", r8="4.7k", cc="200n", rdrv=40, rpd="2.2k", vg0=0, iset="2.085m", vst0=13, iload="1m",
-            rleg="300k", rn="43k", vref=0.7394545, cbr="34p", ctvs="490p", rtvs=0.583, cmov="115p", pmegis=5.06e-7,
+            rleg="300k", rn="43k", vref=VREF_V, cbr="34p", ctvs="490p", rtvs=0.583, cmov="115p", pmegis=5.06e-7,
             isbat=4.44e-8, zleak=1, tvsleak=1, nmov=34.8, kmov=80.8, bmov=10.68, imov=0.362, hmov=7.65, tcmov=-5e-4,
             icb="50p", q1ron="36m", cs=1, vos=0, ltrk="15n", ltvs="8n", q2ilk=1, q2cs=1, q2igs=0, q2gd=0.5)
 RUN_RISE_V = 5.67
@@ -102,8 +108,8 @@ def signal_cases():
     out.append(tx_case("tx_16_10n_hot_weak_gate", 16, "10n", vthh=3.5, rdr=1.92, isat=5.2, igl="1.5u", brk=10))
     out.append(tx_case("tx_10_10n_weak_gate", 10, "10n", vthh=3.5, rdr=1.92, isat=5.2, igl="1.5u", vz10=9.4))
     out.append(tx_case("tx_16_220n", 16, "220n"))
-    for tag, kw in (("typ", {}), ("lo", dict(vref=0.71727, rn="43.86k", rleg="297k", brk=10)),
-                    ("hi", dict(vref=0.76164, rn="42.14k", rleg="303k", brk=0.1))):
+    for tag, kw in (("typ", {}), ("lo", dict(vref=0.97 * VREF_V, rn="43.86k", rleg="297k", brk=10)),
+                    ("hi", dict(vref=1.03 * VREF_V, rn="42.14k", rleg="303k", brk=0.1))):
         body = ("Vb pa pb PWL(0 16 1m 16 9m 4 10m 4 18m 16)\nVdrv drv 0 0\n" + OPTS + ".tran 2u 18m uic\n"
                 ".meas tran th_fall find v(vbus) when v(rxo)=1.65 fall=1 td=1m\n"
                 ".meas tran th_rise find v(vbus) when v(rxo)=1.65 rise=1 td=1m\n")
