@@ -4,7 +4,7 @@
 
 ## Copper
 
-The native project and Gerber export agree within a 2 µm geometry comparison tolerance on track, via and pad artwork. The agreement threshold allows for aperture rounding. The [route table](../routes.csv) sums segment centerlines. No diagonal departs from the 45° grid. The four layers include 467 top tracks, one shaped GND pour, 69 inner signal tracks and 147 bottom tracks. There are 110 plated vias and 25 through-hole pads. The separate via drill file matches the via subset of the through drill file in both diameter and location. Via to PTH drill separation is at least 0.705 mm.
+The native project and Gerber export agree within a 2 µm geometry comparison tolerance on track, via and pad artwork. The agreement threshold allows for aperture rounding. The [route table](../routes.csv) sums segment centerlines. No diagonal departs from the 45° grid. The four layers include 499 top tracks, one shaped GND pour, 72 inner signal tracks and 164 bottom tracks. There are 110 plated vias and 25 through-hole pads. The separate via drill file matches the via subset of the through drill file in both diameter and location. Via to PTH drill separation is at least 0.705 mm.
 
 | Measurement | Result |
 |---|---|
@@ -17,7 +17,7 @@ The native project and Gerber export agree within a 2 µm geometry comparison to
 | Minimum drill separation for vias | 0.450 mm |
 | Via drill to unrelated track | 0.295 mm |
 | PTH drill to unrelated track | 0.570 mm |
-| Ordinary copper clearance outside the pour | 0.1574 mm |
+| Ordinary copper clearance outside the pour | 0.1520 mm |
 | Full voltage spacing | 2.5500 mm for a 2.5000 mm project target |
 | Copper to board outline | 0.3181 mm |
 
@@ -25,11 +25,11 @@ The active 1 oz profile specifies a 5 mil minimum track. Compare the [fabricator
 
 The exported Inner1 GND region measures 560.16 mm² including the thermal spokes and before drilling. There is one connected region. Nineteen GND vias and three through-hole pads touch it. C2.2 and the remaining three GND vias connect by traces outside that region. Its nearest unrelated through contact is 0.2565 mm away. The nearest full-voltage projection is 2.6482 mm at D5.2. All 72 nets also connect without counting the pour.
 
-The pour stays at least 0.50 mm from the board edge. The [centerline projection](../plane.csv) covers the entire length of both oscillator nets, FB and SW. Gaps including via antipads span 3.79 of 13.20 mm for RX, 5.33 of 17.33 mm for TX and 2.54 of 7.25 mm for ADC. The calculation merges overlapping strokes per layer. The resistance column instead sums all raw segments in series, including branches and duplicates. Counting DA_A, DA_F, DA_B, RECT, BRM and HVS this way gives 140 mΩ at nominal copper thickness. At 250 mA this corresponds to 35 mV and 8.75 mW, excluding joints, return, vias and parts. This illustrates scale only. It does not give the actual two-terminal resistance.
+The pour stays at least 0.50 mm from the board edge. The [centerline projection](../plane.csv) covers the entire length of both oscillator nets, FB and SW. Gaps including via antipads span 3.79 of 13.20 mm for RX, 5.13 of 16.37 mm for TX and 2.54 of 7.25 mm for ADC. The calculation merges overlapping strokes per layer. The resistance column instead sums all raw segments in series, including branches and duplicates. Counting DA_A, DA_F, DA_B, RECT, BRM and HVS this way gives 142 mΩ at nominal copper thickness. At 250 mA this corresponds to 35.6 mV and 8.89 mW, excluding joints, return, vias and parts. This illustrates scale only. It does not give the actual two-terminal resistance.
 
 ## Layout findings
 
-- The board has 683 segments. The STORE line ends at its via and enters TP2 directly, and the tracks to U6.1 and U9.8 enter their pads at full width. The 0.15 mm neck check of the export audit is an additional design review criterion next to the basic trace width.
+- The board has 735 segments. The STORE line ends at its via and enters TP2 directly, and the tracks to U6.1 and U9.8 enter their pads at full width. The 0.15 mm neck check of the export audit is an additional design review criterion next to the basic trace width.
 - The lead lands of Q2 are 2.6 mm long, so a nominal package keeps a 0.36 mm heel fillet. The shortest package can still end past its pads. Check a sample.
 - The J1 holes are 1.6 mm with a 0.325 mm ring. They take solid wire up to 1.5 mm².
 - Nine solder mask webs are below 0.10 mm. Three separate different nets: C1.1 GND and D1.2 RECT 0.086 mm, R10.2 VIN_RX and D8.3 VIN_N 0.092 mm, C6.2 GND and J2.5 3V3 0.099 mm. Ask the fabricator to keep these webs and inspect the three pairs for solder bridges.
