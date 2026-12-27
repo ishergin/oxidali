@@ -1,6 +1,6 @@
 ;TYPE=PLATED
 ;Layer: PTH_Through_Via
-;EasyEDA Pro Client v4.1.140, 2026-12-27 06:33:59
+;EasyEDA Pro Client v4.1.140, 2026-12-27 08:48:53
 ;Gerber Generator version 0.3
 M48
 METRIC,LZ,0000.00000
@@ -72,7 +72,7 @@ X19.8Y4.6
 X17.0Y6.9
 X10.8Y8.6
 X23.1Y9.3
-X8.3Y6.5
+X8.27Y6.47
 X16.9Y4.4
 X13.2Y5.7
 X9.3Y9.5

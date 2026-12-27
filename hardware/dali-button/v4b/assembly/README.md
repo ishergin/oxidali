@@ -19,7 +19,7 @@ Use **BUCK_ADJ+NFC+LED / Economic Top** to reproduce the main assembly plan in [
 | DNP | 1 | C30 reserved for tuning |
 | PCB features | 13 | J1–J5 and TP1–TP8 |
 
-The native EasyEDA parts export includes D8 and excludes U9 and C30. Exclude D8 from the machine order. Only the pilot reflow selection matches the checked 297 stencil openings on 294 pads. The Q2 tab uses four openings. Other populations or reduced machine lists need a matching stencil.
+The native EasyEDA parts export includes D8 and excludes U9 and C30. Exclude D8 from the machine order. Only the pilot reflow selection matches the checked 294 stencil openings on 294 pads. The Q2 tab has one opening of its full 31.7 mm²: ask the assembler to divide it into windows if their process needs that. Other populations or reduced machine lists need a matching stencil.
 
 The [stock and price table](prices.csv) groups the main population by order code. The [catalog evidence](catalog_evidence.csv) records a snapshot of the public JLCPCB part pages, including reference prices, Basic/Extended class, stock, presale quantities, minimum quantities and loss figures. At the ten-board price breaks JLCPCB items total $154.163 and ten [Nexperia D8 diodes](https://www.lcsc.com/product-detail/C109309.html) add $0.57. LCSC listed 2,880 D8 in stock with a minimum of ten and JLCPCB listed 2,886 with 2,844 available for presale. D8 stays a hand placement because the current stencil excludes it. The $154.733 material subtotal excludes U9. Ten [U9 tags](https://www.lcsc.com/product-detail/C3304275.html) cost a separate $13.328 ($1.3328 each), making the total material reference $168.061. No order or reservation has been made.
 
@@ -31,7 +31,7 @@ The [stock and price table](prices.csv) groups the main population by order code
 
 - U1 LT3092ITS8#TRMPBF has 76 in JLCPCB and 74 available for presale. [LT3092ITS8#TRPBF](https://jlcpcb.com/partdetail/C670478) uses the same industrial-temperature part in a larger reel size and has 50 listed (49 presale). Retain the industrial grade and the TSOT-23-8 footprint. [ADI datasheet](https://www.analog.com/media/en/technical-documentation/data-sheets/lt3092.pdf).
 - U8 STM32L071CZT6 has 63 in JLCPCB and 62 available for presale. The exact stocked part also has a [DigiKey ordering page](https://www.digikey.com/en/products/detail/stmicroelectronics/STM32L071CZT6/6166983) for larger quantities.
-- U9 [ST25DV64KC-IE6S3](https://www.lcsc.com/product-detail/C3304275.html) uses the SO8N open-drain GPO variant with 64 Kbit of EEPROM. LCSC listed 213 pieces and [JLCPCB](https://jlcpcb.com/partdetail/C3304275) listed 213, with 203 available for presale. Purchase U9 separately and fit it to the no-paste hand footprint. The firmware uses a fixed 504-byte NDEF area and low EEPROM addresses. Verify NFC provisioning, power and antenna behavior with the actual tag. [ST family datasheet](https://www.st.com/resource/en/datasheet/st25dv04kc.pdf).
+- U9 [ST25DV64KC-IE6S3](https://www.lcsc.com/product-detail/C3304275.html) uses the SO8N open-drain GPO variant with 64 Kbit of EEPROM. LCSC listed 213 pieces and [JLCPCB](https://jlcpcb.com/partdetail/C3304275) listed 213, with 203 available for presale. Purchase U9 separately and fit it by hand to its pads, which have no paste opening. The firmware uses a fixed 504-byte NDEF area and low EEPROM addresses. Verify NFC provisioning, power and antenna behavior with the actual tag. [ST family datasheet](https://www.st.com/resource/en/datasheet/st25dv04kc.pdf).
 - For C18 only, a Basic alternative is [FH 0402B102K500NT](https://jlcpcb.com/partdetail/C1523), 1 nF ±10%, 50 V X7R, 0402. It has 3,184,925 listed and 2,420,579 available for presale. Verify the timing and leakage requirements before substitution. The main BOM keeps the checked Samsung part. Do not substitute a generic X7R for C36 C0G.
 - L1 [Sunlord SWPA3015S6R8MT](https://datasheet.lcsc.com/datasheet/pdf/dc27f0913034a1bfb18554ababd47a88.pdf#page=5) is 6.8 µH ±20%, maximum DCR 0.260 Ω, with 0.85 A saturation and heat-rating current entries (1.10 A typical). The datasheet qualifies the previously unverified current figures. Verify the actual buck peak current and temperature at startup.
 - R34–R36 and R38–R43 use [HV05W8F1003T5E](https://jlcpcb.com/partdetail/C414833). R11 uses [0402WGF4302TCE](https://jlcpcb.com/partdetail/C8329). R37 remains 47 kΩ. C1 uses [TCC0805COG221J101BT](https://jlcpcb.com/partdetail/C5375933). Verify reel class and quantity breaks with the actual order.
@@ -45,14 +45,14 @@ The fixed AP63203 comparison uses [separate reference prices](fixed_comparison.c
 
 **F1 height is a voltage clearance.** Its live end cap stands next to pad R41.1 of the other DA wire, so only height separates the two. Fit F1 with its underside at least 3.1 mm above the board, held there by a ceramic spacer or an insulating sleeve, before 230 V is ever connected. [verify.py](../checks/verify.py) derives this height from the layout. The height also keeps the heat of a fusing F1 off the board.
 
-- **C2.** Its can stands 0.55–0.77 mm from the RXB divider R42 and R43, which is live during a mains fault. Check that the sleeve is whole, or put polyimide tape on that side.
+- **C2.** Its can stands 0.58–0.82 mm from the RXB divider R42 and R43, which is live during a mains fault. Check that the sleeve is whole, or put polyimide tape on that side.
 - **J1.** The 1.6 mm holes take solid wire up to 1.5 mm². The board gives no strain relief, so the housing has to.
 - **J2.** Pad 1 is GND, the square pad, and pad 5 is 3V3; the bottom silkscreen shows G, C, D, R, V. A connector plugged in reversed swaps the supply and ground. Use a probe that only senses the target supply and does not drive it. A header fits from the bottom only: on top its body collides with C6.
 - **J3.** Only volt-free contacts between K1–K4 and G. A DA wire on a KEY terminal puts about 22 V through 1 kΩ on a pin rated for 7.3 V and destroys the controller.
-- **STORE.** Measure it at D7 pin 1. TP2 is 0.175 mm from a 3V3 pad, and a slipped probe puts STORE on 3V3.
+- **STORE.** Measure it at D7 pin 1. TP2 is 0.23 mm from a 3V3 pad, and a slipped probe puts STORE on 3V3.
 - **Outline.** Order a routed outline. Copper reaches 0.32 mm from the edge, too close for a V-cut, and there is no mounting hole. The housing has to hold the board and insulate its edge.
 
-Check the input leads, the 5 mm RV1 pitch, F1 lead forming, C2 height, D3/D6 fillets, BR1 polarity, Q2 tab and pin overlap, and the 0.0836 mm top mask web. Inspect C1.1 to D1.2, R10.2 to D8.3 and C6.2 to J2.5 for solder bridges. The spacing and thermal checks still require physical samples. See the [project notes](../README.md).
+Check the input leads, the staggered RV1 leads (6 mm pitch, 3 mm offset), F1 lead forming, C2 height, D3/D6 fillets, BR1 polarity, Q2 tab and pin overlap, and the 0.1035 mm top mask web. The spacing and thermal checks still require physical samples. See the [project notes](../README.md).
 
 ## Encoder variant
 
@@ -75,4 +75,16 @@ python3 assembly/cost.py --batches 5 10 20 50 --hand-rate 0.25 --standard-toolin
 
 Export the BOM and the pick and place file from EasyEDA Pro. Add the LCSC Part # property to the BOM columns: the default Supplier Part column is empty in this project. Then remove C2, D8, F1 and RV1 from the machine order. The BOM lists them, but they are fitted by hand. U9 is separately sourced and is not in the BOM. The complete paste layer is for Economic Top only.
 
-The exported rotation of every machine-fitted part follows the LCSC library footprint of its order code. BR1 and D2 keep lands drawn in this project, because the library lands break the spacing around BR1 and touch the tracks next to D2; their zero rotation is the library one. Check pin 1 in the assembler preview.
+Every part of the BOM stands on a footprint of the LCSC library, and the exported rotation follows the library footprint of its order code. Only J1–J5 and TP1–TP8, which are holes and pads of the board, are drawn in this project. Check pin 1 in the assembler preview.
+
+Most parts use the footprint of their own order code. The others use a different library footprint:
+
+| Parts | Library footprint | Reason |
+| --- | --- | --- |
+| R29–R31, R34–R36, R38–R43 | CAP-SMD_L2.0-W1.25 | R0805 leaves 0.87 mm between its pads, the dividers need 1 mm. The code of R29–R31 has no footprint |
+| C1, C8, C9 | CAP-SMD_L2.0-W1.2 | The lands of C0805 reach J2.5, the via between the pads of C9 and the edge margin. The code of C1 has no footprint |
+| C6, C10 | CAP-SMD_L3.2-W1.6 | C1206 comes within 0.06 mm of R46. C10 is the same part |
+| Q2 | TO-252-2_L6.6-W6.1-P4.58-LS9.9-TL | The footprint of the code leaves 1.93 mm between tab and leads, 2.5 mm is required |
+| C2, F1 | CAP-TH_BD6.3-P2.50-D0.5-FD-H11.0, RES-TH_BD2.5-L6.5-P10.00-D0.6 | Their codes have no footprint |
+
+U9, D8 and C30 use library footprints with the paste openings switched off.

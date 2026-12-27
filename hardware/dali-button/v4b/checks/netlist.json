@@ -5,7 +5,7 @@
   "mpn": "ABS10",
   "variant": "ALL",
   "bom": "yes",
-  "footprint": "ABS",
+  "footprint": "ABS_L5.1-W4.4-P3.35-LS6.4-TL",
   "pins": {
    "1": "DA_B",
    "2": "DA_F",
@@ -19,7 +19,7 @@
   "mpn": "TCC0805COG221J101BT",
   "variant": "ALL",
   "bom": "yes",
-  "footprint": "DB4_0805",
+  "footprint": "CAP-SMD_L2.0-W1.2",
   "pins": {
    "1": "GND",
    "2": "RECT"
@@ -31,7 +31,7 @@
   "mpn": "CL31A106KBHNNNE",
   "variant": "ALL",
   "bom": "yes",
-  "footprint": "DB4_1206",
+  "footprint": "CAP-SMD_L3.2-W1.6",
   "pins": {
    "1": "STORE",
    "2": "GND"
@@ -43,7 +43,7 @@
   "mpn": "CL10A106KP8NNNC",
   "variant": "ALL",
   "bom": "yes",
-  "footprint": "DB4_0603",
+  "footprint": "C0603",
   "pins": {
    "1": "VDRV",
    "2": "GND"
@@ -55,7 +55,7 @@
   "mpn": "CL05B104KO5NNNC",
   "variant": "ALL",
   "bom": "yes",
-  "footprint": "0402",
+  "footprint": "C0402",
   "pins": {
    "1": "3V3",
    "2": "GND"
@@ -67,7 +67,7 @@
   "mpn": "CL05B104KO5NNNC",
   "variant": "ALL",
   "bom": "yes",
-  "footprint": "0402",
+  "footprint": "C0402",
   "pins": {
    "1": "GND",
    "2": "VDRV"
@@ -79,7 +79,7 @@
   "mpn": "CL10C331JB8NNNC",
   "variant": "ALL",
   "bom": "yes",
-  "footprint": "DB4_0603",
+  "footprint": "C0603",
   "pins": {
    "1": "RECT",
    "2": "GATE"
@@ -91,7 +91,7 @@
   "mpn": "CL05B104KO5NNNC",
   "variant": "ALL",
   "bom": "yes",
-  "footprint": "0402",
+  "footprint": "C0402",
   "pins": {
    "1": "GND",
    "2": "3V3"
@@ -103,7 +103,7 @@
   "mpn": "CL10C220JB8NNNC",
   "variant": "ALL",
   "bom": "yes",
-  "footprint": "DB4_0603",
+  "footprint": "C0603",
   "pins": {
    "1": "GND",
    "2": "VIN_RX"
@@ -115,7 +115,7 @@
   "mpn": "CL05B104KO5NNNC",
   "variant": "ALL",
   "bom": "yes",
-  "footprint": "0402",
+  "footprint": "C0402",
   "pins": {
    "1": "VREF",
    "2": "GND"
@@ -127,7 +127,7 @@
   "mpn": "CL05B102KB5NNNC",
   "variant": "ALL",
   "bom": "yes",
-  "footprint": "0402",
+  "footprint": "C0402",
   "pins": {
    "1": "ADC",
    "2": "GND"
@@ -139,7 +139,7 @@
   "mpn": "CL05B104KO5NNNC",
   "variant": "ALL",
   "bom": "yes",
-  "footprint": "0402",
+  "footprint": "C0402",
   "pins": {
    "1": "3V3",
    "2": "GND"
@@ -151,7 +151,7 @@
   "mpn": "35ZLJ100MT16.3X11",
   "variant": "ALL",
   "bom": "yes",
-  "footprint": "DB4_RAD63",
+  "footprint": "CAP-TH_BD6.3-P2.50-D0.5-FD-H11.0",
   "pins": {
    "1": "STORE",
    "2": "GND"
@@ -163,7 +163,7 @@
   "mpn": "CL05B104KO5NNNC",
   "variant": "ALL",
   "bom": "yes",
-  "footprint": "0402",
+  "footprint": "C0402",
   "pins": {
    "1": "3V3",
    "2": "GND"
@@ -175,7 +175,7 @@
   "mpn": "CL05B104KO5NNNC",
   "variant": "ALL",
   "bom": "yes",
-  "footprint": "0402",
+  "footprint": "C0402",
   "pins": {
    "1": "GND",
    "2": "3V3"
@@ -187,7 +187,7 @@
   "mpn": "CL05B104KO5NNNC",
   "variant": "ALL",
   "bom": "yes",
-  "footprint": "0402",
+  "footprint": "C0402",
   "pins": {
    "1": "GND",
    "2": "3V3"
@@ -199,7 +199,7 @@
   "mpn": "CL05B104KO5NNNC",
   "variant": "ALL",
   "bom": "yes",
-  "footprint": "0402",
+  "footprint": "C0402",
   "pins": {
    "1": "3V3",
    "2": "GND"
@@ -211,7 +211,7 @@
   "mpn": "CL10A106KP8NNNC",
   "variant": "ALL",
   "bom": "yes",
-  "footprint": "DB4_0603",
+  "footprint": "C0603",
   "pins": {
    "1": "GND",
    "2": "3V3"
@@ -223,7 +223,7 @@
   "mpn": "CL05B104KO5NNNC",
   "variant": "ALL",
   "bom": "yes",
-  "footprint": "0402",
+  "footprint": "C0402",
   "pins": {
    "1": "GND",
    "2": "NRST"
@@ -235,7 +235,7 @@
   "mpn": "CL05B104KO5NNNC",
   "variant": "ALL",
   "bom": "yes",
-  "footprint": "0402",
+  "footprint": "C0402",
   "pins": {
    "1": "GND",
    "2": "KEY1"
@@ -247,7 +247,7 @@
   "mpn": "CL05B104KO5NNNC",
   "variant": "ALL",
   "bom": "yes",
-  "footprint": "0402",
+  "footprint": "C0402",
   "pins": {
    "1": "GND",
    "2": "KEY2"
@@ -259,7 +259,7 @@
   "mpn": "CL05B104KO5NNNC",
   "variant": "ALL",
   "bom": "yes",
-  "footprint": "0402",
+  "footprint": "C0402",
   "pins": {
    "1": "GND",
    "2": "KEY3"
@@ -271,7 +271,7 @@
   "mpn": "CL05B104KO5NNNC",
   "variant": "ALL",
   "bom": "yes",
-  "footprint": "0402",
+  "footprint": "C0402",
   "pins": {
    "1": "GND",
    "2": "KEY4"
@@ -283,7 +283,7 @@
   "mpn": "0402B153K500NT",
   "variant": "ALL",
   "bom": "yes",
-  "footprint": "0402",
+  "footprint": "C0402",
   "pins": {
    "1": "DLY",
    "2": "GND"
@@ -295,7 +295,7 @@
   "mpn": "DNP tune",
   "variant": "TUNE",
   "bom": "no",
-  "footprint": "DB4T_C30_HAND",
+  "footprint": "C0603_NOPASTE",
   "pins": {
    "1": "AC0",
    "2": "AC1"
@@ -307,7 +307,7 @@
   "mpn": "CL05B104KO5NNNC",
   "variant": "NFC",
   "bom": "yes",
-  "footprint": "0402",
+  "footprint": "C0402",
   "pins": {
    "1": "GND",
    "2": "NFC_PWR"
@@ -319,7 +319,7 @@
   "mpn": "CL10A105KB8NNNC",
   "variant": "ALL",
   "bom": "yes",
-  "footprint": "DB4_0603",
+  "footprint": "C0603",
   "pins": {
    "1": "GND",
    "2": "3V3"
@@ -331,7 +331,7 @@
   "mpn": "CL10C221JB8NNNC",
   "variant": "ALL",
   "bom": "yes",
-  "footprint": "DB4_0603",
+  "footprint": "C0603",
   "pins": {
    "1": "GATE",
    "2": "GND"
@@ -343,7 +343,7 @@
   "mpn": "CC0603KRX7R9BB104",
   "variant": "ALL",
   "bom": "yes",
-  "footprint": "DB4_0603",
+  "footprint": "C0603",
   "pins": {
    "1": "GND",
    "2": "STORE"
@@ -403,7 +403,7 @@
   "mpn": "CL05C100JB5NNNC",
   "variant": "ALL",
   "bom": "yes",
-  "footprint": "0402",
+  "footprint": "C0402",
   "pins": {
    "1": "GND",
    "2": "OSC32_IN"
@@ -415,7 +415,7 @@
   "mpn": "CL05C100JB5NNNC",
   "variant": "ALL",
   "bom": "yes",
-  "footprint": "0402",
+  "footprint": "C0402",
   "pins": {
    "1": "GND",
    "2": "OSC32_OUT"
@@ -427,7 +427,7 @@
   "mpn": "CL10C101JB8NNNC",
   "variant": "FBADJ",
   "bom": "yes",
-  "footprint": "DB4_0603",
+  "footprint": "C0603",
   "pins": {
    "1": "3V3",
    "2": "FB"
@@ -439,7 +439,7 @@
   "mpn": "CL31A106KBHNNNE",
   "variant": "BUCK",
   "bom": "yes",
-  "footprint": "DB4_1206",
+  "footprint": "CAP-SMD_L3.2-W1.6",
   "pins": {
    "1": "STORE",
    "2": "GND"
@@ -451,7 +451,7 @@
   "mpn": "CC0603KRX7R9BB104",
   "variant": "BUCK",
   "bom": "yes",
-  "footprint": "DB4_0603",
+  "footprint": "C0603",
   "pins": {
    "1": "BST",
    "2": "SW"
@@ -463,7 +463,7 @@
   "mpn": "CL21A226MAQNNNE",
   "variant": "BUCK",
   "bom": "yes",
-  "footprint": "DB4_0805",
+  "footprint": "CAP-SMD_L2.0-W1.2",
   "pins": {
    "1": "GND",
    "2": "3V3"
@@ -475,7 +475,7 @@
   "mpn": "CL21A226MAQNNNE",
   "variant": "BUCK",
   "bom": "yes",
-  "footprint": "DB4_0805",
+  "footprint": "CAP-SMD_L2.0-W1.2",
   "pins": {
    "1": "GND",
    "2": "3V3"
@@ -511,7 +511,7 @@
   "mpn": "PMEG4010CEH,115",
   "variant": "ALL",
   "bom": "yes",
-  "footprint": "DB4_SOD123F",
+  "footprint": "SOD-123FL_L2.6-W1.6-LS3.4-R-FD",
   "pins": {
    "1": "STORE",
    "2": "CHARGE"
@@ -583,7 +583,7 @@
   "mpn": "BAV170,215",
   "variant": "ALL",
   "bom": "yes",
-  "footprint": "DB4T_D8_HAND",
+  "footprint": "SOT-23_L2.9-W1.3-P1.90-LS2.4-BR_NOPASTE",
   "pins": {
    "1": "GND",
    "2": "GND",
@@ -609,7 +609,7 @@
   "mpn": "NFR25H0003308JR500",
   "variant": "ALL",
   "bom": "yes",
-  "footprint": "DB4_AX10",
+  "footprint": "RES-TH_BD2.5-L6.5-P10.00-D0.6",
   "pins": {
    "1": "DA_A",
    "2": "DA_F"
@@ -715,7 +715,7 @@
   "mpn": "IPD95R1K2P7",
   "variant": "ALL",
   "bom": "yes",
-  "footprint": "TO-252-3",
+  "footprint": "TO-252-2_L6.6-W6.1-P4.58-LS9.9-TL",
   "pins": {
    "1": "HVG",
    "2": "GND",
@@ -767,7 +767,7 @@
   "mpn": "RT0603BRD0724K9L",
   "variant": "ALL",
   "bom": "yes",
-  "footprint": "DB4_0603",
+  "footprint": "R0603",
   "pins": {
    "1": "ISET",
    "2": "CHARGE"
@@ -779,7 +779,7 @@
   "mpn": "0402WGF1002TCE",
   "variant": "ALL",
   "bom": "yes",
-  "footprint": "0402",
+  "footprint": "R0402",
   "pins": {
    "1": "VIN_N",
    "2": "VIN_RX"
@@ -791,7 +791,7 @@
   "mpn": "0402WGF4302TCE",
   "variant": "ALL",
   "bom": "yes",
-  "footprint": "0402",
+  "footprint": "R0402",
   "pins": {
    "1": "VIN_RX",
    "2": "GND"
@@ -803,7 +803,7 @@
   "mpn": "0402WGF3303TCE",
   "variant": "ALL",
   "bom": "yes",
-  "footprint": "0402",
+  "footprint": "R0402",
   "pins": {
    "1": "VREF",
    "2": "3V3"
@@ -815,7 +815,7 @@
   "mpn": "RC0603FR-0795K3L",
   "variant": "ALL",
   "bom": "yes",
-  "footprint": "DB4_0603",
+  "footprint": "R0603",
   "pins": {
    "1": "VREF",
    "2": "GND"
@@ -827,7 +827,7 @@
   "mpn": "AR02BTC4703",
   "variant": "ALL",
   "bom": "yes",
-  "footprint": "0402",
+  "footprint": "R0402",
   "pins": {
    "1": "STORE",
    "2": "ADC"
@@ -839,7 +839,7 @@
   "mpn": "ARG02BTC4702",
   "variant": "ALL",
   "bom": "yes",
-  "footprint": "0402",
+  "footprint": "R0402",
   "pins": {
    "1": "ADC",
    "2": "GND"
@@ -851,7 +851,7 @@
   "mpn": "0402WGF1002TCE",
   "variant": "ALL",
   "bom": "yes",
-  "footprint": "0402",
+  "footprint": "R0402",
   "pins": {
    "1": "BOOT",
    "2": "GND"
@@ -863,7 +863,7 @@
   "mpn": "0402WGF1001TCE",
   "variant": "ALL",
   "bom": "yes",
-  "footprint": "0402",
+  "footprint": "R0402",
   "pins": {
    "1": "K1",
    "2": "KEY1"
@@ -875,7 +875,7 @@
   "mpn": "0402WGF1001TCE",
   "variant": "ALL",
   "bom": "yes",
-  "footprint": "0402",
+  "footprint": "R0402",
   "pins": {
    "1": "K2",
    "2": "KEY2"
@@ -887,7 +887,7 @@
   "mpn": "0402WGF1001TCE",
   "variant": "ALL",
   "bom": "yes",
-  "footprint": "0402",
+  "footprint": "R0402",
   "pins": {
    "1": "K3",
    "2": "KEY3"
@@ -899,7 +899,7 @@
   "mpn": "0603WAF1200T5E",
   "variant": "ALL",
   "bom": "yes",
-  "footprint": "0603",
+  "footprint": "R0603",
   "pins": {
    "1": "CHARGE",
    "2": "IOUT"
@@ -911,7 +911,7 @@
   "mpn": "0402WGF1001TCE",
   "variant": "ALL",
   "bom": "yes",
-  "footprint": "0402",
+  "footprint": "R0402",
   "pins": {
    "1": "K4",
    "2": "KEY4"
@@ -923,7 +923,7 @@
   "mpn": "0402WGF1002TCE",
   "variant": "LED",
   "bom": "yes",
-  "footprint": "0402",
+  "footprint": "R0402",
   "pins": {
    "1": "PWM1",
    "2": "LED1"
@@ -935,7 +935,7 @@
   "mpn": "0402WGF1002TCE",
   "variant": "LED",
   "bom": "yes",
-  "footprint": "0402",
+  "footprint": "R0402",
   "pins": {
    "1": "PWM2",
    "2": "LED2"
@@ -947,7 +947,7 @@
   "mpn": "0402WGF1002TCE",
   "variant": "LED",
   "bom": "yes",
-  "footprint": "0402",
+  "footprint": "R0402",
   "pins": {
    "1": "PWM3",
    "2": "LED3"
@@ -959,7 +959,7 @@
   "mpn": "0402WGF1002TCE",
   "variant": "LED",
   "bom": "yes",
-  "footprint": "0402",
+  "footprint": "R0402",
   "pins": {
    "1": "PWM4",
    "2": "LED4"
@@ -971,7 +971,7 @@
   "mpn": "0402WGF4701TCE",
   "variant": "NFC",
   "bom": "yes",
-  "footprint": "0402",
+  "footprint": "R0402",
   "pins": {
    "1": "NFC_PWR",
    "2": "SDA"
@@ -983,7 +983,7 @@
   "mpn": "0402WGF4701TCE",
   "variant": "NFC",
   "bom": "yes",
-  "footprint": "0402",
+  "footprint": "R0402",
   "pins": {
    "1": "SCL",
    "2": "NFC_PWR"
@@ -995,7 +995,7 @@
   "mpn": "0402WGF1003TCE",
   "variant": "NFC",
   "bom": "yes",
-  "footprint": "0402",
+  "footprint": "R0402",
   "pins": {
    "1": "GPO",
    "2": "3V3"
@@ -1019,7 +1019,7 @@
   "mpn": "HV05W8F2203T5E",
   "variant": "ALL",
   "bom": "yes",
-  "footprint": "0805",
+  "footprint": "CAP-SMD_L2.0-W1.25",
   "pins": {
    "1": "RECT",
    "2": "HVB1"
@@ -1031,7 +1031,7 @@
   "mpn": "0402WGF1004TCE",
   "variant": "ALL",
   "bom": "yes",
-  "footprint": "0402",
+  "footprint": "R0402",
   "pins": {
    "1": "UVS",
    "2": "STORE"
@@ -1043,7 +1043,7 @@
   "mpn": "HV05W8F2203T5E",
   "variant": "ALL",
   "bom": "yes",
-  "footprint": "0805",
+  "footprint": "CAP-SMD_L2.0-W1.25",
   "pins": {
    "1": "HVB1",
    "2": "HVB2"
@@ -1055,7 +1055,7 @@
   "mpn": "HV05W8F2203T5E",
   "variant": "ALL",
   "bom": "yes",
-  "footprint": "0805",
+  "footprint": "CAP-SMD_L2.0-W1.25",
   "pins": {
    "1": "HVB2",
    "2": "HVX"
@@ -1067,7 +1067,7 @@
   "mpn": "0402WGF3303TCE",
   "variant": "ALL",
   "bom": "yes",
-  "footprint": "0402",
+  "footprint": "R0402",
   "pins": {
    "1": "HVB",
    "2": "HVG"
@@ -1079,7 +1079,7 @@
   "mpn": "0402WGF1000TCE",
   "variant": "ALL",
   "bom": "yes",
-  "footprint": "0402",
+  "footprint": "R0402",
   "pins": {
    "1": "LIMB",
    "2": "HVS"
@@ -1091,7 +1091,7 @@
   "mpn": "HV05W8F1003T5E",
   "variant": "ALL",
   "bom": "yes",
-  "footprint": "0805",
+  "footprint": "CAP-SMD_L2.0-W1.25",
   "pins": {
    "1": "RECT",
    "2": "DET1"
@@ -1103,7 +1103,7 @@
   "mpn": "HV05W8F1003T5E",
   "variant": "ALL",
   "bom": "yes",
-  "footprint": "0805",
+  "footprint": "CAP-SMD_L2.0-W1.25",
   "pins": {
    "1": "DET1",
    "2": "DET2"
@@ -1115,7 +1115,7 @@
   "mpn": "HV05W8F1003T5E",
   "variant": "ALL",
   "bom": "yes",
-  "footprint": "0805",
+  "footprint": "CAP-SMD_L2.0-W1.25",
   "pins": {
    "1": "DET2",
    "2": "DETZ"
@@ -1127,7 +1127,7 @@
   "mpn": "0402WGF4702TCE",
   "variant": "ALL",
   "bom": "yes",
-  "footprint": "0402",
+  "footprint": "R0402",
   "pins": {
    "1": "BRM",
    "2": "DETB"
@@ -1139,7 +1139,7 @@
   "mpn": "HV05W8F1003T5E",
   "variant": "ALL",
   "bom": "yes",
-  "footprint": "0805",
+  "footprint": "CAP-SMD_L2.0-W1.25",
   "pins": {
    "1": "DA_F",
    "2": "RXA1"
@@ -1151,7 +1151,7 @@
   "mpn": "HV05W8F1003T5E",
   "variant": "ALL",
   "bom": "yes",
-  "footprint": "0805",
+  "footprint": "CAP-SMD_L2.0-W1.25",
   "pins": {
    "1": "RXA1",
    "2": "RXA2"
@@ -1163,7 +1163,7 @@
   "mpn": "0603WAF1003T5E",
   "variant": "ALL",
   "bom": "yes",
-  "footprint": "DB4_0603",
+  "footprint": "R0603",
   "pins": {
    "1": "UVS",
    "2": "GND"
@@ -1175,7 +1175,7 @@
   "mpn": "HV05W8F1003T5E",
   "variant": "ALL",
   "bom": "yes",
-  "footprint": "0805",
+  "footprint": "CAP-SMD_L2.0-W1.25",
   "pins": {
    "1": "RXA2",
    "2": "VIN_N"
@@ -1187,7 +1187,7 @@
   "mpn": "HV05W8F1003T5E",
   "variant": "ALL",
   "bom": "yes",
-  "footprint": "0805",
+  "footprint": "CAP-SMD_L2.0-W1.25",
   "pins": {
    "1": "DA_B",
    "2": "RXB1"
@@ -1199,7 +1199,7 @@
   "mpn": "HV05W8F1003T5E",
   "variant": "ALL",
   "bom": "yes",
-  "footprint": "0805",
+  "footprint": "CAP-SMD_L2.0-W1.25",
   "pins": {
    "1": "RXB1",
    "2": "RXB2"
@@ -1211,7 +1211,7 @@
   "mpn": "HV05W8F1003T5E",
   "variant": "ALL",
   "bom": "yes",
-  "footprint": "0805",
+  "footprint": "CAP-SMD_L2.0-W1.25",
   "pins": {
    "1": "RXB2",
    "2": "VIN_N"
@@ -1223,7 +1223,7 @@
   "mpn": "0402WGF2201TCE",
   "variant": "ALL",
   "bom": "yes",
-  "footprint": "0402",
+  "footprint": "R0402",
   "pins": {
    "1": "GND",
    "2": "DRV"
@@ -1271,7 +1271,7 @@
   "mpn": "0603WAF3004T5E",
   "variant": "ALL",
   "bom": "yes",
-  "footprint": "DB4_0603",
+  "footprint": "R0603",
   "pins": {
    "1": "RUN",
    "2": "UVS"
@@ -1283,7 +1283,7 @@
   "mpn": "0402WGF1003TCE",
   "variant": "ALL",
   "bom": "yes",
-  "footprint": "0402",
+  "footprint": "R0402",
   "pins": {
    "1": "RUN",
    "2": "VDRV"
@@ -1295,7 +1295,7 @@
   "mpn": "0402WGF1003TCE",
   "variant": "ALL",
   "bom": "yes",
-  "footprint": "0402",
+  "footprint": "R0402",
   "pins": {
    "1": "TX",
    "2": "GND"
@@ -1307,7 +1307,7 @@
   "mpn": "0402WGF4701TCE",
   "variant": "ALL",
   "bom": "yes",
-  "footprint": "0402",
+  "footprint": "R0402",
   "pins": {
    "1": "GX",
    "2": "GATE"
@@ -1319,7 +1319,7 @@
   "mpn": "0402WGF1003TCE",
   "variant": "ALL",
   "bom": "yes",
-  "footprint": "0402",
+  "footprint": "R0402",
   "pins": {
    "1": "GATE",
    "2": "GND"
@@ -1331,7 +1331,7 @@
   "mpn": "07D431K",
   "variant": "ALL",
   "bom": "yes",
-  "footprint": "DB4B_MOV_P5",
+  "footprint": "RES-TH_L9.0-W5.0-P6.00-D0.7-S3.00",
   "pins": {
    "1": "DA_B",
    "2": "DA_F"
@@ -1585,7 +1585,7 @@
   "mpn": "ST25DV64KC-IE6S3",
   "variant": "NFC",
   "bom": "no",
-  "footprint": "DB4T_U9_HAND",
+  "footprint": "SO-8_L4.9-W3.9-P1.27-LS6.0-BL_NOPASTE",
   "pins": {
    "1": "",
    "2": "AC0",
