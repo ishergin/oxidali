@@ -4,38 +4,38 @@
 <text x="35.00" y="75.00" font-size="16" font-weight="600" text-anchor="start" transform="rotate(0 35.00 75.00)" fill="#16625d">Масштаб одинаковый. Показаны расстояния между краями площадок. Порог проекта 2,50 мм.</text>
 <text x="35.00" y="126.00" font-size="21" font-weight="600" text-anchor="start" transform="rotate(0 35.00 126.00)" fill="#173351">BR1    /    ABS10</text>
 <rect x="35.00" y="145.00" width="577.00" height="326.00" rx="12" fill="#edf3f5"/>
-<rect x="71.00" y="176.00" width="58.08" height="44.00" rx="3" fill="#173351"/>
-<text x="100.04" y="202.00" font-size="11" font-weight="600" text-anchor="middle" transform="rotate(0 100.04 202.00)" fill="white">1  DA_B</text>
-<rect x="71.00" y="352.00" width="58.08" height="44.00" rx="3" fill="#173351"/>
-<text x="100.04" y="378.00" font-size="11" font-weight="600" text-anchor="middle" transform="rotate(0 100.04 378.00)" fill="white">2  DA_F</text>
-<rect x="322.68" y="352.00" width="58.08" height="44.00" rx="3" fill="#173351"/>
-<text x="351.72" y="378.00" font-size="11" font-weight="600" text-anchor="middle" transform="rotate(0 351.72 378.00)" fill="white">3  RECT</text>
-<rect x="322.68" y="176.00" width="58.08" height="44.00" rx="3" fill="#173351"/>
-<text x="351.72" y="202.00" font-size="11" font-weight="600" text-anchor="middle" transform="rotate(0 351.72 202.00)" fill="white">4  BRM</text>
-<line x1="100.04" y1="220.00" x2="100.04" y2="352.00" stroke="#08765d" stroke-width="3.00" stroke-linecap="round"/>
-<circle cx="100.04" cy="220.00" r="4.00" fill="#08765d"/>
-<circle cx="100.04" cy="352.00" r="4.00" fill="#08765d"/>
-<text x="113.04" y="291.00" font-size="14" font-weight="600" text-anchor="start" transform="rotate(0 113.04 291.00)" fill="#08765d">3,000 мм</text>
-<line x1="351.72" y1="220.00" x2="351.72" y2="352.00" stroke="#08765d" stroke-width="3.00" stroke-linecap="round"/>
-<circle cx="351.72" cy="220.00" r="4.00" fill="#08765d"/>
-<circle cx="351.72" cy="352.00" r="4.00" fill="#08765d"/>
-<text x="364.72" y="291.00" font-size="14" font-weight="600" text-anchor="start" transform="rotate(0 364.72 291.00)" fill="#08765d">3,000 мм</text>
+<rect x="347.84" y="352.00" width="88.00" height="44.00" rx="3" fill="#173351"/>
+<text x="391.84" y="378.00" font-size="11" font-weight="600" text-anchor="middle" transform="rotate(0 391.84 378.00)" fill="white">3  RECT</text>
+<rect x="347.83" y="176.00" width="88.00" height="44.00" rx="3" fill="#173351"/>
+<text x="391.83" y="202.00" font-size="11" font-weight="600" text-anchor="middle" transform="rotate(0 391.83 202.00)" fill="white">4  BRM</text>
+<rect x="71.01" y="176.00" width="88.00" height="44.00" rx="3" fill="#173351"/>
+<text x="115.01" y="202.00" font-size="11" font-weight="600" text-anchor="middle" transform="rotate(0 115.01 202.00)" fill="white">1  DA_B</text>
+<rect x="71.00" y="352.00" width="88.00" height="44.00" rx="3" fill="#173351"/>
+<text x="115.00" y="378.00" font-size="11" font-weight="600" text-anchor="middle" transform="rotate(0 115.00 378.00)" fill="white">2  DA_F</text>
+<line x1="115.01" y1="220.00" x2="115.01" y2="352.00" stroke="#08765d" stroke-width="3.00" stroke-linecap="round"/>
+<circle cx="115.01" cy="220.00" r="4.00" fill="#08765d"/>
+<circle cx="115.01" cy="352.00" r="4.00" fill="#08765d"/>
+<text x="128.01" y="291.00" font-size="14" font-weight="600" text-anchor="start" transform="rotate(0 128.01 291.00)" fill="#08765d">3,000 мм</text>
+<line x1="391.83" y1="220.00" x2="391.83" y2="352.00" stroke="#08765d" stroke-width="3.00" stroke-linecap="round"/>
+<circle cx="391.83" cy="220.00" r="4.00" fill="#08765d"/>
+<circle cx="391.83" cy="352.00" r="4.00" fill="#08765d"/>
+<text x="404.83" y="291.00" font-size="14" font-weight="600" text-anchor="start" transform="rotate(0 404.83 291.00)" fill="#08765d">3,000 мм</text>
 <text x="642.00" y="126.00" font-size="21" font-weight="600" text-anchor="start" transform="rotate(0 642.00 126.00)" fill="#173351">Q2    /    IPD95R1K2P7</text>
 <rect x="642.00" y="145.00" width="577.00" height="326.00" rx="12" fill="#edf3f5"/>
-<rect x="904.60" y="176.00" width="264.00" height="255.20" rx="3" fill="#173351"/>
-<text x="1036.60" y="307.60" font-size="11" font-weight="600" text-anchor="middle" transform="rotate(0 1036.60 307.60)" fill="white">2  GND</text>
-<rect x="678.00" y="176.88" width="114.40" height="52.80" rx="3" fill="#173351"/>
-<text x="735.20" y="207.28" font-size="11" font-weight="600" text-anchor="middle" transform="rotate(0 735.20 207.28)" fill="white">1  HVG</text>
-<rect x="678.00" y="377.52" width="114.40" height="52.80" rx="3" fill="#173351"/>
-<text x="735.20" y="407.92" font-size="11" font-weight="600" text-anchor="middle" transform="rotate(0 735.20 407.92)" fill="white">3  HVS</text>
-<line x1="792.40" y1="203.28" x2="904.60" y2="203.28" stroke="#08765d" stroke-width="3.00" stroke-linecap="round"/>
-<circle cx="792.40" cy="203.28" r="4.00" fill="#08765d"/>
-<circle cx="904.60" cy="203.28" r="4.00" fill="#08765d"/>
-<text x="804.40" y="192.28" font-size="14" font-weight="600" text-anchor="start" transform="rotate(0 804.40 192.28)" fill="#08765d">2,550 мм</text>
-<line x1="792.40" y1="403.92" x2="904.60" y2="403.92" stroke="#08765d" stroke-width="3.00" stroke-linecap="round"/>
-<circle cx="792.40" cy="403.92" r="4.00" fill="#08765d"/>
-<circle cx="904.60" cy="403.92" r="4.00" fill="#08765d"/>
-<text x="804.40" y="392.92" font-size="14" font-weight="600" text-anchor="start" transform="rotate(0 804.40 392.92)" fill="#08765d">2,550 мм</text>
+<rect x="678.00" y="176.00" width="106.00" height="43.06" rx="3" fill="#173351"/>
+<text x="731.00" y="201.53" font-size="11" font-weight="600" text-anchor="middle" transform="rotate(0 731.00 201.53)" fill="white">1  HVG</text>
+<rect x="678.02" y="377.51" width="106.00" height="43.06" rx="3" fill="#173351"/>
+<text x="731.02" y="403.04" font-size="11" font-weight="600" text-anchor="middle" transform="rotate(0 731.02 403.04)" fill="white">3  HVS</text>
+<rect x="906.65" y="176.22" width="251.29" height="244.13" rx="3" fill="#173351"/>
+<text x="1032.29" y="302.28" font-size="11" font-weight="600" text-anchor="middle" transform="rotate(0 1032.29 302.28)" fill="white">2  GND</text>
+<line x1="784.00" y1="197.53" x2="906.65" y2="197.53" stroke="#08765d" stroke-width="3.00" stroke-linecap="round"/>
+<circle cx="784.00" cy="197.53" r="4.00" fill="#08765d"/>
+<circle cx="906.65" cy="197.53" r="4.00" fill="#08765d"/>
+<text x="796.00" y="186.53" font-size="14" font-weight="600" text-anchor="start" transform="rotate(0 796.00 186.53)" fill="#08765d">2,788 мм</text>
+<line x1="784.02" y1="399.04" x2="906.65" y2="399.04" stroke="#08765d" stroke-width="3.00" stroke-linecap="round"/>
+<circle cx="784.02" cy="399.04" r="4.00" fill="#08765d"/>
+<circle cx="906.65" cy="399.04" r="4.00" fill="#08765d"/>
+<text x="796.02" y="388.04" font-size="14" font-weight="600" text-anchor="start" transform="rotate(0 796.02 388.04)" fill="#08765d">2,787 мм</text>
 <text x="71.00" y="425.00" font-size="15" font-weight="600" text-anchor="start" transform="rotate(0 71.00 425.00)" fill="#08765d">Мост MDD ABS10, расстояния по меди</text>
 <text x="35.00" y="515.00" font-size="16" font-weight="600" text-anchor="start" transform="rotate(0 35.00 515.00)" fill="#173351">Четыре зазора заданы посадочными местами. Перенос дорожек не увеличит расстояния между этими площадками.</text>
 <text x="35.00" y="544.00" font-size="15" font-weight="600" text-anchor="start" transform="rotate(0 35.00 544.00)" fill="#16625d">Требуемые пути утечки и воздушные зазоры для изделия определяются отдельно. Изображение не подтверждает стойкость к 230 В.</text>

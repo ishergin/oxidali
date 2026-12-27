@@ -31,10 +31,10 @@ This file lists what the independent reviews of the schematic, the board, the si
 ## Board
 
 - The project file carries no net class and no high-voltage rule. After an edit in the editor only `checks/verify.py` and `checks/copper.py` show a lost spacing; the native DRC stays green.
-- The pads of J2 are 0.175–0.225 mm from C6 and C34, and STORE is next to NRST. Solder the header only if needed and from the bottom, or use probes.
-- The lands of Q2 are stretched. A nominal lead has 0.36 mm of land behind its heel; the shortest package can end 0.48 mm past it. Check a sample and the placement preview, because the footprint origin is not the centre of the package.
+- The pads of J2 are 0.229 mm from C9 and at least 0.35 mm from C6 and C34, and STORE is next to NRST. Solder the header only if needed and from the bottom, or use probes.
+- The library footprint of Q2 puts tab and leads further apart than the package drawing. A nominal lead has 0.19 mm of land behind its heel; the shortest package can end 0.65 mm past it. Check a sample and the placement preview, because the footprint origin is not the centre of the package.
 - The copper checks measure copper against pads. Of the through-hole bodies they cover F1 and RV1, and the height of F1 over foreign pads. The can of C2 next to the RXB divider is left to the [assembly instructions](assembly/README.md#mechanical-review).
-- Three solder mask webs between different nets are 0.086–0.099 mm, below the 0.10 mm that JLCPCB lists. The copper gaps there are 0.175–0.211 mm, within its spacing limit, so the parts stay in place. Ask the fabricator to keep the webs and inspect the three pairs.
+- The narrowest solder mask web is 0.1035 mm, at C38.2 and C37.2 next to D9. JLCPCB lists 0.10 mm.
 
 ## Firmware
 
@@ -66,7 +66,7 @@ Four independent passes over the schematic, the board, the simulations and the f
 | C26, C27 | With 100 nF an encoder stops counting at 1.45–3.5 turns per second | 10 nF (C15195) in the [encoder variant](assembly/README.md#encoder-variant) |
 | Brownout | Without `BOR_LEV` the controller runs below its minimum supply on every bus loss | A [production step](assembly/README.md#programming). The firmware reports the level and does not set it |
 | 9.5 V supply | No check compared STORE with the start level of the firmware | `sim/h100_reserve.py` and its [table](sim/c315/reserve.csv) |
-| Q2 lands | A nominal package had no heel fillet | Lead lands 2.6 mm long, the gap 0.4 mm closer to the tab, still 2.55 mm |
+| Q2 lands | A nominal package had no heel fillet | Lead lands 2.4 mm long, 0.19 mm of land behind a nominal heel, 2.79 mm to the tab |
 | J1 | 1.30 mm holes did not take solid 1.5 mm² wire | 1.6 mm holes, ring 0.325 mm |
 | Copper | A STORE stub, narrow entries at U6.1 and U9.8, a double SW segment, 2.51 mm from R36.2 to RUN | Corrected. The [export audit](checks/fabrication.txt) reports no finding |
 | C2, J2, outline | The can beside the RXB divider, a header that can be reversed, copper 0.32 mm from the edge | [Assembly instructions](assembly/README.md#mechanical-review) |

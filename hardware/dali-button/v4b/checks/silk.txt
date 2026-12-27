@@ -1,4 +1,4 @@
-Top mask, PTH, via, edge, mask web (mm) 0.1584 0.5858 0.1584 0.4950 0.0836
+Top mask, PTH, via, edge, mask web (mm) 0.1669 0.5500 0.1584 0.5051 0.1035
 Silk on exposed pads (mm²) 0.0
-Bottom mask, PTH, via, edge, mask web (mm) 0.1565 0.5065 0.0742 0.4190 0.1000
+Bottom mask, PTH, via, edge, mask web (mm) 0.1565 0.5065 0.0742 0.4190 0.2750
 Silk on exposed pads (mm²) 0.0

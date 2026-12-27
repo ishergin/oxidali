@@ -13,6 +13,7 @@ from silk import holes
 
 LAYERS = {1: "GTL", 15: "G1", 16: "G2", 2: "GBL"}
 WIDTH = .15
+DRILL_OFFSET = .0005
 
 
 def free_ends(lines, metals):
@@ -69,16 +70,18 @@ def check_drill_subset(plated, vias):
 def drills(folder, terminals):
     via_file = folder / "Drill_PTH_Through_Via.DRL"
     plated_file = folder / "Drill_PTH_Through.DRL"
-    centers = {(round(g.centroid.x, 5), round(g.centroid.y, 5)): (k, net, g)
-               for k, net, layer, g in terminals if layer == THROUGH}
+    contacts = [(k, net, g) for k, net, layer, g in terminals if layer == THROUGH]
     plated, vias = list(holes(plated_file)), list(holes(via_file))
     check_drill_subset(plated, vias)
     for hole in plated:
         p = hole.centroid
-        key, net, pad = centers.pop((round(p.x, 5), round(p.y, 5)))
+        contact = min(contacts, key=lambda c: p.distance(c[2].centroid))
+        contacts.remove(contact)
+        key, net, pad = contact
+        assert p.distance(pad.centroid) < DRILL_OFFSET, key
         r = (hole.bounds[2] - hole.bounds[0]) / 2
         yield key, net, p, r, p.distance(pad.exterior) - r
-    assert not centers and len(vias) == 110
+    assert not contacts and len(vias) == 110
 
 
 def check_holes(folder, terminals, lines, vias, metals):

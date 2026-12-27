@@ -22,7 +22,7 @@
     "Description": 0
   },
   "stencil": {
-    "top_apertures": 297,
+    "top_apertures": 294,
     "paste_pads": 294,
     "SMT_packages": 108,
     "paste_free": [
@@ -33,50 +33,47 @@
       "through holes"
     ],
     "Q2_tab_windows_mm2": [
-      7.02,
-      7.02,
-      8.1,
-      8.1
+      31.69
     ],
     "bottom_paste_layer": false
   },
   "Top_mm": {
-    "silk_to_mask": 0.1584,
-    "silk_to_plated_hole": 0.5858,
+    "silk_to_mask": 0.1669,
+    "silk_to_plated_hole": 0.55,
     "silk_to_via": 0.1584,
-    "silk_to_edge": 0.495,
-    "mask_web": 0.0836
+    "silk_to_edge": 0.5051,
+    "mask_web": 0.1035
   },
   "Bottom_mm": {
     "silk_to_mask": 0.1565,
     "silk_to_plated_hole": 0.5065,
     "silk_to_via": 0.0742,
     "silk_to_edge": 0.419,
-    "mask_web": 0.1
+    "mask_web": 0.275
   },
   "minimum_via_to_via_drill_gap_mm": 0.45,
   "cross_file_references": "All five external META pointers resolve in the project manifest.",
   "sha256": {
     "Dali_Button_V4B/Dali_Button_V4B.eprj3": "32d3fabcda16e60402365f31292b5bef2031d9b142f85adc581f000cef7047b6",
-    "Dali_Button_V4B/pcb/DB4B_Top_38x38.epcb2": "1c39367cdc623266335acb829f75c21556ad8423b537f5098eb5b28e0b6ce177",
-    "Dali_Button_V4B/sch/Button/01_Analog.esch2": "293cd58937255760c7cc9ccf87837ee391346ce02e251f5e0a71430ac3b4fabb",
-    "Dali_Button_V4B/sch/Button/02_Digital.esch2": "806c27abf279e3095e76d9e202e75eceb620a73dde8cc565a5f39c7d45a959c0",
-    "Dali_Button_V4B/sch/Button/03_Protection.esch2": "b402cb278452d9d3158ed56935677ae1e6e6b95220a9124ad81142e94c3be87d",
+    "Dali_Button_V4B/pcb/DB4B_Top_38x38.epcb2": "a3bcee3dc599d6f6ad490d105291780849d9be7b7efd71ad999ffb92a4901165",
+    "Dali_Button_V4B/sch/Button/01_Analog.esch2": "28a374bab1e0bb1f2112cde6bacae1f773f248cc7de33066b007991f3121fc76",
+    "Dali_Button_V4B/sch/Button/02_Digital.esch2": "3e9696d408a4cb3454fa125d8a1f14c405a3cf9c9d3b1fbd6f3c8feea202261c",
+    "Dali_Button_V4B/sch/Button/03_Protection.esch2": "7d4e0dbe4c70f9d2d2cb36bc3295b691207f1d3af841bcaaec718d9649db566b",
     "Dali_Button_V4B/sch/Button/Button.ecfg": "7a1f51228ad4d767d2553e5ea7988c99c24b9d2c6d5be992f6df871f8c60a3d8"
   },
   "routing": {
-    "tracks": 739,
+    "tracks": 748,
     "vias": 110,
-    "raw_sha256": "dc5c27059295967374fd9647a11ba4192528a4da0c47704e82a4d3faa325334e",
-    "raw_zero_conflict_iteration": 68,
+    "raw_sha256": "dac45f8639c89b03f9c42fbfa691e4c4e66883119e3107f970369368fe9d7b1c",
+    "raw_zero_conflict_iteration": 42,
     "method": "The saved PCB contains local edits. The independent router trial verifies the updated coordinates."
   },
   "native_sha256": {
     "Dali_Button_V4B/Dali_Button_V4B.eprj3": "32d3fabcda16e60402365f31292b5bef2031d9b142f85adc581f000cef7047b6",
-    "Dali_Button_V4B/pcb/DB4B_Top_38x38.epcb2": "1c39367cdc623266335acb829f75c21556ad8423b537f5098eb5b28e0b6ce177",
-    "Dali_Button_V4B/sch/Button/01_Analog.esch2": "293cd58937255760c7cc9ccf87837ee391346ce02e251f5e0a71430ac3b4fabb",
-    "Dali_Button_V4B/sch/Button/02_Digital.esch2": "806c27abf279e3095e76d9e202e75eceb620a73dde8cc565a5f39c7d45a959c0",
-    "Dali_Button_V4B/sch/Button/03_Protection.esch2": "b402cb278452d9d3158ed56935677ae1e6e6b95220a9124ad81142e94c3be87d",
+    "Dali_Button_V4B/pcb/DB4B_Top_38x38.epcb2": "a3bcee3dc599d6f6ad490d105291780849d9be7b7efd71ad999ffb92a4901165",
+    "Dali_Button_V4B/sch/Button/01_Analog.esch2": "28a374bab1e0bb1f2112cde6bacae1f773f248cc7de33066b007991f3121fc76",
+    "Dali_Button_V4B/sch/Button/02_Digital.esch2": "3e9696d408a4cb3454fa125d8a1f14c405a3cf9c9d3b1fbd6f3c8feea202261c",
+    "Dali_Button_V4B/sch/Button/03_Protection.esch2": "7d4e0dbe4c70f9d2d2cb36bc3295b691207f1d3af841bcaaec718d9649db566b",
     "Dali_Button_V4B/sch/Button/Button.ecfg": "7a1f51228ad4d767d2553e5ea7988c99c24b9d2c6d5be992f6df871f8c60a3d8"
   },
   "erc_by_page": {
@@ -139,21 +136,21 @@
     "findings": 0
   },
   "gerber_sha256": {
-    "Drill_PTH_Through.DRL": "3a9b3bc9b7289e02a396e1c92c5556708165ed9031bc30541e7c1615d2663db3",
-    "Drill_PTH_Through_Via.DRL": "c8d1e598acb77cb787c896a1f0db934b049449a77dc9685f0292c3d8b20d2e17",
-    "FlyingProbeTesting.json": "65ca9959de757af73dd308b3a89ec8e8e4d12af7573a2e9cb5d16a32c6c5c09d",
-    "Gerber_BoardOutlineLayer.GKO": "c5d458daf468cd7b94b51c3b0929561d5c9231df87b2cef0d4116efb8789000a",
-    "Gerber_BottomLayer.GBL": "1f65e198c79432c3f3ce1aa0c20d9df6f24f548f75212d09ca1712e45e68ec8a",
-    "Gerber_BottomSilkscreenLayer.GBO": "4a992fa856c756cec532f8e66435f151fad182e544abe50d5d13feed42ebff0e",
-    "Gerber_BottomSolderMaskLayer.GBS": "de6c71982e84069091c8e2a3f16424e2f0d1a21bb174746fe96cb34f91e7520f",
-    "Gerber_DocumentLayer.GDL": "b11a10ca7be5046d4918762bc1a596eccc465813041db40541050d045b33b9a7",
-    "Gerber_DrillDrawingLayer.GDD": "eb2fedf721254125fe03dd4deca23f01089674f5765fd52e0a8544397c8e0651",
-    "Gerber_InnerLayer1.G1": "b8d0100dbcf11ca0112c75b268f69d4588823aa9b7092e4ff7bfc70c5da216df",
-    "Gerber_InnerLayer2.G2": "fd20f54b95977d63cfac4b12d317e35d7172cecfa2aa28eba3af84ac775d8755",
-    "Gerber_TopLayer.GTL": "34bf0f7996940c903c7186ce43a04616eaa639076b6f4a8669669db2a57d5038",
-    "Gerber_TopPasteMaskLayer.GTP": "4cff1708f8aadec448f9376b98e1407fd265c5cfb085fcd1c3c133dee24db7c4",
-    "Gerber_TopSilkscreenLayer.GTO": "638083b370cdca59e1ff56dd7c4af6c0757217db64ab5b41aec646c4d36e7cbc",
-    "Gerber_TopSolderMaskLayer.GTS": "e309d7537071e8f8aa6accbee2e86a9f364d14bd1d01da754c4c13c6ea4e21d7"
+    "Drill_PTH_Through.DRL": "13da5fbcdb570ead06424aa7f6be95d5b47ddcea86611ba3b0ce22ff8af699ac",
+    "Drill_PTH_Through_Via.DRL": "8acea0c524f29c443314f01d7cf556015a017cd6f9f2f1f2b952c3e17f7a3c0b",
+    "FlyingProbeTesting.json": "e61a7e101931e6371cde1fa7d4ba5f4a57e83c4561916cafc7d59ce903e91b3f",
+    "Gerber_BoardOutlineLayer.GKO": "3aeafa51af94b3e820b9af03a0f059551cee6cb41242b7c83e7c6f177fcf15bf",
+    "Gerber_BottomLayer.GBL": "385f895fd1938bda2f8717c34e609a1c4694ecb10cb5e15576b7b33cf3bb3d47",
+    "Gerber_BottomSilkscreenLayer.GBO": "f76677ae3e21280e646525a7da3e9cb9a69f9cb45189ddaa5dfd987c14634b78",
+    "Gerber_BottomSolderMaskLayer.GBS": "efbf07f7b8149c47bb85375bf2b38ca007ffff901f8aed826629bdbc1f23b6d1",
+    "Gerber_DocumentLayer.GDL": "e4982aec28a6aae3049875811821b37acc26b2c244b610f57a8c6750f990f58c",
+    "Gerber_DrillDrawingLayer.GDD": "aad55965d60f933dc01f9aea365623158e8aa6e22f1641b0eb1bf8cd917b8e36",
+    "Gerber_InnerLayer1.G1": "54a0c01bbbed73b407cc87f9e59dca2cd3b9c83a0b326caf8368323a4c117485",
+    "Gerber_InnerLayer2.G2": "8ce7a8016424f85bca5b9f37af907362ef43b139e130dbffd90ff610ac042eee",
+    "Gerber_TopLayer.GTL": "b99404e979a2fe32f2b76a395e60ab14c87feffdaa6eb6f8e298e944be19e7bf",
+    "Gerber_TopPasteMaskLayer.GTP": "b5ff8783e3c6175bbf5e80cafd9b7573370407ae10c259dca62d22da65b5d8a2",
+    "Gerber_TopSilkscreenLayer.GTO": "8a12617b2b16019fe401ea8a0beab35a22e26f0b2fe139e23b1aebedd84f9025",
+    "Gerber_TopSolderMaskLayer.GTS": "523bba8ef33172e3c1aca0dbdcc82a1a19ce6d8cfb86e61dda85a5e2597db5b7"
   },
   "prior_reopen_gerber_comparison": {
     "board_sha256": "ab130d5eec315e6cd9b046752358c89b457422f569179c83d317054635abeb02",
