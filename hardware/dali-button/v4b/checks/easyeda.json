@@ -1,32 +1,15 @@
 {
-  "tool": "EasyEDA Pro 4.1.140",
+  "verification": "Current file hashes, BOM, U9 pad settings, stencil and placement are checked offline. The earlier EasyEDA Pro ERC and DRC apply only to the file hashes in prior_native_checks.",
   "project": "Dali_Button_V4B/Dali_Button_V4B.eprj3",
-  "test": "Native PCB DRC, ERC of the three schematic sheets, BOM, placement and Gerber export in EasyEDA Pro 4.1.140. The separate fabrication check compares the exported copper and drills to the saved layout.",
-  "erc": [],
-  "drc": [],
   "references": 127,
   "matching_pin_assignments": 340,
   "matching_purchasable_items_including_U9": 113,
   "model_references": 109,
-  "property_disagreements": {
-    "Device": 0,
-    "Footprint": 0,
-    "Channel ID": 0,
-    "Unique ID": 0,
-    "Value": 0,
-    "LCSC Part #": 0,
-    "Add into BOM": 0,
-    "Manufacturer Part": 0,
-    "3D Model": 0,
-    "3D Model Transform": 0,
-    "Description": 0
-  },
   "stencil": {
-    "top_apertures": 297,
-    "paste_pads": 297,
-    "SMT_packages": 109,
+    "top_apertures": 305,
+    "paste_pads": 305,
+    "SMT_packages": 110,
     "paste_free": [
-      "U9",
       "C30",
       "test points",
       "through holes"
@@ -54,9 +37,9 @@
   "cross_file_references": "All five external META pointers resolve in the project manifest.",
   "sha256": {
     "Dali_Button_V4B/Dali_Button_V4B.eprj3": "32d3fabcda16e60402365f31292b5bef2031d9b142f85adc581f000cef7047b6",
-    "Dali_Button_V4B/pcb/DB4B_Top_38x38.epcb2": "d71a2b7420b3de26cb59fb9ac1ba7d62f159bf512c513b021e23f7bbdeba15cc",
+    "Dali_Button_V4B/pcb/DB4B_Top_38x38.epcb2": "ae4e0661211075840f01499d861858c16fb7e9f28b4df4d7d18f5f4965a32008",
     "Dali_Button_V4B/sch/Button/01_Analog.esch2": "5be6fbfc37984e1442f7f0e98244c9b84ac8c9e6ffa866ab197028d00b94a302",
-    "Dali_Button_V4B/sch/Button/02_Digital.esch2": "3e9696d408a4cb3454fa125d8a1f14c405a3cf9c9d3b1fbd6f3c8feea202261c",
+    "Dali_Button_V4B/sch/Button/02_Digital.esch2": "328a0990131fb04b16467dbae565dbba839c486453589769aae4303cfc6aefe7",
     "Dali_Button_V4B/sch/Button/03_Protection.esch2": "5d64ab3c0c8dbfd820446b8547b2cc236db38a9f8cfe3b86954cf84132391058",
     "Dali_Button_V4B/sch/Button/Button.ecfg": "7a1f51228ad4d767d2553e5ea7988c99c24b9d2c6d5be992f6df871f8c60a3d8"
   },
@@ -67,60 +50,6 @@
     "raw_zero_conflict_iteration": 39,
     "method": "The saved PCB contains local edits. The independent router trial verifies the updated coordinates."
   },
-  "native_sha256": {
-    "Dali_Button_V4B/Dali_Button_V4B.eprj3": "32d3fabcda16e60402365f31292b5bef2031d9b142f85adc581f000cef7047b6",
-    "Dali_Button_V4B/pcb/DB4B_Top_38x38.epcb2": "d71a2b7420b3de26cb59fb9ac1ba7d62f159bf512c513b021e23f7bbdeba15cc",
-    "Dali_Button_V4B/sch/Button/01_Analog.esch2": "5be6fbfc37984e1442f7f0e98244c9b84ac8c9e6ffa866ab197028d00b94a302",
-    "Dali_Button_V4B/sch/Button/02_Digital.esch2": "3e9696d408a4cb3454fa125d8a1f14c405a3cf9c9d3b1fbd6f3c8feea202261c",
-    "Dali_Button_V4B/sch/Button/03_Protection.esch2": "5d64ab3c0c8dbfd820446b8547b2cc236db38a9f8cfe3b86954cf84132391058",
-    "Dali_Button_V4B/sch/Button/Button.ecfg": "7a1f51228ad4d767d2553e5ea7988c99c24b9d2c6d5be992f6df871f8c60a3d8"
-  },
-  "erc_by_page": {
-    "b3e547f1bfe0f2ec8b7c9b8f783fda42": [],
-    "2fdf66a3398427e691e435c1bc34f7c1": [],
-    "f3e51c6b07793d46": []
-  },
-  "format.validate": {
-    "03_Protection.esch2": {
-      "error": 0,
-      "warning": 0,
-      "info": 1,
-      "byCode": {
-        "REF_UNVERIFIABLE": 1
-      }
-    },
-    "Button.ecfg": {
-      "error": 0,
-      "warning": 0,
-      "info": 1,
-      "byCode": {
-        "REF_UNVERIFIABLE": 1
-      }
-    },
-    "01_Analog.esch2": {
-      "error": 0,
-      "warning": 0,
-      "info": 1,
-      "byCode": {
-        "REF_UNVERIFIABLE": 1
-      }
-    },
-    "02_Digital.esch2": {
-      "error": 0,
-      "warning": 0,
-      "info": 1,
-      "byCode": {
-        "REF_UNVERIFIABLE": 1
-      }
-    }
-  },
-  "store_adc": {
-    "R14": "C319591",
-    "R15": "C5122071",
-    "C3": "C1596",
-    "C18": "C1523",
-    "native_bom_and_placement_checked": true
-  },
   "prototype": "H100-P1b",
   "position_labels": {
     "top": 37,
@@ -129,10 +58,6 @@
     "stroke_mm": 0.15,
     "min_top_spacing_mm": 0.1666,
     "min_bottom_spacing_mm": 0.1406
-  },
-  "pcb_drc": {
-    "items": 126,
-    "findings": 0
   },
   "gerber_sha256": {
     "Drill_PTH_Through.DRL": "f26c24ad17bcfb24961b646412abae5790d47c5d9583eac866cd3372e089c22e",
@@ -147,7 +72,7 @@
     "Gerber_InnerLayer1.G1": "dc8be0abc3adc4bfc70bc600f9805e7a020f3ecdfa91bc197b15e09204d192c3",
     "Gerber_InnerLayer2.G2": "f38234abd58d6db252bcd0356aacc0685cd06d25caf52c0998d97e311ed22033",
     "Gerber_TopLayer.GTL": "1e9d65e4b2752b7f9ac2d719837465b88d46e38bfae581eaef08ed533d0bf22b",
-    "Gerber_TopPasteMaskLayer.GTP": "89e31b030c40bd101ad36ebc8c1a82384dfc4667dbdb0819c31564ea1a8ba917",
+    "Gerber_TopPasteMaskLayer.GTP": "85fcd3b0698cae620afe89c167e3a2c6bb8df461b2bc2a6bcef1d457708b050b",
     "Gerber_TopSilkscreenLayer.GTO": "d41ef59a627e429713d3058d951d3833a86fc1acb6b2dde2bbc7caaf1c14098d",
     "Gerber_TopSolderMaskLayer.GTS": "6fe64c236a1724be14f4b9112fa1c374636f0562dad7edf63af4062ecea5311a"
   },
@@ -229,6 +154,83 @@
       "byCode": {
         "REF_UNVERIFIABLE": 1
       }
+    }
+  },
+  "prior_native_checks": {
+    "tool": "EasyEDA Pro 4.1.140",
+    "test": "Native PCB DRC, ERC of the three schematic sheets, BOM, placement and Gerber export in EasyEDA Pro 4.1.140. The separate fabrication check compares the exported copper and drills to the saved layout.",
+    "erc": [],
+    "drc": [],
+    "property_disagreements": {
+      "Device": 0,
+      "Footprint": 0,
+      "Channel ID": 0,
+      "Unique ID": 0,
+      "Value": 0,
+      "LCSC Part #": 0,
+      "Add into BOM": 0,
+      "Manufacturer Part": 0,
+      "3D Model": 0,
+      "3D Model Transform": 0,
+      "Description": 0
+    },
+    "native_sha256": {
+      "Dali_Button_V4B/Dali_Button_V4B.eprj3": "32d3fabcda16e60402365f31292b5bef2031d9b142f85adc581f000cef7047b6",
+      "Dali_Button_V4B/pcb/DB4B_Top_38x38.epcb2": "d71a2b7420b3de26cb59fb9ac1ba7d62f159bf512c513b021e23f7bbdeba15cc",
+      "Dali_Button_V4B/sch/Button/01_Analog.esch2": "5be6fbfc37984e1442f7f0e98244c9b84ac8c9e6ffa866ab197028d00b94a302",
+      "Dali_Button_V4B/sch/Button/02_Digital.esch2": "3e9696d408a4cb3454fa125d8a1f14c405a3cf9c9d3b1fbd6f3c8feea202261c",
+      "Dali_Button_V4B/sch/Button/03_Protection.esch2": "5d64ab3c0c8dbfd820446b8547b2cc236db38a9f8cfe3b86954cf84132391058",
+      "Dali_Button_V4B/sch/Button/Button.ecfg": "7a1f51228ad4d767d2553e5ea7988c99c24b9d2c6d5be992f6df871f8c60a3d8"
+    },
+    "erc_by_page": {
+      "b3e547f1bfe0f2ec8b7c9b8f783fda42": [],
+      "2fdf66a3398427e691e435c1bc34f7c1": [],
+      "f3e51c6b07793d46": []
+    },
+    "format.validate": {
+      "03_Protection.esch2": {
+        "error": 0,
+        "warning": 0,
+        "info": 1,
+        "byCode": {
+          "REF_UNVERIFIABLE": 1
+        }
+      },
+      "Button.ecfg": {
+        "error": 0,
+        "warning": 0,
+        "info": 1,
+        "byCode": {
+          "REF_UNVERIFIABLE": 1
+        }
+      },
+      "01_Analog.esch2": {
+        "error": 0,
+        "warning": 0,
+        "info": 1,
+        "byCode": {
+          "REF_UNVERIFIABLE": 1
+        }
+      },
+      "02_Digital.esch2": {
+        "error": 0,
+        "warning": 0,
+        "info": 1,
+        "byCode": {
+          "REF_UNVERIFIABLE": 1
+        }
+      }
+    },
+    "store_adc": {
+      "R14": "C319591",
+      "R15": "C5122071",
+      "C3": "C1596",
+      "C18": "C1523",
+      "native_bom_and_placement_checked": true
+    },
+    "pcb_drc": {
+      "items": 126,
+      "findings": 0
     }
   }
 }

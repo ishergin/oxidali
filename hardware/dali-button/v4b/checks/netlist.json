@@ -1584,8 +1584,8 @@
   "lcsc": "C3304275",
   "mpn": "ST25DV64KC-IE6S3",
   "variant": "NFC",
-  "bom": "no",
-  "footprint": "SO-8_L4.9-W3.9-P1.27-LS6.0-BL_NOPASTE",
+  "bom": "yes",
+  "footprint": "SO-8_L4.9-W3.9-P1.27-LS6.0-BL",
   "pins": {
    "1": "",
    "2": "AC0",
