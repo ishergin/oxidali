@@ -43,6 +43,10 @@ def pad_shape(pad, part):
         return box(*place.box(x, y, w, h, angle))
     if spec["padType"] in ("OVAL", "ELLIPSE") and abs(w - h) < 1e-5:
         return Point(x, y).buffer(w / 2, 64)
+    if spec["padType"] == "OVAL" and angle % 90 == 0:
+        a, b, c, d = place.box(x, y, w, h, angle)
+        r = min(w, h) / 2
+        return LineString([(a + r, b + r), (c - r, d - r)]).buffer(r, 64)
     raise ValueError(f"Unsupported pad {spec} at {angle}")
 
 

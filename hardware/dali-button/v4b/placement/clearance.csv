@@ -47,8 +47,8 @@ G-G,inside J2,J2.2 SWCLK / J2.3 SWDIO,0.84,0.15
 G-G,inside J3,J3.1 KEY4 / J3.2 KEY3,0.64,0.15
 G-G,inside J4,J4.3 LED3 / J4.4 LED4,0.64,0.15
 G-G,inside J5,J5.1 AC0 / J5.2 AC1,0.89,0.15
-G-G,inside L1,L1.1 SW / L1.2 3V3,1.40,0.15
-G-G,inside Q1,Q1.2 GND / Q1.3 RECT,1.18,0.15
+G-G,inside L1,L1.1 SW / L1.2 3V3,1.30,0.15
+G-G,inside Q1,Q1.1 GATE / Q1.2 GND,1.30,0.15
 G-G,inside R1,R1.1 ISET / R1.2 CHARGE,0.75,0.15
 G-G,inside R10,R10.1 VIN_N / R10.2 VIN_RX,0.45,0.15
 G-G,inside R11,R11.1 VIN_RX / R11.2 GND,0.45,0.15
@@ -80,13 +80,13 @@ G-G,inside R6,R6.1 RUN / R6.2 VDRV,0.45,0.15
 G-G,inside R7,R7.1 TX / R7.2 GND,0.45,0.15
 G-G,inside R8,R8.1 GX / R8.2 GATE,0.45,0.15
 G-G,inside R9,R9.1 GATE / R9.2 GND,0.45,0.15
-G-G,inside U1,U1.6  / U1.7 U1_IN,0.24,0.15
-G-G,inside U2,U2.1 STORE / U2.2 GND,0.35,0.15
-G-G,inside U4,U4.2 RUN / U4.3 STORE,0.35,0.15
+G-G,inside U1,U1.6  / U1.7 U1_IN,0.29,0.15
+G-G,inside U2,U2.1 STORE / U2.2 GND,0.42,0.15
+G-G,inside U4,U4.1 FB / U4.2 RUN,0.35,0.15
 G-G,inside U5,U5.1 STORE / U5.2 GND,0.35,0.15
 G-G,inside U6,U6.1 3V3 / U6.2 GND,0.35,0.15
-G-G,inside U7,U7.1 RX / U7.2 GND,0.35,0.15
-G-G,inside U8,U8.17 PWM2 / U8.18 PWM3,0.21,0.15
+G-G,inside U7,U7.1 RX / U7.2 GND,0.42,0.15
+G-G,inside U8,U8.14  / U8.15 ,0.23,0.15
 G-G,inside U9,U9.1  / U9.2 AC0,0.62,0.15
 G-G,inside Y1,Y1.1 OSC32_IN / Y1.2 OSC32_OUT,1.50,0.15
 G-LA,between parts,J1.1 DA_A / D7.2 GND,3.76,2.50
