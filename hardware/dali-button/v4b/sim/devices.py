@@ -54,7 +54,8 @@ TX_LEAD = 100e-6
 DALI_V = 16
 MAINS_R = 0.5
 CUTOFF_STEP = 20e-9
-BIAS_SETTLE = 0.2
+BIAS_SETTLE = 0.5
+BIAS_STORE_V = 7.4
 BIAS_TX = 1e-3
 BIAS_BUS_V = 9.5
 LEAKAGE = {"typical": {}, "bjt_limit": dict(icb="10n"), "bjt_100x_typical": dict(icb="5n"),
@@ -213,10 +214,10 @@ def cutoff_case(model, temp, mode, phase, tvs="SMAJ28CA"):
 
 def bias_case(rstr, temp, leak):
     extra = LEAKAGE[leak]
-    params = run.BASE | dict(vst0=13, vcb0=9, rstr=rstr) | extra
+    params = run.BASE | dict(vst0=BIAS_STORE_V, vcb0=9, rstr=rstr) | extra
     edge = BIAS_SETTLE
     body = (run.bus(BIAS_BUS_V, "100n") + f"Vdrv drv 0 PWL(0 0 {edge} 0 {edge + 1e-7} 5)\n" + run.OPTS + f".temp {temp}\n")
-    data = traces(FITTED, params, body, ["v(hvg)", "v(src)", "v(vbus)", "i(Vih)"], edge + BIAS_TX, 2e-6)
+    data = traces(FITTED, params, body, ["v(hvg)", "v(src)", "v(vbus)", "v(store)", "i(Vih)"], edge + BIAS_TX, 2e-6)
     t = data["time"]
     k = np.searchsorted(t, edge + BIAS_TX * 0.9)
     k0 = np.searchsorted(t, edge * 0.99)
@@ -225,7 +226,7 @@ def bias_case(rstr, temp, leak):
     return dict(question="b_gate_bias", model="fitted", rstr=rstr, temp_c=temp, leakage=leak,
                 vgs_idle_v=float(vgs[k0]), vgs_tx_v=float(vgs[k]), i_q2_tx_a=current,
                 rds_tx_ohm=float(-data["v(src)"][k] / current), bus_low_v=float(data["v(vbus)"][k]),
-                bus_low_limit_v=BUS_LOW_MAX_V)
+                bus_low_limit_v=BUS_LOW_MAX_V, v_store_v=float(data["v(store)"][k]))
 
 
 def collapse_threshold(rstr):

@@ -42,6 +42,6 @@ So a detector with both leakages at their limits can open Q2 at 85 °C on a 22.5
 
 ## Other effects
 
-- Gate bias in TX at 9.5 V and 85 °C is 6.50 V with typical transistor leakage and 5.50 V with every leakage at its limit, see [devices.csv](../devices.csv). RDS(on) stays at 1.28–1.31 Ω and the bus low at 2.90–2.91 V against 4.5 V.
+- Gate bias in TX at 9.5 V and 85 °C is 5.82 V with typical transistor leakage and 4.67 V with every leakage at its limit, see [devices.csv](../devices.csv). RDS(on) stays at 1.30–1.35 Ω and the bus low at 2.90–2.92 V against 4.5 V.
 - D4 carries at most the current of R29–R31, tens of microamperes on the bus. That is under 6 mW of its 350 mW.
 - The rail stays within 3.349–3.365 V and reaches at most 3.380 V after start-up with nominal parts, see the [switching model](../buck_h100.md).
