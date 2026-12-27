@@ -43,7 +43,7 @@ The fixed AP63203 comparison uses [separate reference prices](fixed_comparison.c
 
 **F1 height is a voltage clearance.** Its live end cap stands next to pad R41.1 of the other DA wire, so only height separates the two. Fit F1 with its underside at least 3.3 mm above the board, held there by a ceramic spacer or an insulating sleeve, before 230 V is ever connected. [verify.py](../checks/verify.py) derives this height from the layout. The height also keeps the heat of a fusing F1 off the board.
 
-- **C2.** Its can stands 0.54–0.79 mm from the pads of the RXB divider R42 and R43, and 0.29 mm with the largest can the [data sheet](https://datasheet.lcsc.com/datasheet/pdf/6ac90d75e8c50a853b6ce1ace9853f70.pdf#page=1) allows, 6.8 mm across and 12.5 mm long. The live end cap of F1 passes 1.8 mm from that can. Both are live during a mains fault: put polyimide tape around the can on the sides of R42, R43 and F1, because the sleeve alone is not a verified insulation. Fit C2 after D7 and R47 are soldered and keep it upright: the largest can leaves 0.09 mm to D7 and 0.11 mm to R47.
+- **C2.** Its can stands 0.54–0.79 mm from the pads of the RXB divider R42 and R43, and 0.29 mm with the largest can the [data sheet](https://datasheet.lcsc.com/datasheet/pdf/6ac90d75e8c50a853b6ce1ace9853f70.pdf#page=1) allows, 6.8 mm across and 12.5 mm long. The live end cap of F1 passes 1.8 mm from that can. Both are live during a mains fault: put polyimide tape around the can on the sides of R42, R43 and F1, because the sleeve alone is not a verified insulation. On a factory board slide the tape in before 230 V is connected. C2 goes in after D7 and R47 are soldered and has to stand upright: the largest can leaves 0.09 mm to D7 and 0.11 mm to R47.
 - **J1.** The 1.6 mm holes take solid wire up to 1.5 mm². The board gives no strain relief, so the housing has to.
 - **J2.** Pad 1 is GND, the square pad, and pad 5 is 3V3; the bottom silkscreen shows G, C, D, R, V. A connector plugged in reversed swaps the supply and ground. Use a probe that only senses the target supply and does not drive it. A header fits from the bottom only: on top its body collides with C6 and C9.
 - **J3.** Only volt-free contacts between K1–K4 and G. A DA wire on a KEY terminal puts about 22 V through 1 kΩ on a pin rated for 7.3 V and destroys the controller.
@@ -70,17 +70,15 @@ python3 assembly/cost.py
 python3 assembly/cost.py --batches 5 10 20 50 --hand-rate 0.25 --standard-tooling 16.42 --output /tmp/db4b-estimate
 ```
 
-## Full assembly with U9
+## Order files
 
-From `v4b`, use Python with Shapely 2.1 or later and a new output directory.
+Upload the three files in [jlcpcb](../jlcpcb): [Gerber](../jlcpcb/DB4B_113_Gerber.zip), [BOM](../jlcpcb/DB4B_113_BOM.xlsx) and [positions](../jlcpcb/DB4B_113_PickAndPlace.xlsx). They are one native export from EasyEDA Pro, and [fabrication](../fabrication) holds the same Gerber set unpacked. The BOM has 63 lines for 113 fitted parts. The position list also names C30, J1–J5 and TP1–TP8, which have no BOM line and stay empty.
 
-```sh
-python3 assembly/jlcpcb.py /tmp/DB4B-113
-```
+After a board edit export all three again from EasyEDA Pro and replace both folders together. Do not assemble or correct order files outside the editor. Add the LCSC Part # property to the BOM columns: the default Supplier Part column is empty in this project. [test_order.py](../checks/test_order.py) compares the export with the project tables.
 
-Use the three files in [jlcpcb](../jlcpcb) for a single order. Upload [Gerber](../jlcpcb/DB4B-113-Gerber.zip), [BOM](../jlcpcb/DB4B-113-BOM.csv) and [CPL](../jlcpcb/DB4B-113-CPL.csv). The BOM contains 63 groups and the CPL contains 113 placements for one board. Select the board count in the order form.
+The factory seats F1 flush unless the order says otherwise. Put this in the order remark, and check the height on every board that arrives:
 
-The [generator](jlcpcb.py) packages [fabrication](../fabrication) without modifying any layer. It checks the BOM flags in the PCB and schematic, the placement data and every paste opening. Inspect each assembled prototype against the [mechanical requirements](#mechanical-review).
+> F1: please mount the resistor body 3.3 mm above the PCB surface, on a standoff if needed. Do not mount it flush.
 
 ## Footprints and drilling
 
