@@ -116,7 +116,7 @@ The system controller performs the update. Before the transfer it stops its own 
 
 ### Over NFC
 
-The phone sends the same package through the tag's 256-byte fast-transfer mailbox. The MCU takes it in chunks into the inactive slot and runs the same verification. The board must be on DALI power, because the tag's energy-harvesting output is unused. This path needs the hand-fitted U9.
+The phone sends the same package through the tag's 256-byte fast-transfer mailbox. The MCU takes it in chunks into the inactive slot and runs the same verification. The board must be on DALI power, because the tag's energy-harvesting output is unused. This path needs U9.
 
 ## Indication
 

@@ -1,4 +1,4 @@
-References,MPN,LCSC,Per board,Qty for 10,JLC class,JLC stock,JLC canPresaleNumber,Estimate source,Listed stock,Price break,USD each,USD for 10 boards excl U9,Price URL,JLC URL,JLC snapshot date,USD for 10 boards separately,Separate price tiers USD
+References,MPN,LCSC,Per board,Qty for 10,JLC class,JLC stock,JLC canPresaleNumber,Estimate source,Listed stock,Price break,USD each,USD for 10 boards,Price URL,JLC URL,JLC snapshot date,USD for 10 boards separately,Separate price tiers USD
 BR1,ABS10,C65028,1,10,Extended,110254,109811,JLCPCB,110254,1,0.0224,0.2240,https://jlcpcb.com/partdetail/C65028,https://jlcpcb.com/partdetail/C65028,2026-12-21,,
 C2,35ZLJ100M6.3X11,C2798249,1,10,Extended,3089,3086,JLCPCB,3089,1,0.0834,0.8340,https://jlcpcb.com/partdetail/C2798249,https://jlcpcb.com/partdetail/C2798249,2026-12-27,,
 C3,0603B153K500NT,C1596,1,10,Preferred Extended,97299,75639,JLCPCB,97299,1,0.0062,0.0620,https://jlcpcb.com/partdetail/C1596,https://jlcpcb.com/partdetail/C1596,2026-12-27,,
@@ -55,7 +55,7 @@ U5,TPS70950DBVR,C96028,1,10,Extended,9647,9086,JLCPCB,9647,10,0.4967,4.9670,http
 U6,SN74LVC1T45DBVR,C7843,1,10,Extended,217063,213767,JLCPCB,217063,1,0.082,0.820,https://jlcpcb.com/partdetail/C7843,https://jlcpcb.com/partdetail/C7843,2026-12-21,,
 U7,TLV7011DBVR,C702117,1,10,Extended,415,302,JLCPCB,415,10,0.64,6.40,https://jlcpcb.com/partdetail/C702117,https://jlcpcb.com/partdetail/C702117,2026-12-21,,
 U8,STM32L071CZT6,C503094,1,10,Extended,63,62,JLCPCB,63,10,4.1962,41.9620,https://jlcpcb.com/partdetail/C503094,https://jlcpcb.com/partdetail/C503094,2026-12-21,,
-U9,ST25DV64KC-IE6S3,C3304275,1,10,Extended,51,42,Separate,51,10,1.3328,,https://www.lcsc.com/product-detail/C3304275.html,https://jlcpcb.com/partdetail/C3304275,2026-12-27,13.3280,1:1.5888 10:1.3328 30:1.1726 100:1.0075 500:0.9348 1000:0.9018
+U9,ST25DV64KC-IE6S3,C3304275,1,10,Extended,51,42,JLCPCB,51,10,1.3186,13.1860,https://jlcpcb.com/partdetail/C3304275,https://jlcpcb.com/partdetail/C3304275,2026-12-27,,
 Y1,Q13FC13500002,C48615,1,10,Extended,35141,32880,JLCPCB,35141,1,0.1959,1.9590,https://jlcpcb.com/partdetail/C48615,https://jlcpcb.com/partdetail/C48615,2026-12-21,,
 R34 R35 R36 R38 R39 R40 R41 R42 R43,HV05W8F1003T5E,C414833,9,90,Extended,4306,4287,JLCPCB,4306,1,0.0088,0.7920,https://jlcpcb.com/partdetail/C414833,https://jlcpcb.com/partdetail/C414833,2026-12-21,,
 R11,0402WGF4302TCE,C8329,1,10,Extended,645378,617945,JLCPCB,645378,1,0.0012,0.0120,https://jlcpcb.com/partdetail/C8329,https://jlcpcb.com/partdetail/C8329,2026-12-21,,

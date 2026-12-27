@@ -17,8 +17,10 @@ BESIDE_C2_MAX_MM = {"D7": (2.8, 1.8), "R47": (3.3, 1.75)}
 
 
 def placement(pcb, pads):
-    bom = {r["Reference"]: r for r in csv.DictReader((HERE / "assembly/bom.csv").open())}
-    xy = {r["Designator"]: r for r in csv.DictReader((HERE / "placement/placement.csv").open())}
+    with (HERE / "assembly/bom.csv").open() as stream:
+        bom = {r["Reference"]: r for r in csv.DictReader(stream)}
+    with (HERE / "placement/placement.csv").open() as stream:
+        xy = {r["Designator"]: r for r in csv.DictReader(stream)}
     refs = {v["parentId"]: v["value"] for v in pcb["ATTR"].values() if v["key"] == "Designator"}
     assert set(xy) == set(bom) == set(refs.values()) and len(pcb["COMPONENT"]) == len(bom)
     bounds = defaultdict(list)

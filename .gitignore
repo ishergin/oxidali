@@ -24,6 +24,7 @@ CLAUDE.local.md
 
 # DALI button: archives, editor backups, the Russian notes and build output stay local
 /hardware/dali-button/**/*.zip
+!/hardware/dali-button/v4b/jlcpcb/DB4B-113-Gerber.zip
 /hardware/dali-button/**/*_backup/
 /hardware/dali-button/**/backup/
 /hardware/dali-button/**/README.RU.md

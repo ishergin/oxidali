@@ -7,7 +7,8 @@ from zipfile import ZipFile, ZIP_DEFLATED
 
 ROOT = Path(__file__).resolve().parents[1]
 PROJECT = ROOT / "Dali_Button_V4B"
-FILES = json.loads((ROOT / "checks/easyeda.json").read_text())["sha256"]
+MANIFEST = json.loads((ROOT / "checks/easyeda.json").read_text())
+FILES = MANIFEST["sha256"]
 
 
 def attributes(path, devices):
@@ -38,6 +39,7 @@ def check_parts(extension, bom):
     for item in found:
         ref = item["Designator"]
         fields = devices.get(item.get("Device"), {}) | {k: v for k, v in item.items() if v is not None}
+        assert fields["Add into BOM"] == ("yes" if bom[ref]["LCSC"] else "no"), (extension, ref)
         for key, col in [("Manufacturer Part", "MPN"), ("LCSC Part #", "LCSC"), ("Value", "Value")]:
             value = fields.get(key)
             if key == "Value" and not value and fields.get("Name") == "={Manufacturer Part}":
@@ -53,6 +55,8 @@ def verify():
     assert len(bom) == len(rows) == 127
     for name, digest in FILES.items():
         assert hashlib.sha256((ROOT / name).read_bytes()).hexdigest() == digest, name
+    for name, digest in MANIFEST["gerber_sha256"].items():
+        assert hashlib.sha256((ROOT / "fabrication" / name).read_bytes()).hexdigest() == digest, name
     for ext in ("esch2", "epcb2"):
         check_parts(ext, bom)
 

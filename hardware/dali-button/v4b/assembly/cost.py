@@ -33,7 +33,6 @@ HAND_MINIMUM = D("0.25")
 STANDARD_SIDE = D("33.77")
 ECONOMIC_SIDE = D("9.71")
 HARD_TO_HAND = {"BR1", "D1", "Q2", "U1", "U4", "U8", "Y1"}
-HAND_FIT = {"U9"}
 FIXED = {
     "U4": ("AP63203WU-7", "C780769", "AP63203WU-7"),
     "L1": ("4.7µH", "C19398", "SWPA3015S4R7MT"),
@@ -151,7 +150,6 @@ def selected_placement(smt, qty, hand_rate, mode, prices):
 
 
 def mounted_parts(parts, mode, qty, prices, hand_rate):
-    parts = [p for p in parts if p.ref not in HAND_FIT]
     smt = [p for p in parts if not p.tht]
     top = [p for p in smt if p.side == "Top"]
     match mode:
@@ -162,7 +160,7 @@ def mounted_parts(parts, mode, qty, prices, hand_rate):
         case "Economic Selected":
             return selected_placement(top, qty, hand_rate, mode, prices)
         case "Economic Top":
-            return top
+            return [p for p in parts if p.side == "Top"]
         case "Standard Core":
             return selected_placement(smt, qty, ZERO, mode, prices)
         case "Standard Selected":

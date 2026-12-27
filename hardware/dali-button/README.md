@@ -6,6 +6,7 @@ Open the [EasyEDA Pro project](v4b/Dali_Button_V4B/Dali_Button_V4B.eprj3) with i
 
 - [Assembly map](v4b/previews/assembly.svg) and [both faces](v4b/previews/surfaces.png)
 - [Power](v4b/previews/analog.svg), [digital](v4b/previews/digital.svg) and [protection](v4b/previews/protection.svg)
+- [JLCPCB order files](v4b/jlcpcb) for all 113 fitted components
 - [Bill of materials](v4b/assembly/bom.csv), [prices](v4b/assembly/prices.csv) and [assembly plans](v4b/assembly/README.md)
 - [Design checks](v4b/checks/easyeda.json) and [copper clearances](v4b/checks/verification.txt)
 - [Current budget](v4b/sim/current_budget.csv), [simulation report](v4b/sim/README.md), [firmware](v4b/firmware/README.md) and its [target feature set](v4b/firmware/FEATURES.md)
