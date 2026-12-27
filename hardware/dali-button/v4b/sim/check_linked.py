@@ -34,7 +34,7 @@ def test_driver_nets():
     assert parts["R2"]["lcsc"] == "C22787" and parts["R2"]["mpn"] == "0603WAF1200T5E"
     assert parts["BR1"]["lcsc"] == "C65028" and parts["U4"]["mpn"] == "AP63200WU-7"
     assert parts["D8"]["mpn"] == "BAV170,215" and parts["D8"]["lcsc"] == "C109309"
-    assert parts["D9"]["mpn"] == "BAT54C"
+    assert parts["D9"]["mpn"] == "BAT54C,215"
     for ref, nets in expected.items():
         assert parts[ref]["pins"] == {str(i): net for i, net in enumerate(nets, 1)}, ref
 

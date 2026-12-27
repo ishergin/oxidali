@@ -90,7 +90,7 @@ def check_holes(folder, terminals, lines, vias, metals):
     mixed = min(a[2].distance(b[2]) - a[3] - b[3] for a in rows if a[0] in vias for b in rows if b[0] not in vias)
     print(f"Via to through pad drill gap {mixed:.4f} mm, via drill centers and diameters match both files")
     assert mixed >= .3
-    for via, clearance, ring in [(True, .20, .125), (False, .28, .20)]:
+    for via, clearance, ring in [(True, .20, .10), (False, .28, .20)]:
         group = [x for x in rows if (x[0] in vias) == via]
         annulus = min(x[-1] for x in group)
         spacing = min(a[2].distance(b[2]) - a[3] - b[3] for a, b in itertools.combinations(group, 2))
@@ -100,7 +100,7 @@ def check_holes(folder, terminals, lines, vias, metals):
               f"drill to foreign track {gap:.4f} mm")
         assert annulus >= ring - .0001 and gap >= clearance and spacing >= .3
         if via:
-            assert set(x[0] for x in group) == set(vias) and all(abs(x[3] - .125) < 1e-6 for x in group)
+            assert set(x[0] for x in group) == set(vias) and all(abs(x[3] - .15) < 1e-6 for x in group)
 
 
 def check_plane(drawing, terminals, metals):

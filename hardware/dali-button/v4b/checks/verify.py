@@ -9,7 +9,7 @@ from shapely import STRtree, box
 from copper import read_board, MM, THROUGH, place, read_pads, routes, violations
 
 HERE = Path(__file__).resolve().parents[1]
-F1_STANDOFF_MM = 3.1
+F1_STANDOFF_MM = 3.3
 CHIP_TERMINAL_MM = .6
 
 

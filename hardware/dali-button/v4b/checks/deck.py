@@ -41,11 +41,11 @@ FEEDBACK = {"R45": ("rtop", "3V3 FB"), "R46": ("rbot", "FB GND")}
 DIODES = {"D2": ("Dd2", "2", "1", "pmeg", "PMEG4010CEH,115"), "D3": ("Db", "2", "1", "d4148", "1N4148W"),
           "D4": ("Dz", "2", "1", "z10", "BZT52C10"), "D5": ("Dzd", "2", "1", "z24", "BZT52C24"),
           "D6": ("Ds", "2", "1", "d4148", "1N4148W"), "D7": ("Dzs", "2", "1", "z24", "BZT52C24"),
-          "D8": ("Dcl", "12", "3", "bav170", "BAV170,215"), "D9": ("Dr", "12", "3", "bat54", "BAT54C"),
+          "D8": ("Dcl", "12", "3", "bav170", "BAV170,215"), "D9": ("Dr", "12", "3", "bat54", "BAT54C,215"),
           "D10": ("Dl", "2", "1", "zcharge", "BZT52H-B24,115")}
-MODELS = {"Q1": "ssm3k341r", "Q2": "ipd95r1k2p7", "Q3": "qlim", "Q4": "qn", "Q5": "qn"}
+MODELS = {"Q1": "ssm3k341r", "Q2": "ipd95r1k2p7", "Q3": "qlim", "Q4": "qlim", "Q5": "qlim"}
 PARTS = {"BR1": "ABS10", "D1": "SMAJ28CA", "F1": "NFR25H0003308JR500", "RV1": "07D431K", "L1": "SWPA3015S6R8MT",
-         "Q1": "SSM3K341R,LF", "Q2": "IPD95R1K2P7", "Q3": "MMBT2222ALT1G", "Q4": "BC847B,215", "Q5": "BC847B,215",
+         "Q1": "SSM3K341R,LF", "Q2": "IPD95R1K2P7", "Q3": "MMBT2222ALT1G", "Q4": "MMBT2222ALT1G", "Q5": "MMBT2222ALT1G",
          "U1": "LT3092ITS8#TRMPBF", "U2": "MAX16052AUT+T", "U4": "AP63200WU-7", "U5": "TPS70950DBVR",
          "U6": "SN74LVC1T45DBVR", "U7": "TLV7011DBVR"} | {ref: row[-1] for ref, row in DIODES.items()}
 RATED = {ref: mpn for refs, mpn in (("R47", "CRCW1206100RFKEAHP"), ("R28", "1206W4F100KT5E"), ("R29 R30 R31", "HV05W8F2203T5E"),
@@ -53,7 +53,7 @@ RATED = {ref: mpn for refs, mpn in (("R47", "CRCW1206100RFKEAHP"), ("R28", "1206
 PARTS |= RATED
 NOMINAL = {"rf": ("F1", 3.3), "vz10": ("D4", 10), "vz24": ("D5 D7", 24)}
 CHARGE_KNEE = (24, 0.02)
-NAMES = {"D2": "PMEG4010CEH", "D8": "BAV170", "D10": "BZT52H-B24", "Q1": "SSM3K341R", "Q3": "MMBT2222A", "Q4": "BC847B", "Q5": "BC847B"}
+NAMES = {"D2": "PMEG4010CEH", "D8": "BAV170", "D10": "BZT52H-B24", "Q1": "SSM3K341R", "Q3": "MMBT2222A", "Q4": "MMBT2222A", "Q5": "MMBT2222A"}
 UNPOLARIZED = {"D1": "GND RECT", "F1": "DA_A DA_F", "RV1": "DA_B DA_F", "L1": "SW 3V3", "R1": "ISET CHARGE", "R2": "CHARGE IOUT",
                "C3": "DLY GND", "R12": "VREF 3V3", "R13": "VREF GND"}
 PINS = {"U1": "- IOUT IOUT IOUT ISET - U1_IN U1_IN", "U2": "STORE GND UVS RUN STORE DLY", "U4": "FB RUN STORE GND SW BST",

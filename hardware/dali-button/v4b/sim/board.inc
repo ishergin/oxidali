@@ -3,7 +3,7 @@
 .model bav170 d(is=3.16e-13 n=1.369 rs=0.554 eg=1.133 xti=2.92 isr=3.13e-12 nr=3.45 cjo=1.9p vj=1.38 m=0.358 tt=1.12u tnom=25)
 .model bat54 d(is={isbat} n=1.035 rs=1.188 trs1=2.38e-3 eg=0.62 xti=0.22 jtun={10.9*isbat} ntun=2671 keg=2291 xtitun=0 cjo=17.4p vj=0.334 m=0.405 tnom=25)
 .model pmeg d(is={pmegis} n=1.052 rs=0.0965 trs1=6.07e-3 eg=0.598 xti=5 jtun={2.34*pmegis} ntun=822 keg=861 xtitun=0 cjo=129p vj=0.34 m=0.461 tnom=25)
-.model z10 d(is=1.5e-14 n=1 rs=15 eg=1.11 xti=3 bv={vz10-0.075} ibv=5m nbv=2.92 tbv1={-5.36e-4*vz10} jtun={zleak*5.179e-10} ntun=51.77 keg=31.02 xtitun=0 tnom=25)
+.model z10 d(is=1.5e-14 n=1 rs=15 eg=1.11 xti=3 bv={vz10-0.075} ibv=5m nbv=0.97 tbv1={-5.36e-4*vz10} jtun={zleak*1.0358e-9} ntun=51.77 keg=31.02 xtitun=0 tnom=25)
 .model z24 d(is=1.5e-14 n=1 rs=15 eg=1.11 xti=3 bv={vz24-0.075} ibv=5m nbv=8.757 tbv1={-6.18e-4*vz24} jtun={zleak*2.639e-10} ntun=124.55 keg=76.59 xtitun=0 tnom=25)
 .model z27 d(is=1.5e-14 n=1 rs=15 eg=1.11 xti=3 bv={vz27-0.075} ibv=5m nbv=10.7 tbv1={-6.08e-4*vz27} jtun={zleak*2.928e-10} ntun=140.12 keg=85.82 xtitun=0 tnom=25)
 .model tvs d(is=5e-12 n=1.2 rs={rtvs} eg=1.11 xti=3 bv={bvt-0.592} ibv=1m nbv=2 tbv1={-6e-4*bvt} jtun={tvsleak*1.771e-09} ntun=169.53 keg=105.81 xtitun=0 cjo={ctvs} vj=0.7 m=0.324 tnom=25)
@@ -122,10 +122,10 @@ Dzd hz hy z24
 Ds hz b4 d4148
 Rbe b4 brm {rbe}
 Cbe b4 brm {cbe}
-Qov c4 b4 brm qn
+Qov c4 b4 brm qlim
 Bcb4 c4 b4 I={icb}*pow(2,(temper-25)/10)*(1-exp(-max(v(c4,b4),0)/0.25))
 Vic5 hvb c5 0
-Qhold c5 b4 brm qn
+Qhold c5 b4 brm qlim
 Bcb5 c5 b4 I={icb}*pow(2,(temper-25)/10)*(1-exp(-max(v(c5,b4),0)/0.25))
 Vit rect tx0 0
 Ltvs tx0 tx {ltvs}

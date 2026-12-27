@@ -2,7 +2,7 @@
 
 [Initial placement changes](moved.csv) · [H100-P1 placement changes](prototype.csv) · [Silkscreen index](../../checks/legends.csv) · [BOM](../../assembly/bom.csv) · [Native checks](../../checks/easyeda.json) · [Physical spacing](../../checks/verification.txt) · [Models by reference](positions.csv)
 
-C3 uses [FH 0402B153K500NT](https://jlcpcb.com/partdetail/C501821). C18 stays at 1 nF on the ADC divider. The [MAX16052 delay](https://www.analog.com/media/en/technical-documentation/data-sheets/max16052-max16053.pdf#page=2) is modeled as C3 × threshold / charging current. The 36.34–99.62 ms sensitivity range includes independent initial tolerance, temperature, threshold and charge current. The nominal delay is 60 ms. The converter soft start stays at 4 ms.
+C3 is 15 nF X7R ±10 %, [FH 0603B153K500NT](https://jlcpcb.com/partdetail/C1596). The tables of this study use a rail of 3.329 V, 24 mV below the [fitted divider](../buck_h100.md). C18 stays at 1 nF on the ADC divider. The [MAX16052 delay](https://www.analog.com/media/en/technical-documentation/data-sheets/max16052-max16053.pdf#page=2) is modeled as C3 × threshold / charging current. The 36.34–99.62 ms sensitivity range includes independent initial tolerance, temperature, threshold and charge current. The nominal delay is 60 ms. The converter soft start stays at 4 ms.
 
 ## H100-P1 bench prototype
 

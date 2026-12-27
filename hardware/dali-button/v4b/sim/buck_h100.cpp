@@ -8,7 +8,7 @@
 #include <limits>
 #include <string>
 
-constexpr double rtop = 196000., rbot = 62000., reference = .800;
+constexpr double rtop = 150000., rbot = 47000., reference = .800;
 constexpr double nominal_out = reference * (1 + rtop / rbot);
 constexpr double min_on = 80e-9, deadtime = 10e-9, refresh_time = 220e-9;
 constexpr double rise_store = 5.44453, fall_store = 4.40011, run_delay = .060;

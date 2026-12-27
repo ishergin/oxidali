@@ -12,7 +12,7 @@ class PadClearanceTest(unittest.TestCase):
         self.assertEqual(len(pair), 2)
         errors, gaps = place.check(pair, {})
         self.assertFalse(errors)
-        self.assertAlmostEqual(next(iter(gaps.values()))[0], 1.8291, places=4)
+        self.assertAlmostEqual(next(iter(gaps.values()))[0], 1.7931, places=4)
 
     def test_aligned_receiver_strings(self):
         parts, positions = place.load()
@@ -23,11 +23,11 @@ class PadClearanceTest(unittest.TestCase):
             self.assertEqual(left[0], 9.95)
             self.assertEqual(right[0], 13.85)
             self.assertEqual(left[1:], right[1:])
-            self.assertAlmostEqual(left[1], 26.35 - 2.975 * index)
+            self.assertAlmostEqual(left[1], 26.3 - 3.205 * index)
         pair = [p for p in pads if (p['des'], p['n']) in {('C2', '2'), ('R42', '1')}]
         errors, gaps = place.check(pair, {})
         self.assertFalse(errors)
-        self.assertAlmostEqual(next(iter(gaps.values()))[0], 2.0757, places=4)
+        self.assertAlmostEqual(next(iter(gaps.values()))[0], 1.8982, places=4)
 
     def test_square_and_round_edges(self):
         square = {'box': (0, 0, 2, 2)}

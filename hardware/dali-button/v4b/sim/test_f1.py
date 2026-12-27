@@ -6,7 +6,7 @@ from pathlib import Path
 class H100Board(unittest.TestCase):
     def test_protection_path(self):
         parts = json.loads((Path(__file__).parents[1] / "checks/netlist.json").read_text())
-        self.assertEqual(parts["C1"]["lcsc"], "C5375933")
+        self.assertEqual(parts["C1"]["lcsc"], "C388907")
         self.assertEqual(parts["F1"]["lcsc"], "C1741750")
         self.assertEqual(parts["R47"]["lcsc"], "C844642")
         self.assertEqual(parts["D10"]["lcsc"], "C478190")

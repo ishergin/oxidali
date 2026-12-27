@@ -37,8 +37,8 @@ SOA_80 = {
 SOA_HOT_C = 80
 NFR25H_PULSE = ((1e-6, 750), (2e-6, 530), (5.6e-6, 370), (1e-5, 325), (1.7e-5, 286), (5e-5, 240), (1e-4, 210),
                 (1e-3, 116), (1e-2, 38))
-SMAJ_PPP_1US = 7860
-SMAJ_PPP_SLOPE = -0.431
+SMAJ_PPP_1US = 3800
+SMAJ_PPP_SLOPE = -0.326
 ABS10_IFSM = 35
 MOV_8_20_A = 1200
 MOV_ENERGY_J = 28
@@ -56,8 +56,8 @@ CUTOFF_STEP = 20e-9
 BIAS_SETTLE = 0.2
 BIAS_TX = 1e-3
 BIAS_BUS_V = 9.5
-LEAKAGE = {"typical": {}, "bjt_limit": dict(icb="15n"), "bjt_100x_typical": dict(icb="5n"),
-           "gate_limit": dict(zleak=1, q2igs="1u", q2ilk=100), "all_limit": dict(zleak=1, icb="15n", q2igs="1u", q2ilk=100)}
+LEAKAGE = {"typical": {}, "bjt_limit": dict(icb="10n"), "bjt_100x_typical": dict(icb="5n"),
+           "gate_limit": dict(zleak=1, q2igs="1u", q2ilk=100), "all_limit": dict(zleak=1, icb="10n", q2igs="1u", q2ilk=100)}
 BUS_LOW_MAX_V = 4.5
 ICB_BRACKET = (5e-9, 50e-9)
 ICB_STEPS = 6
@@ -242,14 +242,14 @@ def collapse_threshold(rstr):
                 icb_25c_pass_a=lo, icb_25c_fail_a=hi, icb_85c_pass_a=lo * 2 ** 6, icb_85c_fail_a=hi * 2 ** 6)
 
 
-def overvoltage_case(part, model, name, vz, temp):
+def overvoltage_case(part, model, name, vz, temp, leak):
     board = BOARD if model == "z24" else swap(BOARD, "Dzd hz hy z24", "Dzd hz hy z27")
-    params = run.BASE | {"vst0": 14, name: vz}
+    params = run.BASE | {"vst0": 14, name: vz} | LEAKAGE[leak]
     body = f"Vb s pb {OV_BUS_V}\nRsb s pa 5\nVdrv drv 0 0\n" + run.OPTS + f".temp {temp}\n"
     data = traces(board, params, body, ["v(hvg)", "v(src)", "i(Vic4)"], OV_SETTLE, 20e-6)
     late = data["time"] > OV_SETTLE / 2
     vgs = (data["v(hvg)"] - data["v(src)"])[late]
-    return dict(question="c_overvoltage", model="fitted", part=part, vz_5ma_v=vz, temp_c=temp,
+    return dict(question="c_overvoltage", model="fitted", part=part, vz_5ma_v=vz, temp_c=temp, leakage=leak,
                 vgs_min_v=float(vgs.min()), i_q4_max_a=float(np.abs(data["i(vic4)"][late]).max()),
                 false_trip=bool(vgs.min() < GATE_TRIP_V))
 
@@ -346,7 +346,8 @@ def studies(selected, jobs=1):
         for part, model, name, values in ZENERS:
             for vz in values:
                 for temp in TEMPS:
-                    yield guarded(overvoltage_case, part, model, name, vz, temp)
+                    for leak in ("typical", "bjt_limit"):
+                        yield guarded(overvoltage_case, part, model, name, vz, temp, leak)
     if "d" in selected:
         yield from store_dip()
     if "g" in selected:

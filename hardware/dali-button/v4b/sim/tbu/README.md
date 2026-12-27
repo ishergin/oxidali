@@ -6,7 +6,7 @@
 
 ## Reproduction
 
-Run from the parent sim directory with ngspice 47, Python with NumPy 2 and a C11 compiler. Use the V4B checkout containing the H100 decks and firmware. The two ac*.cir files are also self-contained ngspice batch inputs. Each runs a 60-second, 50 Hz exposure followed by a return to DALI and a fixed test frame. Long runs can take tens of minutes.
+Run from the parent sim directory with ngspice 47, Python with NumPy 2 and a C11 compiler. Use the V4B checkout containing the H100 decks and firmware. The two ac*.cir files are also self-contained ngspice batch inputs. Each runs a 60-second, 50 Hz exposure followed by a return to DALI and a fixed test frame. The two files carry D4, Q4 and Q5 of the [fitted parts](../parts/README.md). The tables of this folder were computed with a BZT52C10 of 0.5 W and BC847B. Long runs can take tens of minutes.
 
 ```sh
 python3 -m unittest test_tbu

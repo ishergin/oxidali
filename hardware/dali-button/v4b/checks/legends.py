@@ -26,7 +26,7 @@ def verify_rows(positions, labels):
         assert all(abs(labels[r]["y"] * MM - positions[r][1]) < .001 for r in column)
         for i, ref in enumerate(column):
             assert positions[ref][1] == positions[f"R{38 + i}"][1]
-            assert abs(positions[ref][1] - positions[column[0]][1] + 2.975 * i) < .001
+            assert abs(positions[ref][1] - positions[column[0]][1] + 3.205 * i) < .001
 
 
 def main():
