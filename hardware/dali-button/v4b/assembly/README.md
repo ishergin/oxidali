@@ -73,4 +73,16 @@ python3 assembly/cost.py --batches 5 10 20 50 --hand-rate 0.25 --standard-toolin
 
 ## Assembly exports
 
-Run python3 assembly/export.py NATIVE OUTPUT from V4B with EasyEDA BOM.xlsx and Placement.xlsx. The script compares native MPNs, checks origin coordinates and rotations, then uses native package centers for the CPL. It writes separate Basic, Selected and Top files for the adjustable buck with NFC and LED resistors. U9 is separately sourced. Check rotations and pin 1 in the assembler preview. The complete paste layer is for Top only.
+Export the BOM and the pick and place file from EasyEDA Pro. Add the LCSC Part # property to the BOM columns: the default Supplier Part column is empty in this project. Then remove C2, D8, F1 and RV1 from the machine order. The BOM lists them, but they are fitted by hand. U9 is separately sourced and is not in the BOM. The complete paste layer is for Economic Top only.
+
+The footprints of the eleven parts below belong to this project, and their zero rotation differs from the LCSC library footprint of the same part. EasyEDA exports the rotation of the board footprint. Set the angle in the assembler preview and check pin 1 there. Angles are counterclockwise, seen from above.
+
+| Part | Exported | Library angle | Pin 1 on the board |
+| --- | ---: | ---: | --- |
+| BR1 | 270° | 0° | upper left |
+| D2 | 0° | 180° | left, cathode |
+| L1 | 0° | 180° | left, no polarity |
+| Q1, U1, U4, U6 | 0° | 180° | upper left |
+| U5 | 90° | 270° | lower left |
+| U2, U7 | 180° | 90° | lower right |
+| U8 | 0° | 270° | upper left |
