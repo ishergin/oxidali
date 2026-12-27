@@ -1,5 +1,5 @@
 38 x 38 mm. 340 pads match V4B netlist. 763 tracks, 110 vias.
-Top positions 127, bottom 0. Minimum nominal envelope gap 0.1500 mm Q1/C14, edge 0.3500 mm
+Top positions 127, bottom 0. Minimum nominal envelope gap 0.1500 mm Q1/C14, edge 0.3000 mm
 Connected named nets without relying on planes 72
 Project copper violations 0
 Minimum copper to outline 0.3181 mm
@@ -12,3 +12,4 @@ BR1 pad 1 to [2] = 3.0000 mm
 BR1 pad 3 to [4] = 3.0000 mm
 High-voltage through-hole bodies over top copper of their own nets only 2
 F1 body to R41.1 DA_B = 0.1500 mm in plan. Underside at least 3.10 mm above the board, assembly instruction 3.3 mm
+C2 can at its largest 6.8 mm, in plan: D7 0.090, R47 0.115 to the largest bodies, R42 and R43 pads 0.290, F1 body 1.820 mm

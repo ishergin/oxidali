@@ -90,7 +90,7 @@ G-G,inside U8,U8.14  / U8.15 ,0.23,0.15
 G-G,inside U9,U9.1  / U9.2 AC0,0.67,0.15
 G-G,inside Y1,Y1.1 OSC32_IN / Y1.2 OSC32_OUT,1.50,0.15
 G-LA,between parts,J1.1 DA_A / D7.2 GND,3.76,2.50
-G-LB,between parts,R41.1 DA_B / C2.2 GND,4.06,2.50
+G-LB,between parts,R41.1 DA_B / C2.2 GND,3.95,2.50
 G-LB,inside BR1,BR1.1 DA_B / BR1.3 RECT,5.24,2.50
 G-LF,between parts,F1.2 DA_F / D1.2 RECT,3.27,2.50
 G-LF,inside BR1,BR1.2 DA_F / BR1.3 RECT,4.29,2.50

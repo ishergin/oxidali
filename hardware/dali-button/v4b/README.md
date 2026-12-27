@@ -59,7 +59,7 @@ All 72 named nets are connected without relying on the shaped GND pour on Inner1
 
 ## Reproduction
 
-Run here with Python 3, NumPy 2, Shapely 2.1+, ngspice, clang++ and patch. The [fabrication](fabrication) folder holds the native Gerber and drill export of the board. After a board edit export it again: checks/fabrication.py compares its copper and drills with the project, and checks/silk.py measures its silkscreen and mask gaps. The router replay reached zero unresolved nets at iteration 26 on the updated pads. It checks a separate solver run. The H100-P1b PCB includes manual escape routing, local adjustments and the EasyEDA ground pour. Its geometry is verified by checks/verify.py and the native exports.
+Run here with Python 3, NumPy 2, Shapely 2.1+, ngspice, clang++ and patch. The [fabrication](fabrication) folder holds the native Gerber and drill export of the board. After a board edit export it again: checks/fabrication.py compares its copper and drills with the project, and checks/silk.py measures its silkscreen and mask gaps. The router replay reached zero unresolved nets at iteration 39 on the updated pads. It checks a separate solver run. The H100-P1b PCB includes manual escape routing, local adjustments and the EasyEDA ground pour. Its geometry is verified by checks/verify.py and the native exports.
 
 ```sh
 python3 checks/release_files.py

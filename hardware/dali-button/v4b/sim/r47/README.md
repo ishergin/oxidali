@@ -32,20 +32,20 @@ The [averaged regulator](../cross_review_power.inc) charges 22 µA separately. I
 
 The [gate](../../../../../crates/dali2rust-button-link/src/store.rs) starts at 6.00 V and permits an ongoing frame down to 4.95 V. The [ADC sensitivity study](../precision_h100/analog/static.csv) puts the physical start threshold between 5.814 and 6.175 V. In the high-loss replay with extra load, the current board may therefore wait. STORE below 6 V during a frame or at one instant in a long receive stream does not by itself imply a missed transmission or a reset.
 
-[256 consecutive 24-bit frames](minimum.csv), minimum 13.5 ms gap, 100 µs maximum step, 1.988 mA minimum charging hypothesis, 45 µA leakage, 3 V other losses plus R47 × charging current. Each cell is minimum STORE in V for 100 Ω / 68 Ω. A lost rail means 3V3 went below 3 V in the averaged model.
+[256 consecutive 24-bit frames](minimum.csv), minimum 13.5 ms gap, 100 µs maximum step, 1.988 mA minimum charging hypothesis, 45 µA leakage, 3 V other losses plus R47 × charging current. The rail is 3.353 V, that of the fitted divider. Each cell is minimum STORE in V for 100 Ω / 68 Ω. A lost rail means 3V3 went below 3 V in the averaged model.
 
 | Coefficient | 0.6 mA | 0.8 mA | 1.0 mA | 1.1 mA | 1.2 mA | 1.4 mA |
 |---|---:|---:|---:|---:|---:|---:|
-| 50% | 6.102 / 6.168 | 6.047 / 6.113 | 5.991 / 6.057 | 5.945 / 6.017 | both lost rail | both lost rail |
-| 65% | 6.142 / 6.207 | 6.100 / 6.166 | 6.058 / 6.124 | 6.037 / 6.103 | 6.015 / 6.081 | 5.964 / 6.034 |
-| 70% | 6.152 / 6.217 | 6.113 / 6.178 | 6.074 / 6.139 | 6.054 / 6.120 | 6.034 / 6.100 | 5.994 / 6.061 |
-| 75% | 6.160 / 6.225 | 6.124 / 6.189 | 6.087 / 6.153 | 6.069 / 6.135 | 6.051 / 6.116 | 6.013 / 6.080 |
-| 80% | 6.167 / 6.232 | 6.133 / 6.198 | 6.099 / 6.165 | 6.082 / 6.148 | 6.065 / 6.131 | 6.030 / 6.096 |
-| 85% | 6.174 / 6.238 | 6.142 / 6.207 | 6.110 / 6.175 | 6.094 / 6.159 | 6.077 / 6.143 | 6.045 / 6.111 |
+| 50% | 6.100 / 6.165 | 6.044 / 6.110 | 5.987 / 6.054 | 5.934 / 6.008 | both lost rail | both lost rail |
+| 65% | 6.141 / 6.206 | 6.098 / 6.164 | 6.055 / 6.121 | 6.034 / 6.100 | 6.012 / 6.079 | 5.959 / 6.028 |
+| 70% | 6.150 / 6.215 | 6.111 / 6.176 | 6.071 / 6.137 | 6.051 / 6.117 | 6.031 / 6.098 | 5.991 / 6.058 |
+| 75% | 6.159 / 6.223 | 6.122 / 6.187 | 6.085 / 6.151 | 6.067 / 6.132 | 6.048 / 6.114 | 6.011 / 6.077 |
+| 80% | 6.166 / 6.230 | 6.132 / 6.197 | 6.097 / 6.163 | 6.080 / 6.146 | 6.063 / 6.128 | 6.028 / 6.094 |
+| 85% | 6.172 / 6.237 | 6.140 / 6.205 | 6.108 / 6.173 | 6.092 / 6.157 | 6.075 / 6.141 | 6.043 / 6.109 |
 
 The [original twelve rows](../c315/reserve.csv) are reproduced with 100 Ω. At 68 Ω three dips clear the nominal start threshold. Both collapses remain. The grid represents selected stress points without probabilities. Avoid extrapolating the averaged model below dropout.
 
-[256 Part 105 queries and 256 replies](query32.csv) impose 32-bit frames followed by 8-bit replies at 433.3 µs per half-bit. At 0.8 mA and the 85% coefficient the two minima are 6.133 and 6.198 V. At 1.4 mA and 75% they are 5.9986 and 6.0651 V. The 1.4 mV deficit of the fitted part is too small to resolve actual TX permission against ADC uncertainty. At 50% both versions lose the rail from 1.1 mA in this grid. These are imposed bus levels. They do not prove a local answer is sent on time.
+[256 Part 105 queries and 256 replies](query32.csv) impose 32-bit frames followed by 8-bit replies at 433.3 µs per half-bit. At 0.8 mA and the 85% coefficient the two minima are 6.132 and 6.197 V. At 1.4 mA and 75% they are 5.9956 and 6.0623 V. The 4.4 mV deficit of the fitted part is too small to resolve actual TX permission against ADC uncertainty. At 50% both versions lose the rail from 1.1 mA in this grid. These are imposed bus levels. They do not prove a local answer is sent on time.
 
 ## Protection and fault screens
 

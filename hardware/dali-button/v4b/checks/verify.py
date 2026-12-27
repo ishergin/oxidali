@@ -4,13 +4,16 @@ import math
 from collections import Counter, defaultdict
 from pathlib import Path
 
-from shapely import STRtree, box
+from shapely import Point, STRtree, box
 
 from copper import read_board, MM, THROUGH, place, read_pads, routes, violations
 
 HERE = Path(__file__).resolve().parents[1]
 F1_STANDOFF_MM = 3.3
 CHIP_TERMINAL_MM = .6
+C2_CAN_MAX_MM = 6.8
+F1_BODY_MAX_MM = (6.5, 2.5)
+BESIDE_C2_MAX_MM = {"D7": (2.8, 1.8), "R47": (3.3, 1.75)}
 
 
 def placement(pcb, pads):
@@ -134,6 +137,21 @@ def standoff(pcb, pads):
     assert height <= F1_STANDOFF_MM
 
 
+def can(pcb, pads):
+    refs = {v["value"]: v["parentId"] for v in pcb["ATTR"].values() if v["key"] == "Designator"}
+    at = {ref: pcb["COMPONENT"][refs[ref]] for ref in ("C2", "F1", *BESIDE_C2_MAX_MM)}
+    centre = Point(at["C2"]["x"] * MM, at["C2"]["y"] * MM)
+
+    def room(ref, size):
+        return centre.distance(box(*place.box(at[ref]["x"] * MM, at[ref]["y"] * MM, *size, at[ref]["angle"]))) - C2_CAN_MAX_MM / 2
+
+    beside = {ref: room(ref, size) for ref, size in BESIDE_C2_MAX_MM.items()}
+    divider = min(geom.distance(centre) for key, _, _, geom in pads if key.startswith(("R42.", "R43."))) - C2_CAN_MAX_MM / 2
+    print(f"C2 can at its largest {C2_CAN_MAX_MM} mm, in plan: " + ", ".join(f"{ref} {gap:.3f}" for ref, gap in beside.items())
+          + f" to the largest bodies, R42 and R43 pads {divider:.3f}, F1 body {room('F1', F1_BODY_MAX_MM):.3f} mm")
+    assert min(beside.values()) > 0
+
+
 def main():
     docs, pcb = read_board()
     rect = pcb["POLY"]["e263"]["path"]
@@ -147,6 +165,7 @@ def main():
     clearances(shapes, pcb["POUR"])
     covered(pcb, shapes)
     standoff(pcb, pads)
+    can(pcb, pads)
 
 
 if __name__ == "__main__":

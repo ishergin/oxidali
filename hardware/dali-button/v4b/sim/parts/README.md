@@ -1,6 +1,6 @@
 # Fitted D4, Q4, Q5 and rail divider
 
-[results.csv](results.csv) repeats the 62 cases and 415 checks of [run.py](../run.py) with the parts of the [assembly list](../../assembly/bom.csv). It is run.py with [board_h100.inc](../board_h100.inc) in place of board.inc and the U1 voltage measured from `uin`, the substitution that [release_h100.py](../release_h100.py) makes. [holds.csv](holds.csv) lists the 23 failed checks. The [evidence set of the board](../h100/README.md) fails the same 23.
+[results.csv](results.csv) repeats the 62 cases and 415 checks of [run.py](../run.py) with the parts of the [assembly list](../../assembly/bom.csv). It is run.py with [board_h100.inc](../board_h100.inc) in place of board.inc and the U1 voltage measured from `uin`, the substitution that [release_h100.py](../release_h100.py) makes. [holds.csv](holds.csv) lists the 23 failed checks. The [evidence set of the board](../h100/README.md) fails the same 23. [receiver_margin.csv](receiver_margin.csv), [tx_guard.csv](tx_guard.csv) and [tx_timer.csv](tx_timer.csv) come from the same substitution: 144 of 144 receive cases pass with at least 46.63 mV, and all 52 allowed starts pass with at least 1.808 µs.
 
 | Position | Evidence set | Fitted |
 | --- | --- | --- |
@@ -42,6 +42,6 @@ So a detector with both leakages at their limits can open Q2 at 85 °C on a 22.5
 
 ## Other effects
 
-- Gate bias in TX at 9.5 V and 85 °C is 6.13 V, against 6.90 V with the evidence set: the leakage limit of D4 is twice as high. RDS(on) stays at 1.29–1.33 Ω and the bus low at 2.90–2.91 V against 4.5 V.
+- Gate bias in TX at 9.5 V and 85 °C is 6.50 V with typical transistor leakage and 5.50 V with every leakage at its limit, see [devices.csv](../devices.csv). RDS(on) stays at 1.28–1.31 Ω and the bus low at 2.90–2.91 V against 4.5 V.
 - D4 carries at most the current of R29–R31, tens of microamperes on the bus. That is under 6 mW of its 350 mW.
 - The rail stays within 3.349–3.365 V and reaches at most 3.380 V after start-up with nominal parts, see the [switching model](../buck_h100.md).

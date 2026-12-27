@@ -7,6 +7,7 @@ HERE = pathlib.Path(__file__).resolve().parent
 SIM = HERE.parent / "sim"
 sys.path.insert(0, str(SIM))
 from release_h100 import MODEL_GROUPS
+from run import BASE, BUCK_FB_V
 
 NODES = {"uin": "U1_IN", "lnode": "U1_IN", "chg": "CHARGE", "daf": "DA_F", "pb": "DA_B", "rect": "RECT", "brm": "BRM", "0": "GND", "hvg": "HVG", "hvb": "HVB", "src": "HVS",
          "b3": "LIMB", "b4": "DETB", "g": "GATE", "gx": "GX", "s1": "DRV", "store": "STORE", "n": "VIN_N", "ninp": "VIN_RX",
@@ -91,9 +92,7 @@ def number(text):
 
 
 def base_params():
-    text = (SIM / "run.py").read_text()
-    body = re.search(r"BASE = dict\((.*?)\)\n", text, re.S).group(1)
-    return {k: v.strip('"') for k, v in re.findall(r"(\w+)=(\"[^\"]*\"|[\d.]+)", body)}
+    return {k: str(v) for k, v in BASE.items()}
 
 
 def deck_elements():
@@ -156,9 +155,9 @@ def reference_errors(deck, net, base):
     for name, value in FIXED.items():
         if abs(number(deck[name][2]) - value) > 1e-6 * value:
             errors.append(f"{name} wrong deck constant")
-    top, bottom = [number(net[k]["value"]) for k in ("R12", "R13")]
-    if abs(number(base["vref"]) - 3.3 * bottom / (top + bottom)) > 1e-6:
-        errors.append("VREF disagrees with the fitted receiver divider")
+    top, bottom, high, low = [number(net[k]["value"]) for k in ("R12", "R13", "R45", "R46")]
+    if abs(number(base["vref"]) - BUCK_FB_V * (1 + high / low) * bottom / (top + bottom)) > 1e-6:
+        errors.append("VREF disagrees with the fitted rail and receiver dividers")
     return errors
 
 

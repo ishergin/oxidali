@@ -18,7 +18,7 @@ Use **BUCK_ADJ+NFC+LED / Economic Top** to reproduce the main assembly plan in [
 | DNP | 1 | C30 reserved for tuning |
 | PCB features | 13 | J1–J5 and TP1–TP8 |
 
-The native EasyEDA parts export excludes U9 and C30. Only the pilot reflow selection matches the checked 297 stencil openings on 297 pads. The Q2 tab has one opening of its full 31.7 mm²: ask the assembler to divide it into windows if their process needs that. Other populations or reduced machine lists need a matching stencil.
+The native EasyEDA parts export excludes U9 and C30. Only the pilot reflow selection matches the checked 297 stencil openings on 297 pads. The Q2 tab has one opening of its full 31.7 mm². JLCPCB divides large tab openings itself ([stencil rules](https://jlcpcb.com/help/article/opening-process-standard-of-stencil)), so do not ask for a stencil that follows the paste layer 1:1. Other populations or reduced machine lists need a matching stencil.
 
 The [stock and price table](prices.csv) groups the main population by order code. The [catalog evidence](catalog_evidence.csv) records a snapshot of the public JLCPCB part pages, including reference prices, Basic/Extended class, stock, presale quantities, minimum quantities and loss figures. At the ten-board price breaks the material subtotal without U9 is $154.468. Ten [U9 tags](https://www.lcsc.com/product-detail/C3304275.html) cost a separate $13.328 ($1.3328 each), making the total material reference $167.796. No order or reservation has been made.
 
@@ -44,7 +44,7 @@ The fixed AP63203 comparison uses [separate reference prices](fixed_comparison.c
 
 **F1 height is a voltage clearance.** Its live end cap stands next to pad R41.1 of the other DA wire, so only height separates the two. Fit F1 with its underside at least 3.3 mm above the board, held there by a ceramic spacer or an insulating sleeve, before 230 V is ever connected. [verify.py](../checks/verify.py) derives this height from the layout. The height also keeps the heat of a fusing F1 off the board.
 
-- **C2.** Its can stands 0.59–0.80 mm from the RXB divider R42 and R43, which is live during a mains fault. Put polyimide tape on that side: the sleeve alone is not a verified insulation.
+- **C2.** Its can stands 0.54–0.79 mm from the pads of the RXB divider R42 and R43, and 0.29 mm with the largest can the [data sheet](https://datasheet.lcsc.com/datasheet/pdf/6ac90d75e8c50a853b6ce1ace9853f70.pdf#page=1) allows, 6.8 mm across and 12.5 mm long. The live end cap of F1 passes 1.8 mm from that can. Both are live during a mains fault: put polyimide tape around the can on the sides of R42, R43 and F1, because the sleeve alone is not a verified insulation. Fit C2 after D7 and R47 are soldered and keep it upright: the largest can leaves 0.09 mm to D7 and 0.11 mm to R47.
 - **J1.** The 1.6 mm holes take solid wire up to 1.5 mm². The board gives no strain relief, so the housing has to.
 - **J2.** Pad 1 is GND, the square pad, and pad 5 is 3V3; the bottom silkscreen shows G, C, D, R, V. A connector plugged in reversed swaps the supply and ground. Use a probe that only senses the target supply and does not drive it. A header fits from the bottom only: on top its body collides with C6 and C9.
 - **J3.** Only volt-free contacts between K1–K4 and G. A DA wire on a KEY terminal puts about 22 V through 1 kΩ on a pin rated for 7.3 V and destroys the controller.
@@ -52,7 +52,7 @@ The fixed AP63203 comparison uses [separate reference prices](fixed_comparison.c
 - **Vias.** Order them tented. The nearest hole is 0.08 mm from a mask opening, at U9.6.
 - **Outline.** Order a routed outline. Copper reaches 0.32 mm from the edge, too close for a V-cut, and there is no mounting hole. The housing has to hold the board and insulate its edge.
 
-Check the input leads, the staggered RV1 leads (6 mm pitch, 3 mm offset), F1 lead forming, C2 height, D3/D6 fillets, BR1 polarity, Q2 tab and pin overlap, and the 0.1004 mm top mask web. The spacing and thermal checks still require physical samples. See the [project notes](../README.md).
+Check the input leads, the staggered RV1 leads (6 mm pitch, 3 mm offset), F1 lead forming, C2 height, D3/D6 fillets, BR1 polarity, Q2 tab and pin overlap, and the 0.1011 mm top mask web. The spacing and thermal checks still require physical samples. See the [project notes](../README.md).
 
 ## Encoder variant
 
@@ -76,6 +76,8 @@ python3 assembly/cost.py --batches 5 10 20 50 --hand-rate 0.25 --standard-toolin
 Export the BOM and the pick and place file from EasyEDA Pro. Add the LCSC Part # property to the BOM columns: the default Supplier Part column is empty in this project. Then remove C2, F1 and RV1 from the machine order. The BOM lists them, but they are fitted by hand. U9 is separately sourced and is not in the BOM. The complete paste layer is for Economic Top only.
 
 Every part of the BOM stands on a footprint of the LCSC library, and the exported rotation follows the library footprint of its order code. Only J1–J5 and TP1–TP8, which are holes and pads of the board, are drawn in this project. Check pin 1 in the assembler preview.
+
+The drill export has two files. `Drill_PTH_Through.DRL` lists all 135 plated holes and `Drill_PTH_Through_Via.DRL` repeats the 110 vias among them. Upload both as exported and check that the order preview counts 135.
 
 Every part but fourteen uses the footprint of its own order code. The others use a different library footprint:
 

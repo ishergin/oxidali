@@ -504,9 +504,9 @@
 <path d="M841.200,614.400L837.600,614.400" stroke-width="5.280" stroke="#1d5559" stroke-linecap="round"/>
 <path d="M841.200,590.400L841.200,614.400" stroke-width="6.240" stroke="#1d5559" stroke-linecap="round"/>
 <path d="M846.600,585.600L887.400,585.600" stroke-width="9.600" stroke="#1d5559" stroke-linecap="round"/>
-<path d="M824.160,572.640L818.400,578.400" stroke-width="4.800" stroke="#1d5559" stroke-linecap="round"/>
-<path d="M824.160,554.400L824.160,572.640" stroke-width="4.800" stroke="#1d5559" stroke-linecap="round"/>
-<path d="M831.360,547.200L824.160,554.400" stroke-width="4.800" stroke="#1d5559" stroke-linecap="round"/>
+<path d="M825.360,564.720L814.800,575.280" stroke-width="4.800" stroke="#1d5559" stroke-linecap="round"/>
+<path d="M825.360,553.200L825.360,564.720" stroke-width="4.800" stroke="#1d5559" stroke-linecap="round"/>
+<path d="M831.360,547.200L825.360,553.200" stroke-width="4.800" stroke="#1d5559" stroke-linecap="round"/>
 <path d="M840.000,547.200L831.360,547.200" stroke-width="4.800" stroke="#1d5559" stroke-linecap="round"/>
 <path d="M887.400,537.600L846.600,537.600" stroke-width="9.600" stroke="#1d5559" stroke-linecap="round"/>
 <path d="M522.000,567.600L522.000,561.600" stroke-width="3.840" stroke="#1d5559" stroke-linecap="round"/>
@@ -818,12 +818,12 @@
 <rect x="108.481" y="654.480" width="31.200" height="31.200" rx="1" fill="#aac4bf" />
 </g>
 <g><title>C2.1   STORE</title>
-<rect x="86.162" y="349.680" width="36.000" height="36.000" rx="18.000" fill="#eab766" />
-<circle cx="104.162" cy="367.680" r="10.8" fill="#132c38"/>
+<rect x="87.362" y="347.280" width="36.000" height="36.000" rx="18.000" fill="#eab766" />
+<circle cx="105.362" cy="365.280" r="10.8" fill="#132c38"/>
 </g>
 <g><title>C2.2   GND</title>
-<rect x="146.158" y="349.680" width="36.000" height="36.000" rx="18.000" fill="#eab766" />
-<circle cx="164.158" cy="367.680" r="10.8" fill="#132c38"/>
+<rect x="147.358" y="347.280" width="36.000" height="36.000" rx="18.000" fill="#eab766" />
+<circle cx="165.358" cy="365.280" r="10.8" fill="#132c38"/>
 </g>
 <g><title>U2.1   STORE</title>
 <rect x="566.714" y="540.815" width="25.728" height="12.768" rx="1" fill="#aac4bf" />
@@ -892,10 +892,10 @@
 <rect x="774.000" y="445.201" width="26.400" height="14.400" rx="1" fill="#aac4bf" />
 </g>
 <g><title>C6.1   STORE</title>
-<rect x="705.838" y="519.264" width="35.640" height="41.472" rx="1" fill="#aac4bf" />
+<rect x="707.038" y="519.264" width="35.640" height="41.472" rx="1" fill="#aac4bf" />
 </g>
 <g><title>C6.2   GND</title>
-<rect x="782.282" y="519.264" width="35.640" height="41.472" rx="1" fill="#aac4bf" />
+<rect x="783.482" y="519.264" width="35.640" height="41.472" rx="1" fill="#aac4bf" />
 </g>
 <g><title>C7.1   BST</title>
 <rect x="802.799" y="410.400" width="19.200" height="21.600" rx="1" fill="#aac4bf" />
@@ -937,10 +937,10 @@
 <rect x="694.801" y="707.998" width="14.400" height="26.400" rx="1" fill="#aac4bf" />
 </g>
 <g><title>C10.1   STORE</title>
-<rect x="672.358" y="821.328" width="35.640" height="41.472" rx="1" fill="#aac4bf" />
+<rect x="676.918" y="822.768" width="35.640" height="41.472" rx="1" fill="#aac4bf" />
 </g>
 <g><title>C10.2   GND</title>
-<rect x="748.802" y="821.328" width="35.640" height="41.472" rx="1" fill="#aac4bf" />
+<rect x="753.362" y="822.768" width="35.640" height="41.472" rx="1" fill="#aac4bf" />
 </g>
 <g><title>C11.1   VDRV</title>
 <rect x="727.200" y="680.401" width="21.600" height="19.200" rx="1" fill="#aac4bf" />
@@ -1499,7 +1499,7 @@
 <text x="315.60" y="722.45" font-size="7.8" fill="#112e3b" font-weight="600" transform="rotate(0 315.60 722.45)" text-anchor="middle">TP5</text>
 </g>
 <g><title>TP6.1   GND</title>
-<rect x="783.600" y="866.400" width="24.000" height="24.000" rx="12.000" fill="#eab766" />
+<rect x="786.000" y="868.800" width="24.000" height="24.000" rx="12.000" fill="#eab766" />
 <text x="795.60" y="878.45" font-size="7.8" fill="#112e3b" font-weight="600" transform="rotate(0 795.60 878.45)" text-anchor="middle">TP6</text>
 </g>
 <g><title>TP7.1   3V3</title>
@@ -1595,10 +1595,10 @@
 <rect x="748.800" y="242.761" width="24.000" height="26.400" rx="1" fill="#aac4bf" />
 </g>
 <g><title>D7.2   GND</title>
-<rect x="16.800" y="317.518" width="29.280" height="21.840" rx="1" fill="#aac4bf" />
+<rect x="15.360" y="317.518" width="29.280" height="21.840" rx="1" fill="#aac4bf" />
 </g>
 <g><title>D7.1   STORE</title>
-<rect x="16.800" y="396.002" width="29.280" height="21.840" rx="1" fill="#aac4bf" />
+<rect x="15.360" y="396.002" width="29.280" height="21.840" rx="1" fill="#aac4bf" />
 </g>
 <g><title>D8.1   GND</title>
 <rect x="185.999" y="496.080" width="14.400" height="24.000" rx="1" fill="#aac4bf" />
@@ -1795,10 +1795,10 @@
 <rect x="87.840" y="456.000" width="24.000" height="28.800" rx="1" fill="#aac4bf" />
 </g>
 <g><title>R47.2   U1_IN</title>
-<rect x="117.059" y="447.588" width="28.980" height="40.824" rx="1" fill="#aac4bf" />
+<rect x="117.059" y="450.228" width="28.980" height="40.824" rx="1" fill="#aac4bf" />
 </g>
 <g><title>R47.1   RECT</title>
-<rect x="188.041" y="447.588" width="28.980" height="40.824" rx="1" fill="#aac4bf" />
+<rect x="188.041" y="450.228" width="28.980" height="40.824" rx="1" fill="#aac4bf" />
 </g>
 <g><title>RV1   07D431K   07D431K   C317764</title>
 <rect x="70.800" y="26.400" width="216.000" height="120.000" rx="6" fill="#ffc6aa" stroke="#143a43" stroke-width="1"/>
@@ -1878,7 +1878,7 @@
 <text x="585.120" y="281.450" font-size="15.335999999999975" fill="#173747" font-weight="600" transform="rotate(0 585.12 281.45)" text-anchor="middle">C35</text>
 </g>
 <g><title>C36   2.2nF   CL21C222JBFNNNE   C28260</title>
-<rect x="552.960" y="291.960" width="50.400" height="32.400" rx="3.5999999999999943" fill="#edf5f4" stroke="#143a43" stroke-width="1"/>
+<rect x="561.960" y="282.960" width="32.400" height="50.400" rx="3.5999999999999943" fill="#edf5f4" stroke="#143a43" stroke-width="1"/>
 <text x="578.160" y="313.370" font-size="15.335999999999975" fill="#173747" font-weight="600" transform="rotate(0 578.16 313.37)" text-anchor="middle">C36</text>
 </g>
 <g><title>R29   220kΩ   HV05W8F2203T5E   C50670358</title>
@@ -2083,8 +2083,8 @@
 <circle cx="737.600" cy="452.400" r="3.2" fill="#ad4122"/>
 </g>
 <g><title>C6   10u 50V   CL31A106KBHNNNE   C13585</title>
-<rect x="722.280" y="519.600" width="79.200" height="40.800" rx="6" fill="#edf5f4" stroke="#143a43" stroke-width="1"/>
-<text x="761.880" y="546.460" font-size="19" fill="#173747" font-weight="600" transform="rotate(0 761.88 546.46)" text-anchor="middle">C6</text>
+<rect x="723.480" y="519.600" width="79.200" height="40.800" rx="6" fill="#edf5f4" stroke="#143a43" stroke-width="1"/>
+<text x="763.080" y="546.460" font-size="19" fill="#173747" font-weight="600" transform="rotate(0 763.08 546.46)" text-anchor="middle">C6</text>
 </g>
 <g><title>L1   SWPA3015S6R8MT   SWPA3015S6R8MT   C36403</title>
 <rect x="817.200" y="436.800" width="76.800" height="76.800" rx="6" fill="#edf5f4" stroke="#143a43" stroke-width="1"/>
@@ -2096,11 +2096,11 @@
 <text x="829.20" y="426.41" font-size="15.335999999999975" fill="#173747" font-weight="600" transform="rotate(0 829.20 426.41)" text-anchor="middle">C7</text>
 </g>
 <g><title>C8   22u 25V   CL21A226MAQNNNE   C45783</title>
-<rect x="871.200" y="536.640" width="32.400" height="50.400" rx="5.399999999999999" fill="#edf5f4" stroke="#143a43" stroke-width="1"/>
+<rect x="862.200" y="545.640" width="50.400" height="32.400" rx="5.399999999999999" fill="#edf5f4" stroke="#143a43" stroke-width="1"/>
 <text x="887.400" y="568.300" font-size="19" fill="#173747" font-weight="600" transform="rotate(0 887.40 568.30)" text-anchor="middle">C8</text>
 </g>
 <g><title>C9   22u 25V   CL21A226MAQNNNE   C45783</title>
-<rect x="830.400" y="536.640" width="32.400" height="50.400" rx="5.400000000000006" fill="#edf5f4" stroke="#143a43" stroke-width="1"/>
+<rect x="821.400" y="545.640" width="50.400" height="32.400" rx="5.400000000000006" fill="#edf5f4" stroke="#143a43" stroke-width="1"/>
 <text x="846.600" y="568.300" font-size="19" fill="#173747" font-weight="600" transform="rotate(0 846.60 568.30)" text-anchor="middle">C9</text>
 </g>
 <g><title>R45   150k   0603WAF1503T5E   C22807</title>
@@ -2116,16 +2116,16 @@
 <text x="673.20" y="545.21" font-size="15.335999999999975" fill="#173747" font-weight="600" transform="rotate(0 673.20 545.21)" text-anchor="middle">C41</text>
 </g>
 <g><title>C2   100u 35V   35ZLJ100M6.3X11   C2798249</title>
-<circle cx="134.160" cy="367.680" r="75.60000000000001" fill="#edf5f4"/>
-<text x="134.16" y="342.14" font-size="19" fill="#173747" font-weight="600" transform="rotate(0 134.16 342.14)" text-anchor="middle">C2</text>
-<text x="104.16" y="375.68" font-size="24" fill="#173747" font-weight="600" transform="rotate(0 104.16 375.68)" text-anchor="middle">+</text>
-<text x="164.16" y="375.68" font-size="24" fill="#173747" font-weight="600" transform="rotate(0 164.16 375.68)" text-anchor="middle">−</text>
-<text x="134.16" y="410.68" font-size="12" fill="#173747" font-weight="600" transform="rotate(0 134.16 410.68)" text-anchor="middle">100 µF</text>
+<circle cx="135.360" cy="365.280" r="75.60000000000001" fill="#edf5f4"/>
+<text x="135.360" y="339.740" font-size="19" fill="#173747" font-weight="600" transform="rotate(0 135.36 339.74)" text-anchor="middle">C2</text>
+<text x="105.360" y="373.280" font-size="24" fill="#173747" font-weight="600" transform="rotate(0 105.36 373.28)" text-anchor="middle">+</text>
+<text x="165.360" y="373.280" font-size="24" fill="#173747" font-weight="600" transform="rotate(0 165.36 373.28)" text-anchor="middle">−</text>
+<text x="135.360" y="408.280" font-size="12" fill="#173747" font-weight="600" transform="rotate(0 135.36 408.28)" text-anchor="middle">100 µF</text>
 </g>
 <g><title>D7   BZT52C24   BZT52C24   C173422</title>
-<rect x="8.640" y="331.680" width="45.600" height="72.000" rx="6" fill="#c0ddf6" stroke="#143a43" stroke-width="1"/>
-<text x="37.90" y="367.68" font-size="19" fill="#173747" font-weight="600" transform="rotate(-90 37.90 367.68)" text-anchor="middle">D7</text>
-<circle cx="31.440" cy="398.680" r="3.2" fill="#ad4122"/>
+<rect x="7.200" y="331.680" width="45.600" height="72.000" rx="6" fill="#c0ddf6" stroke="#143a43" stroke-width="1"/>
+<text x="36.460" y="367.680" font-size="19" fill="#173747" font-weight="600" transform="rotate(-90 36.46 367.68)" text-anchor="middle">D7</text>
+<circle cx="30.000" cy="398.680" r="3.2" fill="#ad4122"/>
 </g>
 <g><title>U1   LT3092ITS8#TRMPBF   LT3092ITS8#TRMPBF   C580044</title>
 <rect x="40.800" y="500.400" width="74.400" height="74.400" rx="6" fill="#c0ddf6" stroke="#143a43" stroke-width="1"/>
@@ -2277,12 +2277,12 @@
 <text x="743.21" y="673.20" font-size="15.335999999999975" fill="#173747" font-weight="600" transform="rotate(-90 743.21 673.20)" text-anchor="middle">C11</text>
 </g>
 <g><title>C10   10u 50V   CL31A106KBHNNNE   C13585</title>
-<rect x="688.800" y="821.664" width="79.200" height="40.800" rx="6" fill="#edf5f4" stroke="#143a43" stroke-width="1"/>
-<text x="728.400" y="848.524" font-size="19" fill="#173747" font-weight="600" transform="rotate(0 728.40 848.52)" text-anchor="middle">C10</text>
+<rect x="693.360" y="823.104" width="79.200" height="40.800" rx="6" fill="#edf5f4" stroke="#143a43" stroke-width="1"/>
+<text x="732.960" y="849.964" font-size="19" fill="#173747" font-weight="600" transform="rotate(0 732.96 849.96)" text-anchor="middle">C10</text>
 </g>
 <g><title>R47   100R 1%   CRCW1206100RFKEAHP   C844642</title>
-<rect x="127.440" y="447.600" width="79.200" height="40.800" rx="6" fill="#b6ddd7" stroke="#143a43" stroke-width="1"/>
-<text x="167.04" y="474.46" font-size="19" fill="#173747" font-weight="600" transform="rotate(0 167.04 474.46)" text-anchor="middle">R47</text>
+<rect x="127.440" y="450.240" width="79.200" height="40.800" rx="6" fill="#b6ddd7" stroke="#143a43" stroke-width="1"/>
+<text x="167.040" y="477.100" font-size="19" fill="#173747" font-weight="600" transform="rotate(0 167.04 477.10)" text-anchor="middle">R47</text>
 </g>
 <g><title>D10   BZT52H-B24   BZT52H-B24,115   C478190</title>
 <rect x="24.240" y="447.600" width="72.000" height="45.600" rx="6" fill="#c0ddf6" stroke="#143a43" stroke-width="1"/>

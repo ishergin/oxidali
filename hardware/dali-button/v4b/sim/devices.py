@@ -17,6 +17,7 @@ import vendor
 
 HERE = Path(__file__).resolve().parent
 BOARD = (HERE / "board.inc").read_text()
+FITTED = (HERE / "board_h100.inc").read_text()
 FITTED_Q2 = "Xq2 qd hvg src ipd95r1k2p7 vth={vthh} ron={rdr} w={isat/9.6} ilk={q2ilk} cs={q2cs} igs={q2igs} vgi0={vcb0} gd={q2gd}\n"
 VENDOR_Q2 = "Xq2 qd hvg src IPD95R1K2P7_L1\n"
 TEMPS = (-20, 25, 85)
@@ -167,8 +168,7 @@ def q2_stress(t, vds, ich, case_c):
                 width_s=width, tj_rise_k=rise, tj_peak_c=case_c + rise, soa_ratio=ratio)
 
 
-def cutoff_board(model, tvs):
-    board = BOARD
+def cutoff_board(model, tvs, board=BOARD):
     if model == "vendor":
         board = swap(board, FITTED_Q2, VENDOR_Q2)
     if tvs == "SMAJ24CA":
@@ -194,8 +194,8 @@ def cutoff_case(model, temp, mode, phase, tvs="SMAJ28CA"):
               if mode == "cold" else warm_source(phase, mode))
     body = source + run.OPTS + f".temp {temp}\n"
     channel = "i(v.xq2.vch)" if model == "fitted" else "i(v.xq2.x1.v_ichannel)"
-    vectors = ["v(src)", "v(rect)", "v(chg)", "i(Vih)", channel]
-    data = traces(cutoff_board(model, tvs), params, body, vectors, start + CUTOFF_END, CUTOFF_STEP,
+    vectors = ["v(src)", "v(rect)", "v(uin)", "v(chg)", "i(Vih)", channel]
+    data = traces(cutoff_board(model, tvs, FITTED), params, body, vectors, start + CUTOFF_END, CUTOFF_STEP,
                   ps=model == "vendor")
     keep = data["time"] >= start
     data = {k: v[keep] for k, v in data.items()}
@@ -207,7 +207,7 @@ def cutoff_case(model, temp, mode, phase, tvs="SMAJ28CA"):
     for case_c in sorted({25, max(temp, 25)}):
         out |= {f"{k}_case{case_c}": v for k, v in q2_stress(t, vds, ich, case_c).items()}
     out |= dict(i_port_peak_a=float(np.abs(data["i(vih)"]).max()), v_rect_peak_v=float(data["v(rect)"].max()),
-                v_u1_peak_v=float(np.abs(data["v(rect)"] - data["v(chg)"]).max()), u1_limit_v=LT3092_ABS_V)
+                v_u1_peak_v=float(np.abs(data["v(uin)"] - data["v(chg)"]).max()), u1_limit_v=LT3092_ABS_V)
     return out
 
 
@@ -216,7 +216,7 @@ def bias_case(rstr, temp, leak):
     params = run.BASE | dict(vst0=13, vcb0=9, rstr=rstr) | extra
     edge = BIAS_SETTLE
     body = (run.bus(BIAS_BUS_V, "100n") + f"Vdrv drv 0 PWL(0 0 {edge} 0 {edge + 1e-7} 5)\n" + run.OPTS + f".temp {temp}\n")
-    data = traces(BOARD, params, body, ["v(hvg)", "v(src)", "v(vbus)", "i(Vih)"], edge + BIAS_TX, 2e-6)
+    data = traces(FITTED, params, body, ["v(hvg)", "v(src)", "v(vbus)", "i(Vih)"], edge + BIAS_TX, 2e-6)
     t = data["time"]
     k = np.searchsorted(t, edge + BIAS_TX * 0.9)
     k0 = np.searchsorted(t, edge * 0.99)
@@ -243,7 +243,7 @@ def collapse_threshold(rstr):
 
 
 def overvoltage_case(part, model, name, vz, temp, leak):
-    board = BOARD if model == "z24" else swap(BOARD, "Dzd hz hy z24", "Dzd hz hy z27")
+    board = FITTED if model == "z24" else swap(FITTED, "Dzd hz hy z24", "Dzd hz hy z27")
     params = run.BASE | {"vst0": 14, name: vz} | LEAKAGE[leak]
     body = f"Vb s pb {OV_BUS_V}\nRsb s pa 5\nVdrv drv 0 0\n" + run.OPTS + f".temp {temp}\n"
     data = traces(board, params, body, ["v(hvg)", "v(src)", "i(Vic4)"], OV_SETTLE, 20e-6)
@@ -267,11 +267,11 @@ def store_dip():
 
 
 def surge_waveform(volts, ohms, params, q1_inert):
-    board = fs.diode_sensors(BOARD)
+    board = fs.diode_sensors(FITTED)
     if q1_inert:
         board = fs.disable_q1(board)
     body = run.surge(volts, ohms) + run.OPTS + ".temp 25\n"
-    vectors = ["v(src)", "v(rect)", "v(chg)", "i(Vif)", "i(Vimov)", "i(Vit)", "i(v.xq2.vch)", "v(daf)", "v(pb)",
+    vectors = ["v(src)", "v(rect)", "v(uin)", "v(chg)", "i(Vif)", "i(Vimov)", "i(Vit)", "i(v.xq2.vch)", "v(daf)", "v(pb)",
                "v(n)", "v(store)", "v(mvx)", "i(Vb1)", "i(Vb2)", "i(Vb3)", "i(Vb4)"]
     return traces(board, params, body, vectors, SURGE_END, SURGE_STEP)
 
@@ -299,7 +299,7 @@ def surge_case(volts, ohms, tag, kw, q1_inert=False):
                 d1_p_peak_w=float(p_tvs.max()), d1_width_s=w_tvs,
                 d1_rating_w=SMAJ_PPP_1US * (max(w_tvs, 1e-6) / 1e-6) ** SMAJ_PPP_SLOPE,
                 q2_vds_peak_v=q2["vds_peak_v"], q2_energy_j=q2["energy_j"], q2_tj_rise_k=q2["tj_rise_k"],
-                q2_soa_ratio=q2["soa_ratio"], u1_peak_v=float(np.abs(data["v(rect)"] - data["v(chg)"]).max()),
+                q2_soa_ratio=q2["soa_ratio"], u1_peak_v=float(np.abs(data["v(uin)"] - data["v(chg)"]).max()),
                 rleg_v_peak=float(leg.max()), store_peak_v=float(data["v(store)"].max()))
 
 

@@ -9,7 +9,7 @@ from tempfile import TemporaryDirectory
 
 sys.dont_write_bytecode = True
 from netlist import resub, swap
-from run import R2, BASE, HERE, OPTS, STRESS, bus, drv, surge
+from run import R2, BASE, HERE, OPTS, RAIL_DIVIDER_A, RAIL_V, STRESS, VREF_V, bus, drv, surge
 
 
 TVS_SLOPE = 1.0
@@ -31,10 +31,10 @@ POWER_BOARDS = {
     "ldo_5m": dict(iset="4.03m", linear=1, eff=1, iq="1u", crail="10u", ifb=0, ven=0.9),
     "fixed_5m": dict(iset="4.03m", linear=0, eff=0.75, iq="22u", crail="25u", ifb=0, ven=1.23),
     "fixed_2m": dict(iset="1.67m", linear=0, eff=0.65, iq="22u", crail="25u", ifb=0, ven=1.23),
-    "adj_2m": dict(iset="1.67m", linear=0, eff=0.65, iq="22u", crail="25u", ifb="12.8u", ven=1.23),
+    "adj_2m": dict(iset="1.67m", linear=0, eff=0.65, iq="22u", crail="25u", ifb=RAIL_DIVIDER_A, ven=1.23),
     "fixed_180r": dict(iset="1.39333m", linear=0, eff=0.65, iq="22u", crail="25u", ifb=0, ven=1.23),
-    "adj_180r": dict(iset="1.39333m", linear=0, eff=0.65, iq="22u", crail="25u", ifb="12.8u", ven=1.23),
-    "adj_3m": dict(iset="2.50m", linear=0, eff=0.65, iq="22u", crail="25u", ifb="12.8u", ven=1.23),
+    "adj_180r": dict(iset="1.39333m", linear=0, eff=0.65, iq="22u", crail="25u", ifb=RAIL_DIVIDER_A, ven=1.23),
+    "adj_3m": dict(iset="2.50m", linear=0, eff=0.65, iq="22u", crail="25u", ifb=RAIL_DIVIDER_A, ven=1.23),
 }
 POWER_STIM = """
 Vservice service 0 PWL(0 0 1m {vbus_high})
@@ -61,8 +61,8 @@ Rcmp rxraw rxo 1k
 Ccmp rxo 0 0.26n
 R12 vlogic refs 330k
 R13 refs 0 95.3k
-C17 refs 0 100n ic=0.7394545
-Vlogic vlogic 0 SIN(3.3 {vripple} 7k)
+C17 refs 0 100n ic={vref}
+Vlogic vlogic 0 SIN({rail} {vripple} 7k)
 Vcoupled coupled 0 SIN(0 {vcoupled} 250k)
 """
 RX_STIM = """Vquiet q pb PULSE({vb} 2 400u {et} {et} 400u 2m)
@@ -115,7 +115,7 @@ def power_params(profile):
         params = POWER_BOARDS[profile.split("_")[0]+"_2m"] | {"iset": BASE["iset"]}
     else:
         params = POWER_BOARDS[profile]
-    return dict(params, cstore="88u", vst0=0, vcb0=0, vout=3.329 if profile.startswith("adj") else 3.3)
+    return dict(params, cstore="88u", vst0=0, vcb0=0, vout=RAIL_V if profile.startswith("adj") else 3.3)
 
 
 def rx_cases(netlist):
@@ -123,7 +123,7 @@ def rx_cases(netlist):
     trials = ((16, "9u", 0, 0, 0), (16, "9u", 0.15, 0.05, 0), (10, "15u", 0.5, 0.05, 0),
               (16, "100u", 0.5, 0.05, 0.020), (6.5, "100u", 0.15, 0.05, 0))
     for voltage, edge, noise, rail, coupled in trials:
-        params = dict(vb=voltage, et=edge, vnoise=noise, vripple=rail, vcoupled=coupled)
+        params = dict(vb=voltage, et=edge, vnoise=noise, vripple=rail, vcoupled=coupled, rail=RAIL_V, vref=VREF_V)
         yield f"rx_{voltage}v_{edge}_{noise:g}v_noise", circuit, params, RX_STIM + RX_CHECKS
 
 
