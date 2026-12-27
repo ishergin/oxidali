@@ -1,7 +1,7 @@
 {
-  "tool": "EasyEDA Pro 4.1.128",
+  "tool": "EasyEDA Pro 4.1.140",
   "project": "Dali_Button_V4B/Dali_Button_V4B.eprj3",
-  "test": "Native MCP. C3 15 nF, C18 1 nF. Live and cold reopen checks of ERC on all three sheets, DRC, BOM, pick and place, pin assignments and exported artwork. Compare geometry including differences in stroke subdivision.",
+  "test": "Native PCB DRC in EasyEDA Pro 4.1.140, BOM, placement and Gerber export. Unchanged schematic sheets retain ERC evidence from EasyEDA Pro 4.1.128. The separate fabrication check compares the exported copper and drills to the saved layout.",
   "erc": [],
   "drc": [],
   "references": 127,
@@ -57,14 +57,105 @@
   "minimum_via_to_via_drill_gap_mm": 0.45,
   "cross_file_references": "All five external META pointers resolve in the project manifest.",
   "sha256": {
-    "Dali_Button_V4B/Dali_Button_V4B.eprj3": "c781794c1f4e8722fda170f41bc74c2fc089d181b6315a02f91f92f4f03a35d9",
-    "Dali_Button_V4B/pcb/DB4B_Top_38x38.epcb2": "ab130d5eec315e6cd9b046752358c89b457422f569179c83d317054635abeb02",
+    "Dali_Button_V4B/Dali_Button_V4B.eprj3": "32d3fabcda16e60402365f31292b5bef2031d9b142f85adc581f000cef7047b6",
+    "Dali_Button_V4B/pcb/DB4B_Top_38x38.epcb2": "14d23158d5020608ea45fbe34c8b0bfaa3fc322d87a747ed2f88a7ab89105d67",
     "Dali_Button_V4B/sch/Button/01_Analog.esch2": "9d236d226808af0f938cbbddbcd711636d1b99cf4586e72a98237eaccfbce457",
     "Dali_Button_V4B/sch/Button/02_Digital.esch2": "f6ee99330ba14fb0deffc4443e435325e9d33afe74509bd73b287387db9605e3",
     "Dali_Button_V4B/sch/Button/03_Protection.esch2": "b402cb278452d9d3158ed56935677ae1e6e6b95220a9124ad81142e94c3be87d",
     "Dali_Button_V4B/sch/Button/Button.ecfg": "7a1f51228ad4d767d2553e5ea7988c99c24b9d2c6d5be992f6df871f8c60a3d8"
   },
-  "reopen_gerber_comparison": {
+  "routing": {
+    "tracks": 735,
+    "vias": 110,
+    "raw_sha256": "c1a6dd9463514576097969bba9278d6f958966f75fae66477fa0e854f54f2dd0",
+    "raw_zero_conflict_iteration": 69,
+    "method": "The saved PCB contains local edits. The independent router trial verifies the updated coordinates."
+  },
+  "native_sha256": {
+    "Dali_Button_V4B/Dali_Button_V4B.eprj3": "32d3fabcda16e60402365f31292b5bef2031d9b142f85adc581f000cef7047b6",
+    "Dali_Button_V4B/pcb/DB4B_Top_38x38.epcb2": "14d23158d5020608ea45fbe34c8b0bfaa3fc322d87a747ed2f88a7ab89105d67",
+    "Dali_Button_V4B/sch/Button/01_Analog.esch2": "9d236d226808af0f938cbbddbcd711636d1b99cf4586e72a98237eaccfbce457",
+    "Dali_Button_V4B/sch/Button/02_Digital.esch2": "f6ee99330ba14fb0deffc4443e435325e9d33afe74509bd73b287387db9605e3",
+    "Dali_Button_V4B/sch/Button/03_Protection.esch2": "b402cb278452d9d3158ed56935677ae1e6e6b95220a9124ad81142e94c3be87d",
+    "Dali_Button_V4B/sch/Button/Button.ecfg": "7a1f51228ad4d767d2553e5ea7988c99c24b9d2c6d5be992f6df871f8c60a3d8"
+  },
+  "erc_by_page": {
+    "b3e547f1bfe0f2ec8b7c9b8f783fda42": [],
+    "2fdf66a3398427e691e435c1bc34f7c1": [],
+    "f3e51c6b07793d46": []
+  },
+  "format.validate": {
+    "03_Protection.esch2": {
+      "error": 0,
+      "warning": 0,
+      "info": 1,
+      "byCode": {
+        "REF_UNVERIFIABLE": 1
+      }
+    },
+    "Button.ecfg": {
+      "error": 0,
+      "warning": 0,
+      "info": 1,
+      "byCode": {
+        "REF_UNVERIFIABLE": 1
+      }
+    },
+    "01_Analog.esch2": {
+      "error": 0,
+      "warning": 0,
+      "info": 1,
+      "byCode": {
+        "REF_UNVERIFIABLE": 1
+      }
+    },
+    "02_Digital.esch2": {
+      "error": 0,
+      "warning": 0,
+      "info": 1,
+      "byCode": {
+        "REF_UNVERIFIABLE": 1
+      }
+    }
+  },
+  "store_adc": {
+    "R14": "C319591",
+    "R15": "C5122071",
+    "C3": "C501821",
+    "C18": "C14442",
+    "native_bom_and_placement_checked": true
+  },
+  "prototype": "H100-P1b",
+  "position_labels": {
+    "top": 38,
+    "bottom": 76,
+    "unique": 114,
+    "stroke_mm": 0.15,
+    "min_top_spacing_mm": 0.1689,
+    "min_bottom_spacing_mm": 0.1889
+  },
+  "pcb_drc": {
+    "items": 126,
+    "findings": 0
+  },
+  "gerber_sha256": {
+    "Drill_PTH_Through.DRL": "525dce2ddfc06ce5f98479bb24f010e0004b31b2edf25ef893f35f966c568fa6",
+    "Drill_PTH_Through_Via.DRL": "2dbf0fdcf0e89c5b115f50f02fbd26ddd08205ce7e0613e891e14901360a94f9",
+    "FlyingProbeTesting.json": "db00a89096aab71c64a202171cb97d0b52db544b8134bce729876b1ce26cbacd",
+    "Gerber_BoardOutlineLayer.GKO": "4344705194c5091d3457f1a16034257e561926dff8f9620c19fbcbcb52cbb285",
+    "Gerber_BottomLayer.GBL": "378e51e4543ff6f11c06e2fbdbfa37c2c14ea19cbae315ebd75102fe362c59ab",
+    "Gerber_BottomSilkscreenLayer.GBO": "7ce310e2117f68d9ff82f3418f3336e32b7056ca6af7d7ff2ac5a1e9dfd93940",
+    "Gerber_BottomSolderMaskLayer.GBS": "25c689a7f1405626e94bb20d8e77287244fa33336fbb17f9cee7db14fd6b30c1",
+    "Gerber_DocumentLayer.GDL": "32c5bc43a161cfebeb059be8a98cfb0a8340cef187a33a96418a2bec12d2407b",
+    "Gerber_DrillDrawingLayer.GDD": "e51436555d3305fbf63320edbafa825b73575212c447763f09c51a1066f96d27",
+    "Gerber_InnerLayer1.G1": "951ec3c4ded4db5921390899fba402cd60d6285a2c41be0bf1ff0b7a3b6be18c",
+    "Gerber_InnerLayer2.G2": "4fccbb37d40a964d7ece2c1ba4978caf721d72c19cc0b84d7afefcafdbbf7bb8",
+    "Gerber_TopLayer.GTL": "760ec97e045c482b169eca51064072608a640c983fb776e3d8b95a83fcc82f11",
+    "Gerber_TopPasteMaskLayer.GTP": "0faf8ea1fbfc4d31c8ae49f829f65f431a5a90555ca10d0e6a45d87b230d3485",
+    "Gerber_TopSilkscreenLayer.GTO": "ca350a38de9c55ca3266ed501474bcc1ab306cb836608b15ee7f54900392a743",
+    "Gerber_TopSolderMaskLayer.GTS": "7449ba8463d9a315d15132f04aedfc1b9a75eab9ac606c11f6f6249b98837e30"
+  },
+  "prior_reopen_gerber_comparison": {
     "board_sha256": "ab130d5eec315e6cd9b046752358c89b457422f569179c83d317054635abeb02",
     "Drill_PTH_Through.DRL": {
       "matching_drill_data": true
@@ -133,60 +224,9 @@
       "within_tolerance_mm": 3e-05
     }
   },
-  "routing": {
-    "tracks": 683,
-    "vias": 110,
-    "raw_sha256": "c1a6dd9463514576097969bba9278d6f958966f75fae66477fa0e854f54f2dd0",
-    "raw_zero_conflict_iteration": 69,
-    "method": "The saved PCB contains local edits. The independent router trial verifies the updated coordinates."
-  },
-  "native_sha256": {
-    "Dali_Button_V4B/Dali_Button_V4B.eprj3": "c781794c1f4e8722fda170f41bc74c2fc089d181b6315a02f91f92f4f03a35d9",
-    "Dali_Button_V4B/pcb/DB4B_Top_38x38.epcb2": "ab130d5eec315e6cd9b046752358c89b457422f569179c83d317054635abeb02",
-    "Dali_Button_V4B/sch/Button/01_Analog.esch2": "9d236d226808af0f938cbbddbcd711636d1b99cf4586e72a98237eaccfbce457",
-    "Dali_Button_V4B/sch/Button/02_Digital.esch2": "f6ee99330ba14fb0deffc4443e435325e9d33afe74509bd73b287387db9605e3",
-    "Dali_Button_V4B/sch/Button/03_Protection.esch2": "b402cb278452d9d3158ed56935677ae1e6e6b95220a9124ad81142e94c3be87d",
-    "Dali_Button_V4B/sch/Button/Button.ecfg": "7a1f51228ad4d767d2553e5ea7988c99c24b9d2c6d5be992f6df871f8c60a3d8"
-  },
-  "erc_by_page": {
-    "b3e547f1bfe0f2ec8b7c9b8f783fda42": [],
-    "2fdf66a3398427e691e435c1bc34f7c1": [],
-    "f3e51c6b07793d46": []
-  },
-  "format.validate": {
-    "03_Protection.esch2": {
-      "error": 0,
-      "warning": 0,
-      "info": 1,
-      "byCode": {
-        "REF_UNVERIFIABLE": 1
-      }
-    },
-    "DB4B_Top_38x38.epcb2": {
-      "error": 0,
-      "warning": 0,
-      "info": 1,
-      "byCode": {
-        "REF_UNVERIFIABLE": 1
-      }
-    },
-    "Button.ecfg": {
-      "error": 0,
-      "warning": 0,
-      "info": 1,
-      "byCode": {
-        "REF_UNVERIFIABLE": 1
-      }
-    },
-    "01_Analog.esch2": {
-      "error": 0,
-      "warning": 0,
-      "info": 1,
-      "byCode": {
-        "REF_UNVERIFIABLE": 1
-      }
-    },
-    "02_Digital.esch2": {
+  "prior_pcb_format_validation": {
+    "board_sha256": "ab130d5eec315e6cd9b046752358c89b457422f569179c83d317054635abeb02",
+    "result": {
       "error": 0,
       "warning": 0,
       "info": 1,
@@ -194,21 +234,5 @@
         "REF_UNVERIFIABLE": 1
       }
     }
-  },
-  "store_adc": {
-    "R14": "C319591",
-    "R15": "C5122071",
-    "C3": "C501821",
-    "C18": "C14442",
-    "native_bom_and_placement_checked": true
-  },
-  "prototype": "H100-P1b",
-  "position_labels": {
-    "top": 38,
-    "bottom": 76,
-    "unique": 114,
-    "stroke_mm": 0.15,
-    "min_top_spacing_mm": 0.1689,
-    "min_bottom_spacing_mm": 0.1889
   }
 }
