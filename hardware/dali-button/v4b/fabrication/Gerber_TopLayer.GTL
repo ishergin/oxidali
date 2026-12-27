@@ -1,5 +1,5 @@
 G04 Layer: TopLayer*
-G04 EasyEDA Pro v4.1.140, 2026-12-27 15:00:00*
+G04 EasyEDA Pro v4.1.140, 2026-12-27 18:41:21*
 G04 Gerber Generator version 0.3*
 G04 Scale: 100 percent, Rotated: No, Reflected: No*
 G04 Dimensions in millimeters*
@@ -17,7 +17,7 @@ G04 Copper Areas: 0*
 %ADD14O,1.22199X0.36401*%
 %ADD15R,0.80648X0.86401*%
 %ADD16R,1.3X1.3*%
-%ADD17R,1.0789X0.532*%
+%ADD17R,1.0755X0.532*%
 %ADD18R,1.07201X0.532*%
 %ADD19R,0.8X0.9*%
 %ADD20R,0.56566X0.54*%
