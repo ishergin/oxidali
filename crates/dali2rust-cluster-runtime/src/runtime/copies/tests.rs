@@ -1,6 +1,6 @@
 use std::sync::Mutex;
 
-use dali2rust_contracts::msg::{ClusterBirthMark, FixedText32};
+use dali2rust_contracts::msg::{ClusterBirthMark, ClusterChannelKind, FixedText32};
 use dali2rust_domain::registry::{ClusterPartKeys, ClusterPartLamps, ClusterPartView, ClusterRecordNumbers, ClusterRecordView};
 
 use super::*;
@@ -37,7 +37,7 @@ struct World {
 
 fn view(kind: ClusterRecordKind, record: ClusterRecordRef, revision: u32) -> ClusterRecordView {
     let home_node = cluster_node_of(record.number);
-    ClusterRecordView { kind, number: record.number, home_node, mark: record.mark, name: "Hall".into(), revision }
+    ClusterRecordView { kind, number: record.number, home_node, mark: record.mark, name: "Hall".into(), revision, holds: ClusterChannelKind::Lamps }
 }
 
 impl ClusterPresenceReadPort for World {

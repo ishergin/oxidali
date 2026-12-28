@@ -65,9 +65,38 @@ pub enum ClusterRecordKind {
     Scene,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum ClusterChannelKind {
+    #[default]
+    Lamps,
+    Switch,
+}
+
+impl ClusterChannelKind {
+    pub const ALL: [Self; 2] = [Self::Lamps, Self::Switch];
+
+    #[must_use]
+    pub const fn rest_name(self) -> &'static str {
+        match self {
+            Self::Lamps => "lamps",
+            Self::Switch => "switch",
+        }
+    }
+
+    #[must_use]
+    pub fn from_name(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|kind| kind.rest_name() == name)
+    }
+
+    #[must_use]
+    pub const fn is_switch(self) -> bool {
+        matches!(self, Self::Switch)
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ClusterRecordAction {
-    Create { number: Option<u8>, nonce: u32, node: u8 },
+    Create { number: Option<u8>, nonce: u32, node: u8, holds: ClusterChannelKind },
     Rename { number: u8, revision: u32 },
     Delete { number: u8, revision: u32 },
 }
@@ -286,7 +315,9 @@ mod tests {
         assert_eq!(encode(&ClusterTextField::RecordName), [1]);
         assert_eq!(encode(&ClusterRecordKind::Channel), [0]);
         assert_eq!(encode(&ClusterRecordKind::Scene), [1]);
-        assert_eq!(encode(&ClusterRecordAction::Create { number: None, nonce: 0, node: 2 }), [0, 0, 0, 2]);
+        let create = |holds| ClusterRecordAction::Create { number: None, nonce: 0, node: 2, holds };
+        assert_eq!(encode(&create(ClusterChannelKind::Lamps)), [0, 0, 0, 2, 0]);
+        assert_eq!(encode(&create(ClusterChannelKind::Switch)), [0, 0, 0, 2, 1]);
         assert_eq!(encode(&ClusterRecordAction::Rename { number: 3, revision: 2 }), [1, 3, 2]);
         assert_eq!(encode(&ClusterRecordAction::Delete { number: 3, revision: 2 }), [2, 3, 2]);
     }

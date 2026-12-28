@@ -19,6 +19,9 @@ const SUPERSEDED: &str = "superseded";
 impl NodeSender<'_> {
     pub(super) fn on_command(&mut self, correlation_id: u64, request: &ClusterCommandCommand) {
         let reading = Reading::of(self.ports);
+        if let Some(ask) = self.switch_asked(&request.action, reading.settings.node_number) {
+            return self.answer_switch(correlation_id, &reading, ask);
+        }
         if let Some(cause) = self.refusal(&reading, request) {
             return self.refuse(correlation_id, ErrorCode::Conflict, cause);
         }

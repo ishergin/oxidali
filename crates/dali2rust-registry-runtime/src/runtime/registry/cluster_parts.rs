@@ -316,8 +316,8 @@ pub(crate) fn hydrate_scene_parts_inner(inner: &mut Inner, slice: &PersistableCl
 #[cfg(test)]
 mod tests {
     use dali2rust_contracts::msg::{
-        fixed_text_64, ClusterForwarding, ClusterRecordAction, ClusterRecordUpdateCommand, ClusterSettingsField,
-        ClusterSettingsUpdateCommand, ClusterTextField, ClusterTextUpdateCommand,
+        fixed_text_64, ClusterChannelKind, ClusterForwarding, ClusterRecordAction, ClusterRecordUpdateCommand,
+        ClusterSettingsField, ClusterSettingsUpdateCommand, ClusterTextField, ClusterTextUpdateCommand,
     };
     use dali2rust_domain::registry::ClusterSettingsReadPort;
 
@@ -367,7 +367,7 @@ mod tests {
 
     fn own_record(store: &RegistryStore, kind: ClusterRecordKind, number: u8) -> ClusterRecordRef {
         let node = store.cluster_settings_view().node_number;
-        let action = ClusterRecordAction::Create { number: Some(number), nonce: OWN_NONCE, node };
+        let action = ClusterRecordAction::Create { number: Some(number), nonce: OWN_NONCE, node, holds: ClusterChannelKind::Lamps };
         let create = ClusterPatch::Record(ClusterRecordUpdateCommand { series: SERIES, kind, action });
         commit(store, vec![create]).expect("record created");
         reference(number, 1, OWN_NONCE)

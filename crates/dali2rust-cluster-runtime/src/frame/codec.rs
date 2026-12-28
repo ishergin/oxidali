@@ -8,6 +8,7 @@ use super::inputs::{InputEvent, InputInfoPage};
 use super::lamps::{LampInfoPage, LampStatePage};
 use super::note::WireNote;
 use super::presence::{Hello, Pulse};
+use super::switches::SwitchPage;
 
 pub const PROTOCOL_TAG: [u8; 4] = *b"D2RC";
 
@@ -45,10 +46,11 @@ pub enum FrameKind {
     LampInfo = 6,
     InputEvent = 7,
     InputInfo = 8,
+    SwitchState = 9,
 }
 
 impl FrameKind {
-    const ALL: [Self; 9] = [
+    const ALL: [Self; 10] = [
         Self::Command,
         Self::Pulse,
         Self::Hello,
@@ -58,6 +60,7 @@ impl FrameKind {
         Self::LampInfo,
         Self::InputEvent,
         Self::InputInfo,
+        Self::SwitchState,
     ];
 
     fn from_byte(byte: u8) -> Option<Self> {
@@ -76,6 +79,7 @@ pub enum Frame<'a> {
     LampInfo(LampInfoPage<'a>),
     InputEvent(InputEvent),
     InputInfo(InputInfoPage<'a>),
+    SwitchState(SwitchPage<'a>),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -112,6 +116,7 @@ impl<'a> Frame<'a> {
             Self::LampInfo(_) => FrameKind::LampInfo,
             Self::InputEvent(_) => FrameKind::InputEvent,
             Self::InputInfo(_) => FrameKind::InputInfo,
+            Self::SwitchState(_) => FrameKind::SwitchState,
         }
     }
 
@@ -130,6 +135,7 @@ impl<'a> Frame<'a> {
             Self::WireNote(note) => note.in_range(),
             Self::Pulse(pulse) => pulse.in_range(),
             Self::InputEvent(event) => event.in_range(),
+            Self::SwitchState(page) => page.in_range(),
             Self::Hello(_) | Self::ChannelSceneInfo(_) | Self::LampState(_) | Self::LampInfo(_) | Self::InputInfo(_) => true,
         }
     }
@@ -146,6 +152,7 @@ impl<'a> Frame<'a> {
             Self::LampInfo(page) => page.write(out),
             Self::InputEvent(event) => put(event, out),
             Self::InputInfo(page) => page.write(out),
+            Self::SwitchState(page) => page.write(out),
         }
     }
 
@@ -161,6 +168,7 @@ impl<'a> Frame<'a> {
             FrameKind::LampInfo => Self::LampInfo(LampInfoPage::decode(body)?),
             FrameKind::InputEvent => Self::InputEvent(whole(body)?),
             FrameKind::InputInfo => Self::InputInfo(InputInfoPage::decode(body)?),
+            FrameKind::SwitchState => Self::SwitchState(SwitchPage::decode(body)?),
         };
         if frame.in_range() {
             Ok(frame)

@@ -240,6 +240,7 @@ fn spawn_cluster_slice(
         lamp_cache: Arc::clone(&seams.lamps),
         inputs: Arc::clone(store) as _,
         input_cache: Arc::clone(&seams.inputs),
+        switches: Arc::clone(&seams.switches),
     };
     spawn_cluster_worker(inboxes, ports)
 }
@@ -815,7 +816,7 @@ fn cluster_info_bridge(
         groups: Arc::clone(store) as _,
     };
     let (info, presence) = (Arc::clone(&seams.info) as _, Arc::clone(&seams.presence) as _);
-    Arc::new(http_bridges::ClusterInfoBridge::new(registry, (info, lamps), presence))
+    Arc::new(http_bridges::ClusterInfoBridge::new(registry, (info, lamps), (presence, Arc::clone(&seams.switches) as _)))
 }
 
 fn cluster_relay(

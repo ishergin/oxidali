@@ -47,7 +47,7 @@ impl ClusterInfoHttpState for Nodes {
 
     fn record(&self, node: u8, _kind: ClusterRecordKind, number: u8) -> Option<ClusterRecordDto> {
         let source = ClusterInfoSource::Own;
-        (node == OWN).then(|| ClusterRecordDto { number, home_node: OWN, birth_mark: MARK, name: String::new(), revision: 1, source })
+        (node == OWN).then(|| ClusterRecordDto { number, home_node: OWN, birth_mark: MARK, name: String::new(), revision: 1, source, holds: None })
     }
 
     fn record_numbers(&self, _node: u8, _kind: ClusterRecordKind) -> ClusterRecordNumbers {

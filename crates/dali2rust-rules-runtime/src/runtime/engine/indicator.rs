@@ -1,10 +1,12 @@
 use dali2rust_contracts::msg::{ClusterTarget, KeyIndicatorShows};
 use dali2rust_domain::key_actions::indicator::{KeyIndicator, KeyPlace};
 use dali2rust_domain::key_actions::KeyAction;
-use dali2rust_rules_model::{lights_of, reserved_name, AskedTarget, ClusterChannelRef, InputRef, LightTarget, ReadScope, TriggerKind};
+use dali2rust_rules_model::{
+    lights_of, reserved_name, AskedTarget, ClusterChannelRef, ClusterLightTarget, InputRef, LightTarget, ReadScope, TriggerKind,
+};
 
 use super::ask::{own_lights, touches};
-use super::cluster::sender;
+use super::cluster::switch_port;
 use super::eval::first_known;
 use super::group_read::read_channel;
 use super::input::{EngineInput as In, InputEventKind};
@@ -21,7 +23,7 @@ type Answer = (LightTarget, Option<bool>);
 enum Shows {
     Light(Vec<AskedTarget>),
     Own,
-    Shared(ClusterChannelRef),
+    Shared { channel: ClusterChannelRef, is_flipped: bool },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -43,7 +45,11 @@ impl IndicatorPlan {
         let shows = match indicator.shows {
             KeyIndicatorShows::Light => Shows::Light(action.map(|action| lights_of(key, action, adapters)).unwrap_or_default()),
             KeyIndicatorShows::Own { channel: None } => Shows::Own,
-            KeyIndicatorShows::Own { channel: Some(number) } => Shows::Shared(ClusterChannelRef::new(number)?),
+            KeyIndicatorShows::Own { channel: Some(number) } => {
+                let channel = ClusterChannelRef::new(number)?;
+                let mut driven = action.into_iter().flat_map(|action| lights_of(key, action, adapters));
+                Shows::Shared { channel, is_flipped: !driven.any(|target| names_channel(&target, channel)) }
+            }
         };
         let gesture = button_kind(u16::from(indicator.gesture.code()))?;
         Some(Self { key, name: reserved_name(key, indicator.gesture), gesture, shows })
@@ -149,12 +155,12 @@ impl Indicators {
         let mut counted = false;
         for held in self.held.iter_mut().filter(|held| held.plan.is_made_by(input)) {
             match held.plan.shows {
-                Shows::Light(_) => {}
+                Shows::Light(_) | Shows::Shared { is_flipped: false, .. } => {}
                 Shows::Own => {
                     held.own = !held.own;
                     counted = true;
                 }
-                Shows::Shared(channel) => flips.push(held.plan.flip(channel, world)),
+                Shows::Shared { channel, is_flipped: true } => flips.push(held.plan.flip(channel, world)),
             }
         }
         if counted {
@@ -215,7 +221,7 @@ impl Indicator {
     fn reads(&self, world: &WorldSnapshot, answers: &mut Vec<Answer>, asks: &mut Vec<LightTarget>) -> Option<bool> {
         let targets = match &self.plan.shows {
             Shows::Own => return Some(self.own),
-            Shows::Shared(channel) => return read_channel(world.cluster()?, channel.number(), ReadScope::Cluster).ok()?.on,
+            Shows::Shared { channel, .. } => return read_channel(world.cluster()?, channel.number(), ReadScope::Cluster).ok()?.on,
             Shows::Light(targets) => targets,
         };
         let answered = || targets.iter().find_map(|target| told_by_the_lamps(world, target, answers));
@@ -252,7 +258,7 @@ impl IndicatorPlan {
     }
 
     fn flip(&self, channel: ClusterChannelRef, world: &WorldSnapshot) -> ActivationOutcome {
-        let read = sender(world).and_then(|port| read_channel(port, channel.number(), ReadScope::Cluster));
+        let read = switch_port(world).and_then(|port| read_channel(port, channel.number(), ReadScope::Cluster));
         let (effects, partial) = match read {
             Ok(reading) => {
                 let verb = if reading.on == Some(true) { LightVerb::Off } else { LightVerb::On { level: None } };
@@ -266,6 +272,10 @@ impl IndicatorPlan {
     fn outcome(&self, effects: Vec<Effect>, partial: Option<PartialReason>) -> ActivationOutcome {
         ActivationOutcome { rule: self.name.clone(), dry: false, effects, partial, trigger_kind: TriggerKind::InputEvent.name(), depth: 0 }
     }
+}
+
+fn names_channel(target: &AskedTarget, channel: ClusterChannelRef) -> bool {
+    matches!(target, AskedTarget::Cluster(ClusterLightTarget::Channel(named)) if *named == channel)
 }
 
 fn told_by_the_lamps(world: &WorldSnapshot, target: &AskedTarget, answers: &[Answer]) -> Option<bool> {

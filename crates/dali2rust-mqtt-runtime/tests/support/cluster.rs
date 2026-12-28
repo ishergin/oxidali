@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use dali2rust_views::http::cluster_info_state::{ClusterInfoHttpState, ClusterInfoNodeDto, ClusterInfoSource};
 use dali2rust_views::http::cluster_parts_state::ClusterPartDto;
 use dali2rust_views::http::cluster_records_state::{ClusterBirthMarkDto, ClusterRecordDto};
-use dali2rust_contracts::msg::{ClusterBirthMark, ClusterRecordKind};
+use dali2rust_contracts::msg::{ClusterBirthMark, ClusterChannelKind, ClusterRecordKind};
 use dali2rust_domain::registry::{
     ClusterFace, ClusterFaceReadPort, ClusterIdentity, ClusterPartKeys, ClusterRecordNumbers, CLUSTER_NUMBERS_PER_NODE,
 };
@@ -46,6 +46,7 @@ pub fn record(number: u8, name: &str, generation: u32) -> ClusterRecordDto {
         name: name.to_owned(),
         revision: 1,
         source: ClusterInfoSource::Cached,
+        holds: Some(ClusterChannelKind::Lamps),
     }
 }
 

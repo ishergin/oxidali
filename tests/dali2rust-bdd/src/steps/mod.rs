@@ -17,6 +17,7 @@ pub mod cluster_input_steps;
 pub mod cluster_relay_steps;
 pub mod cluster_second_steps;
 pub mod cluster_steps;
+pub mod cluster_switch_steps;
 pub mod commissioning_steps;
 pub mod contracts_steps;
 pub mod diagnostic_steps;

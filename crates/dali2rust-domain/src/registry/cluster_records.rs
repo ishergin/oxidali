@@ -1,4 +1,4 @@
-use dali2rust_contracts::msg::{ClusterBirthMark, ClusterRecordKind};
+use dali2rust_contracts::msg::{ClusterBirthMark, ClusterChannelKind, ClusterRecordKind};
 
 use super::cluster::{cluster_block, CLUSTER_NUMBERS_PER_NODE, CLUSTER_RECORD_NUMBER_COUNT};
 
@@ -14,6 +14,7 @@ pub struct ClusterRecordView {
     pub mark: ClusterBirthMark,
     pub name: String,
     pub revision: u32,
+    pub holds: ClusterChannelKind,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -55,6 +56,7 @@ pub enum ClusterRecordConflict {
     LampUnbound,
     PartEmpty,
     NodeRedundant,
+    ChannelIsASwitch,
 }
 
 impl ClusterRecordConflict {
@@ -79,6 +81,7 @@ impl ClusterRecordConflict {
             Self::LampUnbound => "cluster_lamp_unbound",
             Self::PartEmpty => "cluster_part_empty",
             Self::NodeRedundant => "cluster_node_redundant",
+            Self::ChannelIsASwitch => "cluster_channel_is_a_switch",
         }
     }
 }

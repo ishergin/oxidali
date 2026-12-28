@@ -18,6 +18,7 @@ use super::shared::{Arrived, Caches, ClusterPresence, Delivery};
 use crate::info::ClusterInfo;
 use crate::inputs::ClusterInputs;
 use crate::lamps::ClusterLamps;
+use crate::switches::SwitchBoard;
 
 pub(crate) const RECEIVE_SLICE: Duration = Duration::from_millis(250);
 
@@ -54,6 +55,7 @@ pub(crate) struct Shared {
     pub(crate) info: Arc<ClusterInfo>,
     pub(crate) lamps: Arc<ClusterLamps>,
     pub(crate) inputs: Arc<ClusterInputs>,
+    pub(crate) switches: Arc<SwitchBoard>,
     pub(crate) counters: Arc<ClusterCounters>,
 }
 
@@ -115,7 +117,8 @@ impl Intake {
                 bump(&counters.datagrams_received_total);
                 let delivery = Delivery { source, link: held.generation, now_ms: monotonic_ms() };
                 let bytes = self.buffer.get(..len).unwrap_or_default();
-                let caches = Caches { info: &self.shared.info, lamps: &self.shared.lamps, inputs: &self.shared.inputs };
+                let Shared { info, lamps, inputs, switches, .. } = &self.shared;
+                let caches = Caches { info, lamps, inputs, switches };
                 match self.shared.presence.take_datagram(bytes, delivery, counters, caches) {
                     Some(Arrived::Command(heard)) => self.commands.take(heard, counters),
                     Some(Arrived::Input(heard)) => self.inputs.take(heard, counters),

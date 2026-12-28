@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use dali2rust_bus::{BusFrame, BusId, BusPublisher};
 use dali2rust_contracts::msg::{
-    fixed_text_64, BusCommandPayload, ClusterBirthMark, ClusterRecordAction, ClusterRecordKind, ClusterRecordUpdateCommand,
+    fixed_text_64, BusCommandPayload, ClusterBirthMark, ClusterChannelKind, ClusterRecordAction, ClusterRecordKind, ClusterRecordUpdateCommand,
     ClusterSettingsCommitCommand, ClusterTextField, ClusterTextUpdateCommand,
 };
 use dali2rust_contracts::SOURCE_ID_UNSPECIFIED;
@@ -32,12 +32,15 @@ const ONE_COMMIT: u32 = 1;
 const CREATED: u16 = 201;
 const NUMBER_PARAM: &str = "number";
 
-const CREATE_KEYS: &[&str] = &["name", "number"];
-const CREATE_RELAYED_KEYS: &[&str] = &["name", "number", "nonce"];
+const KIND_KEY: &str = "kind";
+const CREATE_CHANNEL_KEYS: &[&str] = &["name", "number", KIND_KEY];
+const CREATE_CHANNEL_RELAYED_KEYS: &[&str] = &["name", "number", KIND_KEY, "nonce"];
+const CREATE_SCENE_KEYS: &[&str] = &["name", "number"];
+const CREATE_SCENE_RELAYED_KEYS: &[&str] = &["name", "number", "nonce"];
 const CREATE_READ_ONLY: &[&str] = &["home_node", "birth_mark", "revision"];
 const RENAME_KEYS: &[&str] = &["name", "revision"];
 const DELETE_KEYS: &[&str] = &["revision"];
-const EDIT_READ_ONLY: &[&str] = &["number", "home_node", "birth_mark"];
+const EDIT_READ_ONLY: &[&str] = &["number", "home_node", "birth_mark", KIND_KEY];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ClusterRecordRoute {
@@ -136,15 +139,14 @@ impl ClusterRecordHandler {
     }
 
     fn create(&self, params: &HashMap<String, String>, body: &[u8]) -> Answer {
-        let keys = if relayed(params) { CREATE_RELAYED_KEYS } else { CREATE_KEYS };
-        let mut obj = parse_body_object(body, keys, CREATE_READ_ONLY)?;
-        let number = optional_number(&obj)?;
+        let mut obj = parse_body_object(body, create_keys(self.kind, relayed(params)), CREATE_READ_ONLY)?;
+        let (number, holds) = (optional_number(&obj)?, optional_kind(&obj)?);
         let name = optional_name(&obj)?;
         if let Some((number, home)) = number.and_then(|number| Some((number, self.home_elsewhere(number, params)?))) {
             return Ok(self.relay_create(home, number, &mut obj, body));
         }
         let nonce = optional_nonce(&obj)?.unwrap_or_else(record_nonce);
-        self.commit(|node| ClusterRecordAction::Create { number, nonce, node }, name)?;
+        self.commit(|node| ClusterRecordAction::Create { number, nonce, node, holds }, name)?;
         let created = self.created(nonce).ok_or_else(|| json_err(404, "not_found"))?;
         let mut response = json_stream_dto(created);
         response.status = CREATED;
@@ -247,6 +249,15 @@ impl ClusterRecordHandler {
     }
 }
 
+const fn create_keys(kind: ClusterRecordKind, is_relayed: bool) -> &'static [&'static str] {
+    match (kind, is_relayed) {
+        (ClusterRecordKind::Channel, false) => CREATE_CHANNEL_KEYS,
+        (ClusterRecordKind::Channel, true) => CREATE_CHANNEL_RELAYED_KEYS,
+        (ClusterRecordKind::Scene, false) => CREATE_SCENE_KEYS,
+        (ClusterRecordKind::Scene, true) => CREATE_SCENE_RELAYED_KEYS,
+    }
+}
+
 const fn list_key(kind: ClusterRecordKind) -> &'static str {
     match kind {
         ClusterRecordKind::Channel => "channels",
@@ -269,6 +280,13 @@ fn optional_number(obj: &JsonObject) -> Result<Option<u8>, HttpResponse> {
             number.and_then(|n| u8::try_from(n).ok()).ok_or_else(invalid)
         })
         .transpose()
+}
+
+fn optional_kind(obj: &JsonObject) -> Result<ClusterChannelKind, HttpResponse> {
+    let Some(kind) = obj.get(KIND_KEY) else {
+        return Ok(ClusterChannelKind::default());
+    };
+    kind.as_str().and_then(ClusterChannelKind::from_name).ok_or_else(invalid)
 }
 
 fn optional_nonce(obj: &JsonObject) -> Result<Option<u32>, HttpResponse> {
@@ -309,6 +327,15 @@ mod tests {
         assert_eq!(optional_number(&object(serde_json::json!({ "number": last }))).ok(), Some(Some(127)));
         assert!(optional_number(&object(serde_json::json!({ "number": last + 1 }))).is_err());
         assert_eq!(optional_number(&object(serde_json::json!({}))).ok(), Some(None));
+    }
+
+    #[test]
+    fn a_channel_holds_lamps_unless_it_is_asked_to_be_a_switch() {
+        let read = |value: serde_json::Value| optional_kind(&object(value)).ok();
+        assert_eq!(read(serde_json::json!({})), Some(ClusterChannelKind::Lamps));
+        assert_eq!(read(serde_json::json!({ "kind": "switch" })), Some(ClusterChannelKind::Switch));
+        assert_eq!(read(serde_json::json!({ "kind": "relay" })), None);
+        assert_eq!(read(serde_json::json!({ "kind": 1 })), None);
     }
 
     #[test]

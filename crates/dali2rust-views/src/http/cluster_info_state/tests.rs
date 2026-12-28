@@ -14,7 +14,7 @@ fn mark(generation: u32) -> ClusterBirthMarkDto {
 
 fn record(number: u8, generation: u32, name: &str, source: ClusterInfoSource) -> ClusterRecordDto {
     let home_node = home_node(number);
-    ClusterRecordDto { number, home_node, birth_mark: mark(generation), name: name.into(), revision: 1, source }
+    ClusterRecordDto { number, home_node, birth_mark: mark(generation), name: name.into(), revision: 1, source, holds: None }
 }
 
 fn part(adapter: u8, group: u8, number: u8, generation: u32) -> ClusterPartDto {

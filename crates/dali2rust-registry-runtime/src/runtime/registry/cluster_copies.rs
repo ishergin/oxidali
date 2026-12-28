@@ -1,5 +1,5 @@
 use dali2rust_contracts::msg::{
-    fixed_text_64, ClusterBirthMark, ClusterCopyAction, ClusterRecordCopyCommand, ClusterRecordKind, ClusterRecordRef,
+    fixed_text_64, ClusterBirthMark, ClusterChannelKind, ClusterCopyAction, ClusterRecordCopyCommand, ClusterRecordKind, ClusterRecordRef,
     FixedText64,
 };
 use dali2rust_domain::registry::{
@@ -168,6 +168,7 @@ fn copy_view(kind: ClusterRecordKind, entry: &ClusterCopyEntry) -> ClusterRecord
         mark: entry.record.mark,
         name: entry.name.as_str().to_string(),
         revision: entry.revision,
+        holds: ClusterChannelKind::Lamps,
     }
 }
 

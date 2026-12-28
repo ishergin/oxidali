@@ -20,7 +20,7 @@ use crate::http::dispatcher::{publish_batch_and_wait_for_success, CorrelationIdA
 use crate::http::handler::ApiHandler;
 use dali2rust_views::http::types::HttpResponse;
 
-use super::cluster_channel_lamps::ClusterChannelLampsDeps;
+use super::cluster_channel_lamps::{refuse_a_switch, ClusterChannelLampsDeps};
 use super::common::{
     check_body_keys, json_err, json_stream_dto, parse_body_object, parse_resource_id_param, wait_apply_counter,
     write_json_array_items, APPLY_WATCH_BUDGET_MS,
@@ -134,6 +134,9 @@ impl ClusterPartHandler {
     fn put(&self, params: &HashMap<String, String>, body: &[u8]) -> Answer {
         let (adapter, local) = self.path_key(params)?;
         let write = part_write(&parse_body_object(body, PUT_KEYS, PUT_READ_ONLY)?)?;
+        if self.kind == ClusterRecordKind::Channel {
+            refuse_a_switch(&*self.deps.cluster, write.link.record)?;
+        }
         self.commit(adapter, local, Some(write))?;
         Ok(json_stream_dto(self.held(adapter, local)?))
     }

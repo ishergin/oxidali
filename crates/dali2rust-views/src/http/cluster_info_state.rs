@@ -2,8 +2,8 @@ use std::io::{self, Write};
 
 use dali2rust_contracts::msg::{ClusterBirthMark, ClusterRecordKind, ClusterRecordRef, FixedText64};
 use dali2rust_domain::registry::{
-    channel_state, ChannelPartLit, ChannelStateView, ClusterPartKeys, GroupOccupancy, ClusterRecordConflict, ClusterRecordNumbers, CLUSTER_NODE_COUNT,
-    CLUSTER_NUMBERS_PER_NODE, MAX_CLUSTER_COPIES_PER_KIND,
+    channel_state, ChannelPartLit, ChannelStateView, ClusterPartKeys, ClusterSwitchView, GroupOccupancy, ClusterRecordConflict, ClusterRecordNumbers,
+    CLUSTER_NODE_COUNT, CLUSTER_NUMBERS_PER_NODE, MAX_CLUSTER_COPIES_PER_KIND,
 };
 use serde::Serialize;
 
@@ -147,6 +147,10 @@ pub trait ClusterInfoHttpState: Send + Sync {
 
     fn info_behind(&self, _node: u8) -> bool {
         true
+    }
+
+    fn switch(&self, _number: u8) -> Option<ClusterSwitchView> {
+        None
     }
 }
 
@@ -299,7 +303,21 @@ impl<'a> ClusterView<'a> {
         self.channel_view(record, reachable_only).lamps_on
     }
 
+    #[must_use]
+    pub fn switch(&self, number: u8) -> Option<ClusterSwitchView> {
+        self.state.switch(number)
+    }
+
+    fn switch_view(&self, record: &ClusterRecordDto) -> ChannelStateView {
+        let mark = ClusterBirthMark { generation: record.birth_mark.generation, nonce: record.birth_mark.nonce };
+        let on = self.switch(record.number).filter(|held| held.record.mark == mark).and_then(|held| held.on);
+        ChannelStateView { on, lamps_on: on, ..ChannelStateView::default() }
+    }
+
     fn channel_view(&self, record: &ClusterRecordDto, reachable_only: bool) -> ChannelStateView {
+        if record.is_switch() {
+            return self.switch_view(record);
+        }
         let kind = ClusterRecordKind::Channel;
         let held = || self.record_parts(kind, record).filter(|held| held.link != ClusterPartLink::Orphan);
         let reached = move |node: u8| !reachable_only || self.heard_now(node);

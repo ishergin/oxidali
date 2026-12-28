@@ -369,6 +369,12 @@ pub struct PersistableClusterSettingsSlice {
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+pub struct PersistableClusterSlice {
+    pub settings: PersistableClusterSettingsSlice,
+    pub channel_switches: u16,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct ClusterSettingsBeforeTombstonesSlice {
     pub enabled: bool,
     pub cluster_name: String,

@@ -10,7 +10,7 @@ const COMMAND_KIND: u8 = 0;
 const PULSE_KIND: u8 = 1;
 const HELLO_KIND: u8 = 2;
 const INFO_KIND: u8 = 3;
-const FIRST_UNKNOWN_KIND: u8 = 9;
+const FIRST_UNKNOWN_KIND: u8 = 10;
 const FIRST_UNKNOWN_VERSION: u8 = 3;
 const GOLDEN_PULSE_FLAGS: [u8; 2] = [0x01, 0x00];
 

@@ -19,7 +19,7 @@ pub use bounded::{
     FixedText32, FixedText48, FixedText60, FixedText64, FixedText96,
 };
 pub use cluster::{
-    ClusterAction, ClusterBirthMark, ClusterCopyAction, ClusterForwarding, ClusterHintTarget, ClusterLampAddress,
+    ClusterAction, ClusterBirthMark, ClusterChannelKind, ClusterCopyAction, ClusterForwarding, ClusterHintTarget, ClusterLampAddress,
     ClusterLampsAction, ClusterLampsEntry, ClusterLampsRequest, ClusterLampsStage, ClusterLightVerb, ClusterPartLink,
     ClusterPlacementEntity, ClusterPlacementSetting, HaHome,
     ClusterRecallScope, ClusterRecordAction, ClusterRecordKind, ClusterRecordRef, ClusterRelayOutcome, ClusterSourceClass,

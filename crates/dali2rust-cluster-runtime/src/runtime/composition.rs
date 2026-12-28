@@ -13,6 +13,7 @@ use crate::inputs::ClusterInputs;
 use crate::lamps::ClusterLamps;
 use crate::presence::PresenceTiming;
 use crate::relay::RelayComposition;
+use crate::switches::SwitchBoard;
 
 pub type EpochSource = Arc<dyn Fn() -> u32 + Send + Sync>;
 
@@ -70,6 +71,7 @@ pub struct ClusterSeams {
     pub info: Arc<ClusterInfo>,
     pub inputs: Arc<ClusterInputs>,
     pub lamps: Arc<ClusterLamps>,
+    pub switches: Arc<SwitchBoard>,
 }
 
 impl ClusterSeams {
@@ -80,6 +82,7 @@ impl ClusterSeams {
             info: Arc::new(ClusterInfo::new()),
             inputs: Arc::new(ClusterInputs::new(composition.timing)),
             lamps: Arc::new(ClusterLamps::new(composition.timing)),
+            switches: Arc::new(SwitchBoard::new()),
         }
     }
 }

@@ -1,4 +1,4 @@
-use dali2rust_contracts::msg::{ClusterLightVerb, ClusterRecallScope};
+use dali2rust_contracts::msg::{ClusterChannelKind, ClusterLightVerb, ClusterRecallScope};
 
 use super::*;
 use crate::http::cluster_info_state::ClusterInfoSource;
@@ -22,6 +22,7 @@ fn record(number: u8, name: &str) -> ClusterRecordDto {
         name: name.to_owned(),
         revision: 1,
         source: ClusterInfoSource::Own,
+        holds: Some(ClusterChannelKind::Lamps),
     }
 }
 

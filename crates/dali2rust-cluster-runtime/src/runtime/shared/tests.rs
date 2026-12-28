@@ -9,7 +9,8 @@ use dali2rust_contracts::msg::{ColorMode, DeviceType};
 
 use crate::frame::{
     cluster_tag, encode, AdapterScope, DatagramBuffer, Header, InfoPageWriter, InputDevice, InputInfoElement,
-    InputInfoWriter, InputOwner, LampCapabilities, LampInfo, LampInfoElement, LampInfoWriter, NodeClaim, PagePlace, Pulse,
+    BirthMark, InputInfoWriter, InputOwner, LampCapabilities, LampInfo, LampInfoElement, LampInfoWriter, NodeClaim, PagePlace, Pulse,
+    RecordRef, SwitchEntry,
 };
 use crate::inputs::ClusterInputsReadPort;
 use crate::lamps::ClusterLampsReadPort;
@@ -26,6 +27,7 @@ const START_MS: u32 = 100_000;
 const STEP_MS: u32 = 1 << 28;
 const STEPS_PAST_A_WRAP: u32 = 20;
 const DRAWN_EPOCH: u32 = 0x0e90_c400;
+const SWITCH: RecordRef = RecordRef { number: 20, mark: BirthMark { generation: 1, nonce: 7 } };
 
 fn identity(node: u8) -> OwnFacts {
     OwnFacts {
@@ -70,7 +72,7 @@ fn present() -> (ClusterPresence, ClusterCounters) {
 
 fn deliver(presence: &ClusterPresence, counters: &ClusterCounters, bytes: &[u8], link: u32, now_ms: u32) {
     let (info, lamps, inputs) = (ClusterInfo::new(), ClusterLamps::new(TIMING), ClusterInputs::new(TIMING));
-    presence.take_datagram(bytes, Delivery { source: SOURCE, link, now_ms }, counters, Caches { info: &info, lamps: &lamps, inputs: &inputs });
+    presence.take_datagram(bytes, Delivery { source: SOURCE, link, now_ms }, counters, Caches { info: &info, lamps: &lamps, inputs: &inputs, switches: &SwitchBoard::new() });
 }
 
 fn boards(presence: &ClusterPresence) -> usize {
@@ -152,7 +154,7 @@ fn a_late_page_of_a_member_is_stale_and_a_page_of_another_cluster_is_ignored() {
     let (presence, counters) = present();
     let (info, inputs) = (ClusterInfo::new(), ClusterInputs::new(TIMING));
     let take = |bytes: &[u8]| {
-        let caches = Caches { info: &info, lamps: &ClusterLamps::new(TIMING), inputs: &inputs };
+        let caches = Caches { info: &info, lamps: &ClusterLamps::new(TIMING), inputs: &inputs, switches: &SwitchBoard::new() };
         presence.take_datagram(bytes, Delivery { source: SOURCE, link: 0, now_ms: START_MS }, &counters, caches);
     };
     let read = |counter: &AtomicU32| counter.load(Ordering::Relaxed);
@@ -194,7 +196,7 @@ fn command_from(sender_mac: [u8; 6], cluster_name: &str, node: u8, seq: u32) -> 
 fn heard(presence: &ClusterPresence, counters: &ClusterCounters, bytes: &[u8]) -> Option<CommandAdmission> {
     let delivery = Delivery { source: SOURCE, link: presence.link(), now_ms: START_MS };
     let (info, lamps, inputs) = (ClusterInfo::new(), ClusterLamps::new(TIMING), ClusterInputs::new(TIMING));
-    match presence.take_datagram(bytes, delivery, counters, Caches { info: &info, lamps: &lamps, inputs: &inputs })? {
+    match presence.take_datagram(bytes, delivery, counters, Caches { info: &info, lamps: &lamps, inputs: &inputs, switches: &SwitchBoard::new() })? {
         Arrived::Command(heard) => Some(heard.admission),
         Arrived::Input(_) => None,
     }
@@ -281,7 +283,7 @@ fn a_neighbour_s_first_pulse_after_a_reboot_drops_its_cached_lamps() {
     let lamps = ClusterLamps::new(TIMING);
     let take = |bytes: &[u8]| {
         let delivery = Delivery { source: SOURCE, link: 0, now_ms: START_MS };
-        presence.take_datagram(bytes, delivery, &counters, Caches { info: &ClusterInfo::new(), lamps: &lamps, inputs: &ClusterInputs::new(TIMING) });
+        presence.take_datagram(bytes, delivery, &counters, Caches { info: &ClusterInfo::new(), lamps: &lamps, inputs: &ClusterInputs::new(TIMING), switches: &SwitchBoard::new() });
     };
     take(&pulse_of_epoch(1, 7, 1));
     take(&lamp_info_page(1, 7, 2));
@@ -313,7 +315,7 @@ fn a_neighbour_s_first_pulse_after_a_reboot_drops_its_cached_inputs() {
     let inputs = ClusterInputs::new(TIMING);
     let take = |bytes: &[u8]| {
         let delivery = Delivery { source: SOURCE, link: 0, now_ms: START_MS };
-        let caches = Caches { info: &ClusterInfo::new(), lamps: &ClusterLamps::new(TIMING), inputs: &inputs };
+        let caches = Caches { info: &ClusterInfo::new(), lamps: &ClusterLamps::new(TIMING), inputs: &inputs, switches: &SwitchBoard::new() };
         presence.take_datagram(bytes, delivery, &counters, caches);
     };
     take(&pulse_of_epoch(1, 7, 1));
@@ -333,7 +335,7 @@ fn a_neighbour_s_new_boot_heard_first_in_another_frame_still_drops_its_cached_in
     let inputs = ClusterInputs::new(TIMING);
     let take = |bytes: &[u8]| {
         let delivery = Delivery { source: SOURCE, link: 0, now_ms: START_MS };
-        let caches = Caches { info: &ClusterInfo::new(), lamps: &ClusterLamps::new(TIMING), inputs: &inputs };
+        let caches = Caches { info: &ClusterInfo::new(), lamps: &ClusterLamps::new(TIMING), inputs: &inputs, switches: &SwitchBoard::new() };
         presence.take_datagram(bytes, delivery, &counters, caches);
     };
     take(&pulse_of_epoch(1, 7, 1));
@@ -366,7 +368,7 @@ fn input_from(sender_mac: [u8; 6], cluster_name: &str, node: u8, seq: u32, event
 fn input_heard(presence: &ClusterPresence, counters: &ClusterCounters, inputs: &ClusterInputs, bytes: &[u8]) -> Option<u16> {
     let delivery = Delivery { source: SOURCE, link: presence.link(), now_ms: START_MS };
     let info = ClusterInfo::new();
-    match presence.take_datagram(bytes, delivery, counters, Caches { info: &info, lamps: &ClusterLamps::new(TIMING), inputs })? {
+    match presence.take_datagram(bytes, delivery, counters, Caches { info: &info, lamps: &ClusterLamps::new(TIMING), inputs, switches: &SwitchBoard::new() })? {
         Arrived::Input(heard) => Some(heard.event.event_info),
         Arrived::Command(_) => None,
     }
@@ -599,4 +601,28 @@ fn a_running_node_reports_its_block_settled_only_while_the_sender_says_so() {
     assert_eq!(presence.own_status().block, BlockState::Settled);
     presence.note_block_settled(false);
     assert_eq!(presence.own_status().block, BlockState::Listening);
+}
+
+fn switch_state(sender_mac: [u8; 6], cluster_name: &str, node: u8) -> Vec<u8> {
+    let header = Header { cluster_tag: cluster_tag(cluster_name), sender_mac, boot_epoch: 7, node_no: node, seq: 1 };
+    let packed = SwitchPage::pack(&[SwitchEntry { number: SWITCH.number, mark: SWITCH.mark, on: true, at_ms: 5, by: node }]);
+    let mut buffer: DatagramBuffer = [0; MAX_CLUSTER_DATAGRAM_BYTES];
+    let len = encode(&header, &Frame::SwitchState(SwitchPage::of(9, &packed)), &mut buffer).expect("a switch page fits");
+    buffer[..len].to_vec()
+}
+
+#[test]
+fn a_switch_state_is_taken_from_any_board_of_the_cluster_the_pair_partner_included() {
+    let (info, lamps, inputs) = (ClusterInfo::new(), ClusterLamps::new(TIMING), ClusterInputs::new(TIMING));
+    let heard = |bytes: &[u8]| {
+        let (presence, counters) = present();
+        let switches = SwitchBoard::new();
+        let delivery = Delivery { source: SOURCE, link: presence.link(), now_ms: START_MS };
+        presence.take_datagram(bytes, delivery, &counters, Caches { info: &info, lamps: &lamps, inputs: &inputs, switches: &switches });
+        switches.holds(SWITCH)
+    };
+    assert!(heard(&switch_state(NEIGHBOUR_MAC, NAME, 1)), "a neighbour");
+    assert!(heard(&switch_state(NEIGHBOUR_MAC, NAME, 0)), "the other board of the pair");
+    assert!(!heard(&switch_state(NEIGHBOUR_MAC, "elsewhere", 1)), "another cluster");
+    assert!(!heard(&switch_state(OWN_MAC, NAME, 1)), "an own frame that came back");
 }

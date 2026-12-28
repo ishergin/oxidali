@@ -1,6 +1,6 @@
 use dali2rust_contracts::msg::{
-    ClusterBirthMark, ClusterRecordAction, ClusterRecordKind, ClusterRecordTakeBackCommand, ClusterRecordUpdateCommand,
-    ClusterTakenRecord, FixedText64,
+    ClusterBirthMark, ClusterChannelKind, ClusterRecordAction, ClusterRecordKind, ClusterRecordTakeBackCommand,
+    ClusterRecordUpdateCommand, ClusterTakenRecord, FixedText64,
 };
 use dali2rust_domain::registry::{
     block_index, cluster_block, default_record_name, is_cluster_record_number, next_record_index,
@@ -20,6 +20,7 @@ pub(crate) struct ClusterRecordEntry {
     pub mark: ClusterBirthMark,
     pub name: FixedText64,
     pub revision: u32,
+    pub holds: ClusterChannelKind,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -44,6 +45,16 @@ impl ClusterRecordBlock {
 
     fn live(&self) -> u16 {
         self.entries.iter().fold(0, |mask, entry| mask | 1 << entry.index)
+    }
+
+    pub(crate) fn switches(&self) -> u16 {
+        self.entries.iter().filter(|entry| entry.holds.is_switch()).fold(0, |mask, entry| mask | 1 << entry.index)
+    }
+
+    pub(crate) fn note_switches(&mut self, switches: u16) {
+        for entry in self.entries.iter_mut().filter(|entry| switches & 1 << entry.index != 0) {
+            entry.holds = ClusterChannelKind::Switch;
+        }
     }
 
     fn generation(&self, index: u8) -> u32 {
@@ -135,12 +146,12 @@ pub(crate) fn plan_record_edit(
     let kind = request.command.kind;
     let block = records.block(kind);
     match request.command.action {
-        ClusterRecordAction::Create { number, nonce, node: settled } => {
+        ClusterRecordAction::Create { number, nonce, node: settled, holds } => {
             if settled != node {
                 return Err(ClusterRefusal::Record(ClusterRecordConflict::BlockUnsettled));
             }
             let entry = created(block, node, number, nonce, request)?;
-            Ok(RecordEdit::Put { kind, entry })
+            Ok(RecordEdit::Put { kind, entry: ClusterRecordEntry { holds, ..entry } })
         }
         ClusterRecordAction::Rename { number, revision } => {
             let held = held_at(block, node, number, revision)?;
@@ -168,7 +179,7 @@ fn created(
     let index = create_index(block, node, number)?;
     let generation = block.generation(index).checked_add(1).ok_or(ClusterRefusal::OutOfRange)?;
     let name = named(request.name, request.command.kind, cluster_block(node).start() + index);
-    Ok(ClusterRecordEntry { index, mark: ClusterBirthMark { generation, nonce }, name, revision: 1 })
+    Ok(ClusterRecordEntry { index, mark: ClusterBirthMark { generation, nonce }, name, revision: 1, holds: ClusterChannelKind::Lamps })
 }
 
 fn create_index(block: &ClusterRecordBlock, node: u8, number: Option<u8>) -> Result<u8, ClusterRefusal> {
@@ -218,6 +229,7 @@ fn record_view(kind: ClusterRecordKind, node: u8, entry: &ClusterRecordEntry) ->
         mark: entry.mark,
         name: entry.name.as_str().to_string(),
         revision: entry.revision,
+        holds: entry.holds,
     }
 }
 
@@ -236,7 +248,7 @@ fn taken_entry(block: &ClusterRecordBlock, index: u8, floor: u32, taken: &Cluste
     let free_nonce = !block.entries.iter().any(|held| held.mark.nonce == mark.nonce);
     let named = taken.name.as_str().len() <= MAX_CLUSTER_RECORD_NAME_BYTES;
     (empty && newer && free_nonce && named && taken.revision >= 1)
-        .then(|| ClusterRecordEntry { index, mark, name: taken.name.clone(), revision: taken.revision })
+        .then(|| ClusterRecordEntry { index, mark, name: taken.name.clone(), revision: taken.revision, holds: ClusterChannelKind::Lamps })
 }
 
 fn refreshed_entry(block: &ClusterRecordBlock, index: u8, taken: &ClusterTakenRecord) -> Option<ClusterRecordEntry> {
@@ -371,6 +383,7 @@ pub(crate) fn stored_block(
             mark: ClusterBirthMark { generation: record.generation, nonce: record.nonce },
             name: dali2rust_contracts::msg::fixed_text_64(&record.name),
             revision: record.revision,
+            holds: ClusterChannelKind::Lamps,
         });
     }
     Some(block)
@@ -385,10 +398,10 @@ mod tests {
     use dali2rust_domain::registry::{ClusterSettingsReadPort, ClusterSettingsView};
 
     use super::super::cluster_settings::{
-        decode_cluster_settings, hydrate_cluster_settings_inner, persistable_snapshot, ClusterPatch,
+        decode_cluster_settings, hydrate_cluster_settings_inner, persistable_snapshot, stored_snapshot, ClusterPatch,
     };
     use super::super::persistence_slices::{
-        encode_persistence_blob, PersistableClusterSettingsSlice, PersistenceEnvelope,
+        encode_persistence_blob, PersistableClusterSettingsSlice, PersistableClusterSlice, PersistenceEnvelope,
         CLUSTER_SETTINGS_SLICE_VERSION,
     };
     use std::sync::atomic::{AtomicU32, Ordering};
@@ -413,7 +426,7 @@ mod tests {
     }
 
     fn create_with(kind: ClusterRecordKind, number: Option<u8>, nonce: u32) -> ClusterPatch {
-        record(kind, ClusterRecordAction::Create { number, nonce, node: UNSET_NODE })
+        record(kind, ClusterRecordAction::Create { number, nonce, node: UNSET_NODE, holds: ClusterChannelKind::Lamps })
     }
 
     fn record_name(text: &str) -> ClusterPatch {
@@ -647,10 +660,10 @@ mod tests {
     fn a_create_made_for_another_node_number_issues_no_number() {
         let store = RegistryStore::with_adapter_count(1);
         commit(&store, vec![node_number(3)]).expect("node 3");
-        let stale = commit_staged(&store, vec![record(CHANNEL, ClusterRecordAction::Create { number: None, nonce: NONCE, node: 2 })]);
+        let stale = commit_staged(&store, vec![record(CHANNEL, ClusterRecordAction::Create { number: None, nonce: NONCE, node: 2, holds: ClusterChannelKind::Lamps })]);
         assert_eq!(stale, conflict(ClusterRecordConflict::BlockUnsettled));
         assert!(!store.cluster_record_numbers(CHANNEL).any(), "the number stays unissued");
-        let settled = commit_staged(&store, vec![record(CHANNEL, ClusterRecordAction::Create { number: None, nonce: NONCE, node: 3 })]);
+        let settled = commit_staged(&store, vec![record(CHANNEL, ClusterRecordAction::Create { number: None, nonce: NONCE, node: 3, holds: ClusterChannelKind::Lamps })]);
         settled.expect("created for the node it settled for");
     }
 
@@ -706,12 +719,12 @@ mod tests {
         let mut slice = stored_with_records();
         assert_eq!(slice.channel_tombstones, vec![PersistableClusterTombstone { index: 1, generation: 1, nonce: slice.channel_tombstones[0].nonce }]);
         let mut restored = Inner::default();
-        hydrate_cluster_settings_inner(&mut restored, &decoded(&slice).expect("decodes"));
+        hydrate_cluster_settings_inner(&mut restored, &stored(decoded(&slice).expect("decodes")));
         assert_eq!(restored.cluster_records.channels.tombstone(1).map(|mark| mark.generation), Some(1));
         slice.channel_tombstones.push(PersistableClusterTombstone { index: 2, generation: 1, nonce: 7 });
         slice.channel_tombstones.push(PersistableClusterTombstone { index: 16, generation: 1, nonce: 7 });
         let mut restored = Inner::default();
-        hydrate_cluster_settings_inner(&mut restored, &decoded(&slice).expect("a broken tombstone costs no record"));
+        hydrate_cluster_settings_inner(&mut restored, &stored(decoded(&slice).expect("a broken tombstone costs no record")));
         assert_eq!(restored.cluster_records.channels.tombstone(2), None, "a generation never issued");
         assert!(restored.cluster_records.channels.tombstone(1).is_some());
         assert!(restored.cluster_records.channels.entry(1).is_some());
@@ -727,16 +740,39 @@ mod tests {
         slice
     }
 
+    fn stored(settings: PersistableClusterSettingsSlice) -> PersistableClusterSlice {
+        PersistableClusterSlice { settings, channel_switches: 0 }
+    }
+
     fn decoded(slice: &PersistableClusterSettingsSlice) -> Option<PersistableClusterSettingsSlice> {
         let envelope = PersistenceEnvelope { version: CLUSTER_SETTINGS_SLICE_VERSION, data: slice.clone() };
-        decode_cluster_settings(&encode_persistence_blob(&envelope).expect("encode")).ok()
+        decode_cluster_settings(&encode_persistence_blob(&envelope).expect("encode")).ok().map(|slice| slice.settings)
+    }
+
+    #[test]
+    fn a_channel_made_a_switch_stays_one_through_a_rename_and_the_stored_slice() {
+        let store = RegistryStore::with_adapter_count(1);
+        let holds = ClusterChannelKind::Switch;
+        let switch = record(CHANNEL, ClusterRecordAction::Create { number: Some(4), nonce: NONCE, node: 0, holds });
+        commit(&store, vec![switch, record_name("Away")]).expect("created");
+        commit(&store, vec![create(CHANNEL, Some(5))]).expect("created");
+        let rename = record(CHANNEL, ClusterRecordAction::Rename { number: 4, revision: 1 });
+        commit(&store, vec![rename, record_name("Nobody home")]).expect("renamed");
+        assert_eq!([4, 5].map(|number| held(&store, CHANNEL, number).holds), [holds, ClusterChannelKind::Lamps]);
+        let written = stored_snapshot(&store.read_inner());
+        let envelope = PersistenceEnvelope { version: CLUSTER_SETTINGS_SLICE_VERSION, data: written };
+        let read = decode_cluster_settings(&encode_persistence_blob(&envelope).expect("encode")).expect("decodes");
+        let mut restored = Inner::default();
+        hydrate_cluster_settings_inner(&mut restored, &read);
+        assert_eq!(restored.cluster_records, store.read_inner().cluster_records);
+        assert_eq!(restored.cluster_records.channels.switches(), 1 << 4);
     }
 
     #[test]
     fn records_and_generations_survive_the_stored_slice() {
         let slice = stored_with_records();
         let mut restored = Inner::default();
-        hydrate_cluster_settings_inner(&mut restored, &decoded(&slice).expect("decodes"));
+        hydrate_cluster_settings_inner(&mut restored, &stored(decoded(&slice).expect("decodes")));
         let channel = restored.cluster_records.channels.entry(1).expect("channel");
         assert_eq!((channel.name.as_str(), channel.mark.generation, channel.mark.nonce), ("Hall", 2, NONCE));
         assert_eq!(restored.cluster_records.channels.generations[1], 2);
@@ -864,7 +900,7 @@ mod tests {
         take(&store, 4, 6, None);
         let slice = persistable_snapshot(&store.read_inner());
         let mut restored = Inner::default();
-        hydrate_cluster_settings_inner(&mut restored, &decoded(&slice).expect("decodes"));
+        hydrate_cluster_settings_inner(&mut restored, &stored(decoded(&slice).expect("decodes")));
         assert_eq!(restored.cluster_records.channels.entry(2).expect("taken").mark.generation, 3);
         assert_eq!(restored.cluster_records.channels.generations[4], 6);
     }

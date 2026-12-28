@@ -1,4 +1,4 @@
-use dali2rust_contracts::msg::ClusterRecordKind;
+use dali2rust_contracts::msg::{ClusterChannelKind, ClusterRecordKind};
 use dali2rust_domain::registry::{
     cluster_block, ClusterCopyReadPort, ClusterPartKeys, ClusterPartReadPort, ClusterPartView, ClusterRecordNumbers,
     ClusterRecordReadPort, ClusterRecordView,
@@ -22,7 +22,7 @@ struct FullBlock {
 impl ClusterRecordReadPort for FullBlock {
     fn cluster_record(&self, kind: ClusterRecordKind, number: u8) -> Option<ClusterRecordView> {
         let home_node = self.node;
-        Some(ClusterRecordView { kind, number, home_node, mark: MARK, name: LONG_NAME.to_owned(), revision: 1 })
+        Some(ClusterRecordView { kind, number, home_node, mark: MARK, name: LONG_NAME.to_owned(), revision: 1, holds: ClusterChannelKind::Lamps })
     }
 
     fn cluster_record_numbers(&self, _kind: ClusterRecordKind) -> ClusterRecordNumbers {

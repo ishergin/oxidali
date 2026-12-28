@@ -1193,6 +1193,7 @@ fn wire_cluster_parts(
         lamps: Arc::clone(&ports.lamps),
         operations: Arc::clone(&relay.operations),
         cluster_lamps: Arc::clone(cluster_lamps),
+        cluster: Arc::clone(cluster),
     });
     let builder = wire_channel_lamps(builder, &lamps, (cluster, relay));
     let deps = Arc::new(ClusterPartDeps {

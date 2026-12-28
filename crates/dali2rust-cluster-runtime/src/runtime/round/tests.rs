@@ -1,5 +1,5 @@
 use dali2rust_bsp::psram::PsramBox;
-use dali2rust_contracts::msg::{fixed_text_64, ClusterBirthMark, FixedText32};
+use dali2rust_contracts::msg::{fixed_text_64, ClusterBirthMark, ClusterChannelKind, FixedText32};
 use dali2rust_domain::registry::{ClusterRecordNumbers, ClusterRecordView};
 
 use super::*;
@@ -76,7 +76,7 @@ impl ClusterRecordReadPort for Registry {
     fn cluster_record(&self, kind: ClusterRecordKind, number: u8) -> Option<ClusterRecordView> {
         let live = self.live.as_ref()?;
         let name = live.name.as_str().into();
-        Some(ClusterRecordView { kind, number, home_node: 5, mark: live.mark, name, revision: live.revision })
+        Some(ClusterRecordView { kind, number, home_node: 5, mark: live.mark, name, revision: live.revision, holds: ClusterChannelKind::Lamps })
     }
 
     fn cluster_record_numbers(&self, _kind: ClusterRecordKind) -> ClusterRecordNumbers {
