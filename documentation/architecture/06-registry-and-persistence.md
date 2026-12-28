@@ -264,7 +264,8 @@ record in a DT8 colour mode, and a record without colour keeps its mode.
 - A deleted channel leaves its birth mark as a tombstone at the slice's tail, one per
   number in the node's block, replaced by the next delete of that number and dropped when
   the node number changes. A broken tombstone is dropped alone. The tail grows like the DALI settings slice's: a slice stored
-  before it decodes with no tombstones, and nothing is reset.
+  before it decodes with no tombstones, and nothing is reset. After them, on the
+  same terms, a mask of the channels that are switches.
 - The node's parts — a group or a scene of one adapter linked to a channel or
   cluster-scene record — live in two slices of their own, `cluster_channel_parts` and
   `cluster_scene_parts`, so a part is not a reason to bump the settings slice. The
@@ -412,6 +413,8 @@ record in a DT8 colour mode, and a record without colour keeps its mode.
   already had as actions, never over an action that is there; a read brings nothing. A row keeps
   whether the button's part follows the action or is the operator's own; a part the button changed
   by itself becomes its own, and rebinding a lamp writes nothing to the button.
+  What the keys' indicators show is a second list at its tail, held, moved and transferred as actions
+  are; an older slice decodes with none.
 - What a standby changed while it led the bus lives in `pair_edits`, at version 1: per changed
   slice, the versions the change was made on. It is written ahead of the change by the
   replication runtime's wrapper of the slice store, belongs to this unit and never transfers. An

@@ -25,7 +25,7 @@
 
 | Семейство | События | Издатель | Потребители | Доставка |
 |---|---|---|---|---|
-| Изменения реестра | `AdapterSettingsChangedEvent`, `VirtualLampChangedEvent`, `PhysicalDeviceChangedEvent`, `GroupChangedEvent`, `GroupMatrixChangedEvent`, `SceneChangedEvent`, `SceneMatrixChangedEvent`, `InputDeviceChangedEvent`, `KeyActionsChangedEvent` | registry worker | WS; MQTT (лампы, устройства, группы, матрица групп, сцены, устройства ввода); правила (лампы, устройства, группы, сцены, устройства ввода — перекомпиляция имён) | best-effort |
+| Изменения реестра | `AdapterSettingsChangedEvent`, `VirtualLampChangedEvent`, `PhysicalDeviceChangedEvent`, `GroupChangedEvent`, `GroupMatrixChangedEvent`, `SceneChangedEvent`, `SceneMatrixChangedEvent`, `InputDeviceChangedEvent`, `KeyActionsChangedEvent` | registry worker | WS; MQTT (лампы, устройства, группы, матрица групп, сцены, устройства ввода, действия клавиш); правила (лампы, устройства, группы, сцены, устройства ввода — перекомпиляция имён) | best-effort |
 | Расписания HCL | `HclScheduleChangedEvent` | registry worker | HCL, дисплей | best-effort |
 | Runtime | `RuntimeStateChangedEvent` | registry worker | WS, MQTT, HCL, правила | best-effort |
 | Настройки | `PollerSettingsChangedEvent`, `DaliSettingsChangedEvent`, `HomeAssistantSettingsChangedEvent`, `RedundancySettingsChangedEvent`, `PoliciesChangedEvent`, `DisplaySettingsChangedEvent`, `ClusterSettingsChangedEvent` | registry worker | поллер; арбитраж, правила и кластер; — ; воркер репликации; — ; дисплей; кластер | best-effort |
@@ -39,6 +39,7 @@
 | Присутствие кнопок DB4B | [ниже](#присутствие-кнопок-db4b) | `DaliWorker`, поллер, реестр | реестр, поллер, WS | по виду |
 | Отказоустойчивость | [ниже](#отказоустойчивость) | `DaliWorker`, арбитраж, реестр, хранилище слайсов, HTTP | по виду | по виду |
 | Правила | `RulesChangedEvent`, `RulesActivationEvent` | rules worker | WS | best-effort |
+| Светодиод клавиши | `KeyIndicatorChangedEvent` | rules worker | WS, MQTT | **required** |
 | Home Assistant | `HomeAssistantDiscoveryPublishedEvent` | MQTT bridge | operation tracker | **required** |
 | Сообщения брокера | `MqttRuleMessageEvent` | MQTT bridge | правила (`when mqtt`) | **required** |
 | Кластер | `ClusterStateChangedEvent` | воркер кластера | WS, мост Home Assistant (лицо, только пробуждение) | best-effort |
@@ -234,7 +235,12 @@
 Отказ операции с той же корреляцией отпускает действие. То же событие
 выходит, когда действия принесла, унесла на другой адрес или потеряла сама кнопка. Потерянный
 `KeyActionsChangedEvent` стоит одной клавиши до следующего изменения, поэтому движок правил
-перечитывает действия и по своему таймеру.
+перечитывает действия и по своему таймеру. То же событие и та же ревизия говорят о смене строки
+светодиода клавиши.
+
+`KeyIndicatorChangedEvent` (**required**) — что контроллер велит светодиоду клавиши: `lit` — горит, не
+горит или `None`, пока неизвестно. Это единственный носитель своего состояния клавиши для Home
+Assistant; кадр на провод о нём не говорит: светодиод погашен и у неизвестного.
 
 `Dali103ButtonReplacedEvent` (**required**) — новая кнопка с серийным номером `serial` ответила на
 старом адресе: реестр отдаёт ей имя, заметки, действия и инстансы прежней и забывает адрес, с которого она ушла.

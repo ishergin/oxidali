@@ -356,13 +356,15 @@ impl MockRuleTopics {
     }
 }
 
+type KeyAddress = (u8, u8, u8);
+
 #[derive(Debug, Default)]
 pub struct MockKeyLights {
-    lit: Mutex<Vec<((u8, u8, u8), bool)>>,
+    lit: Mutex<Vec<(KeyAddress, bool)>>,
 }
 
 impl MockKeyLights {
-    pub fn light(&self, key: (u8, u8, u8), lit: bool) {
+    pub fn light(&self, key: KeyAddress, lit: bool) {
         let mut held = self.lit.lock().unwrap_or_else(|e| e.into_inner());
         held.retain(|(at, _)| *at != key);
         held.push((key, lit));

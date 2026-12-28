@@ -1,6 +1,6 @@
 # ADR-035: The cluster: installations on one Ethernet segment, channels as records
 
-Status: Accepted; amends ADR-032; amended by ADR-036 and ADR-037
+Status: Accepted; amends ADR-032; amended by ADR-036, ADR-037 and ADR-039
 Date: 2026-11-26
 
 ## Context
@@ -130,7 +130,8 @@ a record still being created, shows an orphan until the next set; that is displa
 since the executor matches the mark in the frame and never reads the judgement.
 
 A channel has no level of its own. Nodes report how many members are lit, and the channel
-is on when some node was commanded on and has a lit member.
+is on when some node was commanded on and has a lit member. A channel made as a switch has no
+members and a state of its own ([ADR-039](ADR-039-a-cluster-channel-without-lamps.md)).
 
 ### What a datagram may change
 
