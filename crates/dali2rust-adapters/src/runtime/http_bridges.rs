@@ -1427,6 +1427,7 @@ fn instance_dto(view: &dali2rust_registry_runtime::InstanceView) -> InstanceDto 
 }
 
 use dali2rust_contracts::msg::KeyAddress;
+use dali2rust_domain::key_actions::indicator::{KeyIndicator, KeyPlace};
 use dali2rust_domain::key_actions::save::{push_of, ButtonNow, KeyEvents, KeyNow};
 use dali2rust_domain::key_actions::standin::{standin_in, standin_of, Standin};
 use dali2rust_domain::key_actions::{KeyAction, KeyActionsReadPort, KeyGesture};
@@ -1434,6 +1435,7 @@ use dali2rust_registry_runtime::InstanceView;
 use dali2rust_rules_model::{key_rules, rule_text, KeyOrigin};
 use dali2rust_rules_runtime::{KeySource, RulesStore};
 use dali2rust_views::http::key_actions::{KeyActionsHttpState, KeyDetailDto, KeyDto};
+use dali2rust_views::http::key_indicators::KeyIndicatorDto;
 
 const PRIMARY_ADAPTER: u8 = 0;
 const DOUBLE_TIMER_SLOT: usize = 1;
@@ -1542,6 +1544,14 @@ impl KeyActionsHttpState for KeyActionsBridge {
 
     fn standin_of(&self, adapter_id: u8, action: &KeyAction) -> Option<Standin> {
         standin_of(action, &|target| self.store.wire_target(adapter_id, target))
+    }
+
+    fn indicators(&self, adapter_id: u8, short_address: u8) -> Vec<KeyIndicatorDto> {
+        let shown = |(place, indicator): (KeyPlace, KeyIndicator)| {
+            let key = InputRef { adapter_id, device_short_address: short_address, instance_number: place.instance_number };
+            KeyIndicatorDto::new(place.instance_number, &indicator, self.rules.indicator_lit(&key))
+        };
+        self.store.key_indicators_of((adapter_id, short_address)).into_iter().map(shown).collect()
     }
 }
 

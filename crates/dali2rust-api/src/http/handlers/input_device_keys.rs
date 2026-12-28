@@ -24,6 +24,8 @@ use crate::http::handlers::common::{
 };
 use crate::http::handlers::operation_dispatch::publish_begin_then_operation_series;
 
+mod indicator;
+
 type PathParams = std::collections::HashMap<String, String>;
 type Answer = Result<HttpResponse, HttpResponse>;
 
@@ -36,6 +38,7 @@ pub enum InputDeviceKeysRoute {
     Get,
     Put,
     Delete,
+    PutIndicator,
 }
 
 pub struct InputDeviceKeysHandler {
@@ -76,6 +79,9 @@ impl InputDeviceKeysHandler {
             let write = move |out: &mut dyn Write| write_keys(keys.as_ref(), (adapter_id, short_address), out);
             return Ok(HttpResponse::json_stream(200, Box::new(write)));
         }
+        if self.route == InputDeviceKeysRoute::PutIndicator {
+            return self.put_indicator(&device, params, body);
+        }
         let (key, gesture) = key_of(&device, params)?;
         match self.route {
             InputDeviceKeysRoute::Put => {
@@ -105,10 +111,13 @@ impl InputDeviceKeysHandler {
     }
 
     fn carry_out(&self, corr: u64, key: KeyAddress, gesture: KeyGesture, action: Option<&KeyAction>, planned: &Planned) -> Answer {
-        let plan = &planned.plan;
         self.hold(corr, key, action, planned)?;
+        self.written_or(corr, key, &planned.plan, || self.shown(&key, gesture))
+    }
+
+    fn written_or(&self, corr: u64, key: KeyAddress, plan: &KeyPlan, shown: impl FnOnce() -> Answer) -> Answer {
         if !plan.needs_the_button() {
-            return self.shown(&key, gesture);
+            return shown();
         }
         let operation = format!("inp-key-{}-{}-{}", key.registry_adapter_id, key.short_address, key.instance_number);
         let operation = OperationKey::of(&operation, corr);

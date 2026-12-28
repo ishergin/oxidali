@@ -1,12 +1,14 @@
 use std::io::{self, Write};
 
 use dali2rust_contracts::msg::KeyAddress;
+use dali2rust_domain::key_actions::indicator::KeyPlace;
 use dali2rust_domain::key_actions::save::KeyNow;
 use dali2rust_domain::key_actions::standin::Standin;
 use dali2rust_domain::key_actions::{KeyAction, KeyCommands, KeyEffect, KeyGesture, KeyStep, KeyTarget, KeyVerb};
 use serde::Serialize;
 
 use super::button_settings::ButtonStandinDto;
+use super::key_indicators::KeyIndicatorDto;
 
 mod parse;
 
@@ -25,7 +27,9 @@ pub fn write_keys(state: &dyn KeyActionsHttpState, (adapter_id, short_address): 
         }
     });
     told?;
-    out.write_all(b"]}")
+    out.write_all(br#"],"indicators":"#)?;
+    serde_json::to_writer(&mut *out, &state.indicators(adapter_id, short_address))?;
+    out.write_all(b"}")
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -218,6 +222,13 @@ pub trait KeyActionsHttpState: Send + Sync {
     fn key(&self, key: &KeyAddress, gesture: KeyGesture) -> Option<KeyDetailDto>;
     fn now(&self, key: &KeyAddress, gesture: KeyGesture) -> KeyNow;
     fn standin_of(&self, adapter_id: u8, action: &KeyAction) -> Option<Standin>;
+    fn indicators(&self, adapter_id: u8, short_address: u8) -> Vec<KeyIndicatorDto>;
+
+    fn indicator(&self, key: &KeyPlace) -> KeyIndicatorDto {
+        let KeyPlace { registry_adapter_id, short_address, instance_number } = *key;
+        let mut held = self.indicators(registry_adapter_id, short_address).into_iter();
+        held.find(|row| row.instance == instance_number).unwrap_or_else(|| KeyIndicatorDto::off(instance_number))
+    }
 }
 
 #[cfg(test)]

@@ -3,7 +3,7 @@ use dali2rust_domain::registry::MAX_ADAPTERS;
 use dali2rust_rules_model::InputDeviceRef;
 
 use super::RulesWorker;
-use crate::runtime::keys::{knobs_of, rules_of};
+use crate::runtime::keys::{indicators_of, knobs_of, rules_of};
 
 impl RulesWorker {
     pub(super) fn reload_keys_on_a_tick(&mut self) {
@@ -22,6 +22,8 @@ impl RulesWorker {
         let rules = rules_of(&actions, &adapters, self.clock_is_set);
         self.engine.set_key_rules(rules, self.world.now_ms());
         self.engine.set_knobs(knobs_of(&actions));
+        let indicators = indicators_of(&self.keys.key_indicators(), &actions, &adapters);
+        self.indicators.set(indicators, self.world.now_ms());
         self.store_engine_cells();
     }
 

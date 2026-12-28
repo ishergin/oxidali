@@ -5,6 +5,7 @@ use crate::dali::dev103::ButtonEvent;
 use crate::registry::{is_cluster_record_number, GROUP_COUNT, MAX_ADAPTERS, SCENE_COUNT, VIRTUAL_LAMP_COUNT};
 
 pub use gesture::KeyGesture;
+use indicator::{KeyIndicator, KeyPlace};
 
 pub use dali2rust_button_record::{step::PAUSE_MAX_MS as MAX_WAIT_MS, MAX_STEPS as MAX_KEY_STEPS};
 
@@ -135,6 +136,7 @@ pub trait KeyActionsReadPort: Send + Sync {
     fn key_actions_revision(&self) -> u32;
     fn key_actions(&self) -> Vec<(KeyAddress, KeyAction)>;
     fn key_action(&self, key: &KeyAddress) -> Option<KeyAction>;
+    fn key_indicators(&self) -> Vec<(KeyPlace, KeyIndicator)>;
 }
 
 #[must_use]
@@ -202,6 +204,12 @@ impl KeyAction {
             KeyEffect::Commands(commands) => commands.repeats,
             _ => false,
         }
+    }
+
+    #[must_use]
+    pub fn drives_a_light(&self) -> bool {
+        let names_none = matches!(self.effect, KeyEffect::NextScene { .. } | KeyEffect::AllOff);
+        names_none || self.every_target().next().is_some()
     }
 
     pub fn every_target(&self) -> impl Iterator<Item = KeyTarget> + '_ {
@@ -276,6 +284,7 @@ impl KeyCommands {
 }
 
 mod gesture;
+pub mod indicator;
 pub mod mode;
 pub mod save;
 pub mod standin;

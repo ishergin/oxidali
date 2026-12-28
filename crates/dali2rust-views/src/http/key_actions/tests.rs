@@ -181,6 +181,7 @@ fn only_a_turn_has_another_way_round_without_the_controller() {
 }
 
 const KEYS_AT_MOST: usize = 128;
+const INSTANCES_AT_MOST: usize = 32;
 const ROW_CEILING_BYTES: usize = 512;
 const LIST_CEILING_BYTES: usize = 512 * 1024;
 
@@ -233,6 +234,10 @@ impl KeyActionsHttpState for Fullest {
 
     fn standin_of(&self, _adapter_id: u8, _action: &KeyAction) -> Option<Standin> {
         None
+    }
+
+    fn indicators(&self, _adapter_id: u8, _short_address: u8) -> Vec<KeyIndicatorDto> {
+        vec![KeyIndicatorDto { channel: Some(31), ..KeyIndicatorDto::off(31) }; INSTANCES_AT_MOST]
     }
 }
 

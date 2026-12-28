@@ -66,13 +66,18 @@ impl RulesWorker {
     }
 
     pub(super) fn feed(&mut self, input: EngineInput<'_>, run_corr: Option<u64>) {
-        if !self.engine.reads_the_world(&input) {
+        let runs_rules = self.engine.reads_the_world(&input);
+        if !runs_rules && self.indicators.is_empty() {
             return;
         }
         let from_failure = matches!(input, EngineInput::RuleFailed { .. });
         let started = self.world.now_ms();
         let snapshot = self.snapshot(started, &input);
-        let outcomes = self.engine.handle(input, &snapshot);
+        let mut outcomes = self.indicators.hear(&input, &snapshot);
+        self.engine.note(&outcomes, &snapshot);
+        if runs_rules {
+            outcomes.extend(self.engine.handle(input, &snapshot));
+        }
         let asks = self.engine.take_asks();
         let mut failed_rules: Vec<usize> = Vec::new();
         for (index, outcome) in outcomes.iter().enumerate() {
@@ -88,7 +93,7 @@ impl RulesWorker {
         }
     }
 
-    fn ask_the_wire(&self, asks: &[LightTarget]) {
+    pub(super) fn ask_the_wire(&self, asks: &[LightTarget]) {
         for target in asks {
             let Some((scope, virtual_lamp_id, group_id, registry_adapter_id)) = scope_of(target) else {
                 continue;
@@ -112,6 +117,21 @@ impl RulesWorker {
         rules_chain_correlation(chain_depth_byte(depth), sequence)
     }
 
+    pub(super) fn executor<'a>(&'a self, rule: &'a str, depth: u8) -> EffectExecutor<'a> {
+        EffectExecutor {
+            publisher: &self.publisher,
+            bus_id: self.bus_id,
+            counters: &self.counters,
+            rule,
+            correlation: &self.correlation,
+            liveness: &self.liveness,
+            depth,
+            sequence: &self.chain_sequence,
+            issued: RefCell::new(Vec::new()),
+            ingress_full: Cell::new(false),
+        }
+    }
+
     pub(super) fn execute_outcome(
         &mut self,
         outcome: &ActivationOutcome,
@@ -119,18 +139,7 @@ impl RulesWorker {
         corr: u64,
         started: u64,
     ) -> bool {
-        let executor = EffectExecutor {
-            publisher: &self.publisher,
-            bus_id: self.bus_id,
-            counters: &self.counters,
-            rule: &outcome.rule,
-            correlation: &self.correlation,
-            liveness: &self.liveness,
-            depth: chain_depth_byte(outcome.depth),
-            sequence: &self.chain_sequence,
-            issued: RefCell::new(Vec::new()),
-            ingress_full: Cell::new(false),
-        };
+        let executor = self.executor(&outcome.rule, chain_depth_byte(outcome.depth));
         let report = if outcome.dry || self.left_to_others {
             ExecutionReport::default()
         } else {

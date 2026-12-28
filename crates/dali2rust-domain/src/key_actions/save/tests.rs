@@ -2,6 +2,7 @@ use dali2rust_button_record::{PortMode, SettingsWriter, Step, Target};
 
 use super::super::{KeyCommands, KeyEffect, KeyTarget};
 use super::*;
+use dali2rust_contracts::msg::KeyIndicatorShows;
 
 const KEY: (u8, KeyGesture) = (1, KeyGesture::Button(ButtonEvent::ShortPress));
 const HOLD: (u8, KeyGesture) = (1, KeyGesture::Button(ButtonEvent::LongPressStart));
@@ -263,4 +264,19 @@ fn the_events_of_a_knob_in_a_record_are_asked_for_at_the_knob_and_at_its_push() 
     };
     assert_eq!(of(PortMode::EncoderWithPushAndKey), [(0, POSITION), (1, EDGES)]);
     assert_eq!(of(PortMode::EncoderAndTwoKeys), [(0, POSITION)]);
+}
+
+#[test]
+fn an_indicator_opens_the_event_only_when_it_counts_presses_the_controller_does_not_hear() {
+    let indicator = |shows| KeyIndicator::of(KEY.1, shows).expect("an indicator");
+    let own = indicator(KeyIndicatorShows::Own { channel: None });
+    let light = indicator(KeyIndicatorShows::Light);
+    let hears = button(None, None);
+    assert_eq!(hears.plan_to_show(&own), Ok(KeyPlan::default()));
+    let deaf = KeyNow { events: events(2, 0, 0), ..hears };
+    assert_eq!(deaf.plan_to_show(&light), Ok(KeyPlan::default()));
+    let seen = Some(SeenButton { generation: GENERATION, application_controller: Some(true) });
+    assert_eq!(deaf.plan_to_show(&own), Ok(KeyPlan { seen, record: None, opens: SHORT_ONLY }));
+    let (alone, _) = autonomous(None);
+    assert_eq!(alone.plan_to_show(&light), Err(NoPlan::ButtonActsItself));
 }

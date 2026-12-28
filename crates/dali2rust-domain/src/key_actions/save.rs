@@ -1,5 +1,6 @@
 use dali2rust_button_record::{RecordError, Settings};
 
+use super::indicator::KeyIndicator;
 use super::mode::{check_mode, group_to_write, has_own_actions, may_act_itself, NoMode};
 use super::standin::{does_the_same, gesture_of, with_standin, Standin};
 use super::{KeyAction, KeyGesture};
@@ -227,6 +228,18 @@ impl KeyNow {
         let wanted = opens(key.1, repeats, self.has_push());
         let opens = if silent || self.carry(key.1, wanted, &self.events) { 0 } else { wanted };
         Ok(KeyPlan { seen: self.button.as_ref().map(ButtonNow::seen), record, opens })
+    }
+
+    pub fn plan_to_show(&self, indicator: &KeyIndicator) -> Result<KeyPlan, NoPlan> {
+        if self.acts_itself() {
+            return Err(NoPlan::ButtonActsItself);
+        }
+        let wanted = opens(indicator.gesture, false, self.has_push());
+        let heard = !indicator.counts_presses() || self.carry(indicator.gesture, wanted, &self.events);
+        if heard {
+            return Ok(KeyPlan::default());
+        }
+        Ok(KeyPlan { seen: self.button.as_ref().map(ButtonNow::seen), record: None, opens: wanted })
     }
 }
 

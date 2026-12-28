@@ -45,14 +45,23 @@ async fn save_a_key(world: &mut DaliWorld, body: String, instance: u8, short: u8
 }
 
 fn save_key(world: &mut DaliWorld, body: &str, (short, instance, gesture): (u8, u8, &str)) {
-    let path = format!("/api/v1/adapters/0/input-devices/{short}/keys/{instance}/{gesture}");
-    world.send_http_request("PUT", &path, Some(body.as_bytes()), "application/json");
+    save(world, body, &format!("/api/v1/adapters/0/input-devices/{short}/keys/{instance}/{gesture}"));
+}
+
+fn save(world: &mut DaliWorld, body: &str, path: &str) {
+    world.send_http_request("PUT", path, Some(body.as_bytes()), "application/json");
     let response = world.last_response().expect("a response");
     let (status, answer) = (response.status, response.body.clone());
     assert!([OK, ACCEPTED].contains(&status), "{status}: {}", String::from_utf8_lossy(&answer));
     if status == ACCEPTED {
         wait_for_operation_status(world, "succeeded");
     }
+}
+
+// KEYPAD-149 KEYPAD-150
+#[when(regex = r"^I set the indicator of key (\d) of button (\d+) to (\{.*\})$")]
+async fn set_the_indicator(world: &mut DaliWorld, key: u8, short: u8, body: String) {
+    save(world, &body, &format!("/api/v1/adapters/0/input-devices/{short}/keys/{}/indicator", key - 1));
 }
 
 // KEYPAD-063 KEYPAD-053 KEYPAD-059 KEYPAD-084 KEYPAD-085 KEYPAD-134

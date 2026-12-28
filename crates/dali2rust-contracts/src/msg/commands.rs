@@ -1725,6 +1725,30 @@ declare_bus_payloads! {
         virtual_lamp_id: 63,
         group_id: 15,
     };
+
+    pub struct KeyIndicatorCommitCommand {
+        pub key: KeyAddress,
+        pub shows: Option<KeyIndicatorShows>,
+        pub awaits_the_button: bool,
+    }
+    budget = KeyIndicatorCommitCommand {
+        key: KeyAddress::WORST,
+        shows: Some(KeyIndicatorShows::Own { channel: Some(u8::MAX) }),
+        awaits_the_button: true,
+    };
+
+    pub struct KeyOwnStateSetCommand {
+        pub registry_adapter_id: u8,
+        pub short_address: u8,
+        pub instance_number: u8,
+        pub on: bool,
+    }
+    budget = KeyOwnStateSetCommand {
+        registry_adapter_id: u8::MAX,
+        short_address: 63,
+        instance_number: 31,
+        on: true,
+    };
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -1743,6 +1767,12 @@ impl KeyAddress {
     pub const fn device(&self) -> (u8, u8) {
         (self.registry_adapter_id, self.short_address)
     }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum KeyIndicatorShows {
+    Light,
+    Own { channel: Option<u8> },
 }
 
 impl FirmwareUpdateBeginCommand {

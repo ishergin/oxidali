@@ -10,6 +10,7 @@ mod eval;
 mod exec;
 mod group_read;
 mod hearing;
+mod indicator;
 mod input;
 mod knob;
 mod outcome;
@@ -37,6 +38,8 @@ use input::EngineInput as In;
 pub use input::{ChangeOrigin, Commander, EngineInput, InputEventKind};
 use knob::Knobs;
 pub use knob::KnobAction;
+pub use indicator::IndicatorPlan;
+pub(crate) use indicator::{Glance, Indicators};
 pub(crate) use knob::RECENTRE_LANDS_WITHIN_MS;
 pub use outcome::{ActivationOutcome, Effect, LightVerb, PartialReason};
 use rulebook::Rulebook;
@@ -132,11 +135,15 @@ impl Engine {
     #[inline(never)]
     fn turn_the_knobs(&mut self, input: &EngineInput<'_>, world: &WorldSnapshot) -> Vec<ActivationOutcome> {
         let out = self.knobs.handle(input, world);
-        for outcome in &out {
+        self.note(&out, world);
+        out
+    }
+
+    pub(crate) fn note(&mut self, outcomes: &[ActivationOutcome], world: &WorldSnapshot) {
+        for outcome in outcomes {
             bump(&mut self.counters.activations_total);
             note_outcome(&mut self.vol, &mut self.counters, world, outcome);
         }
-        out
     }
 
     pub fn published(&mut self, outcome: &ActivationOutcome, refused: &[usize], world: &WorldSnapshot) {

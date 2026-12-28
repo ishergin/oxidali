@@ -1,6 +1,6 @@
 use dali2rust_contracts::msg::{
     BusEventPayload, ButtonPresenceChangedEvent, ClusterInputEventObservedEvent, ColorValue, DaliInputEventObservedEvent, EventEnvelope, FailureStatus,
-    LightSetpoint, OperationStatusChangedEvent, RulesActivationEvent,
+    KeyIndicatorChangedEvent, LightSetpoint, OperationStatusChangedEvent, RulesActivationEvent,
     RulesChangedEvent, RulesPartialCause, RuntimeObservation, RuntimeStateChangedEvent, StatusFlags,
 };
 use serde::Serialize;
@@ -30,6 +30,7 @@ enum ProjectionBody<'a> {
     InputEvent(&'a DaliInputEventObservedEvent),
     ClusterInputEvent(&'a ClusterInputEventObservedEvent),
     ButtonPresence(&'a ButtonPresenceChangedEvent),
+    KeyIndicator(&'a KeyIndicatorChangedEvent),
     Identity(IdentityIds),
 }
 
@@ -54,6 +55,12 @@ impl ProjectionBody<'_> {
             Self::InputEvent(ev) => input_event_payload(ev),
             Self::ClusterInputEvent(ev) => cluster_input_event_payload(ev),
             Self::ButtonPresence(ev) => button_presence_payload(ev),
+            Self::KeyIndicator(ev) => json!({
+                "adapter_id": ev.registry_adapter_id,
+                "short_address": ev.short_address,
+                "instance": ev.instance_number,
+                "lit": ev.lit,
+            }),
             Self::Identity(ids) => json!(ids),
         }
     }
@@ -102,6 +109,11 @@ enum KeyDetail {
     Operation {
         key: dali2rust_contracts::msg::FixedText32,
     },
+    KeyIndicator {
+        adapter_id: u8,
+        short_address: u8,
+        instance_number: u8,
+    },
     Identity(IdentityIds),
 }
 
@@ -124,6 +136,11 @@ pub fn coalesce_key(envelope: &EventEnvelope) -> Option<CoalesceKey> {
             short_address: Some(ev.short_address),
             ..IdentityIds::adapter(ev.adapter_id)
         }),
+        ProjectionBody::KeyIndicator(ev) => KeyDetail::KeyIndicator {
+            adapter_id: ev.registry_adapter_id,
+            short_address: ev.short_address,
+            instance_number: ev.instance_number,
+        },
         ProjectionBody::Identity(ids) => KeyDetail::Identity(ids),
     };
     Some(CoalesceKey {
@@ -144,6 +161,7 @@ pub const WS_PROJECTED_EVENTS: &[&str] = &[
     "SceneMatrixChangedEvent",
     "InputDeviceChangedEvent",
     "KeyActionsChangedEvent",
+    "KeyIndicatorChangedEvent",
     "DaliInputEventObservedEvent",
     "DaliInputDeviceLifecycleEvent",
     "RulesChangedEvent",
@@ -175,24 +193,26 @@ fn projection(payload: &BusEventPayload) -> Option<Projection<'_>> {
                 &[Channel::Rules],
                 ProjectionBody::RulesActivation(ev),
             ),
-            BusEventPayload::DaliInputEventObservedEvent(ev) => (
-                "DaliInputEventObservedEvent",
-                &[Channel::Input],
-                ProjectionBody::InputEvent(ev),
-            ),
-            BusEventPayload::ClusterInputEventObservedEvent(ev) => {
-                ("ClusterInputEventObservedEvent", &[Channel::Input], ProjectionBody::ClusterInputEvent(ev))
-            }
-            BusEventPayload::ButtonPresenceChangedEvent(ev) => {
-                ("ButtonPresenceChangedEvent", &[Channel::Input], ProjectionBody::ButtonPresence(ev))
-            }
-            other => return identity_projection(other),
+            other => return input_projection(other).or_else(|| identity_projection(other)),
         };
     Some(Projection {
         event_type,
         channels,
         body,
     })
+}
+
+fn input_projection(payload: &BusEventPayload) -> Option<Projection<'_>> {
+    let (event_type, body) = match payload {
+        BusEventPayload::DaliInputEventObservedEvent(ev) => ("DaliInputEventObservedEvent", ProjectionBody::InputEvent(ev)),
+        BusEventPayload::ClusterInputEventObservedEvent(ev) => {
+            ("ClusterInputEventObservedEvent", ProjectionBody::ClusterInputEvent(ev))
+        }
+        BusEventPayload::ButtonPresenceChangedEvent(ev) => ("ButtonPresenceChangedEvent", ProjectionBody::ButtonPresence(ev)),
+        BusEventPayload::KeyIndicatorChangedEvent(ev) => ("KeyIndicatorChangedEvent", ProjectionBody::KeyIndicator(ev)),
+        _ => return None,
+    };
+    Some(Projection { event_type, channels: &[Channel::Input], body })
 }
 
 fn identity_projection(payload: &BusEventPayload) -> Option<Projection<'_>> {
@@ -830,7 +850,22 @@ mod tests {
             }),
             envelope(neighbour_press()),
             envelope(button_gone_quiet(3)),
+            envelope(indicator_of(0, Some(true))),
         ]
+    }
+
+    const fn indicator_of(instance_number: u8, lit: Option<bool>) -> KeyIndicatorChangedEvent {
+        KeyIndicatorChangedEvent { registry_adapter_id: 1, short_address: 3, instance_number, lit }
+    }
+
+    #[test]
+    fn an_indicator_travels_as_its_row_in_the_list_and_only_the_newest_of_one_key_stands() {
+        let frames = project_event(&envelope(indicator_of(2, Some(true))), EVENT_TS_MS);
+        let frame: Value = serde_json::from_str(&frames.first().expect("one frame").1).expect("json");
+        assert_eq!(frame["payload"], json!({ "adapter_id": 1, "short_address": 3, "instance": 2, "lit": true }));
+        let key = |instance, lit| coalesce_key(&envelope(indicator_of(instance, lit)));
+        assert_eq!(key(2, Some(true)), key(2, None));
+        assert_ne!(key(2, None), key(3, None), "two keys of one button are two states");
     }
 
     fn button_gone_quiet(short_address: u8) -> ButtonPresenceChangedEvent {

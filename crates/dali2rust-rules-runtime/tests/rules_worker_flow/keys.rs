@@ -1,30 +1,38 @@
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 
-use dali2rust_contracts::msg::{BusEventPayload, KeyAddress, PowerState};
+use dali2rust_contracts::msg::{BusCommandPayload, BusEventPayload, KeyAddress, KeyIndicatorShows, KeyOwnStateSetCommand, PowerState, RuntimeSource};
 use dali2rust_contracts::CORRELATION_NONE;
 use dali2rust_domain::dali::dev103::{instance_type, ButtonEvent};
+use dali2rust_domain::key_actions::indicator::{KeyIndicator, KeyPlace};
 use dali2rust_domain::key_actions::{KeyAction, KeyActionsReadPort, KeyEffect, KeyTarget};
 use dali2rust_rules_model::testing::StubResolver;
 use dali2rust_test_support::fs::temp_slice_store;
-use dali2rust_test_support::recv_event_matching;
+use dali2rust_test_support::{recv_event_matching, try_recv_command_matching};
 
 use crate::{
-    bound_lamp, empty_world, harness_spawn, input_observed, publish_bus_event, publish_document, recv_setpoint, recv_signal, EmptyWorld, Harness,
-    EFFECT_LAMP, EVENT_DEADLINE, PUSH_BUTTON,
+    bound_lamp, empty_world, harness_spawn, input_observed, member_flipped, publish, publish_bus_event, publish_document, recv_setpoint, recv_signal,
+    EmptyWorld, Harness, COMMAND_WAIT, EFFECT_LAMP, EVENT_DEADLINE, LIT_GROUP_ID, PUSH_BUTTON,
 };
 
 const LEVEL: u8 = 77;
+const LED_ON: u8 = 0;
 
 #[derive(Default)]
 pub struct HeldKeys {
     revision: AtomicU32,
     rows: Mutex<Vec<(KeyAddress, KeyAction)>>,
+    indicators: Mutex<Vec<(KeyPlace, KeyIndicator)>>,
 }
 
 impl HeldKeys {
     pub fn hold(&self, rows: Vec<(KeyAddress, KeyAction)>) {
         *self.rows.lock().expect("keys") = rows;
+        self.revision.fetch_add(1, Ordering::Release);
+    }
+
+    pub fn show(&self, indicators: Vec<(KeyPlace, KeyIndicator)>) {
+        *self.indicators.lock().expect("indicators") = indicators;
         self.revision.fetch_add(1, Ordering::Release);
     }
 }
@@ -40,6 +48,10 @@ impl KeyActionsReadPort for HeldKeys {
 
     fn key_action(&self, key: &KeyAddress) -> Option<KeyAction> {
         self.key_actions().into_iter().find(|(held, _)| held == key).map(|(_, action)| action)
+    }
+
+    fn key_indicators(&self) -> Vec<(KeyPlace, KeyIndicator)> {
+        self.indicators.lock().expect("indicators").clone()
     }
 }
 
@@ -87,4 +99,59 @@ fn an_action_of_a_key_is_seen_running_and_takes_no_row_of_the_document() {
         });
     }
     assert!(h.store.rule_runtime().is_empty(), "the first press was accounted before the second ran");
+}
+
+fn shown_by(shows: KeyIndicatorShows) -> Vec<(KeyPlace, KeyIndicator)> {
+    let (short_address, instance_number) = PUSH_BUTTON;
+    let place = KeyPlace { registry_adapter_id: 0, short_address, instance_number };
+    vec![(place, KeyIndicator::of(ButtonEvent::ShortPress.into(), shows).expect("an indicator"))]
+}
+
+fn led_driven(h: &Harness) -> Option<bool> {
+    let is_drive = |payload: &BusCommandPayload| matches!(payload, BusCommandPayload::Dali103FeedbackDriveCommand(_));
+    match try_recv_command_matching(&h.out_rx, COMMAND_WAIT, is_drive)?.payload {
+        BusCommandPayload::Dali103FeedbackDriveCommand(drive) => Some(drive.action == LED_ON),
+        _ => None,
+    }
+}
+
+fn told_lit(h: &Harness) -> Option<bool> {
+    let known = |payload: &BusEventPayload| matches!(payload, BusEventPayload::KeyIndicatorChangedEvent(told) if told.lit.is_some());
+    match &recv_event_matching(&h.ev_rx, EVENT_DEADLINE, known).payload {
+        BusEventPayload::KeyIndicatorChangedEvent(told) => told.lit,
+        _ => None,
+    }
+}
+
+#[test]
+fn a_key_with_its_own_state_flips_its_led_at_every_press_and_by_a_command() {
+    let (h, keys) = worker_with("rules-own-indicator");
+    keys.show(shown_by(KeyIndicatorShows::Own { channel: None }));
+    assert_eq!((led_driven(&h), told_lit(&h)), (Some(false), Some(false)), "it begins dark");
+    press(&h);
+    assert_eq!((led_driven(&h), told_lit(&h)), (Some(true), Some(true)));
+    let (device_short_address, instance_number) = PUSH_BUTTON;
+    let set = |on| KeyOwnStateSetCommand { registry_adapter_id: 0, short_address: device_short_address, instance_number, on };
+    publish(&h, 12, set(false));
+    assert_eq!((led_driven(&h), told_lit(&h)), (Some(false), Some(false)));
+    let key = dali2rust_rules_model::InputRef { adapter_id: 0, device_short_address, instance_number };
+    assert_eq!(h.store.indicator_lit(&key), Some(false));
+}
+
+#[test]
+fn a_key_that_shows_the_light_is_lit_while_its_group_is_whoever_lit_it() {
+    let group = KeyTarget::Group { adapter_id: 0, id: u8::try_from(LIT_GROUP_ID).expect("a group") };
+    let lit = Arc::new(AtomicBool::new(false));
+    let world = EmptyWorld { lit_group: Arc::clone(&lit), ..empty_world() };
+    let keys = Arc::clone(&world.keys);
+    let h = harness_spawn(Arc::new(temp_slice_store("rules-light-indicator")), world, Arc::new(StubResolver::permissive()));
+    let toggled = |(key, _)| (key, KeyAction { targets: vec![group], effect: KeyEffect::Toggle { level: None } });
+    keys.hold(pressed(LEVEL).into_iter().map(toggled).collect());
+    keys.show(shown_by(KeyIndicatorShows::Light));
+    assert_eq!((led_driven(&h), told_lit(&h)), (Some(false), Some(false)));
+    for on in [true, false] {
+        lit.store(on, Ordering::Release);
+        publish_bus_event(&h, CORRELATION_NONE, member_flipped(on, RuntimeSource::Sniffer));
+        assert_eq!((led_driven(&h), told_lit(&h)), (Some(on), Some(on)));
+    }
 }

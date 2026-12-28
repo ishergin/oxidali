@@ -1,10 +1,11 @@
 use dali2rust_contracts::msg::ButtonAnswer;
 use dali2rust_domain::dali::controller::DaliApplicationController;
+use dali2rust_domain::dali::dev103::bus_unit::tells_a_power_cycle;
 use dali2rust_domain::dali::dev103::{Device103Address, Device103Command};
 use dali2rust_domain::dali::pres::DaliResponse;
 use dali2rust_domain::registry::DEFAULT_CONTROLLERS_GROUP;
 
-use super::dev103::{send, verify_readback};
+use super::dev103::{send, send_twice, verify_readback};
 use crate::runtime::executor::SemanticDaliError;
 
 const SILENCES_OF_AN_EMPTY_GROUP: u8 = 2;
@@ -27,7 +28,17 @@ pub fn read_button_status(
         DaliResponse::Answer(status) => ButtonAnswer::Status(status),
     };
     let controllers_group = silent_group.filter(|_| answer != ButtonAnswer::Silence);
+    if tells_a_power_cycle(answer) {
+        note_the_power_cycle(controller, short_address);
+    }
     Ok(ButtonStatusRead { answer, controllers_group })
+}
+
+fn note_the_power_cycle(controller: &mut impl DaliApplicationController, short_address: u8) {
+    let reset = Device103Command::ResetPowerCycleSeen.frame(Device103Address::Short(short_address));
+    if let Err(error) = send_twice(controller, reset) {
+        log::debug!("button {short_address}: the power cycle is noted again at the next query: {error:?}");
+    }
 }
 
 pub fn read_device_status(controller: &mut impl DaliApplicationController, short_address: u8) -> Result<u8, SemanticDaliError> {
@@ -64,6 +75,7 @@ mod tests {
     use std::sync::{Arc, Mutex};
 
     use dali2rust_adapters::dali::transport::mock::MockDaliTransport;
+    use dali2rust_domain::dali::dev103::bus_unit::STATUS_POWER_CYCLE_SEEN;
     use dali2rust_platform::dali::TransferOutcome;
 
     use crate::runtime::clock::StdClock;
@@ -75,6 +87,7 @@ mod tests {
     const CONTENDED_TRIES: usize = 64;
     const ARMED: u8 = 0x08;
     const ASK_BUTTON: [u8; 3] = [0x0B, 0xFE, 0x30];
+    const KNOWS_THE_CYCLE: [u8; 3] = [0x0B, 0xFE, 0x01];
     const ASK_GROUP_31: [u8; 3] = [0xBF, 0xFE, 0x30];
     const ASK_GROUP_30: [u8; 3] = [0xBD, 0xFE, 0x30];
     const ASK_GROUP_0: [u8; 3] = [0x81, 0xFE, 0x30];
@@ -100,6 +113,14 @@ mod tests {
         let (answered, sent) = ask(|mock| mock.script_frame24_answer(ASK_BUTTON, ARMED), false);
         assert_eq!(answered, read(ButtonAnswer::Status(ARMED), None));
         assert_eq!(sent, [ASK_BUTTON]);
+    }
+
+    #[test]
+    fn a_button_that_lost_power_is_told_once_that_the_controller_knows() {
+        let cycled = ARMED | STATUS_POWER_CYCLE_SEEN;
+        let (answered, sent) = ask(|mock| mock.script_frame24_answer(ASK_BUTTON, cycled), false);
+        assert_eq!(answered, read(ButtonAnswer::Status(cycled), None));
+        assert_eq!(sent, [ASK_BUTTON, KNOWS_THE_CYCLE, KNOWS_THE_CYCLE]);
     }
 
     #[test]

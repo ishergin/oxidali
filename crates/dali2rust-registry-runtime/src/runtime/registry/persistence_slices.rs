@@ -327,8 +327,20 @@ pub struct PersistableKeyAction {
     pub own_standin: bool,
 }
 
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PersistableKeyIndicator {
+    pub key: dali2rust_contracts::msg::KeyAddress,
+    pub shows: dali2rust_contracts::msg::KeyIndicatorShows,
+}
+
 #[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq, Eq)]
 pub struct PersistableKeyActionsSlice {
+    pub keys: Vec<PersistableKeyAction>,
+    pub indicators: Vec<PersistableKeyIndicator>,
+}
+
+#[derive(Deserialize)]
+pub struct KeyActionsBeforeIndicatorsSlice {
     pub keys: Vec<PersistableKeyAction>,
 }
 

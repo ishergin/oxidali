@@ -289,22 +289,26 @@ fn reading_cmp(env: &EvalEnv<'_>, reading: &Reading, cmp: Cmp, value: &ValueExpr
 }
 
 fn first_known_cond(env: &EvalEnv<'_>, targets: &[AskedTarget], on: bool) -> EvalResult<bool> {
-    let mut answers = targets.iter().filter_map(|target| match target {
-        AskedTarget::Local(target) => env.world.known_to_be_lit(target),
-        AskedTarget::Cluster(target) => super::cluster::target_is_lit(env.world, target),
-    });
     let told = ask::answer_of_any(env.world, env.ctx, targets);
-    match (told.or_else(|| answers.next()).or_else(|| known_part(env, targets)), targets.first()) {
+    match (told.or_else(|| first_known(env.world, targets)), targets.first()) {
         (Some(lit), _) => Ok(lit == on),
         (None, Some(AskedTarget::Local(_))) => Ok(!on),
         _ => Err(Unevaluable),
     }
 }
 
-fn known_part(env: &EvalEnv<'_>, targets: &[AskedTarget]) -> Option<bool> {
+pub(crate) fn first_known(world: &WorldSnapshot, targets: &[AskedTarget]) -> Option<bool> {
+    let known = targets.iter().find_map(|target| match target {
+        AskedTarget::Local(target) => world.known_to_be_lit(target),
+        AskedTarget::Cluster(target) => super::cluster::target_is_lit(world, target),
+    });
+    known.or_else(|| known_part(world, targets))
+}
+
+fn known_part(world: &WorldSnapshot, targets: &[AskedTarget]) -> Option<bool> {
     targets.iter().find_map(|target| match target {
         AskedTarget::Local(_) => None,
-        AskedTarget::Cluster(target) => super::cluster::part_is_lit(env.world, target),
+        AskedTarget::Cluster(target) => super::cluster::part_is_lit(world, target),
     })
 }
 

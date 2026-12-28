@@ -2,7 +2,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::RwLock;
 
 use dali2rust_domain::key_actions::KeyGesture;
-use dali2rust_rules_model::RuleSet;
+use dali2rust_rules_model::{InputRef, RuleSet};
 
 use super::keys::{rules_started_by, KeySource};
 use super::persistence::{record_enabled, RuleManifestEntry};
@@ -22,6 +22,7 @@ pub struct RulesDocument {
 pub struct RulesStore {
     inner: RwLock<RulesDocument>,
     runtime: RwLock<Vec<RuleRuntime>>,
+    indicators: RwLock<Vec<(InputRef, Option<bool>)>>,
     generation: AtomicU32,
 }
 
@@ -57,6 +58,15 @@ impl RulesStore {
 
     pub fn rule_runtime(&self) -> Vec<RuleRuntime> {
         self.runtime.read().expect("rules runtime poisoned").clone()
+    }
+
+    pub fn indicator_lit(&self, key: &InputRef) -> Option<bool> {
+        let held = self.indicators.read().expect("key indicators poisoned");
+        held.iter().find(|(at, _)| at == key).and_then(|(_, lit)| *lit)
+    }
+
+    pub(crate) fn hold_indicators(&self, table: Vec<(InputRef, Option<bool>)>) {
+        *self.indicators.write().expect("key indicators poisoned") = table;
     }
 
     pub(crate) fn record_firing(&self, name: &str, firing: Firing) {
