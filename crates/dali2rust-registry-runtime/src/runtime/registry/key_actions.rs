@@ -151,6 +151,10 @@ fn is_possible(key: &KeyAddress, action: &KeyAction) -> bool {
 }
 
 impl KeyActions {
+    pub(crate) fn holds_an_own_switch(&self, place: &KeyPlace) -> bool {
+        self.held.indicators.get(place).is_some_and(|held| held.counts_presses() && held.channel().is_none())
+    }
+
     pub(crate) fn devices(&self) -> impl Iterator<Item = DeviceKey> + '_ {
         self.held.rows.keys().map(KeyAddress::device).chain(self.held.indicators.keys().map(KeyPlace::device))
     }

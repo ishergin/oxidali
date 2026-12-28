@@ -1,14 +1,15 @@
 use dali2rust_contracts::msg::{
     ClusterAction, ClusterBirthMark, ClusterLightVerb, ClusterRecallScope, ClusterRecordRef, ClusterTarget, LevelPreset,
-    LevelTransition,
+    LevelTransition, LightSetpoint, PowerState,
 };
 use dali2rust_domain::registry::CapabilityFlagsView;
 use std::collections::HashMap;
 
 use serde_json::{json, Value};
 
-use super::discovery::{entity_label, light_entity_payload, EntityBase, LightTopics};
-use super::{ha_light_command_to_request, SCENE_SELECT_NONE};
+use super::discovery::{entity_label, light_entity_payload, EntityBase, EntityTopics};
+use super::switch::switch_entity_json;
+use super::{ha_light_command_to_request, switch_command, switch_state, SCENE_SELECT_NONE, SWITCH};
 use crate::http::cluster_records_state::ClusterRecordDto;
 use crate::http::target_state_request::{GroupTargetRequest, TargetRequest};
 
@@ -23,6 +24,7 @@ pub const FACE_COMMAND_UNPARSED: &str = "invalid_command";
 
 const LIGHT: &str = "light";
 const SELECT: &str = "select";
+const CHANNEL_COMPONENTS: [&str; 2] = [LIGHT, SWITCH];
 const SCENE_SELECT_OBJECT_ID: &str = "scene_select";
 
 #[must_use]
@@ -90,12 +92,13 @@ impl FaceTopics {
 
     #[must_use]
     pub fn channel_discovery_topic(&self, record: &ClusterRecordDto) -> String {
-        self.discovery_topic(LIGHT, &Self::channel_object_id(record))
+        self.discovery_topic(channel_component(record), &Self::channel_object_id(record))
     }
 
     #[must_use]
-    pub fn marked_channel_discovery_topic(&self, number: u8, mark: ClusterBirthMark) -> String {
-        self.discovery_topic(LIGHT, &Self::marked_channel_object_id(number, mark))
+    pub fn marked_channel_discovery_topics(&self, number: u8, mark: ClusterBirthMark) -> [String; CHANNEL_COMPONENTS.len()] {
+        let object_id = Self::marked_channel_object_id(number, mark);
+        CHANNEL_COMPONENTS.map(|component| self.discovery_topic(component, &object_id))
     }
 
     #[must_use]
@@ -133,6 +136,10 @@ impl FaceTopics {
     }
 }
 
+fn channel_component(record: &ClusterRecordDto) -> &'static str {
+    if record.is_switch() { SWITCH } else { LIGHT }
+}
+
 pub struct FaceDevice<'a> {
     pub cluster_id: &'a str,
     pub name: &'a str,
@@ -163,12 +170,18 @@ pub fn face_channel_discovery_json(topics: &FaceTopics, device: &FaceDevice<'_>,
         availability_topic: topics.availability_topic(),
         device: device.to_json(),
     };
-    let light = LightTopics { state: topics.channel_topic(record.number, "state"), command: topics.channel_topic(record.number, "set") };
-    Value::Object(light_entity_payload(base, &CHANNEL_CAPABILITIES, light)).to_string()
+    let paired = EntityTopics { state: topics.channel_topic(record.number, "state"), command: topics.channel_topic(record.number, "set") };
+    if record.is_switch() {
+        return switch_entity_json(base, paired);
+    }
+    Value::Object(light_entity_payload(base, &CHANNEL_CAPABILITIES, paired)).to_string()
 }
 
 #[must_use]
-pub fn face_channel_state_json(on: Option<bool>) -> String {
+pub fn face_channel_state(record: &ClusterRecordDto, on: Option<bool>) -> String {
+    if record.is_switch() {
+        return switch_state(on).to_owned();
+    }
     let state = on.map(|on| if on { "ON" } else { "OFF" });
     json!({ "state": state }).to_string()
 }
@@ -214,9 +227,18 @@ pub const fn light_verb(request: GroupTargetRequest) -> ClusterLightVerb {
     }
 }
 
+fn lamps_verb(payload: &[u8]) -> Option<ClusterLightVerb> {
+    let request = ha_light_command_to_request(payload, |_| true).ok()?;
+    Some(light_verb(GroupTargetRequest::Target(request)))
+}
+
+fn switch_verb(payload: &[u8]) -> Option<ClusterLightVerb> {
+    let power = if switch_command(payload)? { PowerState::On } else { PowerState::Off };
+    Some(ClusterLightVerb::Setpoint(LightSetpoint { power, ..LightSetpoint::default() }))
+}
+
 pub fn face_channel_action(record: &ClusterRecordDto, payload: &[u8]) -> Result<ClusterAction, &'static str> {
-    let request = ha_light_command_to_request(payload, |_| true).map_err(|_| FACE_COMMAND_UNPARSED)?;
-    let verb = light_verb(GroupTargetRequest::Target(request));
+    let verb = if record.is_switch() { switch_verb(payload) } else { lamps_verb(payload) }.ok_or(FACE_COMMAND_UNPARSED)?;
     Ok(ClusterAction::Light { target: ClusterTarget::Channel(record_ref(record)), verb })
 }
 

@@ -220,6 +220,7 @@ impl InputDeviceRecord {
             .map(|i| HaInputInstanceView {
                 instance_number: i.instance_number,
                 instance_type: i.instance_type,
+                own_switch: false,
             })
             .collect()
     }

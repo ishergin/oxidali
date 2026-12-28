@@ -5,8 +5,12 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use dali2rust_bus::{BusChannel, BusFrame};
-use dali2rust_contracts::msg::{BusCommandPayload, ClusterAction, ClusterBirthMark, ClusterPlacementEntity, ClusterSourceClass};
-use dali2rust_domain::registry::{ClusterFace, ClusterIdentity, HomeAssistantSettingsView};
+use dali2rust_contracts::msg::{
+    BusCommandPayload, ClusterAction, ClusterBirthMark, ClusterChannelKind, ClusterCommandCommand, ClusterLightVerb,
+    ClusterPlacementEntity, ClusterRecordRef, ClusterSourceClass, ClusterStateChangedEvent, ClusterSubject, ClusterTarget, PowerState,
+};
+use dali2rust_domain::registry::{ClusterFace, ClusterIdentity, ClusterSwitchView, HomeAssistantSettingsView};
+use dali2rust_views::http::cluster_records_state::ClusterRecordDto;
 use dali2rust_mqtt_runtime::runtime::face::{FACE_PUBLISH_BURST, FACE_PUBLISH_RATE_PER_S};
 use dali2rust_mqtt_runtime::{MockMqttClient, MqttCounters};
 use dali2rust_test_support::{recv_command_matching, remains_false_for, wait_until};
@@ -22,6 +26,7 @@ const OWN_LAMP: u8 = 3;
 const OWN_CONFIG: &str = "homeassistant/light/ctl1/a0_vl_3/config";
 const OWN_AVAILABILITY: &str = "dali/ctl1/availability";
 const CHANNEL_CONFIG: &str = "homeassistant/light/dali-cluster-00c0ffee/ch17_4_deadbeef/config";
+const SWITCH_CONFIG: &str = "homeassistant/switch/dali-cluster-00c0ffee/ch17_4_deadbeef/config";
 const SCENES_CONFIG: &str = "homeassistant/select/dali-cluster-00c0ffee/scene_select/config";
 const FIRST_PASS_HOLD: Duration = Duration::from_millis(dali2rust_mqtt_runtime::runtime::face::FACE_FIRST_PASS_HOLD_MS as u64);
 
@@ -225,6 +230,53 @@ fn a_channel_is_a_light_of_the_cluster_whose_unknown_state_is_unknown() {
     });
     wait_for_payload(&face.mock, topic, "");
     wait_for_any(&face.mock, "homeassistant/light/dali-cluster-00c0ffee/ch17_5_deadbeef/config");
+}
+
+fn turn_the_switch(world: &SharedWorld, on: Option<bool>) {
+    let mark = ClusterBirthMark { generation: 4, nonce: 0xdead_beef };
+    let held = ClusterSwitchView { record: ClusterRecordRef { number: 17, mark }, on };
+    edit(world, |w| {
+        w.switches.insert(17, held);
+    });
+}
+
+#[test]
+fn a_channel_without_lamps_is_a_switch_of_the_cluster_that_home_assistant_turns() {
+    let world = two_node_world();
+    turn_the_switch(&world, None);
+    edit_node(&world, NEIGHBOUR, |node| {
+        node.channels.insert(17, ClusterRecordDto { holds: Some(ClusterChannelKind::Switch), ..record(17, "Party", 4) });
+    });
+    let (face, _) = node_bridge(0, "ctl1", &world, ClusterFace::Publishing);
+    let state = format!("{CLUSTER_ROOT}/ch/17/state");
+    wait_for_any(&face.mock, SWITCH_CONFIG);
+    assert_eq!(json_on(&face.mock, SWITCH_CONFIG)["name"], "Party");
+    wait_for_payload(&face.mock, &state, "None");
+    turn_the_switch(&world, Some(true));
+    face.publish(ClusterStateChangedEvent { subject: ClusterSubject::Lamps });
+    wait_for_payload(&face.mock, &state, "ON");
+    face.mock.deliver(&format!("{CLUSTER_ROOT}/ch/17/set"), b"OFF");
+    recv_command_matching(&face.cmd_rx, WAIT_S, |payload| {
+        matches!(payload, BusCommandPayload::ClusterCommandCommand(ClusterCommandCommand {
+            action: ClusterAction::Light { target: ClusterTarget::Channel(asked), verb: ClusterLightVerb::Setpoint(setpoint) }, ..
+        }) if asked.number == 17 && setpoint.power == PowerState::Off)
+    });
+    assert!(face.mock.published_on(CHANNEL_CONFIG).is_empty(), "a switch was never a light");
+}
+
+#[test]
+fn a_channel_that_turns_out_to_be_a_switch_leaves_no_light_behind() {
+    let world = two_node_world();
+    let (face, _) = node_bridge(0, "ctl1", &world, ClusterFace::Publishing);
+    wait_for_any(&face.mock, CHANNEL_CONFIG);
+    turn_the_switch(&world, Some(false));
+    edit_node(&world, NEIGHBOUR, |node| {
+        node.channels.insert(17, ClusterRecordDto { holds: Some(ClusterChannelKind::Switch), ..record(17, "Party", 4) });
+    });
+    face.publish(ClusterStateChangedEvent { subject: ClusterSubject::Info });
+    wait_for_any(&face.mock, SWITCH_CONFIG);
+    assert_eq!(last_on(&face.mock, CHANNEL_CONFIG).as_deref(), Some(""));
+    wait_for_payload(&face.mock, &format!("{CLUSTER_ROOT}/ch/17/state"), "OFF");
 }
 
 #[test]

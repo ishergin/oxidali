@@ -107,3 +107,19 @@ Feature: Cluster — a channel without lamps is one on and off for every control
     And the rule "told" eventually has fired 1 time
     When I POST JSON {} to "/api/v1/rules/party/run"
     Then the rule "told" should have fired 1 time
+
+  @id:CLU-438
+  Scenario: Home Assistant has the switch once for the whole cluster and turns it with the keys
+    Given the Home Assistant bridge is enabled with controller id "ctl1"
+    When I PATCH JSON {"show_cluster":true} to "/api/v1/settings/home-assistant"
+    Then the switches of cluster "hall" in Home Assistant are eventually "Party"
+    And MQTT should have a retained "OFF" on "dali/dali-cluster-d0bebf32/ch/4/state"
+    When a person holds key 2 of button 5 of the neighbour for 200 ms
+    Then MQTT should have a retained "ON" on "dali/dali-cluster-d0bebf32/ch/4/state"
+    When a broker client publishes "OFF" on "dali/dali-cluster-d0bebf32/ch/4/set"
+    Then the lit indicators of button 5 on this bus are eventually ""
+    And the lit indicators of button 5 of the neighbour are eventually ""
+    And MQTT should have a retained "OFF" on "dali/dali-cluster-d0bebf32/ch/4/state"
+    When I DELETE JSON {"revision":1} to "/api/v1/cluster/channels/4"
+    Then the response status should be 204
+    And the switches of cluster "hall" in Home Assistant are eventually ""

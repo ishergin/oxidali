@@ -270,7 +270,7 @@ fn sensor_device(short_address: u8, ha_expose: bool) -> HaInputView {
         name: Some(format!("Sensor {short_address}")),
         ha_expose,
         instances: instances
-            .map(|(kind, instance_number)| HaInputInstanceView { instance_number, instance_type: Some(kind) })
+            .map(|(kind, instance_number)| HaInputInstanceView { instance_number, instance_type: Some(kind), own_switch: false })
             .collect(),
     }
 }

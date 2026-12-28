@@ -1,0 +1,94 @@
+mod support;
+
+use std::sync::atomic::Ordering;
+use std::sync::Arc;
+use std::time::Duration;
+
+use dali2rust_contracts::msg::{BusCommandPayload, KeyActionsChangedEvent, KeyIndicatorChangedEvent, KeyOwnStateSetCommand};
+use dali2rust_domain::dali::dev103::instance_type::PUSH_BUTTON;
+use dali2rust_domain::registry::{HaInputInstanceView, HaInputView, HomeAssistantSettingsView};
+use dali2rust_mqtt_runtime::MockMqttClient;
+use dali2rust_test_support::{recv_command_matching, wait_until};
+use support::{enabled_settings, spawn_bridge, Harness, StubHaReadPort, StubSettings};
+
+const WAIT: Duration = Duration::from_secs(8);
+const BUTTON: u8 = 5;
+const HIDDEN: u8 = 6;
+const OWN_KEY: u8 = 2;
+const CONFIG: &str = "homeassistant/switch/ctl1/a0_in5_2_switch/config";
+const HIDDEN_CONFIG: &str = "homeassistant/switch/ctl1/a0_in6_2_switch/config";
+const PLAIN_CONFIG: &str = "homeassistant/switch/ctl1/a0_in5_0_switch/config";
+const STATE: &str = "dali/ctl1/a0/in/5/2/switch/state";
+const COMMAND: &str = "dali/ctl1/a0/in/5/2/switch/set";
+const HIDDEN_COMMAND: &str = "dali/ctl1/a0/in/6/2/switch/set";
+
+fn button(short_address: u8, ha_expose: bool, own: Option<u8>) -> HaInputView {
+    let instance = |instance_number| HaInputInstanceView {
+        instance_number,
+        instance_type: Some(PUSH_BUTTON),
+        own_switch: own == Some(instance_number),
+    };
+    HaInputView { short_address, name: Some("Hall".to_owned()), ha_expose, instances: [0, OWN_KEY].map(instance).to_vec() }
+}
+
+fn bridge() -> (Harness, Arc<StubHaReadPort>) {
+    let port = StubHaReadPort::with_lamp(1);
+    port.set_input_device(button(BUTTON, true, Some(OWN_KEY)));
+    port.set_input_device(button(HIDDEN, false, Some(OWN_KEY)));
+    let settings = StubSettings::new(HomeAssistantSettingsView { expose_input_devices: true, ..enabled_settings() });
+    let harness = spawn_bridge(settings, Arc::clone(&port));
+    wait_for(&harness.mock, CONFIG, |last| !last.is_empty());
+    (harness, port)
+}
+
+fn last_on(mock: &MockMqttClient, topic: &str) -> Option<String> {
+    mock.published_on(topic).pop().map(|message| String::from_utf8_lossy(&message.payload).into_owned())
+}
+
+fn wait_for(mock: &Arc<MockMqttClient>, topic: &str, wanted: impl Fn(&str) -> bool) {
+    wait_until(|| last_on(mock, topic).is_some_and(|last| wanted(&last)), WAIT);
+}
+
+fn lights_up(harness: &Harness, lit: bool) {
+    harness.key_lights.light((0, BUTTON, OWN_KEY), lit);
+    harness.publish(KeyIndicatorChangedEvent { registry_adapter_id: 0, short_address: BUTTON, instance_number: OWN_KEY, lit: Some(lit) });
+}
+
+#[test]
+fn a_key_with_an_on_and_off_of_its_own_is_a_switch_that_home_assistant_turns() {
+    let (harness, _) = bridge();
+    lights_up(&harness, true);
+    wait_for(&harness.mock, STATE, |last| last == "ON");
+    assert!(harness.mock.published_on(STATE).iter().all(|message| message.retain), "the state is retained as retain_state says");
+    assert_eq!(last_on(&harness.mock, PLAIN_CONFIG).as_deref(), Some(""), "a key without a state is no switch");
+    assert_eq!(last_on(&harness.mock, HIDDEN_CONFIG).as_deref(), Some(""), "nor is one of a hidden button");
+    harness.mock.deliver(HIDDEN_COMMAND, b"OFF");
+    harness.mock.deliver(COMMAND, b"off");
+    let unroutable = Arc::clone(&harness.counters);
+    wait_until(move || unroutable.commands_unroutable_total.load(Ordering::Relaxed) == 2, WAIT);
+    harness.mock.deliver(COMMAND, b"OFF");
+    recv_command_matching(&harness.cmd_rx, WAIT, |payload| match payload {
+        BusCommandPayload::KeyOwnStateSetCommand(asked) => {
+            let wanted = KeyOwnStateSetCommand { registry_adapter_id: 0, short_address: BUTTON, instance_number: OWN_KEY, on: false };
+            assert_eq!(*asked, wanted);
+            true
+        }
+        _ => false,
+    });
+}
+
+#[test]
+fn a_key_that_gives_up_its_state_takes_its_switch_along_and_brings_it_back_with_the_state() {
+    let (harness, port) = bridge();
+    lights_up(&harness, true);
+    wait_for(&harness.mock, STATE, |last| last == "ON");
+    let changed = || KeyActionsChangedEvent { registry_adapter_id: 0, short_address: BUTTON };
+    port.set_input_device(button(BUTTON, true, None));
+    harness.publish(changed());
+    wait_for(&harness.mock, CONFIG, str::is_empty);
+    wait_for(&harness.mock, STATE, str::is_empty);
+    port.set_input_device(button(BUTTON, true, Some(OWN_KEY)));
+    harness.publish(changed());
+    wait_for(&harness.mock, CONFIG, |last| !last.is_empty());
+    wait_for(&harness.mock, STATE, |last| last == "ON");
+}

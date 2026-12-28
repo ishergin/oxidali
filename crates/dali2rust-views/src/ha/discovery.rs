@@ -67,7 +67,7 @@ pub(crate) struct EntityBase<'a> {
 }
 
 impl<'a> EntityBase<'a> {
-    fn of(topics: &HaTopics, device: &HaDevice<'_>, object_id: &'a str, name: &'a str) -> Self {
+    pub(crate) fn of(topics: &HaTopics, device: &HaDevice<'_>, object_id: &'a str, name: &'a str) -> Self {
         Self {
             unique_id: topics.unique_id(object_id),
             object_id,
@@ -92,7 +92,7 @@ pub(crate) fn entity_payload(base: EntityBase<'_>) -> Map<String, Value> {
     m
 }
 
-pub(crate) struct LightTopics {
+pub(crate) struct EntityTopics {
     pub(crate) state: String,
     pub(crate) command: String,
 }
@@ -107,10 +107,10 @@ fn light_payload(
     command_topic: String,
 ) -> Map<String, Value> {
     let base = EntityBase::of(topics, device, object_id, name);
-    light_entity_payload(base, caps, LightTopics { state: state_topic, command: command_topic })
+    light_entity_payload(base, caps, EntityTopics { state: state_topic, command: command_topic })
 }
 
-pub(crate) fn light_entity_payload(base: EntityBase<'_>, caps: &CapabilityFlagsView, topics: LightTopics) -> Map<String, Value> {
+pub(crate) fn light_entity_payload(base: EntityBase<'_>, caps: &CapabilityFlagsView, topics: EntityTopics) -> Map<String, Value> {
     let (state_topic, command_topic) = (topics.state, topics.command);
     let mut m = entity_payload(base);
     m.insert("schema".into(), json!("json"));
@@ -145,6 +145,13 @@ pub const fn input_state_is_retained(instance_type: u8) -> bool {
     instance_type != PUSH_BUTTON
 }
 
+pub(crate) fn input_label(device_name: Option<&str>, short_address: u8, instance_number: u8) -> String {
+    match device_name {
+        Some(name) => format!("{name} {instance_number}"),
+        None => format!("Input {short_address}/{instance_number}"),
+    }
+}
+
 pub fn input_instance_discovery_payload(
     topics: &HaTopics,
     device: &HaDevice<'_>,
@@ -156,10 +163,7 @@ pub fn input_instance_discovery_payload(
 ) -> Option<Value> {
     let component = input_component(instance_type)?;
     let object_id = HaTopics::input_object_id(adapter_id, short_address, instance_number);
-    let label = match device_name {
-        Some(name) => format!("{name} {instance_number}"),
-        None => format!("Input {short_address}/{instance_number}"),
-    };
+    let label = input_label(device_name, short_address, instance_number);
     let mut m = base_payload(topics, device, &object_id, &label);
     m.insert(
         "state_topic".into(),

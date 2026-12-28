@@ -68,7 +68,7 @@ pub(in crate::runtime) const fn placed(entity: Entity) -> Placed {
     match entity {
         Entity::Lamp(lamp) => Placed::Lamp(lamp),
         Entity::Group(group) => Placed::Group(group),
-        Entity::Input(short_address, _) => Placed::InputDevice(short_address),
+        Entity::Input(short_address, _) | Entity::KeySwitch(short_address, _) => Placed::InputDevice(short_address),
         Entity::SceneSelect => Placed::SceneSelect,
     }
 }

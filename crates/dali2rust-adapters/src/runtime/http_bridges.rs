@@ -168,23 +168,29 @@ impl dali2rust_views::http::rules_state::RulesHttpState for RulesHttpBridge {
     }
 }
 
-pub(crate) struct RuleTopicsBridge {
+pub(crate) struct RulesMqttBridge {
     store: std::sync::Arc<dali2rust_rules_runtime::RulesStore>,
 }
 
-impl RuleTopicsBridge {
+impl RulesMqttBridge {
     pub(crate) fn new(store: std::sync::Arc<dali2rust_rules_runtime::RulesStore>) -> Self {
         Self { store }
     }
 }
 
-impl dali2rust_mqtt_runtime::RuleTopicsReadPort for RuleTopicsBridge {
+impl dali2rust_mqtt_runtime::RuleTopicsReadPort for RulesMqttBridge {
     fn rule_topics_generation(&self) -> u32 {
         self.store.generation()
     }
 
     fn rule_topics(&self) -> Vec<String> {
         self.store.mqtt_topics()
+    }
+}
+
+impl dali2rust_mqtt_runtime::KeyLightsReadPort for RulesMqttBridge {
+    fn key_is_lit(&self, adapter_id: u8, short_address: u8, instance_number: u8) -> Option<bool> {
+        self.store.indicator_lit(&InputRef { adapter_id, device_short_address: short_address, instance_number })
     }
 }
 

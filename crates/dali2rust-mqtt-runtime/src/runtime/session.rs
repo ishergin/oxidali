@@ -270,6 +270,7 @@ pub(super) fn session_settings_fingerprint(settings: &HomeAssistantSettingsView,
 mod tests {
     use super::*;
     use crate::client::{MockMqttClient, MockMqttHandle};
+    use dali2rust_views::ha::COMMAND_SUBSCRIPTIONS;
     use dali2rust_platform::liveness::HALF_CLOCK_MS;
     use std::sync::Arc;
 
@@ -349,7 +350,7 @@ mod tests {
         assert_eq!(birth.len(), 1);
         assert_eq!(birth[0].payload, PAYLOAD_ONLINE.as_bytes());
         assert!(birth[0].retain, "a non-retained birth is invisible to a later client");
-        assert_eq!(mock.subscriptions().len(), 3, "three wildcards, not one per entity");
+        assert_eq!(mock.subscriptions().len(), COMMAND_SUBSCRIPTIONS, "wildcards, not one per entity");
     }
 
     #[test]

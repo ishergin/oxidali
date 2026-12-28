@@ -1,11 +1,11 @@
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
 
-use dali2rust_contracts::msg::{DaliInputEventObservedEvent, InputEventKind, LightSetpoint};
+use dali2rust_contracts::msg::{DaliInputEventObservedEvent, InputEventKind, KeyIndicatorChangedEvent, LightSetpoint};
 use dali2rust_domain::registry::{HaGroupView, HaPublishReadPort, HaSceneView};
 use dali2rust_views::ha::{
     group_state_json, input_event_state_payload, input_reading_state_payload, light_state_json, scene_select_state,
-    HaTopics,
+    switch_state, HaTopics,
 };
 
 use crate::runtime::discovery::{announce, input_entities, input_view, Entity, EntityKey, Gate};
@@ -57,6 +57,9 @@ pub(super) fn state_topic(topics: &HaTopics, (adapter_id, entity): EntityKey) ->
         Entity::SceneSelect => topics.scene_select_state_topic(adapter_id),
         Entity::Input(short_address, instance_number) => {
             topics.input_state_topic(adapter_id, short_address, instance_number)
+        }
+        Entity::KeySwitch(short_address, instance_number) => {
+            topics.key_switch_state_topic(adapter_id, short_address, instance_number)
         }
     }
 }
@@ -110,6 +113,9 @@ pub(super) fn republish_state(out: &mut HaOut<'_>, adapter_id: u8, entity: Entit
         Entity::Input(short_address, instance_number) => {
             republish_input_state(out, adapter_id, (short_address, instance_number), gate);
         }
+        Entity::KeySwitch(short_address, instance_number) => {
+            republish_key_switch(out, (adapter_id, short_address, instance_number), gate);
+        }
     }
 }
 
@@ -131,6 +137,32 @@ fn republish_input_state(out: &mut HaOut<'_>, adapter_id: u8, (short_address, in
         return;
     };
     publish_state(out, key, &payload, gate);
+}
+
+fn republish_key_switch(out: &mut HaOut<'_>, (adapter_id, short_address, instance_number): (u8, u8, u8), gate: StateGate) {
+    let Some(lit) = out.ports.key_lights.key_is_lit(adapter_id, short_address, instance_number) else {
+        return;
+    };
+    publish_state(out, (adapter_id, Entity::KeySwitch(short_address, instance_number)), switch_state(Some(lit)), gate);
+}
+
+#[inline(never)]
+pub(super) fn publish_key_switch(out: &mut HaOut<'_>, body: &KeyIndicatorChangedEvent) {
+    let (adapter_id, entity) = (body.registry_adapter_id, Entity::KeySwitch(body.short_address, body.instance_number));
+    if !shown(out.session, (adapter_id, entity)) {
+        announce(out, adapter_id, entity, Gate::IfChanged);
+    }
+    republish_state(out, adapter_id, entity, StateGate::IfMoved);
+}
+
+#[inline(never)]
+pub(super) fn follow_the_keys(out: &mut HaOut<'_>, adapter_id: u8, short_address: u8) {
+    republish_input_configs(out, adapter_id, short_address);
+    let view = out.ports.read_port.ha_input_view(adapter_id, short_address);
+    let switches = view.iter().flat_map(input_entities).filter(|entity| matches!(entity, Entity::KeySwitch(..)));
+    for entity in switches.collect::<Vec<_>>() {
+        republish_state(out, adapter_id, entity, StateGate::IfMoved);
+    }
 }
 
 fn input_reading(out: &HaOut<'_>, key: EntityKey) -> Option<String> {

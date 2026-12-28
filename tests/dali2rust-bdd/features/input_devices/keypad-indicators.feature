@@ -93,3 +93,19 @@ Feature: The indicator of a key shows the light or an on and off of its own
     And I PUT JSON {"mode":"own"} to "/api/v1/adapters/0/input-devices/5/keys/0/indicator"
     Then the response status should be 409
     And the JSON pointer "/message" should be "button_acts_itself"
+
+  @id:KEYPAD-153
+  Scenario: A key with a state of its own is a switch in Home Assistant until it gives the state up
+    Given the Home Assistant bridge is enabled with controller id "ctl1"
+    When I PATCH JSON {"expose_input_devices":true} to "/api/v1/settings/home-assistant"
+    And I set the indicator of key 2 of button 5 to {"mode":"own"}
+    Then the MQTT payload on "homeassistant/switch/ctl1/a0_in5_1_switch/config" should eventually have string field "command_topic" = "dali/ctl1/a0/in/5/1/switch/set"
+    And MQTT should have a retained "OFF" on "dali/ctl1/a0/in/5/1/switch/state"
+    When a person holds key 2 of button 5 for 200 ms
+    Then MQTT should have a retained "ON" on "dali/ctl1/a0/in/5/1/switch/state"
+    When a broker client publishes "OFF" on "dali/ctl1/a0/in/5/1/switch/set"
+    Then the lit indicators of button 5 on this bus are eventually ""
+    And MQTT should have a retained "OFF" on "dali/ctl1/a0/in/5/1/switch/state"
+    When I PUT JSON {"mode":"none"} to "/api/v1/adapters/0/input-devices/5/keys/1/indicator"
+    Then the response status should be 200
+    And MQTT should have a retained "" on "homeassistant/switch/ctl1/a0_in5_1_switch/config"

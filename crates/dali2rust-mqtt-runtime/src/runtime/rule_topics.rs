@@ -15,6 +15,10 @@ pub trait RuleTopicsReadPort: Send + Sync {
     fn rule_topics(&self) -> Vec<String>;
 }
 
+pub trait KeyLightsReadPort: Send + Sync {
+    fn key_is_lit(&self, adapter_id: u8, short_address: u8, instance_number: u8) -> Option<bool>;
+}
+
 #[derive(Default)]
 pub(crate) struct RuleTopicCache {
     generation: Option<u32>,

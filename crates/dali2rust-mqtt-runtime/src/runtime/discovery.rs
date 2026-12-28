@@ -1,12 +1,15 @@
 use std::hash::{Hash, Hasher};
 
 use dali2rust_views::ha::{
-    group_discovery_json, input_component, input_instance_discovery_json, input_state_is_retained, lamp_discovery_json,
-    scene_select_discovery_json, HaTopics, DISCOVERY_RETRACTION,
+    group_discovery_json, input_component, input_instance_discovery_json, input_state_is_retained, key_switch_discovery_json,
+    lamp_discovery_json, scene_select_discovery_json, HaTopics, DISCOVERY_RETRACTION, SWITCH,
 };
 use dali2rust_bus::worker_counters::bump;
 use dali2rust_contracts::msg::{ErrorCode, OperationWorkerSignalEvent};
-use dali2rust_domain::registry::{ClusterIdentity, HaInputView, HaPublishReadPort, HomeAssistantSettingsView};
+use dali2rust_domain::dali::dev103::event::instance_type::PUSH_BUTTON;
+use dali2rust_domain::registry::{
+    ClusterIdentity, HaInputInstanceView, HaInputView, HaPublishReadPort, HomeAssistantSettingsView,
+};
 
 use crate::runtime::bus_out::publish_event;
 use crate::runtime::ha_out::HaOut;
@@ -33,6 +36,7 @@ pub(super) enum Entity {
     Lamp(u8),
     Group(u8),
     Input(u8, u8),
+    KeySwitch(u8, u8),
     SceneSelect,
 }
 
@@ -114,7 +118,13 @@ pub(super) fn input_entities(view: &HaInputView) -> impl Iterator<Item = Entity>
     view.instances
         .iter()
         .filter(|instance| instance.instance_type.and_then(input_component).is_some())
-        .map(|instance| Entity::Input(view.short_address, instance.instance_number))
+        .flat_map(|instance| instance_entities(view.short_address, instance))
+}
+
+fn instance_entities(short_address: u8, instance: &HaInputInstanceView) -> impl Iterator<Item = Entity> {
+    let number = instance.instance_number;
+    let key = (instance.instance_type == Some(PUSH_BUTTON)).then_some(Entity::KeySwitch(short_address, number));
+    std::iter::once(Entity::Input(short_address, number)).chain(key)
 }
 
 pub(super) fn input_view(port: &dyn HaPublishReadPort, adapter_id: u8, short_address: u8) -> Option<HaInputView> {
@@ -304,6 +314,9 @@ pub(super) fn build_discovery(
         Entity::Input(short_address, instance_number) => {
             build_input(out, adapter_id, (short_address, instance_number), cluster)
         }
+        Entity::KeySwitch(short_address, instance_number) => {
+            build_key_switch(out, (adapter_id, short_address, instance_number), cluster)
+        }
         Entity::SceneSelect => Some(build_scene_select(out, adapter_id, cluster)),
     }
 }
@@ -378,6 +391,24 @@ fn build_input(
         instance_number,
         instance_type,
     )?;
+    Some(Announcement::config(topic, payload))
+}
+
+#[inline(never)]
+fn build_key_switch(
+    out: &HaOut<'_>,
+    key @ (adapter_id, short_address, instance_number): (u8, u8, u8),
+    cluster: Option<&ClusterIdentity>,
+) -> Option<Announcement> {
+    let view = input_view(out.ports.read_port.as_ref(), adapter_id, short_address)?;
+    let instance = view.instances.iter().find(|instance| instance.instance_number == instance_number)?;
+    let object_id = HaTopics::key_switch_object_id(adapter_id, short_address, instance_number);
+    let topic = out.topics.discovery_topic(SWITCH, &object_id);
+    if !(out.settings.expose_input_devices && view.ha_expose && instance.own_switch) {
+        let stateless = !out.session.is_announced((adapter_id, Entity::KeySwitch(short_address, instance_number)));
+        return Some(Announcement { stateless, ..Announcement::retraction(topic) });
+    }
+    let payload = key_switch_discovery_json(out.topics, &out.device(cluster), view.name.as_deref(), key);
     Some(Announcement::config(topic, payload))
 }
 

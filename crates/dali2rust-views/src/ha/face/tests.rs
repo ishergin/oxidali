@@ -35,9 +35,31 @@ fn a_channel_is_named_by_its_number_and_birth_mark_and_is_unknown_rather_than_of
     assert_eq!(v["command_topic"], "dali/dali-cluster-00c0ffee/ch/5/set");
     assert_eq!(topics.channel_discovery_topic(&record(5, "Hall")), "homeassistant/light/dali-cluster-00c0ffee/ch5_4_deadbeef/config");
     let buried = ClusterBirthMark { generation: 4, nonce: 0xdead_beef };
-    assert_eq!(topics.marked_channel_discovery_topic(5, buried), topics.channel_discovery_topic(&record(5, "Hall")));
-    assert_eq!(face_channel_state_json(None), r#"{"state":null}"#);
-    assert_eq!(face_channel_state_json(Some(false)), r#"{"state":"OFF"}"#);
+    assert_eq!(topics.marked_channel_discovery_topics(5, buried)[0], topics.channel_discovery_topic(&record(5, "Hall")));
+    assert_eq!(face_channel_state(&record(5, "Hall"), None), r#"{"state":null}"#);
+    assert_eq!(face_channel_state(&record(5, "Hall"), Some(false)), r#"{"state":"OFF"}"#);
+}
+
+#[test]
+fn a_switch_channel_is_a_switch_of_the_cluster_and_takes_on_and_off_alone() {
+    let (topics, party) = (topics(), ClusterRecordDto { holds: Some(ClusterChannelKind::Switch), ..record(4, "Party") });
+    let v: Value = serde_json::from_str(&face_channel_discovery_json(&topics, &device(&topics), &party)).unwrap();
+    assert_eq!(v["unique_id"], "dali-cluster-00c0ffee_ch4_4_deadbeef");
+    assert_eq!(v["state_topic"], "dali/dali-cluster-00c0ffee/ch/4/state");
+    assert_eq!(v["command_topic"], "dali/dali-cluster-00c0ffee/ch/4/set");
+    assert_eq!(v.get("supported_color_modes"), None);
+    let config = topics.channel_discovery_topic(&party);
+    assert_eq!(config, "homeassistant/switch/dali-cluster-00c0ffee/ch4_4_deadbeef/config");
+    let buried = ClusterBirthMark { generation: 4, nonce: 0xdead_beef };
+    assert_eq!(topics.marked_channel_discovery_topics(4, buried)[1], config, "a grave clears both kinds");
+    assert_eq!([Some(true), Some(false), None].map(|on| face_channel_state(&party, on)), ["ON", "OFF", "None"]);
+    let turned = |payload: &[u8]| match face_channel_action(&party, payload) {
+        Ok(ClusterAction::Light { verb: ClusterLightVerb::Setpoint(asked), .. }) => Some((asked.power, asked.level)),
+        _ => None,
+    };
+    assert_eq!(turned(b"ON"), Some((PowerState::On, None)));
+    assert_eq!(turned(b"OFF"), Some((PowerState::Off, None)));
+    assert_eq!(turned(br#"{"state":"ON"}"#), None, "a switch reads no light command");
 }
 
 #[test]

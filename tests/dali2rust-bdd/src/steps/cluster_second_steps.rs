@@ -183,3 +183,17 @@ async fn no_cluster_config(world: &mut DaliWorld, name: String) {
     let configs: Vec<String> = world.mqtt_mock().published().into_iter().map(|message| message.topic).filter(|topic| is_cluster_config(topic, &cluster)).collect();
     assert!(configs.is_empty(), "a cluster without channels or scenes published {configs:?}");
 }
+
+fn shown_switches(mqtt: &MockMqttClient, cluster: &str) -> String {
+    let switches = last_payloads(&mqtt.published(), |topic| is_cluster_config(topic, cluster) && topic.contains("/switch/"));
+    let configs = switches.values().filter_map(|(payload, _)| serde_json::from_slice::<serde_json::Value>(payload).ok());
+    configs.filter_map(|config| config["name"].as_str().map(str::to_owned)).collect::<Vec<_>>().join(", ")
+}
+
+// CLU-438
+#[then(regex = r#"^the switches of cluster "([^"]*)" in Home Assistant are eventually "([^"]*)"$"#)]
+async fn switches_in_home_assistant(world: &mut DaliWorld, name: String, expected: String) {
+    let (mqtt, cluster) = (Arc::clone(world.mqtt_mock()), cluster_of(&name));
+    let shown = try_wait_until(|| shown_switches(&mqtt, &cluster) == expected, FACE_DEADLINE);
+    assert!(shown, "the switches of {cluster} are {:?}, not {expected:?}", shown_switches(&mqtt, &cluster));
+}
