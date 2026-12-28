@@ -236,6 +236,11 @@ test('same numbers: only node 0 creates the missing records', () => {
   assert.deepEqual(onZero.map((r) => r.text), ['create CS7 “Off” and link S7'])
 })
 
+test('a preset leaves a switch without lamps alone', () => {
+  const [row] = presetPlan('channel', 'same', [{ id: 2, name: 'B', members: 1 }], [{ ...CH2, kind: 'switch' }], [], 0)
+  assert.deepEqual([row.action, row.text], ['skip', 'skipped: CH2 is a switch without lamps'])
+})
+
 test('a preset reports per group and links the record the controller created', async () => {
   const plan = presetPlan('channel', 'same', [{ id: 1, name: 'A', members: 1 }, { id: 2, name: 'B', members: 1 }], [CH2], [], 0)
   const created = rec(1, { birth_mark: { generation: 3, nonce: 42 } })

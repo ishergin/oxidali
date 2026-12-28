@@ -1005,6 +1005,14 @@ table.hcl-points tr:hover td { background: rgba(35,44,56,.5); }
 .input-devices .kcell.wide { display: grid; grid-template-columns: 64px 1fr; align-items: center; }
 .input-devices .kcell h4 .last { font-weight: 400; }
 .input-devices .kcell h4 { display: flex; justify-content: space-between; margin: 0; padding: 9px 13px 5px; font: 600 11px var(--mono); color: var(--text-muted); }
+.input-devices .ledname, .input-devices .ledstate { display: inline-flex; align-items: center; gap: 8px; }
+.input-devices .ledstate { font-size: 11.5px; color: var(--text-muted); }
+.input-devices .led { width: 14px; height: 5px; border-radius: 3px; background: var(--raised); border: 1px solid var(--border-strong); }
+.input-devices .led.lit { background: var(--accent-strong); border-color: var(--accent-strong); box-shadow: 0 0 8px 1px var(--accent-glow); }
+.input-devices .foot a { color: inherit; text-decoration: underline; }
+.input-devices .attr.kf .v > .lamp, .input-devices .attr.kf .v > span:not([class]) { font: 13px var(--font); }
+.input-devices fieldset ~ .hintbox { margin-top: 12px; }
+.input-devices .lvlnum { min-width: 6ch; white-space: nowrap; }
 .input-devices .kcell .hint { margin: 0; padding: 0 13px 8px; }
 .input-devices .krow { display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 9px; align-items: center; width: 100%;
   min-height: 34px; padding: 5px 13px 5px 11px; border: 0; border-left: 2px solid transparent; background: none;

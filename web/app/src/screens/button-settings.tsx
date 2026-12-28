@@ -25,6 +25,7 @@ import {
   rulesOnKeys,
   unsavedButtonLine,
 } from './button-form'
+import { BrightnessRows } from './button-brightness'
 import { DeviceCard } from './button-place'
 import { type PlaceChange, replaceBlock } from './button-place-view'
 import { ReadFoot, useButtonReading } from './button-reading'
@@ -276,6 +277,7 @@ function HeldRecord({
         disabled={busy || silent || conflict}
         edit={(change) => setDraft(editButton(held, draft, change))}
       />
+      {held.settings.indicators_fitted && <BrightnessRows short={short} instances={instances} disabled={busy || silent || draft !== null} reload={reload} />}
       {!draft && (owesEvents(cutShort, instances) ? <EventsFoot busy={busy || silent} setUp={setUp} /> : readFoot)}
       {draft && conflict && (
         <>

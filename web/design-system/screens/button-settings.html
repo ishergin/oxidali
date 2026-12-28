@@ -100,6 +100,12 @@ button { cursor: pointer; }
 .selchip { font: 11px var(--font); padding: 3px 9px; border-radius: 999px; border: 1px solid var(--border); background: var(--raised); color: var(--text-muted); }
 .selchip:disabled { cursor: default; } .selchip:disabled:not(.on) { opacity: .45; }
 .selchip.on { background: var(--info-soft); border-color: color-mix(in srgb, var(--info) 40%, transparent); color: var(--info); }
+/* The brightness of the LEDs is one for the button: a slider writes it to every key at
+   once. A key that has to differ is set on Advanced, and then the row says so. */
+.slider { -webkit-appearance: none; appearance: none; width: 150px; height: 6px; margin: 0; border-radius: 3px; background: linear-gradient(90deg, var(--accent) var(--pct, 50%), var(--raised) var(--pct, 50%)); }
+.slider::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; border-radius: 50%; background: var(--accent-strong); border: 2px solid var(--bg); box-shadow: 0 0 0 1px var(--accent); }
+.slider::-moz-range-thumb { width: 16px; height: 16px; border-radius: 50%; background: var(--accent-strong); border: 2px solid var(--bg); box-shadow: 0 0 0 1px var(--accent); }
+.lvlnum { font: 12px var(--mono); color: var(--text-muted); min-width: 6ch; text-align: right; white-space: nowrap; }
 .switch { width: 30px; height: 17px; border-radius: 999px; border: 0; padding: 0; background: var(--border-strong); position: relative; flex: none; } .switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 13px; height: 13px; border-radius: 50%; background: var(--surface); }
 .switch[aria-checked="true"] { background: var(--accent); } .switch[aria-checked="true"]::after { left: 15px; background: var(--accent-contrast); }
 .hintbox { margin: 10px 14px; padding: 8px 10px; border-radius: var(--radius-sm); background: var(--warn-soft); border: 1px solid color-mix(in srgb, var(--warn) 28%, transparent); font-size: 11px; color: var(--warn); }
@@ -134,6 +140,8 @@ button { cursor: pointer; }
       <header><h3>Button</h3></header>
       <div class="attr"><span class="k">Connected</span><span class="v"><span class="picks" role="group" aria-label="Connected"><button class="selchip on" aria-pressed="true">4 keys</button><button class="selchip" aria-pressed="false">Knob + 2 keys</button><button class="selchip" aria-pressed="false">Knob with push + key</button></span></span></div>
       <div class="attr"><span class="k">Indicator LEDs<span class="rowhint">On when the board has them.</span></span><span class="v"><button class="switch" role="switch" aria-checked="true" aria-label="Indicator LEDs"></button></span></div>
+      <div class="attr"><span class="k">Brightness when lit<span class="rowhint">The same for every key.</span></span><span class="v"><input type="range" class="slider" min="0" max="255" value="153" style="--pct:60%" aria-label="Brightness when lit"><span class="lvlnum">60 %</span></span></div>
+      <div class="attr"><span class="k">Brightness when dark<span class="rowhint">Above zero the keys can be found at night.</span></span><span class="v"><input type="range" class="slider" min="0" max="255" value="13" style="--pct:5%" aria-label="Brightness when dark"><span class="lvlnum">5 %</span></span></div>
       <div class="foot"><span>Read from the button 2 m ago</span><span class="spacer"></span><button class="btn sm" title="Read the settings from the button again">Read again</button></div>
     </div>
     <div class="card">

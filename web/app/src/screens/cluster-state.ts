@@ -96,6 +96,11 @@ export function channelState(
   }
 }
 
+export function switchState(state: ClusterChannelState | undefined): StateView {
+  const on = state?.on ?? null
+  return { cls: classOf(on), label: on === null ? NOT_KNOWN : on ? 'on' : 'off', tail: null }
+}
+
 function partCounts(st: ClusterPartState): StateView | null {
   if (st.known === null || st.members === null || st.lit === null) return null
   if (st.members === 0) return { cls: 'unknown', label: NO_LAMPS, tail: null }

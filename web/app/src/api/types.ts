@@ -588,8 +588,11 @@ export interface ClusterChannelState {
   parts_unknown: number
 }
 
+export type ClusterChannelKind = 'lamps' | 'switch'
+
 export interface ClusterRecord {
   number: number
+  kind?: ClusterChannelKind
   home_node: number
   birth_mark: ClusterBirthMark
   name: string
@@ -655,6 +658,7 @@ export interface ClusterNodeLamps {
 export interface ClusterRecordCreate {
   number?: number
   name?: string
+  kind?: ClusterChannelKind
 }
 
 export interface ClusterPartWrite {
@@ -1954,6 +1958,12 @@ export type KeyRow = {
 }
 
 export type KeyDetail = KeyRow & { rule_text: string | null }
+
+export type KeyIndicatorMode = 'none' | 'light' | 'own'
+
+export type KeyIndicatorBody = { mode: KeyIndicatorMode; gesture?: string; channel?: number }
+
+export type KeyIndicator = { instance: number; mode: KeyIndicatorMode; gesture: string; channel?: number; lit: boolean | null }
 
 export type KeySaveBody = {
   action: KeyAction | null

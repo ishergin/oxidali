@@ -1,7 +1,8 @@
 import { api } from '../api/client'
-import type { GroupMatrixRow, KeyTarget, VirtualLamp } from '../api/types'
+import type { ClusterRecordItem, GroupMatrixRow, KeyTarget, VirtualLamp } from '../api/types'
 import { ADAPTER, GROUP_COUNT } from '../format'
 import { RECONCILE_MS, useLive, usePoll } from '../hooks'
+import { hasLamps } from './cluster-records'
 import type { OptionGroup, Place } from './key-fields'
 import { type KeyNames, isLit } from './key-view'
 
@@ -13,6 +14,7 @@ export interface Lights {
   forActions: OptionGroup<KeyTarget>[]
   forScenes: OptionGroup<KeyTarget>[]
   forTheButton: OptionGroup<Place>[]
+  switches: ClusterRecordItem[]
   isLit: (target: KeyTarget) => boolean | null
 }
 
@@ -57,7 +59,7 @@ export function useLights(): Lights {
   ]
   const cluster: OptionGroup<KeyTarget> = {
     label: 'Cluster',
-    options: channels.map(({ number: id, name }) => ({ value: { scope: 'cluster_channel', id }, label: named(name, 'channel', id) })),
+    options: channels.filter(hasLamps).map(({ number: id, name }) => ({ value: { scope: 'cluster_channel', id }, label: named(name, 'channel', id) })),
   }
   const forTheButton: OptionGroup<Place>[] = [
     { label: 'Groups', options: groupList.map(({ group_id: address, name }) => ({ value: { scope: 'group', address }, label: named(name, 'group', address) })) },
@@ -65,5 +67,6 @@ export function useLights(): Lights {
     { label: 'Everything', options: [{ value: { scope: 'broadcast' }, label: 'all lamps' }] },
   ]
   const now = { adapter: ADAPTER, power: new Map(lampList.map((lamp) => [lamp.virtual_lamp_id, lamp.state.power])), members: membersOf(matrix) }
-  return { names, forActions: [...own, cluster], forScenes: own, forTheButton, isLit: (target) => isLit(target, now) }
+  const switches = channels.filter((channel) => !hasLamps(channel))
+  return { names, forActions: [...own, cluster], forScenes: own, forTheButton, switches, isLit: (target) => isLit(target, now) }
 }

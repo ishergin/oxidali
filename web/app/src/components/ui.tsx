@@ -357,6 +357,7 @@ export function LevelSlider({
   mini,
   disabled,
   readout,
+  text = String,
   label,
   onCommit,
 }: {
@@ -365,6 +366,7 @@ export function LevelSlider({
   mini?: boolean
   disabled?: boolean
   readout?: boolean
+  text?: (level: number) => string
   label?: string
   onCommit: (level: number) => Promise<boolean>
 }) {
@@ -388,7 +390,7 @@ export function LevelSlider({
   return (
     <span class="lvlcell">
       {track}
-      <span class={`lvlnum${local !== null ? ' draft' : ''}`}>{v}</span>
+      <span class={`lvlnum${local !== null ? ' draft' : ''}`}>{text(v)}</span>
     </span>
   )
 }
