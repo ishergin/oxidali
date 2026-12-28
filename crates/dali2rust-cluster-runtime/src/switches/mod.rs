@@ -7,6 +7,7 @@ use core::ptr;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use dali2rust_bsp::psram::PsramBox;
+use dali2rust_contracts::msg::{fixed_text_64, FixedText64};
 use dali2rust_domain::registry::{cluster_block, cluster_node_of, ClusterSwitchReadPort, ClusterSwitchView};
 
 use crate::frame::{BirthMark, RecordRef, SwitchEntry, SwitchPage, RECORD_NUMBER_COUNT};
@@ -50,6 +51,7 @@ impl From<&SwitchEntry> for Held {
 
 struct Table {
     held: [Option<Held>; SLOTS],
+    cluster: Option<FixedText64>,
     ahead_ms: u64,
     own_node: u8,
     settled: bool,
@@ -100,8 +102,12 @@ impl SwitchBoard {
         others.map(|(record, _)| record).collect()
     }
 
-    pub(crate) fn forget_others(&self) {
-        self.drop_gone(|_| true);
+    pub(crate) fn belong_to(&self, cluster: &str) {
+        let cluster = fixed_text_64(cluster);
+        let before = self.lock().cluster.replace(cluster.clone());
+        if before.is_some_and(|before| before != cluster) {
+            self.drop_gone(|_| true);
+        }
     }
 
     pub(crate) fn settle(&self) {
@@ -227,6 +233,7 @@ fn placed_table() -> PsramBox<Table> {
             for index in 0..SLOTS {
                 slots.add(index).write(None);
             }
+            ptr::addr_of_mut!((*table).cluster).write(None);
             ptr::addr_of_mut!((*table).ahead_ms).write(0);
             ptr::addr_of_mut!((*table).own_node).write(0);
             ptr::addr_of_mut!((*table).settled).write(false);

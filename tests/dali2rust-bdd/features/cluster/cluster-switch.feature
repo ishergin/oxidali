@@ -105,8 +105,11 @@ Feature: Cluster — a channel without lamps is one on and off for every control
     And the lit indicators of button 5 on this bus are eventually "1"
     And the lit indicators of button 5 of the neighbour are eventually "2"
     And the rule "told" eventually has fired 1 time
+    And the rule "party" should have fired 1 time
     When I POST JSON {} to "/api/v1/rules/party/run"
-    Then the rule "told" should have fired 1 time
+    Then the last operation eventually succeeds
+    And within 3 seconds the stats pointer "/rules/conditions_rejected" reaches 1
+    And the rule "party" should have fired 1 time
 
   @id:CLU-438
   Scenario: Home Assistant has the switch once for the whole cluster and turns it with the keys

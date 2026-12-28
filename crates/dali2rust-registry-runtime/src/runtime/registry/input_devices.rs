@@ -6,7 +6,7 @@ use dali2rust_contracts::msg::{
     MANUAL_CONFIG_WRITTEN_103, MANUAL_CONFIG_WRITTEN_3XX, MANUAL_CONFIG_WRITTEN_FEATURE,
 };
 use dali2rust_domain::dali::dev103::event::is_sensor;
-use dali2rust_domain::dali::dev103::{EventScheme, FeedbackOpcodeMap};
+use dali2rust_domain::dali::dev103::{instance_type, EventScheme, FeedbackOpcodeMap};
 use dali2rust_domain::registry::HaInputInstanceView;
 use dali2rust_platform::arbitration::AnswerInputs;
 use dali2rust_platform::slice_store::SliceKey;
@@ -253,6 +253,12 @@ impl InputDeviceRecord {
             held.is_some_and(|held| held.event_scheme.value == Some(EventScheme::DeviceInstance.code()))
         };
         (0..instances).all(reports)
+    }
+
+    pub(crate) fn shows_indicators(&self, fitted: bool) -> bool {
+        let answers = |key: &InstanceRecord| key.feedback_probe.and_then(FeedbackOpcodeMap::from_code).is_some();
+        let mut keys = self.instances.iter().filter(|key| key.instance_type == Some(instance_type::PUSH_BUTTON));
+        keys.all(|key| answers(key) == fitted)
     }
 
     fn sensors(&self) -> u32 {

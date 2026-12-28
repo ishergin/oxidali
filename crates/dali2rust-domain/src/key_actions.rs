@@ -97,6 +97,10 @@ impl KeyStep {
             Self::Wait(time) => time != 0 && time <= MAX_WAIT_MS,
         }
     }
+
+    fn switches(self, target: KeyTarget) -> bool {
+        matches!(self, Self::Light { target: at, verb: KeyVerb::Off | KeyVerb::LastActive | KeyVerb::Max } if at == target)
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -210,6 +214,15 @@ impl KeyAction {
     pub fn drives_a_light(&self) -> bool {
         let names_none = matches!(self.effect, KeyEffect::NextScene { .. } | KeyEffect::AllOff);
         names_none || self.every_target().next().is_some()
+    }
+
+    #[must_use]
+    pub fn switches(&self, target: KeyTarget) -> bool {
+        match &self.effect {
+            KeyEffect::Toggle { .. } | KeyEffect::Off | KeyEffect::OnThenOff { .. } | KeyEffect::Night { .. } => self.targets.contains(&target),
+            KeyEffect::Commands(commands) => commands.lit.iter().chain(&commands.dark).any(|step| step.switches(target)),
+            _ => false,
+        }
     }
 
     pub fn every_target(&self) -> impl Iterator<Item = KeyTarget> + '_ {

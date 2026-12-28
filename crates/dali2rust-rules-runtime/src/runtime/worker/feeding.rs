@@ -1,9 +1,9 @@
 use std::cell::{Cell, RefCell};
 use std::sync::Arc;
 
-use dali2rust_bus::{publish_or_drop, BusChannel, BusFrame};
+use dali2rust_bus::{publish_or_drop, BusChannel, BusFrame, PublishResult};
 use dali2rust_contracts::bus::command_envelope;
-use dali2rust_contracts::msg::{DaliLampPowerReadCommand, Origin, RuleRunCommand};
+use dali2rust_contracts::msg::{DaliLampPowerReadCommand, DeliveryStatus, Origin, RuleRunCommand};
 use dali2rust_contracts::{rules_chain_correlation, SOURCE_ID_UNSPECIFIED};
 use dali2rust_rules_model::{is_reserved_name, LightTarget};
 
@@ -42,6 +42,8 @@ impl RulesWorker {
         while let Ok(frame) = rx.try_recv() {
             if let BusFrame::Confirmation(confirmation) = frame {
                 late.extend(self.pending.answer(&confirmation));
+                let is_done = confirmation.status == DeliveryStatus::Ok;
+                self.indicators.concluded(confirmation.meta.correlation_id, is_done, self.world.now_ms());
                 match self.recentring.answered(&confirmation) {
                     Some((knob, true)) => self.engine.recentre_taken(knob, self.world.now_ms()),
                     Some((knob, false)) => self.engine.recentre_refused(knob, self.world.now_ms()),
@@ -86,22 +88,22 @@ impl RulesWorker {
                 failed_rules.push(index);
             }
         }
-        self.ask_the_wire(&asks);
+        for target in &asks {
+            self.ask_about(target);
+        }
         self.store_engine_cells();
         if !from_failure {
             self.feed_failures(&outcomes, failed_rules);
         }
     }
 
-    pub(super) fn ask_the_wire(&self, asks: &[LightTarget]) {
-        for target in asks {
-            let Some((scope, virtual_lamp_id, group_id, registry_adapter_id)) = scope_of(target) else {
-                continue;
-            };
-            let read = DaliLampPowerReadCommand { registry_adapter_id, scope, virtual_lamp_id, group_id };
-            let command = command_envelope(SOURCE_ID_UNSPECIFIED, self.chain_correlation(0), self.bus_id.0, Some(Origin::Rules), read);
-            publish_or_drop(&self.publisher, BusChannel::Commands, BusFrame::command(command), "rules-ask");
-        }
+    pub(super) fn ask_about(&self, target: &LightTarget) -> Option<u64> {
+        let (scope, virtual_lamp_id, group_id, registry_adapter_id) = scope_of(target)?;
+        let read = DaliLampPowerReadCommand { registry_adapter_id, scope, virtual_lamp_id, group_id };
+        let correlation_id = self.chain_correlation(0);
+        let command = command_envelope(SOURCE_ID_UNSPECIFIED, correlation_id, self.bus_id.0, Some(Origin::Rules), read);
+        let published = publish_or_drop(&self.publisher, BusChannel::Commands, BusFrame::command(command), "rules-ask");
+        (published == PublishResult::Queued).then_some(correlation_id)
     }
 
     pub(super) fn feed_failures(&mut self, outcomes: &[ActivationOutcome], failed: Vec<usize>) {

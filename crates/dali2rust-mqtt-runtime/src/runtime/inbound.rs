@@ -134,7 +134,8 @@ fn group_command(ports: &MqttWorkerPorts, adapter_id: u8, group_id: u8, payload:
 }
 
 fn key_switch_command(ports: &MqttWorkerPorts, (adapter_id, short_address, instance_number): (u8, u8, u8), payload: &[u8]) -> bool {
-    let view = ports.read_port.ha_input_view(adapter_id, short_address).filter(|view| view.ha_expose);
+    let are_exposed = ports.settings.home_assistant_settings_view().expose_input_devices;
+    let view = ports.read_port.ha_input_view(adapter_id, short_address).filter(|view| are_exposed && view.ha_expose);
     let instances = view.iter().flat_map(|view| &view.instances);
     let is_told = instances.into_iter().any(|instance| instance.instance_number == instance_number && instance.own_switch);
     let Some(on) = switch_command(payload).filter(|_| is_told) else {

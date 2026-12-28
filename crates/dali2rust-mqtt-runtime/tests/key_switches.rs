@@ -32,13 +32,18 @@ fn button(short_address: u8, ha_expose: bool, own: Option<u8>) -> HaInputView {
 }
 
 fn bridge() -> (Harness, Arc<StubHaReadPort>) {
+    let (harness, port, _) = bridge_with_settings();
+    (harness, port)
+}
+
+fn bridge_with_settings() -> (Harness, Arc<StubHaReadPort>, Arc<StubSettings>) {
     let port = StubHaReadPort::with_lamp(1);
     port.set_input_device(button(BUTTON, true, Some(OWN_KEY)));
     port.set_input_device(button(HIDDEN, false, Some(OWN_KEY)));
     let settings = StubSettings::new(HomeAssistantSettingsView { expose_input_devices: true, ..enabled_settings() });
-    let harness = spawn_bridge(settings, Arc::clone(&port));
+    let harness = spawn_bridge(Arc::clone(&settings), Arc::clone(&port));
     wait_for(&harness.mock, CONFIG, |last| !last.is_empty());
-    (harness, port)
+    (harness, port, settings)
 }
 
 fn last_on(mock: &MockMqttClient, topic: &str) -> Option<String> {
@@ -91,4 +96,13 @@ fn a_key_that_gives_up_its_state_takes_its_switch_along_and_brings_it_back_with_
     harness.publish(changed());
     wait_for(&harness.mock, CONFIG, |last| !last.is_empty());
     wait_for(&harness.mock, STATE, |last| last == "ON");
+}
+
+#[test]
+fn no_key_is_turned_from_home_assistant_while_the_buttons_are_not_shown_there() {
+    let (harness, _, settings) = bridge_with_settings();
+    settings.set(HomeAssistantSettingsView { expose_input_devices: false, ..enabled_settings() });
+    harness.mock.deliver(COMMAND, b"ON");
+    let counters = Arc::clone(&harness.counters);
+    wait_until(move || counters.commands_unroutable_total.load(Ordering::Relaxed) == 1, WAIT);
 }

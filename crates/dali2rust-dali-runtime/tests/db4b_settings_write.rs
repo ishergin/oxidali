@@ -286,6 +286,11 @@ impl Stack {
         device.instances.iter().map(|i| (i.instance_number, i.instance_type, i.event_scheme.value)).collect()
     }
 
+    fn keys_with_a_led(&self) -> Vec<u8> {
+        let device = self.store.input_device_detail(ADAPTER, BUTTON).expect("the button");
+        device.instances.iter().filter(|key| key.feedback_map().is_some()).map(|key| key.instance_number).collect()
+    }
+
     fn scheme_on_the_wire(&self, short_address: u8, instance: u8) -> TransferOutcome {
         let address = Device103Address::Short(short_address);
         let query = Instance103Command::QueryEventScheme.frame(address, InstanceAddress::Number(instance));
@@ -343,6 +348,18 @@ fn a_written_record_is_in_force_and_in_the_registry_when_the_operation_ends() {
     let stale = stack.write(&settings(PortMode::FourKeys, false), base.generation, WHOLE);
     assert_eq!(stale, Err("settings_changed".to_string()));
     assert_eq!(copy(&stack), Some((base.generation + 1, wanted)));
+}
+
+#[test]
+fn indicators_fitted_or_taken_off_after_the_scan_are_read_with_the_settings() {
+    let stack = Stack::scanned();
+    let mut generation = stack.copy().expect("a copy").generation;
+    assert_eq!(stack.keys_with_a_led(), Vec::<u8>::new());
+    for (indicators, lit) in [(true, vec![0, 1, 2, 3]), (false, Vec::new())] {
+        assert_eq!(stack.write(&settings(PortMode::FourKeys, indicators), generation, WHOLE), Ok(()));
+        wait_until(|| stack.keys_with_a_led() == lit, WAIT);
+        generation += 1;
+    }
 }
 
 #[test]
@@ -437,6 +454,8 @@ fn sweep(fault: Fault, records: [Settings; 2]) -> BTreeSet<String> {
         assert_eq!(SettingsHeader::parse(&stack.header_on_the_wire()), Some(in_force_at(base, wanted)), "{place}");
         wait_until(|| stack.copy().is_some_and(|copy| (copy.generation, &copy.settings) == (base, wanted)), WAIT);
         assert_every_key_set_up(&stack, wanted, &place);
+        let with_a_led = if wanted.indicators_fitted() { wanted.port_mode().instances() } else { 0 };
+        wait_until(|| stack.keys_with_a_led().len() == with_a_led, WAIT);
         if !struck {
             break;
         }
@@ -457,7 +476,8 @@ fn told_after_the_commit(records: [Settings; 2]) -> BTreeSet<String> {
 #[test]
 fn a_write_cut_at_any_exchange_is_finished_by_the_same_request() {
     let told = told_after_the_commit([true, false].map(|indicators| settings(PortMode::FourKeys, indicators)));
-    assert_eq!(told, ["button_lock_not_restored", "button_settings_result_unknown"].map(String::from).into());
+    let causes = ["button_events_not_set_up", "button_lock_not_restored", "button_settings_result_unknown", "preempted"];
+    assert_eq!(told, causes.map(String::from).into());
 }
 
 #[test]

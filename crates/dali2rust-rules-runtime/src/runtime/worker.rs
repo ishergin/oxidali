@@ -51,6 +51,7 @@ pub const RULES_WORKER_HANDLED_EVENTS: &[&str] = &[
     "GroupMatrixChangedEvent",
     "ButtonPresenceChangedEvent",
     "Dali103ButtonStatusReadEvent",
+    "KeyActionsChangedEvent",
 ];
 
 #[derive(Debug, Default)]
@@ -285,6 +286,7 @@ impl RulesWorker {
         for knob in self.recentring.unanswered(now) {
             self.engine.recentre_refused(knob, now);
         }
+        self.indicators.send_the_lost_again(now);
         self.feed(EngineInput::Tick, None);
     }
 }

@@ -18,7 +18,7 @@ use cucumber::then;
 use dali2rust_test_support::remains_false_for;
 use dali2rust_test_support::sync::wait_until;
 
-// RULE-020 RULE-021 RULE-023 RULE-024 RULE-027 RULE-032 RULE-080 RULE-081 RULE-084 RULE-085 RULE-025 RULE-100 CLU-300 CLU-304 CLU-306 KEYPAD-060
+// RULE-020 RULE-021 RULE-023 RULE-024 RULE-027 RULE-032 RULE-080 RULE-081 RULE-084 RULE-085 RULE-025 RULE-100 CLU-300 CLU-304 CLU-306 KEYPAD-060 CLU-437
 #[then(regex = r#"^within (\d+) seconds the stats pointer "([^"]+)" reaches (\d+)$"#)]
 async fn then_stats_pointer_reaches(world: &mut DaliWorld, secs: u64, pointer: String, expected: u64) {
     let port = world.server_port();

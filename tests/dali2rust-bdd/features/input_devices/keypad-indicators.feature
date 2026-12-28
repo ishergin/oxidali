@@ -109,3 +109,32 @@ Feature: The indicator of a key shows the light or an on and off of its own
     When I PUT JSON {"mode":"none"} to "/api/v1/adapters/0/input-devices/5/keys/1/indicator"
     Then the response status should be 200
     And MQTT should have a retained "" on "homeassistant/switch/ctl1/a0_in5_1_switch/config"
+
+  @id:KEYPAD-154
+  Scenario: Indicators named in the settings after the scan can be chosen and lit
+    When I tell the button at address 5 that its indicators are "not fitted"
+    Then the last operation eventually succeeds
+    When I PUT JSON {"mode":"own"} to "/api/v1/adapters/0/input-devices/5/keys/0/indicator"
+    Then the response status should be 422
+    And the JSON pointer "/error" should be "feedback_not_supported"
+    When I tell the button at address 5 that its indicators are "fitted"
+    Then the last operation eventually succeeds
+    When I PUT JSON {"mode":"own"} to "/api/v1/adapters/0/input-devices/5/keys/0/indicator"
+    Then the response status should be 202
+    And the last operation eventually succeeds
+    When a person holds key 1 of button 5 for 200 ms
+    Then the lit indicators of button 5 on this bus are eventually "1"
+
+  @id:KEYPAD-155
+  Scenario: An indicator goes dark while its button acts itself and is lit again when the button is back
+    When I give the "short_press" of key 2 of button 5 the action {"kind":"toggle","targets":[{"scope":"group","adapter_id":0,"id":3}],"level":200}
+    And I set the indicator of key 1 of button 5 to {"mode":"own"}
+    And a person holds key 1 of button 5 for 200 ms
+    Then the lit indicators of button 5 on this bus are eventually "1"
+    When I choose the mode "autonomous" for the button at address 5
+    Then the last operation eventually succeeds
+    And the lit indicators of button 5 on this bus are eventually ""
+    And the lit indicators of button 5 on this bus stay "" for 1500 ms
+    When I choose the mode "events_only" for the button at address 5
+    Then the last operation eventually succeeds
+    And the lit indicators of button 5 on this bus are eventually "1"

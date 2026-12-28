@@ -51,6 +51,10 @@ impl ClusterRecordBlock {
         self.entries.iter().filter(|entry| entry.holds.is_switch()).fold(0, |mask, entry| mask | 1 << entry.index)
     }
 
+    pub(crate) fn is_a_switch(&self, index: u8) -> bool {
+        self.entry(index).is_some_and(|entry| entry.holds.is_switch())
+    }
+
     pub(crate) fn note_switches(&mut self, switches: u16) {
         for entry in self.entries.iter_mut().filter(|entry| switches & 1 << entry.index != 0) {
             entry.holds = ClusterChannelKind::Switch;

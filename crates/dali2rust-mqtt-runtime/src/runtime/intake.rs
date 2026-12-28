@@ -13,7 +13,7 @@ use crate::runtime::ha_out::HaOut;
 use crate::runtime::rule_traffic::{drain_rule_publishes, RulePublishBudget};
 use crate::runtime::state::{
     follow_the_keys, publish_groups, publish_input_event, publish_key_switch, publish_runtime_state, publish_scene_select,
-    republish_input_configs, republish_scene_select,
+    republish_scene_select,
 };
 use crate::runtime::worker::{MqttWorkerPorts, WORKER_STACK};
 
@@ -55,7 +55,7 @@ dali2rust_contracts::dispatch_bus_events! {
     },
     InputDeviceChangedEvent(body) => {
         out.session.heard.forget_device(body.adapter_id, body.short_address);
-        republish_input_configs(out, body.adapter_id, body.short_address);
+        follow_the_keys(out, body.adapter_id, body.short_address);
     },
     PhysicalDeviceChangedEvent(body) => {
         wake_face(out);

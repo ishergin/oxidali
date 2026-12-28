@@ -910,6 +910,11 @@ impl RegistryReadPort for RegistryStore {
         inner.input_devices.get(&(adapter_id, short_address)).is_some_and(|device| device.reports_events_of(instances))
     }
 
+    fn indicators_are_read(&self, adapter_id: u8, short_address: u8, fitted: bool) -> bool {
+        let inner = self.read_inner();
+        inner.input_devices.get(&(adapter_id, short_address)).is_none_or(|device| device.shows_indicators(fitted))
+    }
+
     fn known_input_short_addresses(&self, adapter_id: u8) -> u64 {
         let inner = self.read_inner();
         let shorts = inner.input_devices.keys().filter(|key| key.0 == adapter_id).map(|key| key.1);

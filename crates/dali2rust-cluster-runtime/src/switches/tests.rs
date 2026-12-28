@@ -116,7 +116,9 @@ fn a_neighbour_drops_a_switch_its_home_no_longer_has_and_hears_no_more_of_it() {
 fn a_node_that_joins_another_cluster_keeps_only_its_own_switches() {
     let (home, away) = (board(HOME), board(AWAY));
     tell(&home, 10, &away, 10);
-    home.forget_others();
-    away.forget_others();
-    assert_eq!((home.holds(SWITCH), away.holds(SWITCH)), (true, false));
+    for (cluster, away_holds) in [("House", true), ("House", true), ("Barn", false)] {
+        home.belong_to(cluster);
+        away.belong_to(cluster);
+        assert_eq!((home.holds(SWITCH), away.holds(SWITCH)), (true, away_holds), "{cluster}");
+    }
 }

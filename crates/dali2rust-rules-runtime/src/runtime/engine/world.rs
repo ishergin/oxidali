@@ -68,6 +68,7 @@ pub struct InputState {
     pub counts_detents: bool,
     pub has_push: bool,
     pub is_absent: bool,
+    pub acts_itself: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

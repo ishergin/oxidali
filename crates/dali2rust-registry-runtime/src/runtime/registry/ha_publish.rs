@@ -19,13 +19,12 @@ use super::store::{Inner, RegistryStore};
 use super::virtual_lamps::{lamp_ids, VlRecord};
 
 fn input_view(inner: &Inner, record: &InputDeviceRecord) -> HaInputView {
+    let (registry_adapter_id, short_address) = (record.adapter_id, record.short_address);
+    let follows_us = !inner.button_acts_itself((registry_adapter_id, short_address));
     let mut instances = record.instance_views();
     for instance in &mut instances {
-        instance.own_switch = inner.key_actions.holds_an_own_switch(&KeyPlace {
-            registry_adapter_id: record.adapter_id,
-            short_address: record.short_address,
-            instance_number: instance.instance_number,
-        });
+        let place = KeyPlace { registry_adapter_id, short_address, instance_number: instance.instance_number };
+        instance.own_switch = follows_us && inner.key_actions.holds_an_own_switch(&place);
     }
     HaInputView { short_address: record.short_address, name: record.name.clone(), ha_expose: record.ha_expose, instances }
 }

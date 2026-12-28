@@ -1,23 +1,58 @@
 use super::*;
 
-use dali2rust_contracts::msg::{Dali103ButtonStatusReadCommand, Dali103ButtonStatusReadEvent};
+use std::cell::RefCell;
+use std::collections::BTreeMap;
+use std::time::{Duration, Instant};
 
-use crate::runtime::executor::dev103_button_status::read_button_status;
+use dali2rust_contracts::msg::{ButtonAnswer, Dali103ButtonStatusReadCommand, Dali103ButtonStatusReadEvent};
+use dali2rust_domain::dali::dev103::bus_unit::IDENTIFY_MS;
+
+use crate::runtime::executor::dev103_button_status::{left_for_after_the_identification, note_a_power_cycle, read_button_status};
 
 const BUTTON_STATUS_LOST: &str = "button_status_event_lost";
 
+#[derive(Default)]
+pub(super) struct Identifications {
+    begun: RefCell<BTreeMap<(u8, u8), Instant>>,
+}
+
+impl Identifications {
+    pub(super) fn begins(&self, device: (u8, u8)) {
+        self.begun.borrow_mut().insert(device, Instant::now());
+    }
+
+    fn goes_on(&self, device: (u8, u8)) -> bool {
+        let mut begun = self.begun.borrow_mut();
+        begun.retain(|_, at| at.elapsed() < Duration::from_millis(u64::from(IDENTIFY_MS)));
+        begun.contains_key(&device)
+    }
+}
+
+fn after_a_power_cycle(
+    controller: &mut impl DaliApplicationController,
+    env: &WorkerEnv<'_>,
+    (registry_adapter_id, short_address): (u8, u8),
+    answer: ButtonAnswer,
+) -> ButtonAnswer {
+    if env.identifications.goes_on((registry_adapter_id, short_address)) {
+        return left_for_after_the_identification(answer);
+    }
+    note_a_power_cycle(controller, short_address, answer);
+    answer
+}
+
 pub(super) fn handle_button_status_read(
     controller: &mut impl DaliApplicationController,
-    publisher: &BusPublisher,
-    adapter_id: BusId,
+    env: &WorkerEnv<'_>,
     correlation_id: u64,
     cmd: &Dali103ButtonStatusReadCommand,
-    counters: &DaliWorkerCounters,
 ) {
+    let WorkerEnv { publisher, adapter_id, counters, .. } = *env;
     let read = match read_button_status(controller, cmd.short_address, cmd.find_controllers_group) {
         Ok(read) => read,
         Err(error) => return end_unanswered(publisher, correlation_id, error, counters),
     };
+    let answer = after_a_power_cycle(controller, env, (cmd.registry_adapter_id, cmd.short_address), read.answer);
     let ev = dali2rust_contracts::bus::event_envelope(
         SOURCE_ID_UNSPECIFIED,
         correlation_id,
@@ -26,7 +61,7 @@ pub(super) fn handle_button_status_read(
         Dali103ButtonStatusReadEvent {
             registry_adapter_id: cmd.registry_adapter_id,
             short_address: cmd.short_address,
-            answer: read.answer,
+            answer,
             controllers_group: read.controllers_group,
         },
     );

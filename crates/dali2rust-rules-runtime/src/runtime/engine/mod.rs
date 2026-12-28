@@ -39,7 +39,7 @@ pub use input::{ChangeOrigin, Commander, EngineInput, InputEventKind};
 use knob::Knobs;
 pub use knob::KnobAction;
 pub use indicator::IndicatorPlan;
-pub(crate) use indicator::{Glance, Indicators};
+pub(crate) use indicator::{Glance, IndicatorRow, Indicators, Sent};
 pub(crate) use knob::RECENTRE_LANDS_WITHIN_MS;
 pub use outcome::{ActivationOutcome, Effect, LightVerb, PartialReason};
 use rulebook::Rulebook;

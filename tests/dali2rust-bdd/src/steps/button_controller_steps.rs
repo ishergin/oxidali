@@ -35,7 +35,7 @@ pub(super) fn by_controller(rig: &ButtonRig) -> Vec<(u32, u8)> {
     heard.filter_map(|heard| heard.frame).collect()
 }
 
-// BTN-075 BTN-076 BTN-077 BTN-078 BTN-079 BTN-080 BTN-081 KEYPAD-067 KEYPAD-070 KEYPAD-071 KEYPAD-077 KEYPAD-078 KEYPAD-079 KEYPAD-086 KEYPAD-088 KEYPAD-089 KEYPAD-090 KEYPAD-091 KEYPAD-092 KEYPAD-110 KEYPAD-111 KEYPAD-112 KEYPAD-113 KEYPAD-114 KEYPAD-115 KEYPAD-116 KEYPAD-117 KEYPAD-118 KEYPAD-119 KEYPAD-120 KEYPAD-121 KEYPAD-104 KEYPAD-105 KEYPAD-106 KEYPAD-107 KEYPAD-108 KEYPAD-109 KEYPAD-122 KEYPAD-123 KEYPAD-124 KEYPAD-125 KEYPAD-126 KEYPAD-127 KEYPAD-128 KEYPAD-129 KEYPAD-130 KEYPAD-131 KEYPAD-132 KEYPAD-133 KEYPAD-137 BTN-082 BTN-083 BTN-084 BTN-085 KEYPAD-143 KEYPAD-144 KEYPAD-145 KEYPAD-146 KEYPAD-148 KEYPAD-149 KEYPAD-150 KEYPAD-151 KEYPAD-152 CLU-433 CLU-434 CLU-435 CLU-436 CLU-437 CLU-438 KEYPAD-153
+// BTN-075 BTN-076 BTN-077 BTN-078 BTN-079 BTN-080 BTN-081 KEYPAD-067 KEYPAD-070 KEYPAD-071 KEYPAD-077 KEYPAD-078 KEYPAD-079 KEYPAD-086 KEYPAD-088 KEYPAD-089 KEYPAD-090 KEYPAD-091 KEYPAD-092 KEYPAD-110 KEYPAD-111 KEYPAD-112 KEYPAD-113 KEYPAD-114 KEYPAD-115 KEYPAD-116 KEYPAD-117 KEYPAD-118 KEYPAD-119 KEYPAD-120 KEYPAD-121 KEYPAD-104 KEYPAD-105 KEYPAD-106 KEYPAD-107 KEYPAD-108 KEYPAD-109 KEYPAD-122 KEYPAD-123 KEYPAD-124 KEYPAD-125 KEYPAD-126 KEYPAD-127 KEYPAD-128 KEYPAD-129 KEYPAD-130 KEYPAD-131 KEYPAD-132 KEYPAD-133 KEYPAD-137 BTN-082 BTN-083 BTN-084 BTN-085 KEYPAD-143 KEYPAD-144 KEYPAD-145 KEYPAD-146 KEYPAD-148 KEYPAD-149 KEYPAD-150 KEYPAD-151 KEYPAD-152 CLU-433 CLU-434 CLU-435 CLU-436 CLU-437 CLU-438 KEYPAD-153 KEYPAD-154 KEYPAD-155
 #[given("the controller under test runs on this bus")]
 async fn controller_joins(world: &mut DaliWorld) {
     let mut rig = world.button.take().expect("the scenario sets up a button bus");
@@ -44,7 +44,7 @@ async fn controller_joins(world: &mut DaliWorld) {
     world.restart_server();
 }
 
-// KEYPAD-148 KEYPAD-149 KEYPAD-150 KEYPAD-151 KEYPAD-152 KEYPAD-153
+// KEYPAD-148 KEYPAD-149 KEYPAD-150 KEYPAD-151 KEYPAD-152 KEYPAD-153 KEYPAD-154 KEYPAD-155
 #[given(regex = r"^the controller asks its buttons for their status every (\d+) ms$")]
 async fn status_period(world: &mut DaliWorld, period_ms: u64) {
     world.poller_config.buttons.period = Duration::from_millis(period_ms);
@@ -111,7 +111,7 @@ async fn another_master(world: &mut DaliWorld, frame: String) {
     }
 }
 
-// BTN-076 BTN-077 BTN-078 BTN-079 BTN-080 KEYPAD-067 KEYPAD-070 KEYPAD-071 KEYPAD-078 KEYPAD-079 KEYPAD-086 KEYPAD-088 KEYPAD-089 KEYPAD-090 KEYPAD-091 KEYPAD-092 KEYPAD-122 KEYPAD-123 KEYPAD-124 KEYPAD-132 CLU-420 CLU-421 CLU-422 CLU-423 CLU-424 CLU-425 CLU-426 CLU-427 CLU-428 CLU-429 CLU-430 CLU-431 RED-060 RED-061 RED-062 RED-063 RED-064 RED-065 RED-066 RED-067 RED-068 RED-070 RED-071 RED-072 RED-077 RED-079 RED-081 RED-082 RED-083 RED-088 BTN-082 BTN-083 BTN-084 BTN-085 RED-097 RED-098 RED-100 KEYPAD-148 KEYPAD-149 KEYPAD-150 CLU-433 CLU-434 CLU-435 KEYPAD-153
+// BTN-076 BTN-077 BTN-078 BTN-079 BTN-080 KEYPAD-067 KEYPAD-070 KEYPAD-071 KEYPAD-078 KEYPAD-079 KEYPAD-086 KEYPAD-088 KEYPAD-089 KEYPAD-090 KEYPAD-091 KEYPAD-092 KEYPAD-122 KEYPAD-123 KEYPAD-124 KEYPAD-132 CLU-420 CLU-421 CLU-422 CLU-423 CLU-424 CLU-425 CLU-426 CLU-427 CLU-428 CLU-429 CLU-430 CLU-431 RED-060 RED-061 RED-062 RED-063 RED-064 RED-065 RED-066 RED-067 RED-068 RED-070 RED-071 RED-072 RED-077 RED-079 RED-081 RED-082 RED-083 RED-088 BTN-082 BTN-083 BTN-084 BTN-085 RED-097 RED-098 RED-100 KEYPAD-148 KEYPAD-149 KEYPAD-150 CLU-433 CLU-434 CLU-435 KEYPAD-153 KEYPAD-154 KEYPAD-155
 #[when(regex = r"^a person holds key (\d) of button (\d+) for (\d+) ms$")]
 async fn person_holds(world: &mut DaliWorld, key: u8, address: u8, duration: u64) {
     hold_a_key(|| wire(world), (key, address), duration);
@@ -239,7 +239,7 @@ fn put_the_settings(world: &mut DaliWorld, address: u8, edit: impl FnOnce(&mut s
     world.send_http_request("PUT", &path, Some(body.to_string().as_bytes()), "application/json");
 }
 
-// KEYPAD-089 KEYPAD-090 KEYPAD-079 KEYPAD-092 KEYPAD-130 CLU-429 CLU-430 RED-081 RED-083 KEYPAD-152
+// KEYPAD-089 KEYPAD-090 KEYPAD-079 KEYPAD-092 KEYPAD-130 CLU-429 CLU-430 RED-081 RED-083 KEYPAD-152 KEYPAD-155
 #[when(regex = r#"^I choose the mode "(\w+)" for the button at address (\d+)$"#)]
 async fn choose_the_mode(world: &mut DaliWorld, mode: String, address: u8) {
     put_the_settings(world, address, |body| body["mode"] = json!(mode));
@@ -253,6 +253,12 @@ async fn connect_something_else(world: &mut DaliWorld, address: u8, port_mode: S
         body["settings"]["actions"] = json!([]);
         body["mode"] = if mode.is_empty() { json!(null) } else { json!(mode) };
     });
+}
+
+// KEYPAD-154
+#[when(regex = r#"^I tell the button at address (\d+) that its indicators are "(fitted|not fitted)"$"#)]
+async fn fit_the_indicators(world: &mut DaliWorld, address: u8, told: String) {
+    put_the_settings(world, address, |body| body["settings"]["indicators_fitted"] = json!(told == "fitted"));
 }
 
 // KEYPAD-128
@@ -287,7 +293,7 @@ fn lit_on_this_bus(world: &DaliWorld, address: u8) -> Vec<u8> {
     lit_on(&wire(world).rig, address)
 }
 
-// KEYPAD-148 KEYPAD-149 KEYPAD-150 CLU-433 CLU-434 CLU-435 CLU-437 CLU-438 KEYPAD-153
+// KEYPAD-148 KEYPAD-149 KEYPAD-150 CLU-433 CLU-434 CLU-435 CLU-437 CLU-438 KEYPAD-153 KEYPAD-154 KEYPAD-155
 #[then(regex = r#"^the lit indicators of button (\d+) on this bus are eventually "([^"]*)"$"#)]
 async fn eventually_lit(world: &mut DaliWorld, address: u8, expected: String) {
     let expected = numbers(&expected);
@@ -295,7 +301,7 @@ async fn eventually_lit(world: &mut DaliWorld, address: u8, expected: String) {
     assert!(reached, "lit are {:?}, not {expected:?}", lit_on_this_bus(world, address));
 }
 
-// KEYPAD-149 CLU-435
+// KEYPAD-149 CLU-435 KEYPAD-155
 #[then(regex = r#"^the lit indicators of button (\d+) on this bus stay "([^"]*)" for (\d+) ms$"#)]
 async fn stay_lit(world: &mut DaliWorld, address: u8, expected: String, window_ms: u64) {
     let expected = numbers(&expected);

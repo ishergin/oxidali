@@ -190,7 +190,7 @@ impl dali2rust_mqtt_runtime::RuleTopicsReadPort for RulesMqttBridge {
 
 impl dali2rust_mqtt_runtime::KeyLightsReadPort for RulesMqttBridge {
     fn key_is_lit(&self, adapter_id: u8, short_address: u8, instance_number: u8) -> Option<bool> {
-        self.store.indicator_lit(&InputRef { adapter_id, device_short_address: short_address, instance_number })
+        self.store.own_state_of(&InputRef { adapter_id, device_short_address: short_address, instance_number })
     }
 }
 
@@ -1556,7 +1556,7 @@ impl KeyActionsHttpState for KeyActionsBridge {
     fn indicators(&self, adapter_id: u8, short_address: u8) -> Vec<KeyIndicatorDto> {
         let shown = |(place, indicator): (KeyPlace, KeyIndicator)| {
             let key = InputRef { adapter_id, device_short_address: short_address, instance_number: place.instance_number };
-            KeyIndicatorDto::new(place.instance_number, &indicator, self.rules.indicator_lit(&key))
+            KeyIndicatorDto::new(place.instance_number, &indicator, self.rules.indicator_lit(&key, &indicator))
         };
         self.store.key_indicators_of((adapter_id, short_address)).into_iter().map(shown).collect()
     }
@@ -1773,6 +1773,7 @@ impl dali2rust_rules_runtime::RulesWorldPort for RulesWorldBridge {
                 counts_detents: row.counts_detents,
                 has_push: row.has_push,
                 is_absent: row.is_absent,
+                acts_itself: row.acts_itself,
             })
             .collect()
     }

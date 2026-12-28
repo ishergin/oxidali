@@ -25,7 +25,7 @@
 
 | Семейство | События | Издатель | Потребители | Доставка |
 |---|---|---|---|---|
-| Изменения реестра | `AdapterSettingsChangedEvent`, `VirtualLampChangedEvent`, `PhysicalDeviceChangedEvent`, `GroupChangedEvent`, `GroupMatrixChangedEvent`, `SceneChangedEvent`, `SceneMatrixChangedEvent`, `InputDeviceChangedEvent`, `KeyActionsChangedEvent` | registry worker | WS; MQTT (лампы, устройства, группы, матрица групп, сцены, устройства ввода, действия клавиш); правила (лампы, устройства, группы, сцены, устройства ввода — перекомпиляция имён) | best-effort |
+| Изменения реестра | `AdapterSettingsChangedEvent`, `VirtualLampChangedEvent`, `PhysicalDeviceChangedEvent`, `GroupChangedEvent`, `GroupMatrixChangedEvent`, `SceneChangedEvent`, `SceneMatrixChangedEvent`, `InputDeviceChangedEvent`, `KeyActionsChangedEvent` | registry worker | WS; MQTT (лампы, устройства, группы, матрица групп, сцены, устройства ввода, действия клавиш); правила (лампы, устройства, группы, сцены, устройства ввода — перекомпиляция имён; действия клавиш — перечитать их и светодиоды) | best-effort |
 | Расписания HCL | `HclScheduleChangedEvent` | registry worker | HCL, дисплей | best-effort |
 | Runtime | `RuntimeStateChangedEvent` | registry worker | WS, MQTT, HCL, правила | best-effort |
 | Настройки | `PollerSettingsChangedEvent`, `DaliSettingsChangedEvent`, `HomeAssistantSettingsChangedEvent`, `RedundancySettingsChangedEvent`, `PoliciesChangedEvent`, `DisplaySettingsChangedEvent`, `ClusterSettingsChangedEvent` | registry worker | поллер; арбитраж, правила и кластер; — ; воркер репликации; — ; дисплей; кластер | best-effort |

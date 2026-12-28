@@ -14,10 +14,13 @@ use dali2rust_domain::key_actions::save::{ask, events_of_the_record};
 use dali2rust_domain::registry::ButtonSettingsCopy;
 
 use super::button_status::end_unanswered;
-use super::dev103::{confirm_request, publish_device_configured, publish_verdict, set_application_controller_and_tell};
+use super::dev103::{
+    configured_event_base, confirm_request, publish_device_configured, publish_verdict, put_the_probe, set_application_controller_and_tell,
+};
 use super::event_setup::{open_key_events, set_up_events, EVENTS_NOT_SET_UP};
 use crate::runtime::executor::dev103_button::{read_serial, recognise_buttons};
 use crate::runtime::executor::dev103_button_status::read_device_status;
+use crate::runtime::executor::dev103_feedback::probe_feedback;
 use crate::runtime::executor::dev103_button_settings::{
     read_button_settings, recentre_knob, settings_generation, write_button_settings, SettingsWrite, LOCK_NOT_RESTORED, NOT_A_BUTTON,
     RESULT_UNKNOWN, SETTINGS_CHANGED,
@@ -114,6 +117,7 @@ pub(super) fn handle_knob_recentre(
 pub(super) struct Recorded {
     told: bool,
     events_set_up: bool,
+    indicators_unread: Option<PortMode>,
     locked: bool,
     asked: Vec<(u8, u8)>,
 }
@@ -126,6 +130,8 @@ impl Recorded {
         also: &[(u8, u8)],
     ) -> Result<bool, SemanticDaliError> {
         let set_up = self.events_set_up || set_up_events(controller, job).map_err(as_events_not_set_up)?;
+        let probed = job.probe_indicators(controller, self.indicators_unread.filter(|_| self.events_set_up));
+        let set_up = probed.map_err(as_events_not_set_up)? && set_up;
         let mut asked = if self.events_set_up { job.still_closed(self.asked) } else { self.asked };
         for (instance, opens) in also {
             ask(&mut asked, *instance, *opens);
@@ -151,7 +157,26 @@ impl ButtonJob<'_> {
             self.prove_the_button(controller)?;
         }
         let is_ours = read.changed.is_some() && self.env.settings_stage.judges(self.button(), read.header.checksum);
-        Ok(self.tell(read.header, read.changed.as_ref(), is_ours))
+        let told = self.tell(read.header, read.changed.as_ref(), is_ours);
+        let held = known.filter(|_| self.origin != Origin::Poller).map(|known| known.settings);
+        let unread = read.changed.or(held).and_then(|now| self.unread_indicators(&now));
+        Ok(self.probe_indicators(controller, unread)? && told)
+    }
+
+    // DiiA SW098bp §11.6.1
+    fn probe_indicators(
+        &self,
+        controller: &mut impl DaliApplicationController,
+        unread: Option<PortMode>,
+    ) -> Result<bool, SemanticDaliError> {
+        let mut told = true;
+        for number in 0..unread.map_or(0, |mode| mode.instances() as u8) {
+            controller.step_boundary();
+            let mut body = configured_event_base(self.registry_adapter_id, self.short_address, number);
+            put_the_probe(&mut body, &probe_feedback(controller, self.short_address, number)?);
+            told &= self.publish(body.into());
+        }
+        Ok(told)
     }
 
     fn read_for_a_person(&self, controller: &mut impl DaliApplicationController) -> Result<bool, SemanticDaliError> {
@@ -284,6 +309,7 @@ impl ButtonJob<'_> {
         Ok(Recorded {
             told: self.tell(written.header, Some(wanted), true),
             events_set_up: self.events_are_set_up(known.as_ref(), wanted.port_mode()),
+            indicators_unread: self.unread_indicators(wanted),
             locked: written.locked,
             asked: events_of_the_record(wanted),
         })
@@ -297,6 +323,12 @@ impl ButtonJob<'_> {
         let keys = self.env.read_port.listening_keys(self.registry_adapter_id, self.short_address);
         let open = |(number, bits): &(u8, u8)| keys.iter().any(|key| key.instance_number == *number && key.events.carry(*bits));
         asked.into_iter().filter(|asked| !open(asked)).collect()
+    }
+
+    fn unread_indicators(&self, now: &Settings) -> Option<PortMode> {
+        let (adapter_id, short_address) = self.button();
+        let are_read = self.env.read_port.indicators_are_read(adapter_id, short_address, now.indicators_fitted());
+        (!are_read).then_some(now.port_mode())
     }
 
     fn events_are_set_up(&self, known: Option<&ButtonSettingsCopy>, mode: PortMode) -> bool {

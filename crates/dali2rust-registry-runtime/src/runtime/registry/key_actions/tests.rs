@@ -4,6 +4,7 @@ use dali2rust_domain::dali::db4b::{crc16, settings_chunks, SETTINGS_CHUNKS};
 use dali2rust_domain::dali::dev103::{button_filter, instance_type, magnitude_filter, ButtonEvent};
 use dali2rust_domain::key_actions::standin::{standin_of, with_standin};
 use dali2rust_domain::key_actions::{action_bytes, action_chunks, KeyCommands, KeyEffect, KeyStep, KeyVerb, MAX_KEY_STEPS, MAX_KEY_TARGETS};
+use dali2rust_domain::registry::HaPublishReadPort;
 use dali2rust_platform::slice_store::SliceKey;
 
 use super::super::buttons::Relisted;
@@ -587,6 +588,21 @@ fn a_key_that_counts_presses_listens_for_its_gesture_and_one_that_follows_the_li
     assert_eq!(asked(&store), []);
     indicate(&store, at(OLD, 0, HOLD), Some(KeyIndicatorShows::Own { channel: None })).expect("held");
     assert_eq!(asked(&store), [(0, button_filter::LONG_PRESS_START)]);
+}
+
+#[test]
+fn an_indicator_of_a_button_that_acts_itself_waits_for_the_button_to_come_back() {
+    let store = store_with_a_button(OLD);
+    let key = InstanceReadback { instance_type: Some(instance_type::PUSH_BUTTON), ..InstanceReadback::default() };
+    assert!(store.apply_instance_readback(OLD.0, OLD.1, 0, &key, 1));
+    indicate(&store, at(OLD, 0, PRESS), Some(KeyIndicatorShows::Own { channel: None })).expect("held");
+    for (generation, (group, is_ours)) in (1..).zip([(Some(4), true), (None, false), (Some(4), true)]) {
+        read(&store, &alone_with(&[(0, 1)], group), generation);
+        let input = store.rules_input_rows(1).into_iter().find(|row| row.instance_number == 0).expect("the key");
+        let view = store.ha_input_view(OLD.0, OLD.1).expect("the button");
+        assert_eq!((input.acts_itself, view.instances[0].own_switch), (!is_ours, is_ours), "{group:?}");
+        assert_eq!(indicators(&store).len(), 1, "{group:?}");
+    }
 }
 
 #[test]

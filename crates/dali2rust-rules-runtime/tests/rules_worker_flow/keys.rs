@@ -1,8 +1,14 @@
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
-use dali2rust_contracts::msg::{BusCommandPayload, BusEventPayload, KeyAddress, KeyIndicatorShows, KeyOwnStateSetCommand, PowerState, RuntimeSource};
-use dali2rust_contracts::CORRELATION_NONE;
+use dali2rust_bus::{BusChannel, BusFrame, PublishResult};
+use dali2rust_contracts::bus::build_confirmation_envelope;
+use dali2rust_contracts::msg::{
+    BusCommandPayload, BusEventPayload, CommandEnvelope, DeliveryStatus, KeyAddress, KeyIndicatorShows, KeyOwnStateSetCommand, PowerState,
+    RuntimeSource,
+};
+use dali2rust_contracts::{CORRELATION_NONE, SOURCE_ID_UNSPECIFIED};
 use dali2rust_domain::dali::dev103::{instance_type, ButtonEvent};
 use dali2rust_domain::key_actions::indicator::{KeyIndicator, KeyPlace};
 use dali2rust_domain::key_actions::{KeyAction, KeyActionsReadPort, KeyEffect, KeyTarget};
@@ -17,6 +23,7 @@ use crate::{
 
 const LEVEL: u8 = 77;
 const LED_ON: u8 = 0;
+const SENT_AGAIN_WITHIN: Duration = Duration::from_secs(8);
 
 #[derive(Default)]
 pub struct HeldKeys {
@@ -108,8 +115,7 @@ fn shown_by(shows: KeyIndicatorShows) -> Vec<(KeyPlace, KeyIndicator)> {
 }
 
 fn led_driven(h: &Harness) -> Option<bool> {
-    let is_drive = |payload: &BusCommandPayload| matches!(payload, BusCommandPayload::Dali103FeedbackDriveCommand(_));
-    match try_recv_command_matching(&h.out_rx, COMMAND_WAIT, is_drive)?.payload {
+    match led_command(h, COMMAND_WAIT)?.payload {
         BusCommandPayload::Dali103FeedbackDriveCommand(drive) => Some(drive.action == LED_ON),
         _ => None,
     }
@@ -135,7 +141,29 @@ fn a_key_with_its_own_state_flips_its_led_at_every_press_and_by_a_command() {
     publish(&h, 12, set(false));
     assert_eq!((led_driven(&h), told_lit(&h)), (Some(false), Some(false)));
     let key = dali2rust_rules_model::InputRef { adapter_id: 0, device_short_address, instance_number };
-    assert_eq!(h.store.indicator_lit(&key), Some(false));
+    assert_eq!(h.store.own_state_of(&key), Some(false));
+}
+
+fn led_command(h: &Harness, within: Duration) -> Option<CommandEnvelope> {
+    let is_drive = |payload: &BusCommandPayload| matches!(payload, BusCommandPayload::Dali103FeedbackDriveCommand(_));
+    try_recv_command_matching(&h.out_rx, within, is_drive)
+}
+
+fn conclude(h: &Harness, command: &CommandEnvelope, status: DeliveryStatus) {
+    let answer = build_confirmation_envelope(command.meta.correlation_id, status, 0, SOURCE_ID_UNSPECIFIED);
+    assert_eq!(h.publisher.try_publish(BusChannel::Confirmations, BusFrame::confirmation(answer)), PublishResult::Queued);
+}
+
+#[test]
+fn a_led_command_the_wire_failed_is_sent_again_and_one_it_carried_is_not() {
+    let (h, keys) = worker_with("rules-led-failed");
+    keys.show(shown_by(KeyIndicatorShows::Own { channel: None }));
+    let first = led_command(&h, COMMAND_WAIT).expect("the led begins dark");
+    conclude(&h, &first, DeliveryStatus::ExecutionFailed);
+    let second = led_command(&h, SENT_AGAIN_WITHIN).expect("the led may be lit still");
+    assert_ne!(first.meta.correlation_id, second.meta.correlation_id);
+    conclude(&h, &second, DeliveryStatus::Ok);
+    assert!(led_command(&h, COMMAND_WAIT).is_none());
 }
 
 #[test]

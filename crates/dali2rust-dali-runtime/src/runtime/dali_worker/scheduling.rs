@@ -2,7 +2,7 @@ use super::*;
 
 pub(super) fn run_command_loop(inputs: &mut WorkerInputs<impl DaliApplicationController>) {
     let WorkerInputs { cmd_rx, controller: ctrl, runtime_config, read_port, publisher, adapter_id,
-        counters, interactive, correlation, firmware, settings_stage } = inputs;
+        counters, interactive, correlation, firmware, settings_stage, identifications } = inputs;
     let env = WorkerEnv {
         runtime_config: *runtime_config,
         read_port: read_port.as_ref(),
@@ -13,6 +13,7 @@ pub(super) fn run_command_loop(inputs: &mut WorkerInputs<impl DaliApplicationCon
         correlation: correlation.as_ref(),
         firmware: firmware.as_ref(),
         settings_stage,
+        identifications,
     };
     let adapter_id = env.adapter_id;
     let holds = GateHolds::new(read_port);

@@ -23,7 +23,7 @@ const BUTTON_READ_LOST: &str = "button_read_event_lost";
 const DEVICE_CONFIGURED_LOST: &str = "device_configured_event_lost";
 const FEEDBACK_CONFIGURED_LOST: &str = "feedback_configured_event_lost";
 use crate::runtime::executor::dev103_feedback::{
-    configure_feedback, drive_feedback, ConfiguredFeedback,
+    configure_feedback, drive_feedback, ConfiguredFeedback, FeedbackProbe,
 };
 
 pub(super) fn handle_103_scan(
@@ -128,14 +128,16 @@ pub(super) fn handle_103_commission(
 
 pub(super) fn handle_103_identify(
     controller: &mut impl DaliApplicationController,
-    publisher: &BusPublisher,
-    adapter_id: BusId,
+    env: &WorkerEnv<'_>,
     correlation_id: u64,
     cmd: &Dali103IdentifyCommand,
-    counters: &DaliWorkerCounters,
 ) {
+    let WorkerEnv { publisher, adapter_id, counters, .. } = *env;
     match identify_device(controller, cmd.short_address) {
-        Ok(()) => publish_worker_succeeded(publisher, adapter_id, correlation_id, counters),
+        Ok(()) => {
+            env.identifications.begins((cmd.registry_adapter_id, cmd.short_address));
+            publish_worker_succeeded(publisher, adapter_id, correlation_id, counters);
+        }
         Err(error) => fail_operation(publisher, adapter_id, correlation_id, error, counters),
     }
 }
@@ -557,6 +559,12 @@ pub(super) fn configured_event_base(
     }
 }
 
+pub(super) fn put_the_probe(body: &mut dali2rust_contracts::msg::Dali103InstanceConfiguredEvent, probe: &FeedbackProbe) {
+    body.feedback_opcode_map = Some(probe.map_code);
+    body.feedback_capability = probe.capability;
+    body.feedback_colour_capability = probe.colour_capability;
+}
+
 fn publish_scan_feedback(
     publisher: &BusPublisher,
     adapter_id: BusId,
@@ -573,9 +581,7 @@ fn publish_scan_feedback(
     {
         let mut body = configured_event_base(registry_adapter_id, device.short_address, *number);
         body.instance_type = Some(*instance_type);
-        body.feedback_opcode_map = Some(probe.map_code);
-        body.feedback_capability = probe.capability;
-        body.feedback_colour_capability = probe.colour_capability;
+        put_the_probe(&mut body, probe);
         body.instance_status = facts.status;
         body.resolution = facts.resolution;
         let ev = dali2rust_contracts::bus::event_envelope(

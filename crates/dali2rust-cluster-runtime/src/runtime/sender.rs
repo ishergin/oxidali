@@ -370,6 +370,9 @@ impl<'a> NodeSender<'a> {
     }
 
     fn take_position(&mut self, reading: &Reading, now_ms: u32) -> bool {
+        if reading.settings.enabled {
+            self.ports.switches.belong_to(&reading.settings.cluster_name);
+        }
         self.reconcile(reading, now_ms);
         let (listened_ms, claimed) = self.listened_ms(reading, now_ms);
         let base = self.base_mode(reading);
@@ -464,7 +467,6 @@ impl<'a> NodeSender<'a> {
                 self.ports.info.clear();
                 self.ports.lamp_cache.clear();
                 self.ports.input_cache.clear();
-                self.ports.switches.forget_others();
             }
         }
     }
