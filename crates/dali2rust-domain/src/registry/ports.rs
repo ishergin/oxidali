@@ -224,6 +224,7 @@ pub trait RegistryReadPort: InputInstanceTypeReadPort {
     fn button_replacing(&self, adapter_id: u8, short_address: u8, new_short_address: u8) -> Option<ButtonSerial>;
     fn listening_keys(&self, adapter_id: u8, short_address: u8) -> Vec<ListeningKey>;
     fn events_are_set_up(&self, adapter_id: u8, short_address: u8, instances: u8) -> bool;
+    fn indicators_are_read(&self, adapter_id: u8, short_address: u8, fitted: bool) -> bool;
     fn known_input_short_addresses(&self, adapter_id: u8) -> u64;
     fn application_controller_on(&self, adapter_id: u8, short_address: u8) -> Option<bool>;
     fn input_instance_copy(&self, from: (u8, u8), to_short: u8, instance_number: u8) -> Option<InputInstanceCopy>;

@@ -6,11 +6,13 @@ use std::collections::hash_map::DefaultHasher;
 use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
 
 use dali2rust_bsp::psram::PsramBox;
-use dali2rust_contracts::msg::{FixedText32, FixedText64};
+use dali2rust_contracts::msg::{ClusterRecordKind, FixedText32, FixedText64};
 use dali2rust_domain::registry::{ClusterFace, ClusterFaceReadPort, ClusterIdentity};
 
-use crate::frame::{decode, Command, Decoded, Frame, Header, InputEvent, InputInfoPage, NodeFlags, WireNote, NODE_COUNT};
-use crate::info::{Arrival, ClusterInfo};
+use crate::frame::{
+    decode, Command, Decoded, Frame, Header, InputEvent, InputInfoPage, NodeFlags, SwitchPage, WireNote, NODE_COUNT,
+};
+use crate::info::{Arrival, ClusterInfo, Naming};
 use crate::inputs::{ClusterInputs, InputArrival, InputHeard};
 use crate::lamps::{ClusterLamps, LampArrival};
 use crate::presence::{
@@ -18,9 +20,13 @@ use crate::presence::{
     PresenceTiming, Roster, Taken, WireOwner, MAX_HEARD_BOARDS,
 };
 
+use dali2rust_platform::liveness::monotonic_millis;
+
 use super::composition::EpochSource;
 use super::counters::{bump, ClusterCounters};
 use super::forwarding::ForeignStanding;
+use super::standing::{HomeReads, RecordStanding};
+use crate::switches::SwitchBoard;
 
 mod face;
 #[cfg(test)]
@@ -143,6 +149,7 @@ pub(crate) struct Caches<'a> {
     pub(crate) info: &'a ClusterInfo,
     pub(crate) lamps: &'a ClusterLamps,
     pub(crate) inputs: &'a ClusterInputs,
+    pub(crate) switches: &'a SwitchBoard,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -214,12 +221,13 @@ pub(crate) enum Arrived {
 
 struct Admitted {
     taken: Option<Taken>,
+    kin: bool,
     member: bool,
     standing: Option<CommandStanding>,
 }
 
 impl Admitted {
-    const NOTHING: Self = Self { taken: None, member: false, standing: None };
+    const NOTHING: Self = Self { taken: None, kin: false, member: false, standing: None };
 
     fn command(&self, node: u8, heard: Heard) -> Option<HeardCommand> {
         let taken = self.taken?;
@@ -302,6 +310,10 @@ impl ClusterPresence {
         }
         let node = decoded.header.node_no;
         match decoded.frame {
+            Frame::SwitchState(page) => {
+                self.hear_switches(&page, &admitted, caches);
+                return None;
+            }
             Frame::Command(command) => return admitted.command(node, Heard::Command(command)).map(Arrived::Command),
             Frame::WireNote(note) => return admitted.command(node, Heard::Note(note)).map(Arrived::Command),
             Frame::InputEvent(event) => return hear_input(&decoded.header, event, &admitted, at, (counters, caches.inputs)),
@@ -346,6 +358,14 @@ impl ClusterPresence {
             Frame::LampInfo(page) => drop(caches.lamps.take_info(lamp_at, page, at.eras.lamps)),
             Frame::InputInfo(page) => feed_inputs(caches.inputs, header, page, at),
             _ => {}
+        }
+    }
+
+    fn hear_switches(&self, page: &SwitchPage<'_>, admitted: &Admitted, caches: Caches<'_>) {
+        if admitted.kin {
+            let home = HomeReads { presence: self, info: caches.info };
+            let gone = |record| home.standing(ClusterRecordKind::Channel, record, Naming::Seen) == RecordStanding::Orphan;
+            caches.switches.hear(page, monotonic_millis(), gone);
         }
     }
 
@@ -487,11 +507,13 @@ impl PresenceState {
             | Frame::LampState(_)
             | Frame::LampInfo(_)
             | Frame::InputEvent(_)
-            | Frame::InputInfo(_) => self.table.take_other(header),
+            | Frame::InputInfo(_)
+            | Frame::SwitchState(_) => self.table.take_other(header),
         };
         let speaks = !matches!(decoded.frame, Frame::Pulse(_)) && self.speaks_for_its_node(header, delivery.now_ms, timing);
         let standing = matches!(decoded.frame, Frame::Command(_) | Frame::WireNote(_)).then(|| self.command_standing(delivery.now_ms, timing));
-        Admitted { taken: Some(taken), member: speaks, standing }
+        let kin = header.cluster_tag == self.own.cluster_tag;
+        Admitted { taken: Some(taken), kin, member: speaks, standing }
     }
 
     fn command_standing(&self, now_ms: u32, timing: PresenceTiming) -> CommandStanding {

@@ -2,7 +2,7 @@ import type { ComponentChildren } from 'preact'
 import { useMemo, useRef, useState } from 'preact/hooks'
 
 import { api } from '../api/client'
-import type { ButtonMode, InputButton, InputDeviceDetail, KeyRow, KeyTarget } from '../api/types'
+import type { ButtonMode, InputButton, InputDeviceDetail, KeyIndicator, KeyRow, KeyTarget } from '../api/types'
 import type { WsEvent } from '../api/ws'
 import { ADAPTER } from '../format'
 import { useLive } from '../hooks'
@@ -12,6 +12,8 @@ import { ReadAgain, useButtonReading } from './button-reading'
 import { type Reading, readingLine, wasNotRead } from './button-reads'
 import { KeyEditor, stored } from './key-editor'
 import { drafted, draftOf, isUnsaved, saveBody } from './key-form'
+import { IndicatorBar, IndicatorCard } from './key-indicator'
+import { hasNoLeds, indicatorOf } from './key-indicator-view'
 import { type Planned, overlaid } from './key-layouts'
 import { type Lights, useLights } from './key-names'
 import {
@@ -38,7 +40,13 @@ import {
 import { useLeaveGuard } from './leave-guard'
 import { NewButton } from './new-button'
 
-const KEY_EVENTS: ReadonlySet<string> = new Set(['InputDeviceChangedEvent', 'KeyActionsChangedEvent', 'RulesChangedEvent', 'DropNotice'])
+const KEY_EVENTS: ReadonlySet<string> = new Set([
+  'InputDeviceChangedEvent',
+  'KeyActionsChangedEvent',
+  'KeyIndicatorChangedEvent',
+  'RulesChangedEvent',
+  'DropNotice',
+])
 const VIEWS = [
   [false, 'With the controller'],
   [true, 'Without it'],
@@ -70,7 +78,7 @@ export function Shape({ shape }: { shape: readonly ('tap' | 'long')[] }) {
   )
 }
 
-function LampName({ target, lights }: { target: KeyTarget; lights: Lights }) {
+export function LampName({ target, lights }: { target: KeyTarget; lights: Lights }) {
   const lit = lights.isLit(target)
   return (
     <span class={lit === null ? undefined : `lamp ${lit ? 'on' : 'off'}`}>
@@ -172,6 +180,7 @@ function KeyLine({
 
 function KeyGrid({
   cells,
+  indicators,
   rows,
   plan,
   draft,
@@ -182,6 +191,7 @@ function KeyGrid({
   pick,
 }: {
   cells: KeyCell[]
+  indicators: readonly KeyIndicator[]
   rows: readonly KeyRow[]
   plan: readonly KeyRow[]
   draft: { at: Picked; follows: boolean } | null
@@ -209,7 +219,10 @@ function KeyGrid({
     ))
   const title = (cell: KeyCell) => (
     <h4>
-      <span>{cell.title}</span>
+      <span class="ledname">
+        {cell.title}
+        {indicatorOf(indicators, cell.instance) && <IndicatorBar lit={indicatorOf(indicators, cell.instance)?.lit ?? null} />}
+      </span>
       {heard?.instance === cell.instance && <span class="last">{heard.event.replaceAll('_', ' ')}</span>}
     </h4>
   )
@@ -355,6 +368,8 @@ export function KeysTab({
       group={itself ? null : (settings.data?.settings?.controllers_group ?? button?.presence.controllers_group ?? null)}
       commands={settings.data?.settings?.actions.length ?? 0}
       all={data.keys}
+      indicators={itself ? [] : data.indicators}
+      fitted={settings.data?.settings?.indicators_fitted ?? null}
       read={read}
       heard={heard}
       reload={() => Promise.all([reload(), settings.reload()])}
@@ -390,6 +405,8 @@ function KeysWork({
   group,
   commands,
   all,
+  indicators,
+  fitted,
   read,
   heard,
   reload,
@@ -403,6 +420,8 @@ function KeysWork({
   group: number | null
   commands: number
   all: readonly KeyRow[]
+  indicators: readonly KeyIndicator[]
+  fitted: boolean | null
   read: boolean
   heard: Heard | null
   reload: () => Promise<unknown>
@@ -454,6 +473,7 @@ function KeysWork({
           </header>
           <KeyGrid
             cells={cells}
+            indicators={indicators}
             rows={rows}
             plan={plan}
             draft={shown}
@@ -473,24 +493,39 @@ function KeysWork({
       </div>
       {isNew && <NewButton short={short} lights={lights} plan={plan} busy={busy} propose={propose} save={() => void saveThePlan()} />}
       {now && open && (
-        <KeyEditor
-          key={`${now.instance}/${now.gesture}`}
-          place={{ short, ...now }}
-          title={open.title}
-          shape={open.gesture[2]}
-          row={row}
-          alone={alone}
-          group={group}
-          silent={works === 'events_only'}
-          ownPart={own}
-          itself={itself ? { held: rowOf(all, now.instance, now.gesture), last: isLastCommand(commands, row) } : null}
-          picked={picked !== null}
-          lights={lights}
-          locked={locked}
-          work={{ draft: draft?.draft ?? null, setDraft: (next) => keep(next && { at: now, draft: next }), busy, setBusy, leave }}
-          showAlone={setAlone}
-          reload={reload}
-        />
+        <div class="stack">
+          <KeyEditor
+            key={`${now.instance}/${now.gesture}`}
+            place={{ short, ...now }}
+            title={open.title}
+            shape={open.gesture[2]}
+            row={row}
+            alone={alone}
+            group={group}
+            silent={works === 'events_only'}
+            ownPart={own}
+            itself={itself ? { held: rowOf(all, now.instance, now.gesture), last: isLastCommand(commands, row) } : null}
+            picked={picked !== null}
+            lights={lights}
+            locked={locked}
+            work={{ draft: draft?.draft ?? null, setDraft: (next) => keep(next && { at: now, draft: next }), busy, setBusy, leave }}
+            showAlone={setAlone}
+            reload={reload}
+          />
+          {!alone && !open.cell.knob && (own || !hasNoLeds(device, now.instance)) && (
+            <IndicatorCard
+              key={now.instance}
+              place={{ short, instance: now.instance }}
+              title={open.cell.title}
+              held={indicatorOf(indicators, now.instance)}
+              rows={held}
+              fitted={fitted ?? !hasNoLeds(device, now.instance)}
+              locked={locked}
+              lights={lights}
+              reload={reload}
+            />
+          )}
+        </div>
       )}
       {bar}
     </div>

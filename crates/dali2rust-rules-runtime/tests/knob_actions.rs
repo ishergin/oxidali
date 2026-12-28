@@ -78,6 +78,7 @@ impl Room {
             counts_detents: self.counts_detents,
             has_push: self.has_push,
             is_absent: self.is_absent,
+            acts_itself: false,
         };
         let world = WorldSnapshot { controller_active: self.active, ..WorldSnapshot::empty(now_ms) };
         world.with_view(|view| {

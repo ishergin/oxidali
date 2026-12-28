@@ -210,6 +210,7 @@ fn sensor(occupied: Option<bool>, light: Option<u16>) -> InputState {
         counts_detents: false,
         has_push: false,
         is_absent: false,
+        acts_itself: false,
     }
 }
 

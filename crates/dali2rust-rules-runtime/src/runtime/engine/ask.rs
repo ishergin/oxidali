@@ -76,12 +76,25 @@ fn unread(world: &WorldSnapshot, ctx: &EventCtx, target: LightTarget) -> Option<
     if ctx.asked.is_some_and(|asked| asked.includes(&target)) {
         return None;
     }
-    let is_there = match target {
+    (is_there(world, target) && world.own_lamps_lit(&target).is_none()).then_some(target)
+}
+
+fn is_there(world: &WorldSnapshot, target: LightTarget) -> bool {
+    match target {
         LightTarget::Lamp(lamp) => world.lamp_at(lamp).is_some_and(|lamp| lamp.bound),
         LightTarget::Group(group) => world.group(group.adapter_id, group.id).is_some_and(|group| group.members != 0),
         LightTarget::Broadcast { adapter_id } => world.view().lamps.iter().any(|lamp| lamp.adapter_id == adapter_id && lamp.bound),
+    }
+}
+
+pub(crate) fn own_lights(world: &WorldSnapshot, target: &AskedTarget) -> Vec<LightTarget> {
+    let own: Vec<LightTarget> = match target {
+        AskedTarget::Local(target) => vec![*target],
+        AskedTarget::Cluster(ClusterLightTarget::Lamp(lamp)) if world.own_node() == Some(lamp.node()) => vec![LightTarget::Lamp(lamp.lamp())],
+        AskedTarget::Cluster(ClusterLightTarget::Lamp(_)) => Vec::new(),
+        AskedTarget::Cluster(ClusterLightTarget::Channel(channel)) => our_groups(world, *channel).map(whole).collect(),
     };
-    (is_there && world.own_lamps_lit(&target).is_none()).then_some(target)
+    own.into_iter().filter(|target| is_there(world, *target)).collect()
 }
 
 pub(crate) fn answer(ctx: &EventCtx, target: &LightTarget) -> Option<bool> {

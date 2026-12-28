@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 
 import { api } from '../api/client'
-import type { ButtonCondition, ButtonDeed, ButtonStep, KeyAction, KeyDetail, KeyRow, KeySaveBody, KeyStep, OperationAccepted } from '../api/types'
+import type { ButtonCondition, ButtonDeed, ButtonStep, KeyAction, KeyDetail, KeyIndicator, KeyRow, KeySaveBody, KeyStep, OperationAccepted } from '../api/types'
 import { ADAPTER, SCENE_COUNT } from '../format'
 import { type AskToLeave, nav } from '../router'
 import { handOffRule, keyRuleSkeleton } from '../rule-handoff'
@@ -480,10 +480,10 @@ function AloneForm({ gesture, draft, row, change, lights }: AloneProps) {
   )
 }
 
-export async function stored(answer: Promise<KeyDetail | OperationAccepted>): Promise<boolean> {
+export async function stored(answer: Promise<KeyDetail | KeyIndicator | OperationAccepted>, what = 'key'): Promise<boolean> {
   const got = await answer
-  if ('operation_id' in got) return opCommitted(await trackOp('key', got))
-  notify('key', 'succeeded', 'Saved')
+  if ('operation_id' in got) return opCommitted(await trackOp(what, got))
+  notify(what, 'succeeded', 'Saved')
   return true
 }
 

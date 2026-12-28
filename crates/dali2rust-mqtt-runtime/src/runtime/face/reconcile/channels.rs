@@ -1,4 +1,4 @@
-use dali2rust_views::ha::face::{face_channel_discovery_json, face_channel_state_json, face_scene_select_discovery_json};
+use dali2rust_views::ha::face::{face_channel_discovery_json, face_channel_state, face_scene_select_discovery_json};
 use dali2rust_views::ha::SCENE_SELECT_NONE;
 use dali2rust_views::http::cluster_info_state::{home_node, ClusterInfoSource, ClusterView};
 use dali2rust_views::http::cluster_records_state::ClusterRecordDto;
@@ -10,7 +10,7 @@ use super::{announced_homes, digest, ChannelMark, FaceSync};
 use crate::runtime::ha_out::HaOut;
 use crate::runtime::state::state_digest;
 
-const CHANNEL_PUBLISHES: u32 = 5;
+const CHANNEL_PUBLISHES: u32 = 6;
 
 const SCENE_PUBLISHES: u32 = 2;
 
@@ -52,20 +52,28 @@ impl FaceSync {
         if self.buried.get(&number) == Some(&mark) {
             return true;
         }
-        let topic = self.topics.marked_channel_discovery_topic(number, mark);
-        let held = self.channels.get(&number).is_some_and(|shown| shown.topic == topic);
+        let topics = self.topics.marked_channel_discovery_topics(number, mark);
+        let held = self.channels.get(&number).is_some_and(|shown| topics.contains(&shown.topic));
         let loading = live.is_none() && out.ports.cluster.info.info_behind(home_node(number));
         let stateless = live.is_some() || loading;
         let state = (!stateless).then(|| self.topics.channel_topic(number, "state"));
-        let buried = held || self.retract(out, &topic, state.as_deref());
+        let buried = held || self.bury_configs(out, &topics) && self.retract_state(out, state.as_deref());
         if buried && !loading {
             self.buried.insert(number, mark);
         }
         buried
     }
 
+    fn bury_configs(&mut self, out: &mut HaOut<'_>, configs: &[String]) -> bool {
+        configs.iter().all(|config| self.spend_publish(out, config, "", true))
+    }
+
     fn retract(&mut self, out: &mut HaOut<'_>, config: &str, state: Option<&str>) -> bool {
-        self.spend_publish(out, config, "", true) && state.is_none_or(|state| self.spend_publish(out, state, "", true))
+        self.spend_publish(out, config, "", true) && self.retract_state(out, state)
+    }
+
+    fn retract_state(&mut self, out: &mut HaOut<'_>, state: Option<&str>) -> bool {
+        state.is_none_or(|state| self.spend_publish(out, state, "", true))
     }
 
     #[inline(never)]
@@ -80,17 +88,17 @@ impl FaceSync {
         if held.as_ref().is_none_or(|mark| mark.config != digest(&config)) && !self.spend_publish(out, &topic, &config, true) {
             return false;
         }
-        let (said, published) = self.state_channel(out, record.number, held.map(|mark| mark.state), on);
+        let (said, published) = self.state_channel(out, record, held.map(|mark| mark.state), on);
         let state = if published { said } else { 0 };
         self.channels.insert(record.number, ChannelMark { topic, config: digest(&config), state });
         published
     }
 
-    fn state_channel(&mut self, out: &mut HaOut<'_>, number: u8, held: Option<u64>, on: Option<bool>) -> (u64, bool) {
-        let state = face_channel_state_json(on);
+    fn state_channel(&mut self, out: &mut HaOut<'_>, record: &ClusterRecordDto, held: Option<u64>, on: Option<bool>) -> (u64, bool) {
+        let state = face_channel_state(record, on);
         let retain = out.settings.retain_state;
         let said = state_digest(&state, retain);
-        let topic = self.topics.channel_topic(number, "state");
+        let topic = self.topics.channel_topic(record.number, "state");
         (said, held == Some(said) || self.spend_publish(out, &topic, &state, retain))
     }
 

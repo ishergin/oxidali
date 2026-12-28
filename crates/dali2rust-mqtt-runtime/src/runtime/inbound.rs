@@ -2,10 +2,10 @@ use std::sync::mpsc::RecvTimeoutError;
 use std::time::Duration;
 
 use dali2rust_views::ha::{
-    caps_accept, caps_accept_for_group, ha_light_command_to_request, HaCommandTarget, HaTopics,
+    caps_accept, caps_accept_for_group, ha_light_command_to_request, switch_command, HaCommandTarget, HaTopics,
 };
 use dali2rust_bus::worker_counters::bump;
-use dali2rust_contracts::msg::DaliRecallSceneCommand;
+use dali2rust_contracts::msg::{DaliRecallSceneCommand, KeyOwnStateSetCommand};
 use dali2rust_platform::liveness::monotonic_ms;
 use dali2rust_platform::mqtt::MqttIncoming;
 
@@ -91,6 +91,9 @@ fn handle_command(
         HaCommandTarget::SceneSelect { adapter_id } => {
             scene_command(ports, adapter_id, &message.payload)
         }
+        HaCommandTarget::KeySwitch { adapter_id, short_address, instance_number } => {
+            key_switch_command(ports, (adapter_id, short_address, instance_number), &message.payload)
+        }
     };
     if !routed {
         bump(&ports.counters.commands_unroutable_total);
@@ -127,6 +130,18 @@ fn group_command(ports: &MqttWorkerPorts, adapter_id: u8, group_id: u8, payload:
         return false;
     };
     publish_command(ports, request.for_group(adapter_id, group_id));
+    true
+}
+
+fn key_switch_command(ports: &MqttWorkerPorts, (adapter_id, short_address, instance_number): (u8, u8, u8), payload: &[u8]) -> bool {
+    let are_exposed = ports.settings.home_assistant_settings_view().expose_input_devices;
+    let view = ports.read_port.ha_input_view(adapter_id, short_address).filter(|view| are_exposed && view.ha_expose);
+    let instances = view.iter().flat_map(|view| &view.instances);
+    let is_told = instances.into_iter().any(|instance| instance.instance_number == instance_number && instance.own_switch);
+    let Some(on) = switch_command(payload).filter(|_| is_told) else {
+        return false;
+    };
+    publish_command(ports, KeyOwnStateSetCommand { registry_adapter_id: adapter_id, short_address, instance_number, on });
     true
 }
 

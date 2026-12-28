@@ -192,6 +192,7 @@ pub fn seen(rng: &mut Rng, now_ms: u64, since_ms: u64) -> WorldSnapshot {
         counts_detents: false,
         has_push: false,
         is_absent: false,
+        acts_itself: false,
     };
     let device = DeviceState { adapter_id: 0, short_address: 3, online: rng.chance(2) };
     let minutes_of_day = (NOON + since_ms / MINUTE_MS) as u16;

@@ -1,6 +1,6 @@
 use dali2rust_contracts::msg::{
     ButtonReplacementIntentCommand,
-    InputDeviceMetadataUpdateCommand, InputDeviceNotesUpdateCommand, KeyActionCommitCommand,
+    InputDeviceMetadataUpdateCommand, InputDeviceNotesUpdateCommand, KeyActionCommitCommand, KeyIndicatorCommitCommand,
 };
 
 use super::command_ctx::{CommandCtx, ReloadPorts};
@@ -55,11 +55,21 @@ pub(super) fn handle_input_device_notes(
 }
 
 pub(super) fn handle_key_action_commit(ctx: &CommandCtx<'_>, body: &KeyActionCommitCommand) {
-    if let Err((code, message)) = ctx.store.hold_key_action(ctx.corr, body) {
-        ctx.reject_with(code, message);
-        return;
+    match ctx.store.hold_key_action(ctx.corr, body) {
+        Ok(()) => confirm_held(ctx, body.awaits_the_button),
+        Err((code, message)) => ctx.reject_with(code, message),
     }
-    if !body.awaits_the_button {
+}
+
+pub(super) fn handle_key_indicator_commit(ctx: &CommandCtx<'_>, body: &KeyIndicatorCommitCommand) {
+    match ctx.store.hold_key_indicator(ctx.corr, body) {
+        Ok(()) => confirm_held(ctx, body.awaits_the_button),
+        Err((code, message)) => ctx.reject_with(code, message),
+    }
+}
+
+fn confirm_held(ctx: &CommandCtx<'_>, awaits_the_button: bool) {
+    if !awaits_the_button {
         if let Ok(Some(device)) = ctx.store.settle_key_action(ctx.corr) {
             crate::runtime::registry::publish::publish_key_actions_changed(ctx.publisher, ctx.corr, device);
         }

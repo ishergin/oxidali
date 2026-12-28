@@ -19,7 +19,7 @@ pub use bounded::{
     FixedText32, FixedText48, FixedText60, FixedText64, FixedText96,
 };
 pub use cluster::{
-    ClusterAction, ClusterBirthMark, ClusterCopyAction, ClusterForwarding, ClusterHintTarget, ClusterLampAddress,
+    ClusterAction, ClusterBirthMark, ClusterChannelKind, ClusterCopyAction, ClusterForwarding, ClusterHintTarget, ClusterLampAddress,
     ClusterLampsAction, ClusterLampsEntry, ClusterLampsRequest, ClusterLampsStage, ClusterLightVerb, ClusterPartLink,
     ClusterPlacementEntity, ClusterPlacementSetting, HaHome,
     ClusterRecallScope, ClusterRecordAction, ClusterRecordKind, ClusterRecordRef, ClusterRelayOutcome, ClusterSourceClass,
@@ -27,7 +27,7 @@ pub use cluster::{
 };
 pub use commands::{
     ButtonReplacementIntentCommand,
-    ButtonCounters, ButtonSettingsChunk, KeyAddress, BUTTON_COUNTERS, BUTTON_SETTINGS_CHUNK_BYTES, MAX_RULES_SOURCE_BYTES, RULE_SOURCE_CHUNK_BYTES, fnv1a32, operation_ttl_ms, BusCommandPayload, COMMAND_VARIANT_NAMES};
+    ButtonCounters, ButtonSettingsChunk, KeyAddress, KeyIndicatorShows, BUTTON_COUNTERS, BUTTON_SETTINGS_CHUNK_BYTES, MAX_RULES_SOURCE_BYTES, RULE_SOURCE_CHUNK_BYTES, fnv1a32, operation_ttl_ms, BusCommandPayload, COMMAND_VARIANT_NAMES};
 pub use rules_cause::RulesPartialCause;
 pub use cluster::{
     CHAIN_ROOT_DEPTH, CLUSTER_BUSY, CLUSTER_COMMAND_UNSUPPORTED, CLUSTER_NOT_RUNNING, CLUSTER_NO_ADDRESS, CLUSTER_OFF, CLUSTER_SEND_FAILED,
@@ -130,7 +130,7 @@ pub use commands::{
 };
 pub use commands::DaliBusHealthProbeCommand;
 pub use commands::{
-    ClusterLampsExecuteCommand, ClusterLampsUpdateCommand, ClusterPlacementUpdateCommand, DaliGroupPresenceProbeCommand, DaliLampPowerReadCommand,
+    ClusterLampsExecuteCommand, ClusterLampsUpdateCommand, ClusterPlacementUpdateCommand, DaliGroupPresenceProbeCommand, DaliLampPowerReadCommand, KeyIndicatorCommitCommand, KeyOwnStateSetCommand,
     HomeAssistantDeviceMovedCommand,
 };
 pub use commands::DaliStopFadeCommand;
@@ -151,7 +151,7 @@ pub use commands::{
 };
 pub use events::{
     ClusterCommandHintEvent, ClusterInputEventObservedEvent, ClusterLampsCommittedEvent, ClusterLampsProgressEvent,
-    ClusterRelayOutcomeEvent, ClusterSettingsChangedEvent, ClusterStateChangedEvent, DaliGroupPresenceProbedEvent, DaliLampPowerReadEvent,
+    ClusterRelayOutcomeEvent, ClusterSettingsChangedEvent, ClusterStateChangedEvent, DaliGroupPresenceProbedEvent, DaliLampPowerReadEvent, KeyIndicatorChangedEvent,
     DaliStopFadeAppliedEvent,
 };
 pub use events::DaliSettingsChangedEvent;

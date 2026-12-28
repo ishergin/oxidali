@@ -35,6 +35,7 @@ use crate::info::{ClusterInfo, ClusterInfoReadPort};
 use crate::inputs::ClusterInputs;
 use crate::lamps::{ClusterLamps, ClusterLampsReadPort};
 use crate::presence::{ListenWindow, OwnFacts, OwnMode, HALF_CLOCK_MS};
+use crate::switches::SwitchBoard;
 
 use super::announce::{reached, Announcer, FaceStanding, OwnInfo, Turn};
 use super::page_slot::PageSlot;
@@ -55,6 +56,7 @@ mod command;
 mod forward;
 mod hello;
 mod inputs;
+mod switches;
 
 pub use command::{
     command_refusal, CLUSTER_BUSY, CLUSTER_COMMAND_UNSUPPORTED, CLUSTER_NOT_RUNNING, CLUSTER_NO_ADDRESS, CLUSTER_OFF, CLUSTER_SEND_FAILED,
@@ -105,6 +107,7 @@ pub struct ClusterWorkerPorts {
     pub lamp_cache: Arc<ClusterLamps>,
     pub inputs: Arc<dyn ClusterInputReadPort>,
     pub input_cache: Arc<ClusterInputs>,
+    pub switches: Arc<SwitchBoard>,
 }
 
 pub struct ClusterWorkerThreads {
@@ -124,6 +127,7 @@ pub fn spawn_cluster_worker(inboxes: ClusterInboxes, ports: ClusterWorkerPorts) 
         info: Arc::clone(&ports.info),
         lamps: Arc::clone(&ports.lamp_cache),
         inputs: Arc::clone(&ports.input_cache),
+        switches: Arc::clone(&ports.switches),
         counters: Arc::clone(&ports.counters),
     };
     let execution = execution(&ports);
@@ -317,6 +321,7 @@ struct NodeSender<'a> {
     lamp_announcer: LampAnnouncer,
     page_slot: PageSlot,
     hello: hello::HelloPlan,
+    switch_copy_ms: Option<u32>,
 }
 
 impl<'a> NodeSender<'a> {
@@ -348,6 +353,7 @@ impl<'a> NodeSender<'a> {
             lamp_announcer: LampAnnouncer::new(),
             page_slot: PageSlot::default(),
             hello: hello::HelloPlan::default(),
+            switch_copy_ms: None,
         }
     }
 
@@ -364,6 +370,9 @@ impl<'a> NodeSender<'a> {
     }
 
     fn take_position(&mut self, reading: &Reading, now_ms: u32) -> bool {
+        if reading.settings.enabled {
+            self.ports.switches.belong_to(&reading.settings.cluster_name);
+        }
         self.reconcile(reading, now_ms);
         let (listened_ms, claimed) = self.listened_ms(reading, now_ms);
         let base = self.base_mode(reading);
@@ -380,6 +389,7 @@ impl<'a> NodeSender<'a> {
         let run_hello = self.exchange_hellos(reading, running, now_ms);
         self.release_foreign(reading, now_ms);
         self.carry_commands(reading, now_ms);
+        self.repeat_switches(reading, now_ms);
         self.carry_inputs(reading, now_ms);
         self.keep_block(reading.settings.node_number, running, now_ms);
         self.announce(reading, (running, run_hello), now_ms);
@@ -416,6 +426,7 @@ impl<'a> NodeSender<'a> {
     }
 
     fn send_info_page(&mut self, reading: &Reading, now_ms: u32) {
+        self.tell_switches_first(reading);
         let header = self.next_header(reading);
         let written = self.announcer.write_page(&mut self.buffer, &header, now_ms);
         let closes_set = written.is_ok() && !self.announcer.paging();
@@ -488,7 +499,8 @@ impl<'a> NodeSender<'a> {
             let block = self.block_deadline().map_or(u32::MAX, left);
             let inputs = self.input_announcer.deadline().map(paced).map_or(u32::MAX, left);
             let trailing = self.outgoing.trailing_deadline().map_or(u32::MAX, left);
-            let soonest = left(self.next_slot_ms).min(info).min(lamps).min(inputs).min(commands).min(held).min(block).min(trailing);
+            let switches = self.switch_copy_ms.map_or(u32::MAX, left);
+            let soonest = left(self.next_slot_ms).min(info).min(lamps).min(inputs).min(commands).min(held).min(block).min(trailing).min(switches);
             Duration::from_millis(u64::from(soonest))
         })
     }
@@ -541,6 +553,7 @@ impl<'a> NodeSender<'a> {
         }
         self.input_announcer.note_changed();
         self.ports.input_cache.hold_in_reach(now_ms);
+        self.tend_switches(reading);
     }
 
     fn send(&mut self, reading: &Reading, frame: &Frame<'_>) {
@@ -605,6 +618,7 @@ impl<'a> NodeSender<'a> {
             let fresh = self.ports.lamp_cache.lamps_held(node).map(|held| held.fresh);
             (fresh, fresh.is_some() && self.ports.presence.member_heard(node, now_ms)).hash(&mut hasher);
         }
+        self.ports.switches.hash_states(&mut hasher);
         hasher.finish()
     }
 
@@ -624,6 +638,7 @@ impl<'a> NodeSender<'a> {
             let held = self.ports.info.info_held(node).is_some();
             (held && self.ports.presence.member_heard(node, now_ms)).hash(&mut hasher);
         }
+        self.ports.switches.hash_kinds(&mut hasher);
         hasher.finish()
     }
 

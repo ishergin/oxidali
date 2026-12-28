@@ -1,6 +1,6 @@
 use core::ptr;
 
-use dali2rust_contracts::msg::{fixed_text_64, ClusterRecordKind, FixedText64};
+use dali2rust_contracts::msg::{fixed_text_64, ClusterChannelKind, ClusterRecordKind, FixedText64};
 use dali2rust_domain::registry::{
     block_index, cluster_block, ClusterGroupMapReadPort, ClusterPartKeys, ClusterPartLamps, ClusterPartReadPort,
     ClusterPartView, ClusterRecordNumbers, ClusterRecordReadPort, ClusterRecordView, CLUSTER_PART_LOCALS,
@@ -344,6 +344,7 @@ impl InfoSet {
             mark: held.mark,
             name: held.name.as_str().to_owned(),
             revision: held.revision,
+            holds: ClusterChannelKind::Lamps,
         })
     }
 

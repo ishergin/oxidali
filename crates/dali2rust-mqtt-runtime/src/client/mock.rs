@@ -7,7 +7,7 @@ use dali2rust_platform::mqtt::{
     MqttSessionConfig, MqttSubAck,
 };
 
-use crate::runtime::rule_topics::{topic_filter_matches, RuleTopicsReadPort};
+use crate::runtime::rule_topics::{topic_filter_matches, KeyLightsReadPort, RuleTopicsReadPort};
 
 const REFUSAL_REPORT_LATENCY: Duration = Duration::from_millis(20);
 
@@ -353,6 +353,28 @@ impl MockRuleTopics {
         *self.topics.lock().unwrap_or_else(|e| e.into_inner()) =
             topics.iter().map(|topic| (*topic).to_string()).collect();
         self.generation.fetch_add(1, Ordering::Release);
+    }
+}
+
+type KeyAddress = (u8, u8, u8);
+
+#[derive(Debug, Default)]
+pub struct MockKeyLights {
+    lit: Mutex<Vec<(KeyAddress, bool)>>,
+}
+
+impl MockKeyLights {
+    pub fn light(&self, key: KeyAddress, lit: bool) {
+        let mut held = self.lit.lock().unwrap_or_else(|e| e.into_inner());
+        held.retain(|(at, _)| *at != key);
+        held.push((key, lit));
+    }
+}
+
+impl KeyLightsReadPort for MockKeyLights {
+    fn key_is_lit(&self, adapter_id: u8, short_address: u8, instance_number: u8) -> Option<bool> {
+        let held = self.lit.lock().unwrap_or_else(|e| e.into_inner());
+        held.iter().find(|(at, _)| *at == (adapter_id, short_address, instance_number)).map(|(_, lit)| *lit)
     }
 }
 

@@ -25,6 +25,7 @@ use dali2rust_views::http::input_device_state::{
     InstanceDto, InstanceManualConfigDto, InstanceRuntimeDto, ReadValueDto,
 };
 use dali2rust_views::http::key_actions::{KeyActionsHttpState, KeyDetailDto, KeyDto};
+use dali2rust_views::http::key_indicators::KeyIndicatorDto;
 
 const SLOTS: usize = 2;
 const PUSH_BUTTON: u8 = 1;
@@ -165,6 +166,10 @@ impl KeyActionsHttpState for Button {
 
     fn standin_of(&self, _adapter_id: u8, _action: &KeyAction) -> Option<Standin> {
         self.alone.clone()
+    }
+
+    fn indicators(&self, _adapter_id: u8, _short_address: u8) -> Vec<KeyIndicatorDto> {
+        Vec::new()
     }
 }
 

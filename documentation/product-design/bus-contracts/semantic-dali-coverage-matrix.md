@@ -33,7 +33,7 @@
 | Кластер | команда соседа каналу или всем лампам | на группу части или broadcast: `DaliSetTargetStateCommand`, `DaliRecallLevelPresetCommand`, `DaliDimCommand`, `DaliStepCommand`, `DaliStopFadeCommand`; вызов сцены — `DaliRecallSceneCommand`; `Origin::Cluster`, тик HCL — `Origin::ClusterHcl` |
 | Правила | световые действия | `DaliSetTargetStateCommand` (лампа, группа, broadcast), `DaliStopFadeCommand`, `DaliRecallLevelPresetCommand`, `DaliDimCommand`, `DaliStepCommand` |
 | Правила | сцены | `DaliRecallSceneCommand` (`Group` / `Broadcast` / `VirtualLamp`), `SceneApplyExecuteCommand` |
-| Правила | индикация панелей | `Dali103FeedbackDriveCommand` |
+| Правила | индикация панелей; светодиод клавиши, которому выбрали, что показывать | `Dali103FeedbackDriveCommand` |
 | Правила | датчик присутствия (303) | `Dali103InstanceActionCommand` |
 | Поллер | фоновое чтение | `DaliReadAttributesCommand` на короткий адрес, `Origin::Poller` (серии банков 202-207 — пресетом) |
 | Поллер | health-probe сегмента | `DaliBusHealthProbeCommand` |

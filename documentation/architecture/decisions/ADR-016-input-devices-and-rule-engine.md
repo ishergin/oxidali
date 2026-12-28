@@ -171,6 +171,14 @@ would be a second path to the same light:
   10 s without an answer. A position with no possible reading moves nothing and becomes the
   new start. A button the registry marks absent is not asked.
 
+- **A key's indicator is driven here too.** What it shows is a row beside the actions: the light
+  its gesture drives, read exactly as a toggle reads it, or an on and off the gesture flips. The
+  engine already knows both, and any other driver of the same Part 332 indicator would be a
+  second path to it. The answer is worked out again when something it reads has moved, the moves
+  are gathered for a moment, and a frame leaves only for a changed answer; what the panel shows
+  is forgotten when it may have lost it — a power cycle, a return, a settings write, a takeover —
+  and is then sent again. A rule may still drive the same indicator: the last frame stands.
+
 ### Rules storage
 
 The rules document has controller-global slices of its own: the source across banks and

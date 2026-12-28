@@ -3,6 +3,7 @@ pub mod command;
 pub mod discovery;
 pub mod face;
 pub mod state;
+pub mod switch;
 pub mod topics;
 
 use dali2rust_contracts::msg::LightSetpoint;
@@ -78,4 +79,5 @@ pub use discovery::{
 };
 pub use command::{caps_accept, caps_accept_for_group, ha_light_command_to_request};
 pub use state::{group_state_payload, input_event_state_payload, input_reading_state_payload, light_state_payload};
+pub use switch::{key_switch_discovery_json, switch_command, switch_state, SWITCH};
 pub use topics::{is_topic_safe, HaCommandTarget, HaTopics, COMMAND_SUBSCRIPTIONS};

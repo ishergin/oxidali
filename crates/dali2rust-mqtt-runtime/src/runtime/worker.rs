@@ -20,7 +20,7 @@ use crate::runtime::discovery::{advance_job, DiscoveryJob};
 use crate::runtime::ha_out::HaOut;
 use crate::runtime::inbound::serve_inbound;
 use crate::runtime::intake::{discard_bus, drain_bus};
-use crate::runtime::rule_topics::{RuleTopicCache, RuleTopicsReadPort};
+use crate::runtime::rule_topics::{KeyLightsReadPort, RuleTopicCache, RuleTopicsReadPort};
 use crate::runtime::rule_traffic::RulePublishBudget;
 use crate::runtime::session::{Session, SettingsCache};
 
@@ -37,6 +37,7 @@ pub struct MqttWorkerPorts {
     pub adapter_count: u8,
     pub role: Arc<dyn dali2rust_domain::registry::DaliSettingsReadPort>,
     pub rule_topics: Arc<dyn RuleTopicsReadPort>,
+    pub key_lights: Arc<dyn KeyLightsReadPort>,
     pub cluster: ClusterHaPorts,
 }
 

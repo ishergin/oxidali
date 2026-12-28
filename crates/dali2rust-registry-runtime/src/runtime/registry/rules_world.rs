@@ -58,6 +58,7 @@ pub struct RulesInputRow {
     pub counts_detents: bool,
     pub has_push: bool,
     pub is_absent: bool,
+    pub acts_itself: bool,
 }
 
 const ONLINE_WINDOW_MS: u32 = 15 * 60 * 1_000;
@@ -100,14 +101,22 @@ fn lamp_row(g: &Inner, adapter_id: u8, lamp_id: u8, lamp: &VlRecord) -> RulesLam
     }
 }
 
+struct InputDeviceNow {
+    now_mono_ms: u32,
+    port_mode: Option<PortMode>,
+    is_absent: bool,
+    acts_itself: bool,
+}
+
 fn input_row(
     adapter_id: u8,
     short_address: u8,
     inst: &InstanceRecord,
-    (now_mono_ms, port_mode, is_absent): (u32, Option<PortMode>, bool),
+    device: &InputDeviceNow,
 ) -> RulesInputRow {
     let reading_of =
         |kind| (inst.instance_type == Some(kind)).then_some(inst.input_value).flatten();
+    let InputDeviceNow { now_mono_ms, port_mode, is_absent, acts_itself } = *device;
     RulesInputRow {
         adapter_id,
         short_address,
@@ -122,6 +131,7 @@ fn input_row(
         counts_detents: port_mode.is_some_and(|mode| mode.is_encoder(inst.instance_number)),
         has_push: port_mode.is_some_and(|mode| mode.is_encoder(inst.instance_number) && mode.has_push()),
         is_absent,
+        acts_itself,
     }
 }
 
@@ -176,9 +186,14 @@ impl RegistryStore {
     pub fn rules_input_rows(&self, now_mono_ms: u32) -> Vec<RulesInputRow> {
         let g = self.read_inner();
         let mut rows = Vec::new();
-        for ((adapter, short), record) in &g.input_devices {
-            let heard = (now_mono_ms, g.port_mode_of((*adapter, *short)), !record.present);
-            rows.extend(record.instances.iter().map(|inst| input_row(*adapter, *short, inst, heard)));
+        for (at @ (adapter, short), record) in &g.input_devices {
+            let device = InputDeviceNow {
+                now_mono_ms,
+                port_mode: g.port_mode_of(*at),
+                is_absent: !record.present,
+                acts_itself: g.button_acts_itself(*at),
+            };
+            rows.extend(record.instances.iter().map(|inst| input_row(*adapter, *short, inst, &device)));
         }
         rows.sort_unstable();
         rows

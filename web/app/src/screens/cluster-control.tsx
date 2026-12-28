@@ -2,6 +2,7 @@ import { Fragment, type ComponentChildren } from 'preact'
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { ApiError, api, awaitOperation } from '../api/client'
 import type {
+  ClusterChannelKind,
   ClusterLamp,
   ClusterLamps,
   ClusterLampsChannel,
@@ -40,6 +41,7 @@ import {
   draftLine,
   draftOnRead,
   finishKey,
+  hasLamps,
   homeName,
   homeCell,
   ignoresChip,
@@ -80,7 +82,7 @@ import { lampAddress, movedLampNodes } from './cluster-lamps-view'
 import { NO_REFRESH, type StateRefresh, type Timed, addRefresh, withRefresh } from './cluster-state-refresh'
 import { BlindLevel, StandbyBanner, refusalFrom, usePeerUrl } from './cluster-shared'
 import { type LatestRequestGate, createLatestRequestGate, runLatestRequest } from '../latest-request'
-import { blockHolds, blockNote, channelState, channelGaps } from './cluster-state'
+import { blockHolds, blockNote, channelState, channelGaps, switchState } from './cluster-state'
 import { nodeHref, nodeLine, notAppliedText, refusalOf, unknownText, unreachableText } from './cluster-view'
 
 const SETTINGS_HREF = '#/settings/cluster'
@@ -163,6 +165,7 @@ function NodesCell({ ctx, rec }: { ctx: Ctx; rec: ClusterRecord }) {
       </td>
     )
   }
+  if (!hasLamps(rec)) return <td class="nodes">every node</td>
   const nodes = nodesTakingPart(rec.number, ctx.world.all.channel)
   return (
     <td class="nodes">
@@ -183,6 +186,22 @@ function NodesCell({ ctx, rec }: { ctx: Ctx; rec: ClusterRecord }) {
   )
 }
 
+function DimControls({ ctx, label, send }: { ctx: Ctx; label: string; send: (title: string, body: TargetStateRequest) => void }) {
+  return (
+    <>
+      <button class="btn sm" disabled={ctx.readOnly} aria-label={`Step ${label} down`} title="One step down"
+        onClick={() => send('step down', { dim: 'step_down' })}>
+        −
+      </button>
+      <button class="btn sm" disabled={ctx.readOnly} aria-label={`Step ${label} up`} title="One step up"
+        onClick={() => send('step up', { dim: 'step_up' })}>
+        +
+      </button>
+      <BlindLevel label={label} off={ctx.readOnly} onLevel={(level) => send(`level ${level}`, levelBody(level))} />
+    </>
+  )
+}
+
 function ChannelControls({ ctx, rec }: { ctx: Ctx; rec: ClusterRecord }) {
   const label = recordLabel('channel', rec.number)
   const send = (title: string, body: TargetStateRequest) =>
@@ -195,15 +214,7 @@ function ChannelControls({ ctx, rec }: { ctx: Ctx; rec: ClusterRecord }) {
       <button class="btn sm" disabled={ctx.readOnly} onClick={() => send('off', { power: 'off' })}>
         Off
       </button>
-      <button class="btn sm" disabled={ctx.readOnly} aria-label={`Step ${label} down`} title="One step down"
-        onClick={() => send('step down', { dim: 'step_down' })}>
-        −
-      </button>
-      <button class="btn sm" disabled={ctx.readOnly} aria-label={`Step ${label} up`} title="One step up"
-        onClick={() => send('step up', { dim: 'step_up' })}>
-        +
-      </button>
-      <BlindLevel label={label} off={ctx.readOnly} onLevel={(level) => send(`level ${level}`, levelBody(level))} />
+      {hasLamps(rec) && <DimControls ctx={ctx} label={label} send={send} />}
     </span>
   )
 }
@@ -232,6 +243,7 @@ function NameChips({ ctx, rec }: { ctx: Ctx; rec: ClusterRecord }) {
   const ignores = ignoresChip(ignoringNodes(rec.number, ctx.world.all[ctx.kind], ctx.me))
   return (
     <>
+      {!hasLamps(rec) && <Chip cls="muted">switch, no lamps</Chip>}
       {edits > 0 && <Chip cls="warn">{edits === 1 ? '1 edit' : `${edits} edits`}</Chip>}
       {rec.source === 'stale' && <Chip cls="muted">home node {rec.home_node} silent</Chip>}
       {rec.source === 'copy' && <Chip cls="muted">home node {rec.home_node} not heard</Chip>}
@@ -241,7 +253,8 @@ function NameChips({ ctx, rec }: { ctx: Ctx; rec: ClusterRecord }) {
 }
 
 function StateCell({ ctx, rec }: { ctx: Ctx; rec: ClusterRecordItem }) {
-  const view = channelState(rec.state, channelGaps(rec, ctx.world.all.channel, ctx.status, ctx.world.unread.channel.length > 0 || ctx.world.infoUnread), rec.source)
+  const gaps = () => channelGaps(rec, ctx.world.all.channel, ctx.status, ctx.world.unread.channel.length > 0 || ctx.world.infoUnread)
+  const view = hasLamps(rec) ? channelState(rec.state, gaps(), rec.source) : switchState(rec.state)
   return (
     <td class="state-col">
       <StateMark view={view} />
@@ -424,9 +437,9 @@ function detailNodes(ctx: Ctx, parts: ClusterNodePart[]): number[] {
 
 function RecordDetail({ ctx, rec }: { ctx: Ctx; rec: ClusterRecord }) {
   const parts = useRecordParts(ctx, rec).filter((p) => p.link !== 'orphan')
-  const nodes = detailNodes(ctx, parts)
+  const nodes = hasLamps(rec) ? detailNodes(ctx, parts) : []
   useEffect(() => {
-    if (ctx.kind === 'channel') ctx.want(nodes)
+    if (ctx.kind === 'channel' && nodes.length > 0) ctx.want(nodes)
   }, [nodes.join(',')])
   return (
     <tr class="expdetail">
@@ -434,12 +447,24 @@ function RecordDetail({ ctx, rec }: { ctx: Ctx; rec: ClusterRecord }) {
       <td colSpan={span(ctx.kind)}>
         <div class="members">
           <NameRow ctx={ctx} rec={rec} />
+          {!hasLamps(rec) && <SwitchNote />}
           {nodes.map((node) => (
             <NodePart key={node} ctx={ctx} rec={rec} node={node} part={nodePartOf(rec, parts, node) ?? (node === ctx.me ? nodePartOf(rec, ctx.world.own[ctx.kind], node) : null)} />
           ))}
         </div>
       </td>
     </tr>
+  )
+}
+
+function SwitchNote() {
+  return (
+    <div class="mrow">
+      <span class="unit">
+        Keys of any controller share it: a key joins it on the Keys tab of its button, under «Its own on / off». It is off
+        after all controllers restart together.
+      </span>
+    </div>
   )
 }
 
@@ -535,13 +560,13 @@ function useCreate(ctx: Ctx, onClose: () => void) {
   const [busy, setBusy] = useState(false)
   const [relayed, setRelayed] = useState<Relayed | null>(null)
   const { kind, me } = ctx
-  const create = async (num: string, name: string) => {
+  const create = async (num: string, name: string, holds: ClusterChannelKind) => {
     const read = parseRecordNumber(kind, num, me, (n) => silentNode(ctx, n))
     if (!read.ok) return setErr({ text: read.text, node: read.node })
     setBusy(true)
     setRelayed(null)
     try {
-      const body = { ...(read.number === null ? {} : { number: read.number }), ...(name.trim() ? { name: name.trim() } : {}) }
+      const body = { ...(read.number === null ? {} : { number: read.number }), ...(name.trim() ? { name: name.trim() } : {}), ...(holds === 'switch' ? { kind: holds } : {}) }
       const answer = await retryNonce(() => api.createClusterRecord(kind, body))
       const relay = relayOf(answer)
       const label = recordLabel(kind, read.number ?? 0)
@@ -570,13 +595,14 @@ function useCreate(ctx: Ctx, onClose: () => void) {
 function NewRecord({ ctx, onClose }: { ctx: Ctx; onClose: () => void }) {
   const [name, setName] = useState('')
   const [num, setNum] = useState('')
+  const [holds, setHolds] = useState<ClusterChannelKind>('lamps')
   const c = useCreate(ctx, onClose)
   const read = parseRecordNumber(ctx.kind, num, ctx.me)
   const elsewhere = read.ok && read.number !== null ? elsewhereText(ctx.kind, read.number, ctx.me) : null
   return (
     <>
-      <NewRecordStrip kind={ctx.kind} me={ctx.me} name={name} num={num} err={c.err} busy={c.busy} ctx={ctx} elsewhere={elsewhere}
-        setName={setName} setNum={(v) => { setNum(v); c.setErr(null) }} create={() => void c.create(num, name)} onClose={onClose} />
+      <NewRecordStrip kind={ctx.kind} me={ctx.me} name={name} num={num} holds={holds} setHolds={setHolds} err={c.err} busy={c.busy} ctx={ctx} elsewhere={elsewhere}
+        setName={setName} setNum={(v) => { setNum(v); c.setErr(null) }} create={() => void c.create(num, name, holds)} onClose={onClose} />
       {c.relayed && (
         <div class="newrec">
           <span class="mout">{c.relayed.text}</span>
@@ -587,12 +613,19 @@ function NewRecord({ ctx, onClose }: { ctx: Ctx; onClose: () => void }) {
   )
 }
 
+const HOLDS: readonly (readonly [ClusterChannelKind, string])[] = [
+  ['lamps', 'Lamps'],
+  ['switch', 'No lamps, only on / off'],
+]
+
 function NewRecordStrip(p: {
   ctx: Ctx
   kind: Kind
   me: number
   name: string
   num: string
+  holds: ClusterChannelKind
+  setHolds: (v: ClusterChannelKind) => void
   err: NumberErr | null
   busy: boolean
   elsewhere: string | null
@@ -609,6 +642,12 @@ function NewRecordStrip(p: {
         aria-label={`Name of the new ${noun}`} value={p.name} onInput={(e) => p.setName(e.currentTarget.value)} />
       <input class={p.err ? 'txt num err' : 'txt num'} placeholder="next" aria-label={`Number of the new ${noun}`}
         value={p.num} onInput={(e) => p.setNum(e.currentTarget.value)} />
+      {p.kind === 'channel' &&
+        HOLDS.map(([holds, text]) => (
+          <SelChip key={holds} on={p.holds === holds} onClick={() => p.setHolds(holds)}>
+            {text}
+          </SelChip>
+        ))}
       <span class="unit">{p.elsewhere ?? blockText(p.kind, p.me)}</span>
       <span class="mgrow" />
       <button class="btn sm primary" disabled={p.busy} onClick={p.create}>Create</button>
@@ -1081,7 +1120,7 @@ function Loaded(p: { ctx: Ctx; view: View; rd: ReturnType<typeof useRecordDraft>
       {view === 'inputs' && <ClusterInputsTab me={ctx.me} share={settings.share_input_events} status={ctx.status} />}
       {view === 'lamps' && (
         <ClusterLampsTab me={ctx.me} on={settings.enabled} readOnly={ctx.readOnly} status={ctx.status}
-          channels={ctx.world.records.channel} addToChannel={ctx.readOnly ? null : (n, lamps) => addLamps(ctx, n, lamps)} />
+          channels={ctx.world.records.channel.filter(hasLamps)} addToChannel={ctx.readOnly ? null : (n, lamps) => addLamps(ctx, n, lamps)} />
       )}
       {(view === 'channel' || view === 'scene') && <RecordsCard ctx={ctx} />}
       {!ctx.readOnly && view !== 'lamps' && (
@@ -1163,7 +1202,7 @@ function useChannelState(world: World | null, view: View, reload: () => void) {
     const moved = movedLampNodes(frame.current, after)
     frame.current = after
     const now = live.current
-    if (moved.length === 0 || !now.world || now.view !== 'channel') return true
+    if (!now.world || now.view !== 'channel') return true
     void readChannelState(now.world, moved).then((got) => setRefresh((r) => addRefresh(r, got.channels, got.parts)))
     return true
   }

@@ -1,5 +1,5 @@
 use dali2rust_contracts::msg::ClusterRecordKind::{self, Channel, Scene};
-use dali2rust_contracts::msg::{fixed_text_64, ClusterBirthMark, ClusterRecordRef, FixedText64};
+use dali2rust_contracts::msg::{fixed_text_64, ClusterBirthMark, ClusterChannelKind, ClusterRecordRef, FixedText64};
 use dali2rust_domain::cluster_relay::{RelayExpect, RelayLamps};
 use dali2rust_domain::registry::{
     ClusterCopyReadPort, ClusterGroupMapReadPort, ClusterPartKeys, ClusterPartLamps, ClusterPartReadPort,
@@ -318,7 +318,7 @@ impl ClusterRecordReadPort for OwnPorts {
             (ClusterRecordKind::Scene, 33) => "Eve",
             _ => return None,
         };
-        Some(ClusterRecordView { kind, number, home_node: NODE, mark: MARK, name: name.to_owned(), revision: 3 })
+        Some(ClusterRecordView { kind, number, home_node: NODE, mark: MARK, name: name.to_owned(), revision: 3, holds: ClusterChannelKind::Lamps })
     }
 
     fn cluster_record_numbers(&self, kind: ClusterRecordKind) -> ClusterRecordNumbers {
@@ -433,7 +433,7 @@ impl ClusterCopyReadPort for EveryCopy {
         let number = RECEIVER_NUMBER - 3 + index % 16;
         let generation = u32::from(index) + 1;
         let mark = BirthMark { generation, nonce: 0x0c0c };
-        Some(ClusterRecordView { kind, number, home_node: RECEIVER, mark, name: COPY_NAME.to_owned(), revision: 2 })
+        Some(ClusterRecordView { kind, number, home_node: RECEIVER, mark, name: COPY_NAME.to_owned(), revision: 2, holds: ClusterChannelKind::Lamps })
     }
 }
 

@@ -1,9 +1,9 @@
 use std::hash::{BuildHasher, RandomState};
 use std::sync::Arc;
 
-use dali2rust_contracts::msg::ClusterRecordKind;
+use dali2rust_contracts::msg::{ClusterChannelKind, ClusterRecordKind};
 use dali2rust_domain::registry::{ClusterRecordNumbers, ClusterRecordReadPort, ClusterRecordView};
-use serde::Serialize;
+use serde::{Serialize, Serializer};
 
 use crate::http::cluster_info_state::ClusterInfoSource;
 
@@ -21,6 +21,19 @@ pub struct ClusterRecordDto {
     pub name: String,
     pub revision: u32,
     pub source: ClusterInfoSource,
+    #[serde(rename = "kind", serialize_with = "kind_name", skip_serializing_if = "Option::is_none")]
+    pub holds: Option<ClusterChannelKind>,
+}
+
+impl ClusterRecordDto {
+    #[must_use]
+    pub fn is_switch(&self) -> bool {
+        self.holds.is_some_and(ClusterChannelKind::is_switch)
+    }
+}
+
+fn kind_name<S: Serializer>(holds: &Option<ClusterChannelKind>, out: S) -> Result<S::Ok, S::Error> {
+    holds.map(ClusterChannelKind::rest_name).serialize(out)
 }
 
 pub trait ClusterRecordsHttpState: Send + Sync {
@@ -57,6 +70,7 @@ pub fn cluster_record_view_to_dto(view: ClusterRecordView) -> ClusterRecordDto {
         name: view.name,
         revision: view.revision,
         source: ClusterInfoSource::Own,
+        holds: (view.kind == ClusterRecordKind::Channel).then_some(view.holds),
     }
 }
 
@@ -89,8 +103,12 @@ mod tests {
             mark: ClusterBirthMark { generation: 5, nonce: 0xdead_beef },
             name: "Hall".to_owned(),
             revision: 7,
+            holds: ClusterChannelKind::Switch,
         };
+        let channel = cluster_record_view_to_dto(ClusterRecordView { kind: ClusterRecordKind::Channel, ..view.clone() });
+        assert_eq!(serde_json::to_value(&channel).expect("json").get("kind"), Some(&serde_json::json!("switch")));
         let dto = cluster_record_view_to_dto(view);
+        assert_eq!(serde_json::to_value(&dto).expect("json").get("kind"), None, "a scene has no kind");
         let read = (dto.number, dto.home_node, dto.birth_mark.generation, dto.birth_mark.nonce);
         assert_eq!(read, (34, 2, 5, 0xdead_beef));
         assert_eq!((dto.name.as_str(), dto.revision), ("Hall", 7));

@@ -1,9 +1,10 @@
-use dali2rust_contracts::msg::{ButtonPortMode, ButtonReadout, Dali103ButtonSettingsReadEvent};
+use dali2rust_contracts::msg::{ButtonPortMode, ButtonReadout, Dali103ButtonSettingsReadEvent, KeyIndicatorShows};
 use dali2rust_domain::dali::db4b::record::{Condition, PortMode, SettingsWriter, Step};
 use dali2rust_domain::dali::db4b::{crc16, settings_chunks, SETTINGS_CHUNKS};
 use dali2rust_domain::dali::dev103::{button_filter, instance_type, magnitude_filter, ButtonEvent};
 use dali2rust_domain::key_actions::standin::{standin_of, with_standin};
 use dali2rust_domain::key_actions::{action_bytes, action_chunks, KeyCommands, KeyEffect, KeyStep, KeyVerb, MAX_KEY_STEPS, MAX_KEY_TARGETS};
+use dali2rust_domain::registry::HaPublishReadPort;
 use dali2rust_platform::slice_store::SliceKey;
 
 use super::super::buttons::Relisted;
@@ -446,7 +447,11 @@ fn a_knob_waits_for_its_own_event_and_for_those_of_its_push() {
 }
 
 fn encoded(version: u32, keys: Vec<PersistableKeyAction>) -> Vec<u8> {
-    encode_persistence_blob(&PersistenceEnvelope { version, data: PersistableKeyActionsSlice { keys } }).expect("encode")
+    encoded_with(version, keys, Vec::new())
+}
+
+fn encoded_with(version: u32, keys: Vec<PersistableKeyAction>, indicators: Vec<PersistableKeyIndicator>) -> Vec<u8> {
+    encode_persistence_blob(&PersistenceEnvelope { version, data: PersistableKeyActionsSlice { keys, indicators } }).expect("encode")
 }
 
 fn row(key: KeyAddress, action: KeyAction) -> PersistableKeyAction {
@@ -460,7 +465,9 @@ fn the_fullest_slice_fits_its_slot_and_every_save_fits_its_stage() {
     let named = KeyAction { targets: vec![KeyTarget::Lamp { adapter_id: 7, id: 63 }; MAX_KEY_TARGETS], ..toggle(0) };
     assert!(action_bytes(&named).len() < bytes);
     let full = vec![row(KeyAddress::WORST, widest()); MAX_KEY_ACTIONS];
-    let bytes = encoded(KEY_ACTIONS_SLICE_VERSION, full).len();
+    let shows = KeyIndicatorShows::Own { channel: Some(u8::MAX) };
+    let indicators = vec![PersistableKeyIndicator { key: KeyAddress::WORST, shows }; MAX_KEY_INDICATORS];
+    let bytes = encoded_with(KEY_ACTIONS_SLICE_VERSION, full, indicators).len();
     assert!(bytes <= dali2rust_bsp::slice_layout::KEY_ACTIONS_SLOT_PAYLOAD_BYTES as usize, "{bytes} B");
 }
 
@@ -471,8 +478,11 @@ fn the_stored_shape_is_pinned_to_its_version() {
         row(at(OLD, 0, PRESS), toggle(2)),
         row(at(OLD, 1, PRESS), KeyAction { targets: vec![KeyTarget::Channel(3)], effect: night }),
     ];
-    let bytes = encoded(KEY_ACTIONS_SLICE_VERSION, rows);
-    let expected = [1, 2, 0, 5, 0, 2, 1, 1, 0, 2, 0, 0, 1, 0, 5, 1, 2, 1, 3, 3, 8, 0, 9, 0xE4, 10, 0xA4, 3, 1];
+    let shared = PersistableKeyIndicator { key: at(OLD, 1, PRESS), shows: KeyIndicatorShows::Own { channel: Some(4) } };
+    let bytes = encoded_with(KEY_ACTIONS_SLICE_VERSION, rows, vec![shared]);
+    let expected = [
+        1, 2, 0, 5, 0, 2, 1, 1, 0, 2, 0, 0, 1, 0, 5, 1, 2, 1, 3, 3, 8, 0, 9, 0xE4, 10, 0xA4, 3, 1, 1, 0, 5, 1, 2, 1, 1, 4,
+    ];
     assert_eq!((KEY_ACTIONS_SLICE_VERSION, bytes.as_slice()), (1, &expected[..]), "a new shape needs a new version");
 }
 
@@ -491,7 +501,7 @@ fn a_slice_with_an_impossible_or_doubled_row_or_of_a_later_version_is_refused() 
 #[test]
 fn a_table_with_a_kind_of_action_this_node_does_not_know_is_refused_whole() {
     let mut newer = encoded(KEY_ACTIONS_SLICE_VERSION, vec![row(at(OLD, 0, PRESS), toggle(1)), row(at(OLD, 1, PRESS), toggle(2))]);
-    let kind = newer.len() - 3;
+    let kind = newer.len() - 4;
     newer[kind] = u8::MAX >> 1;
     let store = store_with_a_button(OLD);
     let (kept, refused) = store.keep_decodable(vec![StagedSlice { key: SliceKey::KeyActions, bytes: newer }], &RegistryOwnedOnly);
@@ -514,4 +524,108 @@ fn a_restart_brings_the_actions_back_and_a_slice_that_could_not_be_read_is_kept(
     unread.flush_dirty_slices(&slices);
     slices.fail_reads_of(None);
     assert_eq!(booted(&slices).key_actions(), store.key_actions(), "nothing is written over what was not read");
+}
+
+const PRESSED: KeyIndicator = KeyIndicator { gesture: SHORT, shows: KeyIndicatorShows::Own { channel: Some(4) } };
+
+fn indicate(store: &RegistryStore, key: KeyAddress, shows: Option<KeyIndicatorShows>) -> Result<Option<DeviceKey>, Refusal> {
+    store.hold_key_indicator(SAVE, &KeyIndicatorCommitCommand { key, shows, awaits_the_button: true })?;
+    Ok(store.settle_key_action(SAVE).expect("the save is there"))
+}
+
+fn indicators(store: &RegistryStore) -> Vec<(u8, u8, KeyIndicator)> {
+    store.key_indicators().into_iter().map(|(place, held)| (place.short_address, place.instance_number, held)).collect()
+}
+
+#[test]
+fn a_key_has_one_indicator_whatever_gesture_it_goes_by() {
+    let store = store_with(&[OLD]);
+    let revision = store.key_actions_revision();
+    assert_eq!(indicate(&store, at(OLD, 1, HOLD), Some(KeyIndicatorShows::Light)), Ok(Some(OLD)));
+    assert_ne!(store.key_actions_revision(), revision);
+    assert_eq!(indicate(&store, at(OLD, 1, PRESS), Some(PRESSED.shows)), Ok(Some(OLD)));
+    assert_eq!(indicators(&store), [(OLD.1, 1, PRESSED)]);
+    assert_eq!(indicate(&store, at(OLD, 1, PRESS), Some(PRESSED.shows)), Ok(None), "the same indicator again moves nothing");
+    assert_eq!(indicate(&store, at(OLD, 1, HOLD), None), Ok(Some(OLD)), "off takes it away by whatever gesture it went");
+    assert_eq!(indicators(&store), []);
+}
+
+#[test]
+fn an_indicator_that_cannot_be_is_refused_and_so_is_one_more_than_fit() {
+    let store = store_with(&[OLD]);
+    let release = ButtonEvent::Release.code() as u8;
+    let refused = Err((ErrorCode::InvalidValue, KEY_INDICATOR_REFUSED));
+    assert_eq!(indicate(&store, at(OLD, 1, release), Some(KeyIndicatorShows::Light)), refused);
+    assert_eq!(indicate(&store, at(OLD, u8::MAX, PRESS), Some(KeyIndicatorShows::Light)), refused);
+    assert_eq!(indicate(&store, at(NEW, 1, PRESS), Some(KeyIndicatorShows::Light)).map_err(|refusal| refusal.0), Err(ErrorCode::NotFound));
+    let taken = (0..MAX_KEY_INDICATORS).map(|slot| {
+        let (short_address, instance_number) = ((slot / 32) as u8 + 10, (slot % 32) as u8);
+        (KeyPlace { registry_adapter_id: 0, short_address, instance_number }, PRESSED)
+    });
+    store.write_inner().key_actions.held.indicators.extend(taken);
+    assert_eq!(indicate(&store, at(OLD, 1, PRESS), Some(PRESSED.shows)), Err((ErrorCode::Conflict, KEY_INDICATORS_FULL)));
+    assert_eq!(indicate(&store, at(OLD, 1, PRESS), None), Ok(None), "nothing to take away is no refusal");
+}
+
+#[test]
+fn an_indicator_moves_with_the_button_and_comes_back_with_it() {
+    let store = store_with_a_button(OLD);
+    indicate(&store, at(OLD, 1, PRESS), Some(PRESSED.shows)).expect("held");
+    scanned(&store, NEW);
+    store.apply_button_read(NEW, Some(button(8)));
+    assert_eq!(indicators(&store), [(NEW.1, 1, PRESSED)]);
+    store.apply_button_read(NEW, Some(other_button()));
+    assert_eq!(indicators(&store), [], "another button at its address has none");
+    store.apply_button_read(OLD, Some(button(8)));
+    assert_eq!(indicators(&store), [(OLD.1, 1, PRESSED)]);
+}
+
+#[test]
+fn a_key_that_counts_presses_listens_for_its_gesture_and_one_that_follows_the_light_adds_nothing() {
+    let store = store_with(&[OLD]);
+    let asked = |store: &RegistryStore| store.read_inner().events_asked_of(OLD);
+    indicate(&store, at(OLD, 0, PRESS), Some(KeyIndicatorShows::Light)).expect("held");
+    assert_eq!(asked(&store), []);
+    indicate(&store, at(OLD, 0, HOLD), Some(KeyIndicatorShows::Own { channel: None })).expect("held");
+    assert_eq!(asked(&store), [(0, button_filter::LONG_PRESS_START)]);
+}
+
+#[test]
+fn an_indicator_of_a_button_that_acts_itself_waits_for_the_button_to_come_back() {
+    let store = store_with_a_button(OLD);
+    let key = InstanceReadback { instance_type: Some(instance_type::PUSH_BUTTON), ..InstanceReadback::default() };
+    assert!(store.apply_instance_readback(OLD.0, OLD.1, 0, &key, 1));
+    indicate(&store, at(OLD, 0, PRESS), Some(KeyIndicatorShows::Own { channel: None })).expect("held");
+    for (generation, (group, is_ours)) in (1..).zip([(Some(4), true), (None, false), (Some(4), true)]) {
+        read(&store, &alone_with(&[(0, 1)], group), generation);
+        let input = store.rules_input_rows(1).into_iter().find(|row| row.instance_number == 0).expect("the key");
+        let view = store.ha_input_view(OLD.0, OLD.1).expect("the button");
+        assert_eq!((input.acts_itself, view.instances[0].own_switch), (!is_ours, is_ours), "{group:?}");
+        assert_eq!(indicators(&store).len(), 1, "{group:?}");
+    }
+}
+
+#[test]
+fn a_restart_brings_the_indicators_back_and_a_slice_written_before_them_has_none() {
+    let slices = ProbeStore::default();
+    let store = store_with_a_button(OLD);
+    indicate(&store, at(OLD, 1, PRESS), Some(PRESSED.shows)).expect("held");
+    store.flush_dirty_slices(&slices);
+    assert_eq!(indicators(&booted(&slices)), [(OLD.1, 1, PRESSED)]);
+
+    let mut before = encoded(KEY_ACTIONS_SLICE_VERSION, vec![row(at(OLD, 0, PRESS), toggle(2))]);
+    assert_eq!(before.pop(), Some(0), "the empty list of indicators at the tail");
+    let read = decode_key_actions(&before).expect("an older slice is read");
+    assert_eq!((read.keys.len(), read.indicators.len()), (1, 0));
+}
+
+#[test]
+fn a_slice_with_an_impossible_or_doubled_indicator_is_refused() {
+    let good = PersistableKeyIndicator { key: at(OLD, 0, PRESS), shows: PRESSED.shows };
+    let by_a_turn = PersistableKeyIndicator { key: at(OLD, 0, KeyGesture::Turn.code()), ..good };
+    let other_gesture = PersistableKeyIndicator { key: at(OLD, 0, HOLD), ..good };
+    let read = |indicators| decode_key_actions(&encoded_with(KEY_ACTIONS_SLICE_VERSION, Vec::new(), indicators)).is_ok();
+    assert!(read(vec![good]));
+    assert!(!read(vec![by_a_turn]));
+    assert!(!read(vec![good, other_gesture]), "one key, one indicator");
 }

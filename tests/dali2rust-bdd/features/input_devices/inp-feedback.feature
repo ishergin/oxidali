@@ -136,3 +136,13 @@ Feature: Part 332 feedback: configuration over REST, probed dialect, timers
     Then the response status should be 202
     And the last operation eventually fails
     And the operation error message should be "verify_failed"
+
+  @id:INP-134
+  Scenario: A key without a light of its own takes no indicator, and none is sent
+    Given the mock bus answers a control-device scan with a device at address 0 holding instance types "1"
+    When input devices are scanned on adapter 0 and the scan succeeds
+    And the mock transport 24-bit trace is cleared
+    And I PUT JSON {"mode":"own"} to "/api/v1/adapters/0/input-devices/0/keys/0/indicator"
+    Then the response status should be 422
+    And the JSON error should be "feedback_not_supported"
+    And the mock transport should have sent no 24-bit frames

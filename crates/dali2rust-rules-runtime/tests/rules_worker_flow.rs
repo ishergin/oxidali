@@ -214,6 +214,7 @@ fn input_state(
         counts_detents: false,
         has_push: false,
         is_absent: false,
+        acts_itself: false,
     }
 }
 

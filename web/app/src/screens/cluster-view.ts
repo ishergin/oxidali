@@ -87,6 +87,10 @@ const CONFLICTS: Record<string, Refusal> = {
     field: 'part',
     text: 'The record was deleted or created again since this page read it; nothing was linked.',
   },
+  cluster_channel_is_a_switch: {
+    field: 'part',
+    text: 'This channel is a switch without lamps: no group or lamp can be linked to it.',
+  },
   cluster_part_taken: {
     field: 'part',
     text: 'The group or scene is the part of another record; nothing was moved.',

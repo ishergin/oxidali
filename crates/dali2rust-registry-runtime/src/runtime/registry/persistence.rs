@@ -581,7 +581,7 @@ impl crate::runtime::registry::store::RegistryStore {
             SliceKey::ClusterSettings,
             CLUSTER_SETTINGS_SLICE_VERSION,
             "cluster_settings",
-            crate::runtime::registry::cluster_settings::persistable_snapshot;
+            crate::runtime::registry::cluster_settings::stored_snapshot;
         flush_cluster_channel_parts_if_dirty =>
             take_cluster_channel_parts_dirty,
             mark_cluster_channel_parts_dirty,

@@ -536,6 +536,7 @@ fn announced_panel() -> (support::Harness, Arc<StubHaReadPort>) {
             .map(|(instance_number, instance_type)| HaInputInstanceView {
                 instance_number,
                 instance_type: Some(instance_type),
+                own_switch: false,
             })
             .to_vec(),
     });

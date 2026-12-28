@@ -67,6 +67,20 @@ pub fn key_rules(origin: &KeyOrigin<'_>, action: &KeyAction) -> Vec<Rule> {
     }
 }
 
+#[must_use]
+pub fn lights_of(key: InputRef, action: &KeyAction, adapters: &[u8]) -> Vec<AskedTarget> {
+    let targets = match &action.effect {
+        KeyEffect::Commands(commands) => match commands.depends_on {
+            Some(asked) => asked_in_turn(vec![asked], commands),
+            None => asked_in_turn(Vec::new(), commands),
+        },
+        KeyEffect::AllOff => adapters.iter().copied().map(everything).collect(),
+        KeyEffect::NextScene { .. } if action.targets.is_empty() => vec![everything(key.adapter_id)],
+        _ => action.targets.clone(),
+    };
+    targets.into_iter().filter_map(place_of).collect()
+}
+
 // IEC 62386-301 Table 2
 const fn told_in_place_of(event: ButtonEvent) -> &'static [ButtonEvent] {
     match event {
@@ -250,12 +264,11 @@ fn command_list(commands: &KeyCommands) -> Vec<Action> {
     let list = |steps: &[KeyStep]| steps.iter().filter_map(step).collect();
     match commands.depends_on {
         None => list(&commands.lit),
-        Some(asked) => either(&asked_in_turn(asked, commands), list(&commands.lit), list(&commands.dark)),
+        Some(asked) => either(&asked_in_turn(vec![asked], commands), list(&commands.lit), list(&commands.dark)),
     }
 }
 
-fn asked_in_turn(first: KeyTarget, commands: &KeyCommands) -> Vec<KeyTarget> {
-    let mut asked = vec![first];
+fn asked_in_turn(mut asked: Vec<KeyTarget>, commands: &KeyCommands) -> Vec<KeyTarget> {
     for step in commands.lit.iter().chain(&commands.dark) {
         match step {
             KeyStep::Light { target, .. } if asked.len() < MAX_ASKED_TARGETS && !asked.contains(target) => asked.push(*target),

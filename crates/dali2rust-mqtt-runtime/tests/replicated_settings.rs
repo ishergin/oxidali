@@ -5,7 +5,7 @@ use dali2rust_bus::{BusChannel, BusConfig, BusFrame, BusHost, BusId, BusPublishe
 use dali2rust_contracts::msg::{fixed_text_32, RegistrySliceReloadCommand};
 use dali2rust_domain::registry::HomeAssistantSettingsReadPort;
 use dali2rust_mqtt_runtime::{
-    spawn_mqtt_worker, MockMqttClient, MockRuleTopics, MqttCounters, MqttWorkerPorts,
+    spawn_mqtt_worker, MockMqttClient, MockKeyLights, MockRuleTopics, MqttCounters, MqttWorkerPorts,
     MQTT_WORKER_HANDLED_COMMANDS, MQTT_WORKER_HANDLED_EVENTS,
 };
 use dali2rust_platform::liveness::LivenessBeat;
@@ -79,6 +79,7 @@ fn spawn_stack() -> Stack {
             adapter_count: ADAPTERS,
             role: Arc::clone(&store) as _,
             rule_topics: Arc::new(MockRuleTopics::default()),
+            key_lights: Arc::new(MockKeyLights::default()),
             cluster: dali2rust_mqtt_runtime::runtime::ClusterHaPorts::detached(),
         },
     );

@@ -5,11 +5,13 @@ import type { ClusterChannelState, ClusterNodePart, ClusterPartState, ClusterSta
 import {
   NOT_COMMANDED_ON,
   NO_GAPS,
+  NOT_KNOWN,
   blockHolds,
   blockNote,
   channelGaps,
   channelState,
   partState,
+  switchState,
   wireFaultText,
 } from '../src/screens/cluster-state.js'
 
@@ -233,4 +235,12 @@ test('the create controls wait while the block is listening or contested, and sa
   assert.match(blockNote({ state: 'running', block: 'listening' }, 0) ?? '', /still listening to its neighbours/)
   assert.match(blockNote({ state: 'no_address', block: 'listening' }, 0) ?? '', /does not run in the cluster yet/)
   assert.match(blockNote({ state: 'running', block: 'contested' }, 0) ?? '', /^Another board holds node 0 as well/)
+})
+
+test('a switch without lamps is on, off or not known, and counts nothing', () => {
+  const state = (on: boolean | null) => ({ on, lit: 0, known: 0, members: 0, parts_unknown: 0 })
+  assert.deepEqual(switchState(state(true)), { cls: 'on', label: 'on', tail: null })
+  assert.deepEqual(switchState(state(false)), { cls: 'off', label: 'off', tail: null })
+  assert.deepEqual(switchState(state(null)), { cls: 'unknown', label: NOT_KNOWN, tail: null })
+  assert.deepEqual(switchState(undefined), { cls: 'unknown', label: NOT_KNOWN, tail: null })
 })

@@ -1,9 +1,11 @@
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::RwLock;
 
+use dali2rust_domain::key_actions::indicator::KeyIndicator;
 use dali2rust_domain::key_actions::KeyGesture;
-use dali2rust_rules_model::RuleSet;
+use dali2rust_rules_model::{InputRef, RuleSet};
 
+use super::engine::IndicatorRow;
 use super::keys::{rules_started_by, KeySource};
 use super::persistence::{record_enabled, RuleManifestEntry};
 use super::rule_runtime::{record, retain_for, Firing, RuleRuntime};
@@ -22,6 +24,7 @@ pub struct RulesDocument {
 pub struct RulesStore {
     inner: RwLock<RulesDocument>,
     runtime: RwLock<Vec<RuleRuntime>>,
+    indicators: RwLock<Vec<IndicatorRow>>,
     generation: AtomicU32,
 }
 
@@ -57,6 +60,21 @@ impl RulesStore {
 
     pub fn rule_runtime(&self) -> Vec<RuleRuntime> {
         self.runtime.read().expect("rules runtime poisoned").clone()
+    }
+
+    pub fn indicator_lit(&self, key: &InputRef, set: &KeyIndicator) -> Option<bool> {
+        let held = self.indicators.read().expect("key indicators poisoned");
+        held.iter().find(|row| row.key == *key && row.set == *set)?.lit
+    }
+
+    pub fn own_state_of(&self, key: &InputRef) -> Option<bool> {
+        let held = self.indicators.read().expect("key indicators poisoned");
+        let is_own = |set: &KeyIndicator| set.counts_presses() && set.channel().is_none();
+        held.iter().find(|row| row.key == *key && is_own(&row.set))?.lit
+    }
+
+    pub(crate) fn hold_indicators(&self, table: Vec<IndicatorRow>) {
+        *self.indicators.write().expect("key indicators poisoned") = table;
     }
 
     pub(crate) fn record_firing(&self, name: &str, firing: Firing) {

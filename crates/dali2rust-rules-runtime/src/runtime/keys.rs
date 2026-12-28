@@ -1,13 +1,27 @@
 use dali2rust_contracts::msg::KeyAddress;
 use dali2rust_domain::dali::dev103::ButtonEvent;
+use dali2rust_domain::key_actions::indicator::{KeyIndicator, KeyPlace};
 use dali2rust_domain::key_actions::{KeyAction, KeyGesture};
 use dali2rust_rules_model::{key_rules, reserved_name, InputRef, KeyOrigin, Rule, RuleSet};
 
-use super::engine::{hears, EngineInput, InputEventKind, KnobAction};
+use super::engine::{hears, EngineInput, IndicatorPlan, InputEventKind, KnobAction};
 use super::funnel::button_kind;
 
 pub(crate) fn rules_of(actions: &[(KeyAddress, KeyAction)], adapters: &[u8], clock_is_set: bool) -> Vec<Rule> {
     actions.iter().flat_map(|(key, action)| rules_of_a_key(key, action, adapters, clock_is_set)).collect()
+}
+
+pub(crate) fn indicators_of(
+    indicators: &[(KeyPlace, KeyIndicator)],
+    actions: &[(KeyAddress, KeyAction)],
+    adapters: &[u8],
+) -> Vec<IndicatorPlan> {
+    let action_at = |place: &KeyPlace, gesture: u8| {
+        let mut actions = actions.iter().filter(|(key, _)| KeyPlace::from(key) == *place && key.gesture == gesture);
+        actions.next().map(|(_, action)| action)
+    };
+    let plan = |(place, held): &(KeyPlace, KeyIndicator)| IndicatorPlan::of(place, held, action_at(place, held.gesture.code()), adapters);
+    indicators.iter().filter_map(plan).collect()
 }
 
 pub(crate) fn knobs_of(actions: &[(KeyAddress, KeyAction)]) -> Vec<KnobAction> {

@@ -21,7 +21,7 @@ pub mod cluster;
 
 use dali2rust_mqtt_runtime::ClusterHaPorts;
 use dali2rust_mqtt_runtime::{
-    spawn_mqtt_worker, MockMqttClient, MockRuleTopics, MqttCounters, MqttWorkerPorts,
+    spawn_mqtt_worker, MockMqttClient, MockKeyLights, MockRuleTopics, MqttCounters, MqttWorkerPorts,
     MQTT_WORKER_HANDLED_COMMANDS, MQTT_WORKER_HANDLED_EVENTS,
 };
 
@@ -259,6 +259,7 @@ impl StubHaReadPort {
                 .map(|instance_number| HaInputInstanceView {
                     instance_number,
                     instance_type: Some(1),
+                    own_switch: false,
                 })
                 .collect(),
         });
@@ -412,6 +413,8 @@ pub struct Harness {
     pub counters: Arc<MqttCounters>,
     #[allow(dead_code, reason = "one binary per test file; not every file names rule topics")]
     pub rule_topics: Arc<MockRuleTopics>,
+    #[allow(dead_code, reason = "one binary per test file; only the key switches light a key")]
+    pub key_lights: Arc<MockKeyLights>,
     #[allow(dead_code, reason = "holds the settings port so a test can flip it live")]
     pub settings: Arc<StubSettings>,
     #[allow(dead_code, reason = "not every test file asserts on published commands")]
@@ -499,6 +502,7 @@ fn spawn_bridge_on(
     let link = bundle.client.link();
     let counters = Arc::new(MqttCounters::default());
     let rule_topics = Arc::new(MockRuleTopics::default());
+    let key_lights = Arc::new(MockKeyLights::default());
     let worker = spawn_mqtt_worker(
         ev_rx,
         bundle.client,
@@ -517,6 +521,7 @@ fn spawn_bridge_on(
             adapter_count,
             role: Arc::new(ActiveRole),
             rule_topics: Arc::clone(&rule_topics) as _,
+            key_lights: Arc::clone(&key_lights) as _,
             cluster,
         },
     );
@@ -525,6 +530,7 @@ fn spawn_bridge_on(
         publisher,
         counters,
         rule_topics,
+        key_lights,
         settings,
         cmd_rx,
         ev_obs_rx,
@@ -546,6 +552,13 @@ fn relay_ledger(bus: std::sync::mpsc::Receiver<BusFrame>, port: Arc<StubHaReadPo
         }
     });
     rx
+}
+
+impl Harness {
+    #[allow(dead_code, reason = "one binary per test file; not every file feeds events")]
+    pub fn publish(&self, payload: impl Into<BusEventPayload>) {
+        assert_eq!(self.publisher.try_publish(BusChannel::Events, registry_event(payload)), PublishResult::Queued);
+    }
 }
 
 #[allow(dead_code, reason = "one binary per test file; not every file feeds events")]

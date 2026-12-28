@@ -334,7 +334,7 @@ fn an_input_device_whose_instances_change_mid_move_moves_every_remaining_instanc
         short_address: PANEL,
         name: Some("Panel".to_owned()),
         ha_expose: true,
-        instances: numbers.iter().map(|&instance_number| HaInputInstanceView { instance_number, instance_type: Some(1) }).collect(),
+        instances: numbers.iter().map(|&instance_number| HaInputInstanceView { instance_number, instance_type: Some(1), own_switch: false }).collect(),
     };
     port.set_input_device(instances(&[0, 1, 2]));
     let topic = |instance: u8| format!("homeassistant/event/ctl1/a0_in{PANEL}_{instance}/config");

@@ -223,6 +223,10 @@ impl RegistryReadPort for TestReadPort {
         Vec::new()
     }
 
+    fn indicators_are_read(&self, _adapter_id: u8, _short: u8, _fitted: bool) -> bool {
+        true
+    }
+
     fn events_are_set_up(&self, _adapter_id: u8, _short: u8, _instances: u8) -> bool {
         false
     }

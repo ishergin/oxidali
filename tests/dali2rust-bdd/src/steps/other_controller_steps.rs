@@ -17,7 +17,7 @@ use crate::DaliWorld;
 
 const THIS: &str = "this controller";
 const STANDBY: &str = "the standby";
-const NEIGHBOUR: &str = "the neighbour";
+pub(super) const NEIGHBOUR: &str = "the neighbour";
 const ROLE_DEADLINE: Duration = Duration::from_secs(6);
 const COPY_DEADLINE: Duration = Duration::from_secs(45);
 const LAMP_DEADLINE: Duration = Duration::from_secs(20);
@@ -32,17 +32,17 @@ const CONFIGURED: &[(&str, &str)] = &[
 ];
 const SLICES: &str = "/api/v1/config/slices";
 const KEYS: &str = "/api/v1/adapters/0/input-devices/5/keys";
-const CLUSTER: &str = "/api/v1/cluster";
+pub(super) const CLUSTER: &str = "/api/v1/cluster";
 const CLUSTER_STATUS: &str = "/api/v1/cluster/status";
 const CLUSTER_DEADLINE: Duration = Duration::from_secs(15);
 const REDUNDANCY: &str = "/api/v1/redundancy";
 const REDUNDANCY_SETTINGS: &str = "/api/v1/settings/redundancy";
 
-fn other<'w>(world: &'w mut DaliWorld, name: &str) -> &'w mut OtherController {
+pub(super) fn other<'w>(world: &'w mut DaliWorld, name: &str) -> &'w mut OtherController {
     world.others.get_mut(name).unwrap_or_else(|| panic!("no controller is called {name:?}"))
 }
 
-fn port_of(world: &DaliWorld, name: &str) -> u16 {
+pub(super) fn port_of(world: &DaliWorld, name: &str) -> u16 {
     if name == THIS {
         return world.turned_away.as_ref().map_or(world.server_port(), |face| face.port);
     }
@@ -76,7 +76,7 @@ fn wait_for_the_role(world: &DaliWorld, name: &str, active: bool) {
     assert!(try_wait_until(|| held() == Some(active), ROLE_DEADLINE), "{name} active: {:?}", held());
 }
 
-fn told(port: u16, path: &str, at: &str) -> Option<Value> {
+pub(super) fn told(port: u16, path: &str, at: &str) -> Option<Value> {
     fetch_json(port, path)?.pointer(at).cloned()
 }
 
@@ -114,7 +114,7 @@ async fn a_pair(world: &mut DaliWorld, mac: String, address: String) {
     make_a_pair(world);
 }
 
-fn succeeds(world: &mut DaliWorld, method: &str, path: &str, body: &Value) {
+pub(super) fn succeeds(world: &mut DaliWorld, method: &str, path: &str, body: &Value) {
     world.send_http_request(method, path, Some(body.to_string().as_bytes()), "application/json");
     let response = world.last_response().expect("a response");
     match response.status {
@@ -124,7 +124,7 @@ fn succeeds(world: &mut DaliWorld, method: &str, path: &str, body: &Value) {
     }
 }
 
-// RED-060 CLU-420 CLU-421 CLU-422 CLU-423 CLU-424 CLU-425 CLU-426 CLU-427 CLU-428 CLU-429 CLU-430 CLU-431 CLU-432 RED-061 RED-062 RED-063 RED-064 RED-065 RED-066 RED-067 RED-068 RED-069 RED-070 RED-071 RED-072 RED-073 RED-074 RED-075 RED-076 RED-077 RED-078 RED-079 RED-080 RED-081 RED-082 RED-083 RED-084 RED-085 RED-086 RED-090 RED-097 RED-098 RED-099 RED-100
+// RED-060 CLU-420 CLU-421 CLU-422 CLU-423 CLU-424 CLU-425 CLU-426 CLU-427 CLU-428 CLU-429 CLU-430 CLU-431 CLU-432 RED-061 RED-062 RED-063 RED-064 RED-065 RED-066 RED-067 RED-068 RED-069 RED-070 RED-071 RED-072 RED-073 RED-074 RED-075 RED-076 RED-077 RED-078 RED-079 RED-080 RED-081 RED-082 RED-083 RED-084 RED-085 RED-086 RED-090 RED-097 RED-098 RED-099 RED-100 KEYPAD-148 KEYPAD-149 KEYPAD-150 KEYPAD-151 KEYPAD-152 KEYPAD-153 KEYPAD-154 KEYPAD-155
 #[when(regex = r"^lamps (\d+) and (\d+) become virtual lamps 1 and 2 in group (\d+)$")]
 async fn lamps_are_set_up(world: &mut DaliWorld, one: u8, two: u8, group: usize) {
     find_the_lamps(world);
@@ -185,7 +185,7 @@ async fn lamp_is_bound(world: &mut DaliWorld, find: String, lamp: u8, short: u8)
     assert!(try_wait_until(|| lamps(world) != before, COPY_DEADLINE), "the binding never reached the flash");
 }
 
-// RED-060 CLU-420 CLU-421 CLU-422 CLU-423 CLU-424 CLU-425 CLU-426 CLU-427 CLU-428 CLU-429 CLU-430 CLU-431 CLU-432 RED-061 RED-062 RED-063 RED-064 RED-065 RED-066 RED-067 RED-068 RED-069 RED-070 RED-071 RED-072 RED-073 RED-074 RED-075 RED-076 RED-077 RED-078 RED-079 RED-080 RED-081 RED-082 RED-083 RED-084 RED-085 RED-086 RED-087 RED-088 RED-089 RED-090 RED-091 RED-092 RED-093 RED-094 RED-095 RED-096 BTN-085 RED-097 RED-098 RED-099 RED-100
+// RED-060 CLU-420 CLU-421 CLU-422 CLU-423 CLU-424 CLU-425 CLU-426 CLU-427 CLU-428 CLU-429 CLU-430 CLU-431 CLU-432 RED-061 RED-062 RED-063 RED-064 RED-065 RED-066 RED-067 RED-068 RED-069 RED-070 RED-071 RED-072 RED-073 RED-074 RED-075 RED-076 RED-077 RED-078 RED-079 RED-080 RED-081 RED-082 RED-083 RED-084 RED-085 RED-086 RED-087 RED-088 RED-089 RED-090 RED-091 RED-092 RED-093 RED-094 RED-095 RED-096 BTN-085 RED-097 RED-098 RED-099 RED-100 KEYPAD-148 KEYPAD-149 KEYPAD-150 KEYPAD-151 KEYPAD-152 CLU-433 CLU-434 CLU-435 CLU-436 CLU-437 CLU-438 KEYPAD-153 KEYPAD-154 KEYPAD-155
 #[when(regex = r"^button (\d+) is found and its settings are read$")]
 async fn button_is_set_up(world: &mut DaliWorld, address: u8) {
     succeeds(world, "POST", "/api/v1/adapters/0/input-devices/scan", &json!({}));
@@ -195,7 +195,7 @@ async fn button_is_set_up(world: &mut DaliWorld, address: u8) {
     succeeds(world, "POST", &format!("{button}/settings/refresh"), &json!({}));
 }
 
-// RED-060 CLU-420 CLU-421 CLU-422 CLU-423 CLU-424 CLU-425 CLU-426 CLU-427 CLU-428 CLU-429 CLU-430 CLU-431 CLU-432 RED-061 RED-062 RED-063 RED-064 RED-065 RED-066 RED-067 RED-068 RED-069 RED-070 RED-071 RED-072 RED-073 RED-074 RED-075 RED-076 RED-077 RED-078 RED-079 RED-080 RED-081 RED-082 RED-083 RED-084 RED-085 RED-086 RED-088 RED-090 RED-091 RED-092 BTN-085 RED-097 RED-098 RED-099 RED-100
+// RED-060 CLU-420 CLU-421 CLU-422 CLU-423 CLU-424 CLU-425 CLU-426 CLU-427 CLU-428 CLU-429 CLU-430 CLU-431 CLU-432 RED-061 RED-062 RED-063 RED-064 RED-065 RED-066 RED-067 RED-068 RED-069 RED-070 RED-071 RED-072 RED-073 RED-074 RED-075 RED-076 RED-077 RED-078 RED-079 RED-080 RED-081 RED-082 RED-083 RED-084 RED-085 RED-086 RED-088 RED-090 RED-091 RED-092 BTN-085 RED-097 RED-098 RED-099 RED-100 KEYPAD-148 KEYPAD-151 KEYPAD-152 KEYPAD-155
 #[when(regex = r#"^I give the "(\w+)" of key (\d) of button (\d+) the action (\{.*\})$"#)]
 async fn key_gets_an_action(world: &mut DaliWorld, gesture: String, key: u8, address: u8, action: String) {
     let action: Value = serde_json::from_str(&action).expect("an action as JSON");
@@ -203,7 +203,7 @@ async fn key_gets_an_action(world: &mut DaliWorld, gesture: String, key: u8, add
     succeeds(world, "PUT", &path, &json!({ "action": action }));
 }
 
-// RED-060 CLU-420 CLU-421 CLU-422 CLU-423 CLU-424 CLU-425 CLU-426 CLU-427 CLU-428 CLU-429 CLU-430 CLU-431 CLU-432 RED-061 RED-063 RED-067 RED-069 RED-073 RED-074 RED-078 RED-079 RED-080 RED-082 RED-065 RED-084 RED-085 RED-086 RED-071 RED-087 RED-088 RED-089 RED-090 RED-091 RED-092 RED-093 RED-094 RED-095 RED-096 RED-097 RED-098 RED-077 RED-100
+// RED-060 CLU-420 CLU-421 CLU-422 CLU-423 CLU-424 CLU-425 CLU-426 CLU-427 CLU-428 CLU-429 CLU-430 CLU-431 CLU-432 RED-061 RED-063 RED-067 RED-069 RED-073 RED-074 RED-078 RED-079 RED-080 RED-082 RED-065 RED-084 RED-085 RED-086 RED-071 RED-087 RED-088 RED-089 RED-090 RED-091 RED-092 RED-093 RED-094 RED-095 RED-096 RED-097 RED-098 RED-077 RED-100 CLU-433 CLU-434 CLU-435 CLU-436 CLU-437 CLU-438
 #[when(regex = r"^I turn to (this controller|the standby|the neighbour)$")]
 async fn turn_to(world: &mut DaliWorld, name: String) {
     world.turn_back();
@@ -235,7 +235,7 @@ async fn knows_the_group(world: &mut DaliWorld) {
     assert!(try_wait_until(known, ROLE_DEADLINE), "{:?}", fetch_json(port, REDUNDANCY));
 }
 
-// RED-060 CLU-420 CLU-421 CLU-423 CLU-424 CLU-425 CLU-430 CLU-432 RED-061 RED-062 RED-063 RED-066 RED-067 RED-069 RED-070 RED-071 RED-072 RED-073 RED-074 RED-075 RED-076 RED-077 RED-078 RED-079 RED-080 RED-081 RED-082 RED-083 RED-084 RED-085 RED-086 RED-087 RED-088 RED-089 RED-090 RED-091 RED-092 RED-093 RED-094 RED-095 RED-096 RED-097 RED-098 RED-099 RED-100
+// RED-060 CLU-420 CLU-421 CLU-423 CLU-424 CLU-425 CLU-430 CLU-432 RED-061 RED-062 RED-063 RED-066 RED-067 RED-069 RED-070 RED-071 RED-072 RED-073 RED-074 RED-075 RED-076 RED-077 RED-078 RED-079 RED-080 RED-081 RED-082 RED-083 RED-084 RED-085 RED-086 RED-087 RED-088 RED-089 RED-090 RED-091 RED-092 RED-093 RED-094 RED-095 RED-096 RED-097 RED-098 RED-099 RED-100 CLU-434
 #[when(regex = r"^(this controller|the standby|the neighbour) loses power$")]
 async fn loses_power(world: &mut DaliWorld, name: String) {
     world.turn_back();
@@ -247,7 +247,7 @@ async fn loses_power(world: &mut DaliWorld, name: String) {
     }
 }
 
-// RED-060 CLU-420 CLU-421 CLU-432 RED-063 RED-067 RED-070 RED-074 RED-078 RED-080 RED-084 RED-085 RED-086 RED-087 RED-088 RED-089 RED-091 RED-092 RED-093 RED-094 RED-097 RED-098 RED-099 RED-100
+// RED-060 CLU-420 CLU-421 CLU-432 RED-063 RED-067 RED-070 RED-074 RED-078 RED-080 RED-084 RED-085 RED-086 RED-087 RED-088 RED-089 RED-091 RED-092 RED-093 RED-094 RED-097 RED-098 RED-099 RED-100 CLU-434
 #[when(regex = r"^(this controller|the standby|the neighbour) is switched on again$")]
 async fn is_switched_on(world: &mut DaliWorld, name: String) {
     world.turn_back();
@@ -292,9 +292,12 @@ async fn neighbours_lamps(world: &mut DaliWorld, one: u8, two: u8, state: String
 // CLU-420 CLU-421 CLU-422 CLU-423 CLU-424 CLU-425 CLU-426 CLU-427 CLU-428 CLU-429 CLU-430 CLU-431 CLU-432
 #[given(regex = r#"^a neighbour board "([0-9a-f:]{17})" at "([0-9.]+)" with lamps (\d+) and (\d+) in group (\d+) runs on the cluster hub$"#)]
 async fn a_neighbour(world: &mut DaliWorld, mac: String, address: String, one: u8, two: u8, group: u8) {
-    let line = ButtonWire::start(ButtonRig::with_lamps([one, two], group));
-    let board = Board { mac: hardware_address(&mac), address: ipv4(&address) };
-    let mut neighbour = OtherController::new(line, FIRST_SEAT, Some(board));
+    start_the_neighbour(world, (&mac, &address), ButtonRig::with_lamps([one, two], group));
+}
+
+pub(super) fn start_the_neighbour(world: &mut DaliWorld, (mac, address): (&str, &str), rig: ButtonRig) {
+    let board = Board { mac: hardware_address(mac), address: ipv4(address) };
+    let mut neighbour = OtherController::new(ButtonWire::start(rig), FIRST_SEAT, Some(board));
     neighbour.switch_on(world.cluster.as_ref());
     world.others.insert(NEIGHBOUR.to_owned(), neighbour);
 }
@@ -314,7 +317,7 @@ fn every_stack(world: &mut DaliWorld) -> impl Iterator<Item = &mut ServedStack> 
     std::iter::once(own).chain(world.others.values_mut().map(OtherController::stack))
 }
 
-// RED-060 CLU-422 RED-065
+// RED-060 CLU-422 RED-065 CLU-435
 #[when("the network goes down")]
 async fn network_goes_down(world: &mut DaliWorld) {
     if let Some(cluster) = &world.cluster {
@@ -323,7 +326,7 @@ async fn network_goes_down(world: &mut DaliWorld) {
     every_stack(world).for_each(ServedStack::leave_the_network);
 }
 
-// RED-060 CLU-422 RED-065
+// RED-060 CLU-422 RED-065 CLU-435
 #[when("the network is back")]
 async fn network_is_back(world: &mut DaliWorld) {
     if let Some(cluster) = &world.cluster {
@@ -394,13 +397,13 @@ async fn rename_channel(world: &mut DaliWorld, channel: u8, name: String) {
     succeeds(world, "PATCH", &record, &json!({ "name": name, "revision": revision }));
 }
 
-// CLU-432
+// CLU-432 CLU-433 CLU-434 CLU-435 CLU-436 CLU-437 CLU-438
 #[then(regex = r#"^channel (\d+) is eventually called "([^"]+)" by (this controller|the standby|the neighbour)$"#)]
 async fn channel_is_called(world: &mut DaliWorld, channel: u8, wanted: String, name: String) {
     wait_for_value(port_of(world, &name), &format!("{CLUSTER}/channels/{channel}"), "/name", &json!(wanted));
 }
 
-// RED-068 CLU-428
+// RED-068 CLU-428 KEYPAD-150
 #[when(regex = r"^this bus (loses its power|has its power again)$")]
 async fn bus_power(world: &mut DaliWorld, state: String) {
     own_line(world).rig.bus.set_power(state == "has its power again");
@@ -415,6 +418,18 @@ fn wait_for_value(port: u16, path: &str, at: &str, wanted: &Value) {
 // CLU-420 CLU-421 CLU-422 CLU-423 CLU-424 CLU-425 CLU-426 CLU-427 CLU-428 CLU-429 CLU-430 CLU-431 CLU-432
 #[when(regex = r"^this controller and the neighbour are nodes 0 and 1 of one cluster and channel (\d+) is group (\d+) of both$")]
 async fn one_channel(world: &mut DaliWorld, channel: u8, group: u8) {
+    let ports = join_one_cluster(world);
+    succeeds(world, "POST", &format!("{CLUSTER}/channels"), &json!({ "number": channel, "name": "Hall" }));
+    let record = format!("{CLUSTER}/channels/{channel}");
+    wait_for_value(ports[1], &record, "/name", &json!("Hall"));
+    let birth_mark = told(ports[0], &record, "/birth_mark").expect("a birth mark");
+    let part = json!({ "record": { "number": channel, "birth_mark": birth_mark }, "send": true, "accept": true });
+    for port in ports {
+        send_ok(port, "PUT", &format!("{CLUSTER}/channel-parts/0/{group}"), &part);
+    }
+}
+
+pub(super) fn join_one_cluster(world: &DaliWorld) -> [u16; 2] {
     let ports = [port_of(world, THIS), port_of(world, NEIGHBOUR)];
     for (node, port) in ports.into_iter().enumerate() {
         send_ok(port, "PATCH", CLUSTER, &json!({ "cluster_name": "hall", "node_number": node, "enabled": true }));
@@ -424,14 +439,7 @@ async fn one_channel(world: &mut DaliWorld, channel: u8, group: u8) {
         wait_for_value(port, CLUSTER_STATUS, "/own/block", &json!("settled"));
         wait_for_value(port, CLUSTER_STATUS, "/nodes/0/heard", &json!(true));
     }
-    succeeds(world, "POST", &format!("{CLUSTER}/channels"), &json!({ "number": channel, "name": "Hall" }));
-    let record = format!("{CLUSTER}/channels/{channel}");
-    wait_for_value(ports[1], &record, "/name", &json!("Hall"));
-    let birth_mark = told(ports[0], &record, "/birth_mark").expect("a birth mark");
-    let part = json!({ "record": { "number": channel, "birth_mark": birth_mark }, "send": true, "accept": true });
-    for port in ports {
-        send_ok(port, "PUT", &format!("{CLUSTER}/channel-parts/0/{group}"), &part);
-    }
+    ports
 }
 
 // CLU-420 CLU-421 CLU-422 CLU-424 CLU-431

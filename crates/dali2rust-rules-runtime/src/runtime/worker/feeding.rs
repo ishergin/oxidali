@@ -1,9 +1,9 @@
 use std::cell::{Cell, RefCell};
 use std::sync::Arc;
 
-use dali2rust_bus::{publish_or_drop, BusChannel, BusFrame};
+use dali2rust_bus::{publish_or_drop, BusChannel, BusFrame, PublishResult};
 use dali2rust_contracts::bus::command_envelope;
-use dali2rust_contracts::msg::{DaliLampPowerReadCommand, Origin, RuleRunCommand};
+use dali2rust_contracts::msg::{DaliLampPowerReadCommand, DeliveryStatus, Origin, RuleRunCommand};
 use dali2rust_contracts::{rules_chain_correlation, SOURCE_ID_UNSPECIFIED};
 use dali2rust_rules_model::{is_reserved_name, LightTarget};
 
@@ -42,6 +42,8 @@ impl RulesWorker {
         while let Ok(frame) = rx.try_recv() {
             if let BusFrame::Confirmation(confirmation) = frame {
                 late.extend(self.pending.answer(&confirmation));
+                let is_done = confirmation.status == DeliveryStatus::Ok;
+                self.indicators.concluded(confirmation.meta.correlation_id, is_done, self.world.now_ms());
                 match self.recentring.answered(&confirmation) {
                     Some((knob, true)) => self.engine.recentre_taken(knob, self.world.now_ms()),
                     Some((knob, false)) => self.engine.recentre_refused(knob, self.world.now_ms()),
@@ -66,13 +68,18 @@ impl RulesWorker {
     }
 
     pub(super) fn feed(&mut self, input: EngineInput<'_>, run_corr: Option<u64>) {
-        if !self.engine.reads_the_world(&input) {
+        let runs_rules = self.engine.reads_the_world(&input);
+        if !runs_rules && self.indicators.is_empty() {
             return;
         }
         let from_failure = matches!(input, EngineInput::RuleFailed { .. });
         let started = self.world.now_ms();
         let snapshot = self.snapshot(started, &input);
-        let outcomes = self.engine.handle(input, &snapshot);
+        let mut outcomes = self.indicators.hear(&input, &snapshot);
+        self.engine.note(&outcomes, &snapshot);
+        if runs_rules {
+            outcomes.extend(self.engine.handle(input, &snapshot));
+        }
         let asks = self.engine.take_asks();
         let mut failed_rules: Vec<usize> = Vec::new();
         for (index, outcome) in outcomes.iter().enumerate() {
@@ -81,22 +88,22 @@ impl RulesWorker {
                 failed_rules.push(index);
             }
         }
-        self.ask_the_wire(&asks);
+        for target in &asks {
+            self.ask_about(target);
+        }
         self.store_engine_cells();
         if !from_failure {
             self.feed_failures(&outcomes, failed_rules);
         }
     }
 
-    fn ask_the_wire(&self, asks: &[LightTarget]) {
-        for target in asks {
-            let Some((scope, virtual_lamp_id, group_id, registry_adapter_id)) = scope_of(target) else {
-                continue;
-            };
-            let read = DaliLampPowerReadCommand { registry_adapter_id, scope, virtual_lamp_id, group_id };
-            let command = command_envelope(SOURCE_ID_UNSPECIFIED, self.chain_correlation(0), self.bus_id.0, Some(Origin::Rules), read);
-            publish_or_drop(&self.publisher, BusChannel::Commands, BusFrame::command(command), "rules-ask");
-        }
+    pub(super) fn ask_about(&self, target: &LightTarget) -> Option<u64> {
+        let (scope, virtual_lamp_id, group_id, registry_adapter_id) = scope_of(target)?;
+        let read = DaliLampPowerReadCommand { registry_adapter_id, scope, virtual_lamp_id, group_id };
+        let correlation_id = self.chain_correlation(0);
+        let command = command_envelope(SOURCE_ID_UNSPECIFIED, correlation_id, self.bus_id.0, Some(Origin::Rules), read);
+        let published = publish_or_drop(&self.publisher, BusChannel::Commands, BusFrame::command(command), "rules-ask");
+        (published == PublishResult::Queued).then_some(correlation_id)
     }
 
     pub(super) fn feed_failures(&mut self, outcomes: &[ActivationOutcome], failed: Vec<usize>) {
@@ -112,6 +119,21 @@ impl RulesWorker {
         rules_chain_correlation(chain_depth_byte(depth), sequence)
     }
 
+    pub(super) fn executor<'a>(&'a self, rule: &'a str, depth: u8) -> EffectExecutor<'a> {
+        EffectExecutor {
+            publisher: &self.publisher,
+            bus_id: self.bus_id,
+            counters: &self.counters,
+            rule,
+            correlation: &self.correlation,
+            liveness: &self.liveness,
+            depth,
+            sequence: &self.chain_sequence,
+            issued: RefCell::new(Vec::new()),
+            ingress_full: Cell::new(false),
+        }
+    }
+
     pub(super) fn execute_outcome(
         &mut self,
         outcome: &ActivationOutcome,
@@ -119,18 +141,7 @@ impl RulesWorker {
         corr: u64,
         started: u64,
     ) -> bool {
-        let executor = EffectExecutor {
-            publisher: &self.publisher,
-            bus_id: self.bus_id,
-            counters: &self.counters,
-            rule: &outcome.rule,
-            correlation: &self.correlation,
-            liveness: &self.liveness,
-            depth: chain_depth_byte(outcome.depth),
-            sequence: &self.chain_sequence,
-            issued: RefCell::new(Vec::new()),
-            ingress_full: Cell::new(false),
-        };
+        let executor = self.executor(&outcome.rule, chain_depth_byte(outcome.depth));
         let report = if outcome.dry || self.left_to_others {
             ExecutionReport::default()
         } else {

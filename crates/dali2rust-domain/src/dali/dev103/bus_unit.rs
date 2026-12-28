@@ -1,3 +1,4 @@
+use dali2rust_contracts::msg::ButtonAnswer;
 use dali2rust_dali_phy::answer_table::addresses_the_device;
 use dali2rust_platform::answer_table::{
     AnswerEntry, AnswerTableImage, COMPARE_ENTRY, NO_SHORT_ADDRESS, QUERY_SHORT_ADDRESS_ENTRY,
@@ -50,6 +51,12 @@ pub const STATUS_APPLICATION_ACTIVE: u8 = 1 << 3;
 const STATUS_CONTROLLER_ERROR: u8 = 1 << 4;
 pub const STATUS_POWER_CYCLE_SEEN: u8 = 1 << 5;
 const STATUS_RESET_STATE: u8 = 1 << 6;
+
+#[must_use]
+pub const fn tells_a_power_cycle(answer: ButtonAnswer) -> bool {
+    matches!(answer, ButtonAnswer::Status(status) if status & STATUS_POWER_CYCLE_SEEN != 0)
+}
+
 // IEC 62386-103 Table 12
 const BANK0_LAST_LOCATION: u8 = 0x1A;
 const BANK0_LOCATIONS: usize = BANK0_LAST_LOCATION as usize + 1;

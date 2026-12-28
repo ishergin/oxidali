@@ -240,6 +240,7 @@ fn spawn_cluster_slice(
         lamp_cache: Arc::clone(&seams.lamps),
         inputs: Arc::clone(store) as _,
         input_cache: Arc::clone(&seams.inputs),
+        switches: Arc::clone(&seams.switches),
     };
     spawn_cluster_worker(inboxes, ports)
 }
@@ -509,7 +510,7 @@ fn boot_mqtt(
         client,
         &bus.publisher.clone(),
         &Arc::clone(&dispatch.correlation),
-        Arc::new(http_bridges::RuleTopicsBridge::new(Arc::clone(rules))),
+        &Arc::new(http_bridges::RulesMqttBridge::new(Arc::clone(rules))),
         adapter_count,
         version,
     )
@@ -563,7 +564,7 @@ fn wire_mqtt(
     bundle: Option<dali2rust_platform::mqtt::MqttClientBundle>,
     publisher: &BusPublisher,
     correlation: &Arc<dali2rust_bus::CorrelationIdAllocator>,
-    rule_topics: Arc<dyn dali2rust_mqtt_runtime::RuleTopicsReadPort>,
+    rules: &Arc<http_bridges::RulesMqttBridge>,
     adapter_count: u8,
     version: &'static str,
 ) -> Option<workers::MqttWorkerDeps> {
@@ -584,7 +585,8 @@ fn wire_mqtt(
         settings_watch,
         secret: store.clone(),
         role: store.clone(),
-        rule_topics,
+        rule_topics: Arc::clone(rules) as _,
+        key_lights: Arc::clone(rules) as _,
         version,
         adapter_count,
     })
@@ -815,7 +817,7 @@ fn cluster_info_bridge(
         groups: Arc::clone(store) as _,
     };
     let (info, presence) = (Arc::clone(&seams.info) as _, Arc::clone(&seams.presence) as _);
-    Arc::new(http_bridges::ClusterInfoBridge::new(registry, (info, lamps), presence))
+    Arc::new(http_bridges::ClusterInfoBridge::new(registry, (info, lamps), (presence, Arc::clone(&seams.switches) as _)))
 }
 
 fn cluster_relay(

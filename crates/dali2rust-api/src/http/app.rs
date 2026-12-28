@@ -142,6 +142,7 @@ pub enum RouteKey {
     InputDeviceKeyGet,
     InputDeviceKeyPut,
     InputDeviceKeyDelete,
+    InputDeviceKeyIndicatorPut,
     InputDevicePatch,
     InputDeviceDelete,
     InputDeviceInstancePatch,
@@ -685,6 +686,11 @@ const ROUTE_TABLE: &[(RouteKey, HttpMethod, &str)] = &[
         "/api/v1/adapters/{adapter_id}/input-devices/{short_address}/keys/{instance_number}/{gesture}",
     ),
     (
+        RouteKey::InputDeviceKeyIndicatorPut,
+        HttpMethod::Put,
+        "/api/v1/adapters/{adapter_id}/input-devices/{short_address}/keys/{instance_number}/indicator",
+    ),
+    (
         RouteKey::InputDevicePatch,
         HttpMethod::Patch,
         "/api/v1/adapters/{adapter_id}/input-devices/{short_address}",
@@ -828,6 +834,7 @@ const PAIR_CONFIG_ROUTES: &[RouteKey] = &[
     RouteKey::SettingsHomeAssistantPatch,
     RouteKey::InputDeviceKeyPut,
     RouteKey::InputDeviceKeyDelete,
+    RouteKey::InputDeviceKeyIndicatorPut,
     RouteKey::InputDevicePatch,
     RouteKey::InputDeviceDelete,
     RouteKey::InputDeviceInstancePatch,
@@ -865,7 +872,7 @@ mod route_table_tests {
 
     #[test]
     fn route_table_is_complete_and_unique() {
-        assert_eq!(ROUTE_TABLE.len(), 161, "route table row count");
+        assert_eq!(ROUTE_TABLE.len(), 162, "route table row count");
         let mut keys = HashSet::new();
         let mut routes = HashSet::new();
         for (key, method, path) in ROUTE_TABLE {
@@ -998,7 +1005,9 @@ mod pair_gate_tests {
             K::PoliciesPatch => ThePairs(&[SliceKey::Policies]),
             K::ConfigSlicePut => ThePairs(&[DEVICES, LAMPS, GROUPS, SCENE, INPUTS]),
             K::SettingsHomeAssistantPatch => ThePairs(&[SliceKey::HomeAssistantSettings]),
-            K::InputDeviceKeyPut | K::InputDeviceKeyDelete => ThePairs(&[SliceKey::KeyActions]),
+            K::InputDeviceKeyPut | K::InputDeviceKeyDelete | K::InputDeviceKeyIndicatorPut => {
+                ThePairs(&[SliceKey::KeyActions])
+            }
             K::InputDevicePatch | K::InputDeviceDelete | K::InputDeviceInstancePatch => ThePairs(&[INPUTS]),
             K::RulesPut | K::RulesRulePatch => ThePairs(&[SliceKey::Rules { bank: 0 }]),
             K::TimeSet => ThePairsWithTimezone(SliceKey::ControllerSettings),

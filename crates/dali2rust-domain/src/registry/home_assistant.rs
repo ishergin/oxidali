@@ -9,6 +9,7 @@ use super::physical_device::{CapabilityFlagsView, ColorTemperatureRangeView};
 pub struct HaInputInstanceView {
     pub instance_number: u8,
     pub instance_type: Option<u8>,
+    pub own_switch: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

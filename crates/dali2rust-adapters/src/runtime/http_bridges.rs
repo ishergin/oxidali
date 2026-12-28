@@ -105,10 +105,11 @@ use dali2rust_cluster_runtime::{
     own_standing, BlockState, ClusterCounters, ClusterPresenceReadPort, HomeReads, IgnoredView, NodeView, OwnStatus,
     RecordStanding,
 };
-use dali2rust_contracts::msg::{ClusterRecordKind, ClusterRecordRef};
+use dali2rust_contracts::msg::{ClusterChannelKind, ClusterRecordKind, ClusterRecordRef};
 use dali2rust_domain::registry::{
     cluster_node_of, AdapterReadPort, ClusterCopyReadPort, ClusterPartKeys, ClusterPartReadPort, ClusterRecordNumbers,
-    ClusterRecordReadPort, ClusterSettingsReadPort, ClusterWire, ControllersGroupReadPort, RegistryReadPort,
+    ClusterRecordReadPort, ClusterRecordView, ClusterSettingsReadPort, ClusterSwitchReadPort, ClusterSwitchView, ClusterWire,
+    ControllersGroupReadPort, RegistryReadPort,
 };
 use dali2rust_operations_runtime::{ApplyOrchestratorCounters, OperationTrackerCounters};
 use dali2rust_platform::clock::Uptime;
@@ -167,23 +168,29 @@ impl dali2rust_views::http::rules_state::RulesHttpState for RulesHttpBridge {
     }
 }
 
-pub(crate) struct RuleTopicsBridge {
+pub(crate) struct RulesMqttBridge {
     store: std::sync::Arc<dali2rust_rules_runtime::RulesStore>,
 }
 
-impl RuleTopicsBridge {
+impl RulesMqttBridge {
     pub(crate) fn new(store: std::sync::Arc<dali2rust_rules_runtime::RulesStore>) -> Self {
         Self { store }
     }
 }
 
-impl dali2rust_mqtt_runtime::RuleTopicsReadPort for RuleTopicsBridge {
+impl dali2rust_mqtt_runtime::RuleTopicsReadPort for RulesMqttBridge {
     fn rule_topics_generation(&self) -> u32 {
         self.store.generation()
     }
 
     fn rule_topics(&self) -> Vec<String> {
         self.store.mqtt_topics()
+    }
+}
+
+impl dali2rust_mqtt_runtime::KeyLightsReadPort for RulesMqttBridge {
+    fn key_is_lit(&self, adapter_id: u8, short_address: u8, instance_number: u8) -> Option<bool> {
+        self.store.own_state_of(&InputRef { adapter_id, device_short_address: short_address, instance_number })
     }
 }
 
@@ -1427,6 +1434,7 @@ fn instance_dto(view: &dali2rust_registry_runtime::InstanceView) -> InstanceDto 
 }
 
 use dali2rust_contracts::msg::KeyAddress;
+use dali2rust_domain::key_actions::indicator::{KeyIndicator, KeyPlace};
 use dali2rust_domain::key_actions::save::{push_of, ButtonNow, KeyEvents, KeyNow};
 use dali2rust_domain::key_actions::standin::{standin_in, standin_of, Standin};
 use dali2rust_domain::key_actions::{KeyAction, KeyActionsReadPort, KeyGesture};
@@ -1434,6 +1442,7 @@ use dali2rust_registry_runtime::InstanceView;
 use dali2rust_rules_model::{key_rules, rule_text, KeyOrigin};
 use dali2rust_rules_runtime::{KeySource, RulesStore};
 use dali2rust_views::http::key_actions::{KeyActionsHttpState, KeyDetailDto, KeyDto};
+use dali2rust_views::http::key_indicators::KeyIndicatorDto;
 
 const PRIMARY_ADAPTER: u8 = 0;
 const DOUBLE_TIMER_SLOT: usize = 1;
@@ -1542,6 +1551,14 @@ impl KeyActionsHttpState for KeyActionsBridge {
 
     fn standin_of(&self, adapter_id: u8, action: &KeyAction) -> Option<Standin> {
         standin_of(action, &|target| self.store.wire_target(adapter_id, target))
+    }
+
+    fn indicators(&self, adapter_id: u8, short_address: u8) -> Vec<KeyIndicatorDto> {
+        let shown = |(place, indicator): (KeyPlace, KeyIndicator)| {
+            let key = InputRef { adapter_id, device_short_address: short_address, instance_number: place.instance_number };
+            KeyIndicatorDto::new(place.instance_number, &indicator, self.rules.indicator_lit(&key, &indicator))
+        };
+        self.store.key_indicators_of((adapter_id, short_address)).into_iter().map(shown).collect()
     }
 }
 
@@ -1756,6 +1773,7 @@ impl dali2rust_rules_runtime::RulesWorldPort for RulesWorldBridge {
                 counts_detents: row.counts_detents,
                 has_push: row.has_push,
                 is_absent: row.is_absent,
+                acts_itself: row.acts_itself,
             })
             .collect()
     }
@@ -1958,6 +1976,7 @@ pub(crate) struct ClusterInfoBridge {
     info: Arc<dyn ClusterInfoReadPort>,
     lamps: Arc<dyn ClusterLampsHttpState>,
     presence: Arc<dyn ClusterPresenceReadPort>,
+    switches: Arc<dyn ClusterSwitchReadPort>,
 }
 
 enum Home {
@@ -1969,9 +1988,15 @@ impl ClusterInfoBridge {
     pub(crate) fn new(
         registry: ClusterRegistryPorts,
         (info, lamps): (Arc<dyn ClusterInfoReadPort>, Arc<dyn ClusterLampsHttpState>),
-        presence: Arc<dyn ClusterPresenceReadPort>,
+        (presence, switches): (Arc<dyn ClusterPresenceReadPort>, Arc<dyn ClusterSwitchReadPort>),
     ) -> Self {
-        Self { registry, info, lamps, presence }
+        Self { registry, info, lamps, presence, switches }
+    }
+
+    fn known_by_its_switch(&self, view: ClusterRecordView) -> ClusterRecordView {
+        let held = self.switches.cluster_switch(view.number);
+        let is_switch = view.kind == ClusterRecordKind::Channel && held.is_some_and(|held| held.record.mark == view.mark);
+        ClusterRecordView { holds: if is_switch { ClusterChannelKind::Switch } else { view.holds }, ..view }
     }
 
     fn own_node(&self) -> u8 {
@@ -2046,7 +2071,7 @@ impl ClusterInfoHttpState for ClusterInfoBridge {
         match self.home(node) {
             Home::Own => self.registry.records.cluster_record(kind, number).map(cluster_record_view_to_dto),
             Home::Other(source) => {
-                let view = self.info.info_record(node, kind, number)?;
+                let view = self.known_by_its_switch(self.info.info_record(node, kind, number)?);
                 Some(ClusterRecordDto { source, ..cluster_record_view_to_dto(view) })
             }
         }
@@ -2154,6 +2179,10 @@ impl ClusterInfoHttpState for ClusterInfoBridge {
 
     fn info_behind(&self, node: u8) -> bool {
         node != self.own_node() && self.info.info_behind(node)
+    }
+
+    fn switch(&self, number: u8) -> Option<ClusterSwitchView> {
+        self.switches.cluster_switch(number)
     }
 }
 
@@ -2667,7 +2696,10 @@ impl RulesClusterPort for RulesClusterBridge {
 }
 
 fn channel_reading(view: &ClusterView<'_>, number: u8, reads: ReadScope) -> ClusterRead<ClusterChannelReading> {
-    let record = view.record(ClusterRecordKind::Channel, number).ok_or(RulesPartialCause::ClusterTargetUnknown)?;
+    let Some(record) = view.record(ClusterRecordKind::Channel, number) else {
+        let held = view.switch(number).ok_or(RulesPartialCause::ClusterTargetUnknown)?;
+        return Ok(ClusterChannelReading { record: held.record, on: held.on });
+    };
     let on = view.lamps_on(&record, reads == ReadScope::Reachable);
     Ok(ClusterChannelReading { record: rules_record_ref(&record), on })
 }

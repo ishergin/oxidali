@@ -59,6 +59,8 @@ export function isHome(rec: ClusterRecord): boolean {
   return rec.source === 'own'
 }
 
+export const hasLamps = (rec: Pick<ClusterRecord, 'kind'>): boolean => rec.kind !== 'switch'
+
 export interface HomeName {
   editable: boolean
   text: string
@@ -577,6 +579,7 @@ function planRow(kind: Kind, preset: Preset, l: LocalInfo, records: ClusterRecor
     const tail = STRAY_TAIL[holder.link]
     return { ...base, action: 'skip', text: `skipped: ${local} is the part of ${recordLabel(kind, holder.record.number)}${tail}` }
   }
+  if (rec && !hasLamps(rec)) return { ...base, action: 'skip', text: `skipped: ${target} is a switch without lamps` }
   if (rec) {
     const has = ownPartOf(rec, own)
     if (has) return { ...base, action: 'skip', text: `skipped: ${target} already has ${localLabel(kind, localOf(has))} of this node` }

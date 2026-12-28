@@ -1,7 +1,7 @@
 use dali2rust_button_record::{PortMode, Settings};
 use dali2rust_domain::dali::db4b::{instance_type_of, port_mode_from};
 use dali2rust_domain::dali::dev103::{
-    feedback_capability, feedback_colour_capability, Device103Address, ForwardFrame24,
+    feedback_capability, feedback_colour_capability, instance_type, Device103Address, ForwardFrame24,
     InstanceAddress, MAX_SHORT_ADDRESS, SHORT_ADDRESS_MASK,
 };
 use dali2rust_platform::dali::TransferOutcome;
@@ -458,15 +458,31 @@ const READ_MEMORY_LOCATION: u8 = 0x3C;
 const READS_A_REGISTER: [u8; 3] = [0x36, 0x37, 0x38];
 const KEEPS_WRITE_ENABLE: [u8; 5] = [0x20, 0x21, 0x30, 0x31, 0x32];
 
+const KEY_INDICATOR: FeedbackSpec = FeedbackSpec {
+    dialect: FeedbackDialect::DiiaCorrected,
+    capability: feedback_capability::VISIBLE | feedback_capability::BRIGHTNESS,
+    colour_capability: 0,
+};
+
 impl DeviceState {
     fn write(&mut self, bank: u8, location: u8, value: u8) -> Option<BankAnswer> {
-        let port_mode = self.memory.settings().map(Settings::port_mode);
+        let shape = |settings: &Settings| (settings.port_mode(), settings.indicators_fitted());
+        let before = self.memory.settings().map(shape);
         let written = self.memory.write(bank, location, value);
-        let set_to = self.memory.settings().map(Settings::port_mode);
-        if let Some(mode) = set_to.filter(|_| set_to != port_mode) {
-            self.instances = instances_of(mode).iter().map(|spec| InstanceState::new(spec, None)).collect();
+        let after = self.memory.settings().map(shape);
+        if let Some((mode, fitted)) = after.filter(|_| after != before) {
+            if before.is_none_or(|(was, _)| was != mode) {
+                self.instances = instances_of(mode).iter().map(|spec| InstanceState::new(spec, None)).collect();
+            }
+            self.fit_indicators(fitted);
         }
         written
+    }
+
+    fn fit_indicators(&mut self, fitted: bool) {
+        for key in self.instances.iter_mut().filter(|key| key.instance_type == instance_type::PUSH_BUTTON) {
+            key.feedback = fitted.then(|| FeedbackState::new(KEY_INDICATOR));
+        }
     }
 }
 
@@ -926,10 +942,11 @@ fn encode_event(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use dali2rust_button_record::SettingsWriter;
     use dali2rust_button_record::bank::{COMMIT, COMMIT_AT, GENERATION_AT, LOCK_AT, SETTINGS_AT, UNLOCKED};
     use dali2rust_domain::dali::dev103::{
         decode_event, Device103Command, EventScheme, Feedback332Command, FeedbackOpcodeMap, Instance103Command,
-        instance_type, Special103Command,
+        Special103Command,
     };
     use dali2rust_domain::dali::db4b::{
         crc16, BankSpan, SettingsHeader, HEADER, HEADER_LEN, IDENTITY, IDENTITY_LEN, LAST_BANK, RECORD, SETTINGS_BANK,
@@ -1346,5 +1363,26 @@ mod tests {
         assert_eq!(ask(&mut fleet, Instance103Command::QueryInstanceType, 0), TransferOutcome::Answer(instance_type::ABSOLUTE_INPUT));
         assert_eq!(ask(&mut fleet, Instance103Command::QueryInstanceType, 1), TransferOutcome::Answer(instance_type::PUSH_BUTTON));
         assert_eq!(ask(&mut fleet, Instance103Command::QueryEventScheme, 1), TransferOutcome::Answer(0));
+    }
+
+    #[test]
+    fn the_keys_have_indicators_once_the_settings_say_so_and_until_they_say_otherwise() {
+        let mut fleet = a_button_alone();
+        let capability = |fleet: &mut DeviceFleet, key| {
+            let query = Feedback332Command::QueryCapability;
+            let frame = query.frame(Tool::BUTTON, InstanceAddress::FeatureNumber(key), FeedbackOpcodeMap::DiiaCorrected);
+            fleet.exchange24(frame.as_bytes(), true)
+        };
+        assert_eq!(capability(&mut fleet, 0), TransferOutcome::NoAnswer);
+        for (fitted, answer) in [(true, TransferOutcome::Answer(3)), (false, TransferOutcome::NoAnswer)] {
+            let wanted = SettingsWriter::new(PortMode::FourKeys).indicators(fitted).finish().expect("a record");
+            let mut tool = Tool(&mut fleet);
+            tool.put(LOCK_AT, UNLOCKED);
+            for (location, byte) in (SETTINGS_AT..).zip(wanted.bytes()) {
+                tool.put(location, *byte);
+            }
+            tool.put(COMMIT_AT, COMMIT);
+            assert_eq!([0, 3].map(|key| capability(&mut fleet, key)), [answer; 2]);
+        }
     }
 }

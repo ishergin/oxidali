@@ -8,11 +8,14 @@ mod limits;
 mod note;
 mod page;
 mod presence;
+mod switches;
 
 #[cfg(test)]
 mod input_tests;
 #[cfg(test)]
 mod lamp_tests;
+#[cfg(test)]
+mod switch_tests;
 #[cfg(test)]
 mod tests;
 
@@ -45,3 +48,4 @@ pub use limits::{
 };
 pub use note::{NoteDeed, NoteReach, WireNote};
 pub use presence::{Hello, NodeClaim, NodeFlags, Pulse};
+pub use switches::{SwitchEntry, SwitchPage, SWITCHES_PER_FRAME};

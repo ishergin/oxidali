@@ -1,4 +1,4 @@
-pub const COMMAND_SUBSCRIPTIONS: usize = 3;
+pub const COMMAND_SUBSCRIPTIONS: usize = 4;
 
 pub fn is_topic_safe(s: &str) -> bool {
     !s.is_empty()
@@ -19,6 +19,7 @@ pub enum HaCommandTarget {
     VirtualLamp { adapter_id: u8, virtual_lamp_id: u8 },
     Group { adapter_id: u8, group_id: u8 },
     SceneSelect { adapter_id: u8 },
+    KeySwitch { adapter_id: u8, short_address: u8, instance_number: u8 },
 }
 
 impl HaTopics {
@@ -43,6 +44,10 @@ impl HaTopics {
         format!("a{adapter_id}_in{short_address}_{instance_number}")
     }
 
+    pub fn key_switch_object_id(adapter_id: u8, short_address: u8, instance_number: u8) -> String {
+        format!("{}_switch", Self::input_object_id(adapter_id, short_address, instance_number))
+    }
+
     pub fn scene_select_object_id(adapter_id: u8) -> String {
         format!("a{adapter_id}_scene_select")
     }
@@ -63,6 +68,21 @@ impl HaTopics {
             "{}/{}/a{adapter_id}/in/{short_address}/{instance_number}/state",
             self.state_prefix, self.controller_id
         )
+    }
+
+    fn key_switch_topic(&self, (adapter_id, short_address, instance_number): (u8, u8, u8), leaf: &str) -> String {
+        format!(
+            "{}/{}/a{adapter_id}/in/{short_address}/{instance_number}/switch/{leaf}",
+            self.state_prefix, self.controller_id
+        )
+    }
+
+    pub fn key_switch_state_topic(&self, adapter_id: u8, short_address: u8, instance_number: u8) -> String {
+        self.key_switch_topic((adapter_id, short_address, instance_number), "state")
+    }
+
+    pub fn key_switch_command_topic(&self, adapter_id: u8, short_address: u8, instance_number: u8) -> String {
+        self.key_switch_topic((adapter_id, short_address, instance_number), "set")
     }
 
     pub fn lamp_state_topic(&self, adapter_id: u8, virtual_lamp_id: u8) -> String {
@@ -128,10 +148,11 @@ impl HaTopics {
             format!("{root}/+/vl/+/set"),
             format!("{root}/+/group/+/set"),
             format!("{root}/+/scene_select/set"),
+            format!("{root}/+/in/+/+/switch/set"),
         ]
     }
 
-    pub fn published_topic_filters(&self) -> [String; 7] {
+    pub fn published_topic_filters(&self) -> [String; 8] {
         let root = format!("{}/{}", self.state_prefix, self.controller_id);
         [
             format!("{root}/availability"),
@@ -140,6 +161,7 @@ impl HaTopics {
             format!("{root}/+/group/+/state"),
             format!("{root}/+/scene_select/state"),
             format!("{root}/+/in/+/+/state"),
+            format!("{root}/+/in/+/+/switch/state"),
             format!("{}/+/{}/+/config", self.discovery_prefix, self.controller_id),
         ]
     }
@@ -158,6 +180,11 @@ impl HaTopics {
                 group_id: id.parse().ok()?,
             }),
             ["scene_select", "set"] => Some(HaCommandTarget::SceneSelect { adapter_id }),
+            ["in", short, instance, "switch", "set"] => Some(HaCommandTarget::KeySwitch {
+                adapter_id,
+                short_address: short.parse().ok()?,
+                instance_number: instance.parse().ok()?,
+            }),
             _ => None,
         }
     }
@@ -209,11 +236,12 @@ mod tests {
         f.len() == s.len() && f.iter().zip(&s).all(|(a, b)| *a == "+" || a == b)
     }
 
-    fn command_topics(t: &HaTopics) -> [String; 3] {
+    fn command_topics(t: &HaTopics) -> [String; COMMAND_SUBSCRIPTIONS] {
         [
             t.lamp_command_topic(0, 12),
             t.group_command_topic(0, 7),
             t.scene_select_command_topic(0),
+            t.key_switch_command_topic(0, 5, 2),
         ]
     }
 
@@ -240,6 +268,7 @@ mod tests {
             t.group_state_topic(1, 7),
             t.scene_select_state_topic(0),
             t.input_state_topic(0, 3, 1),
+            t.key_switch_state_topic(0, 3, 1),
             t.discovery_topic("light", &HaTopics::lamp_object_id(0, 12)),
             t.discovery_topic("select", &HaTopics::scene_select_object_id(0)),
         ] {
@@ -270,6 +299,10 @@ mod tests {
         assert_eq!(
             t.parse_command_topic(&t.scene_select_command_topic(0)),
             Some(HaCommandTarget::SceneSelect { adapter_id: 0 })
+        );
+        assert_eq!(
+            t.parse_command_topic(&t.key_switch_command_topic(0, 5, 2)),
+            Some(HaCommandTarget::KeySwitch { adapter_id: 0, short_address: 5, instance_number: 2 })
         );
     }
 

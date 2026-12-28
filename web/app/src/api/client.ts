@@ -11,6 +11,8 @@ import type {
   ButtonStatistics,
   InputButton,
   KeyDetail,
+  KeyIndicator,
+  KeyIndicatorBody,
   KeyRow,
   KeySaveBody,
   InputDeviceDetail,
@@ -282,11 +284,13 @@ export const api = {
     post<OperationAccepted>(`/adapters/${a}/input-devices/${short}/button/factory-reset`, {}),
   setUpInputEvents: (a: number, short: number) =>
     post<OperationAccepted>(`/adapters/${a}/input-devices/${short}/events/setup`, {}),
-  keys: (a: number, short: number) => get<{ keys: KeyRow[] }>(`/adapters/${a}/input-devices/${short}/keys`),
+  keys: (a: number, short: number) => get<{ keys: KeyRow[]; indicators: KeyIndicator[] }>(`/adapters/${a}/input-devices/${short}/keys`),
   key: (a: number, short: number, instance: number, gesture: string) =>
     get<KeyDetail>(`/adapters/${a}/input-devices/${short}/keys/${instance}/${gesture}`),
   saveKey: (a: number, short: number, instance: number, gesture: string, body: KeySaveBody) =>
     put<KeyDetail | OperationAccepted>(`/adapters/${a}/input-devices/${short}/keys/${instance}/${gesture}`, body),
+  setKeyIndicator: (a: number, short: number, instance: number, body: KeyIndicatorBody) =>
+    put<KeyIndicator | OperationAccepted>(`/adapters/${a}/input-devices/${short}/keys/${instance}/indicator`, body),
   patchInputDevice: (a: number, short: number, body: Record<string, unknown>) =>
     patch<InputDeviceDetail>(`/adapters/${a}/input-devices/${short}`, body),
   forgetInputDevice: (a: number, short: number) =>

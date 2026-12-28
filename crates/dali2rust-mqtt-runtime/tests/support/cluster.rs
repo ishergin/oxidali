@@ -7,9 +7,10 @@ use std::sync::{Arc, Mutex, PoisonError};
 use dali2rust_views::http::cluster_info_state::{ClusterInfoHttpState, ClusterInfoNodeDto, ClusterInfoSource};
 use dali2rust_views::http::cluster_parts_state::ClusterPartDto;
 use dali2rust_views::http::cluster_records_state::{ClusterBirthMarkDto, ClusterRecordDto};
-use dali2rust_contracts::msg::{ClusterBirthMark, ClusterRecordKind};
+use dali2rust_contracts::msg::{ClusterBirthMark, ClusterChannelKind, ClusterRecordKind};
 use dali2rust_domain::registry::{
-    ClusterFace, ClusterFaceReadPort, ClusterIdentity, ClusterPartKeys, ClusterRecordNumbers, CLUSTER_NUMBERS_PER_NODE,
+    ClusterFace, ClusterFaceReadPort, ClusterIdentity, ClusterPartKeys, ClusterRecordNumbers, ClusterSwitchView,
+    CLUSTER_NUMBERS_PER_NODE,
 };
 use dali2rust_mqtt_runtime::{ClusterCommandGate, ClusterHaPorts};
 
@@ -46,6 +47,7 @@ pub fn record(number: u8, name: &str, generation: u32) -> ClusterRecordDto {
         name: name.to_owned(),
         revision: 1,
         source: ClusterInfoSource::Cached,
+        holds: Some(ClusterChannelKind::Lamps),
     }
 }
 
@@ -55,6 +57,7 @@ pub struct World {
     pub refusal: Option<&'static str>,
     pub tombstones: BTreeMap<u8, ClusterBirthMark>,
     pub behind: u8,
+    pub switches: BTreeMap<u8, ClusterSwitchView>,
 }
 
 pub type SharedWorld = Arc<Mutex<World>>;
@@ -200,6 +203,10 @@ impl ClusterInfoHttpState for FakeCluster {
             scene_parts: 0,
             skipped: 0,
         })
+    }
+
+    fn switch(&self, number: u8) -> Option<ClusterSwitchView> {
+        self.world.lock().unwrap_or_else(PoisonError::into_inner).switches.get(&number).copied()
     }
 
     fn record(&self, node: u8, kind: ClusterRecordKind, number: u8) -> Option<ClusterRecordDto> {

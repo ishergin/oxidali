@@ -40,7 +40,7 @@ impl ClusterInfoHttpState for Counted {
 
     fn record(&self, node: u8, _kind: ClusterRecordKind, number: u8) -> Option<ClusterRecordDto> {
         let source = ClusterInfoSource::Cached;
-        (node == 0).then(|| ClusterRecordDto { number, home_node: 0, birth_mark: MARK, name: String::new(), revision: 1, source })
+        (node == 0).then(|| ClusterRecordDto { number, home_node: 0, birth_mark: MARK, name: String::new(), revision: 1, source, holds: None })
     }
 
     fn record_numbers(&self, _node: u8, _kind: ClusterRecordKind) -> ClusterRecordNumbers {

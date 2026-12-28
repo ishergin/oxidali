@@ -1,5 +1,6 @@
 use dali2rust_contracts::msg::{ClusterPlacementEntity, ColorMode, LightSetpoint, PowerState};
 use dali2rust_domain::dali::device::MAX_ARC_POWER_LEVEL;
+use dali2rust_domain::key_actions::indicator::KeyPlace;
 use dali2rust_domain::registry::{
     ColorTemperatureRangeView, HaGroupStateView, HaGroupView, HaInputReading, HaInputView, HaLampView,
     HaPlacementView, HaPublishReadPort, HaSceneView,
@@ -17,13 +18,15 @@ use super::runtime_fields::RuntimeObservationData;
 use super::store::{Inner, RegistryStore};
 use super::virtual_lamps::{lamp_ids, VlRecord};
 
-fn input_view(record: &InputDeviceRecord) -> HaInputView {
-    HaInputView {
-        short_address: record.short_address,
-        name: record.name.clone(),
-        ha_expose: record.ha_expose,
-        instances: record.instance_views(),
+fn input_view(inner: &Inner, record: &InputDeviceRecord) -> HaInputView {
+    let (registry_adapter_id, short_address) = (record.adapter_id, record.short_address);
+    let follows_us = !inner.button_acts_itself((registry_adapter_id, short_address));
+    let mut instances = record.instance_views();
+    for instance in &mut instances {
+        let place = KeyPlace { registry_adapter_id, short_address, instance_number: instance.instance_number };
+        instance.own_switch = follows_us && inner.key_actions.holds_an_own_switch(&place);
     }
+    HaInputView { short_address: record.short_address, name: record.name.clone(), ha_expose: record.ha_expose, instances }
 }
 
 fn group_view(inner: &Inner, adapter_id: u8, group_id: u8) -> Option<HaGroupView> {
@@ -162,7 +165,8 @@ impl ColourAgreement {
 
 impl HaPublishReadPort for RegistryStore {
     fn ha_input_view(&self, adapter_id: u8, short_address: u8) -> Option<HaInputView> {
-        self.read_inner().input_devices.get(&(adapter_id, short_address)).map(input_view)
+        let g = self.read_inner();
+        g.input_devices.get(&(adapter_id, short_address)).map(|record| input_view(&g, record))
     }
 
     fn ha_input_views(&self, adapter_id: u8) -> Vec<HaInputView> {
@@ -171,7 +175,7 @@ impl HaPublishReadPort for RegistryStore {
             .input_devices
             .values()
             .filter(|record| record.adapter_id == adapter_id)
-            .map(input_view)
+            .map(|record| input_view(&g, record))
             .collect();
         insertion_sort_by(&mut out, |a, b| a.short_address > b.short_address);
         out

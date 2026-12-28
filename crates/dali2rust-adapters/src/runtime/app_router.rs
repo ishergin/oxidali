@@ -860,11 +860,12 @@ fn wire_input_device_keys(
     registry: &RegistryHttpPorts,
     keys: &Arc<dyn KeyActionsHttpState>,
 ) -> AppBuilder {
-    const ROUTES: [(RouteKey, InputDeviceKeysRoute); 4] = [
+    const ROUTES: [(RouteKey, InputDeviceKeysRoute); 5] = [
         (RouteKey::InputDeviceKeysList, InputDeviceKeysRoute::List),
         (RouteKey::InputDeviceKeyGet, InputDeviceKeysRoute::Get),
         (RouteKey::InputDeviceKeyPut, InputDeviceKeysRoute::Put),
         (RouteKey::InputDeviceKeyDelete, InputDeviceKeysRoute::Delete),
+        (RouteKey::InputDeviceKeyIndicatorPut, InputDeviceKeysRoute::PutIndicator),
     ];
     let handler = |route| -> Box<InputDeviceKeysHandler> {
         let devices = Arc::clone(&registry.input_device_state);
@@ -1192,6 +1193,7 @@ fn wire_cluster_parts(
         lamps: Arc::clone(&ports.lamps),
         operations: Arc::clone(&relay.operations),
         cluster_lamps: Arc::clone(cluster_lamps),
+        cluster: Arc::clone(cluster),
     });
     let builder = wire_channel_lamps(builder, &lamps, (cluster, relay));
     let deps = Arc::new(ClusterPartDeps {

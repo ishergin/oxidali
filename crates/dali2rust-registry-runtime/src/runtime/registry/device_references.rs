@@ -112,7 +112,8 @@ fn mentions_of(slice: &StagedSlice) -> Mentions {
         SliceKey::InputDevices { .. } => inputs_in(bytes),
         SliceKey::VirtualLamps { .. } => gear_bound_in(bytes),
         SliceKey::KeyActions => decode_key_actions(bytes).ok().map(|slice| {
-            refers(slice.keys.iter().map(|row| Device::Input(row.key.registry_adapter_id, row.key.short_address)))
+            let keys = slice.keys.iter().map(|row| &row.key).chain(slice.indicators.iter().map(|row| &row.key));
+            refers(keys.map(|key| Device::Input(key.registry_adapter_id, key.short_address)))
         }),
         SliceKey::Buttons => decode_buttons(bytes).ok().map(|slice| {
             refers(slice.buttons.iter().map(|button| Device::Input(button.adapter_id, button.short_address)))

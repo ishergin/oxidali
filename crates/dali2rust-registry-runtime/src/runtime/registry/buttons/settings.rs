@@ -1,6 +1,7 @@
 use dali2rust_contracts::msg::{ButtonSettingsChunk, Dali103ButtonSettingsReadEvent};
 use dali2rust_domain::dali::db4b::record::PortMode;
 use dali2rust_domain::dali::db4b::{crc16, port_mode_from, Settings, SettingsAssembly, SETTINGS_BYTES, SETTINGS_CHUNKS};
+use dali2rust_domain::key_actions::mode::may_act_itself;
 use dali2rust_domain::registry::ButtonSettingsCopy;
 
 use super::super::persistence_slices::PersistableButtonSettings;
@@ -93,6 +94,12 @@ impl RegistryStore {
 impl Inner {
     pub(crate) fn port_mode_of(&self, device: DeviceKey) -> Option<PortMode> {
         self.buttons.held.get(&device)?.settings.as_ref().map(|copy| copy.settings.port_mode())
+    }
+
+    pub(crate) fn button_acts_itself(&self, device: DeviceKey) -> bool {
+        let settings = self.buttons.held.get(&device).and_then(|button| button.settings.as_deref());
+        let acts = self.button_presence(device).and_then(|presence| presence.fallback_armed);
+        settings.is_some_and(|copy| may_act_itself(acts, &copy.settings))
     }
 }
 

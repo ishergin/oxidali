@@ -1,6 +1,6 @@
 use core::sync::atomic::{AtomicBool, Ordering::Relaxed};
 
-use dali2rust_contracts::msg::{ClusterBirthMark, FixedText32};
+use dali2rust_contracts::msg::{ClusterBirthMark, ClusterChannelKind, FixedText32};
 use dali2rust_domain::registry::{ClusterPartKeys, ClusterPartView, ClusterRecordNumbers, ClusterRecordView};
 
 use super::*;
@@ -90,7 +90,7 @@ impl ClusterInfoReadPort for Home {
 
     fn info_record(&self, node: u8, kind: ClusterRecordKind, number: u8) -> Option<ClusterRecordView> {
         let mark = self.held.filter(|_| node == HOME && number == NUMBER)?;
-        Some(ClusterRecordView { kind, number, home_node: node, mark, name: "Hall".into(), revision: 1 })
+        Some(ClusterRecordView { kind, number, home_node: node, mark, name: "Hall".into(), revision: 1, holds: ClusterChannelKind::Lamps })
     }
 
     fn info_record_numbers(&self, _node: u8, _kind: ClusterRecordKind) -> ClusterRecordNumbers {
@@ -203,7 +203,7 @@ struct Own(Option<ClusterBirthMark>);
 impl ClusterRecordReadPort for Own {
     fn cluster_record(&self, kind: ClusterRecordKind, number: u8) -> Option<ClusterRecordView> {
         let mark = self.0?;
-        Some(ClusterRecordView { kind, number, home_node: 0, mark, name: "Own".into(), revision: 1 })
+        Some(ClusterRecordView { kind, number, home_node: 0, mark, name: "Own".into(), revision: 1, holds: ClusterChannelKind::Lamps })
     }
 
     fn cluster_record_numbers(&self, _kind: ClusterRecordKind) -> ClusterRecordNumbers {

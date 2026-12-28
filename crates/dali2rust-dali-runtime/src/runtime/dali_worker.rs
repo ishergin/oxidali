@@ -130,6 +130,7 @@ struct WorkerInputs<C> {
     correlation: Arc<dali2rust_bus::CorrelationIdAllocator>,
     firmware: Arc<dyn FirmwareBlockReadPort>,
     settings_stage: button_settings::SettingsStage,
+    identifications: button_status::Identifications,
 }
 
 #[allow(
@@ -189,6 +190,7 @@ pub fn spawn_dali_worker_with_firmware_blocks<C: DaliApplicationController + Sen
         correlation,
         firmware,
         settings_stage: button_settings::SettingsStage::default(),
+        identifications: button_status::Identifications::default(),
     });
     esp_thread::spawn_named_stack(
         c"dali_worker",
@@ -208,6 +210,7 @@ struct WorkerEnv<'a> {
     correlation: &'a dali2rust_bus::CorrelationIdAllocator,
     firmware: &'a dyn FirmwareBlockReadPort,
     settings_stage: &'a button_settings::SettingsStage,
+    identifications: &'a button_status::Identifications,
 }
 
 #[inline(never)]
@@ -461,14 +464,7 @@ dali2rust_contracts::dispatch_bus_commands! {
         action,
         counters,
     ),
-    Dali103IdentifyCommand(id) => handle_103_identify(
-        controller,
-        publisher,
-        adapter_id,
-        correlation_id,
-        id,
-        counters,
-    ),
+    Dali103IdentifyCommand(id) => handle_103_identify(controller, env, correlation_id, id),
     Dali103ApplicationControllerSetCommand(set) => dev103::handle_103_application_controller_set(
         controller,
         publisher,
@@ -485,14 +481,7 @@ dali2rust_contracts::dispatch_bus_commands! {
         set,
         counters,
     ),
-    Dali103ButtonStatusReadCommand(read) => button_status::handle_button_status_read(
-        controller,
-        publisher,
-        adapter_id,
-        correlation_id,
-        read,
-        counters,
-    ),
+    Dali103ButtonStatusReadCommand(read) => button_status::handle_button_status_read(controller, env, correlation_id, read),
     Dali103ButtonSettingsReadCommand(read) =>
         button_settings::handle_button_settings_read(controller, env, correlation_id, origin, read),
     Dali103ButtonStatisticsReadCommand(read) =>

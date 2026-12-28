@@ -27,7 +27,8 @@ Home Assistant строится только в `dali2rust-views/src/ha/`, runti
   группы, которую узел взял под канал кластера: её сущность не объявляется;
   **выбор сцены** — `select` на адаптер; **устройства ввода** — `event`,
   `binary_sensor` или `sensor` на инстанс, за двумя гейтами: глобальным
-  `expose_input_devices` и пер-устройственным `ha_expose`. Физические устройства своих
+  `expose_input_devices` и пер-устройственным `ha_expose`; у клавиши, чей светодиод показывает своё
+  состояние без общего канала, рядом с `event` стоит `switch` с этим состоянием, и он же его ставит. Физические устройства своих
   сущностей не имеют.
 - `unique_id` строится из `controller_id`, адаптера и идентичности ресурса
   (`…_a0_vl_12`, `…_a0_group_7`, `…_a0_scene_select`) и от привязки не зависит:
@@ -87,7 +88,8 @@ Home Assistant строится только в `dali2rust-views/src/ha/`, runti
 - **События** (`MQTT_WORKER_HANDLED_EVENTS`):
   `RuntimeStateChangedEvent` — состояние лампы и группы;
   `DaliInputEventObservedEvent` — нажатие или переход датчика;
-  `InputDeviceChangedEvent` — переанонс сущностей устройства ввода;
+  `InputDeviceChangedEvent`, `KeyActionsChangedEvent` — переанонс сущностей устройства ввода;
+  `KeyIndicatorChangedEvent` — состояние `switch` клавиши;
   `PhysicalDeviceChangedEvent`, `VirtualLampChangedEvent` — переанонс ламп (capability
   могли сдвинуться) и пометка групп адаптера;
   `GroupChangedEvent` — переанонс группы; `GroupMatrixChangedEvent` — проход по всем
@@ -103,7 +105,8 @@ Home Assistant строится только в `dali2rust-views/src/ha/`, runti
   с `Origin::Mqtt`, а лицо кластера — `ClusterCommandCommand` с источником
   `HomeAssistant` для канала и сцены кластера: на проводе это `Attended` —
   ползунок web UI обгоняет Home Assistant, а две команды Home Assistant друг друга не
-  обгоняют.
+  обгоняют. `switch` клавиши уходит `KeyOwnStateSetCommand` движку правил, на провод он ничего не
+  кладёт, кроме кадра светодиода.
 - **Триггеры правил** (`when mqtt`): топики мост читает из read-порта стора правил,
   когда сдвигается поколение документа. Сообщение на таком топике — `MqttRuleMessageEvent`
   через `publish_required`, а не команда Home Assistant; топик, который заодно командный,

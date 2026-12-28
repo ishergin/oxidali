@@ -385,7 +385,7 @@ fn input_device(short_address: u8, name: &str, exposed: bool, instances: &[(u8, 
         ha_expose: exposed,
         instances: instances
             .iter()
-            .map(|&(instance_number, instance_type)| HaInputInstanceView { instance_number, instance_type })
+            .map(|&(instance_number, instance_type)| HaInputInstanceView { instance_number, instance_type, own_switch: false })
             .collect(),
     }
 }

@@ -102,6 +102,7 @@ InputDeviceSummaryDto InputDeviceSummary
 InstanceDto InputInstance
 KeyDetailDto KeyDetail
 KeyDto KeyRow
+KeyIndicatorDto KeyIndicator
 KeyStepDto KeyStep
 LampMarkDto ClusterPartLampMark
 LevelRequest DaliLevelRequest

@@ -1320,6 +1320,19 @@ declare_bus_payloads! {
         group_id: 15,
         lit: Some(true),
     };
+
+    pub struct KeyIndicatorChangedEvent {
+        pub registry_adapter_id: u8,
+        pub short_address: u8,
+        pub instance_number: u8,
+        pub lit: Option<bool>,
+    }
+    budget = KeyIndicatorChangedEvent {
+        registry_adapter_id: u8::MAX,
+        short_address: 63,
+        instance_number: 31,
+        lit: Some(true),
+    };
 }
 
 impl DaliInputEventObservedEvent {

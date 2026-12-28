@@ -1,5 +1,6 @@
 mod documents;
 mod feeding;
+mod indicators;
 mod keys;
 mod reports;
 
@@ -15,7 +16,7 @@ use dali2rust_rules_model::{InputDeviceRef, NameResolver, RuleCompiler};
 
 use super::cluster_pending::PendingCluster;
 use super::cluster_port::ClusterReader;
-use super::engine::{Engine, EngineInput};
+use super::engine::{Engine, EngineInput, Indicators};
 use super::funnel::{news_for_a_question, FunnelState};
 use super::recentring::Recentring;
 use super::stats::{LatencyWindow, RulesEngineCells};
@@ -24,7 +25,7 @@ use super::world_port::RulesWorldPort;
 use documents::Staging;
 pub(crate) use reports::publish_signal;
 
-pub const RULES_WORKER_REQUIRED_EVENTS: &[&str] = &["OperationWorkerSignalEvent"];
+pub const RULES_WORKER_REQUIRED_EVENTS: &[&str] = &["OperationWorkerSignalEvent", "KeyIndicatorChangedEvent"];
 
 pub const RULES_WORKER_HANDLED_EVENTS: &[&str] = &[
     "DaliInputEventObservedEvent",
@@ -47,6 +48,10 @@ pub const RULES_WORKER_HANDLED_EVENTS: &[&str] = &[
     "ButtonPortModeChangedEvent",
     "Dali103ButtonSettingsReadEvent",
     "DaliLampPowerReadEvent",
+    "GroupMatrixChangedEvent",
+    "ButtonPresenceChangedEvent",
+    "Dali103ButtonStatusReadEvent",
+    "KeyActionsChangedEvent",
 ];
 
 #[derive(Debug, Default)]
@@ -92,6 +97,7 @@ struct RulesWorker {
     confirmations: Option<BusSubscriberRx>,
     pending: PendingCluster,
     recentring: Recentring,
+    indicators: Indicators,
     chain_sequence: std::cell::Cell<u32>,
     left_to_others: bool,
 }
@@ -111,6 +117,7 @@ dali2rust_contracts::dispatch_bus_commands! {
     RuleCommitCommand(commit) => worker.on_commit(correlation_id, commit),
     RuleEnableCommand(toggle) => worker.on_enable(correlation_id, toggle),
     RuleRunCommand(run) => worker.on_run(correlation_id, run),
+    KeyOwnStateSetCommand(set) => worker.on_own_state(correlation_id, set),
 }
 
 pub struct RulesWorkerSeams {
@@ -193,6 +200,7 @@ impl RulesWorker {
             confirmations: seams.confirmations,
             pending: PendingCluster::default(),
             recentring: Recentring::default(),
+            indicators: Indicators::default(),
             chain_sequence: std::cell::Cell::new(0),
             left_to_others: false,
         }
@@ -205,6 +213,7 @@ impl RulesWorker {
             let now = self.world.now_ms();
             let due = self.tick_due_ms(last_tick_ms);
             let wait_ms = self.recentring.wait_ms(self.pending.wait_ms(due.saturating_sub(now)));
+            let wait_ms = self.indicators.wait_ms(now, wait_ms);
             let wait = std::time::Duration::from_millis(wait_ms.max(1));
             match self.liveness.while_turning(|| rx.recv_timeout(wait)) {
                 Ok(frame) => self.on_frame(frame),
@@ -217,6 +226,7 @@ impl RulesWorker {
                 self.on_tick();
                 last_tick_ms = now;
             }
+            self.light_the_keys();
         }
     }
 
@@ -256,6 +266,7 @@ impl RulesWorker {
                 if moves_cluster_state(&ev.payload) {
                     self.feed_cluster_edges();
                 }
+                self.follow_the_lights(&ev.payload);
             }
             BusFrame::Confirmation(_) => {}
         }
@@ -275,6 +286,7 @@ impl RulesWorker {
         for knob in self.recentring.unanswered(now) {
             self.engine.recentre_refused(knob, now);
         }
+        self.indicators.send_the_lost_again(now);
         self.feed(EngineInput::Tick, None);
     }
 }

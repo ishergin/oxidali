@@ -7,6 +7,7 @@ pub mod presence;
 pub mod relay;
 pub mod runtime;
 pub mod sequence;
+pub mod switches;
 
 pub use runtime::{
     command_refusal, fixed_boot_epoch, mixed_boot_epoch, BlockState, spawn_cluster_worker, wall_clock_now, ClusterComposition, ClusterCounters,

@@ -439,6 +439,7 @@ pub(crate) struct MqttWorkerDeps {
     pub role: Arc<dyn dali2rust_domain::registry::DaliSettingsReadPort>,
     pub secret: Arc<dyn dali2rust_domain::registry::HomeAssistantSecretReadPort>,
     pub rule_topics: Arc<dyn dali2rust_mqtt_runtime::RuleTopicsReadPort>,
+    pub key_lights: Arc<dyn dali2rust_mqtt_runtime::KeyLightsReadPort>,
     pub version: &'static str,
     pub adapter_count: u8,
 }
@@ -469,6 +470,7 @@ fn spawn_mqtt_worker_thread(
             adapter_count: deps.adapter_count,
             role: deps.role,
             rule_topics: deps.rule_topics,
+            key_lights: deps.key_lights,
             cluster,
         },
     )

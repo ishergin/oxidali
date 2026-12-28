@@ -42,6 +42,7 @@ pub mod dali_command_body;
 mod json_node;
 pub mod json_util;
 pub mod key_actions;
+pub mod key_indicators;
 pub mod relay_answer;
 
 pub use adapter_state::{

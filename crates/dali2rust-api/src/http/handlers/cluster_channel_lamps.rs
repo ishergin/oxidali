@@ -53,6 +53,7 @@ pub struct ClusterChannelLampsDeps {
     pub lamps: Arc<dyn ClusterLampsApplyReadPort>,
     pub operations: Arc<dyn OperationReadPort>,
     pub cluster_lamps: Arc<dyn ClusterLampsHttpState>,
+    pub cluster: Arc<dyn ClusterInfoHttpState>,
 }
 
 fn invalid() -> HttpResponse {
@@ -70,6 +71,12 @@ pub(crate) fn conflict(message: &str, subject: Value) -> HttpResponse {
 #[must_use]
 pub fn lamps_in_progress() -> HttpResponse {
     conflict(CLUSTER_LAMPS_IN_PROGRESS, Value::Null)
+}
+
+pub(crate) fn refuse_a_switch(cluster: &dyn ClusterInfoHttpState, record: ClusterRecordRef) -> Answer<()> {
+    let is_switch = cluster.switch(record.number).is_some_and(|held| held.record == record);
+    let refusal = || conflict(ClusterRecordConflict::ChannelIsASwitch.message(), serde_json::json!({ "channel": record.number }));
+    if is_switch { Err(refusal()) } else { Ok(()) }
 }
 
 fn uint<T: TryFrom<u64>>(obj: &JsonObject, key: &str) -> Answer<T> {
@@ -116,6 +123,7 @@ impl ClusterChannelLampsDeps {
     }
 
     fn request(&self, channel: &ChannelLamps) -> Answer<ClusterLampsRequest> {
+        refuse_a_switch(&*self.cluster, channel.record)?;
         let (adapter, number) = (CLUSTER_LAMP_ADAPTER, channel.record.number);
         let request = ClusterLampsRequest { adapter, record: channel.record, lamps: channel.lamps, release: channel.lamps == 0 };
         match self.held(adapter, number) {

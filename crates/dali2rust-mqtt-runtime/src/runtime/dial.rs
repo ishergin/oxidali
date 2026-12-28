@@ -541,6 +541,7 @@ mod tests {
             adapter_count: 1,
             role: Arc::new(ActiveRole),
             rule_topics: Arc::new(crate::client::MockRuleTopics::default()),
+            key_lights: Arc::new(crate::client::MockKeyLights::default()),
             cluster: crate::runtime::face::ClusterHaPorts::detached(),
         }
     }

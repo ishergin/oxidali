@@ -146,9 +146,12 @@ pub(crate) fn check_link(inner: &Inner, kind: ClusterRecordKind, link: &ClusterP
     let Some(index) = block_index(node, record.number) else {
         return Ok(());
     };
-    let live = inner.cluster_records.block(kind).entry_mark(index);
-    if live != Some(record.mark) {
+    let block = inner.cluster_records.block(kind);
+    if block.entry_mark(index) != Some(record.mark) {
         return Err(ClusterRefusal::Record(ClusterRecordConflict::RecordNotLive));
+    }
+    if block.is_a_switch(index) {
+        return Err(ClusterRefusal::Record(ClusterRecordConflict::ChannelIsASwitch));
     }
     Ok(())
 }
@@ -316,8 +319,8 @@ pub(crate) fn hydrate_scene_parts_inner(inner: &mut Inner, slice: &PersistableCl
 #[cfg(test)]
 mod tests {
     use dali2rust_contracts::msg::{
-        fixed_text_64, ClusterForwarding, ClusterRecordAction, ClusterRecordUpdateCommand, ClusterSettingsField,
-        ClusterSettingsUpdateCommand, ClusterTextField, ClusterTextUpdateCommand,
+        fixed_text_64, ClusterChannelKind, ClusterForwarding, ClusterRecordAction, ClusterRecordUpdateCommand,
+        ClusterSettingsField, ClusterSettingsUpdateCommand, ClusterTextField, ClusterTextUpdateCommand,
     };
     use dali2rust_domain::registry::ClusterSettingsReadPort;
 
@@ -366,11 +369,27 @@ mod tests {
     }
 
     fn own_record(store: &RegistryStore, kind: ClusterRecordKind, number: u8) -> ClusterRecordRef {
+        own_record_of(store, kind, number, ClusterChannelKind::Lamps)
+    }
+
+    fn own_record_of(store: &RegistryStore, kind: ClusterRecordKind, number: u8, holds: ClusterChannelKind) -> ClusterRecordRef {
         let node = store.cluster_settings_view().node_number;
-        let action = ClusterRecordAction::Create { number: Some(number), nonce: OWN_NONCE, node };
+        let action = ClusterRecordAction::Create { number: Some(number), nonce: OWN_NONCE, node, holds };
         let create = ClusterPatch::Record(ClusterRecordUpdateCommand { series: SERIES, kind, action });
         commit(store, vec![create]).expect("record created");
         reference(number, 1, OWN_NONCE)
+    }
+
+    #[test]
+    fn a_group_is_never_part_of_a_switch_of_this_node() {
+        let store = RegistryStore::with_adapter_count(1);
+        let switch = own_record_of(&store, CHANNEL, 4, ClusterChannelKind::Switch);
+        let refused = Err(ClusterRefusal::Record(ClusterRecordConflict::ChannelIsASwitch));
+        assert_eq!(put(&store, CHANNEL, 0, 3, link(switch, true)), refused);
+        assert_eq!(revision(&store, CHANNEL, 0, 3), None);
+        let with_lamps = RegistryStore::with_adapter_count(1);
+        let lamps = own_record(&with_lamps, CHANNEL, 4);
+        assert_eq!(put(&with_lamps, CHANNEL, 0, 3, link(lamps, true)), Ok(()));
     }
 
     #[test]
