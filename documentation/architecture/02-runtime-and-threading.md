@@ -224,8 +224,10 @@ registry locking → [06](06-registry-and-persistence.md).
 
 - The firmware builds `std` with `panic_abort`: a panic resets the chip.
 - The flashed image is the dev profile, with debug assertions on in every crate but
-  `dali2rust-dali-phy`, so a `debug_assert!` on a device path resets the chip like a
-  panic. An outcome the wire can produce is mapped to a defined value, never asserted.
+  `dali2rust-dali-phy` and the undefined-behaviour checks off in all of them
+  ([10](10-build-release-and-tooling.md) §Toolchain and cargo), so a `debug_assert!` on a
+  device path resets the chip like a panic. An outcome the wire can produce is mapped to a
+  defined value, never asserted.
 - Lock poisoning needs an unwinding panic, so it cannot happen on the device.
   `PoisonError` recovery helpers run only in host builds, where they keep one panicking
   test thread from cascading into unrelated failures. Poisoning is not a device failure

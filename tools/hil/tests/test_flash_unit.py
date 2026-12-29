@@ -317,3 +317,23 @@ def test_an_image_lands_in_a_directory_a_fresh_checkout_lacks(tmp_path, monkeypa
     _image_dir_seen(monkeypatch, seen)
     assert make(IMAGE_SPEC, tmp_path) == tmp_path / IMAGE_SPEC[key]
     assert seen == [(str(tmp_path / IMAGE_SPEC[key]), True)]
+
+
+@pytest.mark.parametrize("make", [flash.app_image, flash.merged_image])
+def test_an_image_is_measured_against_the_boards_own_slots(tmp_path, monkeypatch, make):
+    (tmp_path / IMAGE_SPEC["bootloader"]).write_bytes(b"")
+    commands = []
+    monkeypatch.setattr(flash.subprocess, "run",
+                        lambda cmd, **kwargs: commands.append(cmd) or _Ran(0))
+    make(IMAGE_SPEC, tmp_path)
+    table = commands[0].index("--partition-table")
+    assert commands[0][table + 1] == IMAGE_SPEC["partition_table"]
+
+
+def test_an_image_espflash_refuses_never_reaches_the_board(tmp_path, monkeypatch):
+    monkeypatch.setattr(flash.subprocess, "run", lambda cmd, **kwargs: _Ran(1))
+    monkeypatch.setattr(flash.wb_flash, "serve", lambda *_: pytest.fail("the image was served"))
+    monkeypatch.setattr(flash.requests, "post",
+                        lambda *_, **__: pytest.fail("the board was asked to update"))
+    with pytest.raises(RuntimeError, match="save-image failed"):
+        flash.deliver_ota(None, IMAGE_SPEC, tmp_path)

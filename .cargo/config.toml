@@ -6,7 +6,7 @@ flash = "run -p dali2rust-firmware --bin dali2rust --target riscv32imafc-esp-esp
 [target.riscv32imafc-esp-espidf]
 linker = "ldproxy"
 runner = "espflash flash --monitor --bootloader target/riscv32imafc-esp-espidf/debug/bootloader.bin --partition-table partitions-p4.csv"
-rustflags = ["--cfg", "espidf_time64"]
+rustflags = ["--cfg", "espidf_time64", "-Zub-checks=no"]
 
 [unstable]
 build-std = ["std", "panic_abort"]
