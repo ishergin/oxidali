@@ -474,12 +474,11 @@ record in a DT8 colour mode, and a record without colour keeps its mode.
 
 ### Hydration
 
-- There is no hydrate worker and no `RegistryHydratedEvent`. The store is built and
-  `hydrate_from_store` runs once during composition, on a one-shot thread with a large stack
-  that is joined before any worker starts and before HTTP is mounted: the store is a
-  multi-KiB value, which `main` has no room to build. Mutating HTTP is therefore never served
-  before hydration — by boot order, not by a gate. A change to the boot sequence keeps
-  "hydrate joins before HTTP mounts" or adds an explicit gate.
+- There is no hydrate worker and no `RegistryHydratedEvent`. The store is built, a
+  multi-KiB value `main` has no room for, and hydrated once during composition, on a
+  one-shot thread with a large stack that is joined before any worker starts and before HTTP
+  is mounted. Mutating HTTP is therefore never served before hydration — by boot order. A
+  change to the boot sequence keeps "hydrate joins before HTTP mounts" or adds an explicit gate.
 - An import and a standby's pull reach the store only through the registry worker: it
   flushes the dirty slices and any HCL switch still waiting, decodes each staged slice (a
   bank family in one batch — the rules banks, the input-device banks — is taken or refused

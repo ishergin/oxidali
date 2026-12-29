@@ -442,9 +442,9 @@ def test_the_report_shows_used_against_the_stack(tmp_path):
     assert "unmeasured" not in body or "dali_worker" not in body
 
 
-CENSUS_0_1_1167 = (
+FULL_CENSUS = (
     "2026-11-08T05:52:05.000 I (55804817) dali2rust_firmware::composition: task stack "
-    "hwm (B free, 40 tasks): log-uart=1912 dali-sniff=5620 bus_task=6156 "
+    "hwm (B free, 40 tasks): main=2308 log-uart=1912 dali-sniff=5620 bus_task=6156 "
     "dali_worker=6704 registry_worker=7572 mqtt_worker=5120 ota-worker=1740 "
     "arb-supervisor=1432 operation_tracker_worker=6640 apply_orchestrator=6544 "
     "fanout_projector_worker=6036 sniffer_translator_worker=6400 hcl-scheduler=5608 "
@@ -499,6 +499,16 @@ def test_an_httpd_missing_from_the_census_is_left_to_its_freshness_gate(tmp_path
     assert validity.stack_observation_gaps(lines) == ["httpd"]
 
 
+def test_the_callbacks_tasks_are_read_from_a_census_line_of_their_own():
+    lines = ["I (1) x: task stack hwm (B free, 36 tasks): registry_worker=3000 main=2308 ",
+             "I (2) x: task stack hwm (B free, callbacks): | observed: "
+             "httpd=10352@0x1234@40:fresh mqtt_task=missing "]
+    assert validity.stack_min_free(lines) == {"registry_worker": 3000, "main": 2308, "httpd": 10352}
+    assert validity.stack_observation_gaps(lines) == []
+    stale = [lines[0], lines[1].replace(":fresh", ":stale")]
+    assert validity.stack_observation_gaps(stale) == ["httpd"]
+
+
 def test_a_run_with_no_census_names_no_orphan(tmp_path):
     assert validity.stack_budget_orphans({}, _stack_budget(tmp_path)) == []
 
@@ -506,9 +516,9 @@ def test_a_run_with_no_census_names_no_orphan(tmp_path):
 def test_every_shipped_budget_line_is_spelled_as_the_census_prints_it():
     budget = validity.load_stack_budget()
     unmeasured = {task for task, (_, used) in budget.items() if used == validity.NOT_MEASURED}
-    min_free = validity.stack_min_free([CENSUS_0_1_1167])
+    min_free = validity.stack_min_free([FULL_CENSUS])
     assert set(validity.stack_budget_orphans(min_free, budget)) <= unmeasured | {"cluster_relay"}
-    no_client = re.sub(r" ws-client=\d+", "", CENSUS_0_1_1167)
+    no_client = re.sub(r" ws-client=\d+", "", FULL_CENSUS)
     min_free = validity.stack_min_free([no_client])
     assert "ws-client" in validity.stack_budget_orphans(min_free, budget)
     assert set(validity.stack_budget_dead_lines(min_free, budget)) <= unmeasured
@@ -516,7 +526,7 @@ def test_every_shipped_budget_line_is_spelled_as_the_census_prints_it():
 
 def test_the_cluster_relay_is_reported_on_demand_until_a_run_relays():
     budget = validity.load_stack_budget()
-    min_free = validity.stack_min_free([CENSUS_0_1_1167])
+    min_free = validity.stack_min_free([FULL_CENSUS])
     assert "cluster_relay" in validity.stack_budget_orphans(min_free, budget)
     assert "cluster_relay" not in validity.stack_budget_dead_lines(min_free, budget)
 

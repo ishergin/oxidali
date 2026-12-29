@@ -176,6 +176,11 @@ fn publish_slice_result(
     );
 }
 
+#[inline(never)]
+fn new_registry_store(adapter_count: u8) -> Arc<RegistryStore> {
+    Arc::new(RegistryStore::with_adapter_count(adapter_count))
+}
+
 fn hydrated_store(
     adapter_count: u8,
     controller_hardware_id: Option<[u8; 6]>,
@@ -187,7 +192,7 @@ fn hydrated_store(
         dali2rust_bsp::std_thread_stack::HYDRATION_WORKER,
         dali2rust_bsp::esp_thread::StackHome::ExternalOnXip,
         || {
-            let store = Arc::new(RegistryStore::with_adapter_count(adapter_count));
+            let store = new_registry_store(adapter_count);
             if let Some(mac) = controller_hardware_id {
                 store.seed_home_assistant_controller_id(mac);
             }
