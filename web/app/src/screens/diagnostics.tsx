@@ -67,11 +67,11 @@ function SubscriberRows({
 
 function SpreadRow({ label: name, cells }: { label: string; cells: [string, number][] }) {
   return (
-    <div class="attr spread">
+    <div class="attr counts">
       <span class="k">{name}</span>
       <span class="v">
         {cells.map(([tag, value]) => (
-          <span class="cell" key={tag}>
+          <span class="count" key={tag}>
             <i>{tag}</i>
             {value.toLocaleString()}
           </span>

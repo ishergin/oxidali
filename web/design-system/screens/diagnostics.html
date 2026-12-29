@@ -102,13 +102,18 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 .attr .delta { font-family: var(--mono); font-size: 11px; color: var(--text-faint);
   min-width: 46px; text-align: right; }
 .attr .delta.live { color: var(--info); }
-/* A spread row compresses a small fixed array (Table 22 priorities, §9.13.1
-   classes) into one row: faint label under each value, no delta column — the
-   per-slot deltas would be five more numbers on a row that is already five. */
-.attr.spread { grid-template-columns: 1fr auto; }
-.attr.spread .v { display: flex; gap: 12px; }
-.attr.spread .cell { display: inline-flex; flex-direction: column; align-items: flex-end; }
-.attr.spread .cell i { font-style: normal; font-size: 9.5px; color: var(--text-faint); letter-spacing: .04em; }
+/* A counts row compresses a small fixed array (Table 22 priorities, §9.13.1
+   classes) into one row: faint label over each value, no delta column — the
+   per-slot deltas would be five more numbers on a row that is already five.
+   A count is a plain label and number with no frame, as wide as the wider of
+   the two; the gap is well over the space between digit groups, so 16 and
+   16 625 never read as one number. Counts that do not fit beside the row's
+   name drop under it, and wrap there on a phone; a number never breaks. The
+   class is not `cell`: that one is the 26 px square of the matrices. */
+.attr.counts { display: flex; flex-wrap: wrap; }
+.attr.counts .v { flex-wrap: wrap; gap: 4px 22px; margin-left: auto; }
+.attr.counts .count { display: inline-flex; flex-direction: column; align-items: flex-end; white-space: nowrap; }
+.attr.counts .count i { font-style: normal; font-size: 9.5px; color: var(--text-faint); letter-spacing: .04em; }
 /* Stale: a failed poll keeps the last sample on screen and says so in the
    header; the page turns into "unavailable" only when no sample ever arrived. */
 .chip { display: inline-flex; align-items: center; gap: 6px; padding: 2px 9px; border-radius: 999px;
@@ -297,9 +302,9 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
            bus's own state, as are the two load figures; none shows a change
            column.
 
-           The two spread rows close the card; they compress arrays that would
+           The two counts rows close the card; they compress arrays that would
            otherwise cost nine `.attr` rows: five Table 22 priorities and the
-           four §9.13.1 transaction classes, faint mono labels under the values. -->
+           four §9.13.1 transaction classes, faint mono labels over the values. -->
       <div class="card">
         <header><h3>DALI wire</h3></header>
         <div class="attr"><span class="k">Transactions started</span><span class="v">13 457</span><span class="delta live">+11</span></div>
@@ -328,16 +333,16 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
         <div class="attr"><span class="k">Wire ticks tx</span><span class="v">4 101 870</span><span class="delta live">+4 039</span></div>
         <div class="attr"><span class="k">Load permille</span><span class="v">370</span><span class="delta"></span></div>
         <div class="attr"><span class="k">Load own permille</span><span class="v">210</span><span class="delta"></span></div>
-        <div class="attr spread">
+        <div class="attr counts">
           <span class="k">Frames by priority</span>
           <span class="v">
-            <span class="cell"><i>P1</i>13 505</span><span class="cell"><i>P2</i>2 301</span><span class="cell"><i>P3</i>3 314</span><span class="cell"><i>P4</i>1 832</span><span class="cell"><i>P5</i>6 010</span>
+            <span class="count"><i>P1</i>13 505</span><span class="count"><i>P2</i>2 301</span><span class="count"><i>P3</i>3 314</span><span class="count"><i>P4</i>1 832</span><span class="count"><i>P5</i>6 010</span>
           </span>
         </div>
-        <div class="attr spread">
+        <div class="attr counts">
           <span class="k">Transactions by class</span>
           <span class="v">
-            <span class="cell"><i>user</i>2 301</span><span class="cell"><i>conf</i>3 314</span><span class="cell"><i>auto</i>1 832</span><span class="cell"><i>query</i>6 010</span>
+            <span class="count"><i>user</i>2 301</span><span class="count"><i>conf</i>3 314</span><span class="count"><i>auto</i>1 832</span><span class="count"><i>query</i>6 010</span>
           </span>
         </div>
       </div>
@@ -778,6 +783,27 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
         <header><h3>DALI wire</h3></header>
         <div class="attr"><span class="k">Transaction budget exceeded</span><span class="v fault">2</span><span class="delta live">+1</span></div>
         <div class="attr"><span class="k">Transaction leaks</span><span class="v fault">1</span><span class="delta"></span></div>
+      </div>
+    </div>
+
+    <div class="state-label"><span>DALI wire — counts in the millions, at the width of a phone</span><span class="ln"></span></div>
+    <!-- Worker counters are 32-bit and never reset, so a count of thirteen
+         characters is legal and the rows hold it at any width. -->
+    <div style="max-width: 362px">
+      <div class="card">
+        <header><h3>DALI wire</h3></header>
+        <div class="attr counts">
+          <span class="k">Frames by priority</span>
+          <span class="v">
+            <span class="count"><i>P1</i>8 175 432</span><span class="count"><i>P2</i>1 196 004</span><span class="count"><i>P3</i>1 003 314</span><span class="count"><i>P4</i>2 016 832</span><span class="count"><i>P5</i>16 625 010</span>
+          </span>
+        </div>
+        <div class="attr counts">
+          <span class="k">Transactions by class</span>
+          <span class="v">
+            <span class="count"><i>user</i>1 012 301</span><span class="count"><i>conf</i>1 003 314</span><span class="count"><i>auto</i>2 016 832</span><span class="count"><i>query</i>16 625 010</span>
+          </span>
+        </div>
       </div>
     </div>
 

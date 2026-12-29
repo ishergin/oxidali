@@ -190,10 +190,10 @@ a.btn { text-decoration: none; display: inline-block; }
 .attr { display: grid; grid-template-columns: 1fr 116px 104px; column-gap: 12px; row-gap: 3px;
   align-items: center; padding: 8px 14px; border-bottom: 1px solid var(--border); }
 .attr:last-child { border-bottom: none; }
-.attr.spread { grid-template-columns: 1fr auto; }
-.attr.spread .v { gap: 12px; }
-.attr.spread .cell { display: inline-flex; flex-direction: column; align-items: flex-end; }
-.attr.spread .cell i { font-style: normal; font-size: 9.5px; color: var(--text-faint); letter-spacing: .04em; }
+.attr.counts { display: flex; flex-wrap: wrap; }
+.attr.counts .v { flex-wrap: wrap; gap: 4px 22px; margin-left: auto; }
+.attr.counts .count { display: inline-flex; flex-direction: column; align-items: flex-end; white-space: nowrap; }
+.attr.counts .count i { font-style: normal; font-size: 9.5px; color: var(--text-faint); letter-spacing: .04em; }
 .attr .k { color: var(--text-muted); font-size: 13px; }
 .attr .k .ro { color: var(--text-faint); }
 .attr .v { font-family: var(--mono); font-size: 13px;
