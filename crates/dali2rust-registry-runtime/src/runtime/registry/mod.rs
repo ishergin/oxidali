@@ -65,6 +65,6 @@ pub use persistence_slices::{
     VIRTUAL_LAMPS_SLICE_VERSION,
 };
 pub use persistence::{HydrateCounts, PersistenceHydrateReport};
-pub use store::{DisplayCounts, PersistenceCounters, RegistryStore};
+pub use store::{DisplayCounts, DisplaySampleParts, PersistenceCounters, RegistryStore};
 pub(crate) use groups::{ForeignGroupWrite, ForeignReach};
 pub(crate) use scenes::ForeignSceneWrite;

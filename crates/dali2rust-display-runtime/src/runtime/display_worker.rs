@@ -501,6 +501,7 @@ impl Tick {
         self.sample = source.sample();
     }
 
+    #[inline(never)]
     fn fill(&mut self, dst: &mut ScreenState, facts: &Facts, now: Instant) {
         let sample = self.sample;
         dst.ip = facts.ip;
@@ -646,8 +647,8 @@ impl Worker {
     }
 
     fn run(mut self, ev: &BusSubscriberRx) {
-        let adapter_id = self.source.sample().adapter_id;
         let mut next_render = Instant::now() + render_gap(self.refresh());
+        let adapter_id = self.tick.sample.adapter_id;
         loop {
             let wait = next_render.saturating_duration_since(Instant::now());
             let facts = &mut self.facts;

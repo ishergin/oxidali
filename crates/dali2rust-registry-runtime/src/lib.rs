@@ -7,7 +7,7 @@ pub use runtime::registry::{
     decode_persistence_blob, encode_persistence_blob,     PersistableAdapterRow, PersistableAdapterSlice,
     PersistableGroupMatrixRow, PersistableGroupRecord, PersistableGroupsSlice,
     PersistablePhysicalDeviceRecord, PersistablePhysicalDevicesSlice, PersistableVirtualLampsSlice,
-    decode_versioned_slice, DisplayCounts, PersistableVlRecord, PersistenceCounters,
+    decode_versioned_slice, DisplayCounts, DisplaySampleParts, PersistableVlRecord, PersistenceCounters,
     PersistenceEnvelope,
     HydrateCounts,
     PersistenceHydrateReport,
