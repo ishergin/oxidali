@@ -29,6 +29,7 @@ import { withFrame } from '../src/screens/key-frames.js'
 
 const lamp = { scope: 'virtual_lamp', adapter_id: 0, id: 1 } as const
 const channel = { scope: 'cluster_channel', id: 2 } as const
+const everything = { scope: 'broadcast', adapter_id: 0 } as const
 const group = { scope: 'group', address: 3 } as const
 const toggle: KeyAction = { kind: 'toggle', targets: [lamp, channel], level: null }
 const off: ButtonDeed = { repeats: false, condition: { kind: 'always' }, lit: [{ command: 'off', target: group }], dark: [] }
@@ -45,6 +46,29 @@ test('another action keeps the lamps it can keep', () => {
   assert.deepEqual(actionOf('off', toggle), { kind: 'off', targets: [lamp, channel] })
   assert.deepEqual(actionOf('scene', toggle), { kind: 'scene', targets: [lamp], scene: 0 })
   assert.equal(actionOf('none', toggle), null)
+})
+
+test('a scene nobody chose lamps for starts with all of them, ready to save', () => {
+  const scene = actionOf('scene', null)
+  assert.deepEqual(scene, { kind: 'scene', targets: [everything], scene: 0 })
+  assert.equal(problemOf(scene), null)
+  assert.deepEqual(actionOf('scene', { ...toggle, targets: [] }), scene)
+})
+
+test('a scene does not widen a choice it cannot keep', () => {
+  const scene = actionOf('scene', { ...toggle, targets: [channel] })
+  assert.deepEqual(scene, { kind: 'scene', targets: [], scene: 0 })
+  assert.equal(problemOf(scene), 'Pick a lamp.')
+})
+
+test('all lamps of a scene do not pass to an action that would switch them', () => {
+  const scene = actionOf('scene', null)
+  assert.deepEqual(actionOf('off', scene), { kind: 'off', targets: [] })
+  assert.deepEqual(actionOf('off', actionOf('next_scene', scene)), { kind: 'off', targets: [] })
+  assert.equal(problemOf(actionOf('commands', scene)), 'Pick a lamp for every command.')
+  assert.deepEqual(actionOf('off', { kind: 'scene', targets: [everything, lamp], scene: 0 }), { kind: 'off', targets: [lamp] })
+  assert.deepEqual(actionOf('next_scene', scene), { kind: 'next_scene', targets: [everything], scenes: [0, 1] })
+  assert.deepEqual(actionOf('off', { ...toggle, targets: [everything] }), { kind: 'off', targets: [everything] })
 })
 
 test('dimming is offered only for a hold', () => {

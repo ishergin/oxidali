@@ -398,6 +398,21 @@ td { padding: 8px 14px; border-bottom: 1px solid var(--border-soft); height: 40p
 </div>
 </aside>
 
+  <div class="state-label"><span>A scene, just chosen</span><span class="ln"></span></div>
+  <!-- A scene starts with all lamps, because a lamp outside the scene does not react
+       to it; a group in their place recalls the scene in that group alone. Any other
+       action asks for its lamps, and does not take "all lamps" over from a scene:
+       there it would switch everything. A lamp or a group chosen before stays. -->
+<aside class="card"><header><h3 tabindex="-1">K2 · press</h3><span class="spacer"></span><span class="g" aria-hidden="true"><i></i></span></header>
+<div class="attr kf"><span class="k">Action</span><span class="v"><select class="sel" aria-label="Action"><option>Scene</option></select></span></div>
+<div class="attr kf"><span class="k">Lamps</span><span class="v"><span class="tg">all lamps<button aria-label="Remove all lamps">×</button></span><select class="sel" aria-label="Add lamps"><option>+ add</option></select></span></div>
+<div class="attr kf"><span class="k">Scene</span><span class="v"><select class="sel" aria-label="Scene"><option>вечер</option></select></span></div>
+<div class="attr kf"><span class="k">Without the controller<span class="rowhint">What the button does itself then.</span></span><span class="v"><button class="btn sm ghost">The same, once it is saved</button></span></div>
+<div class="foot"><span class="lost">Not saved</span><span class="spacer"></span><button class="btn ghost">Cancel</button>
+<button class="btn primary">Save</button>
+</div>
+</aside>
+
   <div class="state-label"><span>An action the button can only replace</span><span class="ln"></span></div>
 <aside class="card"><header><h3 tabindex="-1">K3 · press</h3><span class="spacer"></span><span class="g" aria-hidden="true"><i></i></span></header>
 <div class="attr kf"><span class="k">Action</span><span class="v"><select class="sel" aria-label="Action"><option value="none">Nothing</option><optgroup label="Actions"><option value="toggle">On / off</option><option value="level">On at a level</option><option value="off">Off</option><option value="scene">Scene</option><option value="cct">Colour temperature</option><option value="colour">Colour</option><option value="command">Commands…</option><option value="timer">On, then off by itself</option><option value="night" selected="">On / off, dim at night</option><option value="cycle">Next scene</option><option value="away">All off, leaving home</option></optgroup><optgroup label="Rules"><option value="own">Rule as text…</option></optgroup></select></span></div>
