@@ -820,7 +820,7 @@ mod tests {
     #[derive(Default)]
     struct LatchHal {
         low: bool,
-        falls_after_the_sample: bool,
+        falls_after_samples: u8,
         fell: bool,
         deaf: bool,
     }
@@ -828,9 +828,10 @@ mod tests {
     impl BitbangHal for LatchHal {
         fn bus_is_high(&mut self) -> bool {
             let high = !self.low;
-            if core::mem::take(&mut self.falls_after_the_sample) {
+            if self.falls_after_samples == 1 {
                 (self.low, self.fell) = (true, true);
             }
+            self.falls_after_samples = self.falls_after_samples.saturating_sub(1);
             high
         }
         fn bus_set_low(&mut self) {
@@ -916,13 +917,15 @@ mod tests {
 
     #[test]
     fn a_peer_whose_edge_falls_inside_our_last_tick_is_no_collision() {
-        let mut phy = driving_recessive();
-        for _ in 1..TX_HALF_BIT_TICKS {
+        for samples_before_it in 1..=2 {
+            let mut phy = driving_recessive();
+            for _ in 1..TX_HALF_BIT_TICKS {
+                phy.tick();
+            }
+            phy.hal.falls_after_samples = samples_before_it;
             phy.tick();
+            assert_eq!(phy.bus_state(), BusState::Tx, "after sample {samples_before_it}");
         }
-        phy.hal.falls_after_the_sample = true;
-        phy.tick();
-        assert_eq!(phy.bus_state(), BusState::Tx);
     }
 
     #[test]

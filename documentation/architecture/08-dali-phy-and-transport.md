@@ -97,8 +97,9 @@ stacks and memory → [07](07-memory-and-cores.md); the slice store →
   and may have rewritten its DTR — and is reported that tick as `SessionEvent::TxVoided`
   (→ `Overtaken`: nothing of ours reached the line; every other refusal of a busy line is
   `BusBusy`).
-- While we drive recessive the interrupt samples the line twice per half bit, 208 and 312 µs
-  after its own edge, so a foreign pulse shorter than a tick can fall between the samples.
+- While we drive recessive the interrupt samples the line 208 µs after its own edge and then on
+  every tick up to its next one, so a foreign pulse shorter than a tick can fall between the
+  samples.
   101 Table 23 lets a transmitter ignore such a pulse, but a receiver that it throws off may
   read the rest of our frame as another one: the last 17 bits of a 24-bit device command are a
   valid broadcast level (`FE xx`). The GPIO block latches the receive pin's falling edge in its
@@ -106,13 +107,14 @@ stacks and memory → [07](07-memory-and-cores.md); the slice store →
   interrupt. The interrupt clears the latch one tick after its own rising edge and reads it
   with every later sample of the recessive run, one half bit or two: an edge seen there is a
   collision, and the tail is never sent.
-- Two phases stay blind. An edge within a tick after our own rising edge is cleared unread. An
-  edge in the last tick before our own falling edge counts only if the line is free again when
-  that tick ends: a second controller sending the same frame a little ahead of us looks the
-  same, and only timestamped edges would tell them apart (gaps §1.9).
-- The latch proves itself on every frame: before each clear it must hold our own falling edge.
-  A frame in which it does not is reported once per boot as an error in the log; each frame
-  broken off on a pulse the samples missed is a warning.
+- Three phases stay blind. An edge within a tick after our own rising edge is cleared unread.
+  An edge in the last tick before our own falling edge counts only if the line is free again
+  when that tick ends: a second controller sending the same frame a little ahead of us looks the
+  same, and only timestamped edges would tell them apart (gaps §1.9). The transmitter ends with
+  the last half bit it holds, so nothing watches the last 0,75 ms of the stop condition.
+- The latch proves itself on every forward frame: before each clear it must hold our own falling
+  edge. A frame in which it does not is reported once per boot as an error in the log, and a
+  dead receiver looks the same; each frame broken off on a pulse the samples missed is a warning.
 - A collision is detected while we drive recessive; the interrupt drives the Table 25
   break, releases the line and checks it on the next tick (101 §9.1.4). A line still
   held means another master's break outlasted ours: the frame is reported as `Collision`

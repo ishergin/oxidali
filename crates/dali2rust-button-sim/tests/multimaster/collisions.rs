@@ -17,7 +17,8 @@ const SHORTEST_SETTLE_US: u64 = 13_400;
 const ARBITRATION_PROBE: Meant = (0xFF_FE3D, 24);
 const HALF_BIT_ON_THE_WIRE_US: u64 = 416;
 const PULSE_US: u64 = 83;
-const PULSE_AFTER_EDGE_US: std::ops::Range<u64> = 80..280;
+const PULSE_AFTER_EDGE_US: std::ops::Range<u64> = 80..300;
+const ANY_PULSE_AFTER_EDGE_US: std::ops::Range<u64> = 80..280;
 const PULSE_STEP: usize = 5;
 const PULSE_LENGTHS_US: [u64; 5] = [5, 20, 60, 150, 300];
 const GROUP_PROBE: Meant = (0x8B_FE3D, 24);
@@ -117,7 +118,7 @@ fn a_pulse_of_any_length_in_two_recessive_halves_breaks_the_frame_off() {
     let start = controller_told_to_ask(GROUP_PROBE).0.wait_for(GROUP_PROBE, SECOND).start;
     let edge = TWO_RECESSIVE_HALVES_OF_THE_GROUP_PROBE * HALF_BIT_ON_THE_WIRE_US;
     for length in PULSE_LENGTHS_US {
-        for after_edge in (PULSE_AFTER_EDGE_US.start..HALF_BIT_ON_THE_WIRE_US + PULSE_AFTER_EDGE_US.end).step_by(PULSE_STEP) {
+        for after_edge in (ANY_PULSE_AFTER_EDGE_US.start..HALF_BIT_ON_THE_WIRE_US + ANY_PULSE_AFTER_EDGE_US.end).step_by(PULSE_STEP) {
             assert_a_pulse_breaks_the_frame_off(GROUP_PROBE, start, edge + after_edge, length);
         }
     }

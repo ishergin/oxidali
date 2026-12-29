@@ -109,8 +109,9 @@ MULTIMASTER_SEEDS=17..17 cargo test -p dali2rust-button-sim --target aarch64-app
   ([ISSUE-216](../product-design/known-issues.md)). At 380 µs a half bit and slower it is
   told apart.
 - **A line touched inside the stop condition of our frame** (the first 2.4 ms after its last
-  edge) leaves the frame told as sent though receivers reject it. Only a transmitter that
-  ignores Table 22 can do this.
+  edge) in the last 0.75 ms of it, or by a pulse shorter than a tick within the first tick,
+  leaves the frame told as sent though receivers reject it. Only a transmitter that ignores
+  Table 22 can do this.
 - **A transmitter that is no multi-master** and starts inside a button's frame can form a
   valid frame with it. The button yields, as §9.1.3 asks; the standard relies on every
   other transmitter listening first.

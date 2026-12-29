@@ -3315,7 +3315,9 @@ mod tests {
                 }
             }
             assert_eq!(events(&core), (1, 0, 0), "the frame went out whole in the end");
-            (core.take_line_watch(), core.collision_restarts())
+            let told = core.take_line_watch();
+            assert_eq!(core.take_line_watch(), LineWatch { breaks_on_pulse: 0, echoes_missed: 0 }, "told once");
+            (told, core.collision_restarts())
         }
 
         #[test]
