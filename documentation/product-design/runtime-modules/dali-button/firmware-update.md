@@ -6,7 +6,7 @@
 **Границы:** маршруты, поля и отказы —
 [`button-firmware`](../../rest-api/resources/button-firmware.md); кадры и блок —
 [`dali-worker`](../dali-worker/README.md) §Part 105; сценарии —
-[`use-cases.md`](use-cases.md); экран — [`button-firmware`](../../web-ui/button-firmware.md).
+[`use-cases.md`](use-cases.md); экран — [`firmware`](../../web-ui/firmware.md#db4b-buttons).
 
 - **Пакет** готовит сборка прошивки; подписи у него нет. Браузер переводит текстовый файл в
   двоичный и грузит частями: тело запроса ограничено 64 КиБ. Части собираются в памяти, и

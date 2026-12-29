@@ -252,7 +252,7 @@ function useButtonFirmware() {
   return { firmware, loaded: state.data !== null, error: state.error, reload, candidates }
 }
 
-export function ButtonFirmwareScreen() {
+export function ButtonFirmwareSection() {
   const { known, asked } = useKnownButtons()
   const { firmware, loaded, error, reload, candidates } = useButtonFirmware()
   const [busy, setBusy] = useState(false)
@@ -278,15 +278,13 @@ export function ButtonFirmwareScreen() {
   const offered = firmware.package?.version ?? null
   const rows = firmwareRows(own ?? [], known, offered, update)
   const empty = emptyText(own, candidates.error)
-  if (!loaded) return <div class="empty" role="status">{error ? `Could not read it: ${error}` : 'Loading…'}</div>
   return (
-    <div class="button-firmware">
-      <div class="head">
-        <h1>{TITLE}</h1>
-        <span class="sub">System</span>
-      </div>
+    <section class="button-firmware" aria-labelledby="firmware-buttons">
+      <h2 id="firmware-buttons">DB4B buttons</h2>
       <div class="card">
-        {update === null ? (
+        {!loaded ? (
+          <div class="empty" role="status">{error ? `Could not read the button firmware: ${error}` : 'Loading…'}</div>
+        ) : update === null ? (
           <Choice held={firmware.package} rows={rows} readFor={asked ? (candidates.data?.file ?? null) : null} act={act} />
         ) : isRunning(update) ? (
           <Running update={update} rows={rows} busy={busy} cancel={() => void during(() => api.cancelOperation(update.operation_id))} />
@@ -300,8 +298,8 @@ export function ButtonFirmwareScreen() {
             leave={() => setLeft(update.operation_id)}
           />
         )}
-        {empty && <div class="empty" role="status">{empty}</div>}
+        {loaded && empty && <div class="empty" role="status">{empty}</div>}
       </div>
-    </div>
+    </section>
   )
 }

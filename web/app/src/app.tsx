@@ -8,7 +8,6 @@ import { OperationToasts } from './toast'
 import { Console } from './screens/console'
 import { Dashboard } from './screens/dashboard'
 import { DiagnosticsScreen } from './screens/diagnostics'
-import { ButtonFirmwareScreen } from './screens/button-firmware'
 import { FirmwareScreen } from './screens/firmware'
 import { DeviceDetail } from './screens/device-detail'
 import { Devices } from './screens/devices'
@@ -69,7 +68,6 @@ const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
       { href: '#/logs', icon: '☰', label: 'Log', match: ['logs'] },
       { href: '#/diagnostics', icon: '◔', label: 'Diagnostics', match: ['diagnostics'] },
       { href: '#/firmware', icon: '⇧', label: 'Firmware', match: ['firmware'] },
-      { href: '#/button-firmware', icon: '⇪', label: 'Button firmware', match: ['button-firmware'] },
     ],
   },
   {
@@ -219,8 +217,6 @@ function Screen() {
       return <DiagnosticsScreen />
     case 'firmware':
       return <FirmwareScreen />
-    case 'button-firmware':
-      return <ButtonFirmwareScreen />
     case 'settings-dali':
       return <SettingsDali />
     case 'settings-time':
