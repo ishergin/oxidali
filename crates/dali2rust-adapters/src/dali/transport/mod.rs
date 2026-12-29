@@ -8,6 +8,8 @@ pub mod sim;
 
 #[cfg(target_os = "espidf")]
 pub mod esp_idf;
+#[cfg(target_os = "espidf")]
+mod line_release;
 
 #[cfg_attr(
     not(target_os = "espidf"),

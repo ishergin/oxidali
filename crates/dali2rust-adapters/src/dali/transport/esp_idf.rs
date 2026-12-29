@@ -15,6 +15,7 @@ use esp_idf_svc::sys::{
     MALLOC_CAP_INTERNAL,
 };
 
+use super::line_release;
 use super::phy_interrupt::{self, PhyIsrLevel};
 use dali2rust_dali_phy::timer_alarm::PhyAlarmIsr;
 
@@ -342,6 +343,8 @@ impl EspIdfDaliTransport {
         // SAFETY: GPIO bank addresses are ESP-IDF constants mapped for life; `TransportInner` keeps the pins.
         let gpio =
             unsafe { RegisterGpio::new(tx_set_reg, tx_clr_reg, rx_in_reg, tx_mask, rx_mask) };
+        // SAFETY: the same mapped register and pad as above.
+        unsafe { line_release::arm(tx_clr_reg, tx_mask)? };
 
         let timer = new_phy_timer(level)?;
 

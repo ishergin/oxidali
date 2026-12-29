@@ -125,6 +125,11 @@ stacks and memory → [07](07-memory-and-cores.md); the slice store →
   `current_exchange()` read back.
 - Task-side waits sleep the intervals in which nothing can complete — the frame's own
   time on the wire — instead of polling through them.
+- A software reset leaves the pads as they were, and a transmit pad left dominant holds the
+  line down until the next image configures it: longer than a system failure, so every gear
+  goes to its failure level. `line_release` lets go of the line on both ways out: a shutdown
+  handler before `esp_restart`, which lets the frame on the wire end first, and a linker
+  wrap of `esp_panic_handler`, which runs in IRAM before the core dump is printed.
 
 ## Receive
 
