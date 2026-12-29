@@ -11,6 +11,8 @@ EXIT_RED, EXIT_MISSING, EXIT_UNCHECKED = 1, 2, 3
 ISR_SYMBOL_HINTS = ("dali2rust_dali_phy",)
 
 ENTRY_SYMBOLS = ("dali_phy_raw_isr", "dali_phy_alarm_isr")
+LINE_RELEASE_HINT = "line_release"
+PANIC_WRAP = "__wrap_esp_panic_handler"
 
 _FUNC = re.compile(r"^([0-9a-f]+) <(.+)>:")
 _TARGET = re.compile(r"#\s*([0-9a-f]{8})\s*<([^>]+)>")
@@ -104,6 +106,19 @@ def _classify(line):
     return "address"
 
 
+def _panic_wrap_called(dis):
+    current = None
+    for line in dis.splitlines():
+        m = _FUNC.match(line)
+        if m:
+            current = m.group(2)
+            continue
+        target = _DIRECT.search(line)
+        if target and target.group(2) == PANIC_WRAP and current != PANIC_WRAP:
+            return True
+    return False
+
+
 def main(argv):
     args = [a for a in argv[1:] if a != "--require-tools"]
     require_tools = "--require-tools" in argv[1:]
@@ -156,6 +171,12 @@ def main(argv):
     if outside:
         print("verify_dali_isr_iram: FAILED — interrupt entry point(s) linked outside IRAM: %s"
               % ", ".join(outside))
+        return EXIT_RED
+
+    if LINE_RELEASE_HINT in table and not _panic_wrap_called(dis):
+        print("verify_dali_isr_iram: FAILED — a panic does not release the DALI line: nothing "
+              "in IRAM calls %s" % PANIC_WRAP)
+        print("The firmware's build.rs passes --wrap=esp_panic_handler to its binary; is it lost?")
         return EXIT_RED
 
     if any(bad.values()):

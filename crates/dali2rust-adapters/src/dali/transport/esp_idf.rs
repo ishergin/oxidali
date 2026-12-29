@@ -344,7 +344,7 @@ impl EspIdfDaliTransport {
         let gpio =
             unsafe { RegisterGpio::new(tx_set_reg, tx_clr_reg, rx_in_reg, tx_mask, rx_mask) };
         // SAFETY: the same mapped register and pad as above.
-        unsafe { line_release::arm(tx_clr_reg, tx_mask)? };
+        unsafe { line_release::arm(tx_clr_reg, tx_mask) };
 
         let timer = new_phy_timer(level)?;
 

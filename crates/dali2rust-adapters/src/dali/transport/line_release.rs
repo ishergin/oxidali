@@ -17,11 +17,14 @@ static TX_MASK: AtomicU32 = AtomicU32::new(0);
 
 /// # Safety
 /// `clear_reg` is the mapped W1TC register of the transmit pad `mask` names, valid for the program's life.
-pub unsafe fn arm(clear_reg: *mut u32, mask: u32) -> Result<(), EspError> {
+pub unsafe fn arm(clear_reg: *mut u32, mask: u32) {
     TX_MASK.store(mask, Ordering::Relaxed);
     TX_CLEAR_REG.store(clear_reg, Ordering::Release);
     // SAFETY: `on_restart` is a plain function that lives for the program.
-    EspError::convert(unsafe { esp_register_shutdown_handler(Some(on_restart)) })
+    let registered = EspError::convert(unsafe { esp_register_shutdown_handler(Some(on_restart)) });
+    if let Err(err) = registered {
+        log::error!("DALI PHY: a restart will not release the line first: {err}");
+    }
 }
 
 extern "C" fn on_restart() {
@@ -55,10 +58,12 @@ unsafe extern "C" {
 }
 
 /// # Safety
-/// Called only by ESP-IDF's panic entry, which has stalled the other core and masked this one's interrupts.
+/// Called only by ESP-IDF's panic entry, which has stalled the other core; a watchdog's panic leaves interrupts on.
 #[unsafe(no_mangle)]
 #[link_section = ".iram1.dali_line_release"]
 pub unsafe extern "C" fn __wrap_esp_panic_handler(info: *mut core::ffi::c_void) {
+    // SAFETY: a register write; the chip resets after the dump, so nobody misses the interrupt.
+    unsafe { phy_interrupt::disable_alarm_interrupt() };
     release();
     // SAFETY: the linker's `--wrap` binds this to ESP-IDF's own handler, given its own argument.
     unsafe { __real_esp_panic_handler(info) }
