@@ -7,11 +7,11 @@ import { useLive } from '../hooks'
 import { nav } from '../router'
 import { errorMessage, notify } from '../toast'
 import { Field, Select } from './key-fields'
+import { EVERYTHING } from './key-form'
 import { LAYOUTS, type Layout, type Planned, otherButtons, planOf, sameKeys, twoScenes } from './key-layouts'
 import type { Lights } from './key-names'
 import { useButtons } from './use-buttons'
 
-const EVERYTHING: KeyTarget = { scope: 'broadcast', adapter_id: ADAPTER }
 const NO_ROWS: InputDeviceSummary[] = []
 
 const calledBy = (row: InputDeviceSummary) => row.name || `SA ${pad2(row.short_address)}`
