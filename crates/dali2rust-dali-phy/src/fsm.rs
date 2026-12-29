@@ -29,6 +29,8 @@ const fn ceil_ticks_for_window(min_us: u32, tick_us: u32) -> u8 {
 
 pub const COLLISION_BREAK_TICKS: u8 = ceil_ticks_for_window(COLLISION_BREAK_MIN_US, PHY_TICK_US);
 const COLLISION_CHECK_TICK: u8 = COLLISION_BREAK_TICKS + 2;
+const OWN_EDGE_SETTLED: u8 = TX_HALF_BIT_TICKS as u8 - 1;
+const HALF_BIT_OVER: u8 = 0;
 
 const BACKWARD_FRAME_HALF_BITS: u8 = 22;
 
@@ -284,14 +286,22 @@ impl<H: BitbangHal> DaliBitbangPhy<H> {
 
     #[inline]
     #[cfg_attr(target_os = "espidf", link_section = ".iram1.dali_phy")]
-    fn tx_collision_detected(&self, bus_is_high: u8) -> bool {
+    fn tx_collision_detected(&mut self, bus_is_high: u8) -> bool {
         let policy_ok = (self.collision_policy == CollisionPolicy::On)
             || (self.collision_policy == CollisionPolicy::Auto
                 && self.tx_hb_len != BACKWARD_FRAME_HALF_BITS);
-        policy_ok
-            && self.tx_high != 0
-            && bus_is_high == 0
-            && (self.tx_sp_cnt == 1 || self.tx_sp_cnt == 2)
+        if !policy_ok || self.tx_high == 0 || self.tx_hb_cnt == 0 {
+            return false;
+        }
+        if self.tx_sp_cnt == OWN_EDGE_SETTLED {
+            self.hal.forget_dominant_edge();
+            return false;
+        }
+        let held = bus_is_high == 0;
+        if self.tx_sp_cnt == HALF_BIT_OVER {
+            return !held && self.hal.dominant_edge_seen();
+        }
+        held || self.hal.dominant_edge_seen()
     }
 
     #[inline]
@@ -336,7 +346,7 @@ impl<H: BitbangHal> DaliBitbangPhy<H> {
                 self.tx_high = 1;
             }
             self.tx_hb_cnt = self.tx_hb_cnt.wrapping_add(1);
-            self.tx_sp_cnt = 4;
+            self.tx_sp_cnt = TX_HALF_BIT_TICKS as u8;
         }
         self.tx_sp_cnt = self.tx_sp_cnt.saturating_sub(1);
     }
@@ -774,6 +784,87 @@ mod tests {
 
         assert_eq!(phy.bus_state(), BusState::CollisionTx);
         assert_eq!(phy.poll_tx_state(), TxPollResult::Collision);
+    }
+
+    struct LatchHal {
+        bus_high: bool,
+        fell: bool,
+    }
+
+    impl BitbangHal for LatchHal {
+        fn bus_is_high(&mut self) -> bool {
+            self.bus_high
+        }
+        fn bus_set_low(&mut self) {
+            self.fell = true;
+        }
+        fn bus_set_high(&mut self) {}
+        fn forget_dominant_edge(&mut self) {
+            self.fell = false;
+        }
+        fn dominant_edge_seen(&mut self) -> bool {
+            self.fell
+        }
+    }
+
+    const TICKS_TO_THE_RECESSIVE_HALF: u32 = TX_ARM_LEAD_TICKS as u32 + TX_HALF_BIT_TICKS + 1;
+
+    fn driving_recessive() -> DaliBitbangPhy<LatchHal> {
+        let mut phy = DaliBitbangPhy::new(LatchHal { bus_high: true, fell: false });
+        let halfbits = HalfBitBuffer { data: [0b1010_1010; 9], length: 16 };
+        assert!(phy.start_tx(&halfbits));
+        for _ in 0..TICKS_TO_THE_RECESSIVE_HALF {
+            phy.tick();
+        }
+        phy
+    }
+
+    #[test]
+    fn our_own_edges_are_no_collision() {
+        let mut phy = driving_recessive();
+        for _ in 0..16 * TX_HALF_BIT_TICKS {
+            phy.tick();
+            assert_ne!(phy.bus_state(), BusState::CollisionTx);
+        }
+    }
+
+    #[test]
+    fn a_pulse_gone_before_the_next_sample_is_a_collision_wherever_it_falls() {
+        for ticks_into_the_half in 1..TX_HALF_BIT_TICKS {
+            let mut phy = driving_recessive();
+            for _ in 0..ticks_into_the_half {
+                phy.tick();
+            }
+            phy.hal.fell = true;
+            phy.tick();
+            assert_eq!(phy.bus_state(), BusState::CollisionTx, "{ticks_into_the_half} ticks after our edge");
+        }
+    }
+
+    #[test]
+    fn a_peer_that_is_a_little_ahead_with_the_same_frame_is_no_collision() {
+        let mut phy = driving_recessive();
+        for _ in 1..TX_HALF_BIT_TICKS {
+            phy.tick();
+        }
+        (phy.hal.fell, phy.hal.bus_high) = (true, false);
+        phy.tick();
+        assert_eq!(phy.bus_state(), BusState::Tx);
+    }
+
+    #[test]
+    fn an_edge_heard_before_our_frame_is_no_collision() {
+        let mut phy = driving_recessive();
+        while phy.bus_state() == BusState::Tx {
+            phy.tick();
+        }
+        assert_eq!(phy.poll_tx_state(), TxPollResult::Ok);
+        phy.hal.fell = true;
+        assert!(phy.start_tx(&HalfBitBuffer { data: [0b1010_1010; 9], length: 16 }));
+        for _ in 0..TICKS_TO_THE_RECESSIVE_HALF {
+            phy.tick();
+            assert_eq!(phy.bus_state(), BusState::Tx);
+        }
     }
 
     #[test]

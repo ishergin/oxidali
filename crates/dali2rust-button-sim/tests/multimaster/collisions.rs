@@ -14,6 +14,13 @@ const OFFSET_STEP: usize = 37;
 // IEC 62386-101 Table 25
 const RECOVER_US: std::ops::RangeInclusive<u64> = 4_000..=4_600;
 const SHORTEST_SETTLE_US: u64 = 13_400;
+const ARBITRATION_PROBE: Meant = (0xFF_FE3D, 24);
+const HALF_BIT_ON_THE_WIRE_US: u64 = 416;
+const PULSE_US: u64 = 83;
+const PULSE_AFTER_EDGE_US: std::ops::Range<u64> = 80..300;
+const PULSE_STEP: usize = 5;
+const RECESSIVE_HALVES_OF_THE_FIRST_BYTE: std::ops::RangeInclusive<u64> = 1..=17;
+const BROKEN_OFF_WITHIN_US: u64 = 2_000;
 
 fn assert_nothing_merged(rig: &Rig, what: &str) {
     assert!(rig.bus.merged.is_empty(), "{what}: a frame nobody sent: {:?}\n{}", rig.bus.merged, rig.trace(0));
@@ -64,6 +71,34 @@ fn a_controller_hit_anywhere_in_its_frame_sends_it_again_whole() {
                 heard.frame == Some(COMMAND) && heard.speakers.contains(&Speaker::Master(master))
             });
             assert!(heard, "{what}: told as sent, never heard\n{}", rig.trace(0));
+        }
+    }
+}
+
+fn controller_told_to_probe() -> (Rig, usize) {
+    let mut rig = Rig::default();
+    let master = rig.add_master(11);
+    rig.bus.run_for(100 * MILLISECOND);
+    rig.give(master, order(TransactionPriority::Automatic, &[ARBITRATION_PROBE]));
+    (rig, master)
+}
+
+#[test]
+fn a_pulse_shorter_than_a_tick_breaks_the_frame_off_before_its_tail() {
+    let start = controller_told_to_probe().0.wait_for(ARBITRATION_PROBE, SECOND).start;
+    for half in RECESSIVE_HALVES_OF_THE_FIRST_BYTE.step_by(2) {
+        for after_edge in PULSE_AFTER_EDGE_US.step_by(PULSE_STEP) {
+            let (mut rig, _) = controller_told_to_probe();
+            let at = start + half * HALF_BIT_ON_THE_WIRE_US + after_edge;
+            rig.bus.source(Speaker::Controller).change(at, true);
+            rig.bus.source(Speaker::Controller).change(at + PULSE_US, false);
+            rig.finish(SECOND);
+            let what = format!("{PULSE_US} us, {after_edge} us into half bit {half}\n{}", rig.trace(0));
+            let heard = &rig.bus.heard;
+            assert!(heard[0].end <= at + BROKEN_OFF_WITHIN_US, "the tail went out: {what}");
+            assert!(RECOVER_US.contains(&heard[1].idle_before), "{what}");
+            assert_eq!(heard[1].frame, Some(ARBITRATION_PROBE), "{what}");
+            assert_eq!(rig.told()[0].fault, None, "{what}");
         }
     }
 }

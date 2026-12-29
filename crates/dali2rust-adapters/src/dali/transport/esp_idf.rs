@@ -3,7 +3,7 @@ use core::time::Duration;
 use std::sync::atomic::{AtomicBool, AtomicPtr, Ordering};
 use std::sync::Arc;
 
-use esp_idf_svc::hal::gpio::{Input, Output, PinDriver, Pull};
+use esp_idf_svc::hal::gpio::{Input, InterruptType, Output, PinDriver, Pull};
 use esp_idf_svc::sys::EspError;
 use esp_idf_svc::sys::{
     esp_intr_free, esp_random, gptimer_alarm_cb_t, gptimer_config_t,
@@ -11,8 +11,8 @@ use esp_idf_svc::sys::{
     gptimer_event_callbacks_t, gptimer_handle_t, gptimer_new_timer,
     gptimer_register_event_callbacks, gptimer_start, gptimer_stop, heap_caps_aligned_alloc,
     intr_handle_t, soc_periph_gptimer_clk_src_t_GPTIMER_CLK_SRC_DEFAULT, GPIO_IN1_REG, GPIO_IN_REG,
-    GPIO_OUT1_W1TC_REG, GPIO_OUT1_W1TS_REG, GPIO_OUT_W1TC_REG, GPIO_OUT_W1TS_REG, MALLOC_CAP_8BIT,
-    MALLOC_CAP_INTERNAL,
+    GPIO_OUT1_W1TC_REG, GPIO_OUT1_W1TS_REG, GPIO_OUT_W1TC_REG, GPIO_OUT_W1TS_REG, GPIO_STATUS1_REG,
+    GPIO_STATUS1_W1TC_REG, GPIO_STATUS_REG, GPIO_STATUS_W1TC_REG, MALLOC_CAP_8BIT, MALLOC_CAP_INTERNAL,
 };
 
 use super::line_release;
@@ -79,6 +79,14 @@ fn out_regs(pin: u8) -> (*mut u32, *mut u32, u32) {
             GPIO_OUT1_W1TC_REG as *mut u32,
             1u32 << (pin - 32),
         )
+    }
+}
+
+fn edge_regs(pin: u8) -> (*const u32, *mut u32) {
+    if pin < 32 {
+        (GPIO_STATUS_REG as *const u32, GPIO_STATUS_W1TC_REG as *mut u32)
+    } else {
+        (GPIO_STATUS1_REG as *const u32, GPIO_STATUS1_W1TC_REG as *mut u32)
     }
 }
 
@@ -337,12 +345,16 @@ impl EspIdfDaliTransport {
         let tx_num = tx_pin.pin() as u8;
         let rx_num = rx_pin.pin() as u8;
         let tx = PinDriver::output(tx_pin)?;
-        let rx = PinDriver::input(rx_pin, Pull::Floating)?;
+        let mut rx = PinDriver::input(rx_pin, Pull::Floating)?;
+        rx.set_interrupt_type(InterruptType::NegEdge)?;
         let (tx_set_reg, tx_clr_reg, tx_mask) = out_regs(tx_num);
         let (rx_in_reg, rx_mask) = in_reg(rx_num);
+        let (edge_reg, edge_clr_reg) = edge_regs(rx_num);
         // SAFETY: GPIO bank addresses are ESP-IDF constants mapped for life; `TransportInner` keeps the pins.
-        let gpio =
-            unsafe { RegisterGpio::new(tx_set_reg, tx_clr_reg, rx_in_reg, tx_mask, rx_mask) };
+        let gpio = unsafe {
+            RegisterGpio::new(tx_set_reg, tx_clr_reg, rx_in_reg, tx_mask, rx_mask)
+                .with_edge_latch(edge_reg, edge_clr_reg)
+        };
         // SAFETY: the same mapped register and pad as above.
         unsafe { line_release::arm(tx_clr_reg, tx_mask) };
 

@@ -96,6 +96,15 @@ stacks and memory → [07](07-memory-and-cores.md); the slice store →
   and may have rewritten its DTR — and is reported that tick as `SessionEvent::TxVoided`
   (→ `Overtaken`: nothing of ours reached the line; every other refusal of a busy line is
   `BusBusy`).
+- While we drive recessive the interrupt samples the line twice per half bit, 208 and 312 µs
+  after its own edge, so a foreign pulse shorter than a tick can fall between the samples.
+  101 Table 23 lets a transmitter ignore such a pulse, but a receiver that it throws off may
+  read the rest of our frame as another one: the last 17 bits of a 24-bit device command are a
+  valid broadcast level (`FE xx`). The GPIO block latches the receive pin's falling edge in its
+  status register with the pin's interrupt left off; the interrupt clears the latch one tick
+  after its own edge and reads it with the later samples, so any dominant pulse from there on
+  is a collision and the tail is never sent. An edge that is still low when our half bit ends
+  is not one: a second controller sending the same frame a little ahead of us looks like that.
 - A collision is detected while we drive recessive; the interrupt drives the Table 25
   break, releases the line and checks it on the next tick (101 §9.1.4). A line still
   held means another master's break outlasted ours: the frame is reported as `Collision`
