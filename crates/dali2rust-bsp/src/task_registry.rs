@@ -94,13 +94,15 @@ pub fn unregister_current() {
     table().retain(|k| k.handle != handle);
 }
 
+#[cfg(target_os = "espidf")]
+pub fn current_stack_free() -> u32 {
+    // SAFETY: this reads the calling task's own stack watermark.
+    unsafe { esp_idf_svc::sys::uxTaskGetStackHighWaterMark(core::ptr::null_mut()) as u32 }
+}
+
 pub fn observe_current(name: &'static CStr) {
     #[cfg(target_os = "espidf")]
-    {
-        // SAFETY: this reads the calling task's own stack watermark.
-        let free = unsafe { esp_idf_svc::sys::uxTaskGetStackHighWaterMark(core::ptr::null_mut()) };
-        observe_current_with_free(name, free as u32);
-    }
+    observe_current_with_free(name, current_stack_free());
     #[cfg(not(target_os = "espidf"))]
     let _ = name;
 }

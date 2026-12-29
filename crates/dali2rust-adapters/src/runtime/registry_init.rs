@@ -24,17 +24,11 @@ pub(crate) fn init_registry_slice(
     wall_clock: Arc<dyn dali2rust_platform::wall_clock::WallClock>,
     persisted: Arc<dali2rust_redundancy_runtime::PersistedConfigMark>,
 ) -> RegistrySlice {
-    let store = new_registry_store(adapter_count);
-    if let Some(mac) = controller_hardware_id {
-        store.seed_home_assistant_controller_id(mac);
-    }
+    log_internal_free("before hydrate");
+    let store = hydrated_store(adapter_count, controller_hardware_id, persistence_slices.as_deref(), publisher);
+    log_internal_free("after hydrate");
     let reads = registry_read_handles(Arc::clone(&store));
     let counters = new_registry_counters();
-    if let Some(fs) = persistence_slices.clone() {
-        log_internal_free("before hydrate");
-        join_hydrate_registry_from_fs(store.clone(), publisher.clone(), fs, adapter_count);
-        log_internal_free("after hydrate");
-    }
     let http = wire_registry_http_ports(
         reads.worker,
         Arc::clone(&store),
@@ -99,10 +93,6 @@ pub(crate) struct RegistryHttpReadPorts {
     pub cluster_lamps: Arc<dyn dali2rust_domain::registry::ClusterLampsApplyReadPort>,
 }
 
-pub(crate) fn new_registry_store(adapter_count: u8) -> Arc<RegistryStore> {
-    Arc::new(RegistryStore::with_adapter_count(adapter_count))
-}
-
 pub(crate) fn new_registry_counters() -> Arc<RegistryWorkerCounters> {
     Arc::new(RegistryWorkerCounters::default())
 }
@@ -132,7 +122,7 @@ pub(crate) fn registry_read_handles(store: Arc<RegistryStore>) -> RegistryReadHa
     }
 }
 
-pub(crate) fn hydrate_registry_from_fs(
+fn hydrate_registry_from_fs(
     store: &RegistryStore,
     publisher: &BusPublisher,
     fs: &dyn SliceStore,
@@ -186,17 +176,31 @@ fn publish_slice_result(
     );
 }
 
-pub(crate) fn join_hydrate_registry_from_fs(
-    store: Arc<RegistryStore>,
-    publisher: BusPublisher,
-    fs: Arc<dyn SliceStore>,
+#[inline(never)]
+fn new_registry_store(adapter_count: u8) -> Arc<RegistryStore> {
+    Arc::new(RegistryStore::with_adapter_count(adapter_count))
+}
+
+fn hydrated_store(
     adapter_count: u8,
-) {
+    controller_hardware_id: Option<[u8; 6]>,
+    slices: Option<&dyn SliceStore>,
+    publisher: &BusPublisher,
+) -> Arc<RegistryStore> {
     dali2rust_bsp::esp_thread::run_on_named_stack_in(
         c"registry-hydrate",
         dali2rust_bsp::std_thread_stack::HYDRATION_WORKER,
         dali2rust_bsp::esp_thread::StackHome::ExternalOnXip,
-        || hydrate_registry_from_fs(&store, &publisher, fs.as_ref(), adapter_count),
+        || {
+            let store = new_registry_store(adapter_count);
+            if let Some(mac) = controller_hardware_id {
+                store.seed_home_assistant_controller_id(mac);
+            }
+            if let Some(slices) = slices {
+                hydrate_registry_from_fs(&store, publisher, slices, adapter_count);
+            }
+            store
+        },
     )
-    .expect("registry hydrate thread");
+    .expect("registry hydrate thread")
 }

@@ -416,26 +416,24 @@ fn log_task_stack_census() {
     dali2rust_bsp::task_registry::refresh_kernel_tasks(dali2rust_bsp::task_registry::KERNEL_TASKS);
     let mut rows = Vec::new();
     dali2rust_bsp::task_registry::snapshot_stack_free(&mut rows);
-    let mut line = String::new();
-    let mut n = rows.len();
-    for (name, free) in &rows {
-        let _ = write!(line, "{}={free} ", name.to_string_lossy());
-    }
-    n += write_observed_task_census(&mut line);
-    if n == 0 {
+    if rows.is_empty() {
         log::warn!("task stack hwm: MEASURED NOTHING — the task registry is empty");
         return;
     }
-    log::info!("task stack hwm (B free, {n} tasks): {line}");
+    rows.push((c"main", BOOT_STACK_FREE.load(Ordering::Relaxed)));
+    let mut line = String::new();
+    for (name, free) in &rows {
+        let _ = write!(line, "{}={free} ", name.to_string_lossy());
+    }
+    log::info!("task stack hwm (B free, {} tasks): {line}", rows.len());
+    log_observed_task_census();
 }
 
 #[cfg(target_os = "espidf")]
-fn write_observed_task_census(line: &mut String) -> usize {
-    let mut count = 0;
-    let _ = write!(line, "| observed: ");
+fn log_observed_task_census() {
+    let mut line = String::new();
     dali2rust_bsp::task_registry::for_each_observed(|sample, name| match sample {
         Some(sample) => {
-            count += 1;
             let freshness = if sample.fresh { "fresh" } else { "stale" };
             let _ = write!(
                 line,
@@ -451,10 +449,22 @@ fn write_observed_task_census(line: &mut String) -> usize {
             let _ = write!(line, "{}=missing ", name.to_string_lossy());
         }
     });
-    count
+    log::info!("task stack hwm (B free, callbacks): | observed: {line}");
 }
 
+#[cfg(target_os = "espidf")]
+static BOOT_STACK_FREE: AtomicU32 = AtomicU32::new(0);
+
+#[cfg(target_os = "espidf")]
+fn note_boot_stack() {
+    BOOT_STACK_FREE.store(dali2rust_bsp::task_registry::current_stack_free(), Ordering::Relaxed);
+}
+
+#[cfg(not(target_os = "espidf"))]
+fn note_boot_stack() {}
+
 fn run_event_loop() {
+    note_boot_stack();
     log::info!("Firmware initialized");
     dali2rust_bsp::alloc_probe::log_armed();
     let heap_check_s = heap_check_period_s();

@@ -1,4 +1,6 @@
 # <task as the census prints it> <stack bytes> <deepest use plus one interrupt frame, bytes>; -1 = not measured
+# The composition boot, 512 bytes of ESP-IDF's on top of the sdkconfig's; the task is gone afterwards.
+main                 12800   10620
 # The depth of inserting a newly discovered record; a settled registry goes far less deep.
 registry_worker      10240   8780
 httpd                20480   10512
