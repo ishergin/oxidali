@@ -426,7 +426,8 @@ fn log_task_stack_census() {
         log::warn!("task stack hwm: MEASURED NOTHING — the task registry is empty");
         return;
     }
-    log::info!("task stack hwm (B free, {n} tasks): {line}");
+    let main_free = BOOT_STACK_FREE.load(Ordering::Relaxed);
+    log::info!("task stack hwm (B free, {} tasks): main={main_free} {line}", n + 1);
 }
 
 #[cfg(target_os = "espidf")]
@@ -454,7 +455,19 @@ fn write_observed_task_census(line: &mut String) -> usize {
     count
 }
 
+#[cfg(target_os = "espidf")]
+static BOOT_STACK_FREE: AtomicU32 = AtomicU32::new(0);
+
+#[cfg(target_os = "espidf")]
+fn note_boot_stack() {
+    BOOT_STACK_FREE.store(dali2rust_bsp::task_registry::current_stack_free(), Ordering::Relaxed);
+}
+
+#[cfg(not(target_os = "espidf"))]
+fn note_boot_stack() {}
+
 fn run_event_loop() {
+    note_boot_stack();
     log::info!("Firmware initialized");
     dali2rust_bsp::alloc_probe::log_armed();
     let heap_check_s = heap_check_period_s();
