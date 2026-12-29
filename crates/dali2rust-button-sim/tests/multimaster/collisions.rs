@@ -14,6 +14,18 @@ const OFFSET_STEP: usize = 37;
 // IEC 62386-101 Table 25
 const RECOVER_US: std::ops::RangeInclusive<u64> = 4_000..=4_600;
 const SHORTEST_SETTLE_US: u64 = 13_400;
+const ARBITRATION_PROBE: Meant = (0xFF_FE3D, 24);
+const HALF_BIT_ON_THE_WIRE_US: u64 = 416;
+const PULSE_US: u64 = 83;
+const PULSE_AFTER_EDGE_US: std::ops::Range<u64> = 80..300;
+const ANY_PULSE_AFTER_EDGE_US: std::ops::Range<u64> = 80..280;
+const PULSE_STEP: usize = 5;
+const PULSE_LENGTHS_US: [u64; 5] = [5, 20, 60, 150, 300];
+const GROUP_PROBE: Meant = (0x8B_FE3D, 24);
+const TWO_RECESSIVE_HALVES_OF_THE_GROUP_PROBE: u64 = 3;
+const PEERS_APART_US: std::ops::RangeInclusive<i64> = -60..=60;
+const RECESSIVE_HALVES_OF_THE_FIRST_BYTE: std::ops::RangeInclusive<u64> = 1..=17;
+const BROKEN_OFF_WITHIN_US: u64 = 2_000;
 
 fn assert_nothing_merged(rig: &Rig, what: &str) {
     assert!(rig.bus.merged.is_empty(), "{what}: a frame nobody sent: {:?}\n{}", rig.bus.merged, rig.trace(0));
@@ -65,6 +77,62 @@ fn a_controller_hit_anywhere_in_its_frame_sends_it_again_whole() {
             });
             assert!(heard, "{what}: told as sent, never heard\n{}", rig.trace(0));
         }
+    }
+}
+
+fn controller_told_to_ask(frame: Meant) -> (Rig, usize) {
+    let mut rig = Rig::default();
+    let master = rig.add_master(11);
+    rig.bus.run_for(100 * MILLISECOND);
+    rig.give(master, order(TransactionPriority::Automatic, &[frame]));
+    (rig, master)
+}
+
+fn assert_a_pulse_breaks_the_frame_off(frame: Meant, start: u64, after: u64, length: u64) {
+    let (mut rig, _) = controller_told_to_ask(frame);
+    let at = start + after;
+    rig.bus.source(Speaker::Controller).change(at, true);
+    rig.bus.source(Speaker::Controller).change(at + length, false);
+    rig.finish(SECOND);
+    let what = format!("{length} us, {after} us into {frame:x?}\n{}", rig.trace(0));
+    let heard = &rig.bus.heard;
+    assert!(heard[0].end <= at + BROKEN_OFF_WITHIN_US, "the tail went out: {what}");
+    assert!(RECOVER_US.contains(&heard[1].idle_before), "{what}");
+    assert_eq!(heard[1].frame, Some(frame), "{what}");
+    assert_eq!(rig.told()[0].fault, None, "{what}");
+}
+
+#[test]
+fn a_pulse_shorter_than_a_tick_breaks_the_frame_off_before_its_tail() {
+    let start = controller_told_to_ask(ARBITRATION_PROBE).0.wait_for(ARBITRATION_PROBE, SECOND).start;
+    for half in RECESSIVE_HALVES_OF_THE_FIRST_BYTE.step_by(2) {
+        for after_edge in PULSE_AFTER_EDGE_US.step_by(PULSE_STEP) {
+            let after = half * HALF_BIT_ON_THE_WIRE_US + after_edge;
+            assert_a_pulse_breaks_the_frame_off(ARBITRATION_PROBE, start, after, PULSE_US);
+        }
+    }
+}
+
+#[test]
+fn a_pulse_of_any_length_in_two_recessive_halves_breaks_the_frame_off() {
+    let start = controller_told_to_ask(GROUP_PROBE).0.wait_for(GROUP_PROBE, SECOND).start;
+    let edge = TWO_RECESSIVE_HALVES_OF_THE_GROUP_PROBE * HALF_BIT_ON_THE_WIRE_US;
+    for length in PULSE_LENGTHS_US {
+        for after_edge in (ANY_PULSE_AFTER_EDGE_US.start..HALF_BIT_ON_THE_WIRE_US + ANY_PULSE_AFTER_EDGE_US.end).step_by(PULSE_STEP) {
+            assert_a_pulse_breaks_the_frame_off(GROUP_PROBE, start, edge + after_edge, length);
+        }
+    }
+}
+
+#[test]
+fn a_peer_with_the_same_question_a_little_apart_breaks_nothing() {
+    let start = controller_told_to_ask(ARBITRATION_PROBE).0.wait_for(ARBITRATION_PROBE, SECOND).start;
+    for apart in PEERS_APART_US {
+        let (mut rig, master) = controller_told_to_ask(ARBITRATION_PROBE);
+        collide(&mut rig, start, apart, ARBITRATION_PROBE);
+        rig.finish(SECOND);
+        let restarts = rig.bus.masters[master].isr().collision_restarts();
+        assert_eq!((restarts, rig.bus.heard.len()), (0, 1), "{apart} us\n{}", rig.trace(0));
     }
 }
 

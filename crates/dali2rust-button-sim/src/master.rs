@@ -79,13 +79,31 @@ struct Pins {
     pull: AtomicU32,
     release: AtomicU32,
     line: AtomicU32,
+    fell: AtomicU32,
+    forget: AtomicU32,
 }
 
 impl Pins {
     fn gpio(&self) -> RegisterGpio {
-        // SAFETY: the three words live in the `Arc` the master holds for as long as the session does.
+        // SAFETY: the five words live in the `Arc` the master holds for as long as the session does.
         unsafe {
             RegisterGpio::new(self.pull.as_ptr(), self.release.as_ptr(), self.line.as_ptr(), LINE_BIT, LINE_BIT)
+                .with_edge_latch(self.fell.as_ptr(), self.forget.as_ptr())
+        }
+    }
+}
+
+impl Pins {
+    fn see(&self, high: bool) {
+        if !high {
+            self.fell.store(LINE_BIT, Ordering::Relaxed);
+        }
+        self.line.store(u32::from(high), Ordering::Relaxed);
+    }
+
+    fn forget_the_edge_if_told(&self) {
+        if self.forget.swap(0, Ordering::Relaxed) != 0 {
+            self.fell.store(0, Ordering::Relaxed);
         }
     }
 }
@@ -449,11 +467,12 @@ impl Master {
         self.next_tick_ns += self.tick_ns;
         while self.edges.front().is_some_and(|&(at, _)| at <= now) {
             let (_, high) = self.edges.pop_front().expect("an edge was just seen");
-            self.wiring.line.pins.line.store(u32::from(high), Ordering::Relaxed);
+            self.wiring.line.pins.see(high);
         }
         let isr = &self.wiring.line.session.isr;
         // SAFETY: the bus is the only caller, one tick at a time, as the timer is on the board.
         unsafe { isr.tick() };
+        self.wiring.line.pins.forget_the_edge_if_told();
         let (pull, release) =
             (self.wiring.line.pins.pull.swap(0, Ordering::Relaxed), self.wiring.line.pins.release.swap(0, Ordering::Relaxed));
         if pull != 0 || release != 0 {

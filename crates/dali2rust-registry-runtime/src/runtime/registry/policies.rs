@@ -4,7 +4,6 @@ use dali2rust_contracts::msg::{
     PoliciesUpdateCommand, PolicyException, PolicyExceptionList, MAX_POLICY_EXCEPTIONS,
 };
 use dali2rust_domain::registry::{GearPolicyLevels, PoliciesReadPort, PoliciesView};
-use dali2rust_bsp::psram::PsramBox;
 
 use super::persistence_slices::PersistablePoliciesSlice;
 use super::physical_devices::PhysicalDeviceRecord;
@@ -89,11 +88,12 @@ impl PoliciesRecord {
 
 fn drift_flags(inner: &Inner) -> BTreeMap<(u8, u8), Option<bool>> {
     let policies = inner.policies.to_view();
-    let flag = |(&(adapter_id, short), record): (&(u8, u8), &PsramBox<PhysicalDeviceRecord>)| {
+    let mut flags = BTreeMap::new();
+    for (&(adapter_id, short), record) in inner.physical_devices.iter() {
         let held = held_levels(record);
-        ((adapter_id, short), policies.mismatch(exception(adapter_id, short), held))
-    };
-    inner.physical_devices.iter().map(flag).collect()
+        flags.insert((adapter_id, short), policies.mismatch(exception(adapter_id, short), held));
+    }
+    flags
 }
 
 pub(crate) fn device_policy_mismatch(

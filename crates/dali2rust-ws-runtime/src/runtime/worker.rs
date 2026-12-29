@@ -107,6 +107,7 @@ impl Timers {
         true
     }
 
+    #[inline(never)]
     fn next_wait(&self, now: Instant) -> Duration {
         let earliest = [
             (self.sniffer_flush, SNIFFER_FLUSH_INTERVAL),

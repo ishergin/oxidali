@@ -220,7 +220,8 @@ unsafe fn enable_alarm_interrupt() {
 }
 
 /// # Safety
-/// As [`enable_alarm_interrupt`]; called after `esp_intr_free`.
+/// As [`enable_alarm_interrupt`]; called after `esp_intr_free` or right before a reset, the panic path included.
+#[inline(always)]
 pub unsafe fn disable_alarm_interrupt() {
     let ena = PHY_TIMG_BASE.wrapping_add(TIMG_INT_ENA_OFFSET) as *mut u32;
     // SAFETY: see `enable_alarm_interrupt`.

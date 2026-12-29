@@ -24,6 +24,7 @@ fn main() {
     let target = std::env::var("TARGET").unwrap_or_default();
     if target.contains("espidf") {
         embuild::espidf::sysenv::output();
+        println!("cargo:rustc-link-arg-bin=dali2rust=-Wl,--wrap=esp_panic_handler");
     }
 }
 

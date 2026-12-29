@@ -39,7 +39,8 @@ stacks and memory → [07](07-memory-and-cores.md); the slice store →
   5 ms of enabling; any failure fails composition by name.
 - Level 5 is above every critical section and above ESP-IDF's level-4 IPC interrupt, so
   the tick may run inside a critical section of its own core. Nothing it touches may be
-  protected by one: atomics, SPSC cells, GPIO set/clear and the timer's registers, plus
+  protected by one: atomics, SPSC cells, GPIO set/clear, the GPIO interrupt status of the
+  receive pin and the timer's registers, plus
   the late-tick probe's lock-free reads of the kernel's per-core words and the interrupted
   frame (below).
 - `DALI2RUST_PHY_ISR_LEVEL=3` rebuilds the driver-owned interrupt
@@ -96,6 +97,24 @@ stacks and memory → [07](07-memory-and-cores.md); the slice store →
   and may have rewritten its DTR — and is reported that tick as `SessionEvent::TxVoided`
   (→ `Overtaken`: nothing of ours reached the line; every other refusal of a busy line is
   `BusBusy`).
+- While we drive recessive the interrupt samples the line 208 µs after its own edge and then on
+  every tick up to its next one, so a foreign pulse shorter than a tick can fall between the
+  samples.
+  101 Table 23 lets a transmitter ignore such a pulse, but a receiver that it throws off may
+  read the rest of our frame as another one: the last 17 bits of a 24-bit device command are a
+  valid broadcast level (`FE xx`). The GPIO block latches the receive pin's falling edge in its
+  status register with the pin's interrupt left off, so nothing else may configure that pin's
+  interrupt. The interrupt clears the latch one tick after its own rising edge and reads it
+  with every later sample of the recessive run, one half bit or two: an edge seen there is a
+  collision, and the tail is never sent.
+- Three phases stay blind. An edge within a tick after our own rising edge is cleared unread.
+  An edge in the last tick before our own falling edge counts only if the line is free again
+  when that tick ends: a second controller sending the same frame a little ahead of us looks the
+  same, and only timestamped edges would tell them apart (gaps §1.9). The transmitter ends with
+  the last half bit it holds, so nothing watches the last 0,75 ms of the stop condition.
+- The latch proves itself on every forward frame: before each clear it must hold our own falling
+  edge. A frame in which it does not is reported once per boot as an error in the log, and a
+  dead receiver looks the same; each frame broken off on a pulse the samples missed is a warning.
 - A collision is detected while we drive recessive; the interrupt drives the Table 25
   break, releases the line and checks it on the next tick (101 §9.1.4). A line still
   held means another master's break outlasted ours: the frame is reported as `Collision`
@@ -125,6 +144,13 @@ stacks and memory → [07](07-memory-and-cores.md); the slice store →
   `current_exchange()` read back.
 - Task-side waits sleep the intervals in which nothing can complete — the frame's own
   time on the wire — instead of polling through them.
+- A software reset leaves the pads as they were, and a transmit pad left dominant holds the
+  line down until the next image configures it: longer than a system failure, so every gear
+  goes to its failure level. `line_release` lets go of the line where software ends the
+  image: a shutdown handler before `esp_restart`, which waits for the frame on the wire to
+  end, and a linker wrap of `esp_panic_handler`, which runs in IRAM before the core dump is
+  printed. `scripts/verify_dali_isr_iram.py` proves on the linked binary that the panic
+  entry calls the wrap.
 
 ## Receive
 

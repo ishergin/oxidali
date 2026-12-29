@@ -6,6 +6,8 @@ pub struct RegisterGpio {
     rx_in_reg: *const u32,
     tx_mask: u32,
     rx_mask: u32,
+    edge_reg: *const u32,
+    edge_clr_reg: *mut u32,
 }
 
 impl RegisterGpio {
@@ -24,7 +26,16 @@ impl RegisterGpio {
             rx_in_reg,
             tx_mask,
             rx_mask,
+            edge_reg: core::ptr::null(),
+            edge_clr_reg: core::ptr::null_mut(),
         }
+    }
+
+    /// # Safety
+    /// The addresses are the live status register that latches the RX input's falling edge and its write-1-to-clear twin.
+    #[must_use]
+    pub const unsafe fn with_edge_latch(self, edge_reg: *const u32, edge_clr_reg: *mut u32) -> Self {
+        Self { edge_reg, edge_clr_reg, ..self }
     }
 }
 
@@ -46,11 +57,55 @@ impl BitbangHal for RegisterGpio {
         // SAFETY: write-1-to-clear register; only our bit is affected.
         unsafe { core::ptr::write_volatile(self.tx_clr_reg, self.tx_mask) }
     }
+
+    #[cfg_attr(target_os = "espidf", link_section = ".iram1.dali_phy")]
+    fn forget_dominant_edge(&mut self) {
+        if !self.edge_clr_reg.is_null() {
+            // SAFETY: write-1-to-clear register of `with_edge_latch`; only our bit is affected.
+            unsafe { core::ptr::write_volatile(self.edge_clr_reg, self.rx_mask) }
+        }
+    }
+
+    #[cfg_attr(target_os = "espidf", link_section = ".iram1.dali_phy")]
+    fn dominant_edge_seen(&mut self) -> bool {
+        // SAFETY: a status register whose validity `with_edge_latch`'s caller guarantees; null means none is wired.
+        !self.edge_reg.is_null() && unsafe { core::ptr::read_volatile(self.edge_reg) } & self.rx_mask != 0
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_edge_latch_is_read_and_cleared_through_the_receive_bit_alone() {
+        let (mut set, mut clr, input) = (0u32, 0u32, 0u32);
+        let (mut latched, mut clear) = (0b1101u32, 0u32);
+        let (status, status_clear) = (&raw const latched, &raw mut clear);
+
+        // SAFETY: the "registers" are live locals for the whole test.
+        let mut gpio = unsafe {
+            RegisterGpio::new(&raw mut set, &raw mut clr, &raw const input, 0b0100, 0b0010)
+                .with_edge_latch(status, status_clear)
+        };
+
+        assert!(!gpio.dominant_edge_seen(), "another pin's edge is not ours");
+        // SAFETY: same local, no reference to it is alive.
+        unsafe { core::ptr::write_volatile(&raw mut latched, 0b0010) };
+        assert!(gpio.dominant_edge_seen());
+        gpio.forget_dominant_edge();
+        assert_eq!(clear, 0b0010, "only the receive bit is cleared");
+    }
+
+    #[test]
+    fn a_pin_without_a_latch_sees_no_edge() {
+        let (mut set, mut clr, input) = (0u32, 0u32, 0u32);
+        // SAFETY: the "registers" are live locals for the whole test.
+        let mut gpio =
+            unsafe { RegisterGpio::new(&raw mut set, &raw mut clr, &raw const input, 1, 2) };
+        gpio.forget_dominant_edge();
+        assert!(!gpio.dominant_edge_seen());
+    }
 
     #[test]
     fn edges_hit_the_right_register_and_only_their_own_bit() {
