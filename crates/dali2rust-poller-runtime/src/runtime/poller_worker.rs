@@ -216,6 +216,7 @@ fn run_loop(ev_rx: BusSubscriberRx, conf_rx: BusSubscriberRx, deps: PollerWiring
     }
 }
 
+#[inline(never)]
 fn next_wait(state: &PollerState, next_probe_round: Option<Instant>) -> Duration {
     let now = Instant::now();
     let rest_ends = (state.rest_until > now && work_is_ready(state)).then_some(state.rest_until);

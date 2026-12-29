@@ -301,6 +301,7 @@ pub(crate) fn observe_buttons(watch: &mut ButtonWatch, deps: &PollerWiring) {
     }
 }
 
+#[inline(never)]
 fn tell_a_moved_pause(watch: &mut ButtonWatch, deps: &PollerWiring, adapter_id: u8) {
     let now = Instant::now();
     let owes = |segment: &&mut Segment| segment.owes_the_registry_a_word(deps.config.buttons.retry, now);
