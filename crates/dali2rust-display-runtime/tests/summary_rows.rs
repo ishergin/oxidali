@@ -368,3 +368,15 @@ fn an_event_for_another_adapter_does_not_reach_the_rows() {
         "adapter 1's fact must not take adapter 0's live row"
     );
 }
+
+#[test]
+fn the_rows_follow_the_adapter_the_source_names() {
+    let (_host, publisher, view, _w) = spawn_display_worker_on_bus(
+        BusConfig::default(),
+        DisplaySample { adapter_id: 1, ..healthy_sample() },
+    );
+    let mut own = applied(RuntimeSource::Api, Some(180), None);
+    own.registry_adapter_id = 1;
+    publish(&publisher, own);
+    wait_row(&view, 6, "A03 ON 180");
+}

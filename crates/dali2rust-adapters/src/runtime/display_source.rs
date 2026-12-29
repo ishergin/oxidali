@@ -6,7 +6,7 @@ use dali2rust_cluster_runtime::ClusterPresenceReadPort;
 use dali2rust_display_runtime::source::{ClusterGlance, ClusterMode, DisplaySample, DisplaySource};
 use dali2rust_platform::dali::{DaliWireCounters, PhySnifferCounters, WIRE_LOAD_FULL_PERMILLE};
 use dali2rust_platform::wall_clock::{TimeSource, WallClock};
-use dali2rust_registry_runtime::RegistryStore;
+use dali2rust_registry_runtime::{DisplaySampleParts, RegistryStore};
 
 pub(crate) struct ControllerDisplaySource {
     pub registry: Arc<RegistryStore>,
@@ -23,7 +23,13 @@ pub(crate) struct ControllerDisplaySource {
 
 impl DisplaySource for ControllerDisplaySource {
     fn sample(&self) -> DisplaySample {
-        let parts = self.registry.display_sample_parts(self.adapter_id);
+        self.with_registry_parts(self.registry.display_sample_parts(self.adapter_id))
+    }
+}
+
+impl ControllerDisplaySource {
+    #[inline(never)]
+    fn with_registry_parts(&self, parts: DisplaySampleParts) -> DisplaySample {
         let counts = parts.counts;
         DisplaySample {
             adapter_id: self.adapter_id,
@@ -53,9 +59,7 @@ impl DisplaySource for ControllerDisplaySource {
             cluster: cluster_glance(&*self.cluster),
         }
     }
-}
 
-impl ControllerDisplaySource {
     fn wire_load_permille(&self) -> u16 {
         let permille = self.wire.load_permille.load(Ordering::Relaxed);
         u16::try_from(permille.min(WIRE_LOAD_FULL_PERMILLE)).unwrap_or(u16::MAX)
