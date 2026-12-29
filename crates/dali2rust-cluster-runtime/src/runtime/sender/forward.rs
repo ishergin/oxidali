@@ -52,7 +52,7 @@ impl NodeSender<'_> {
 
     fn send_forwarded(&mut self, reading: &Reading, request: ClusterCommandCommand) {
         bump(&self.ports.counters.commands_forwarded_total);
-        let queued = Queued { correlation_id: CORRELATION_NONE, request, forwarded: true };
+        let queued = Queued { correlation_id: CORRELATION_NONE, request, forwarded: true, ran_here: false };
         self.admit_request(reading, queued);
     }
 

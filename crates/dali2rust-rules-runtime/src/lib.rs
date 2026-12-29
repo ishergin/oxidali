@@ -5,6 +5,7 @@ pub use runtime::engine::{
     GroupState, HclTargetKey, HclTargetState, InputEventKind, InputState, KnobAction, LampState, LightVerb,
     PartialReason, SunTimes, ViewCache, WallTime, WorldSnapshot, WorldView, MAX_CHAIN_DEPTH,
 };
+pub use runtime::cluster_pending::CLUSTER_ANSWER_WINDOW_MS;
 pub use runtime::cluster_port::{
     ClusterChannelReading, ClusterInputReading, ClusterLampReading, ClusterRead, ClusterReader, LinkedGroups, OwnPart, OwnParts,
     RulesClusterPort, MAX_OWN_PARTS,

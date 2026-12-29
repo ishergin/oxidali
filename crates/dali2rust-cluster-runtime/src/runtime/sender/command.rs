@@ -1,11 +1,11 @@
-use dali2rust_contracts::msg::{ClusterCommandCommand, ErrorCode};
+use dali2rust_contracts::msg::{ClusterCommandCommand, ClusterSourceClass, ErrorCode};
 use dali2rust_platform::liveness::monotonic_ms;
 
 use crate::frame::{encode, Action, Command, Frame, Header, Target};
 use crate::presence::OwnMode;
 
 use super::super::counters::bump;
-use super::super::execute::{is_supported, Gate, Stamp};
+use super::super::execute::{is_supported, Gate, Outcome, Stamp};
 use super::super::hint::{hint, publish_hint};
 use super::super::outgoing::{is_relative, Admission, Due, Queued, Repeat, TargetKey};
 use super::{confirm, ClusterWorkerPorts, NodeSender, Reading};
@@ -25,12 +25,34 @@ impl NodeSender<'_> {
         if let Some(cause) = self.refusal(&reading, request) {
             return self.refuse(correlation_id, ErrorCode::Conflict, cause);
         }
-        self.admit_request(&reading, Queued { correlation_id, request: request.clone(), forwarded: false });
+        let queued = Queued { correlation_id, request: request.clone(), forwarded: false, ran_here: false };
+        if self.mode == OwnMode::Listening {
+            self.keep_until_running(&reading, queued);
+        } else {
+            self.admit_request(&reading, queued);
+        }
+    }
+
+    fn keep_until_running(&mut self, reading: &Reading, queued: Queued) {
+        let ran_here = self.run_own_part(reading, &self.command_of(reading, &queued)).accepted > 0;
+        if queued.relative() {
+            count_unsent(self.ports, &queued);
+            let refused = (!ran_here).then_some((ErrorCode::Conflict, CLUSTER_NOT_RUNNING));
+            return confirm(&self.ports.publisher, queued.correlation_id, refused);
+        }
+        let now_ms = monotonic_ms();
+        let kept = self.outgoing.keep(Queued { ran_here: true, ..queued }, now_ms);
+        self.admitted(reading, kept, now_ms);
     }
 
     pub(super) fn admit_request(&mut self, reading: &Reading, queued: Queued) {
         let now_ms = monotonic_ms();
-        match self.outgoing.admit(queued, now_ms) {
+        let admission = self.outgoing.admit(queued, now_ms);
+        self.admitted(reading, admission, now_ms);
+    }
+
+    fn admitted(&mut self, reading: &Reading, admission: Admission, now_ms: u32) {
+        match admission {
             Admission::Now(queued) => self.send_command(reading, queued, now_ms),
             Admission::AfterCopy => {}
             Admission::Later { superseded } => self.delayed(superseded),
@@ -40,14 +62,19 @@ impl NodeSender<'_> {
 
     fn refusal(&self, reading: &Reading, request: &ClusterCommandCommand) -> Option<&'static str> {
         let node_number = reading.settings.node_number;
-        self.mode_refusal(reading).or_else(|| action_refusal(&request.action, node_number))
+        let of_mode = if request.source == ClusterSourceClass::Rules { rule_refusal } else { command_refusal };
+        self.refusal_by(reading, of_mode).or_else(|| action_refusal(&request.action, node_number))
     }
 
     pub(super) fn mode_refusal(&self, reading: &Reading) -> Option<&'static str> {
+        self.refusal_by(reading, command_refusal)
+    }
+
+    fn refusal_by(&self, reading: &Reading, of_mode: fn(OwnMode) -> Option<&'static str>) -> Option<&'static str> {
         if !reading.active {
             return Some(CONTROLLER_PASSIVE);
         }
-        command_refusal(self.mode)
+        of_mode(self.mode)
     }
 
     fn delayed(&self, superseded: Option<Queued>) {
@@ -68,13 +95,11 @@ impl NodeSender<'_> {
     }
 
     pub(super) fn carry_commands(&mut self, reading: &Reading, now_ms: u32) {
-        if let Some(cause) = self.mode_refusal(reading) {
-            let ports = self.ports;
-            for abandoned in self.outgoing.abandon() {
-                count_unsent(ports, &abandoned);
-                confirm(&ports.publisher, abandoned.correlation_id, Some((ErrorCode::Conflict, cause)));
-            }
+        if self.mode == OwnMode::Listening {
             return;
+        }
+        if let Some(cause) = self.mode_refusal(reading) {
+            return self.abandon_commands(cause);
         }
         while let Some(due) = self.outgoing.take_due(now_ms, reading.settings.share_input_events) {
             match due {
@@ -87,11 +112,33 @@ impl NodeSender<'_> {
         self.outgoing.prune(now_ms);
     }
 
+    pub(super) fn abandon_commands(&mut self, cause: &str) {
+        let ports = self.ports;
+        for abandoned in self.outgoing.abandon() {
+            count_unsent(ports, &abandoned);
+            confirm(&ports.publisher, abandoned.correlation_id, Some((ErrorCode::Conflict, cause)));
+        }
+    }
+
+    fn command_of(&self, reading: &Reading, queued: &Queued) -> Command {
+        let request = &queued.request;
+        let executed_on_wire = self.executed_on_wire(reading, &request.action, queued.forwarded);
+        let (source, hold_hcl, chain_depth) = (request.source, request.hold_hcl, request.chain_depth);
+        Command { action: request.action.clone(), source, hold_hcl, executed_on_wire, chain_depth }
+    }
+
+    fn hint_at(&self, reading: &Reading, command: &Command) {
+        publish_hint(&self.ports.publisher, self.ports.bus_id, hint(reading.settings.node_number, true, command));
+    }
+
+    fn run_own_part(&self, reading: &Reading, command: &Command) -> Outcome {
+        self.hint_at(reading, command);
+        self.execution.execute(&command.action, Stamp::of(command), Gate::Own)
+    }
+
     fn send_command(&mut self, reading: &Reading, queued: Queued, now_ms: u32) {
-        let Queued { correlation_id, request, forwarded } = queued;
-        let executed_on_wire = self.executed_on_wire(reading, &request.action, forwarded);
-        let (action, source, hold_hcl, chain_depth) = (request.action, request.source, request.hold_hcl, request.chain_depth);
-        let command = Command { action, source, hold_hcl, executed_on_wire, chain_depth };
+        let command = self.command_of(reading, &queued);
+        let correlation_id = queued.correlation_id;
         let header = self.next_header(reading);
         let key = TargetKey::of(&command.action);
         if !self.transmit_command(&header, &command) {
@@ -100,9 +147,10 @@ impl NodeSender<'_> {
             }
             return self.refuse(correlation_id, ErrorCode::ExecutionFailed, CLUSTER_SEND_FAILED);
         }
-        publish_hint(&self.ports.publisher, self.ports.bus_id, hint(reading.settings.node_number, true, &command));
-        if !forwarded {
-            self.execution.execute(&command.action, Stamp::of(&command), Gate::Own);
+        if queued.forwarded {
+            self.hint_at(reading, &command);
+        } else if !queued.ran_here {
+            self.run_own_part(reading, &command);
         }
         bump(&self.ports.counters.commands_sent_total);
         self.outgoing.sent(key, Repeat { header, command }, now_ms);
@@ -139,6 +187,13 @@ pub const fn command_refusal(mode: OwnMode) -> Option<&'static str> {
         OwnMode::Standby => Some(CONTROLLER_PASSIVE),
         OwnMode::Running => None,
         OwnMode::BindFailed | OwnMode::Listening | OwnMode::Waiting => Some(CLUSTER_NOT_RUNNING),
+    }
+}
+
+pub const fn rule_refusal(mode: OwnMode) -> Option<&'static str> {
+    match mode {
+        OwnMode::Listening => None,
+        settled => command_refusal(settled),
     }
 }
 

@@ -39,6 +39,24 @@ Feature: Cluster — a button of one node and the lamps of another
     Then lamps 20 and 21 on this bus turn on
     And lamps 20 and 21 of the neighbour turn on
 
+  @id:CLU-439
+  Scenario: A key drives the lamps of both nodes in the first seconds of the primary, while its cluster part still listens
+    Given every board switched on from now on pulses as rarely as a real one
+    When the neighbour loses power
+    Then this controller should eventually hear node 1 stay away
+    When the neighbour is switched on again
+    Then this controller should eventually hear node 1 again
+    When this controller loses power
+    Then the standby should eventually be active
+    When this controller is switched on again
+    Then the standby should eventually be passive
+    When a person holds key 1 of button 5 for 200 ms
+    Then lamps 20 and 21 on this bus turn on
+    And lamps 20 and 21 of the neighbour turn on
+    When a person holds key 2 of button 5 for 200 ms
+    Then lamps 20 and 21 on this bus turn off
+    And lamps 20 and 21 of the neighbour turn off
+
   @id:CLU-421
   Scenario: While the neighbour is dead a key drives what is left of the channel, and the neighbour follows again once it is back
     When a person holds key 1 of button 5 for 200 ms

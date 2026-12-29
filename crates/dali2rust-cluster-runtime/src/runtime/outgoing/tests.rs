@@ -19,7 +19,7 @@ fn setpoint(number: u8, level: u8) -> ClusterCommandCommand {
 }
 
 fn queued(correlation_id: u64, request: ClusterCommandCommand) -> Queued {
-    Queued { correlation_id, request, forwarded: false }
+    Queued { correlation_id, request, forwarded: false, ran_here: false }
 }
 
 fn repeat_of(request: &ClusterCommandCommand, seq: u32) -> Repeat {
@@ -169,7 +169,7 @@ fn a_forwarded_setpoint_and_a_command_given_here_keep_their_own_flag_through_the
     let mut outgoing = Outgoing::new();
     send(&mut outgoing, 1, setpoint(3, 100), START_MS);
     let inside = START_MS + COPY_GAP_MS;
-    let forwarded = Queued { correlation_id: CORRELATION_NONE, request: setpoint(3, 150), forwarded: true };
+    let forwarded = Queued { correlation_id: CORRELATION_NONE, request: setpoint(3, 150), forwarded: true, ran_here: false };
     assert_eq!(outgoing.admit(forwarded.clone(), inside), Admission::Later { superseded: None });
     let given_here = queued(4, setpoint(3, 200));
     assert_eq!(outgoing.admit(given_here.clone(), inside + 1), Admission::Later { superseded: Some(forwarded) });
@@ -188,7 +188,7 @@ fn warm_white() -> Option<ColorValue> {
 }
 
 fn forwarded(request: ClusterCommandCommand) -> Queued {
-    Queued { correlation_id: CORRELATION_NONE, request, forwarded: true }
+    Queued { correlation_id: CORRELATION_NONE, request, forwarded: true, ran_here: false }
 }
 
 fn waiting_after(earlier: Queued, later: Queued) -> Option<Due> {
@@ -420,7 +420,7 @@ fn a_channel_waits_for_nothing_on_another_channel_and_a_later_setpoint_never_rep
 }
 
 fn forwarded_as(correlation_id: u64, request: ClusterCommandCommand) -> Queued {
-    Queued { correlation_id, request, forwarded: true }
+    Queued { correlation_id, request, forwarded: true, ran_here: false }
 }
 
 #[test]
@@ -518,4 +518,60 @@ fn a_queued_input_event_is_not_taken_once_the_node_stops_sharing_them() {
     assert_eq!(outgoing.take_due(due_ms, !SHARED), Some(Due::Waiting(other)), "the command passes the held input");
     assert_eq!(outgoing.take_due(due_ms, !SHARED), None);
     assert_eq!(outgoing.abandon_inputs(), 1, "the input stays queued until the line abandons it");
+}
+
+fn ran_here(correlation_id: u64, request: ClusterCommandCommand) -> Queued {
+    Queued { correlation_id, request, forwarded: false, ran_here: true }
+}
+
+fn waiting_now(outgoing: &mut Outgoing, now_ms: u32) -> Vec<u64> {
+    let mut leaves = || match outgoing.take_due(now_ms, SHARED) {
+        Some(Due::Waiting(queued)) => Some(queued.correlation_id),
+        _ => None,
+    };
+    std::iter::from_fn(&mut leaves).collect()
+}
+
+#[test]
+fn a_kept_command_waits_even_on_an_idle_line_and_the_last_one_per_target_leaves_after_those_given_before_it() {
+    let mut outgoing = Outgoing::new();
+    assert_eq!(outgoing.keep(ran_here(1, setpoint(3, 100)), START_MS), Admission::AfterCopy);
+    assert_eq!(outgoing.keep(ran_here(2, setpoint(4, 100)), START_MS + 1), Admission::AfterCopy);
+    let superseded = Some(ran_here(1, setpoint(3, 100)));
+    assert_eq!(outgoing.keep(ran_here(3, setpoint(3, 150)), START_MS + 2), Admission::Later { superseded });
+    assert_eq!(waiting_now(&mut outgoing, START_MS + 4 * TARGET_SPACING_MS), [2, 3]);
+}
+
+#[test]
+fn commands_kept_in_one_millisecond_leave_in_the_order_they_were_given() {
+    let mut outgoing = Outgoing::new();
+    for number in [5, 3, 4] {
+        outgoing.keep(ran_here(u64::from(number), setpoint(number, 100)), START_MS);
+    }
+    assert_eq!(waiting_now(&mut outgoing, START_MS + TARGET_SPACING_MS), [5, 3, 4]);
+}
+
+#[test]
+fn a_kept_recall_is_not_lost_to_the_setpoint_after_it() {
+    let recall = LightVerb::Transition(LevelTransition::RecallMaxLevel);
+    let to_max = ClusterCommandCommand {
+        action: Action::Light { target: Target::Channel(channel(3)), verb: recall },
+        ..setpoint(3, 0)
+    };
+    let mut outgoing = Outgoing::new();
+    outgoing.keep(ran_here(1, to_max), START_MS);
+    assert_eq!(outgoing.keep(ran_here(2, setpoint(3, 90)), START_MS + 1), Admission::Later { superseded: None });
+    assert_eq!(outgoing.admit(queued(3, setpoint(3, 80)), START_MS + 2), Admission::Later { superseded: None });
+    assert_eq!(waiting_now(&mut outgoing, START_MS + TARGET_SPACING_MS), [1, 2, 3]);
+}
+
+#[test]
+fn a_kept_setpoint_keeps_the_fields_of_the_one_it_replaces_because_both_ran_here() {
+    let colour_only = LightSetpoint { power: PowerState::Unknown, level: None, color: warm_white() };
+    let mut outgoing = Outgoing::new();
+    outgoing.keep(ran_here(1, setpoint(3, 100)), START_MS);
+    outgoing.keep(ran_here(2, on_channel(3, colour_only, SourceClass::Operator)), START_MS + 1);
+    let both = LightSetpoint { power: PowerState::On, level: Some(100), color: warm_white() };
+    let due = outgoing.take_due(START_MS + TARGET_SPACING_MS, SHARED);
+    assert_eq!(due, Some(Due::Waiting(ran_here(2, on_channel(3, both, SourceClass::Operator)))));
 }

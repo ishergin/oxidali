@@ -1,7 +1,7 @@
 use dali2rust_contracts::msg::{ConfirmationEnvelope, DeliveryStatus, RulesPartialCause};
 
 pub const MAX_PENDING_CLUSTER_COMMANDS: usize = 16;
-pub const CLUSTER_ANSWER_WINDOW_MS: u64 = 3_000;
+pub const CLUSTER_ANSWER_WINDOW_MS: u64 = 5_000;
 pub const CLUSTER_ANSWER_POLL_MS: u64 = 20;
 const SUPERSEDED: &str = "superseded";
 

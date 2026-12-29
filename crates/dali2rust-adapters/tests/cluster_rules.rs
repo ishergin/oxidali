@@ -5,28 +5,39 @@ use dali2rust_adapters::dali::MockDaliTransport;
 use dali2rust_adapters::BusStackRuntime;
 use dali2rust_api::http::router::Router;
 use dali2rust_cluster_runtime::frame::{decode, Command, Frame, SourceClass};
+use dali2rust_cluster_runtime::presence::PresenceTiming;
+use dali2rust_cluster_runtime::relay::RelayComposition;
 use dali2rust_platform::dali::ObservedRawFrameKind;
-use dali2rust_rules_runtime::MAX_CHAIN_DEPTH;
-use dali2rust_test_support::{try_wait_until, ClusterHub};
+use dali2rust_platform::slice_store::SliceStore;
+use dali2rust_rules_runtime::{CLUSTER_ANSWER_WINDOW_MS, MAX_CHAIN_DEPTH};
+use dali2rust_test_support::{try_wait_until, ClusterHub, UnreadableSlices};
 use serde_json::{json, Value};
 
 mod cluster_node;
 
-use cluster_node::{stack_on, Board};
+use cluster_node::{stack_on, stack_storing, Board};
 
 const PULSE_PERIOD_MS: u32 = 250;
+const NEVER_DONE_LISTENING_MS: u32 = 600_000;
+const BOARD_PULSE_MS: u32 = PresenceTiming::PRODUCTION.pulse_period_ms();
 const SETTLE: Duration = Duration::from_secs(10);
 const QUIET: Duration = Duration::from_millis(1500);
 const OK: u16 = 200;
 const CREATED: u16 = 201;
 const ACCEPTED: u16 = 202;
+const CONFLICT: u16 = 409;
 const PRESS: [u8; 3] = [0x06, 0x80, 0x01];
+const OTHER_PRESS: [u8; 3] = [0x08, 0x80, 0x01];
 const GROUP_5_DAPC_200: u16 = 0x8AC8;
+const GROUP_5_DAPC_80: u16 = 0x8A50;
+const GROUP_5_STEP_UP: u16 = 0x8B03;
 const BROADCAST_RECALL_SCENE_6: u16 = 0xFF16;
 const BROADCAST_RECALL_SCENE_7: u16 = 0xFF17;
 const FIRST_RECALLS: usize = 2;
 const SECOND_RECALLS: usize = 3;
 const COPIES: usize = 2;
+const NEW_NAME: &str = "attic";
+const NEW_PORT: u16 = 47_123;
 
 struct Node {
     router: Router,
@@ -35,6 +46,7 @@ struct Node {
 }
 
 const FIRST: Board = Board { mac: [0x02, 0, 0, 0x0c, 0x0d, 0x01], address: [10, 0, 3, 1], epoch: 51 };
+const FIRST_AGAIN: Board = Board { epoch: 53, ..FIRST };
 const SECOND: Board = Board { mac: [0x02, 0, 0, 0x0c, 0x0d, 0x02], address: [10, 0, 3, 2], epoch: 52 };
 
 fn node_on(hub: &Arc<ClusterHub>, board: &Board) -> Node {
@@ -175,4 +187,121 @@ fn two_rules_answering_each_other_across_nodes_stop_at_the_chain_depth() {
     assert_eq!(first.sent_frames(), [BROADCAST_RECALL_SCENE_6; FIRST_RECALLS], "the first node's wire");
     assert_eq!(second.sent_frames(), [BROADCAST_RECALL_SCENE_7; SECOND_RECALLS], "the second node's wire");
     assert_eq!(first.rules_stat("chain_depth_exceeded"), 0);
+}
+
+struct Restarted {
+    hub: Arc<ClusterHub>,
+    slices: Arc<dyn SliceStore>,
+    second: Node,
+}
+
+impl Restarted {
+    fn after_a_shared_channel_and_these_rules(source: &str) -> Self {
+        let (hub, slices) = (Arc::new(ClusterHub::new()), Arc::new(UnreadableSlices::default()) as Arc<dyn SliceStore>);
+        let first = node_storing(&hub, (&FIRST, &slices), PULSE_PERIOD_MS);
+        let second = node_on(&hub, &SECOND);
+        first.join(0);
+        second.join(1);
+        assert!(try_wait_until(|| first.running() && second.running(), SETTLE), "both nodes run");
+        let channel = first.send("POST", "/api/v1/cluster/channels", r#"{"number":2,"name":"Corridor"}"#);
+        first.own_part("/api/v1/cluster/channel-parts/0/5", &channel);
+        second.knows("/api/v1/cluster/channels/2");
+        second.own_part("/api/v1/cluster/channel-parts/0/5", &channel);
+        first.load_rules(source);
+        drop(first);
+        drain(&hub);
+        Self { hub, slices, second }
+    }
+
+    fn first_pulsing_every(&self, period_ms: u32) -> Node {
+        let first = node_storing(&self.hub, (&FIRST_AGAIN, &self.slices), period_ms);
+        let listens = || first.read("/api/v1/cluster/status")["own"]["state"] == "listening";
+        assert!(try_wait_until(listens, SETTLE), "{}", first.read("/api/v1/cluster/status"));
+        first
+    }
+}
+
+fn node_storing(hub: &Arc<ClusterHub>, (board, slices): (&Board, &Arc<dyn SliceStore>), period_ms: u32) -> Node {
+    let wire = Arc::new(Mutex::new(MockDaliTransport::new()));
+    let kept = (RelayComposition::default(), Some(Arc::clone(slices)));
+    let (router, _hub, runtime) = stack_storing(hub, board, period_ms, Arc::clone(&wire), kept);
+    Node { router, wire, _runtime: runtime }
+}
+
+const TWO_KEYS: &str = concat!(
+    "rule \"bright\" cooldown 0ms {\n  when input(dev=3, inst=0) is any_event\n  do cluster.channel(2).on(level=200)\n}\n",
+    "rule \"dim\" cooldown 0ms {\n  when input(dev=4, inst=0) is any_event\n  do cluster.channel(2).on(level=80)\n}\n",
+);
+
+#[test]
+fn a_node_that_still_listens_runs_its_own_part_of_a_channel_at_once() {
+    let cluster = Restarted::after_a_shared_channel_and_these_rules(TWO_KEYS);
+    let first = cluster.first_pulsing_every(NEVER_DONE_LISTENING_MS);
+    first.observe(PRESS);
+    assert!(try_wait_until(|| first.sent_frames() == [GROUP_5_DAPC_200], SETTLE), "{:04X?}", first.sent_frames());
+    first.observe(OTHER_PRESS);
+    let both = || first.sent_frames() == [GROUP_5_DAPC_200, GROUP_5_DAPC_80];
+    assert!(try_wait_until(both, SETTLE), "{:04X?}", first.sent_frames());
+    let (sent, _) = commands_by(&cluster.hub, QUIET);
+    assert_eq!(sent, Vec::new(), "a listening node says nothing");
+    let refused = first.router.dispatch("PUT", "/api/v1/cluster/channels/2/target-state", br#"{"power":"off"}"#);
+    assert_eq!(refused.status, CONFLICT, "a request is told that the cluster does not run yet");
+    assert_eq!(first.sent_frames(), [GROUP_5_DAPC_200, GROUP_5_DAPC_80], "and does nothing here either");
+}
+
+#[test]
+fn the_neighbour_hears_the_last_command_of_a_listening_node_once_it_runs() {
+    let cluster = Restarted::after_a_shared_channel_and_these_rules(TWO_KEYS);
+    let first = cluster.first_pulsing_every(BOARD_PULSE_MS);
+    first.observe(PRESS);
+    assert!(try_wait_until(|| first.sent_frames() == [GROUP_5_DAPC_200], SETTLE), "{:04X?}", first.sent_frames());
+    first.observe(OTHER_PRESS);
+    let second = &cluster.second;
+    let followed = || second.sent_frames().last() == Some(&GROUP_5_DAPC_80);
+    assert!(try_wait_until(followed, SETTLE), "the second node's wire: {:04X?}", second.sent_frames());
+    let _ = commands_by(&cluster.hub, QUIET);
+    assert_eq!(first.sent_frames(), [GROUP_5_DAPC_200, GROUP_5_DAPC_80], "our own part ran each press once");
+}
+
+fn lets_go_of_what_it_kept_when(settings: &Value) {
+    let cluster = Restarted::after_a_shared_channel_and_these_rules(TWO_KEYS);
+    let first = cluster.first_pulsing_every(BOARD_PULSE_MS);
+    first.observe(PRESS);
+    assert!(try_wait_until(|| first.sent_frames() == [GROUP_5_DAPC_200], SETTLE), "{:04X?}", first.sent_frames());
+    first.send("PATCH", "/api/v1/cluster", &settings.to_string());
+    let runs = || first.read("/api/v1/cluster/status")["own"]["state"] == "running";
+    assert!(try_wait_until(runs, SETTLE), "{}", first.read("/api/v1/cluster/status"));
+    let (sent, _) = commands_by(&cluster.hub, QUIET);
+    assert_eq!(sent, Vec::new(), "a command kept for one cluster never leaves in another");
+}
+
+#[test]
+fn a_listening_node_that_joins_another_cluster_lets_go_of_what_it_kept() {
+    lets_go_of_what_it_kept_when(&json!({ "cluster_name": NEW_NAME }));
+}
+
+#[test]
+fn a_listening_node_that_joins_another_cluster_on_another_port_lets_go_of_what_it_kept() {
+    lets_go_of_what_it_kept_when(&json!({ "cluster_name": NEW_NAME, "port": NEW_PORT }));
+}
+
+#[test]
+fn a_rule_still_waits_for_its_answer_when_a_board_ends_listening() {
+    assert!(CLUSTER_ANSWER_WINDOW_MS > u64::from(PresenceTiming::PRODUCTION.listen_ms()));
+}
+
+#[test]
+fn a_step_of_a_listening_node_runs_here_and_never_leaves_late() {
+    let source = "rule \"up\" cooldown 0ms {\n  when input(dev=3, inst=0) is any_event\n  do cluster.channel(2).step_up()\n}\n";
+    let cluster = Restarted::after_a_shared_channel_and_these_rules(source);
+    let first = cluster.first_pulsing_every(BOARD_PULSE_MS);
+    first.observe(PRESS);
+    let counted = || first.read("/api/v1/stats")["cluster"]["relative_verbs_dropped_total"] == 1;
+    assert!(try_wait_until(counted, SETTLE), "{}", first.read("/api/v1/stats")["cluster"]);
+    assert!(try_wait_until(|| first.sent_frames() == [GROUP_5_STEP_UP], SETTLE), "{:04X?}", first.sent_frames());
+    assert_eq!(first.read("/api/v1/rules?format=json")["rules"][0]["runtime"]["last_error"], Value::Null, "the step ran");
+    assert!(try_wait_until(|| first.running(), SETTLE), "{}", first.read("/api/v1/cluster/status"));
+    let (sent, _) = commands_by(&cluster.hub, QUIET);
+    assert_eq!(sent, Vec::new(), "the step does not leave late");
+    assert_eq!(first.sent_frames(), [GROUP_5_STEP_UP], "and runs here once");
 }

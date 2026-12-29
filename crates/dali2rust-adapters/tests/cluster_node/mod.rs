@@ -10,6 +10,7 @@ use dali2rust_bus::BusConfig;
 use dali2rust_cluster_runtime::presence::PresenceTiming;
 use dali2rust_cluster_runtime::relay::RelayComposition;
 use dali2rust_platform::dali::DaliTransport;
+use dali2rust_platform::slice_store::SliceStore;
 use dali2rust_test_support::{try_wait_until, ClusterHub, ClusterHubBinder, MockNetworkLink};
 use serde_json::Value;
 
@@ -29,7 +30,7 @@ pub struct Board {
     pub epoch: u32,
 }
 
-#[allow(dead_code, reason = "a test crate that includes this module builds its stacks with one of the two")]
+#[allow(dead_code, reason = "a test crate that includes this module builds its stacks with one of the three")]
 pub fn stack_on<T: DaliTransport + Send + 'static>(
     hub: &Arc<ClusterHub>,
     board: &Board,
@@ -40,13 +41,24 @@ pub fn stack_on<T: DaliTransport + Send + 'static>(
     (router, runtime)
 }
 
-#[allow(dead_code, reason = "a test crate that includes this module builds its stacks with one of the two")]
+#[allow(dead_code, reason = "a test crate that includes this module builds its stacks with one of the three")]
 pub fn stack_relaying<T: DaliTransport + Send + 'static>(
     hub: &Arc<ClusterHub>,
     board: &Board,
     period_ms: u32,
     wire: Arc<Mutex<T>>,
     relay: RelayComposition,
+) -> (Router, Arc<WsHub>, Box<BusStackRuntime>) {
+    stack_storing(hub, board, period_ms, wire, (relay, None))
+}
+
+#[allow(dead_code, reason = "a test crate that includes this module builds its stacks with one of the three")]
+pub fn stack_storing<T: DaliTransport + Send + 'static>(
+    hub: &Arc<ClusterHub>,
+    board: &Board,
+    period_ms: u32,
+    wire: Arc<Mutex<T>>,
+    (relay, slices): (RelayComposition, Option<Arc<dyn SliceStore>>),
 ) -> (Router, Arc<WsHub>, Box<BusStackRuntime>) {
     let cluster = ClusterComposition {
         binder: Arc::new(ClusterHubBinder::new(Arc::clone(hub), board.address)),
@@ -56,5 +68,5 @@ pub fn stack_relaying<T: DaliTransport + Send + 'static>(
     };
     let link = MockNetworkLink::new(board.mac, Some(board.address), "cluster-node");
     let ports = HttpTestPorts { network_link: Some(Arc::new(link)), cluster: Some(cluster), ..HttpTestPorts::default() };
-    build_http_test_stack("0.1.0-test", wire, BusConfig::default(), DaliRuntimeConfig::default(), None, &[], ports)
+    build_http_test_stack("0.1.0-test", wire, BusConfig::default(), DaliRuntimeConfig::default(), slices, &[], ports)
 }

@@ -66,6 +66,7 @@ pub(crate) struct Queued {
     pub(crate) correlation_id: u64,
     pub(crate) request: ClusterCommandCommand,
     pub(crate) forwarded: bool,
+    pub(crate) ran_here: bool,
 }
 
 impl Queued {
@@ -84,7 +85,17 @@ impl Queued {
 
     fn folds_over(&self, earlier: &Self) -> bool {
         let same_source = self.request.source == earlier.request.source;
-        self.forwarded && earlier.forwarded && same_source && self.request.hold_hcl == earlier.request.hold_hcl
+        let both_ran = self.already_ran() && earlier.already_ran();
+        both_ran && same_source && self.request.hold_hcl == earlier.request.hold_hcl
+    }
+
+    fn lost_behind(&self, later: &Self) -> bool {
+        let setpoints = setpoint_of(&self.request.action).is_some() && setpoint_of(&later.request.action).is_some();
+        self.ran_here && !(setpoints && later.folds_over(self))
+    }
+
+    const fn already_ran(&self) -> bool {
+        self.forwarded || self.ran_here
     }
 
     pub(crate) const fn relative(&self) -> bool {
@@ -188,7 +199,8 @@ impl Line {
             }
             return self.push(queued, order);
         }
-        let replaceable = !crossed || self.crossings() >= CROSSED_LINE;
+        let lost = self.tail_mut().is_some_and(|(tail, _)| tail.lost_behind(&queued));
+        let replaceable = !(crossed || lost) || self.crossings() >= CROSSED_LINE;
         if let Some((tail, stamp)) = self.tail_mut().filter(|(tail, _)| replaceable && !tail.relative()) {
             let folded = queued.folded_over(Some(&*tail));
             *stamp = order;
@@ -301,9 +313,22 @@ impl Outgoing {
     }
 
     pub(crate) fn admit(&mut self, queued: Queued, now_ms: u32) -> Admission {
+        self.place(queued, self.copying(), now_ms)
+    }
+
+    pub(crate) fn keep(&mut self, queued: Queued, now_ms: u32) -> Admission {
+        let key = TargetKey::of(&queued.request.action);
+        let kept = self.place(queued, true, now_ms);
+        if let Some(slot) = self.slot_mut(key).filter(|slot| slot.line.len == 1) {
+            slot.sent_ms = now_ms.wrapping_sub(TARGET_SPACING_MS);
+        }
+        kept
+    }
+
+    fn place(&mut self, queued: Queued, copying: bool, now_ms: u32) -> Admission {
         self.prune(now_ms);
         let key = TargetKey::of(&queued.request.action);
-        let (copying, behind, crossed) = (self.copying(), self.behind_another(key), self.crossed_since_tail(key));
+        let (behind, crossed) = (self.behind_another(key), self.crossed_since_tail(key));
         let order = self.stamp();
         if let Some(slot) = self.slot_mut(key) {
             if behind || !slot.line.is_empty() || !slot.spaced(queued.spacing_ms(), now_ms) {
@@ -422,8 +447,12 @@ impl Outgoing {
     fn next_waiting(&self, now_ms: u32) -> Option<usize> {
         let lateness = |slot: &Slot| slot.waiting_due().map(|at_ms| now_ms.wrapping_sub(at_ms)).filter(|late| *late < HALF_CLOCK_MS);
         let free = self.slots.iter().enumerate().filter(|(_, slot)| self.first_in_order(slot));
-        let late = free.filter_map(|(index, slot)| lateness(slot).map(|late| (index, late)));
-        late.max_by_key(|(_, late)| *late).map(|(index, _)| index)
+        let late = free.filter_map(|(index, slot)| Some((index, lateness(slot)?, slot.line.head_order()?)));
+        let first = late.reduce(|first, next| {
+            let sooner = next.1 > first.1 || (next.1 == first.1 && earlier(next.2, first.2));
+            if sooner { next } else { first }
+        });
+        first.map(|(index, ..)| index)
     }
 
     fn copying(&self) -> bool {
