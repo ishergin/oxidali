@@ -1,4 +1,5 @@
 import type { ButtonDeed, ButtonStep, KeyAction, KeyRow, KeySaveBody, KeyStep, KeyTarget } from '../api/types.js'
+import { ADAPTER } from '../format.js'
 import { RAW_CHOICES, frameProblem, isRaw } from './key-frames.js'
 import { DEFAULT_MIREK, type KeyDraft, type KeyKind, type SimpleDeed, type TurnKind, WHITE, deedOf, isTurn, simpleOf, turnDeed, turnOf } from './key-view.js'
 
@@ -17,6 +18,7 @@ const COOLEST_KELVIN = 6500
 const DEFAULT_SECONDS = 120
 const DEFAULT_PAUSE_MS = 500
 export const HOLD = 'long_press_start'
+export const EVERYTHING: KeyTarget = { scope: 'broadcast', adapter_id: ADAPTER }
 
 export type Choice = KeyKind | 'none'
 
@@ -48,10 +50,18 @@ export function choicesFor(gesture: string): readonly (readonly [KeyKind, string
 
 const scenic = (target: KeyTarget) => target.scope !== 'cluster_channel'
 const targetsOf = (action: KeyAction | null): KeyTarget[] => (action && 'targets' in action ? action.targets : [])
+const recalls = (kind: Choice | undefined) => kind === 'scene' || kind === 'next_scene'
+
+function keptTargets(kind: Choice, before: KeyAction | null): KeyTarget[] {
+  const targets = targetsOf(before)
+  if (recalls(kind)) return targets.filter(scenic)
+  return recalls(before?.kind) ? targets.filter((target) => target.scope !== 'broadcast') : targets
+}
+
 const levelOf = (action: KeyAction | null): number | null => (action && 'level' in action ? action.level : null)
 
 export function actionOf(kind: Choice, before: KeyAction | null): KeyAction | null {
-  const targets = targetsOf(before)
+  const targets = keptTargets(kind, before)
   const level = levelOf(before)
   switch (kind) {
     case 'none':
@@ -64,7 +74,7 @@ export function actionOf(kind: Choice, before: KeyAction | null): KeyAction | nu
     case 'dim':
       return { kind, targets }
     case 'scene':
-      return { kind, targets: targets.filter(scenic), scene: 0 }
+      return { kind, targets: targetsOf(before).length === 0 ? [EVERYTHING] : targets, scene: 0 }
     case 'temperature':
       return { kind, targets, kelvin: DEFAULT_KELVIN, level }
     case 'colour':
@@ -74,7 +84,7 @@ export function actionOf(kind: Choice, before: KeyAction | null): KeyAction | nu
     case 'night':
       return { kind, targets, level: level ?? DEFAULT_LEVEL, night_level: NIGHT_LEVEL, from: '23:00', to: '07:00' }
     case 'next_scene':
-      return { kind, targets: targets.filter(scenic).slice(0, 1), scenes: [0, 1] }
+      return { kind, targets: targets.slice(0, 1), scenes: [0, 1] }
     case 'all_off':
       return { kind }
     case 'commands':

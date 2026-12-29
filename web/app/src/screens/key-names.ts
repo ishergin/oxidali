@@ -4,6 +4,7 @@ import { ADAPTER, GROUP_COUNT } from '../format'
 import { RECONCILE_MS, useLive, usePoll } from '../hooks'
 import { hasLamps } from './cluster-records'
 import type { OptionGroup, Place } from './key-fields'
+import { EVERYTHING } from './key-form'
 import { type KeyNames, isLit } from './key-view'
 
 const NO_NAMES: ReadonlyMap<number, string> = new Map()
@@ -55,7 +56,7 @@ export function useLights(): Lights {
       label: 'Lamps',
       options: lampList.map(({ virtual_lamp_id: id, name }) => ({ value: { scope: 'virtual_lamp', adapter_id: ADAPTER, id }, label: named(name, 'lamp', id) })),
     },
-    { label: 'Everything', options: [{ value: { scope: 'broadcast', adapter_id: ADAPTER }, label: 'all lamps' }] },
+    { label: 'Everything', options: [{ value: EVERYTHING, label: 'all lamps' }] },
   ]
   const cluster: OptionGroup<KeyTarget> = {
     label: 'Cluster',
