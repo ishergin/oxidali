@@ -55,7 +55,8 @@ Feature: A new firmware reaches the buttons over the bus while they keep working
     And the held transfer goes on
     Then the buttons of the update stand as "5 trying, 6 not_answering"
     When the button at address 6 has its wire back
-    Then the buttons of the update stand as "5 trying, 6 trying"
+    Then the update of the buttons is eventually "trying"
+    And the buttons of the update stand as "5 trying, 6 trying"
     When half an hour passes on this bus
     Then the buttons of the update stand as "5 updated, 6 updated"
     And button 6 on this bus runs firmware "2.0"
@@ -509,7 +510,8 @@ Feature: A new firmware reaches the buttons over the bus while they keep working
     Then the transfer waits at its page
     When the button at address 6 is swapped for another one at the same address
     And the held transfer goes on
-    Then the buttons of the update stand as "5 trying, 6 replaced"
+    Then the update of the buttons is eventually "trying"
+    And the buttons of the update stand as "5 trying, 6 replaced"
     When half an hour passes on this bus
     Then the update of the buttons is eventually "completed"
     And the buttons of the update stand as "5 updated, 6 replaced"

@@ -42,6 +42,7 @@ const EIGHT_SECONDS_OF_FADE: u8 = 8;
 const AT_A_LEVEL_NOBODY_KNOWS: &str = "is at a level nobody knows";
 const ROUNDS_OF_READING: u8 = 4;
 const SEND_PATIENCE: Duration = Duration::from_secs(1);
+const DALI_WORKER: usize = 0;
 
 struct Lamp {
     groups: u16,
@@ -126,8 +127,10 @@ impl Rig {
         let mut rig = Self::scanned();
         for short in 0..LAMPS.len() {
             rig.read(short as u64, &["common_102", "groups", "scenes", "runtime_status"]);
+            let of_this_gear = format!("gear {short} ");
+            let taken = || !rig.differences().iter().any(|difference| difference.starts_with(&of_this_gear));
+            assert!(try_wait_until(taken, SETTLE), "the first reading: {:#?}", rig.differences());
         }
-        rig.settle("the first reading");
         rig.on_the_wire(&[[BROADCAST & 0xFE, LIT_ONCE]]);
         rig.settle("the first light");
         rig
@@ -198,9 +201,7 @@ impl Rig {
     }
 
     fn reads_completed(&self) -> u64 {
-        let answer = self.router.dispatch("GET", "/api/v1/diagnostics", &[]).into_body_bytes();
-        let diagnostics: Value = serde_json::from_slice(&answer).expect("the diagnostics");
-        diagnostics["poller"]["reads_completed"].as_u64().expect("a counter")
+        diagnostics(&self.router)["poller"]["reads_completed"].as_u64().expect("a counter")
     }
 
     fn ends_with_what_group_zero_holds(&self, after: &str) {
@@ -289,13 +290,13 @@ impl Rig {
         let busy = self.wire.lock().expect("the simulated wire");
         std::thread::scope(|senders| {
             for (path, body) in commands {
-                let sent = commands_published(&self.router);
+                let queued = commands_queued_for_the_wire(&self.router);
                 let router = &self.router;
                 senders.spawn(move || {
                     let status = router.dispatch("PUT", path, body.to_string().as_bytes()).status;
                     assert!((200..300).contains(&status), "PUT {path} {body} answered {status}");
                 });
-                assert!(try_wait_until(|| commands_published(router) > sent, SEND_PATIENCE), "{path} was not sent");
+                assert!(try_wait_until(|| commands_queued_for_the_wire(router) > queued, SEND_PATIENCE), "{path} was not queued");
             }
             drop(busy);
         });
@@ -382,10 +383,14 @@ fn lit_at(level: u8) -> Value {
     json!({ "power": "on", "level": level })
 }
 
-fn commands_published(router: &Router) -> u64 {
-    let answer = router.dispatch("GET", "/api/v1/stats", &[]).into_body_bytes();
-    let stats: Value = serde_json::from_slice(&answer).expect("the statistics");
-    stats["bus"]["commands_published_total"].as_u64().expect("a counter")
+fn commands_queued_for_the_wire(router: &Router) -> u64 {
+    let diagnostics = diagnostics(router);
+    diagnostics["bus"]["command_subscribers"][DALI_WORKER]["delivered"].as_u64().expect("a counter")
+}
+
+fn diagnostics(router: &Router) -> Value {
+    let answer = router.dispatch("GET", "/api/v1/diagnostics", &[]).into_body_bytes();
+    serde_json::from_slice(&answer).expect("the diagnostics")
 }
 
 // IEC 62386-102 §9.4
