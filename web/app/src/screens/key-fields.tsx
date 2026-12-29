@@ -15,7 +15,7 @@ const code = (value: unknown) => JSON.stringify(value)
 
 export function Field({ k, hint, children }: { k: string; hint?: string; children: ComponentChildren }) {
   return (
-    <div class="attr spread kf">
+    <div class="attr kf">
       <span class="k">
         {k}
         {hint && <span class="rowhint">{hint}</span>}
