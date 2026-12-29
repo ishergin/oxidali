@@ -149,6 +149,9 @@ pub struct DaliBitbangPhy<H: BitbangHal> {
     tx_hb_cnt: u8,
     tx_sp_cnt: u8,
     tx_high: u8,
+    tx_after_dominant: bool,
+    tx_pulse_caught: bool,
+    tx_echo_missed: bool,
     tx_collision: u8,
     tx_idle_after_break: bool,
     tx_armed: u8,
@@ -183,6 +186,9 @@ impl<H: BitbangHal> DaliBitbangPhy<H> {
             tx_hb_cnt: 0,
             tx_sp_cnt: 0,
             tx_high: 0,
+            tx_after_dominant: false,
+            tx_pulse_caught: false,
+            tx_echo_missed: false,
             tx_collision: 0,
             tx_idle_after_break: false,
             tx_armed: 0,
@@ -293,15 +299,25 @@ impl<H: BitbangHal> DaliBitbangPhy<H> {
         if !policy_ok || self.tx_high == 0 || self.tx_hb_cnt == 0 {
             return false;
         }
-        if self.tx_sp_cnt == OWN_EDGE_SETTLED {
+        if self.tx_sp_cnt == OWN_EDGE_SETTLED && self.tx_after_dominant {
+            self.tx_echo_missed |= !self.hal.dominant_edge_seen();
             self.hal.forget_dominant_edge();
             return false;
         }
-        let held = bus_is_high == 0;
-        if self.tx_sp_cnt == HALF_BIT_OVER {
-            return !held && self.hal.dominant_edge_seen();
+        let own_edge_is_due = self.tx_sp_cnt == HALF_BIT_OVER && self.half_bit(self.tx_hb_cnt) == Some(true);
+        if bus_is_high == 0 && !own_edge_is_due {
+            return true;
         }
-        held || self.hal.dominant_edge_seen()
+        self.tx_pulse_caught =
+            self.hal.dominant_edge_seen() && (!own_edge_is_due || self.hal.bus_is_high());
+        self.tx_pulse_caught
+    }
+
+    #[inline]
+    #[cfg_attr(target_os = "espidf", link_section = ".iram1.dali_phy")]
+    fn half_bit(&self, index: u8) -> Option<bool> {
+        let byte = self.tx_hb_data.get(usize::from(index >> 3))?;
+        Some(byte & (0x80 >> (index & 7)) != 0)
     }
 
     #[inline]
@@ -332,13 +348,12 @@ impl<H: BitbangHal> DaliBitbangPhy<H> {
         }
 
         if self.tx_sp_cnt == 0 {
-            let pos = usize::from(self.tx_hb_cnt >> 3);
-            let Some(&byte) = self.tx_hb_data.get(pos) else {
+            let Some(dominant) = self.half_bit(self.tx_hb_cnt) else {
                 self.set_bus_idle();
                 return;
             };
-            let bitmask = 0x80u8 >> (self.tx_hb_cnt & 7);
-            if (byte & bitmask) != 0 {
+            self.tx_after_dominant = self.tx_high == 0;
+            if dominant {
                 self.hal.bus_set_low();
                 self.tx_high = 0;
             } else {
@@ -426,6 +441,8 @@ impl<H: BitbangHal> DaliBitbangPhy<H> {
         self.tx_sp_cnt = 0;
         self.tx_collision = 0;
         self.tx_idle_after_break = false;
+        self.tx_pulse_caught = false;
+        self.tx_echo_missed = false;
         self.tx_yielded = false;
         self.tx_armed = TX_ARM_LEAD_TICKS;
         self.rx_state = RxState::Empty;
@@ -471,6 +488,20 @@ impl<H: BitbangHal> DaliBitbangPhy<H> {
         let idle = self.tx_idle_after_break;
         self.tx_idle_after_break = false;
         idle
+    }
+
+    #[cfg_attr(target_os = "espidf", link_section = ".iram1.dali_phy")]
+    pub fn take_pulse_caught(&mut self) -> bool {
+        let caught = self.tx_pulse_caught;
+        self.tx_pulse_caught = false;
+        caught
+    }
+
+    #[cfg_attr(target_os = "espidf", link_section = ".iram1.dali_phy")]
+    pub fn take_echo_missed(&mut self) -> bool {
+        let missed = self.tx_echo_missed;
+        self.tx_echo_missed = false;
+        missed
     }
 
     #[cfg_attr(target_os = "espidf", link_section = ".iram1.dali_phy")]
@@ -786,17 +817,24 @@ mod tests {
         assert_eq!(phy.poll_tx_state(), TxPollResult::Collision);
     }
 
+    #[derive(Default)]
     struct LatchHal {
-        bus_high: bool,
+        low: bool,
+        falls_after_the_sample: bool,
         fell: bool,
+        deaf: bool,
     }
 
     impl BitbangHal for LatchHal {
         fn bus_is_high(&mut self) -> bool {
-            self.bus_high
+            let high = !self.low;
+            if core::mem::take(&mut self.falls_after_the_sample) {
+                (self.low, self.fell) = (true, true);
+            }
+            high
         }
         fn bus_set_low(&mut self) {
-            self.fell = true;
+            self.fell = !self.deaf;
         }
         fn bus_set_high(&mut self) {}
         fn forget_dominant_edge(&mut self) {
@@ -809,36 +847,82 @@ mod tests {
 
     const TICKS_TO_THE_RECESSIVE_HALF: u32 = TX_ARM_LEAD_TICKS as u32 + TX_HALF_BIT_TICKS + 1;
 
-    fn driving_recessive() -> DaliBitbangPhy<LatchHal> {
-        let mut phy = DaliBitbangPhy::new(LatchHal { bus_high: true, fell: false });
-        let halfbits = HalfBitBuffer { data: [0b1010_1010; 9], length: 16 };
-        assert!(phy.start_tx(&halfbits));
+    const SINGLE_HALVES: u8 = 0b1010_1010;
+    const TWO_HALVES_THEN_ONE: u8 = 0b1001_1010;
+
+    fn driving_recessive_in(halfbits: u8, hal: LatchHal) -> DaliBitbangPhy<LatchHal> {
+        let mut phy = DaliBitbangPhy::new(hal);
+        assert!(phy.start_tx(&HalfBitBuffer { data: [halfbits; 9], length: 16 }));
         for _ in 0..TICKS_TO_THE_RECESSIVE_HALF {
             phy.tick();
         }
         phy
     }
 
+    fn driving_recessive() -> DaliBitbangPhy<LatchHal> {
+        driving_recessive_in(SINGLE_HALVES, LatchHal::default())
+    }
+
     #[test]
     fn our_own_edges_are_no_collision() {
-        let mut phy = driving_recessive();
-        for _ in 0..16 * TX_HALF_BIT_TICKS {
-            phy.tick();
-            assert_ne!(phy.bus_state(), BusState::CollisionTx);
+        for halfbits in [SINGLE_HALVES, TWO_HALVES_THEN_ONE] {
+            let mut phy = driving_recessive_in(halfbits, LatchHal::default());
+            for _ in 0..16 * TX_HALF_BIT_TICKS {
+                phy.tick();
+                assert_ne!(phy.bus_state(), BusState::CollisionTx);
+            }
+            assert!(!phy.take_echo_missed() && !phy.take_pulse_caught());
         }
     }
 
     #[test]
-    fn a_pulse_gone_before_the_next_sample_is_a_collision_wherever_it_falls() {
-        for ticks_into_the_half in 1..TX_HALF_BIT_TICKS {
-            let mut phy = driving_recessive();
-            for _ in 0..ticks_into_the_half {
+    fn a_latch_that_misses_our_own_edge_is_told_once_a_frame() {
+        let mut phy = driving_recessive_in(SINGLE_HALVES, LatchHal { deaf: true, ..LatchHal::default() });
+        phy.tick();
+        assert!(phy.take_echo_missed());
+        assert!(!phy.take_echo_missed());
+        assert_eq!(phy.bus_state(), BusState::Tx, "a deaf latch breaks nothing");
+    }
+
+    #[test]
+    fn a_pulse_gone_before_the_next_sample_is_a_collision_from_a_tick_after_our_edge_to_the_next() {
+        for (halfbits, halves) in [(SINGLE_HALVES, 1), (TWO_HALVES_THEN_ONE, 2)] {
+            for ticks_in in 1..halves * TX_HALF_BIT_TICKS {
+                let mut phy = driving_recessive_in(halfbits, LatchHal::default());
+                for _ in 0..ticks_in {
+                    phy.tick();
+                }
+                phy.hal.fell = true;
+                phy.tick();
+                assert_eq!(phy.bus_state(), BusState::CollisionTx, "{ticks_in} ticks into {halves} halves");
+                assert!(phy.take_pulse_caught());
+            }
+        }
+    }
+
+    #[test]
+    fn a_line_held_where_no_edge_of_ours_is_due_is_a_collision() {
+        for ticks_in in 1..2 * TX_HALF_BIT_TICKS - 1 {
+            let mut phy = driving_recessive_in(TWO_HALVES_THEN_ONE, LatchHal::default());
+            for _ in 0..ticks_in {
                 phy.tick();
             }
-            phy.hal.fell = true;
+            phy.hal.low = true;
             phy.tick();
-            assert_eq!(phy.bus_state(), BusState::CollisionTx, "{ticks_into_the_half} ticks after our edge");
+            assert_eq!(phy.bus_state(), BusState::CollisionTx, "{ticks_in} ticks in");
+            assert!(!phy.take_pulse_caught(), "the sample saw it, not the latch alone");
         }
+    }
+
+    #[test]
+    fn a_peer_whose_edge_falls_inside_our_last_tick_is_no_collision() {
+        let mut phy = driving_recessive();
+        for _ in 1..TX_HALF_BIT_TICKS {
+            phy.tick();
+        }
+        phy.hal.falls_after_the_sample = true;
+        phy.tick();
+        assert_eq!(phy.bus_state(), BusState::Tx);
     }
 
     #[test]
@@ -847,7 +931,7 @@ mod tests {
         for _ in 1..TX_HALF_BIT_TICKS {
             phy.tick();
         }
-        (phy.hal.fell, phy.hal.bus_high) = (true, false);
+        (phy.hal.fell, phy.hal.low) = (true, true);
         phy.tick();
         assert_eq!(phy.bus_state(), BusState::Tx);
     }

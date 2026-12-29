@@ -299,6 +299,8 @@ struct HandedOver {
     session_dropped: AtomicU32,
     line_held_runs: AtomicU32,
     line_held_longest: AtomicU32,
+    breaks_on_pulse: AtomicU32,
+    echoes_missed: AtomicU32,
     session_window: AtomicU32,
 }
 
@@ -309,6 +311,8 @@ impl HandedOver {
             session_dropped: AtomicU32::new(0),
             line_held_runs: AtomicU32::new(0),
             line_held_longest: AtomicU32::new(0),
+            breaks_on_pulse: AtomicU32::new(0),
+            echoes_missed: AtomicU32::new(0),
             session_window: AtomicU32::new(0),
         }
     }
@@ -328,6 +332,12 @@ impl TxCounters {
             collision_restarts: AtomicU32::new(0),
         }
     }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct LineWatch {
+    pub breaks_on_pulse: u32,
+    pub echoes_missed: u32,
 }
 
 pub const BUS_FAILURE_POWER_DOWN: u32 = 1;
@@ -865,12 +875,23 @@ impl PhyIsrCore {
     #[cfg_attr(target_os = "espidf", link_section = ".iram1.dali_phy")]
     unsafe fn report_tx_completion(&self, phy: &mut DaliBitbangPhy<RegisterGpio>) {
         let poll = phy.poll_tx_state();
+        self.note_line_watch(phy);
         if self.by_isr.active_is_answer.swap(false, Ordering::AcqRel) {
             self.report_answer_completion(poll);
             return;
         }
         // SAFETY: called from `tick`, the sole owner of `pending`.
         unsafe { self.report_forward_completion(phy, poll) };
+    }
+
+    #[cfg_attr(target_os = "espidf", link_section = ".iram1.dali_phy")]
+    fn note_line_watch(&self, phy: &mut DaliBitbangPhy<RegisterGpio>) {
+        if phy.take_pulse_caught() {
+            self.handed_over.breaks_on_pulse.fetch_add(1, Ordering::Relaxed);
+        }
+        if phy.take_echo_missed() {
+            self.handed_over.echoes_missed.fetch_add(1, Ordering::Relaxed);
+        }
     }
 
     #[cfg_attr(target_os = "espidf", link_section = ".iram1.dali_phy")]
@@ -1294,6 +1315,13 @@ impl PhyIsrCore {
     pub fn take_line_held_counts(&self) -> (u32, u32) {
         let runs = self.handed_over.line_held_runs.swap(0, Ordering::Relaxed);
         (runs, self.handed_over.line_held_longest.swap(0, Ordering::Relaxed))
+    }
+
+    pub fn take_line_watch(&self) -> LineWatch {
+        LineWatch {
+            breaks_on_pulse: self.handed_over.breaks_on_pulse.swap(0, Ordering::Relaxed),
+            echoes_missed: self.handed_over.echoes_missed.swap(0, Ordering::Relaxed),
+        }
     }
 
     pub fn bus_power_down_entries(&self) -> u32 {
@@ -3252,6 +3280,50 @@ mod tests {
             }
             assert_eq!(events(&core), (1, 0, 0), "the restarted frame completes; no collision is reported");
             assert_eq!(core.collision_restarts(), 1);
+        }
+
+        fn line_watch_of_a_frame(latch_hears_us: bool, pulse_after_ticks: Option<usize>) -> (LineWatch, u32) {
+            let (mut set, mut clr, mut input) = (0u32, 0u32, RECESSIVE);
+            let (mut latched, mut forget) = (0u32, 0u32);
+            let (latched, forget) = (&raw mut latched, &raw mut forget);
+            let mut bus = shared_bus(&mut set, &mut clr, &mut input);
+            // SAFETY: the five registers outlive the core; this function is their only other writer.
+            let gpio = unsafe {
+                RegisterGpio::new(bus.set, bus.clr, bus.input, 0b0001, RECESSIVE).with_edge_latch(latched, forget)
+            };
+            let core = PhyIsrCore::new(gpio);
+            assert!(core.submit_tx(&frame(), 16, false, restartable()));
+            let mut released_at = None;
+            for tick in 0..RUN_LIMIT_TICKS {
+                if released_at.zip(pulse_after_ticks).is_some_and(|(at, after)| tick == at + after) {
+                    // SAFETY: see above.
+                    unsafe { *latched = RECESSIVE };
+                }
+                // SAFETY: single-threaded test standing in for the ISR context.
+                let edge = unsafe { bus.step(&core) };
+                // SAFETY: see above.
+                unsafe {
+                    if core::mem::take(&mut *forget) != 0 {
+                        *latched = 0;
+                    }
+                    if edge == Edge::Low && latch_hears_us {
+                        *latched = RECESSIVE;
+                    }
+                }
+                if edge == Edge::High && released_at.is_none() {
+                    released_at = Some(tick);
+                }
+            }
+            assert_eq!(events(&core), (1, 0, 0), "the frame went out whole in the end");
+            (core.take_line_watch(), core.collision_restarts())
+        }
+
+        #[test]
+        fn a_break_only_the_latch_asked_for_and_a_latch_that_is_deaf_are_told_apart() {
+            let watch = |breaks_on_pulse, echoes_missed| LineWatch { breaks_on_pulse, echoes_missed };
+            assert_eq!(line_watch_of_a_frame(true, None), (watch(0, 0), 0));
+            assert_eq!(line_watch_of_a_frame(true, Some(2)), (watch(1, 0), 1));
+            assert_eq!(line_watch_of_a_frame(false, None), (watch(0, 1), 0));
         }
 
         #[test]
