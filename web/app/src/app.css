@@ -1268,10 +1268,13 @@ table.hcl-points tr:hover td { background: rgba(35,44,56,.5); }
 .log-foot b { color: var(--text); font-weight: 600; font-family: var(--mono); }
 .log-foot .bad b { color: var(--err); }
 
+.firmware { max-width: 760px; }
+.firmware h2 { font-size: 15px; font-weight: 600; margin: 22px 0 10px; }
+.firmware .head + section > h2 { margin-top: 0; }
 .fw-slot { font-family: var(--mono); font-size: 12.5px; color: var(--text); }
 .fw-unavail { font-size: 12px; color: var(--text-faint); }
 
-.fw-verify { display: flex; align-items: center; gap: 8px; padding: 9px 12px;
+.fw-verify { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; padding: 9px 12px;
   border-radius: var(--radius-sm); background: var(--warn-soft); border: 1px solid var(--warn); }
 .fw-verify .t { flex: 1; font-size: 12px; color: var(--warn); }
 .fw-verify .t b { font-weight: 600; }
@@ -1421,7 +1424,6 @@ tr.lastheard td .nm { color: var(--text-faint); font-weight: 400; }
 .rrow .meta .cause, .feed .cause { font-size: 11px; color: var(--warn); }
 .lockhint.err { color: var(--err); }
 
-.button-firmware .card { max-width: 760px; }
 .bfw-head { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; padding: 9px 14px; min-height: 42px; }
 .bfw-head .k { flex: 1 1 170px; color: var(--text-muted); font-size: 13px; }
 .bfw-head .rowhint { display: block; font-size: 11px; }

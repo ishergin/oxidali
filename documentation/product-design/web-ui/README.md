@@ -119,8 +119,7 @@
 | `#/sniffer` | Сниффер шины | — |
 | `#/logs` | Лог прошивки | [`logs.md`](logs.md) |
 | `#/diagnostics` | Сырые счётчики | — |
-| `#/firmware` | Обновление прошивки | [`firmware.md`](firmware.md) |
-| `#/button-firmware` | Обновление кнопок DB4B | [`button-firmware.md`](button-firmware.md) |
+| `#/firmware` | Обновление прошивки контроллера и кнопок DB4B | [`firmware.md`](firmware.md) |
 | `#/settings/poller` | Настройки поллера | [`settings-poller.md`](settings-poller.md) |
 | `#/settings/display` | OLED-панель состояния | [`settings-display.md`](settings-display.md) |
 | `#/settings/dali` | Настройки DALI | [`settings-dali.md`](settings-dali.md) |

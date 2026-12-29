@@ -1,4 +1,4 @@
-<!-- @dsCard group="Screens" name="Firmware" subtitle="Network update (ADR-024): running slot, one URL field, live progress, the failure that names its step, and the unverified image an operator must not walk away from" -->
+<!-- @dsCard group="Screens" name="Firmware" subtitle="One page for the controller and its DB4B buttons (ADR-024): running slot, one URL field, live progress, the failure that names its step, the unverified image an operator must not walk away from, and the buttons' panel under it" -->
 <!doctype html>
 <html lang="en">
 <head>
@@ -54,12 +54,18 @@
   /* Spacing scale (px): 4 8 12 16 24 32 */
 }
 body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font); font-size:14px; line-height:1.45; -webkit-font-smoothing:antialiased; }
-.page { max-width: 760px; margin: 0 auto; padding: 20px 24px 60px; }
+.page { margin: 0 auto; padding: 20px 24px 60px; }
+.firmware { max-width: 760px; }
 
-.head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 4px; }
+.head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 14px; }
 .head h1 { font-size: 20px; font-weight: 650; margin: 0; }
 .crumb { font-size: 12px; color: var(--text-faint); }
-.sub { font-size: 12.5px; color: var(--text-muted); margin: 0 0 16px; }
+
+/* Two parts on one page: "firmware" is one errand, and the heading says whose
+   it is. Each part reads its own state, so neither waits for the other and an
+   unanswered one leaves the other in place. */
+.part { font-size: 15px; font-weight: 600; margin: 22px 0 10px; }
+.head + .part { margin-top: 0; }
 
 .state-label { display: flex; align-items: center; gap: 8px; margin: 36px 0 14px; }
 .state-label .ln { flex: 1; height: 1px; background: var(--border); }
@@ -119,14 +125,34 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 .fw-fail .why { font-size: 11.5px; color: var(--text-muted); margin-top: 3px; }
 
 .fw-unavail { font-size: 12px; color: var(--text-faint); }
+
+/* The buttons' panel in brief; all its states are on the card "Firmware — DB4B buttons". */
+.badge { display: inline-flex; padding: 2px 7px; border-radius: var(--radius-sm); border: 1px solid var(--border);
+  background: var(--raised); font-family: var(--mono); font-size: 11px; color: var(--text); white-space: nowrap; }
+.chip { display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 999px; font-size: 11px;
+  border: 1px solid var(--border); color: var(--text-muted); white-space: nowrap; }
+.chip::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.chip.ok { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 40%, transparent); background: var(--ok-soft); }
+.btn.ghost { background: transparent; border-color: var(--border); color: var(--text-muted); }
+.bfw-head { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; padding: 9px 14px; min-height: 42px; }
+.bfw-head .k { flex: 1 1 170px; color: var(--text-muted); font-size: 13px; }
+.bfw-head .rowhint { display: block; font-size: 11px; }
+.bfw-head .v { display: flex; flex-wrap: wrap; margin-left: auto; gap: 6px; }
+.wrap { overflow-x: auto; border-top: 1px solid var(--border); }
+table { border-collapse: collapse; width: 100%; }
+th { text-align: left; padding: 9px 14px; background: var(--raised); border-bottom: 1px solid var(--border);
+  font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .07em; color: var(--text-muted); }
+td { padding: 8px 14px; border-bottom: 1px solid var(--border-soft); height: 40px; font-size: 13px; white-space: nowrap; }
+tr:last-child td { border-bottom: 0; }
+td.mono { font-family: var(--mono); font-size: 12px; }
 </style>
 </head>
 <body>
 
-<div class="page">
-  <div class="state-label"><span>Idle — nothing in flight</span><span class="ln"></span></div>
+<div class="page firmware">
+  <div class="state-label"><span>Idle — nothing in flight; the controller first, its buttons under it</span><span class="ln"></span></div>
   <div class="head"><h1>Firmware</h1><span class="crumb">System</span></div>
-  <p class="sub">The controller downloads the image and reboots automatically after a successful update.</p>
+  <h2 class="part">Controller</h2>
 
   <div class="panel">
     <h2>Running image</h2>
@@ -148,12 +174,30 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
       <div class="fw-hint">http or https, up to 96 bytes. The controller downloads it, writes the other slot and reboots — about a minute.</div>
     </div>
   </div>
+
+  <h2 class="part">DB4B buttons</h2>
+  <div class="panel">
+    <div class="bfw-head">
+      <span class="k">DB4B 1.1<span class="rowhint">56.0 KB, for board 4.1</span></span>
+      <span class="v"><button class="btn ghost">Other file…</button><button class="btn primary">Update 2 buttons</button></span>
+    </div>
+    <div class="wrap">
+      <table>
+        <thead><tr><th></th><th>Name</th><th>SA</th><th>Version</th><th>State</th></tr></thead>
+        <tbody>
+          <tr><td><input type="checkbox" aria-label="зал, у двери" checked></td><td>зал, у двери</td><td><span class="badge">SA 05</span></td><td class="mono">1.0</td><td><span class="chip">1.1 available</span></td></tr>
+          <tr><td><input type="checkbox" aria-label="зал, у окна" checked></td><td>зал, у окна</td><td><span class="badge">SA 06</span></td><td class="mono">1.0</td><td><span class="chip">1.1 available</span></td></tr>
+          <tr><td><input type="checkbox" aria-label="лестница" disabled></td><td>лестница</td><td><span class="badge">SA 12</span></td><td class="mono">1.1</td><td><span class="chip ok">up to date</span></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
 </div>
 
-<div class="page">
+<div class="page firmware">
   <div class="state-label"><span>Downloading — the write is in progress</span><span class="ln"></span></div>
   <div class="head"><h1>Firmware</h1><span class="crumb">System</span></div>
-  <p class="sub">The controller downloads the image and reboots automatically after a successful update.</p>
+  <h2 class="part">Controller</h2>
 
   <div class="panel">
     <h2>Update in progress</h2>
@@ -180,9 +224,10 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
   </div>
 </div>
 
-<div class="page">
+<div class="page firmware">
   <div class="state-label"><span>Written — rebooting into the new image</span><span class="ln"></span></div>
   <div class="head"><h1>Firmware</h1><span class="crumb">System</span></div>
+  <h2 class="part">Controller</h2>
 
   <div class="panel">
     <h2>Update in progress</h2>
@@ -199,9 +244,10 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
   </div>
 </div>
 
-<div class="page">
+<div class="page firmware">
   <div class="state-label"><span>Unverified — the next reset rolls this image back</span><span class="ln"></span></div>
   <div class="head"><h1>Firmware</h1><span class="crumb">System</span></div>
+  <h2 class="part">Controller</h2>
 
   <div class="fw-verify">
     <span class="t"><b>Verifying the new image.</b> A reset before verification finishes will restore the previous image.</span>
@@ -218,9 +264,10 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
   </div>
 </div>
 
-<div class="page">
+<div class="page firmware">
   <div class="state-label"><span>Failed — the step is named, the controller kept running</span><span class="ln"></span></div>
   <div class="head"><h1>Firmware</h1><span class="crumb">System</span></div>
+  <h2 class="part">Controller</h2>
 
   <div class="panel">
     <h2>Last update</h2>
@@ -245,9 +292,10 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
   </div>
 </div>
 
-<div class="page">
+<div class="page firmware">
   <div class="state-label"><span>Unavailable — this build has no second slot</span><span class="ln"></span></div>
   <div class="head"><h1>Firmware</h1><span class="crumb">System</span></div>
+  <h2 class="part">Controller</h2>
 
   <div class="panel">
     <h2>Running image</h2>
@@ -267,7 +315,7 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
   </div>
 </div>
 
-<div class="page">
+<div class="page firmware">
   <div class="state-label"><span>Offline — keep the last reading visible and block another update</span><span class="ln"></span></div>
   <div class="fw-verify" role="status">
     <span class="t"><b>Could not refresh firmware status.</b> Showing the last known state. Retrying automatically.</span>

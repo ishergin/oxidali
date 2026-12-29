@@ -6,6 +6,7 @@ import { Card, FieldRow } from '../components/ui'
 import { usePoll } from '../hooks'
 import { bytes } from '../format'
 import { errorMessage, notify } from '../toast'
+import { ButtonFirmwareSection } from './button-firmware'
 import { urlProblem } from './firmware-url'
 
 const POLL_MS = 2000
@@ -140,7 +141,7 @@ function UpdateForm({
   )
 }
 
-export function FirmwareScreen() {
+function ControllerFirmware() {
   const [pollMs, setPollMs] = useState<number>(POLL_MS)
   const { data, error, reload } = usePoll(() => api.firmware(), pollMs)
   const active = data ? isActive(data.update.state) : false
@@ -148,17 +149,10 @@ export function FirmwareScreen() {
     setPollMs(active ? ACTIVE_POLL_MS : POLL_MS)
   }, [active])
 
-  if (!data && !error) return <div class="empty" role="status">Loading firmware state…</div>
-
   return (
-    <div>
-      <div class="head">
-        <h1>Firmware</h1>
-        <span class="sub">
-          The controller downloads the image and reboots automatically after a successful update.
-        </span>
-      </div>
-
+    <section aria-labelledby="firmware-controller">
+      <h2 id="firmware-controller">Controller</h2>
+      {!data && !error && <div class="empty" role="status">Loading firmware state…</div>}
       {error && (
         <div class="fw-verify" role="status">
           <span class="t">
@@ -169,6 +163,19 @@ export function FirmwareScreen() {
         </div>
       )}
       {data && <FirmwareDetails data={data} offline={!!error} reload={reload} />}
+    </section>
+  )
+}
+
+export function FirmwareScreen() {
+  return (
+    <div class="firmware">
+      <div class="head">
+        <h1>Firmware</h1>
+        <span class="sub">System</span>
+      </div>
+      <ControllerFirmware />
+      <ButtonFirmwareSection />
     </div>
   )
 }
