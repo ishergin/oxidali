@@ -29,6 +29,13 @@ BDD conventions → [05](05-testing-and-bdd.md); updates over the network →
   that block line by line, so each entry stays on one line as `KEY = "value"` or
   `KEY = { value = "…", force = true }` with `value` first.
 - `--cfg espidf_time64` matches the `libc` crate's `time_t` to ESP-IDF 5's 64-bit one.
+- `-Zub-checks=no` leaves the undefined-behaviour checks out of the firmware: the standard
+  library's unsafe preconditions and the compiler's pointer and enum checks. Each code
+  generation unit carries its own copy of them and of their messages, about a quarter of
+  the image, and with them it outgrows an OTA slot. Debug assertions and overflow checks
+  stay ([02](02-runtime-and-threading.md) §Panics). Host tests run with the checks, so the
+  price is the `unsafe` of ESP-only code, which no host test executes. Fewer code generation
+  units shrink the image too, but they move worker stack depth and the interrupt's calls.
 - ESP-IDF is pinned to v5.5.3: `esp-idf-hal` 0.46.2 does not compile against v5.5.5, and
   `embuild` below 0.33.2 cannot parse its tool list. Move it between bench experiments,
   never inside one.
@@ -141,7 +148,9 @@ abort the boot where no `cargo check` sees it. Experiments layer on top
 There is no `phy_init`: the board has no radio, and ESP-IDF 5.5.3 registers its PHY
 component without sources on the ESP32-P4 (`components/esp_phy/CMakeLists.txt`), so nothing
 looks the partition up; an ESP-IDF move re-checks that file. Nothing executable or
-selectable goes above `0x1020000`. `esp_ota_begin` refuses an image larger than a slot.
+selectable goes above `0x1020000`. `espflash`, given this table, refuses to build an image
+larger than a slot and prints how full the slot is, so `hil flash` stops before anything is
+written; the controller refuses one too, when the server announces its length.
 Changing the table takes a wired flash.
 
 ## Embedded web UI

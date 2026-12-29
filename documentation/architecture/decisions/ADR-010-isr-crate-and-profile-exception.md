@@ -17,7 +17,7 @@ and out-of-line `libcore` helpers. At `opt-level = "z"` those checks can keep ev
 GPIO store that writes a bus edge out of line, in flash. Two facts decide the shape:
 
 - Some of the checks come from MIR passes on any raw-pointer dereference and cannot be
-  avoided in source; only `debug-assertions = false` removes them.
+  avoided in source; only `debug-assertions = false` or `-Zub-checks=no` removes them.
 - A per-package Cargo profile applies at the **instantiation site**: generic or inlined
   code is compiled under the flags of the crate that instantiates it.
 
@@ -27,8 +27,9 @@ GPIO store that writes a bus edge out of line, in flash. Two facts decide the sh
    nothing else does.** The crate is `#![no_std]`, so its own source cannot allocate,
    log or block; its dependency `dali2rust-platform` is a `std` crate, so what interrupt
    code uses from it is held by review and the linked-binary gate.
-2. **That crate alone gives up `debug-assertions` in firmware** — the one switch that
-   removes the MIR-inserted checks — and keeps them in its tests.
+2. **That crate alone gives up `debug-assertions` in firmware** — the switch that removes
+   the MIR-inserted checks and the `debug_assert!` panics together — and keeps them in its
+   tests.
 3. **`overflow-checks` stay on and `opt-level` is not overridden.** A future plain `+`
    still emits a panic path the gate catches, and the transmit timing is calibrated
    against current codegen, which does not belong in a cache-safety change.

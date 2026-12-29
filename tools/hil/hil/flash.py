@@ -224,7 +224,9 @@ def app_image(spec, root: Path) -> Path:
     out.parent.mkdir(parents=True, exist_ok=True)
     rc = subprocess.run(
         ["espflash", "save-image", "--chip", spec["mcu"],
-         "--flash-size", spec["flash_size"], spec["firmware_bin"], str(out)],
+         "--flash-size", spec["flash_size"],
+         "--partition-table", spec["partition_table"],
+         spec["firmware_bin"], str(out)],
         cwd=root).returncode
     if rc != 0:
         raise RuntimeError("espflash save-image failed (rc=%d)" % rc)
