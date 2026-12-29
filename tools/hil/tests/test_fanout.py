@@ -196,11 +196,11 @@ def _dali_counters(api):
 
 @pytest.mark.hil_id("HIL-FAN-08")
 @pytest.mark.virtual_gear
-def test_a_foreign_step_up_moves_the_registry_and_up_does_not(api, foreign,
-                                                              fanout_supported,
-                                                              drivable, wait_state,
-                                                              state_snapshot,
-                                                              test_artifacts):
+def test_a_foreign_step_up_moves_the_level_and_up_makes_it_unknown(api, foreign,
+                                                                   fanout_supported,
+                                                                   drivable, wait_state,
+                                                                   state_snapshot,
+                                                                   test_artifacts):
     short = drivable.first()
     api.attr_read_checked(short, groups="common_102")
     api.ts(short, {"power": "on", "level": STEP_FROM})
@@ -240,8 +240,8 @@ def test_a_foreign_step_up_moves_the_registry_and_up_does_not(api, foreign,
     assert counter_moved(middle, after, UNPROJECTED) == 1, (
         "a foreign UP was not counted as dimming the registry cannot follow: %r"
         % ((middle, after),))
-    assert counter_moved(middle, after, PROJECTED) == 0, (middle, after)
-    assert held.get("level") == STEP_FROM + 1, (
+    assert counter_moved(middle, after, PROJECTED) == 1, (middle, after)
+    assert held.get("power") == "on" and held.get("level") is None, (
         "UP fades at the gear's own rate for 200 ms, which the registry cannot "
-        "compute; it must keep the last level it knew: %r" % (held,))
+        "compute; it must keep the gear lit at an unknown level: %r" % (held,))
     api.off(short)

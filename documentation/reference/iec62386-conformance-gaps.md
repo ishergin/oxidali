@@ -52,10 +52,13 @@ each frame is one step.
 
 §9.1.3 orders a break only when the aborted signal meets a destroy area of Tables 23/24;
 otherwise the transmitter returns to collision avoidance, because the frame on the bus is
-still valid (Note 1). The PHY breaks on every detected collision. That is conservative —
+still valid (Note 1). The PHY breaks on every detected collision, a pulse under 100 µs that
+Tables 23/24 allow a transmitter to ignore included. That is conservative —
 every receiver rejects the frame — and the destroy-area boundaries (100 / 356,7 /
 433,3 / 476,7 µs) are about one 104 µs sampling tick apart, which a polled receiver
-cannot resolve. Two of our controllers that send the same frame 60–210 µs apart may both
+cannot resolve. A foreign edge in the last tick of our recessive half bit that is still low
+at its end is taken for a second controller a little ahead of us, so a recessive phase cut
+to 312–356,7 µs is not broken off as 103 test 12.3.17 asks. Two of our controllers that send the same frame 60–210 µs apart may both
 see no conflict, while a receiver rejects the sum: a level or an event nobody proves can be
 lost, and a question both of them ask reads as silence.
 

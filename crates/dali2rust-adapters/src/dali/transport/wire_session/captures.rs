@@ -19,6 +19,7 @@ use super::{SessionHost, WireSession};
 pub struct SnifferTask {
     pub(crate) diagnostics: Box<SnifferDiagnostics>,
     pub(super) load_window: WireLoadWindow,
+    pub(super) deaf_latch_told: bool,
     publisher: AnswerPublisher,
     unit: UnitTap,
     clock: TickClock,
@@ -29,6 +30,7 @@ impl Default for SnifferTask {
         Self {
             diagnostics: Box::new(SnifferDiagnostics::new()),
             load_window: WireLoadWindow::new(WIRE_LOAD_WINDOW_TICKS),
+            deaf_latch_told: false,
             publisher: AnswerPublisher::default(),
             unit: UnitTap::default(),
             clock: TickClock::default(),
