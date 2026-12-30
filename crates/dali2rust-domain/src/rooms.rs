@@ -6,10 +6,12 @@ use serde::{Deserialize, Serialize};
 use crate::key_actions::{named, KeyTarget, MAX_LEVEL};
 
 mod lamps;
+mod pass;
 mod placement;
 mod table;
 
 pub use lamps::{AdapterLamps, LampSet, RoomLamp, RoomLamps, RoomLampsReadPort};
+pub use pass::{Column, RoomLight, Sight, TimedCommand};
 pub use placement::{Placement, RowMarks};
 pub use table::{is_a_room_id, HeldRoom, RoomRefusal, Rooms, FIRST_ROOM_ID, LAST_ROOM_ID};
 

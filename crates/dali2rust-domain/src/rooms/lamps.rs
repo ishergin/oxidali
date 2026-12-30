@@ -44,6 +44,11 @@ impl LampSet {
         every.filter(|lamp| self.contains(*lamp))
     }
 
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.0.iter().all(|lamps| *lamps == 0)
+    }
+
     fn joined(mut self, other: &Self, join: impl Fn(u64, u64) -> u64) -> Self {
         for (slot, lamps) in self.0.iter_mut().zip(other.0) {
             *slot = join(*slot, lamps);
