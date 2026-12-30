@@ -1,4 +1,6 @@
 pub mod alloc_probe;
+#[cfg(target_os = "espidf")]
+pub mod cpu_load;
 pub mod esp_thread;
 pub mod fs;
 pub mod heap_census;

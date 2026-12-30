@@ -174,10 +174,14 @@ fn agrees(observed: &LightSetpoint, command: &LightSetpoint) -> bool {
 }
 
 fn covers(by: &Action, earlier: &Action) -> bool {
-    let Action::Light { target, verb: LightVerb::Setpoint(setpoint) } = by else {
+    target_of(by) == target_of(earlier) && settles(by, earlier)
+}
+
+pub(crate) fn settles(by: &Action, earlier: &Action) -> bool {
+    let Action::Light { verb: LightVerb::Setpoint(setpoint), .. } = by else {
         return false;
     };
-    if setpoint.dapc_level().is_none() || target_of(earlier) != *target {
+    if setpoint.dapc_level().is_none() {
         return false;
     }
     match earlier {
@@ -187,7 +191,7 @@ fn covers(by: &Action, earlier: &Action) -> bool {
     }
 }
 
-const fn target_of(action: &Action) -> Target {
+pub(crate) const fn target_of(action: &Action) -> Target {
     match action {
         Action::Light { target, .. } => *target,
         Action::RecallScene { scope: RecallScope::Channel(channel), .. } => Target::Channel(*channel),

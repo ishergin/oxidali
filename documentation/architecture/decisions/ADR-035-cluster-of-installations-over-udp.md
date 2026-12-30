@@ -292,6 +292,34 @@ so any such scheme either doubles steps or swallows real key presses. Protection
 off while a foreign master is forwarded on a shared wire is a storm, so the settings refuse
 that combination instead of warning about it.
 
+### Two nodes at once
+
+Two nodes that command one channel in the same moment send past each other, and each hears
+the other's command after it ran its own. With nothing to compare, each wire would end at
+the command it heard last, and the wires at different ones.
+
+Every command therefore carries its place in one order: a number one greater than the
+greatest its sender has given or heard, and the sender's node number, the higher node
+later when the numbers are equal. A node remembers the last few absolute commands that ran
+on its wire for a quarter of a second, and compares a command that comes with them:
+
+- one older than a command that states everything it would is left undone
+  (`overtaken_total` of `/api/v1/stats/causes`);
+- after any other older one, the newer commands of an overlapping target run again, in
+  their order (`run_again_total`);
+- a foreign master's command, which its wire executed before this node could compare it, is
+  run again once if a neighbour's command to the same target is remembered;
+- a relative verb is never remembered nor run again, because two steps are two steps. One
+  that is older than a level already given is left undone.
+
+So every wire ends at the same command whatever course the datagrams took. The order
+decides only inside the quarter of a second. Later than that a command runs as it comes: a
+node that has just started has heard nothing, counts from one, and must still be obeyed.
+The clocks of the nodes are not compared, because nothing here sets them.
+
+What stays open: two channels that hold one lamp are different targets and are not
+compared, and a command whose both copies were lost is in no order at all.
+
 ### What is forwarded
 
 Group and broadcast commands of every source and every verb. Out of the box the operator
@@ -395,8 +423,9 @@ a recall, against a burst that fills the interrupt's ring.
 A node shares the events of its IEC 62386-103 input devices that name a short address and
 pages the devices themselves like its channel info. An event is an occurrence, not a state
 a neighbour could re-read, so it is never folded: it goes twice with one sequence number
-through the same single pending second copy as the commands, and a release never overtakes
-its press. Only measured values are paced — illuminance at most once a second, position
+and the next event waits for that second copy, so a release never overtakes its press. A
+command waits only for the second copy of a command, never for an event's: the event is
+what the command answers, and the light of the house does not wait for its repeat. Only measured values are paced — illuminance at most once a second, position
 once a 250 ms window, the newest value trailing — because a sensor's next report replaces
 its last; every occupancy report goes, since one may be the only "occupied" of a room. A
 late event is taken, as a late command is, unless a later event of the same board and boot

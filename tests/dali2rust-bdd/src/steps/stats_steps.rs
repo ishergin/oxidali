@@ -1,6 +1,8 @@
+use std::sync::Arc;
 use std::time::Duration;
 
 use cucumber::{given, then};
+use dali2rust_platform::cpu_load::{CpuLoad, CpuLoadMeter, CpuLoadPort};
 use dali2rust_test_support::{try_wait_until, wait_until};
 use serde_json::{json, Value};
 
@@ -82,6 +84,7 @@ async fn stats_heap_null_on_host(world: &mut DaliWorld) {
         "/controller/rust_internal_peak_bytes",
         "/controller/rust_psram_live_bytes",
         "/controller/rust_psram_peak_bytes",
+        "/controller/cpu",
     ] {
         assert_eq!(
             json.pointer(field),
@@ -100,6 +103,30 @@ async fn stats_network_null_on_host(world: &mut DaliWorld) {
         Some(&Value::Null),
         "the network block must be present and null without a link: {json}"
     );
+}
+
+const LIGHT_IDLE_US: [u32; 2] = [900_000, 950_000];
+const BUSY_IDLE_US: [u32; 2] = [250_000, 600_000];
+const SECOND_US: u32 = 1_000_000;
+
+#[derive(Debug)]
+pub struct MeteredProcessor(CpuLoadMeter);
+
+impl CpuLoadPort for MeteredProcessor {
+    fn snapshot(&self) -> Option<CpuLoad> {
+        self.0.snapshot()
+    }
+}
+
+// STATS-014
+#[given("the controller runs on a processor whose cores were idle for 25 and 60 percent of one second and for 90 and 95 of the next")]
+async fn host_stack_on_metered_processor(world: &mut DaliWorld) {
+    let meter = CpuLoadMeter::new();
+    meter.sample(0, [0, 0]);
+    meter.sample(SECOND_US, BUSY_IDLE_US);
+    let idle_since_boot = core::array::from_fn(|core| BUSY_IDLE_US[core] + LIGHT_IDLE_US[core]);
+    meter.sample(2 * SECOND_US, idle_since_boot);
+    world.run_on_processor(Arc::new(MeteredProcessor(meter)));
 }
 
 // STATS-003
@@ -275,7 +302,7 @@ async fn readback_counters_grew(world: &mut DaliWorld, groups: u64, features: u6
 
 const STATS_CAUSES: &str = "/api/v1/stats/causes";
 
-const STATS_CAUSE_FIELDS: [&str; 13] = [
+const STATS_CAUSE_FIELDS: [&str; 15] = [
     "/dali_bus_busy/rejected_total",
     "/dali_bus_busy/voided_total",
     "/dali_bus_busy/acquire_deadline_total",
@@ -289,6 +316,8 @@ const STATS_CAUSE_FIELDS: [&str; 13] = [
     "/health_probes/no_verdict_total",
     "/projector_ignored/nothing_to_project_total",
     "/projector_ignored/unresolved_total",
+    "/cluster_commands_crossed/overtaken_total",
+    "/cluster_commands_crossed/run_again_total",
 ];
 
 const NOTHING_TO_PROJECT: &str = "/projector_ignored/nothing_to_project_total";

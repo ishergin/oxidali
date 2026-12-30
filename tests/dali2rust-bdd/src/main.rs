@@ -15,6 +15,7 @@ use dali2rust_adapters::{
     build_http_test_stack, BusStackRuntime, DaliRuntimeConfig, DisplayPanel, HttpTestPorts, PollerConfig, RecordingPanel, StaticAsset,
 };
 use dali2rust_bus::BusConfig;
+use dali2rust_platform::cpu_load::CpuLoadPort;
 use dali2rust_platform::dali::DaliTransport;
 use dali2rust_platform::net::NetworkLink;
 use dali2rust_platform::slice_store::SliceStore;
@@ -72,6 +73,7 @@ pub struct DaliWorld {
     display_panel: Arc<Mutex<RecordingPanel>>,
     persistence_slices: Option<Arc<UnreadableSlices>>,
     network_link: Option<([u8; 6], Option<[u8; 4]>, String)>,
+    cpu_load: Option<Arc<steps::stats_steps::MeteredProcessor>>,
     runtime_config: DaliRuntimeConfig,
     poller_config: PollerConfig,
     pub stored_responses: Vec<TestResponse>,
@@ -122,6 +124,7 @@ impl DaliWorld {
             display_panel: Arc::new(Mutex::new(RecordingPanel::default())),
             persistence_slices: None,
             network_link: None,
+            cpu_load: None,
             runtime_config: DaliRuntimeConfig::default(),
             poller_config: PollerConfig::default(),
             stored_responses: Vec::new(),
@@ -234,6 +237,11 @@ impl DaliWorld {
         self.restart_server();
     }
 
+    pub fn run_on_processor(&mut self, load: Arc<steps::stats_steps::MeteredProcessor>) {
+        self.cpu_load = Some(load);
+        self.restart_server();
+    }
+
     fn test_ports(&mut self) -> HttpTestPorts {
         let (mqtt_mock, mqtt_bundle) = dali2rust_mqtt_runtime::MockMqttClient::bundle();
         self.mqtt_mock = mqtt_mock;
@@ -245,6 +253,7 @@ impl DaliWorld {
         HttpTestPorts {
             mqtt_client: Some(mqtt_bundle),
             network_link,
+            cpu_load: self.cpu_load.clone().map(|load| load as Arc<dyn CpuLoadPort>),
             poller_config: self.poller_config,
             display_panel: Some(display_panel),
             button_firmware: self.button_storage.options(),

@@ -24,7 +24,7 @@ fn queued(correlation_id: u64, request: ClusterCommandCommand) -> Queued {
 
 fn repeat_of(request: &ClusterCommandCommand, seq: u32) -> Repeat {
     let header = Header { cluster_tag: 1, sender_mac: [2, 0, 0, 0, 0, 1], boot_epoch: 3, node_no: 0, seq };
-    let command = Command { action: request.action.clone(), source: request.source, hold_hcl: true, executed_on_wire: None, chain_depth: 0 };
+    let command = Command { action: request.action.clone(), source: request.source, hold_hcl: true, executed_on_wire: None, chain_depth: 0, order: 0 };
     Repeat { header, command }
 }
 
@@ -490,20 +490,42 @@ fn input_repeat(seq: u32) -> InputRepeat {
 }
 
 #[test]
-fn an_input_event_and_a_command_share_the_one_pending_second_copy() {
+fn an_input_event_waits_for_the_second_copy_of_a_command() {
     let mut outgoing = Outgoing::new();
     send(&mut outgoing, 1, setpoint(3, 100), START_MS);
     assert_eq!(outgoing.admit_input(press()), InputAdmission::Later, "the command's copy is pending");
-    assert_eq!(outgoing.take_due(START_MS + COPY_GAP_MS, SHARED), Some(Due::Repeat(repeat_of(&setpoint(3, 100), 1))));
-    let gone_ms = START_MS + COPY_GAP_MS;
-    assert_eq!(outgoing.take_due(gone_ms, SHARED), Some(Due::Input(press())));
-    outgoing.input_sent(input_repeat(2), gone_ms);
-    let other = queued(3, setpoint(4, 100));
-    assert_eq!(outgoing.admit(other.clone(), gone_ms + 1), Admission::AfterCopy, "the input's copy is pending");
-    assert_eq!(outgoing.deadline(), Some(gone_ms + COPY_GAP_MS));
-    assert_eq!(outgoing.take_due(gone_ms + COPY_GAP_MS - 1, SHARED), None);
-    assert_eq!(outgoing.take_due(gone_ms + COPY_GAP_MS, SHARED), Some(Due::InputRepeat(input_repeat(2))));
-    assert_eq!(outgoing.take_due(gone_ms + COPY_GAP_MS, SHARED), Some(Due::Waiting(other)));
+    let copied_ms = START_MS + COPY_GAP_MS;
+    assert_eq!(outgoing.deadline(), Some(copied_ms));
+    assert_eq!(outgoing.take_due(copied_ms, SHARED), Some(Due::Repeat(repeat_of(&setpoint(3, 100), 1))));
+    assert_eq!(outgoing.take_due(copied_ms, SHARED), Some(Due::Input(press())));
+}
+
+#[test]
+fn a_command_goes_at_once_while_only_the_second_copy_of_an_input_event_is_pending() {
+    let mut outgoing = Outgoing::new();
+    assert_eq!(outgoing.admit_input(press()), InputAdmission::Now(press()));
+    outgoing.input_sent(input_repeat(1), START_MS);
+    let command_ms = START_MS + COPY_GAP_MS / 2;
+    send(&mut outgoing, 2, setpoint(3, 100), command_ms);
+    assert_eq!(outgoing.deadline(), Some(START_MS + COPY_GAP_MS), "the older copy is due first");
+    assert_eq!(outgoing.take_due(START_MS + COPY_GAP_MS - 1, SHARED), None);
+    assert_eq!(outgoing.take_due(START_MS + COPY_GAP_MS, SHARED), Some(Due::InputRepeat(input_repeat(1))));
+    assert_eq!(outgoing.take_due(START_MS + COPY_GAP_MS, SHARED), None);
+    assert_eq!(outgoing.deadline(), Some(command_ms + COPY_GAP_MS));
+    assert!(matches!(outgoing.take_due(command_ms + COPY_GAP_MS, SHARED), Some(Due::Repeat(_))));
+}
+
+#[test]
+fn a_release_never_overtakes_its_press_past_a_command_between_them() {
+    let release = InputEvent { event_info: 0, ..press() };
+    let mut outgoing = Outgoing::new();
+    outgoing.input_sent(input_repeat(1), START_MS);
+    send(&mut outgoing, 2, setpoint(3, 100), START_MS - COPY_GAP_MS / 2);
+    assert_eq!(outgoing.admit_input(release), InputAdmission::Later);
+    assert!(matches!(outgoing.take_due(START_MS + COPY_GAP_MS / 2, SHARED), Some(Due::Repeat(_))));
+    assert_eq!(outgoing.take_due(START_MS + COPY_GAP_MS / 2, SHARED), None, "the press still owes its second copy");
+    assert_eq!(outgoing.take_due(START_MS + COPY_GAP_MS, SHARED), Some(Due::InputRepeat(input_repeat(1))));
+    assert_eq!(outgoing.take_due(START_MS + COPY_GAP_MS, SHARED), Some(Due::Input(release)));
 }
 
 #[test]

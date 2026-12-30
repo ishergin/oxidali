@@ -262,6 +262,12 @@ composition subscribes (`dali2rust-adapters/src/runtime/bus_host.rs`).
   survivor's outcome: success once the survivor's applied fact is published, or the same
   failure or gate refusal. One that contributed nothing is answered `superseded` (409). Coalescing may
   drop a frame, but a field the survivor does not state is never dropped silently.
+- A command that displaces a waiting one takes its place at the end of the line, so a
+  target restated faster than the line is served would never reach the wire while other
+  targets keep it busy. A target therefore loses its turn at most once: after that the
+  waiting command stays and goes to the wire in its turn, the later ones wait behind it
+  and displace each other as usual. Targets restated together are served one after
+  another, and each ends at its last value.
 - The worker never reorders two lamp-driving frames, so publish order is the order the
   lamps end in. A producer that means two verbs to land together merges them before
   publishing, as the rules engine does within one activation

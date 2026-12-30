@@ -199,6 +199,9 @@ registry locking → [06](06-registry-and-persistence.md).
   `heap_caps_get_info`, `heap_caps_get_largest_free_block` or `multi_heap_get_info`.
   Largest-block figures are taken at boot stages only
   (`EspHeapStats::boot_snapshot`) and later snapshots repeat them.
+- How busy a core is comes from the kernel's counter of its idle task, one word read
+  without a walk; the heartbeat thread reads both once a second
+  ([07](07-memory-and-cores.md) §Cores).
 - The task census reads the BSP task registry and asks `uxTaskGetStackHighWaterMark` per
   handle. Threads register as they start and leave as they exit; the kernel's own
   process-lifetime tasks are re-resolved by name on every census; transient tasks

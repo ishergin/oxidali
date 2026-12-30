@@ -19,7 +19,7 @@ pub(super) fn run_command_loop(inputs: &mut WorkerInputs<impl DaliApplicationCon
     let holds = GateHolds::new(read_port);
     while let Ok(frame) = cmd_rx.recv() {
         let mut batch = vec![Queued::new(frame)];
-        while let Some(Queued { frame, riders }) = take_next_command(&mut batch, cmd_rx, &env) {
+        while let Some(Queued { frame, riders, .. }) = take_next_command(&mut batch, cmd_rx, &env) {
             let scope = frame_scope(&frame, interactive, adapter_id);
             let hold = holds.for_frame(&frame);
             let run = |c: &mut _| process_one(frame, c, &env, &riders);
@@ -98,11 +98,12 @@ fn frame_lease(
 pub(super) struct Queued {
     frame: BusFrame,
     riders: Vec<u64>,
+    lost_a_turn: bool,
 }
 
 impl Queued {
     fn new(frame: BusFrame) -> Self {
-        Self { frame, riders: Vec::new() }
+        Self { frame, riders: Vec::new(), lost_a_turn: false }
     }
 }
 
@@ -196,38 +197,56 @@ enum Fate {
 struct Heir {
     index: usize,
     apart: bool,
+    drives_lamps: bool,
     from_here_on: Option<LightSetpoint>,
 }
 
 fn settle_fates(batch: &mut [Queued], adapter_id: BusId) -> Vec<Fate> {
     let mut fates = vec![Fate::Kept; batch.len()];
+    let holds_its_place = places_held(batch, adapter_id);
     let mut heirs = std::collections::HashMap::<SupersedeKey, Heir>::new();
     for index in (0..batch.len()).rev() {
         let key = supersede_coalesce_key(&batch[index].frame, adapter_id);
         let from_here_on = target_state_setpoint(&batch[index].frame).cloned();
-        let heir = key.and_then(|key| heirs.get_mut(&key));
+        let heir = key.and_then(|key| heirs.get_mut(&key)).filter(|heir| !(heir.apart && holds_its_place[index]));
         let (fate, from_here_on) = match heir {
             Some(heir) => (yield_to(batch, index, heir), heir.from_here_on.clone()),
             None => (Fate::Kept, from_here_on),
         };
         fates[index] = fate;
-        if fate != Fate::Kept {
-            continue;
-        }
-        if writes_lamp_state(&batch[index].frame, adapter_id) {
-            match key {
-                Some(_) => heirs.values_mut().for_each(|heir| heir.apart = true),
-                None => heirs.clear(),
-            }
-        }
-        if let Some(key) = key {
-            heirs.insert(key, Heir { index, apart: false, from_here_on });
+        if fate == Fate::Kept {
+            let drives_lamps = writes_lamp_state(&batch[index].frame, adapter_id);
+            stand_in_line(&mut heirs, key, Heir { index, apart: false, drives_lamps, from_here_on });
         }
     }
     fates
 }
 
+fn stand_in_line(heirs: &mut std::collections::HashMap<SupersedeKey, Heir>, key: Option<SupersedeKey>, next: Heir) {
+    if next.drives_lamps {
+        match key {
+            Some(_) => heirs.values_mut().for_each(|heir| heir.apart = true),
+            None => heirs.clear(),
+        }
+    }
+    if let Some(key) = key {
+        heirs.insert(key, next);
+    }
+}
+
+fn places_held(batch: &[Queued], adapter_id: BusId) -> Vec<bool> {
+    let mut met = std::collections::HashSet::new();
+    let mut is_first = |queued: &Queued| supersede_coalesce_key(&queued.frame, adapter_id).is_some_and(|key| met.insert(key));
+    batch.iter().map(|queued| is_first(queued) && queued.lost_a_turn).collect()
+}
+
 fn yield_to(batch: &mut [Queued], index: usize, heir: &mut Heir) -> Fate {
+    let fate = fate_before(batch, index, heir);
+    batch[heir.index].lost_a_turn |= fate != Fate::Kept && heir.apart && heir.drives_lamps;
+    fate
+}
+
+fn fate_before(batch: &mut [Queued], index: usize, heir: &mut Heir) -> Fate {
     let setpoints = (target_state_setpoint(&batch[index].frame), target_state_setpoint(&batch[heir.index].frame));
     let ((Some(earlier), Some(next)), Some(later)) = (setpoints, &heir.from_here_on) else {
         return Fate::Superseded;
@@ -429,6 +448,7 @@ mod tests {
                 dali2rust_contracts::msg::DaliSetTargetStateCommand::for_short(0, 1, &setpoint),
             )),
             riders: riders.to_vec(),
+            lost_a_turn: false,
         }
     }
 
@@ -597,6 +617,74 @@ mod tests {
     fn a_restated_setpoint_goes_whatever_lies_between() {
         let batch = vec![group_setpoint(FIRST, 1, 100), group_setpoint(SECOND, 2, 50), group_setpoint(RIDER, 1, 30)];
         assert_eq!(left_of(batch), [(SECOND, 2, Some(50), false), (RIDER, 1, Some(30), false)]);
+    }
+
+    const HANDS: u8 = 4;
+    const PASSES: usize = 60;
+
+    struct Waiting {
+        batch: Vec<Queued>,
+        next: u64,
+    }
+
+    impl Waiting {
+        fn hear(&mut self, group: u8, level: u8) {
+            self.batch.push(group_setpoint(self.next, group, level));
+            self.next += 1;
+        }
+
+        fn take(&mut self) -> Option<(u8, u8)> {
+            let fates = settle_fates(&mut self.batch, BusId::default());
+            let (kept, _) = settle_batch(std::mem::take(&mut self.batch), &fates);
+            self.batch = kept;
+            if self.batch.is_empty() {
+                return None;
+            }
+            let BusFrame::Command(ce) = self.batch.remove(0).frame else {
+                panic!("a command went in");
+            };
+            let BusCommandPayload::DaliSetTargetStateCommand(ts) = &ce.payload else {
+                panic!("a setpoint went in");
+            };
+            Some((ts.group_id, ts.setpoint.level.expect("a level went in")))
+        }
+    }
+
+    fn driven_by_hands() -> Vec<(u8, u8)> {
+        let mut waiting = Waiting { batch: Vec::new(), next: 0 };
+        let mut taken = Vec::new();
+        for pass in 0..PASSES {
+            (1..=HANDS).for_each(|group| waiting.hear(group, 1 + pass as u8));
+            taken.extend(waiting.take());
+        }
+        taken.extend(std::iter::from_fn(|| waiting.take()));
+        taken
+    }
+
+    #[test]
+    fn a_target_restated_before_every_turn_still_gets_its_turns() {
+        let taken = driven_by_hands();
+        let turns = &taken[..PASSES];
+        for group in 1..=HANDS {
+            let longest = turns.split(|(driven, _)| *driven == group).map(<[_]>::len).max();
+            assert!(longest <= Some(2 * usize::from(HANDS)), "group {group} waited {longest:?} turns: {turns:?}");
+        }
+    }
+
+    #[test]
+    fn a_target_that_kept_its_turn_ends_at_the_last_level_it_was_given() {
+        let taken = driven_by_hands();
+        for group in 1..=HANDS {
+            let levels: Vec<u8> = taken.iter().filter(|(driven, _)| *driven == group).map(|(_, level)| *level).collect();
+            assert!(levels.is_sorted(), "group {group} went back to an older level: {levels:?}");
+            assert_eq!(levels.last(), Some(&(PASSES as u8)), "group {group}");
+        }
+    }
+
+    #[test]
+    fn a_kept_turn_leaves_no_backlog_when_the_hands_stop() {
+        let taken = driven_by_hands();
+        assert!(taken.len() <= PASSES + 2 * usize::from(HANDS), "{} commands after the hands stopped", taken.len() - PASSES);
     }
 
     fn from_the_schedule(mut queued: Queued) -> Queued {

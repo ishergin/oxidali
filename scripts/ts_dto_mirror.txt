@@ -163,6 +163,8 @@ StatsBusDto StatsBus
 StatsCausesDto StatsCauses
 StatsClusterDto StatsCluster
 StatsControllerDto StatsController
+StatsCpuDto StatsCpu
+StatsCrossedCommandCausesDto StatsCrossedCommandCauses
 StatsDaliDto StatsDali
 StatsHclDto StatsHcl
 StatsIgnoredEventCausesDto StatsIgnoredEventCauses

@@ -6,6 +6,14 @@ use serde::Serialize;
 const WIDEST_STAT_NAME_CHAR: &str = "\\";
 
 #[derive(Clone, Copy, Debug, Default, Serialize)]
+pub struct StatsCpuDto {
+    pub core0_permille: u16,
+    pub core1_permille: u16,
+    pub core0_peak_permille: u16,
+    pub core1_peak_permille: u16,
+}
+
+#[derive(Clone, Copy, Debug, Default, Serialize)]
 pub struct StatsControllerDto {
     pub uptime_ms: u64,
     pub free_heap_bytes: Option<u32>,
@@ -18,6 +26,7 @@ pub struct StatsControllerDto {
     pub rust_internal_peak_bytes: Option<u32>,
     pub rust_psram_live_bytes: Option<u32>,
     pub rust_psram_peak_bytes: Option<u32>,
+    pub cpu: Option<StatsCpuDto>,
 }
 
 #[derive(Clone, Copy, Debug, Default, Serialize)]
@@ -289,7 +298,11 @@ declare_widest_dtos! {
         internal_min_free_bytes = Some(u32::MAX), internal_total_bytes = Some(u32::MAX),
         internal_allocated_blocks = Some(u32::MAX), rust_internal_live_bytes = Some(u32::MAX),
         rust_internal_peak_bytes = Some(u32::MAX), rust_psram_live_bytes = Some(u32::MAX),
-        rust_psram_peak_bytes = Some(u32::MAX),
+        rust_psram_peak_bytes = Some(u32::MAX), cpu = Some(StatsCpuDto::widest()),
+    }
+    StatsCpuDto {
+        core0_permille = 1000, core1_permille = 1000,
+        core0_peak_permille = 1000, core1_peak_permille = 1000,
     }
     StatsBusDto {
         commands_published_total, events_published_total, commands_ingress_overflow_total,

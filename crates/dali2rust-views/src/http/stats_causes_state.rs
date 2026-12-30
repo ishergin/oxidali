@@ -34,12 +34,19 @@ pub struct StatsIgnoredEventCausesDto {
 }
 
 #[derive(Clone, Copy, Debug, Default, Serialize)]
+pub struct StatsCrossedCommandCausesDto {
+    pub overtaken_total: u32,
+    pub run_again_total: u32,
+}
+
+#[derive(Clone, Copy, Debug, Default, Serialize)]
 pub struct StatsCausesDto {
     pub dali_bus_busy: StatsBusBusyCausesDto,
     pub apply_runs_aborted: StatsRunAbortCausesDto,
     pub operations_failed: StatsOperationFailureCausesDto,
     pub health_probes: StatsProbeEndingCausesDto,
     pub projector_ignored: StatsIgnoredEventCausesDto,
+    pub cluster_commands_crossed: StatsCrossedCommandCausesDto,
 }
 
 declare_widest_dtos! {
@@ -48,12 +55,14 @@ declare_widest_dtos! {
     StatsOperationFailureCausesDto { undelivered_total, reported_total }
     StatsProbeEndingCausesDto { refused_total, no_verdict_total }
     StatsIgnoredEventCausesDto { nothing_to_project_total, unresolved_total }
+    StatsCrossedCommandCausesDto { overtaken_total, run_again_total }
     StatsCausesDto {
         dali_bus_busy = StatsBusBusyCausesDto::widest(),
         apply_runs_aborted = StatsRunAbortCausesDto::widest(),
         operations_failed = StatsOperationFailureCausesDto::widest(),
         health_probes = StatsProbeEndingCausesDto::widest(),
         projector_ignored = StatsIgnoredEventCausesDto::widest(),
+        cluster_commands_crossed = StatsCrossedCommandCausesDto::widest(),
     }
 }
 
@@ -66,7 +75,7 @@ mod tests {
     use super::*;
 
     const DTO_CEILING_BYTES: usize = 64;
-    const BODY_CEILING_BYTES: usize = 512;
+    const BODY_CEILING_BYTES: usize = 640;
 
     #[test]
     fn the_dto_stays_within_its_ceiling() {

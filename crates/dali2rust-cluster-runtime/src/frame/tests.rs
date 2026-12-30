@@ -11,17 +11,20 @@ const PULSE_KIND: u8 = 1;
 const HELLO_KIND: u8 = 2;
 const INFO_KIND: u8 = 3;
 const FIRST_UNKNOWN_KIND: u8 = 10;
-const FIRST_UNKNOWN_VERSION: u8 = 3;
+const FIRST_UNKNOWN_VERSION: u8 = 4;
 const GOLDEN_PULSE_FLAGS: [u8; 2] = [0x01, 0x00];
 
 const GOLDEN_HEADER: [u8; 17] = [
     0x8e, 0x85, 0xa3, 0x96, 0x0d, 0x30, 0xed, 0xa0, 0x7b, 0x90, 0xe4, 0x84, 0x86, 0x88, 0x08,
     0x01, 0x07,
 ];
-const GOLDEN_COMMAND_BODY: [u8; 29] = [
+const GOLDEN_COMMAND_BODY: [u8; 32] = [
     0x00, 0x00, 0x03, 0x02, 0xd4, 0x87, 0xcb, 0x8d, 0x0a, 0x00, 0x01, 0x01, 0xc8, 0x01, 0x02,
     0x8c, 0x15, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x01, 0x03,
+    0x00, 0xac, 0x02,
 ];
+const COMMAND_TAIL_BYTES: usize = 3;
+const SAMPLE_ORDER: u32 = 300;
 const GOLDEN_PULSE_BODY: [u8; 20] = [
     0x04, 0x68, 0x6f, 0x6d, 0x65, 0x0b, 0x64, 0x61, 0x6c, 0x69, 0x2d, 0x37, 0x62, 0x39, 0x30,
     0x65, 0x34, 0x00, 0x03, 0x01,
@@ -121,6 +124,7 @@ fn channel_command() -> Command {
         hold_hcl: true,
         executed_on_wire: Some(SAMPLE_WIRE),
         chain_depth: 0,
+        order: SAMPLE_ORDER,
     }
 }
 
@@ -134,6 +138,7 @@ fn widest_command() -> Command {
         hold_hcl: true,
         executed_on_wire: Some(LAST_NODE),
         chain_depth: 0,
+        order: u32::MAX,
     }
 }
 
@@ -203,8 +208,9 @@ fn info_sample() -> [InfoElement<'static>; 9] {
 }
 
 fn golden(kind: u8, body: &[u8]) -> Vec<u8> {
+    let version = if kind == COMMAND_KIND { COMMAND_ORDER_VERSION } else { PROTOCOL_VERSION };
     let mut bytes = PROTOCOL_TAG.to_vec();
-    bytes.extend_from_slice(&[PROTOCOL_VERSION, kind]);
+    bytes.extend_from_slice(&[version, kind]);
     bytes.extend_from_slice(&GOLDEN_HEADER);
     bytes.extend_from_slice(body);
     bytes
@@ -760,18 +766,16 @@ fn rules_command(chain_depth: u8) -> Command {
 }
 
 #[test]
-fn a_rule_s_command_is_the_chain_version_and_carries_its_depth_after_the_older_body() {
+fn a_command_carries_its_depth_and_its_order_after_the_older_body() {
     let bytes = encoded(&header(), &Frame::Command(rules_command(3)));
-    assert_eq!(bytes[PROTOCOL_TAG.len()], CHAIN_DEPTH_VERSION);
-    let operator = encoded(&header(), &Frame::Command(channel_command()));
-    assert_eq!(bytes.len(), operator.len() + 1);
-    assert_eq!(bytes.last(), Some(&3));
+    assert_eq!(bytes[PROTOCOL_TAG.len()], COMMAND_ORDER_VERSION);
+    assert_eq!(bytes[bytes.len() - COMMAND_TAIL_BYTES..], [0x03, 0xac, 0x02]);
     let decoded = decode(&bytes).expect("decodes");
     assert_eq!(decoded.frame, Frame::Command(rules_command(3)));
 }
 
 #[test]
-fn every_other_command_stays_the_first_version_and_its_golden_bytes() {
+fn a_command_of_another_source_than_the_rules_carries_no_depth() {
     let operator = Command { chain_depth: 4, ..channel_command() };
     let bytes = encoded(&header(), &Frame::Command(operator));
     assert_eq!(bytes, golden(COMMAND_KIND, &GOLDEN_COMMAND_BODY));
@@ -779,24 +783,42 @@ fn every_other_command_stays_the_first_version_and_its_golden_bytes() {
     assert_eq!(decoded.chain_depth, 0);
 }
 
-#[test]
-fn a_rule_s_command_from_a_first_version_node_decodes_at_the_root_depth() {
+fn command_of_version(version: u8, tail: &[u8]) -> Vec<u8> {
     let mut bytes = encoded(&header(), &Frame::Command(rules_command(2)));
-    bytes[PROTOCOL_TAG.len()] = PROTOCOL_VERSION;
-    bytes.pop();
-    let Frame::Command(decoded) = decode(&bytes).expect("decodes").frame else { panic!("not a command") };
-    assert_eq!((decoded.source, decoded.chain_depth), (SourceClass::Rules, 0));
+    bytes[PROTOCOL_TAG.len()] = version;
+    bytes.truncate(bytes.len() - COMMAND_TAIL_BYTES);
+    bytes.extend_from_slice(tail);
+    bytes
 }
 
 #[test]
-fn the_second_version_is_refused_for_every_kind_but_a_command_and_a_pulse_and_without_its_depth() {
-    let mut hello = encoded(&header(), &Frame::Hello(Hello { ha_face: true }));
-    hello[PROTOCOL_TAG.len()] = CHAIN_DEPTH_VERSION;
-    assert_eq!(decode(&hello), Err(Rejection::UnknownVersion(CHAIN_DEPTH_VERSION)));
-    let mut short = encoded(&header(), &Frame::Command(rules_command(1)));
-    short.pop();
-    assert_eq!(decode(&short), Err(Rejection::Malformed));
-    let mut long = encoded(&header(), &Frame::Command(rules_command(1)));
-    long.push(0);
-    assert_eq!(decode(&long), Err(Rejection::Malformed));
+fn a_command_of_an_older_version_decodes_before_every_other() {
+    for (version, tail, depth) in [(PROTOCOL_VERSION, &[][..], 0), (CHAIN_DEPTH_VERSION, &[2][..], 2)] {
+        let bytes = command_of_version(version, tail);
+        let Frame::Command(decoded) = decode(&bytes).expect("decodes").frame else { panic!("not a command") };
+        assert_eq!((decoded.source, decoded.chain_depth, decoded.order), (SourceClass::Rules, depth, 0));
+    }
+}
+
+#[test]
+fn a_command_without_the_tail_of_its_version_or_with_a_longer_one_is_malformed() {
+    let tails = [
+        (PROTOCOL_VERSION, &[2][..]),
+        (CHAIN_DEPTH_VERSION, &[][..]),
+        (CHAIN_DEPTH_VERSION, &[2, 1][..]),
+        (COMMAND_ORDER_VERSION, &[2][..]),
+        (COMMAND_ORDER_VERSION, &[2, 1, 0][..]),
+    ];
+    for (version, tail) in tails {
+        assert_eq!(decode(&command_of_version(version, tail)), Err(Rejection::Malformed), "{version} {tail:?}");
+    }
+}
+
+#[test]
+fn the_command_s_version_is_refused_for_every_other_kind() {
+    for frame in [Frame::Hello(Hello { ha_face: true }), Frame::Pulse(pulse())] {
+        let mut bytes = encoded(&header(), &frame);
+        bytes[PROTOCOL_TAG.len()] = COMMAND_ORDER_VERSION;
+        assert_eq!(decode(&bytes), Err(Rejection::UnknownVersion(COMMAND_ORDER_VERSION)));
+    }
 }

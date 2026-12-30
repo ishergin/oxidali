@@ -7,6 +7,7 @@ use dali2rust_platform::liveness::monotonic_ms;
 
 use super::counters::{bump, ClusterCounters};
 use super::execute::{ClusterExecution, Gate, Stamp};
+use super::landing::{CommandLanding, Way};
 use super::forwarding::Fact;
 use super::hint::{hint, publish_hint};
 use super::hold::{Carrier, ForeignHold};
@@ -21,6 +22,7 @@ pub(crate) struct CommandIntake {
     pub(crate) parts: Arc<dyn ClusterPartReadPort>,
     pub(crate) confirmations: BusSubscriberRx,
     pub(crate) hold: Arc<ForeignHold>,
+    pub(crate) landing: Arc<CommandLanding>,
 }
 
 impl CommandIntake {
@@ -47,6 +49,9 @@ impl CommandIntake {
 
     fn take_command(&self, node: u8, command: &Command, admission: CommandAdmission, counters: &ClusterCounters) {
         bump(&counters.commands_received_total);
+        if admission != CommandAdmission::NotMember {
+            self.landing.hear(command.order);
+        }
         let Some(standing) = running_standing(admission, counters) else {
             return;
         };
@@ -54,8 +59,10 @@ impl CommandIntake {
         if let Action::Light { target: Target::Lamp(lamp), verb } = &command.action {
             return self.execution.execute_lamp(*lamp, verb, Stamp::of(command), standing.node).count_drop(counters);
         }
-        if !self.wire_drops(command, standing, counters) {
-            self.execution.execute(&command.action, Stamp::of(command), Gate::Accepting).count_drop(counters);
+        let dropped = self.wire_drops(command, standing, counters);
+        let way = if dropped { Way::ByAnother } else { Way::Here(Gate::Accepting) };
+        if let Some(outcome) = self.landing.land(node, command, way) {
+            outcome.count_drop(counters);
         }
     }
 

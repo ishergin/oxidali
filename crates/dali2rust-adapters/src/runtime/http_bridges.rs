@@ -78,10 +78,10 @@ use dali2rust_views::http::redundancy_settings_state::{
 };
 use dali2rust_views::http::stats_causes_state::{
     StatsBusBusyCausesDto, StatsCausesDto, StatsCausesHttpState, StatsIgnoredEventCausesDto,
-    StatsOperationFailureCausesDto, StatsProbeEndingCausesDto, StatsRunAbortCausesDto,
+    StatsCrossedCommandCausesDto, StatsOperationFailureCausesDto, StatsProbeEndingCausesDto, StatsRunAbortCausesDto,
 };
 use dali2rust_views::http::stats_state::{
-    StatsBusDto, StatsClusterDto, StatsControllerDto, StatsDaliBackwardDto, StatsDaliConsoleDto, StatsDaliDto,
+    StatsBusDto, StatsClusterDto, StatsControllerDto, StatsCpuDto, StatsDaliBackwardDto, StatsDaliConsoleDto, StatsDaliDto,
     StatsDaliReadbackDto, StatsDaliTaskTimingDto, StatsHclDto, StatsHttpState, StatsInputDto,
     StatsMqttDto,
     StatsNetworkDto, StatsOperationsDto, StatsReportDto, StatsRuleCountDto, StatsRulesDto,
@@ -113,6 +113,7 @@ use dali2rust_domain::registry::{
 };
 use dali2rust_operations_runtime::{ApplyOrchestratorCounters, OperationTrackerCounters};
 use dali2rust_platform::clock::Uptime;
+use dali2rust_platform::cpu_load::{CpuLoad, CpuLoadPort};
 use dali2rust_platform::heap::{HeapStats, HeapStatsPort};
 use dali2rust_platform::net::{ipv4_text, node_name, LinkStats, NetworkLink};
 use dali2rust_mqtt_runtime::MqttCounters;
@@ -582,6 +583,11 @@ declare_counter_mapping! {
         unresolved_total <- ignored_unresolved,
     }
 
+    stats_crossed_command_causes_dto(c: ClusterCounters) -> StatsCrossedCommandCausesDto {
+        overtaken_total <- commands_overtaken_total,
+        run_again_total <- commands_run_again_total,
+    }
+
     mqtt_dto(c: dali2rust_mqtt_runtime::MqttCounters) -> MqttBridgeDto {
         connected = c.is_connected(), connects_total,
         publish_failures_total, commands_received_total, commands_dropped_total,
@@ -702,6 +708,7 @@ pub(crate) struct StatsBridge {
     counters: RuntimeCounterHandles,
     cluster: Arc<ClusterCounters>,
     heap: Option<Arc<dyn HeapStatsPort>>,
+    cpu: Option<Arc<dyn CpuLoadPort>>,
     link: Option<Arc<dyn NetworkLink>>,
 }
 
@@ -720,6 +727,7 @@ impl StatsBridge {
             counters,
             cluster,
             heap: platform.heap,
+            cpu: platform.cpu,
             link: platform.link,
         }
     }
@@ -728,6 +736,7 @@ impl StatsBridge {
 #[derive(Clone, Default)]
 pub(crate) struct PlatformGauges {
     pub(crate) heap: Option<Arc<dyn HeapStatsPort>>,
+    pub(crate) cpu: Option<Arc<dyn CpuLoadPort>>,
     pub(crate) link: Option<Arc<dyn NetworkLink>>,
 }
 
@@ -743,7 +752,7 @@ fn stats_network_dto(s: LinkStats) -> StatsNetworkDto {
     }
 }
 
-fn stats_controller_dto(uptime_ms: u64, heap: Option<HeapStats>) -> StatsControllerDto {
+fn stats_controller_dto(uptime_ms: u64, heap: Option<HeapStats>, cpu: Option<CpuLoad>) -> StatsControllerDto {
     StatsControllerDto {
         uptime_ms,
         free_heap_bytes: heap.map(|h| h.free_bytes),
@@ -756,7 +765,14 @@ fn stats_controller_dto(uptime_ms: u64, heap: Option<HeapStats>) -> StatsControl
         rust_internal_peak_bytes: heap.map(|h| h.rust_internal_peak_bytes),
         rust_psram_live_bytes: heap.map(|h| h.rust_psram_live_bytes),
         rust_psram_peak_bytes: heap.map(|h| h.rust_psram_peak_bytes),
+        cpu: cpu.map(stats_cpu_dto),
     }
+}
+
+fn stats_cpu_dto(load: CpuLoad) -> StatsCpuDto {
+    let ([core0_permille, core1_permille], [core0_peak_permille, core1_peak_permille]) =
+        (load.load_permille, load.peak_permille);
+    StatsCpuDto { core0_permille, core1_permille, core0_peak_permille, core1_peak_permille }
 }
 
 fn stats_bus_dto(c: &dali2rust_bus::BusCounters, confirmation_timeouts: u32) -> StatsBusDto {
@@ -846,7 +862,8 @@ impl StatsHttpState for StatsBridge {
 
     fn stats_dto_into(&self, out: &mut StatsReportDto) {
         let uptime_ms = self.uptime.elapsed_ms();
-        out.controller = stats_controller_dto(uptime_ms, self.heap.as_ref().map(|h| h.snapshot()));
+        let (heap, cpu) = (self.heap.as_ref().map(|h| h.snapshot()), self.cpu.as_ref().and_then(|c| c.snapshot()));
+        out.controller = stats_controller_dto(uptime_ms, heap, cpu);
         out.bus = stats_bus_dto(
             &self.publisher.counters_snapshot(),
             self.slots.confirmation_timeouts_load(),
@@ -868,11 +885,12 @@ impl StatsHttpState for StatsBridge {
 
 pub(crate) struct StatsCausesBridge {
     counters: RuntimeCounterHandles,
+    cluster: Arc<ClusterCounters>,
 }
 
 impl StatsCausesBridge {
-    pub(crate) fn new(counters: RuntimeCounterHandles) -> Self {
-        Self { counters }
+    pub(crate) fn new(counters: RuntimeCounterHandles, cluster: Arc<ClusterCounters>) -> Self {
+        Self { counters, cluster }
     }
 }
 
@@ -885,6 +903,7 @@ impl StatsCausesHttpState for StatsCausesBridge {
             operations_failed: stats_operation_failure_causes_dto(&c.operation_tracker),
             health_probes: stats_probe_ending_causes_dto(&c.poller),
             projector_ignored: stats_ignored_event_causes_dto(&c.projector),
+            cluster_commands_crossed: stats_crossed_command_causes_dto(&self.cluster),
         }
     }
 }
@@ -2859,6 +2878,7 @@ mod tests {
     #[test]
     fn every_stats_cause_reads_its_own_part() {
         let handles = super::RuntimeCounterHandles::default();
+        let cluster = Arc::new(super::ClusterCounters::default());
         let parts = [
             &handles.dali_wire.bus_busy_rejected,
             &handles.dali_wire.bus_busy_voided,
@@ -2873,12 +2893,14 @@ mod tests {
             &handles.poller.health_probes_no_verdict,
             &handles.projector.ignored_nothing_to_project,
             &handles.projector.ignored_unresolved,
+            &cluster.commands_overtaken_total,
+            &cluster.commands_run_again_total,
         ];
         for (value, part) in (1..).zip(parts) {
             part.store(value, Relaxed);
         }
         let dto = dali2rust_views::http::stats_causes_state::StatsCausesHttpState::stats_causes_dto(
-            &super::StatsCausesBridge::new(handles),
+            &super::StatsCausesBridge::new(handles, Arc::clone(&cluster)),
         );
         let (busy, aborted, failed) = (dto.dali_bus_busy, dto.apply_runs_aborted, dto.operations_failed);
         let read = [
@@ -2895,6 +2917,8 @@ mod tests {
             dto.health_probes.no_verdict_total,
             dto.projector_ignored.nothing_to_project_total,
             dto.projector_ignored.unresolved_total,
+            dto.cluster_commands_crossed.overtaken_total,
+            dto.cluster_commands_crossed.run_again_total,
         ];
         assert_eq!(read, core::array::from_fn(|index| index as u32 + 1));
     }

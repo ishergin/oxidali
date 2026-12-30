@@ -11,6 +11,7 @@ mod input_announce;
 mod input_intake;
 mod input_line;
 mod lamp_announce;
+mod landing;
 mod outgoing;
 mod page_slot;
 mod receiver;

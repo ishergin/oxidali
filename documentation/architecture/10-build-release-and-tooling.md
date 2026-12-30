@@ -117,6 +117,7 @@ abort the boot where no `cargo check` sees it. Experiments layer on top
 | `SPIRAM_TRY_ALLOCATE_WIFI_LWIP` | `y` | lwIP's pbufs, segments and control blocks come from PSRAM first; the EMAC DMA ring is allocated internal by the driver whatever this says ([ADR-029](decisions/ADR-029-network-buffers-in-psram-and-a-measured-receive-ring.md)) |
 | `MBEDTLS_EXTERNAL_MEM_ALLOC` | `y` | a TLS session's buffers (16 KiB in, 4 KiB out) live in PSRAM; ESP-IDF's default puts them in internal SRAM |
 | `MQTT_USE_CUSTOM_CONFIG`, `MQTT_OUTBOX_DATA_ON_EXTERNAL_MEMORY` | `y` | messages the broker has not acknowledged wait in PSRAM; the custom block's other defaults equal the built-in ones |
+| `FREERTOS_GENERATE_RUN_TIME_STATS` | `y` | the kernel adds up each task's time at every switch, by `esp_timer`; the idle tasks' share is `controller.cpu` ([07](07-memory-and-cores.md) §Cores) |
 | `ETH_RMII_CLK_INPUT`, `_CLK_IN_GPIO` | `y`, `50` | the PHY feeds REF_CLK into GPIO50 |
 | `ETH_DMA_BUFFER_SIZE`, `ETH_DMA_RX_BUFFER_NUM`, `ETH_DMA_TX_BUFFER_NUM` | `768`, `30`, `15` | a full frame in two descriptors: 15 full frames or 30 small ones on receive, 34.5 KB internal; sized against `network.rx_ring_overruns_total` ([ADR-029](decisions/ADR-029-network-buffers-in-psram-and-a-measured-receive-ring.md)). Kconfig takes 3–30 buffers per ring and 256–1600 bytes, 64-aligned on the P4, and replaces a value out of range with its default without a word |
 | `ETH_TRANSMIT_MUTEX` | `y` | one mutex against silent frame corruption when several tasks transmit |

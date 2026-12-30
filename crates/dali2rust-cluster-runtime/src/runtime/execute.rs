@@ -19,7 +19,7 @@ use crate::frame::{Action, Command, LampAddress, LightVerb, RecallScope, RecordR
 use super::counters::{bump, ClusterCounters};
 
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;
 
 const CORRELATION_SHIFT: u32 = 32;
 const CORRELATION_TAG: u64 = 0x434C_5553 << CORRELATION_SHIFT;
