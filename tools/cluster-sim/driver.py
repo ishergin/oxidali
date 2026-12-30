@@ -120,14 +120,16 @@ class Node:
         pairs = self.console("levels", LEVELS_LINE).group(1).split()
         return {int(short): int(level) for short, level in (pair.split("=") for pair in pairs)}
 
-    def operation(self, answer):
+    def operation(self, answer, poll_s=0.2):
         operation_id = answer["operation_id"]
-        deadline = time.time() + OPERATION_DEADLINE_S
+        deadline, seen = time.time() + OPERATION_DEADLINE_S, False
         while time.time() < deadline:
-            view = self.get("/api/v1/operations/" + operation_id)
+            not_yet = () if seen else (404,)
+            view = self.must("GET", "/api/v1/operations/" + operation_id, ok=(200, *not_yet))
+            seen = seen or "status" in view
             if view.get("status") in ("succeeded", "failed", "partially_failed"):
                 return view
-            time.sleep(0.2)
+            time.sleep(poll_s)
         raise RuntimeError("node %d operation %s did not end" % (self.index, operation_id))
 
     def cluster_stats(self):

@@ -7,6 +7,7 @@ usage() {
 }
 
 [[ $# -ge 3 ]] || usage
+unset http_proxy https_proxy HTTP_PROXY HTTPS_PROXY
 here=$(cd "$(dirname "$0")" && pwd)
 binary=$1 run=$2 nodes=$3
 shift 3
@@ -37,4 +38,4 @@ for ((i = 0; i < nodes; i++)); do
     sleep 0.2
   done
 done
-python3 "$here/driver.py" --nodes "$nodes" --run-dir "$run" --binary "$binary" --report "$run/report.json" "$@"
+python3 "$here/${DALI_SIM_DRIVER:-driver.py}" --nodes "$nodes" --run-dir "$run" --binary "$binary" --report "$run/report.json" "$@"

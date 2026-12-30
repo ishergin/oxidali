@@ -1,14 +1,16 @@
 use std::convert::Infallible;
 use std::sync::atomic::Ordering::Relaxed;
 use std::sync::Arc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use dali2rust_contracts::msg::ButtonIdentity;
 use dali2rust_dali_codec::overlap::{overlapping_backward_capture, OverlappingAnswer};
 use dali2rust_dali_codec::rx_decode::RxDecode;
+use dali2rust_dali_phy::backward_window::{BACKWARD_DATA_BITS, BACKWARD_MAX_US, BACKWARD_TARGET_US};
 use dali2rust_dali_phy::{PHY_TICK_US, TX_HALF_BIT_TICKS};
 use dali2rust_domain::dali::db4b::identity_bytes;
 use dali2rust_domain::dali::db4b::record::PortMode;
+use dali2rust_domain::dali::frame::forward_frame_us;
 use dali2rust_gear_model::{GearFleet, Rng};
 use dali2rust_platform::dali::{
     DaliTransport, DaliWireCounters, ObservedFrameSender, ObservedRawFrameKind, TransferOutcome,
@@ -33,9 +35,21 @@ const FORWARD24_TICKS: u32 = 54 * TX_HALF_BIT_TICKS;
 const FORWARD32_TICKS: u32 = FORWARD32_HALF_BITS * TX_HALF_BIT_TICKS;
 const BACKWARD8_TICKS: u32 = 22 * TX_HALF_BIT_TICKS;
 
+const FORWARD16_BITS: u8 = 16;
+const FORWARD24_BITS: u8 = 24;
+const FORWARD32_BITS: u8 = 32;
+const ANSWERED_US: u32 = BACKWARD_TARGET_US + forward_frame_us(BACKWARD_DATA_BITS);
+const UNANSWERED_US: u32 = BACKWARD_MAX_US;
+
 const ANSWER_SPREAD_NS: u32 = 1_000_000;
 const OVERLAP_RNG_SEED: u32 = 0x0124_5EED;
 const TICK_NS: u32 = PHY_TICK_US * 1_000;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LineFrame {
+    pub bits: u8,
+    pub value: u32,
+}
 
 #[derive(Debug)]
 pub struct SimDaliTransport {
@@ -45,6 +59,7 @@ pub struct SimDaliTransport {
     sent_frame_min_idle_us: Vec<u32>,
     sent_frame24_min_idle_us: Vec<u32>,
     sent_frame_times: Vec<Instant>,
+    line_trace: Vec<(LineFrame, Instant)>,
     wire: InjectedWire,
     wire_counters: Option<Arc<DaliWireCounters>>,
     wire_load: WireLoadWindow,
@@ -53,6 +68,7 @@ pub struct SimDaliTransport {
     tx_ticks: u32,
     overlap_rng: Rng,
     paced: bool,
+    line_time: bool,
 }
 
 impl SimDaliTransport {
@@ -65,6 +81,7 @@ impl SimDaliTransport {
             sent_frame_min_idle_us: Vec::new(),
             sent_frame24_min_idle_us: Vec::new(),
             sent_frame_times: Vec::new(),
+            line_trace: Vec::new(),
             wire_counters: None,
             wire_load: WireLoadWindow::new(WIRE_LOAD_WINDOW_TICKS),
             born: Instant::now(),
@@ -72,6 +89,7 @@ impl SimDaliTransport {
             tx_ticks: 0,
             overlap_rng: Rng::new(OVERLAP_RNG_SEED),
             paced: true,
+            line_time: false,
         }
     }
 
@@ -82,28 +100,30 @@ impl SimDaliTransport {
     }
 
     pub fn demo_bus() -> Self {
-        Self {
-            fleet: GearFleet::demo_bus(),
-            input_fleet: demo_input_devices(),
-            wire: InjectedWire::default(),
-            sent_frames: Vec::new(),
-            sent_frame_min_idle_us: Vec::new(),
-            sent_frame24_min_idle_us: Vec::new(),
-            sent_frame_times: Vec::new(),
-            wire_counters: None,
-            wire_load: WireLoadWindow::new(WIRE_LOAD_WINDOW_TICKS),
-            born: Instant::now(),
-            active_ticks: 0,
-            tx_ticks: 0,
-            overlap_rng: Rng::new(OVERLAP_RNG_SEED),
-            paced: true,
-        }
+        Self { fleet: GearFleet::demo_bus(), input_fleet: demo_input_devices(), ..Self::new(Vec::new()) }
     }
 
     #[must_use]
     pub fn unpaced(mut self) -> Self {
         self.paced = false;
         self
+    }
+
+    pub fn take_line_time(&mut self, on: bool) {
+        self.line_time = on;
+    }
+
+    fn occupy_line(&self, us: u32) {
+        if self.line_time {
+            std::thread::sleep(Duration::from_micros(u64::from(us))); // sleep-ok: the frame holds the simulated line
+        }
+    }
+
+    fn hear_the_answer(&self, expected: bool, outcome: &TransferOutcome) {
+        if expected {
+            let heard = !matches!(outcome, TransferOutcome::NoAnswer);
+            self.occupy_line(if heard { ANSWERED_US } else { UNANSWERED_US });
+        }
     }
 
     pub fn input_fleet_mut(&mut self) -> &mut dali2rust_gear_model::input_device::DeviceFleet {
@@ -128,6 +148,15 @@ impl SimDaliTransport {
 
     pub fn sent_frame24_settle_us(&self) -> Vec<u32> {
         self.sent_frame24_min_idle_us.clone()
+    }
+
+    pub fn take_trace(&mut self) -> Vec<(LineFrame, Duration)> {
+        std::mem::take(&mut self.line_trace).into_iter().map(|(frame, at)| (frame, at.elapsed())).collect()
+    }
+
+    fn put_on_the_line(&mut self, bits: u8, value: u32) {
+        self.occupy_line(forward_frame_us(bits));
+        self.line_trace.push((LineFrame { bits, value }, Instant::now()));
     }
 
     pub fn forward_frame_gap_ms(&self, a: usize, b: usize) -> Option<u128> {
@@ -195,6 +224,7 @@ impl SimDaliTransport {
     ) -> TransferOutcome {
         self.sent_frames.push(frame);
         self.sent_frame_min_idle_us.push(min_idle_us);
+        self.put_on_the_line(FORWARD16_BITS, u32::from(frame));
         self.sent_frame_times.push(Instant::now());
         self.wire.note_own_forward();
         self.wire.report_own_forward16(frame);
@@ -203,6 +233,7 @@ impl SimDaliTransport {
         let outcome = self.fleet.exchange(frame, expects_backward);
         let outcome = self.merged_on_the_wire(outcome);
         self.charge_wire(FORWARD16_TICKS, &outcome);
+        self.hear_the_answer(expects_backward, &outcome);
         outcome
     }
 
@@ -350,8 +381,10 @@ impl DaliTransport for SimDaliTransport {
         self.sent_frame24_min_idle_us.push(min_idle_us);
         self.wire.note_own_forward();
         self.wire.report_own_forward24();
+        self.put_on_the_line(FORWARD24_BITS, u32::from_be_bytes([0, frame[0], frame[1], frame[2]]));
         let outcome = self.input_fleet.exchange24(frame, expects_backward);
         self.charge_wire(FORWARD24_TICKS, &outcome);
+        self.hear_the_answer(expects_backward, &outcome);
         Ok(outcome)
     }
 
@@ -367,8 +400,10 @@ impl DaliTransport for SimDaliTransport {
     ) -> Result<TransferOutcome, dali2rust_platform::dali::Frame32Error<Self::Error>> {
         self.wire.note_own_forward();
         self.wire.report_own_forward32();
+        self.put_on_the_line(FORWARD32_BITS, u32::from_be_bytes(frame));
         let outcome = self.input_fleet.exchange32(frame);
         self.charge_wire(FORWARD32_TICKS, &outcome);
+        self.hear_the_answer(expects_backward, &outcome);
         Ok(if expects_backward { outcome } else { TransferOutcome::NoAnswer })
     }
 
@@ -411,6 +446,10 @@ mod tests {
     use super::*;
     use dali2rust_test_support::UNPACED_SETTLE_US;
 
+    const QUERY_STATUS_OF_LAMP_0: u16 = 0x0190;
+    const IDENTIFY_NO_ONE: [u8; 3] = [0x7F, 0xFE, 0x00];
+    const TRIES: usize = 5;
+
     #[test]
     fn a_button_press_reaches_the_observed_channel() {
         let mut sim = SimDaliTransport::demo_bus();
@@ -426,6 +465,36 @@ mod tests {
         assert_eq!(frame.kind, ObservedRawFrameKind::Forward24);
         assert_ne!(frame.bytes, [0, 0, 0, 0]);
         assert_eq!(sim.press_button(0, 3, false), 1, "and so does the release");
+    }
+
+    #[test]
+    fn a_frame_takes_the_line_for_its_own_length_only_when_the_line_takes_time() {
+        let mut sim = SimDaliTransport::demo_bus();
+        let took = |sim: &mut SimDaliTransport| {
+            let started = Instant::now();
+            let _ = sim.exchange_frame_with_settle(QUERY_STATUS_OF_LAMP_0, true, UNPACED_SETTLE_US);
+            started.elapsed()
+        };
+        let a_unit = Duration::from_micros(u64::from(forward_frame_us(FORWARD16_BITS) + ANSWERED_US));
+
+        assert!((0..TRIES).any(|_| took(&mut sim) < a_unit));
+        sim.take_line_time(true);
+        drop(sim.take_trace());
+        assert!((0..TRIES).all(|_| took(&mut sim) >= a_unit));
+        assert_eq!(sim.take_trace().len(), TRIES);
+    }
+
+    #[test]
+    fn the_trace_holds_frames_of_both_lengths_in_their_order() {
+        let mut sim = SimDaliTransport::demo_bus();
+        let _ = sim.exchange_frame24_with_settle(IDENTIFY_NO_ONE, false, UNPACED_SETTLE_US);
+        let _ = sim.exchange_frame_with_settle(QUERY_STATUS_OF_LAMP_0, true, UNPACED_SETTLE_US);
+
+        let traced: Vec<LineFrame> = sim.take_trace().into_iter().map(|(frame, _)| frame).collect();
+        let wide = LineFrame { bits: FORWARD24_BITS, value: 0x007F_FE00 };
+        let narrow = LineFrame { bits: FORWARD16_BITS, value: u32::from(QUERY_STATUS_OF_LAMP_0) };
+        assert_eq!(traced, vec![wide, narrow]);
+        assert!(sim.take_trace().is_empty(), "a frame is handed out once");
     }
 
     #[test]

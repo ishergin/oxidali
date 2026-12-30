@@ -285,8 +285,11 @@ The stdin console plays the wire's other side
 input device leaves the line and returns; device 2 is the DB4B), `controller D on` and
 `controller D off` (the application controller of an input device that has one, as device 1
 does, answers the arbitration question or is silent), `foreign HEX16` (a foreign
-master's frame), `frames` (the 16-bit frames sent since the last `frames`) and `levels`
-(each simulated gear's level by short address).
+master's frame), `frames` (the 16-bit frames sent since the last `frames`), `trace` (the
+controller's own frames of every length, each with the wall-clock microsecond it left the wire,
+since the last `trace`), `line on`
+and `line off` (the controller's own frames and the answers to them take the time they take on
+a real line, the frames of this console take none; off at the start) and `levels` (each simulated gear's level by short address).
 
 **Two cluster nodes on one machine.** A host node binds the production `UdpClusterLink` to
 `127.0.0.1:<the settings' port>` and sends to `127.0.0.1:<peer port>`

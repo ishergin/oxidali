@@ -1,9 +1,10 @@
 use std::path::Path;
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 
-use dali2rust_adapters::dali::transport::sim::SimDaliTransport;
+use dali2rust_adapters::dali::transport::sim::{LineFrame, SimDaliTransport};
 use dali2rust_adapters::host_node::{
     HostNode, HostOptions, HostSegment, CLUSTER_PEER_PORT_ENV, DATA_DIR_ENV, NEIGHBOUR_HTTP_PORT_ENV, NODE_ADDRESS_ENV,
     NODE_MAC_ENV,
@@ -91,7 +92,7 @@ fn console_lines(transport: &Arc<Mutex<SimDaliTransport>>) {
 }
 
 const CONSOLE_HELP: &str =
-    "press D I | release D I | unplug D | plug D | controller D on/off | foreign HEX16 | occupancy D I VALUE INFO | frames | levels | help";
+    "press D I | release D I | unplug D | plug D | controller D on/off | foreign HEX16 | occupancy D I VALUE INFO | frames | trace | line on/off | levels | help";
 
 fn print_new_frames(transport: &Arc<Mutex<SimDaliTransport>>, seen: usize) -> usize {
     let frames = transport.lock().expect("sim transport lock").sent_frames();
@@ -99,6 +100,17 @@ fn print_new_frames(transport: &Arc<Mutex<SimDaliTransport>>, seen: usize) -> us
     let text: Vec<String> = fresh.iter().map(|frame| format!("{frame:04X}")).collect();
     println!("  frames {}..{}: {}", seen, frames.len(), if text.is_empty() { "none".into() } else { text.join(" ") });
     frames.len()
+}
+
+const BITS_OF_A_HEX_DIGIT: u8 = 4;
+
+fn trace_line(sim: &mut SimDaliTransport) -> String {
+    let frames = sim.take_trace();
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default();
+    let ended = |age| now.saturating_sub(age).as_micros();
+    let hex = |frame: &LineFrame| format!("{:0digits$X}", frame.value, digits = usize::from(frame.bits / BITS_OF_A_HEX_DIGIT));
+    let text: Vec<String> = frames.iter().map(|(frame, age)| format!("{}@{}", hex(frame), ended(*age))).collect();
+    format!("trace {}: {}", frames.len(), text.join(" "))
 }
 
 fn levels_line(sim: &SimDaliTransport) -> String {
@@ -122,6 +134,7 @@ fn console_command(
         }
         "unplug" | "plug" => plug_or_unplug(&mut sim, verb, args),
         "controller" => enable_the_controller(&mut sim, args),
+        "line" => take_line_time(&mut sim, args),
         "foreign" => {
             let raw = args.first().ok_or("foreign needs a 16-bit frame in hex")?;
             let frame = u16::from_str_radix(raw.trim_start_matches("0x"), 16)
@@ -130,22 +143,25 @@ fn console_command(
             Ok(format!("foreign 0x{frame:04X}: {}",
                        if reached { "delivered" } else { "nothing listening" }))
         }
-        "occupancy" => {
-            let (device, instance) = two_numbers(args)?;
-            let value = number(args.get(2), "VALUE")?;
-            let info = number(args.get(3), "INFO")?;
-            let sent = sim.occupancy_transition(
-                device,
-                instance,
-                u8::try_from(value).map_err(|_| "VALUE is one byte".to_string())?,
-                u16::try_from(info).map_err(|_| "INFO is ten bits".to_string())?,
-            );
-            Ok(format!("occupancy dev={device} inst={instance}: {sent} event frame(s)"))
-        }
+        "occupancy" => report_occupancy(&mut sim, args),
+        "trace" => Ok(trace_line(&mut sim)),
         "levels" => Ok(levels_line(&sim)),
         "help" => Ok(CONSOLE_HELP.to_string()),
         other => Err(format!("unknown command {other:?} — {CONSOLE_HELP}")),
     }
+}
+
+fn report_occupancy(sim: &mut SimDaliTransport, args: &[&str]) -> Result<String, String> {
+    let (device, instance) = two_numbers(args)?;
+    let value = number(args.get(2), "VALUE")?;
+    let info = number(args.get(3), "INFO")?;
+    let sent = sim.occupancy_transition(
+        device,
+        instance,
+        u8::try_from(value).map_err(|_| "VALUE is one byte".to_string())?,
+        u16::try_from(info).map_err(|_| "INFO is ten bits".to_string())?,
+    );
+    Ok(format!("occupancy dev={device} inst={instance}: {sent} event frame(s)"))
 }
 
 fn plug_or_unplug(sim: &mut SimDaliTransport, verb: &str, args: &[&str]) -> Result<String, String> {
@@ -162,6 +178,12 @@ fn enable_the_controller(sim: &mut SimDaliTransport, args: &[&str]) -> Result<St
     let state = args.get(1).copied().filter(|state| ["on", "off"].contains(state)).ok_or("controller D on or off")?;
     sim.input_fleet_mut().set_application_active(device, state == "on");
     Ok(format!("controller dev={device} {state}"))
+}
+
+fn take_line_time(sim: &mut SimDaliTransport, args: &[&str]) -> Result<String, String> {
+    let state = args.first().copied().filter(|state| ["on", "off"].contains(state)).ok_or("line on or off")?;
+    sim.take_line_time(state == "on");
+    Ok(format!("line {state}"))
 }
 
 fn two_numbers(args: &[&str]) -> Result<(usize, usize), String> {
