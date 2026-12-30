@@ -1,5 +1,5 @@
 import { api } from '../api/client'
-import type { ClusterRecordItem, GroupMatrixRow, KeyTarget, VirtualLamp } from '../api/types'
+import type { ClusterRecordItem, GroupMatrixRow, KeyTarget, RoomTarget, VirtualLamp } from '../api/types'
 import { ADAPTER, GROUP_COUNT } from '../format'
 import { RECONCILE_MS, useLive, usePoll } from '../hooks'
 import { hasLamps } from './cluster-records'
@@ -13,6 +13,7 @@ const GROUPS = Array.from({ length: GROUP_COUNT }, (_, group) => group)
 export interface Lights {
   names: KeyNames
   forActions: OptionGroup<KeyTarget>[]
+  forRooms: OptionGroup<RoomTarget>[]
   forScenes: OptionGroup<KeyTarget>[]
   forTheButton: OptionGroup<Place>[]
   switches: ClusterRecordItem[]
@@ -32,13 +33,14 @@ function membersOf(rows: readonly GroupMatrixRow[]): ReadonlyMap<number, readonl
 }
 
 export function useLights(): Lights {
-  const lamps = useLive(() => api.virtualLamps(ADAPTER), ['virtual_lamps']).data?.virtual_lamps.filter((lamp) => shortOf(lamp) !== null)
+  const everyLamp = useLive(() => api.virtualLamps(ADAPTER), ['virtual_lamps']).data?.virtual_lamps
+  const lamps = everyLamp?.filter((lamp) => shortOf(lamp) !== null)
   const groups = usePoll(() => api.groups(ADAPTER), RECONCILE_MS).data?.groups
   const scenes = usePoll(() => api.scenes(ADAPTER), RECONCILE_MS).data?.scenes
   const matrix = usePoll(() => api.groupMatrix(ADAPTER), RECONCILE_MS).data?.rows ?? []
   const channels = usePoll(() => api.clusterRecords('channel').catch(() => []), RECONCILE_MS).data ?? []
   const names: KeyNames = {
-    lamps: byId(lamps, (lamp) => lamp.virtual_lamp_id, (lamp) => lamp.name),
+    lamps: byId(everyLamp, (lamp) => lamp.virtual_lamp_id, (lamp) => lamp.name),
     shorts: byId(lamps, (lamp) => shortOf(lamp) ?? -1, (lamp) => lamp.name),
     groups: byId(groups, (group) => group.group_id, (group) => group.name),
     scenes: byId(scenes, (scene) => scene.scene_id, (scene) => scene.name),
@@ -47,18 +49,16 @@ export function useLights(): Lights {
   const named = (name: string, kind: string, id: number) => name || `${kind} ${id}`
   const lampList = lamps ?? []
   const groupList = groups?.filter((group) => group.member_count_desired > 0) ?? []
-  const own: OptionGroup<KeyTarget>[] = [
-    {
-      label: 'Groups',
-      options: groupList.map(({ group_id: id, name }) => ({ value: { scope: 'group', adapter_id: ADAPTER, id }, label: named(name, 'group', id) })),
-    },
-    {
-      label: 'Lamps',
-      options: lampList.map(({ virtual_lamp_id: id, name }) => ({ value: { scope: 'virtual_lamp', adapter_id: ADAPTER, id }, label: named(name, 'lamp', id) })),
-    },
-    { label: 'Everything', options: [{ value: EVERYTHING, label: 'all lamps' }] },
-  ]
-  const cluster: OptionGroup<KeyTarget> = {
+  const ownGroups: OptionGroup<RoomTarget> = {
+    label: 'Groups',
+    options: groupList.map(({ group_id: id, name }) => ({ value: { scope: 'group', adapter_id: ADAPTER, id }, label: named(name, 'group', id) })),
+  }
+  const ownLamps: OptionGroup<RoomTarget> = {
+    label: 'Lamps',
+    options: lampList.map(({ virtual_lamp_id: id, name }) => ({ value: { scope: 'virtual_lamp', adapter_id: ADAPTER, id }, label: named(name, 'lamp', id) })),
+  }
+  const own: OptionGroup<KeyTarget>[] = [ownGroups, ownLamps, { label: 'Everything', options: [{ value: EVERYTHING, label: 'all lamps' }] }]
+  const cluster: OptionGroup<RoomTarget> = {
     label: 'Cluster',
     options: channels.filter(hasLamps).map(({ number: id, name }) => ({ value: { scope: 'cluster_channel', id }, label: named(name, 'channel', id) })),
   }
@@ -69,5 +69,5 @@ export function useLights(): Lights {
   ]
   const now = { adapter: ADAPTER, power: new Map(lampList.map((lamp) => [lamp.virtual_lamp_id, lamp.state.power])), members: membersOf(matrix) }
   const switches = channels.filter((channel) => !hasLamps(channel))
-  return { names, forActions: [...own, cluster], forScenes: own, forTheButton, switches, isLit: (target) => isLit(target, now) }
+  return { names, forActions: [...own, cluster], forRooms: [ownLamps, ownGroups, cluster], forScenes: own, forTheButton, switches, isLit: (target) => isLit(target, now) }
 }

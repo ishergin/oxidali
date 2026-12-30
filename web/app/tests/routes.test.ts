@@ -14,3 +14,9 @@ test('every tab of an input device opens that device', () => {
 test('the firmware of the controller and of the buttons is one page', () => {
   assert.deepEqual(routeOf('#/firmware'), { name: 'firmware', params: {} })
 })
+
+test('the table of rooms and the page of one room are two screens', () => {
+  assert.deepEqual(routeOf('#/rooms'), { name: 'rooms', params: {} })
+  assert.deepEqual(routeOf('#/rooms/12'), { name: 'room', params: { id: '12' } })
+  assert.equal(routeOf('#/rooms/hall').name, 'dashboard')
+})

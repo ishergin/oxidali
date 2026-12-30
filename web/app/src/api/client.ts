@@ -100,6 +100,9 @@ import type {
   ClusterStatus,
   Policies,
   ConfigSliceRow,
+  Room,
+  RoomBody,
+  RoomList,
 } from './types'
 
 const BASE = '/api/v1'
@@ -363,6 +366,10 @@ export const api = {
   lampTargetState: (a: number, id: number, body: TargetStateRequest) =>
     put<VirtualLamp>(`/adapters/${a}/virtual-lamps/${id}/target-state`, body),
 
+  rooms: () => get<RoomList>('/rooms'),
+  addRoom: (name: string) => post<Room>('/rooms', { name }),
+  saveRoom: (id: number, body: RoomBody) => put<Room>(`/rooms/${id}`, body),
+  deleteRoom: (id: number, revision: number) => delWith<null>(`/rooms/${id}`, { revision }),
   groups: (a: number) => get<GroupList>(`/adapters/${a}/groups`),
   patchGroup: (a: number, id: number, body: { name?: string | null; ha_entity_enabled?: boolean; ha_device?: HaDevice }) =>
     patch<Group>(`/adapters/${a}/groups/${id}`, body),
