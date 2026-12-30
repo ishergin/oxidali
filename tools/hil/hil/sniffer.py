@@ -26,6 +26,11 @@ def ssh_argv(cfg, remote_cmd):
 WIRE_BYTE0_IS_LSB = False
 
 RETAINED_WINDOW_S = 0.7
+BACKWARD_BITS = 8
+FORWARD16_BITS = 16
+FORWARD24_BITS = 24
+FLAG_IN_ANSWER_WINDOW = 0x01
+FLAG_CORRUPTED = 0x02
 
 MONITOR_STAMP = re.compile(r"^\d{2}:\d{2}:\d{2}(?:\.\d+)?\s+")
 
@@ -175,17 +180,18 @@ def parse_line(line):
         "raw": v,
         "counter": (v >> 48) & 0xFFFF,
         "len_bits": nbits,
-        "backward": bool(flags & 0x01),
-        "corrupted": bool(flags & 0x02),
+        "backward": nbits == BACKWARD_BITS,
+        "in_answer_window": bool(flags & FLAG_IN_ANSWER_WINDOW),
+        "corrupted": bool(flags & FLAG_CORRUPTED),
         "bytes": "".join("%02X" % x for x in b),
     }
     if frame["corrupted"]:
         frame["decoded"] = "CORRUPTED"
-    elif frame["backward"] or nbits == 8:
+    elif frame["backward"]:
         frame["decoded"] = "backward 0x%02X (%d)" % (b[0], b[0])
-    elif nbits == 16:
+    elif nbits == FORWARD16_BITS:
         frame["decoded"] = decode_forward16(b)
-    elif nbits == 24:
+    elif nbits == FORWARD24_BITS:
         frame["decoded"] = "forward24 (DALI-2 device frame)"
     else:
         frame["decoded"] = "len=%d bits" % nbits
