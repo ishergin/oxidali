@@ -1,4 +1,4 @@
-import type { ButtonDeed, ButtonPortMode, ButtonStep, InputInstance, KeyAction, KeyRow, KeyStep, KeyTarget, RuntimeState } from '../api/types.js'
+import type { ButtonDeed, ButtonPortMode, ButtonStep, InputInstance, KeyAction, KeyRoom, KeyRow, KeyStep, KeyTarget, RoomVerb, RuntimeState } from '../api/types.js'
 
 export type KeyKind = KeyAction['kind']
 export type Gesture = readonly [gesture: string, label: string, shape: readonly ('tap' | 'long')[]]
@@ -29,12 +29,16 @@ const RARE_GESTURES: Record<string, string> = {
   button_free: 'free again',
 }
 
+export const gestureOf = (gesture: string): Gesture =>
+  [...GESTURES, TURN, PUSH_AND_TURN].find(([known]) => known === gesture) ?? [gesture, RARE_GESTURES[gesture] ?? gesture, ['tap']]
+
 export interface KeyNames {
   lamps: ReadonlyMap<number, string>
   shorts: ReadonlyMap<number, string>
   groups: ReadonlyMap<number, string>
   scenes: ReadonlyMap<number, string>
   channels: ReadonlyMap<number, string>
+  rooms: ReadonlyMap<number, string>
 }
 
 export interface KeyCell {
@@ -81,7 +85,7 @@ export function keyCells(
   const keyCells = keys.map(({ instance_number: instance }, index) => {
     const known = GESTURES.map(([gesture]) => gesture)
     const extra = rows.filter((row) => row.instance === instance && !known.includes(row.gesture))
-    const rare = extra.map(({ gesture }): Gesture => [gesture, RARE_GESTURES[gesture] ?? gesture, ['tap']])
+    const rare = extra.map(({ gesture }) => gestureOf(gesture))
     return { instance, title: titleOf(index, instance, mode), gestures: [...GESTURES, ...rare], knob: false }
   })
   return [...knobCells, ...keyCells]
@@ -108,19 +112,28 @@ export function targetName(target: KeyTarget, names: KeyNames): string {
   }
 }
 
+export const roomCalled = (id: number, names: KeyNames) => named(names.rooms, id, 'room')
+
 export interface LightNow {
   adapter: number
   power: ReadonlyMap<number, RuntimeState['power']>
   members: ReadonlyMap<number, readonly number[]>
 }
 
+function litBy(power: RuntimeState['power'] | undefined): boolean | null {
+  return power === 'on' ? true : power === 'off' ? false : null
+}
+
 export function isLit(target: KeyTarget, { adapter, power, members }: LightNow): boolean | null {
   if (target.scope === 'cluster_channel' || target.adapter_id !== adapter) return null
   const everyone = [...power.keys()]
   const lamps = target.scope === 'broadcast' ? everyone : target.scope === 'group' ? (members.get(target.id) ?? []) : [target.id]
-  const seen = lamps.map((lamp) => power.get(lamp))
-  if (seen.includes('on')) return true
-  return seen.length > 0 && seen.every((one) => one === 'off') ? false : null
+  return anyLit(lamps.map((lamp) => litBy(power.get(lamp))))
+}
+
+export function anyLit(lights: readonly (boolean | null)[]): boolean | null {
+  if (lights.includes(true)) return true
+  return lights.length > 0 && lights.every((lit) => lit === false) ? false : null
 }
 
 type PlaceOnTheBus = NonNullable<ButtonStep['target']>
@@ -181,6 +194,29 @@ export function actionText(action: KeyAction, names: KeyNames): string {
     case 'turn_colour':
       return TURN_TEXT[action.kind]
   }
+}
+
+export const ROOM_TEXT: Readonly<Record<RoomVerb, string>> = {
+  toggle: 'Room light',
+  on: 'Room light, only on',
+  off: 'Room light, only off',
+  usual_on: 'Room light, usual even at night',
+  dim: 'Dim, other way each time',
+}
+
+type Work = Pick<KeyRow, 'action' | 'room'>
+
+export const hasWork = ({ action, room }: Work) => action !== null || room !== null
+
+export function workText({ action, room }: Work, names: KeyNames): string {
+  if (room) return ROOM_TEXT[room.verb]
+  return action ? actionText(action, names) : ''
+}
+
+export function workSentence(work: Work, names: KeyNames): string {
+  const { action, room } = work
+  const said = room ? [roomCalled(room.room_id, names)] : action && action.kind !== 'all_off' ? targetsText(action, names) : []
+  return [workText(work, names), ...said].join(', ')
 }
 
 const once = (names: string[]) => names.filter((name, index) => names.indexOf(name) === index)
@@ -351,6 +387,7 @@ export function deedTargets(deed: ButtonDeed | null, names: KeyNames): string[] 
 
 export interface KeyDraft {
   action: KeyAction | null
+  room: KeyRoom | null
   same: boolean
   deed: ButtonDeed | null
 }
@@ -360,15 +397,20 @@ export const FOLLOWS_ONCE_SAVED = 'The same, once it is saved'
 export const rulesText = (rules: readonly string[]) => rules.map((rule) => `«${rule}»`).join(', ')
 
 export function followsOnceSaved(draft: KeyDraft, row: KeyRow | undefined): boolean {
-  const settled = same(draft.action, row?.action ?? null) && row?.without_controller?.same !== false
-  return draft.same && draft.action !== null && !settled
+  const stands = same(draft.room, row?.room ?? null) && (draft.room !== null || same(draft.action, row?.action ?? null))
+  return draft.same && hasWork(draft) && !(stands && row?.without_controller?.same !== false)
 }
+
+const THE_SAME = 'The same'
+const THE_SAME_FOR_A_ROOM = 'The same, usual light, in one step'
 
 export function aloneText(draft: KeyDraft, row: KeyRow | undefined, names: KeyNames): string {
   if (followsOnceSaved(draft, row)) return FOLLOWS_ONCE_SAVED
-  if (draft.same && draft.action !== null && draft.deed !== null && !row?.without_controller?.simpler) return 'The same'
-  const deed = draft.same && draft.action === null ? null : draft.deed
-  const instead = draft.action === null && row?.rules.length ? `, instead of ${rulesText(row.rules)}` : ''
+  const whole = draft.room !== null || !row?.without_controller?.simpler
+  if (draft.same && hasWork(draft) && draft.deed !== null && whole)
+    return draft.room === null || draft.room.verb === 'dim' ? THE_SAME : THE_SAME_FOR_A_ROOM
+  const deed = draft.same && !hasWork(draft) ? null : draft.deed
+  const instead = !hasWork(draft) && row?.rules.length ? `, instead of ${rulesText(row.rules)}` : ''
   return `${deedText(deed, names)}${instead}`
 }
 
@@ -378,14 +420,14 @@ export function aloneSentence(draft: KeyDraft, row: KeyRow | undefined, names: K
 }
 
 export function onlyAlone(row: KeyRow): boolean {
-  return row.action === null && row.rules.length === 0 && (row.without_controller?.action ?? null) !== null
+  return !hasWork(row) && row.rules.length === 0 && (row.without_controller?.action ?? null) !== null
 }
 
 export function linePlight(row: KeyRow, alone: boolean): string[] {
-  const { action, rules, events_ready: ready, without_controller: button } = row
-  const starts = action !== null || rules.length > 0
+  const { rules, events_ready: ready, without_controller: button } = row
+  const starts = hasWork(row) || rules.length > 0
   const said = [
-    !alone && action !== null && rules.length > 0 ? 'both run' : null,
+    !alone && hasWork(row) && rules.length > 0 ? 'both run' : null,
     !alone && starts && !ready ? 'events are not set up' : null,
     button?.outdated ? 'the button holds an older version' : null,
     button?.unknown_lamp ? 'names a lamp this controller does not know' : null,
@@ -394,7 +436,7 @@ export function linePlight(row: KeyRow, alone: boolean): string[] {
 }
 
 const doesLess = (row: KeyRow) =>
-  (row.action !== null || row.rules.length > 0) && (!row.without_controller?.action || row.without_controller.simpler)
+  (hasWork(row) || row.rules.length > 0) && (!row.without_controller?.action || row.without_controller.simpler)
 
 export function keysDoingLess(rows: readonly KeyRow[], cells: readonly KeyCell[]): string[] {
   return cells.flatMap(({ instance, title, gestures }) =>
@@ -410,7 +452,7 @@ export function ownRows(rows: readonly KeyRow[]): KeyRow[] {
     const alone = row.without_controller
     if (!alone?.action) return []
     const own = { ...alone, same: false, simpler: false, outdated: false }
-    return [{ ...row, action: null, rules: [], events_ready: true, without_controller: own }]
+    return [{ ...row, action: null, room: null, rules: [], events_ready: true, without_controller: own }]
   })
 }
 
@@ -423,7 +465,7 @@ const acts = (count: number, verb: string) => `${count} ${count === 1 ? 'action'
 export const MAY_NOT_ACT = 'This button may not act itself: without the controller its keys do nothing.'
 
 export function aloneSummary(rows: readonly KeyRow[]): { text: string; warns: boolean } {
-  const held = rows.filter((row) => row.action !== null || row.rules.length > 0)
+  const held = rows.filter((row) => hasWork(row) || row.rules.length > 0)
   const silent = held.filter((row) => row.without_controller?.action === null).length
   const simpler = held.filter((row) => row.without_controller?.simpler).length
   const outdated = held.filter((row) => row.without_controller?.outdated).length

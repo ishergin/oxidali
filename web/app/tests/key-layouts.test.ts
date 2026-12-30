@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import type { KeyRow, KeyTarget } from '../src/api/types.js'
-import { LAYOUTS, otherButtons, overlaid, planOf, sameKeys, twoScenes } from '../src/screens/key-layouts.js'
+import type { KeyRow, KeyTarget, Room } from '../src/api/types.js'
+import { LAYOUTS, otherButtons, overlaid, planOf, roomSpots, sameKeys, twoScenes } from '../src/screens/key-layouts.js'
 import { draftOf, problemOf, saveBody } from '../src/screens/key-form.js'
 
 const group = (id: number): KeyTarget => ({ scope: 'group', adapter_id: 0, id })
@@ -49,6 +49,38 @@ test('every key of every layout can be saved as it is, and the button repeats it
       }
 })
 
+const lamp = (id: number): KeyTarget => ({ scope: 'virtual_lamp', adapter_id: 0, id })
+const roomOf = (id: number, name: string, rows: [KeyTarget, number | null][]) =>
+  ({ id, name, rows: rows.map(([target, usual]) => ({ target, usual, night: null, pause_ms: null, missing: false, elsewhere: [] })) }) as unknown as Room
+const bedroom = roomOf(1, 'bedroom', [[lamp(1), 200], [{ scope: 'cluster_channel', id: 2 }, 80], [lamp(3), null]])
+const cellar = roomOf(2, 'cellar', [[lamp(4), null]])
+
+test('a layout is offered for the rooms that light up', () => {
+  assert.deepEqual(roomSpots([bedroom, cellar]), [{ name: 'bedroom', spot: { scope: 'room', id: 1, lights: [lamp(1), { scope: 'cluster_channel', id: 2 }] } }])
+})
+
+test('a layout made for a room asks for the room, and its scenes go to the lights of it', () => {
+  const [{ spot }] = roomSpots([bedroom])
+  const plan = planOf('one_room', [spot], spot, EVERYTHING, [2, 7])
+  const said = plan.map(({ instance, gesture, room, action }) => [instance, gesture, room?.verb ?? action?.kind])
+  assert.deepEqual(said, [
+    [0, 'short_press', 'toggle'], [0, 'long_press_start', 'dim'], [1, 'short_press', 'scene'], [2, 'short_press', 'scene'],
+    [3, 'short_press', 'off'], [3, 'long_press_start', 'off'],
+  ])
+  assert.deepEqual(plan[0].room, { room_id: 1, verb: 'toggle' })
+  assert.deepEqual(plan[2].action, { kind: 'scene', targets: [lamp(1)], scene: 2 })
+  assert.deepEqual([plan[5].room, plan[5].action], [null, { kind: 'off', targets: [EVERYTHING] }], 'the whole house is no room')
+  assert.deepEqual(plan.map((row) => row.follows === true), [true, true, true, true, true, false])
+})
+
+test('a room dims up and down by its lights, at most as many as a key holds', () => {
+  const spot = { scope: 'room' as const, id: 1, lights: Array.from({ length: 12 }, (_, id) => lamp(id)) }
+  const held = planOf('up_and_down', [spot], spot, EVERYTHING, [0, 1]).find((row) => row.instance === 2 && row.gesture === 'long_press_start')
+  assert.equal(held?.action?.kind === 'commands' && held.action.lit.length, 8)
+  const channels = { ...spot, lights: [{ scope: 'cluster_channel' as const, id: 2 }] }
+  assert.equal(planOf('one_room', [channels], channels, EVERYTHING, [0, 1]).some((row) => row.action?.kind === 'scene'), false)
+})
+
 test('scenes with a name go first', () => {
   assert.deepEqual(twoScenes(new Map([[0, ''], [4, 'film'], [9, 'evening'], [11, 'x']])), [4, 9])
   assert.deepEqual(twoScenes(new Map([[1, 'film']])), [1, 0])
@@ -59,6 +91,7 @@ const toggle: KeyRow = {
   instance: 0,
   gesture: 'short_press',
   action: { kind: 'toggle', targets: [group(1)], level: null },
+  room: null,
   events_ready: false,
   without_controller: { same: false, simpler: false, outdated: false, unknown_lamp: false, action: null },
   rules: ['guests'],

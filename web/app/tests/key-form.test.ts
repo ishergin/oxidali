@@ -10,18 +10,22 @@ import {
   deedProblem,
   draftOf,
   hexOf,
+  draftProblem,
   drafted,
   isUnsaved,
   ownBody,
   owed,
   ownProblem,
   problemOf,
+  roomChoicesFor,
+  roomFor,
   rgbOf,
   ruleToAdd,
   ruleTurnBody,
   saveBody,
   turnChoice,
   turnFor,
+  wayOf,
   withCommand,
   withRule,
 } from '../src/screens/key-form.js'
@@ -37,6 +41,7 @@ const held: KeyRow = {
   instance: 0,
   gesture: 'short_press',
   action: toggle,
+  room: null,
   events_ready: true,
   without_controller: { same: true, simpler: false, outdated: false, unknown_lamp: false, action: off },
   rules: [],
@@ -94,8 +99,8 @@ test('a draft is unsaved only while it differs from the key', () => {
   assert.equal(isUnsaved({ ...draft, action: null }, held), true)
   assert.equal(isUnsaved({ ...draft, same: false }, held), true)
   assert.equal(isUnsaved(draftOf(undefined), undefined), false)
-  assert.equal(isUnsaved({ action: null, same: false, deed: null }, undefined), false)
-  assert.equal(isUnsaved({ action: null, same: false, deed: null }, held), true)
+  assert.equal(isUnsaved({ action: null, room: null, same: false, deed: null }, undefined), false)
+  assert.equal(isUnsaved({ action: null, room: null, same: false, deed: null }, held), true)
 })
 
 test('a save says whether the button follows, and a standard button is sent no part of its own', () => {
@@ -103,16 +108,16 @@ test('a save says whether the button follows, and a standard button is sent no p
   assert.deepEqual(saveBody(draft, true), { action: toggle, without_controller: { same: true } })
   assert.deepEqual(saveBody({ ...draft, same: false }, true), { action: toggle, without_controller: { same: false, action: off } })
   assert.deepEqual(saveBody(draft, false), { action: toggle })
-  assert.deepEqual(ownBody({ action: null, same: false, deed: off }, held), { action: toggle, without_controller: { same: false, action: off } })
-  assert.deepEqual(ownBody({ action: null, same: false, deed: null }, undefined), { action: null, without_controller: { same: false, action: null } })
+  assert.deepEqual(ownBody({ action: null, room: null, same: false, deed: off }, held), { action: toggle, without_controller: { same: false, action: off } })
+  assert.deepEqual(ownBody({ action: null, room: null, same: false, deed: null }, undefined), { action: null, without_controller: { same: false, action: null } })
 })
 
 test('commands that depend on nothing are sent as one list', () => {
   const step = { command: 'max', target: lamp }
   const list: KeyAction = { kind: 'commands', depends_on: null, lit: [step], dark: [step], repeats: false }
-  assert.deepEqual(saveBody({ action: list, same: true, deed: null }, false).action, { ...list, dark: [] })
+  assert.deepEqual(saveBody({ action: list, room: null, same: true, deed: null }, false).action, { ...list, dark: [] })
   const asked = { ...list, depends_on: lamp }
-  assert.deepEqual(saveBody({ action: asked, same: true, deed: null }, false).action, asked)
+  assert.deepEqual(saveBody({ action: asked, room: null, same: true, deed: null }, false).action, asked)
 })
 
 test('the last command of a button that acts itself is changed and not cleared', () => {
@@ -251,4 +256,42 @@ test('the commands of the way back are checked too', () => {
   const back: ButtonDeed = { ...off, lit: [{ command: 'off' }] }
   assert.match(deedProblem({ ...off, back }) ?? '', /every command/)
   assert.equal(deedProblem({ ...off, back: off }), null)
+})
+
+const hall = { room_id: 1, verb: 'toggle' } as const
+const ledByHall: KeyRow = { ...held, action: { kind: 'commands', depends_on: lamp, lit: [], dark: [], repeats: false }, room: hall }
+
+test('a room is offered to a press, dimming one to a hold, and nothing to a knob', () => {
+  assert.deepEqual(roomChoicesFor('short_press').map(([choice]) => choice), ['room'])
+  assert.deepEqual(roomChoicesFor('long_press_start').map(([choice]) => choice), ['room', 'room_dim'])
+  assert.deepEqual(roomChoicesFor('turn'), [])
+})
+
+test('another way of a key keeps its room, and the first room is taken by a key that had none', () => {
+  assert.deepEqual(roomFor('room', null, 4), { room_id: 4, verb: 'toggle' })
+  assert.deepEqual(roomFor('room_dim', { room_id: 2, verb: 'on' }, 4), { room_id: 2, verb: 'dim' })
+  assert.deepEqual(roomFor('room', { room_id: 2, verb: 'dim' }, 4), { room_id: 2, verb: 'toggle' })
+  assert.deepEqual(roomFor('room', { room_id: 2, verb: 'off' }, 4), { room_id: 2, verb: 'off' })
+  assert.deepEqual((['toggle', 'on', 'off', 'usual_on'] as const).map(wayOf), ['toggle', 'on', 'off', 'on'])
+})
+
+test('a key of a room is saved by its room alone, and what the button does itself does not lose it', () => {
+  const draft = draftOf(ledByHall)
+  assert.deepEqual(draft.room, hall)
+  assert.equal(draftProblem({ ...draft, action: null }), null, 'the controller works the action out')
+  assert.deepEqual(saveBody(draft, false), { room: hall, replace: true })
+  assert.deepEqual(saveBody(draft, true), { room: hall, replace: true, without_controller: { same: true } })
+  assert.deepEqual(ownBody({ ...draft, deed: null }, ledByHall), { room: hall, replace: true, without_controller: { same: false, action: null } })
+  assert.deepEqual(saveBody({ ...draft, room: null, action: toggle }, false), { action: toggle }, 'an action takes the key out of the room')
+})
+
+test('a draft of a room differs by its room and not by the action the controller made of it', () => {
+  const draft = draftOf(ledByHall)
+  assert.equal(isUnsaved(draft, ledByHall), false)
+  assert.equal(isUnsaved({ ...draft, action: null }, ledByHall), false)
+  assert.equal(isUnsaved({ ...draft, room: { room_id: 1, verb: 'on' } }, ledByHall), true)
+  assert.equal(isUnsaved({ ...draft, room: { room_id: 2, verb: 'toggle' } }, ledByHall), true)
+  assert.equal(isUnsaved({ ...draft, room: null }, ledByHall), true)
+  assert.equal(isUnsaved({ ...draftOf(undefined), room: hall }, undefined), true)
+  assert.deepEqual(drafted([ledByHall], ledByHall, { ...draft, room: null, action: toggle })[0].room, null)
 })

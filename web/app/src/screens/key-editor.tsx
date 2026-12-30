@@ -1,23 +1,25 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 
 import { api } from '../api/client'
-import type { ButtonCondition, ButtonDeed, ButtonStep, KeyAction, KeyDetail, KeyIndicator, KeyRow, KeySaveBody, KeyStep, OperationAccepted } from '../api/types'
+import type { ButtonCondition, ButtonDeed, ButtonStep, KeyAction, KeyDetail, KeyIndicator, KeyRoom, KeyRow, KeySaveBody, KeyStep, OperationAccepted, Room } from '../api/types'
 import { ADAPTER, SCENE_COUNT } from '../format'
 import { type AskToLeave, nav } from '../router'
 import { handOffRule, keyRuleSkeleton } from '../rule-handoff'
 import { errorMessage, mutateBusy, notify, opCommitted, trackOp } from '../toast'
 import { Shape } from './button-keys'
-import { ColourPick, Field, KelvinOfMirek, Level, Num, OnePlace, type Place, Places, ScenePick, Select, Steps, YesNo } from './key-fields'
+import { Chips, ColourPick, Field, KelvinOfMirek, Level, Num, OnePlace, type Place, Places, ScenePick, Select, Steps, YesNo } from './key-fields'
 import {
   type Choice,
   type DeedChoice,
   type KeyDraft,
+  type RoomChoice,
   type TurnChoice,
   HOLD,
   TURN_CHOICES,
   KELVIN,
   MAX_STEPS,
   MAX_TARGETS,
+  WAYS,
   actionOf,
   choicesFor,
   deedChoice,
@@ -25,21 +27,26 @@ import {
   deedFor,
   ownProblem,
   draftOf,
+  draftProblem,
   isUnsaved,
   newStep,
   owed,
   ownBody,
-  problemOf,
+  roomChoice,
+  roomChoicesFor,
+  roomFor,
   ruleToAdd,
   ruleTurnBody,
   saveBody,
   turnChoice,
   turnFor,
+  wayOf,
   withRule,
 } from './key-form'
 import type { Lights } from './key-names'
+import { leftOut, leftOutText } from './key-room-view'
 import { SentFrames } from './key-sent-row'
-import { aloneSentence, aloneText, deedOf, followsOnceSaved, isTurn, placeName, rulesText, simpleOf, targetName, turnDeed, turnOf } from './key-view'
+import { aloneSentence, aloneText, deedOf, followsOnceSaved, hasWork, isTurn, placeName, roomCalled, rulesText, simpleOf, targetName, turnDeed, turnOf } from './key-view'
 
 const DEFAULT_LEVEL = 200
 const MAX_SECONDS = 86_400
@@ -233,13 +240,13 @@ function writeRule({ short, instance, gesture }: KeyPlace, name: string) {
   nav('/rules')
 }
 
-function RulesNote({ place, row, action }: { place: KeyPlace; row: KeyRow; action: KeyAction | null }) {
+function RulesNote({ place, row, acts }: { place: KeyPlace; row: KeyRow; acts: boolean }) {
   const one = row.rules.length === 1
   return (
     <div class="hintbox">
       {rulesText(row.rules)} in the <a href="#/rules">rules</a> start{one ? 's' : ''} from this too
-      {action ? <span class="lost">: the action and the rule{one ? '' : 's'} both run</span> : ''}.
-      {!action && !row.events_ready && (
+      {acts ? <span class="lost">: the action and the rule{one ? '' : 's'} both run</span> : ''}.
+      {!acts && !row.events_ready && (
         <span class="lost">
           {' '}
           The event does not reach the controller yet: press «Set up events» and open the gesture in the filter on{' '}
@@ -250,10 +257,76 @@ function RulesNote({ place, row, action }: { place: KeyPlace; row: KeyRow; actio
   )
 }
 
+type Does = Choice | RoomChoice | 'rule'
+
+const ROOM_CHOICES: ReadonlySet<Does> = new Set(['room', 'room_dim'])
+const listed = <T extends Does>(choices: readonly (readonly [T, string])[]) => choices.map(([value, label]) => ({ value: value as Does, label }))
+
+function ActionPick({ gesture, draft, lights, pick }: { gesture: string; draft: KeyDraft; lights: Lights; pick: (does: Does) => void }) {
+  const does = draft.room ? roomChoice(draft.room) : (draft.action?.kind ?? 'none')
+  if (isTurn(gesture)) {
+    return (
+      <Field k="Changes">
+        <Select<Does> label="Changes" value={does} choices={[['none', 'Nothing'], ...choicesFor(gesture)]} pick={pick} />
+      </Field>
+    )
+  }
+  const rooms = lights.rooms.length > 0 || draft.room ? roomChoicesFor(gesture) : []
+  const groups = [
+    { label: 'Room', options: listed(rooms) },
+    { label: 'Actions', options: listed(choicesFor(gesture)) },
+    { label: 'Rules', options: listed([['rule', 'Rule as text…']]) },
+  ]
+  return (
+    <Field k="Action">
+      <OnePlace<Does> label="Action" value={does === 'none' ? null : does} text={String} groups={groups} none="Nothing" pick={(picked) => pick(picked ?? 'none')} />
+    </Field>
+  )
+}
+
+const LIGHTS = [
+  ['either', 'usual or night'],
+  ['usual', 'usual even at night'],
+] as const
+
+const TAKEN_BY_THE_LIGHT = 'Usual even at night always switches on'
+
+function RoomForm({ room, lights, change }: { room: KeyRoom; lights: Lights; change: (room: KeyRoom) => void }) {
+  const known = lights.rooms.map(({ id, name }) => [String(id), name] as const)
+  const held = String(room.room_id)
+  const choices = known.some(([id]) => id === held) ? known : [[held, roomCalled(room.room_id, lights.names)] as const, ...known]
+  const dims = room.verb === 'dim'
+  const usual = room.verb === 'usual_on'
+  const way = wayOf(room.verb)
+  return (
+    <>
+      <Field k="Room" hint={dims ? 'Its lit lamps. In the dark the whole room comes on first.' : undefined}>
+        <Select label="Room" value={held} choices={choices} pick={(id) => change({ ...room, room_id: Number(id) })} />
+      </Field>
+      {!dims && (
+        <Field k="The key" hint={way === 'on' ? 'Only on, in a lit room: every lamp goes back to its level in the table.' : undefined}>
+          <Chips
+            label="The key"
+            choices={WAYS}
+            on={way}
+            blocked={(wanted) => (usual && wanted !== 'on' ? TAKEN_BY_THE_LIGHT : null)}
+            pick={(verb) => change({ ...room, verb })}
+          />
+        </Field>
+      )}
+      {!dims && way !== 'off' && (
+        <Field k="Light" hint={`${TAKEN_BY_THE_LIGHT}.`}>
+          <Chips label="Light" choices={LIGHTS} on={usual ? 'usual' : 'either'} pick={(light) => change({ ...room, verb: light === 'usual' ? 'usual_on' : 'on' })} />
+        </Field>
+      )}
+    </>
+  )
+}
+
 function ActionForm({
   place,
   name,
-  action,
+  draft,
   row,
   change,
   lights,
@@ -261,36 +334,34 @@ function ActionForm({
 }: {
   place: KeyPlace
   name: string
-  action: KeyAction | null
+  draft: KeyDraft
   row: KeyRow | undefined
-  change: (action: KeyAction | null) => void
+  change: (draft: KeyDraft) => void
   lights: Lights
   leave: AskToLeave
 }) {
-  const turn = isTurn(place.gesture)
-  const asText = turn ? [] : [['rule', 'Rule as text…']]
-  const choices = [['none', 'Nothing'], ...choicesFor(place.gesture), ...asText] as readonly (readonly [Choice | 'rule', string])[]
-  const what = turn ? 'Changes' : 'Action'
+  const { room } = draft
+  const action = room ? null : draft.action
+  const act = (next: KeyAction | null) => change({ ...draft, room: null, action: next })
+  const pick = (does: Does) => {
+    if (does === 'rule') return leave(() => writeRule(place, name))
+    if (ROOM_CHOICES.has(does)) return change({ ...draft, action: null, room: roomFor(does as RoomChoice, room, lights.rooms[0]?.id) })
+    act(actionOf(does as Choice, action))
+  }
   return (
     <>
-      <Field k={what}>
-        <Select<Choice | 'rule'>
-          label={what}
-          value={action?.kind ?? 'none'}
-          choices={choices}
-          pick={(kind) => (kind === 'rule' ? leave(() => writeRule(place, name)) : change(actionOf(kind, action)))}
-        />
-      </Field>
-      {action && <LampsField action={action} change={change} lights={lights} />}
-      {action && <Operands gesture={place.gesture} action={action} change={change} lights={lights} />}
-      {action && place.gesture === 'double_press' && (
+      <ActionPick gesture={place.gesture} draft={draft} lights={lights} pick={pick} />
+      {room && <RoomForm room={room} lights={lights} change={(next) => change({ ...draft, room: next })} />}
+      {action && <LampsField action={action} change={act} lights={lights} />}
+      {action && <Operands gesture={place.gesture} action={action} change={act} lights={lights} />}
+      {hasWork(draft) && place.gesture === 'double_press' && (
         <div class="hintbox">
           A single press of this key then waits for a possible second one. The time is on{' '}
           <a href={`#/input-devices/${place.short}/${place.instance}`}>Advanced</a>.
         </div>
       )}
       {place.gesture === 'push_and_turn' && <div class="empty">A push that turns the knob is neither a press nor a hold.</div>}
-      {row !== undefined && row.rules.length > 0 && <RulesNote place={place} row={row} action={action} />}
+      {row !== undefined && row.rules.length > 0 && <RulesNote place={place} row={row} acts={hasWork(draft)} />}
     </>
   )
 }
@@ -400,7 +471,7 @@ const ASKED = 'The button asks before it switches: if a lamp is on, it switches 
 const REMEMBERED =
   'The button goes by its own last press. After another switch or the controller changed the light, its first press may do nothing.'
 
-const WAYS = [
+const TURN_WAYS = [
   ['cooler', 'Cooler'],
   ['warmer', 'Warmer'],
 ] as const
@@ -423,7 +494,7 @@ function TurnForm({ draft, hint, change, lights }: Omit<AloneProps, 'row' | 'ges
       )}
       {turn?.kind === 'turn_temperature' && (
         <Field k="Turning right" hint="A button steps as far as each lamp can go: it knows no other limits.">
-          <Select label="Turning right" value={turn.warms ? 'warmer' : 'cooler'} choices={WAYS} pick={(way) => put(turnDeed({ ...turn, warms: way === 'warmer' }))} />
+          <Select label="Turning right" value={turn.warms ? 'warmer' : 'cooler'} choices={TURN_WAYS} pick={(way) => put(turnDeed({ ...turn, warms: way === 'warmer' }))} />
         </Field>
       )}
     </>
@@ -565,6 +636,12 @@ function LastCommandHint({ short }: { short: number }) {
   )
 }
 
+function aloneHint(led: KeyRoom | null, { rooms, names }: Lights): string {
+  const room: Room | undefined = led ? rooms.find(({ id }) => id === led.room_id) : undefined
+  const less = room ? leftOutText(leftOut(room).map(({ target }) => targetName(target, names))) : null
+  return ['What the button does itself then.', less].filter(Boolean).join(' ')
+}
+
 export interface KeyWork {
   draft: KeyDraft | null
   setDraft: (draft: KeyDraft | null) => void
@@ -619,7 +696,7 @@ export function KeyEditor({
   }
   const draft = kept ?? draftOf(row)
   const unsaved = isUnsaved(draft, row)
-  const problem = problemOf(draft.action) ?? (draft.same ? null : ownProblem(draft.deed, itself?.last ?? false))
+  const problem = draftProblem(draft) ?? (draft.same ? null : ownProblem(draft.deed, itself?.last ?? false))
   const debt = unsaved ? null : owed(row)
   const run = async (job: () => Promise<boolean>) => {
     let done = false
@@ -652,20 +729,20 @@ export function KeyEditor({
           <AloneForm gesture={place.gesture} draft={draft} row={row} change={setDraft} lights={lights} />
         )}
         {!itself && !alone && (
-          <ActionForm place={place} name={title} action={draft.action} row={row} change={(action) => setDraft({ ...draft, action })} lights={lights} leave={leave} />
+          <ActionForm place={place} name={title} draft={draft} row={row} change={setDraft} lights={lights} leave={leave} />
         )}
       </fieldset>
       {(alone || itself) && !silent && draft.deed && problem === null && !followsOnceSaved(draft, row) && <SentFrames deed={draft.deed} group={group} />}
       {itself?.last && <LastCommandHint short={place.short} />}
       {!alone && ownPart && (
-        <Field k="Without the controller" hint="What the button does itself then.">
+        <Field k="Without the controller" hint={aloneHint(draft.room, lights)}>
           <button class="btn sm ghost" onClick={() => showAlone(true)}>
             {aloneText(draft, row, lights.names)}
           </button>
         </Field>
       )}
       <div class="foot">
-        {!alone && !unsaved && row?.action && <RuleTurn place={place} row={row} busy={busy || locked} run={run} />}
+        {!alone && !unsaved && row?.action && row.room === null && <RuleTurn place={place} row={row} busy={busy || locked} run={run} />}
         {unsaved && <span class="lost">{problem ?? 'Not saved'}</span>}
         {debt && <span class="lost">{debt}</span>}
         <span class="footacts">

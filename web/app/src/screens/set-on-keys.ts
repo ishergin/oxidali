@@ -1,12 +1,12 @@
 import type { ButtonMode, InputDeviceDetail, InputDeviceSummary, KeyRow } from '../api/types.js'
-import { type KeyNames, actionText, keyCells, rowOf, targetsText } from './key-view.js'
+import { type KeyCell, type KeyNames, hasWork, keyCells, rowOf, workSentence } from './key-view.js'
 
 const PRESSED_OR_TURNED = [1, 2]
 
 export interface KeysOfADevice {
   short: number
   name: string | null
-  cells: { instance: number; title: string; gestures: (readonly [string, string])[] }[]
+  cells: KeyCell[]
   rows: readonly KeyRow[]
 }
 
@@ -24,15 +24,30 @@ export interface KeyReads {
 
 type Row = Pick<InputDeviceSummary, 'short_address' | 'product'>
 
-async function keysOf(row: Row, reads: KeyReads): Promise<KeysOfADevice | null> {
-  const short = row.short_address
-  const { works, wiring } = row.product === 'db4b' ? await reads.mode(short) : { works: null, wiring: undefined }
-  if (works === 'autonomous') return null
-  const rows = (await reads.keys(short)).filter((key) => key.action !== null)
-  if (rows.length === 0) return null
+export type Shown = (row: KeyRow) => boolean
+
+const ANOTHER_MAKER = { works: null, wiring: undefined }
+
+const worksOf = ({ short_address: short, product }: Row, reads: KeyReads) =>
+  product === 'db4b' ? reads.mode(short) : Promise.resolve(ANOTHER_MAKER)
+
+async function cellsOf(short: number, wiring: Parameters<typeof keyCells>[1], reads: KeyReads, rows: readonly KeyRow[]) {
   const { name, instances } = await reads.device(short)
-  const cells = keyCells(instances.filter(({ instance_type: type }) => type !== null && PRESSED_OR_TURNED.includes(type)), wiring, rows)
-  return { short, name, rows, cells: cells.map(({ instance, title, gestures }) => ({ instance, title, gestures: gestures.map(([gesture, label]) => [gesture, label] as const) })) }
+  return { name, cells: keyCells(instances.filter(({ instance_type: type }) => type !== null && PRESSED_OR_TURNED.includes(type)), wiring, rows) }
+}
+
+export async function readCells(row: Row, reads: KeyReads): Promise<KeyCell[]> {
+  const { wiring } = await worksOf(row, reads)
+  return (await cellsOf(row.short_address, wiring, reads, [])).cells
+}
+
+async function keysOf(row: Row, reads: KeyReads, shown: Shown): Promise<KeysOfADevice | null> {
+  const short = row.short_address
+  const { works, wiring } = await worksOf(row, reads)
+  if (works === 'autonomous') return null
+  const rows = (await reads.keys(short)).filter(shown)
+  if (rows.length === 0) return null
+  return { short, rows, ...(await cellsOf(short, wiring, reads, rows)) }
 }
 
 export interface FoundOnKeys {
@@ -40,11 +55,11 @@ export interface FoundOnKeys {
   unread: number[]
 }
 
-export async function readSetOnKeys(rows: readonly Row[], reads: KeyReads): Promise<FoundOnKeys> {
+export async function readSetOnKeys(rows: readonly Row[], reads: KeyReads, shown: Shown = hasWork): Promise<FoundOnKeys> {
   const found: FoundOnKeys = { devices: [], unread: [] }
   for (const row of rows) {
     try {
-      const keys = await keysOf(row, reads)
+      const keys = await keysOf(row, reads, shown)
       if (keys) found.devices.push(keys)
     } catch {
       found.unread.push(row.short_address)
@@ -60,10 +75,9 @@ export function setOnKeys(devices: readonly KeysOfADevice[], names: KeyNames): S
   return devices.flatMap(({ short, name, cells, rows }) =>
     cells.flatMap(({ instance, title, gestures }) =>
       gestures.flatMap(([gesture, label]) => {
-        const action = rowOf(rows, instance, gesture)?.action
-        if (!action) return []
-        const does = action.kind === 'all_off' ? [actionText(action, names)] : [actionText(action, names), ...targetsText(action, names)]
-        return [{ short, key: `${name || `SA ${short}`}: ${title} ${label}`, does: does.join(', ') }]
+        const row = rowOf(rows, instance, gesture)
+        if (!row || !hasWork(row)) return []
+        return [{ short, key: `${name || `SA ${short}`}: ${title} ${label}`, does: workSentence(row, names) }]
       }),
     ),
   )

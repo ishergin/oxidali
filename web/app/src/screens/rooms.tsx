@@ -7,6 +7,8 @@ import { nav } from '../router'
 import { type Lights, useLights } from './key-names'
 import { type KeyNames, targetName } from './key-view'
 import { useLeaveGuard } from './leave-guard'
+import { KeysRow, useRoomKeys } from './room-keys'
+import { type DeviceLink, devicesInRoom, linksInNoRoom, linksInRoom } from './room-keys-view'
 import { LevelCell, LightName, ShowHeld, Strip, TableNotes, useStandby, whyRefused } from './room-parts'
 import {
   COLUMNS,
@@ -97,6 +99,7 @@ function RoomRows({
   held,
   rooms,
   lights,
+  keys,
   refused,
   disabled,
   change,
@@ -105,6 +108,7 @@ function RoomRows({
   held: Room
   rooms: readonly Room[]
   lights: Lights
+  keys: readonly DeviceLink[]
   refused: boolean
   disabled: boolean
   change: (room: Room) => void
@@ -143,6 +147,20 @@ function RoomRows({
           ))}
         </tr>
       ))}
+      {keys.length > 0 && <KeysRow links={keys} />}
+    </tbody>
+  )
+}
+
+function InNoRoom({ links }: { links: readonly DeviceLink[] }) {
+  return (
+    <tbody>
+      <tr class="rr">
+        <th scope="rowgroup" colSpan={3}>
+          In no room
+        </th>
+      </tr>
+      <KeysRow links={links} />
     </tbody>
   )
 }
@@ -182,6 +200,7 @@ function NotSaved({ unsaved, tried, again, show }: { unsaved: readonly Unsaved[]
 export function RoomsScreen() {
   const { data, error, publish, reload } = usePoll(api.rooms)
   const lights = useLights()
+  const wall = useRoomKeys()
   const standby = useStandby()
   const [edits, setEdits] = useState<Edits>(NO_EDITS)
   const [outcome, setOutcome] = useState<{ tried: number; unsaved: Unsaved[] } | null>(null)
@@ -201,6 +220,7 @@ export function RoomsScreen() {
   const rooms = data?.rooms ?? []
   const unsaved = outcome?.unsaved.filter(({ room }) => edits.has(room.id)) ?? []
   const locked = standby || busy || data?.diagnostic === 'unreadable'
+  const free = linksInNoRoom(wall.devices, lights.names)
 
   const added = (room: Room) => {
     if (edits.size === 0) return nav(`/rooms/${room.id}`)
@@ -269,17 +289,19 @@ export function RoomsScreen() {
                 held={edits.get(held.id)?.base ?? held}
                 rooms={rooms}
                 lights={lights}
+                keys={linksInRoom(devicesInRoom(held.keys, wall.devices, wall.nameOf))}
                 refused={unsaved.some(({ room }) => room.id === held.id)}
                 disabled={locked}
                 change={(room) => setEdits((now) => withEdit(now, held, room))}
               />
             ))}
+            {free.length > 0 && <InNoRoom links={free} />}
           </table>
         </div>
       )}
       <p class="hint">
-        A light is a lamp, a DALI group or a cluster channel, and it stands in one room. Colour comes from <a href="#/hcl">HCL schedules</a>. The table is
-        kept here; keys and rules cannot use it yet.
+        A light is a lamp, a DALI group or a cluster channel, and it stands in one room. Colour comes from <a href="#/hcl">HCL schedules</a>. A key,
+        a rule and a lamp switched on without a level take the usual column; the night does not begin yet.
       </p>
       {leaveBar}
     </div>

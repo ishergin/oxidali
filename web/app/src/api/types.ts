@@ -1957,9 +1957,20 @@ export interface Room {
   off_order: 'reversed' | 'same'
   pause_ms: number
   rows: RoomRowRead[]
+  keys: RoomKey[]
 }
 
-export type RoomBody = Omit<Room, 'id' | 'rows'> & { rows: RoomRow[] }
+export type RoomVerb = 'toggle' | 'on' | 'off' | 'usual_on' | 'dim'
+
+export interface RoomKey {
+  adapter_id: number
+  short_address: number
+  instance: number
+  gesture: string
+  verb: RoomVerb
+}
+
+export type RoomBody = Omit<Room, 'id' | 'rows' | 'keys'> & { rows: RoomRow[] }
 
 export interface RoomList {
   limits: { rooms: number; rows: number }
@@ -2000,10 +2011,13 @@ export type WithoutController = {
   action: ButtonDeed | null
 }
 
+export type KeyRoom = { room_id: number; verb: RoomVerb }
+
 export type KeyRow = {
   instance: number
   gesture: string
   action: KeyAction | null
+  room: KeyRoom | null
   events_ready: boolean
   without_controller: WithoutController | null
   rules: string[]
@@ -2018,7 +2032,9 @@ export type KeyIndicatorBody = { mode: KeyIndicatorMode; gesture?: string; chann
 export type KeyIndicator = { instance: number; mode: KeyIndicatorMode; gesture: string; channel?: number; lit: boolean | null }
 
 export type KeySaveBody = {
-  action: KeyAction | null
+  action?: KeyAction | null
+  room?: KeyRoom
+  replace?: boolean
   without_controller?: { same: boolean; action?: ButtonDeed | null }
 }
 

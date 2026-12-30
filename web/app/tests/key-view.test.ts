@@ -28,6 +28,8 @@ import {
   targetsText,
   turnDeed,
   turnOf,
+  workSentence,
+  workText,
 } from '../src/screens/key-view.js'
 
 const names: KeyNames = {
@@ -36,12 +38,14 @@ const names: KeyNames = {
   groups: new Map([[3, 'kitchen']]),
   scenes: new Map([[4, 'evening']]),
   channels: new Map([[2, 'hall']]),
+  rooms: new Map([[1, 'bedroom']]),
 }
 
 const row = (part: Partial<KeyRow>): KeyRow => ({
   instance: 0,
   gesture: 'short_press',
   action: { kind: 'all_off' },
+  room: null,
   events_ready: true,
   without_controller: { same: true, simpler: false, outdated: false, unknown_lamp: false, action: null },
   rules: [],
@@ -142,7 +146,7 @@ test('the state of a group is its lamps, and nothing is said where a lamp is not
 
 const saved = (part: Partial<NonNullable<KeyRow['without_controller']>>) =>
   row({ without_controller: { same: true, simpler: false, outdated: false, unknown_lamp: false, action: toggle, ...part } })
-const draftFrom = ({ action, without_controller: alone }: KeyRow) => ({ action, same: alone?.same ?? true, deed: alone?.action ?? null })
+const draftFrom = ({ action, room, without_controller: alone }: KeyRow) => ({ action, room, same: alone?.same ?? true, deed: alone?.action ?? null })
 
 test('what the button will do alone is said of the draft, and a rule is not called the same', () => {
   const held = saved({})
@@ -242,4 +246,36 @@ test('what was just heard names the key as it stands on the wall', () => {
   assert.equal(heardText({ instance: 1, event: 'short_press' }, 'encoder_with_push_and_key'), 'Push short press')
   assert.equal(heardText({ instance: 2, event: 'short_press' }, 'encoder_and_two_keys'), 'K4 short press')
   assert.equal(heardText({ instance: 2, event: 'short_press' }, undefined), 'Button 2 short press')
+})
+
+const led = (verb: NonNullable<KeyRow['room']>['verb'], part: Partial<KeyRow> = {}) =>
+  row({ action: { kind: 'commands', depends_on: null, lit: [], dark: [], repeats: false }, room: { room_id: 1, verb }, ...part })
+
+test('a key of a room is called by the room and the way it works, not by the commands behind it', () => {
+  const texts = (['toggle', 'on', 'off', 'usual_on', 'dim'] as const).map((verb) => workText(led(verb), names))
+  assert.deepEqual(texts, ['Room light', 'Room light, only on', 'Room light, only off', 'Room light, usual even at night', 'Dim, other way each time'])
+  assert.equal(workSentence(led('on'), names), 'Room light, only on, bedroom')
+  assert.equal(workSentence({ action: null, room: { room_id: 7, verb: 'off' } }, names), 'Room light, only off, room 7')
+  assert.equal(workSentence(row({}), names), 'All off, leaving home')
+  assert.equal(workSentence(row({ action: null }), names), '')
+})
+
+test('without the controller a key of a room lights the usual column at once', () => {
+  const alone = { same: true, simpler: false, outdated: false, unknown_lamp: false, action: toggle }
+  const held = led('toggle', { without_controller: alone })
+  assert.equal(aloneText(draftFrom(held), held, names), 'The same, usual light, in one step')
+  const less = led('toggle', { without_controller: { ...alone, simpler: true } })
+  assert.equal(aloneText(draftFrom(less), less, names), 'The same, usual light, in one step')
+  const dims = led('dim', { without_controller: alone })
+  assert.equal(aloneText(draftFrom(dims), dims, names), 'The same')
+  const another = { ...draftFrom(held), room: { room_id: 2, verb: 'toggle' as const } }
+  assert.equal(aloneText(another, held, names), 'The same, once it is saved')
+  assert.equal(aloneText({ ...draftFrom(held), action: null }, held, names), 'The same, usual light, in one step')
+})
+
+test('a key asked for a room and not saved yet has work of its own', () => {
+  const asked = led('toggle', { action: null, without_controller: { same: true, simpler: false, outdated: false, unknown_lamp: false, action: toggle } })
+  assert.equal(onlyAlone(asked), false)
+  assert.equal(onlyAlone({ ...asked, room: null }), true)
+  assert.deepEqual(linePlight({ ...asked, rules: ['guests'] }, false), ['both run'])
 })

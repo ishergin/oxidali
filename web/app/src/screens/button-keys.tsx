@@ -22,20 +22,22 @@ import {
   type KeyCell,
   type KeyDraft,
   MAY_NOT_ACT,
-  actionText,
   aloneSummary,
   deedTargets,
   deedText,
   followsOnceSaved,
+  hasWork,
   isLastCommand,
   keyCells,
   linePlight,
   onlyAlone,
   ownRows,
+  roomCalled,
   rowOf,
   rulesText,
   targetName,
   targetsText,
+  workText,
 } from './key-view'
 import { useLeaveGuard } from './leave-guard'
 import { NewButton } from './new-button'
@@ -78,14 +80,17 @@ export function Shape({ shape }: { shape: readonly ('tap' | 'long')[] }) {
   )
 }
 
-export function LampName({ target, lights }: { target: KeyTarget; lights: Lights }) {
-  const lit = lights.isLit(target)
+function Lit({ name, lit }: { name: string; lit: boolean | null }) {
   return (
     <span class={lit === null ? undefined : `lamp ${lit ? 'on' : 'off'}`}>
-      {targetName(target, lights.names)}
+      {name}
       {lit !== null && <span class="vh">{lit ? ', on' : ', off'}</span>}
     </span>
   )
+}
+
+export function LampName({ target, lights }: { target: KeyTarget; lights: Lights }) {
+  return <Lit name={targetName(target, lights.names)} lit={lights.isLit(target)} />
 }
 
 function Plight({ row, alone }: { row: KeyRow; alone: boolean }) {
@@ -101,18 +106,20 @@ function Plight({ row, alone }: { row: KeyRow; alone: boolean }) {
 }
 
 function WithController({ label, named, row, lights }: { label: string; named: boolean; row: KeyRow; lights: Lights }) {
-  const { action, rules } = row
+  const { room, rules } = row
+  const action = room ? null : row.action
   const plain = action !== null && 'targets' in action ? action.targets : null
-  const title = action ? actionText(action, lights.names) : rulesText(rules)
+  const title = hasWork(row) ? workText(row, lights.names) : rulesText(rules)
   return (
     <>
       <span class="n">{title || label}</span>
       <span class="t">
         {named && title && <span>{label}</span>}
         {onlyAlone(row) && <span>only without the controller</span>}
+        {room && <Lit name={roomCalled(room.room_id, lights.names)} lit={lights.isRoomLit(room.room_id)} />}
         {plain?.map((target) => <LampName key={JSON.stringify(target)} target={target} lights={lights} />)}
         {action && plain === null && targetsText(action, lights.names).map((name) => <span key={name}>{name}</span>)}
-        {action && rules.map((rule) => <span key={rule}>«{rule}»</span>)}
+        {hasWork(row) && rules.map((rule) => <span key={rule}>«{rule}»</span>)}
         {rules.length > 0 && <span class="badge">rule as text</span>}
         <Plight row={row} alone={false} />
       </span>
@@ -125,7 +132,7 @@ function WithoutIt({ label, row, follows, lights }: { label: string | null; row:
   if (follows) return <span class="n">{FOLLOWS_ONCE_SAVED}</span>
   const wider = alone?.same && alone.action !== null && row.action?.kind === 'turn_temperature'
   const differs = alone && !wider && (!alone.same || alone.simpler || alone.action === null)
-  const instead = row.action ? actionText(row.action, lights.names) : rulesText(row.rules)
+  const instead = hasWork(row) ? workText(row, lights.names) : rulesText(row.rules)
   return (
     <>
       <span class="n">{deedText(alone?.action ?? null, lights.names)}</span>
@@ -163,7 +170,7 @@ function KeyLine({
   lights: Lights
   pick: () => void
 }) {
-  const empty = row === undefined || (row.action === null && row.rules.length === 0 && !onlyAlone(row))
+  const empty = row === undefined || (!hasWork(row) && row.rules.length === 0 && !onlyAlone(row))
   const look = [on && 'on', empty && 'none', unsaved && 'draft', cell.knob && 'one'].filter(Boolean).map((one) => ` ${one}`)
   return (
     <button class={`krow${look.join('')}`} aria-current={on ? 'true' : undefined} onClick={pick}>
@@ -193,7 +200,7 @@ function KeyGrid({
   cells: KeyCell[]
   indicators: readonly KeyIndicator[]
   rows: readonly KeyRow[]
-  plan: readonly KeyRow[]
+  plan: readonly Planned[]
   draft: { at: Picked; follows: boolean } | null
   alone: boolean
   picked: Picked | null
@@ -202,6 +209,7 @@ function KeyGrid({
   pick: (picked: Picked) => void
 }) {
   const drafts = (instance: number, gesture: string) => draft?.at.instance === instance && draft.at.gesture === gesture
+  const planned = (instance: number, gesture: string): Planned | undefined => plan.find((row) => row.instance === instance && row.gesture === gesture)
   const lines = (cell: KeyCell) =>
     cell.gestures.map((gesture) => (
       <KeyLine
@@ -211,8 +219,8 @@ function KeyGrid({
         row={rowOf(rows, cell.instance, gesture[0])}
         alone={alone}
         on={picked?.instance === cell.instance && picked.gesture === gesture[0]}
-        unsaved={drafts(cell.instance, gesture[0]) || rowOf(plan, cell.instance, gesture[0]) !== undefined}
-        follows={drafts(cell.instance, gesture[0]) && draft?.follows === true}
+        unsaved={drafts(cell.instance, gesture[0]) || planned(cell.instance, gesture[0]) !== undefined}
+        follows={(drafts(cell.instance, gesture[0]) && draft?.follows === true) || planned(cell.instance, gesture[0])?.follows === true}
         lights={lights}
         pick={() => pick({ instance: cell.instance, gesture: gesture[0] })}
       />

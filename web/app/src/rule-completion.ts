@@ -1,7 +1,7 @@
 import { pad2 } from './format.js'
 import { lexLine, NEWLINE, QUOTE, type LineLexis, type StringSpan } from './rule-lexis.js'
 
-export type NameKind = 'lamp' | 'group' | 'input' | 'schedule'
+export type NameKind = 'lamp' | 'group' | 'room' | 'input' | 'schedule'
 
 export const MAX_NAME_BYTES = 48
 
@@ -20,6 +20,7 @@ export type RegistryNames = Record<NameKind, NameCandidate[]>
 export interface RegistrySources {
   lamps: readonly { virtual_lamp_id: number; name: string }[] | null
   groups: readonly { group_id: number; name: string }[] | null
+  rooms: readonly { id: number; name: string }[] | null
   inputs: readonly { short_address: number; name: string | null }[] | null
   schedules: readonly { schedule_id: string }[] | null
 }
@@ -101,6 +102,7 @@ const IME_PROCESS_KEY_CODE = 229
 const CALLS: ReadonlyMap<string, NameKind> = new Map([
   ['lamp', 'lamp'],
   ['group', 'group'],
+  ['room', 'room'],
   ['input', 'input'],
 ])
 
@@ -237,6 +239,8 @@ export function idTag(kind: NameKind, id: number | null): string | null {
       return `VL ${pad2(id)}`
     case 'group':
       return `G${id}`
+    case 'room':
+      return `R${id}`
     case 'input':
       return `SA ${pad2(id)}`
     case 'schedule':
@@ -376,10 +380,11 @@ export function registryNames(
   sources: RegistrySources,
   previous: RegistryNames | null,
 ): RegistryNames {
-  const { lamps, groups, inputs, schedules } = sources
+  const { lamps, groups, rooms, inputs, schedules } = sources
   return {
     lamp: lamps?.map((l) => ({ name: l.name, id: l.virtual_lamp_id })) ?? previous?.lamp ?? [],
     group: groups?.map((g) => ({ name: g.name, id: g.group_id })) ?? previous?.group ?? [],
+    room: rooms?.map((r) => ({ name: r.name, id: r.id })) ?? previous?.room ?? [],
     input:
       inputs?.flatMap((d) => (d.name ? [{ name: d.name, id: d.short_address }] : [])) ??
       previous?.input ??

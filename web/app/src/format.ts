@@ -600,6 +600,7 @@ export const rgbwafChannelNames = (linked: number): string =>
 const REFUSAL_TEXTS: Record<string, string> = {
   controller_standby:
     'This controller is the standby and copies its settings from the other one, so the change would be lost. Make it on the controller that is driving the bus.',
+  room_has_no_light: 'This room has no light that comes on yet. Add one on the page of the room first.',
 }
 
 export function refusalText(status: number, code: string, message: string): string {

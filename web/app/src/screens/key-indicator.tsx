@@ -2,14 +2,14 @@ import type { ComponentChildren } from 'preact'
 import { useState } from 'preact/hooks'
 
 import { api } from '../api/client'
-import type { KeyAction, KeyIndicator, KeyIndicatorBody, KeyRow } from '../api/types'
+import type { KeyIndicator, KeyIndicatorBody, KeyRow } from '../api/types'
 import { ADAPTER } from '../format'
 import { RECONCILE_MS, usePoll } from '../hooks'
 import { mutateBusy } from '../toast'
 import { LampName } from './button-keys'
 import { nodesTakingPart } from './cluster-records'
 import { stored } from './key-editor'
-import { Field, Select } from './key-fields'
+import { Chips, Field, Select } from './key-fields'
 import {
   EVERY_LAMP,
   INDICATOR_GESTURES,
@@ -41,37 +41,6 @@ export function IndicatorBar({ lit }: { lit: boolean | null }) {
   )
 }
 
-function Chips({
-  label,
-  choices,
-  on,
-  blocked,
-  pick,
-}: {
-  label: string
-  choices: readonly (readonly [string, string])[]
-  on: string
-  blocked: (choice: string) => string | null
-  pick: (choice: string) => void
-}) {
-  return (
-    <span class="picks" role="group" aria-label={label}>
-      {choices.map(([choice, text]) => (
-        <button
-          key={choice}
-          class={`selchip${choice === on ? ' on' : ''}`}
-          aria-pressed={choice === on}
-          disabled={blocked(choice) !== null}
-          title={blocked(choice) ?? undefined}
-          onClick={() => choice !== on && pick(choice)}
-        >
-          {text}
-        </button>
-      ))}
-    </span>
-  )
-}
-
 function Lost({ children }: { children: ComponentChildren }) {
   return <div class="hintbox">{children}</div>
 }
@@ -89,13 +58,13 @@ function RulesToo({ short, instance }: { short: number; instance: number }) {
   return text && <Lost>{text}</Lost>
 }
 
-function LitWhileOn({ action, lights }: { action: KeyAction | null | undefined; lights: Lights }) {
-  const lamps = followed(action)
+function LitWhileOn({ row, lights }: { row: KeyRow | undefined; lights: Lights }) {
+  const lamps = followed(row?.action)
   const channel = channelAmong(lamps)
   if (lamps.length === 0) return <Lost>This gesture has no lamps any more, so the indicator stays dark.</Lost>
   return (
     <>
-      <Field k="Lit while on" hint={lightHint(action)}>
+      <Field k="Lit while on" hint={lightHint(row)}>
         {lamps.map((lamp) =>
           lamp === EVERY_LAMP ? <span key={lamp}>all lamps</span> : <LampName key={JSON.stringify(lamp)} target={lamp} lights={lights} />,
         )}
@@ -192,7 +161,7 @@ export function IndicatorCard({
             />
           </Field>
         )}
-        {mode === 'light' && <LitWhileOn action={rowOf(rows, instance, gesture)?.action} lights={lights} />}
+        {mode === 'light' && <LitWhileOn row={rowOf(rows, instance, gesture)} lights={lights} />}
         {mode === 'own' && <SharedThrough channel={channel} lights={lights} pick={(wanted) => save({ mode, gesture, channel: wanted })} />}
       </fieldset>
       {mode !== 'none' && fitted && <RulesToo short={short} instance={instance} />}

@@ -1,11 +1,11 @@
 import { api } from '../api/client'
-import type { ClusterRecordItem, GroupMatrixRow, KeyTarget, RoomTarget, VirtualLamp } from '../api/types'
+import type { ClusterRecordItem, GroupMatrixRow, KeyTarget, Room, RoomTarget, VirtualLamp } from '../api/types'
 import { ADAPTER, GROUP_COUNT } from '../format'
 import { RECONCILE_MS, useLive, usePoll } from '../hooks'
 import { hasLamps } from './cluster-records'
 import type { OptionGroup, Place } from './key-fields'
 import { EVERYTHING } from './key-form'
-import { type KeyNames, isLit } from './key-view'
+import { type KeyNames, anyLit, isLit } from './key-view'
 
 const NO_NAMES: ReadonlyMap<number, string> = new Map()
 const GROUPS = Array.from({ length: GROUP_COUNT }, (_, group) => group)
@@ -17,7 +17,9 @@ export interface Lights {
   forScenes: OptionGroup<KeyTarget>[]
   forTheButton: OptionGroup<Place>[]
   switches: ClusterRecordItem[]
+  rooms: readonly Room[]
   isLit: (target: KeyTarget) => boolean | null
+  isRoomLit: (id: number) => boolean | null
 }
 
 function shortOf(lamp: VirtualLamp): number | null {
@@ -39,12 +41,14 @@ export function useLights(): Lights {
   const scenes = usePoll(() => api.scenes(ADAPTER), RECONCILE_MS).data?.scenes
   const matrix = usePoll(() => api.groupMatrix(ADAPTER), RECONCILE_MS).data?.rows ?? []
   const channels = usePoll(() => api.clusterRecords('channel').catch(() => []), RECONCILE_MS).data ?? []
+  const rooms = usePoll(() => api.rooms().catch(() => null), RECONCILE_MS).data?.rooms ?? []
   const names: KeyNames = {
     lamps: byId(everyLamp, (lamp) => lamp.virtual_lamp_id, (lamp) => lamp.name),
     shorts: byId(lamps, (lamp) => shortOf(lamp) ?? -1, (lamp) => lamp.name),
     groups: byId(groups, (group) => group.group_id, (group) => group.name),
     scenes: byId(scenes, (scene) => scene.scene_id, (scene) => scene.name),
     channels: byId(channels, (channel) => channel.number, (channel) => channel.name),
+    rooms: byId(rooms, (room) => room.id, (room) => room.name),
   }
   const named = (name: string, kind: string, id: number) => name || `${kind} ${id}`
   const lampList = lamps ?? []
@@ -69,5 +73,7 @@ export function useLights(): Lights {
   ]
   const now = { adapter: ADAPTER, power: new Map(lampList.map((lamp) => [lamp.virtual_lamp_id, lamp.state.power])), members: membersOf(matrix) }
   const switches = channels.filter((channel) => !hasLamps(channel))
-  return { names, forActions: [...own, cluster], forRooms: [ownLamps, ownGroups, cluster], forScenes: own, forTheButton, switches, isLit: (target) => isLit(target, now) }
+  const lit = (target: KeyTarget) => isLit(target, now)
+  const isRoomLit = (id: number) => anyLit(rooms.find((room) => room.id === id)?.rows.map(({ target }) => lit(target)) ?? [])
+  return { names, forActions: [...own, cluster], forRooms: [ownLamps, ownGroups, cluster], forScenes: own, forTheButton, switches, rooms, isLit: lit, isRoomLit }
 }

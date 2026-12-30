@@ -207,8 +207,9 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 16p
 <div class="roomstrip err" role="alert"><b>Not saved</b><span>Group 6, витрина, holds the lamp стол, and стол stands in <a href="#room">кухня</a>. A lamp stands in one room.</span><span class="spacer"></span><button class="btn sm ghost">Show what the controller holds</button></div>
 
   <div class="state-label"><span>No lights yet</span><span class="ln"></span></div>
-  <!-- A room is made by its name and filled here. A key can be added first: until
-       there is a light it asks for nothing, and the page says so. -->
+  <!-- A room is made by its name and filled here. A key cannot be added before there
+       is a light that comes on; a room emptied later keeps its keys, they do nothing,
+       and the page says so. -->
 <div class="crumbs"><a href="#rooms">Rooms</a> / балкон</div>
 <div class="head"><input class="h1-edit" value="балкон" aria-label="Name of the room"><span class="rowhint">no lights</span><span class="spacer"></span><button class="btn ghost">Delete room</button><button class="btn ghost" disabled>Cancel</button><button class="btn primary" disabled>Save</button></div>
 <section class="card"><header><h3>Lights</h3></header><div class="empty"><b>No lights yet</b>Add a lamp, a DALI group or a cluster channel, and say how bright it comes on.<br>Its keys do nothing until then.<br><button class="btn primary">Add light</button></div></section>
@@ -219,7 +220,7 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 16p
        it until «Replace». -->
 <div class="pair">
 <section class="card"><header><h3>Keys</h3><span class="spacer"></span><span class="rowhint">saved at once</span><button class="btn sm" aria-expanded="true">Add key</button></header>
-<div class="panel"><b class="wide">Press the key on the wall now</b><span class="wide">It switches nothing while this page waits, 24 s more. Or choose it:</span><span class="addrow"><select class="sel" aria-label="Button"><option selected>кухня</option><option>вход</option><option>спальня, у двери</option></select><select class="sel" aria-label="Key"><option selected>K1</option><option>K2</option><option>K3</option><option>K4</option></select><select class="sel" aria-label="Gesture"><option selected>press</option><option>press twice</option><option>hold</option></select></span><span class="spacer"></span><button class="btn sm ghost">Cancel</button><button class="btn sm" disabled>Add</button></div></section>
+<div class="panel"><b class="wide">Press the key on the wall now</b><span class="wide">It switches nothing while this page waits, 24 s more. Or choose it:</span><span class="addrow"><select class="sel" aria-label="Button"><option selected>кухня</option><option>вход</option><option>спальня, у двери</option></select><select class="sel" aria-label="Key"><option selected>K1</option><option>K2</option><option>K3</option><option>K4</option></select><select class="sel" aria-label="Gesture"><option selected>press</option><option>press twice</option><option>hold</option></select></span><span class="spacer"></span><button class="btn sm ghost">Cancel</button><button class="btn sm">Next</button></div></section>
 <section class="card"><header><h3>Keys</h3><span class="spacer"></span><span class="rowhint">saved at once</span><button class="btn sm" aria-expanded="true">Add key</button></header>
 <div class="panel"><b class="wide">вход, K2, press</b><span class="addrow wide"><select class="sel" aria-label="Action"><option selected>Room light</option><option>Good night</option><option>Good morning</option></select><select class="sel" aria-label="Direction"><option selected>off if lit, on if dark</option><option>only on</option><option>only off</option></select></span><span class="wide">It now does <span class="lost">Scene «вечер»</span>. The room takes its place.</span><span class="spacer"></span><button class="btn sm ghost">Cancel</button><button class="btn sm">Replace</button></div></section>
 </div>
