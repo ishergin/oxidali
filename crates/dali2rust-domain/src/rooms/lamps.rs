@@ -56,7 +56,8 @@ impl LampSet {
         self
     }
 
-    pub(super) fn or(self, other: &Self) -> Self {
+    #[must_use]
+    pub fn or(self, other: &Self) -> Self {
         self.joined(other, |one, two| one | two)
     }
 
@@ -64,8 +65,15 @@ impl LampSet {
         self.joined(other, |one, two| one & two)
     }
 
-    pub(super) fn without(self, other: &Self) -> Self {
+    #[must_use]
+    pub fn without(self, other: &Self) -> Self {
         self.joined(other, |one, two| one & !two)
+    }
+}
+
+impl FromIterator<RoomLamp> for LampSet {
+    fn from_iter<I: IntoIterator<Item = RoomLamp>>(lamps: I) -> Self {
+        lamps.into_iter().fold(Self::default(), |all, lamp| all.or(&Self::one(lamp)))
     }
 }
 
