@@ -174,7 +174,7 @@ fn source_class(source: RuntimeSource, allowed: &ClusterForwarding) -> Result<So
         RuntimeSource::Mqtt => (SourceClass::HomeAssistant, allowed.home_assistant),
         RuntimeSource::Hcl => (SourceClass::Hcl, allowed.hcl),
         RuntimeSource::Sniffer => (SourceClass::ForeignMaster, allowed.foreign_master),
-        RuntimeSource::Rules => (SourceClass::Rules, allowed.rules),
+        RuntimeSource::Rules | RuntimeSource::Rooms => (SourceClass::Rules, allowed.rules),
         RuntimeSource::Cluster | RuntimeSource::ClusterHcl => return Err(Skip::ClusterOrigin),
         RuntimeSource::Poller
         | RuntimeSource::Readback

@@ -40,6 +40,7 @@ pub enum Origin {
     Internal = 8,
     Rules = 9,
     ClusterHcl = 10,
+    Rooms = 11,
 }
 
 impl Origin {
@@ -386,6 +387,7 @@ pub enum RuntimeSource {
     Rules = 7,
     Readback = 8,
     ClusterHcl = 9,
+    Rooms = 10,
 }
 
 impl RuntimeSource {
@@ -400,6 +402,7 @@ impl RuntimeSource {
             Origin::Poller => Some(Self::Poller),
             Origin::Rules => Some(Self::Rules),
             Origin::ClusterHcl => Some(Self::ClusterHcl),
+            Origin::Rooms => Some(Self::Rooms),
             Origin::Registry | Origin::Internal => None,
         }
     }
@@ -418,7 +421,8 @@ impl RuntimeSource {
             | Self::Cluster
             | Self::AdapterProxy
             | Self::Rules
-            | Self::Readback => false,
+            | Self::Readback
+            | Self::Rooms => false,
         }
     }
 
@@ -434,6 +438,7 @@ impl RuntimeSource {
             Self::Rules => "rules",
             Self::Readback => "api",
             Self::ClusterHcl => "cluster_hcl",
+            Self::Rooms => "rooms",
         }
     }
 }

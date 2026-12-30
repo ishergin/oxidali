@@ -45,7 +45,9 @@ impl Commander {
     #[must_use]
     pub const fn of(source: RuntimeSource) -> Option<Self> {
         match source {
-            RuntimeSource::Api | RuntimeSource::Mqtt | RuntimeSource::Sniffer => Some(Self::SomebodyElse),
+            RuntimeSource::Api | RuntimeSource::Mqtt | RuntimeSource::Sniffer | RuntimeSource::Rooms => {
+                Some(Self::SomebodyElse)
+            },
             RuntimeSource::Rules | RuntimeSource::Cluster => Some(Self::PerhapsThisRule),
             RuntimeSource::Hcl
             | RuntimeSource::ClusterHcl
@@ -59,7 +61,11 @@ impl Commander {
 impl From<RuntimeSource> for ChangeOrigin {
     fn from(source: RuntimeSource) -> Self {
         match source {
-            RuntimeSource::Api | RuntimeSource::Sniffer | RuntimeSource::Hcl | RuntimeSource::ClusterHcl => Self::Outside,
+            RuntimeSource::Api
+            | RuntimeSource::Sniffer
+            | RuntimeSource::Hcl
+            | RuntimeSource::ClusterHcl
+            | RuntimeSource::Rooms => Self::Outside,
             RuntimeSource::Mqtt => Self::Broker,
             RuntimeSource::Cluster => Self::Cluster,
             RuntimeSource::Rules | RuntimeSource::Readback | RuntimeSource::Poller | RuntimeSource::AdapterProxy => {

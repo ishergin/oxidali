@@ -468,6 +468,7 @@ fn source_label(source: RuntimeSource) -> &'static str {
         RuntimeSource::Rules => "RUL",
         RuntimeSource::Readback => "RD",
         RuntimeSource::ClusterHcl => "CLH",
+        RuntimeSource::Rooms => "RM",
     }
 }
 
