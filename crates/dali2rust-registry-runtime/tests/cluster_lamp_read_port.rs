@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use dali2rust_bus::BusId;
 use dali2rust_contracts::msg::{
-    ColorMode, DeviceType, LightSetpoint, Origin, PowerState, RegistryRuntimeUpdateCommand,
+    IdSet, ColorMode, DeviceType, LightSetpoint, Origin, PowerState, RegistryRuntimeUpdateCommand,
     RuntimeObservation, RuntimeRegistryUpdateEntry, RuntimeSource,
 };
 use dali2rust_contracts::SOURCE_ID_UNSPECIFIED;
@@ -37,7 +37,7 @@ fn publish_entry(stack: &RegistryTestStack, corr: u64, entry: RuntimeRegistryUpd
 
 fn absence(short_address: u8) -> RuntimeRegistryUpdateEntry {
     RuntimeRegistryUpdateEntry {
-        virtual_lamp_id: None,
+        virtual_lamps: IdSet::EMPTY,
         short_address: Some(short_address),
         setpoint: Some(LightSetpoint::default()),
         observation: Some(RuntimeObservation::device_absent(RuntimeSource::Poller)),

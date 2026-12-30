@@ -65,9 +65,7 @@ impl<T> Default for BurstCoalescer<T> {
 #[cfg(test)]
 mod tests {
     use super::{BurstCoalescer, RETAINED_CAPACITY};
-    use dali2rust_contracts::msg::{
-        LightSetpoint, Origin, PowerState, RuntimeObservation, RuntimeStateChangedEvent,
-    };
+    use dali2rust_contracts::msg::{Origin, VirtualLampChangedEvent};
 
     fn key(kind: u16) -> Option<crate::ws::CoalesceKey> {
         crate::ws::coalesce_key(&test_envelope(kind))
@@ -79,23 +77,7 @@ mod tests {
             0,
             0,
             Some(Origin::Internal),
-            RuntimeStateChangedEvent {
-                adapter_id: 0,
-                virtual_lamp_id: Some(virtual_lamp_id as u8),
-                short_address: None,
-                state_setpoint: LightSetpoint {
-                    power: PowerState::On,
-                    ..LightSetpoint::default()
-                },
-                state_observation: RuntimeObservation::default(),
-                commit_source: dali2rust_contracts::msg::RuntimeSource::Api,
-                commit_dimensions: LightSetpoint {
-                    power: PowerState::On,
-                    ..LightSetpoint::default()
-                }
-                .dimensions(),
-                commit_holds_hcl: true,
-            },
+            VirtualLampChangedEvent { adapter_id: 0, virtual_lamp_id: virtual_lamp_id as u8 },
         )
     }
 

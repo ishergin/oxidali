@@ -6,7 +6,7 @@ use std::time::Duration;
 use dali2rust_bus::{BusChannel, PublishResult};
 use dali2rust_test_support::{remains_false_for, wait_until};
 use support::{
-    enabled_settings, runtime_frame, spawn_bridge, Harness, StubHaReadPort, StubSettings,
+    enabled_settings, spawn_bridge, Harness, StubHaReadPort, StubSettings,
 };
 
 const RECOVERY_WAIT: Duration = Duration::from_secs(20);
@@ -123,7 +123,7 @@ fn moved_settings() -> dali2rust_domain::registry::HomeAssistantSettingsView {
 
 fn wait_until_the_worker_parks_on_its_dial(h: &Harness) {
     let discarded = h.counters.bus_discarded_total.load(Ordering::Relaxed);
-    assert_eq!(h.publisher.try_publish(BusChannel::Events, runtime_frame(1, 1)), PublishResult::Queued);
+    assert_eq!(h.publisher.try_publish(BusChannel::Events, h.port.runtime_frame(1, 1)), PublishResult::Queued);
     let counters = std::sync::Arc::clone(&h.counters);
     wait_until(move || counters.bus_discarded_total.load(Ordering::Relaxed) > discarded, RECOVERY_WAIT);
 }
@@ -242,7 +242,7 @@ fn a_retain_state_toggle_applies_live_without_tearing_the_session_down() {
     wait_until(move || counters.is_connected(), PUBLISH_WAIT);
 
     assert_eq!(
-        h.publisher.try_publish(BusChannel::Events, runtime_frame(1, 50)),
+        h.publisher.try_publish(BusChannel::Events, h.port.runtime_frame(1, 50)),
         PublishResult::Queued
     );
     let mock = std::sync::Arc::clone(&h.mock);
@@ -260,11 +260,11 @@ fn a_retain_state_toggle_applies_live_without_tearing_the_session_down() {
         ..enabled_settings()
     });
     let mock = std::sync::Arc::clone(&h.mock);
-    let publisher = h.publisher.clone();
+    let (publisher, port) = (h.publisher.clone(), std::sync::Arc::clone(&h.port));
     let mut level = 60u8;
     wait_until(
         move || {
-            let _ = publisher.try_publish(BusChannel::Events, runtime_frame(1, level));
+            let _ = publisher.try_publish(BusChannel::Events, port.runtime_frame(1, level));
             level = level.wrapping_add(1);
             mock.published_on("dali/ctl1/a0/vl/1/state")
                 .last()
@@ -300,7 +300,7 @@ fn a_refused_publish_is_counted_and_the_worker_stays_alive() {
 
     h.mock.fail_next_publishes(1);
     assert_eq!(
-        h.publisher.try_publish(BusChannel::Events, runtime_frame(1, 120)),
+        h.publisher.try_publish(BusChannel::Events, h.port.runtime_frame(1, 120)),
         PublishResult::Queued
     );
     let counters = std::sync::Arc::clone(&h.counters);
@@ -310,7 +310,7 @@ fn a_refused_publish_is_counted_and_the_worker_stays_alive() {
     );
 
     assert_eq!(
-        h.publisher.try_publish(BusChannel::Events, runtime_frame(1, 180)),
+        h.publisher.try_publish(BusChannel::Events, h.port.runtime_frame(1, 180)),
         PublishResult::Queued
     );
     let mock = std::sync::Arc::clone(&h.mock);
@@ -341,7 +341,7 @@ fn a_dropped_session_reconnects_reannounces_and_republishes_discovery() {
     wait_until(move || counters.is_connected(), PUBLISH_WAIT);
 
     assert_eq!(
-        h.publisher.try_publish(BusChannel::Events, runtime_frame(1, 100)),
+        h.publisher.try_publish(BusChannel::Events, h.port.runtime_frame(1, 100)),
         PublishResult::Queued
     );
     let mock = std::sync::Arc::clone(&h.mock);

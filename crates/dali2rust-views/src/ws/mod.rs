@@ -13,8 +13,8 @@ pub use protocol::{
     DropNotice, RequestError, SubscriptionAck, PROTOCOL_VERSION, V1_CHANNELS,
 };
 pub use project::{
-    coalesce_key, event_channels, project_event, project_event_where, CoalesceKey,
-    WS_PROJECTED_EVENTS,
+    coalesce_key, event_channels, project_event, project_event_where, runtime_state_frames, CoalesceKey,
+    RUNTIME_STATE_CHANNELS, WS_PROJECTED_EVENTS,
 };
 pub use button_firmware::{button_firmware_frame, BUTTON_FIRMWARE_FRAME_CEILING_BYTES};
 pub use cluster::{

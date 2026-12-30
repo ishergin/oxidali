@@ -429,7 +429,6 @@ def test_a_group_command_reaches_the_lamps_not_only_the_tile(ha_guard, api,
 
 
 BRIDGE_SUBSCRIBER = "mqtt_bridge"
-BRIDGE_INBOX_DEPTH = 64
 BURST_LAMPS = 16
 BURST_LEVELS = (60, 200, 80, 220, 100, 240, 120, 254, 140, 230, 160, 250)
 BURST_OP_S = 90
@@ -550,12 +549,12 @@ def test_a_group_burst_over_the_announced_park_overflows_no_bridge_inbox(
         "the bridge lost events under a burst over %d announced lamps: %r"
         % (len(lamps), moved))
     assert after["connected"], "the bridge lost its broker during the burst: %r" % after
-    assert moved["delivered"] > BRIDGE_INBOX_DEPTH and moved["bus_coalesced_total"], (
-        "INCONCLUSIVE, not a product failure: the bridge was delivered %d event(s), %d needed "
-        "to outrun its %d-slot inbox, and coalesced %d, so the burst never filled the buffer "
-        "that merges them; %s: %r"
-        % (moved["delivered"], BRIDGE_INBOX_DEPTH + 1, BRIDGE_INBOX_DEPTH,
-           moved["bus_coalesced_total"], _backlog_peak(before, after), moved))
+    assert moved["delivered"] >= len(BURST_LEVELS) and moved["bus_coalesced_total"], (
+        "INCONCLUSIVE, not a product failure: the bridge was delivered %d event(s) for %d group "
+        "commands and merged %d state(s), so the burst never outran the pace it tells them at; "
+        "%s: %r"
+        % (moved["delivered"], len(BURST_LEVELS), moved["bus_coalesced_total"],
+           _backlog_peak(before, after), moved))
 
 
 RAW_CONNECT_S = 30.0

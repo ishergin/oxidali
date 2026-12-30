@@ -16,35 +16,12 @@ mod tests {
     use super::*;
     use dali2rust_contracts::bus::event_envelope;
     use dali2rust_contracts::msg::{
-        fixed_text_64, LightSetpoint, Origin, RulesActivationEvent, RuntimeObservation,
-        RuntimeStateChangedEvent, VirtualLampChangedEvent,
+        fixed_text_64, GroupChangedEvent, Origin, RulesActivationEvent, VirtualLampChangedEvent,
     };
 
-    fn addressed_env(
-        virtual_lamp_id: Option<u8>,
-        short_address: Option<u8>,
-        level: u8,
-    ) -> Arc<EventEnvelope> {
-        Arc::new(event_envelope(
-            0,
-            u64::from(level),
-            0,
-            Some(Origin::Internal),
-            RuntimeStateChangedEvent {
-                adapter_id: 0,
-                virtual_lamp_id,
-                short_address,
-                state_setpoint: LightSetpoint::from_level(level, None),
-                state_observation: RuntimeObservation::default(),
-                commit_source: dali2rust_contracts::msg::RuntimeSource::Api,
-                commit_dimensions: LightSetpoint::from_level(level, None).dimensions(),
-                commit_holds_hcl: true,
-            },
-        ))
-    }
-
-    fn runtime_env(lamp: u8, level: u8) -> Arc<EventEnvelope> {
-        addressed_env(Some(lamp), Some(lamp), level)
+    fn group_env(group_id: u8, order: u8) -> Arc<EventEnvelope> {
+        let renamed = GroupChangedEvent { adapter_id: 0, group_id };
+        Arc::new(event_envelope(0, u64::from(order), 0, Some(Origin::Internal), renamed))
     }
 
     fn lamp_changed_env(lamp: u8) -> Arc<EventEnvelope> {
@@ -60,39 +37,25 @@ mod tests {
         ))
     }
 
-    fn levels(c: &mut BurstCoalescer) -> Vec<u64> {
+    fn orders(c: &mut BurstCoalescer) -> Vec<u64> {
         c.drain().map(|e| e.meta.correlation_id).collect()
     }
 
     #[test]
     fn last_wins_moves_the_survivor_to_its_last_write_position() {
         let mut c = BurstCoalescer::new();
-        push_envelope(&mut c, runtime_env(1, 10));
+        push_envelope(&mut c, group_env(1, 10));
         push_envelope(&mut c, lamp_changed_env(2));
-        push_envelope(&mut c, runtime_env(1, 20));
+        push_envelope(&mut c, group_env(1, 20));
         assert_eq!(c.take_superseded(), 1);
-        assert_eq!(levels(&mut c), vec![1, 20]);
-    }
-
-    #[test]
-    fn two_keys_aliasing_one_row_drain_in_last_write_order() {
-        let mut c = BurstCoalescer::new();
-        push_envelope(&mut c, addressed_env(Some(1), Some(5), 10));
-        push_envelope(&mut c, addressed_env(None, Some(5), 20));
-        push_envelope(&mut c, addressed_env(Some(1), Some(5), 30));
-        assert_eq!(c.take_superseded(), 1);
-        assert_eq!(
-            levels(&mut c),
-            vec![20, 30],
-            "the row's last write on the wire must be the last frame out"
-        );
+        assert_eq!(orders(&mut c), vec![1, 20]);
     }
 
     #[test]
     fn distinct_keys_all_survive_in_order() {
         let mut c = BurstCoalescer::new();
-        push_envelope(&mut c, runtime_env(1, 10));
-        push_envelope(&mut c, runtime_env(2, 11));
+        push_envelope(&mut c, group_env(1, 10));
+        push_envelope(&mut c, group_env(2, 11));
         push_envelope(&mut c, lamp_changed_env(1));
         assert_eq!(c.take_superseded(), 0);
         assert_eq!(c.drain().count(), 3);
@@ -101,7 +64,7 @@ mod tests {
     #[test]
     fn same_ids_different_kinds_never_merge() {
         let mut c = BurstCoalescer::new();
-        push_envelope(&mut c, runtime_env(1, 10));
+        push_envelope(&mut c, group_env(1, 10));
         push_envelope(&mut c, lamp_changed_env(1));
         assert_eq!(c.take_superseded(), 0);
         assert_eq!(c.drain().count(), 2);
@@ -128,19 +91,19 @@ mod tests {
         let shared_prefix = "hall motion turns the corridor lights on at night";
         let mut c = BurstCoalescer::new();
         push_envelope(&mut c, activation_env("night", 1));
-        push_envelope(&mut c, runtime_env(1, 10));
+        push_envelope(&mut c, group_env(1, 10));
         push_envelope(&mut c, activation_env("night", 2));
         push_envelope(&mut c, activation_env(&shared_prefix[..40], 3));
         push_envelope(&mut c, activation_env(&shared_prefix[..44], 4));
         assert_eq!(c.take_superseded(), 0, "a firing supersedes nothing");
-        assert_eq!(levels(&mut c), vec![1, 10, 2, 3, 4]);
+        assert_eq!(orders(&mut c), vec![1, 10, 2, 3, 4]);
     }
 
     #[test]
     fn superseded_count_matches_replacements_and_resets() {
         let mut c = BurstCoalescer::new();
-        for level in 0..5 {
-            push_envelope(&mut c, runtime_env(7, level));
+        for order in 0..5 {
+            push_envelope(&mut c, group_env(7, order));
         }
         assert_eq!(c.take_superseded(), 4);
         assert_eq!(c.take_superseded(), 0);

@@ -55,6 +55,17 @@ Feature: WebSocket backpressure and client accounting
     And the WebSocket client should receive a "RuntimeStateChangedEvent" frame on channel "physical_devices"
     And the WebSocket client should receive no frame within 300 ms
 
+  @id:WS-067
+  Scenario: A lamp another master dims is shown on its way and ends on its last level
+    Given adapter 0 has discovered physical devices 0 and 1
+    And virtual lamps 1 and 2 are bound to physical devices 0 and 1
+    And an open WebSocket connection
+    And the WebSocket client is subscribed to "virtual_lamps"
+    When another master moves the lamps at short addresses 0 and 1 in turn through levels 11 to 60
+    Then the runtime state frames of virtual lamp 1 should end on level 60
+    And the JSON pointer "/websocket/state_pause_ms" at "/api/v1/diagnostics" should eventually be at least 10
+    And virtual lamp 2 should eventually be on at level 60
+
   @id:WS-031
   Scenario: A disconnected client frees its slot
     Given 4 open WebSocket connections

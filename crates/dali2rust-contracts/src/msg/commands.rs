@@ -6,6 +6,7 @@ use super::cluster::{
 };
 use super::bounded::{FixedItems, FixedText32, FixedText48, FixedText60, FixedText64, FixedText96};
 use super::device_firmware::{ButtonPackageAction, DeviceFirmwareStep};
+use super::id_set::IdSet;
 use super::kinds::{
     CommissioningStep, ConfigWriteResource, DaliTargetScope, DeviceTypeSet, DimDirection, DiscoveryMode,
     HclAlgorithm,
@@ -90,7 +91,7 @@ pub enum GroupMembershipAction {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RuntimeRegistryUpdateEntry {
-    pub virtual_lamp_id: Option<u8>,
+    pub virtual_lamps: IdSet,
     pub short_address: Option<u8>,
     pub setpoint: Option<LightSetpoint>,
     pub observation: Option<RuntimeObservation>,
@@ -103,7 +104,7 @@ pub struct RuntimeRegistryUpdateEntry {
 impl Default for RuntimeRegistryUpdateEntry {
     fn default() -> Self {
         Self {
-            virtual_lamp_id: None,
+            virtual_lamps: IdSet::EMPTY,
             short_address: None,
             setpoint: None,
             observation: None,
@@ -1081,7 +1082,7 @@ declare_bus_payloads! {
 
     pub struct RegistryLevelTransitionCommand {
         pub adapter_id: u8,
-        pub virtual_lamp_id: Option<u8>,
+        pub virtual_lamps: IdSet,
         pub short_address: Option<u8>,
         pub transition: super::kinds::LevelTransition,
         pub observation: Option<RuntimeObservation>,
@@ -1091,7 +1092,7 @@ declare_bus_payloads! {
     }
     budget = RegistryLevelTransitionCommand {
         adapter_id: u8::MAX,
-        virtual_lamp_id: Some(63),
+        virtual_lamps: IdSet::from_mask(u64::MAX),
         short_address: Some(63),
         transition: crate::msg::kinds::LevelTransition::GoToLastActiveLevel,
         observation: Some(crate::msg::payload_test_samples::worst_observation()),
@@ -2300,7 +2301,7 @@ impl RegistryRuntimeUpdateCommand {
 impl RuntimeRegistryUpdateEntry {
     pub fn sniffer_level(virtual_lamp_id: u8, level: u8, last_seen_ms: u64) -> Self {
         Self {
-            virtual_lamp_id: Some(virtual_lamp_id),
+            virtual_lamps: IdSet::one(virtual_lamp_id),
             short_address: None,
             setpoint: Some(LightSetpoint {
                 power: super::kinds::PowerState::On,
@@ -2317,7 +2318,7 @@ impl RuntimeRegistryUpdateEntry {
 
     pub fn api_short_physical(short_address: u8, setpoint: &LightSetpoint, last_seen_ms: u64) -> Self {
         Self {
-            virtual_lamp_id: None,
+            virtual_lamps: IdSet::EMPTY,
             short_address: Some(short_address),
             setpoint: Some(setpoint.clone()),
             observation: Some(RuntimeObservation::api_timestamped(last_seen_ms)),
@@ -2335,7 +2336,7 @@ impl RuntimeRegistryUpdateEntry {
         last_seen_ms: u64,
     ) -> Self {
         Self {
-            virtual_lamp_id: Some(virtual_lamp_id),
+            virtual_lamps: IdSet::one(virtual_lamp_id),
             short_address: Some(short_address),
             setpoint: Some(setpoint.clone()),
             observation: Some(RuntimeObservation::api_timestamped(last_seen_ms)),

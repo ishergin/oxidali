@@ -86,6 +86,7 @@ Feature: MQTT/HA — availability and per-commit state
     When I PUT JSON {"power":"on","level":180} to "/api/v1/adapters/0/physical-devices/0/target-state"
     Then the response status should be 200
     And MQTT should have a retained "online" on "dali/ctl1/a0/vl/0/availability"
+    And MQTT should have exactly 1 publish on "dali/ctl1/a0/vl/0/state"
     Given a successful target-state script for level 90 on short address 0
     When I PUT JSON {"power":"on","level":90} to "/api/v1/adapters/0/physical-devices/0/target-state"
     Then the response status should be 200
@@ -145,3 +146,27 @@ Feature: MQTT/HA — availability and per-commit state
     Then MQTT should have a retained "ON" on "dali/ctl1/a0/in/0/1/state"
     And MQTT should have exactly 1 publish on "dali/ctl1/a0/in/0/1/state"
     And MQTT should have exactly 1 publish on "dali/ctl1/a0/in/0/0/state"
+
+  @id:MQTT-057
+  Scenario: One command to the whole line is told on the topic of each lamp
+    Given adapter 0 has discovered physical devices 0 and 1
+    And virtual lamps 1 and 2 are bound to physical devices 0 and 1
+    And the Home Assistant bridge is enabled with controller id "ctl1"
+    When another master sets the whole line to level 120
+    Then MQTT should end on brightness 120 on "dali/ctl1/a0/vl/1/state" after at most 1 publish
+    And MQTT should end on brightness 120 on "dali/ctl1/a0/vl/2/state" after at most 1 publish
+
+  @id:MQTT-058
+  Scenario: A broker that takes its time hears fewer steps of dimmed lamps and always the last one
+    Given adapter 0 has discovered physical devices 0 and 1
+    And virtual lamps 1 and 2 are bound to physical devices 0 and 1
+    And the Home Assistant bridge is enabled with controller id "ctl1"
+    Then MQTT should have a retained "online" on "dali/ctl1/a0/vl/1/availability"
+    Given the bridge has said all it had and the MQTT broker takes 100 ms for each publish
+    When another master moves the lamps at short addresses 0 and 1 in turn through levels 11 to 30
+    Then MQTT should end on brightness 30 on "dali/ctl1/a0/vl/2/state" after at most 10 publishes
+    When another master moves the lamps at short addresses 0 and 1 in turn through levels 31 to 60
+    Then MQTT should end on brightness 60 on "dali/ctl1/a0/vl/1/state" after at most 10 publishes
+    And MQTT should end on brightness 60 on "dali/ctl1/a0/vl/2/state" after at most 10 publishes
+    And the JSON pointer "/mqtt/bus_coalesced_total" at "/api/v1/diagnostics" should eventually be at least 10
+    And the JSON pointer "/mqtt/state_oldest_peak_ms" at "/api/v1/diagnostics" should eventually be at least 100

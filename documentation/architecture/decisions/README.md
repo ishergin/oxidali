@@ -29,7 +29,7 @@ Scope: why the system is built this way. How it works is in the
 | [020](ADR-020-violating-backward-frame-is-an-answer.md) | Violation is an answer | Accepted | Terminal; YES but no value |
 | [021](ADR-021-required-event-delivery.md) | Delivery-required events | Accepted | Bounded backoff for sole carriers of a fact |
 | [022](ADR-022-rgbwaf-channels-are-srgb.md) | RGBWAF is sRGB | Accepted | sRGB above the wire, linear on it |
-| [023](ADR-023-named-subscribers-and-shared-coalescing.md) | Named subscribers | Accepted | Named event subscribers; one coalescer |
+| [023](ADR-023-named-subscribers-and-shared-coalescing.md) | Named subscribers | Amended by 041 | Named event subscribers; one coalescer |
 | [024](ADR-024-ota-over-ethernet.md) | OTA over Ethernet | Amended by 025 | Device pulls its image; rollback unless proven |
 | [025](ADR-025-phy-interrupt-above-critical-sections.md) | Interrupt above critical sections | Amended by 030 | Level 5, execute from PSRAM, flash gate |
 | [026](ADR-026-dt8-colour-activation.md) | DT8 colour activation | Accepted | Arc command or `ACTIVATE`; no `ACTIVATE` before a `DAPC` |
@@ -47,6 +47,7 @@ Scope: why the system is built this way. How it works is in the
 | [038](ADR-038-json-views-in-their-own-crate.md) | JSON views live in their own crate | Accepted | `dali2rust-views` builds and parses JSON; `dali2rust-api` serves HTTP over it; the runtimes depend on the views only |
 | [039](ADR-039-a-cluster-channel-without-lamps.md) | A cluster channel without lamps | Accepted | A switch is a kind of channel; every node holds its state, the latest flip stands, nothing is stored |
 | [040](ADR-040-one-table-of-brightness-for-rooms.md) | One table of brightness for rooms | Accepted | A light has one row in one room with a usual and a night level; night is a volatile state of a room; one executor, not rules; a fade is set for a whole room |
+| [041](ADR-041-one-message-for-many-lamps.md) | One message for many lamps | Accepted | A fact names a set of lamps; a page and Home Assistant are told the current state at a pace measured from the last sending; events never wait |
 
 A new record takes the next number and the same sections (`Status`, `Date`, `Context`,
 `Decision`, `Consequences`). A later decision that changes an earlier one is merged into

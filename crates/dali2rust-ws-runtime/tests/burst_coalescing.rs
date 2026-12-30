@@ -1,5 +1,5 @@
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use dali2rust_views::http::button_firmware_state::{
     ButtonCandidateDto, ButtonFirmwareDto, ButtonFirmwareHttpState, ButtonPackageDto, ButtonUpdateOrder, UploadRefusal,
@@ -11,17 +11,22 @@ use dali2rust_views::http::cluster_inputs_state::{
 };
 use dali2rust_views::http::cluster_parts_state::ClusterPartDto;
 use dali2rust_views::http::cluster_records_state::ClusterRecordDto;
-use dali2rust_contracts::msg::{ClusterRecordKind, ClusterRecordRef};
-use dali2rust_domain::registry::{ChannelPartLit, ClusterFace, ClusterPartKeys, ClusterRecordNumbers};
+use dali2rust_contracts::msg::{
+    ClusterRecordKind, ClusterRecordRef, IdSet, LightSetpoint, Origin, RuntimeObservation, RuntimeSource, RuntimeStateChangedEvent,
+};
+use dali2rust_domain::registry::{
+    ChannelPartLit, ClusterFace, ClusterPartKeys, ClusterRecordNumbers, RuntimeStateGroup, RuntimeStatesReadPort,
+};
 use dali2rust_views::http::cluster_status_state::{
     ClusterIgnoredDto, ClusterNodeDto, ClusterOwnDto, ClusterStatusHttpState,
 };
 use dali2rust_views::http::diagnostics_state::{DiagnosticsDto, DiagnosticsHttpState};
 use dali2rust_views::http::health_state::{HealthDto, HealthHttpState};
 use dali2rust_views::http::stats_state::{StatsHttpState, StatsReportDto};
+use dali2rust_views::owed_states::LONGEST_PAUSE;
 use dali2rust_bus::{BusChannel, BusConfig, BusFrame, BusHost, PublishResult};
 use dali2rust_platform::dali::SnifferTap;
-use dali2rust_test_support::wait_until;
+use dali2rust_test_support::{remains_false_for, wait_until};
 use dali2rust_ws_runtime::{
     spawn_ws_worker, ClientId, WsCounters, WsHub, WsHubConfig, WsSink, WsSinkError, WsWorkerPorts,
 };
@@ -202,28 +207,53 @@ impl ClusterStatusHttpState for NullCluster {
     }
 }
 
-fn addressed_runtime_frame(
-    virtual_lamp_id: Option<u8>,
-    short_address: Option<u8>,
-    level: u8,
-) -> BusFrame {
-    BusFrame::event(dali2rust_contracts::bus::event_envelope(
-        0,
-        u64::from(level),
-        0,
-        Some(dali2rust_contracts::msg::Origin::Internal),
-        dali2rust_contracts::msg::RuntimeStateChangedEvent {
-            adapter_id: 0,
-            virtual_lamp_id,
-            short_address,
-            state_setpoint: dali2rust_contracts::msg::LightSetpoint::from_level(level, None),
-            state_observation: dali2rust_contracts::msg::RuntimeObservation::default(),
-            commit_source: dali2rust_contracts::msg::RuntimeSource::Api,
-            commit_dimensions: dali2rust_contracts::msg::LightSetpoint::from_level(level, None)
-                .dimensions(),
-                commit_holds_hcl: true,
-        },
-    ))
+#[derive(Default)]
+struct HeldStates(Mutex<Vec<(u8, u8)>>);
+
+impl HeldStates {
+    fn commit(&self, short_addresses: &[u8], level: u8) -> BusFrame {
+        let mut held = self.0.lock().expect("states");
+        held.retain(|(short, _)| !short_addresses.contains(short));
+        held.extend(short_addresses.iter().map(|short| (*short, level)));
+        runtime_frame(short_addresses.iter().copied().collect(), level)
+    }
+}
+
+impl RuntimeStatesReadPort for HeldStates {
+    fn runtime_states(&self, _adapter_id: u8, short_addresses: IdSet) -> Vec<RuntimeStateGroup> {
+        let held = self.0.lock().expect("states");
+        let mut groups: Vec<RuntimeStateGroup> = Vec::new();
+        for (short, level) in held.iter().filter(|(short, _)| short_addresses.contains(*short)) {
+            let setpoint = LightSetpoint::from_level(*level, None);
+            match groups.iter_mut().find(|group| group.setpoint == setpoint) {
+                Some(group) => {
+                    group.short_addresses.insert(*short);
+                    group.virtual_lamps.insert(*short);
+                }
+                None => groups.push(state_group(IdSet::one(*short), setpoint)),
+            }
+        }
+        groups
+    }
+}
+
+fn state_group(shorts: IdSet, setpoint: LightSetpoint) -> RuntimeStateGroup {
+    RuntimeStateGroup { virtual_lamps: shorts, short_addresses: shorts, setpoint, observation: RuntimeObservation::default() }
+}
+
+fn runtime_frame(shorts: IdSet, level: u8) -> BusFrame {
+    let state_setpoint = LightSetpoint::from_level(level, None);
+    let event = RuntimeStateChangedEvent {
+        adapter_id: 0,
+        virtual_lamps: shorts,
+        short_addresses: shorts,
+        commit_dimensions: state_setpoint.dimensions(),
+        state_setpoint,
+        state_observation: RuntimeObservation::default(),
+        commit_source: RuntimeSource::Api,
+        commit_holds_hcl: true,
+    };
+    BusFrame::event(dali2rust_contracts::bus::event_envelope(0, u64::from(level), 0, Some(Origin::Internal), event))
 }
 
 fn neighbour_press_frame(event_info: u16) -> BusFrame {
@@ -248,10 +278,6 @@ fn neighbour_press_frame(event_info: u16) -> BusFrame {
     ))
 }
 
-fn runtime_frame(level: u8) -> BusFrame {
-    addressed_runtime_frame(Some(1), Some(1), level)
-}
-
 struct Harness {
     _host: BusHost,
     _worker: std::thread::JoinHandle<()>,
@@ -259,6 +285,7 @@ struct Harness {
     hub: Arc<WsHub>,
     counters: Arc<WsCounters>,
     frames: Arc<Mutex<Vec<String>>>,
+    states: Arc<HeldStates>,
     client_id: ClientId,
 }
 
@@ -273,6 +300,7 @@ fn spawn_harness_with(config: WsHubConfig, sink: impl FnOnce(Arc<Mutex<Vec<Strin
     let (tap, tap_rx) = SnifferTap::new(8);
     let counters = Arc::new(WsCounters::default());
     let hub = WsHub::new(config, Arc::clone(&counters), tap.clone(), dali2rust_bsp::log_ring::global());
+    let states = Arc::new(HeldStates::default());
     let _worker = spawn_ws_worker(
         ev_rx,
         publisher.event_inbox_probe(index),
@@ -288,6 +316,7 @@ fn spawn_harness_with(config: WsHubConfig, sink: impl FnOnce(Arc<Mutex<Vec<Strin
             cluster_lamps: Arc::new(NullCluster),
             cluster_inputs: Arc::new(NullCluster),
             button_firmware: Arc::new(NoButtonFirmware),
+            runtime_states: Arc::clone(&states) as _,
         },
         Arc::new(|| 0),
     );
@@ -301,148 +330,89 @@ fn spawn_harness_with(config: WsHubConfig, sink: impl FnOnce(Arc<Mutex<Vec<Strin
         hub,
         counters,
         frames,
+        states,
         client_id,
     }
 }
 
+impl Harness {
+    fn subscribe(&self, channels: &str) {
+        self.hub.handle_client_text(self.client_id, &format!(r#"{{"op":"subscribe","channels":[{channels}]}}"#));
+        wait_until(|| self.frames_with("\"op\":\"subscribed\"").len() == 1, Duration::from_secs(2));
+    }
+
+    fn frames_with(&self, needle: &str) -> Vec<String> {
+        self.frames.lock().expect("frames").iter().filter(|f| f.contains(needle)).cloned().collect()
+    }
+
+    fn states_told(&self) -> Vec<String> {
+        self.frames_with("RuntimeStateChangedEvent")
+    }
+
+    fn commit(&self, short_addresses: &[u8], level: u8) {
+        let frame = self.states.commit(short_addresses, level);
+        assert_eq!(self.publisher.try_publish(BusChannel::Events, frame), PublishResult::Queued);
+    }
+}
+
+const BURST: u8 = 5;
+const A_LINE: u8 = 64;
+const TOLD_WITHIN: Duration = Duration::from_secs(3);
+const NOTHING_MORE: Duration = Duration::from_millis(300);
+
 #[test]
 fn a_same_lamp_burst_reaches_the_client_as_its_final_state() {
     let h = spawn_harness();
-    let (publisher, counters, frames) = (&h.publisher, &h.counters, &h.frames);
-    h.hub
-        .handle_client_text(h.client_id, r#"{"op":"subscribe","channels":["virtual_lamps"]}"#);
-    wait_until(
-        || {
-            frames
-                .lock()
-                .expect("frames")
-                .iter()
-                .any(|f| f.contains("\"op\":\"subscribed\""))
-        },
-        Duration::from_secs(2),
-    );
-
-    const BURST: u8 = 5;
+    h.subscribe(r#""virtual_lamps""#);
     for level in 1..=BURST {
-        assert_eq!(
-            publisher.try_publish(BusChannel::Events, runtime_frame(level)),
-            PublishResult::Queued
-        );
+        h.commit(&[1], level);
     }
+    let accounted = || h.states_told().len() as u32 + WsCounters::load(&h.counters.events_coalesced_total);
+    wait_until(|| accounted() >= u32::from(BURST), TOLD_WITHIN);
 
-    let vl_frames = |frames: &Arc<Mutex<Vec<String>>>| -> Vec<String> {
-        frames
-            .lock()
-            .expect("frames")
-            .iter()
-            .filter(|f| f.contains("RuntimeStateChangedEvent"))
-            .cloned()
-            .collect()
-    };
-    wait_until(
-        || {
-            let delivered = vl_frames(frames).len() as u32;
-            delivered + WsCounters::load(&counters.events_coalesced_total) >= u32::from(BURST)
-        },
-        Duration::from_secs(3),
-    );
-
-    let delivered = vl_frames(frames);
-    let coalesced = WsCounters::load(&counters.events_coalesced_total);
-    assert_eq!(
-        delivered.len() as u32 + coalesced,
-        u32::from(BURST),
-        "every envelope is either delivered or superseded — never lost"
-    );
-    assert!(
-        delivered.last().expect("at least the survivor").contains("\"level\":5"),
-        "the last frame must carry the burst's final state: {delivered:?}"
-    );
-    assert_eq!(WsCounters::load(&counters.events_dropped_total), 0);
-    assert_eq!(WsCounters::load(&counters.inbox_overflow_total), 0);
+    assert_eq!(accounted(), u32::from(BURST), "every commit is either told or superseded by a later one");
+    let told = h.states_told();
+    assert!(told.last().expect("the final state").contains("\"level\":5"), "the last frame carries the final state: {told:?}");
+    assert_eq!(WsCounters::load(&h.counters.events_dropped_total), 0);
+    assert_eq!(WsCounters::load(&h.counters.inbox_overflow_total), 0);
 }
 
 #[test]
-fn two_keys_landing_on_one_device_row_end_on_its_final_state() {
+fn the_lamps_of_a_line_that_ended_alike_are_one_frame() {
     let h = spawn_harness();
-    let (publisher, counters, frames) = (&h.publisher, &h.counters, &h.frames);
-    h.hub.handle_client_text(
-        h.client_id,
-        r#"{"op":"subscribe","channels":["physical_devices"]}"#,
-    );
-    wait_until(
-        || {
-            frames
-                .lock()
-                .expect("frames")
-                .iter()
-                .any(|f| f.contains("\"op\":\"subscribed\""))
-        },
-        Duration::from_secs(2),
-    );
-
-    for frame in [
-        addressed_runtime_frame(Some(1), Some(5), 10),
-        addressed_runtime_frame(None, Some(5), 20),
-        addressed_runtime_frame(Some(1), Some(5), 30),
-    ] {
-        assert_eq!(
-            publisher.try_publish(BusChannel::Events, frame),
-            PublishResult::Queued
-        );
-    }
-
-    let pd_frames = |frames: &Arc<Mutex<Vec<String>>>| -> Vec<String> {
-        frames
-            .lock()
-            .expect("frames")
-            .iter()
-            .filter(|f| f.contains("RuntimeStateChangedEvent"))
-            .cloned()
-            .collect()
-    };
-    wait_until(
-        || {
-            let delivered = pd_frames(frames).len() as u32;
-            delivered + WsCounters::load(&counters.events_coalesced_total) >= 3
-        },
-        Duration::from_secs(3),
-    );
-
-    let delivered = pd_frames(frames);
-    let last = delivered.last().expect("at least the survivor");
-    assert!(
-        last.contains("\"level\":30"),
-        "the row's last write on the wire must be the last frame delivered: {delivered:?}"
-    );
+    h.subscribe(r#""virtual_lamps""#);
+    let line: Vec<u8> = (0..A_LINE).collect();
+    h.commit(&line, 90);
+    wait_until(|| !h.states_told().is_empty(), TOLD_WITHIN);
+    assert!(remains_false_for(|| h.states_told().len() > 1, NOTHING_MORE), "one state, one frame");
+    let ids: Vec<String> = line.iter().map(u8::to_string).collect();
+    let told = h.states_told();
+    assert!(told[0].contains(&format!("\"virtual_lamp_ids\":[{}]", ids.join(","))), "{told:?}");
+    assert!(told[0].contains("\"level\":90"), "{told:?}");
 }
 
 #[test]
-fn a_dual_channel_subscriber_still_gets_both_views_of_the_survivor() {
+fn a_lamp_that_ended_differently_has_its_own_frame() {
     let h = spawn_harness();
-    let frames = &h.frames;
-    h.hub.handle_client_text(
-        h.client_id,
-        r#"{"op":"subscribe","channels":["virtual_lamps","physical_devices"]}"#,
-    );
-
-    assert_eq!(
-        h.publisher.try_publish(BusChannel::Events, runtime_frame(9)),
-        PublishResult::Queued
-    );
-    let has = |needle: &str| {
-        let frames = Arc::clone(frames);
-        let needle = needle.to_string();
-        move || {
-            frames
-                .lock()
-                .expect("frames")
-                .iter()
-                .any(|f| f.contains(&needle) && f.contains("RuntimeStateChangedEvent"))
-        }
+    h.subscribe(r#""physical_devices""#);
+    let _unsent = h.states.commit(&[4], 30);
+    let _unsent = h.states.commit(&[2, 3], 90);
+    let both = runtime_frame([2, 3, 4].into_iter().collect(), 90);
+    assert_eq!(h.publisher.try_publish(BusChannel::Events, both), PublishResult::Queued);
+    wait_until(|| h.states_told().len() == 2, TOLD_WITHIN);
+    let told_of = |shorts: &str, level: &str| {
+        h.states_told().iter().any(|f| f.contains(&format!("\"short_addresses\":[{shorts}]")) && f.contains(&format!("\"level\":{level}")))
     };
-    wait_until(has("\"channel\":\"virtual_lamps\""), Duration::from_secs(3));
-    wait_until(has("\"channel\":\"physical_devices\""), Duration::from_secs(3));
+    assert!(told_of("2,3", "90") && told_of("4", "30"), "{:?}", h.states_told());
+}
+
+#[test]
+fn a_dual_channel_subscriber_gets_both_views_of_the_state() {
+    let h = spawn_harness();
+    h.subscribe(r#""virtual_lamps","physical_devices""#);
+    h.commit(&[1], 9);
+    wait_until(|| h.states_told().iter().any(|f| f.contains("\"channel\":\"virtual_lamps\"")), TOLD_WITHIN);
+    wait_until(|| h.states_told().iter().any(|f| f.contains("\"channel\":\"physical_devices\"")), TOLD_WITHIN);
 }
 
 const BUTTON_PRESSED: u16 = 1;
@@ -532,4 +502,86 @@ fn the_worker_announces_a_loss_on_a_channel_that_then_falls_quiet() {
         || h.frames.lock().expect("frames").iter().any(|f| f.contains("DropNotice") && f.contains("\"channel\":\"groups\"")),
         Duration::from_secs(3),
     );
+}
+
+fn spawn_held_harness() -> (Harness, impl Fn(bool)) {
+    let held = Arc::new((Mutex::new(false), std::sync::Condvar::new()));
+    let sink_hold = Arc::clone(&held);
+    let h = spawn_harness_with(WsHubConfig::default(), move |frames| Box::new(HeldSink { frames, held: sink_hold }));
+    let hold = move |is_held: bool| {
+        *held.0.lock().expect("hold") = is_held;
+        held.1.notify_all();
+    };
+    (h, hold)
+}
+
+fn level_told(frame: &str) -> Option<u16> {
+    frame.contains("RuntimeStateChangedEvent").then(|| number_after(frame, "\"level\":")).flatten()
+}
+
+const SLIDER_STEPS: u8 = 20;
+const SLIDER_STEP: Duration = Duration::from_millis(15);
+const READS_NOTHING_FOR: Duration = Duration::from_millis(100);
+const FIRST_AND_LAST: u128 = 2;
+
+#[test]
+fn a_page_that_is_still_reading_is_told_the_last_state_and_not_the_way_to_it() {
+    let (h, hold) = spawn_held_harness();
+    h.subscribe(r#""virtual_lamps""#);
+    hold(true);
+    let started = Instant::now();
+    let sent = || WsCounters::load(&h.counters.events_sent_total);
+    h.commit(&[1], 1);
+    wait_until(|| sent() == 1, TOLD_WITHIN);
+    for level in 2..=SLIDER_STEPS {
+        assert!(remains_false_for(|| false, SLIDER_STEP));
+        h.commit(&[1], level);
+    }
+    let merged = || WsCounters::load(&h.counters.events_coalesced_total);
+    wait_until(|| merged() > 0, TOLD_WITHIN);
+    hold(false);
+
+    wait_until(|| h.states_told().last().and_then(|frame| level_told(frame)) == Some(u16::from(SLIDER_STEPS)), TOLD_WITHIN);
+    let allowed = started.elapsed().as_nanos() / LONGEST_PAUSE.as_nanos() + FIRST_AND_LAST;
+    let told = h.states_told();
+    assert!(told.len() as u128 <= allowed, "{} frames: {told:?}", told.len());
+    assert_eq!(WsCounters::load(&h.counters.events_dropped_total), 0);
+}
+
+#[test]
+fn a_line_of_different_lamps_reaches_a_page_on_both_channels_without_a_lost_frame() {
+    let (h, hold) = spawn_held_harness();
+    h.subscribe(r#""virtual_lamps","physical_devices""#);
+    hold(true);
+    let line: IdSet = (0..A_LINE).collect();
+    for lamp in line.iter() {
+        let _unsent = h.states.commit(&[lamp], lamp + 1);
+    }
+    assert_eq!(h.publisher.try_publish(BusChannel::Events, runtime_frame(line, 90)), PublishResult::Queued);
+    let is_lossless = || remains_false_for(|| WsCounters::load(&h.counters.events_dropped_total) > 0, READS_NOTHING_FOR);
+    assert!(is_lossless(), "a page that reads slowly is not sent more than its queue holds");
+    hold(false);
+    let frames_of_both = usize::from(A_LINE) * 2;
+    wait_until(|| h.states_told().len() == frames_of_both, TOLD_WITHIN);
+    let levels: std::collections::BTreeSet<u16> = h.states_told().iter().filter_map(|frame| level_told(frame)).collect();
+    assert_eq!(levels, (1..=u16::from(A_LINE)).collect());
+    assert_eq!(WsCounters::load(&h.counters.events_dropped_total), 0, "a page that reads loses nothing");
+}
+
+#[test]
+fn a_press_goes_while_a_state_waits_for_the_page_to_catch_up() {
+    let (h, hold) = spawn_held_harness();
+    h.subscribe(r#""virtual_lamps","input""#);
+    hold(true);
+    let sent = || WsCounters::load(&h.counters.events_sent_total);
+    h.commit(&[1], 1);
+    wait_until(|| sent() == 1, TOLD_WITHIN);
+    h.commit(&[1], 2);
+    assert_eq!(h.publisher.try_publish(BusChannel::Events, neighbour_press_frame(BUTTON_PRESSED)), PublishResult::Queued);
+    wait_until(|| sent() >= 2, TOLD_WITHIN);
+    hold(false);
+    wait_until(|| h.states_told().len() == 2, TOLD_WITHIN);
+    let told: Vec<String> = h.frames.lock().expect("frames").iter().filter(|f| f.contains("ChangedEvent") || f.contains("ObservedEvent")).cloned().collect();
+    let order: Vec<Option<u16>> = told.iter().map(|frame| level_told(frame)).collect();
+    assert_eq!(order, [Some(1), None, Some(2)], "{told:?}");
 }

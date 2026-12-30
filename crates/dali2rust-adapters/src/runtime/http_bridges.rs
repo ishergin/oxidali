@@ -551,7 +551,7 @@ declare_counter_mapping! {
 
     websocket_dto(c: WsCounters) -> WebSocketDto {
         clients, events_sent_total, events_dropped_total, events_coalesced_total,
-        inbox_overflow_total, upgrades_rejected_total, sniffer_records_total,
+        state_pause_ms, state_oldest_peak_ms, inbox_overflow_total, upgrades_rejected_total, sniffer_records_total,
         sniffer_dropped_total, logs_lines_total, logs_dropped_total,
     }
 
@@ -595,7 +595,7 @@ declare_counter_mapping! {
         discovery_published_total, discovery_failed_total,
         terminal_event_publish_failed_total, terminal_event_publish_retried_total,
         bus_discarded_total, bus_coalesced_total, bus_backlog_peak,
-        rule_publishes_dropped_total,
+        state_pause_ms, state_oldest_peak_ms, rule_publishes_dropped_total,
     }
 }
 

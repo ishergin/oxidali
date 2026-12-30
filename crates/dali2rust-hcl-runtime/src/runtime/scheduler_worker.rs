@@ -26,7 +26,7 @@ use dali2rust_platform::wall_clock::{LocalCivilTime, WallClock};
 use super::astronomy::Location;
 use super::curve::{effective_points, evaluate, DesiredState};
 use super::overrides::{
-    commit_hits_target, driven_dimensions, hold_covers_target, resume_removal, Causes,
+    commit_causes, driven_dimensions, hold_covers_target, resume_removal, Causes,
     OverrideLedger, RuntimeCommit,
 };
 use super::plan::{
@@ -451,7 +451,7 @@ fn apply_schedule_change(
 fn runtime_commit(body: &RuntimeStateChangedEvent) -> RuntimeCommit {
     RuntimeCommit {
         adapter_id: body.adapter_id,
-        virtual_lamp_id: body.virtual_lamp_id,
+        virtual_lamps: body.virtual_lamps,
         value_source: Some(body.commit_source),
         states: body.commit_dimensions,
         holds_hcl: body.commit_holds_hcl,
@@ -492,12 +492,11 @@ fn split_targets(
 ) {
     let driven = driven_dimensions(&schedule.points);
     for target in schedule.targets.iter().flat_map(expand_target).filter(|t| state.driven(t)) {
-        if !commit_hits_target(deps.read_port.as_ref(), commit, target, driven) {
+        let Some(cause) = commit_causes(deps.read_port.as_ref(), commit, target, driven) else {
             split.spared.push(target);
             continue;
-        }
-        let (at, cause) = (local.minutes_since_midnight, Causes::of_commit(commit));
-        if lock_ledger(&deps.overrides).suspend(&schedule.schedule_id, target, at, cause) {
+        };
+        if lock_ledger(&deps.overrides).suspend(&schedule.schedule_id, target, local.minutes_since_midnight, cause) {
             deps.counters.overrides_started.fetch_add(1, Ordering::Relaxed);
         }
         split.hit.push(target);

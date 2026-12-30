@@ -260,7 +260,7 @@ impl RulesWorker {
                 self.left_to_others = is_a_press_left_to_others(&ev.payload);
                 self.feed_batch(inputs);
                 self.left_to_others = false;
-                if let Some(news) = news_for_a_question(&ev.payload) {
+                for news in news_for_a_question(&ev.payload) {
                     self.feed(news, None);
                 }
                 if moves_cluster_state(&ev.payload) {

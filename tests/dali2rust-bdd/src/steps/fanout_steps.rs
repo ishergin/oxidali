@@ -97,7 +97,7 @@ fn lamp_state_field(world: &DaliWorld, lamp: u8, pointer: &str) -> Option<Value>
         .and_then(|json| json.pointer(pointer).cloned())
 }
 
-// SYS-212 SYS-214 SYS-217 WS-042 RULE-036 RULE-039 SYS-246 SYS-258 SYS-263 SYS-264 RULE-106 RULE-107 RULE-109 RULE-123 GRP-082 SYS-272
+// SYS-212 SYS-214 SYS-217 WS-042 RULE-036 RULE-039 SYS-246 SYS-258 SYS-263 SYS-264 RULE-106 RULE-107 RULE-109 RULE-123 GRP-082 SYS-272 WS-066
 #[when(regex = r"^a foreign DAPC frame for short address (\d+) level (\d+) is observed on the bus$")]
 async fn when_foreign_dapc_observed(world: &mut DaliWorld, short: u8, level: u8) {
     inject_forward16(world, [short << 1, level]);
@@ -152,13 +152,13 @@ fn projector_counter(world: &mut DaliWorld, name: &str) -> u64 {
         .unwrap_or_else(|| panic!("projector.{name} missing or not a number in {json}"))
 }
 
-// RULE-036
+// RULE-036 SYS-273
 #[given(regex = r#"^I remember the diagnostics projector counter "([a-z_]+)"$"#)]
 async fn remember_projector_counter(world: &mut DaliWorld, name: String) {
     world.remembered_u64 = Some(projector_counter(world, &name));
 }
 
-// RULE-036
+// RULE-036 SYS-273
 #[then(regex = r#"^the diagnostics projector counter "([a-z_]+)" should have grown by (\d+)$"#)]
 async fn then_projector_counter_grew_by(world: &mut DaliWorld, name: String, delta: u64) {
     let before = world.remembered_u64.expect("remembered projector counter");

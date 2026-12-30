@@ -1,5 +1,5 @@
 use dali2rust_contracts::msg::{
-    AdapterSettingsUpdateCommand, LevelTransition, RegistryLevelTransitionCommand,
+    IdSet, AdapterSettingsUpdateCommand, LevelTransition, RegistryLevelTransitionCommand,
 };
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
@@ -341,8 +341,8 @@ fn registry_runtime_update_applies_physical_short() {
     let BusEventPayload::RuntimeStateChangedEvent(body) = &ev.payload else {
         panic!("expected runtime event");
     };
-    assert_eq!(body.short_address, Some(14));
-    assert_eq!(body.virtual_lamp_id, None);
+    assert_eq!(body.short_addresses, IdSet::one(14));
+    assert_eq!(body.virtual_lamps, IdSet::EMPTY);
     assert_eq!(body.state_setpoint.level, Some(88));
 }
 
@@ -601,7 +601,7 @@ fn registry_runtime_vl_only_rejected_when_unbound() {
 fn runtime_missing_setpoint_and_missing_observation() {
     let (publisher, conf_rx, _store, _counters, _host) = spawn_cmd_stack(1);
     let mut entry = RuntimeRegistryUpdateEntry {
-        virtual_lamp_id: Some(1),
+        virtual_lamps: IdSet::one(1),
         short_address: None,
         setpoint: None,
         observation: Some(runtime_observation_api_timestamped(1)),
@@ -717,8 +717,8 @@ fn registry_runtime_combined_vl_and_short_single_commit_and_event() {
     let BusEventPayload::RuntimeStateChangedEvent(body) = &ev.payload else {
         panic!("expected runtime event");
     };
-    assert_eq!(body.virtual_lamp_id, Some(9));
-    assert_eq!(body.short_address, Some(10));
+    assert_eq!(body.virtual_lamps, IdSet::one(9));
+    assert_eq!(body.short_addresses, IdSet::one(10));
     assert_eq!(body.state_setpoint.level, Some(66));
 }
 
@@ -742,7 +742,7 @@ fn runtime_binding_mismatch_fails() {
     let mut obs = runtime_observation_api_timestamped(100);
     obs.last_dapc_source = LastDapcSource::Sniffer;
     let entry = RuntimeRegistryUpdateEntry {
-        virtual_lamp_id: Some(8),
+        virtual_lamps: IdSet::one(8),
         short_address: Some(11),
         setpoint: Some(sp),
         observation: Some(obs),
@@ -776,7 +776,7 @@ fn registry_runtime_entry_last_dapc_source_overrides_observation() {
     let mut obs = runtime_observation_api_timestamped(11_000);
     obs.last_dapc_source = LastDapcSource::Sniffer;
     let entry = RuntimeRegistryUpdateEntry {
-        virtual_lamp_id: None,
+        virtual_lamps: IdSet::EMPTY,
         short_address: Some(14),
         setpoint: Some(sp),
         observation: Some(obs),
@@ -804,7 +804,7 @@ fn registry_runtime_entry_last_dapc_source_none_preserves_existing_value() {
     seed_physical(&publisher, &store, 15);
 
     let initial = RuntimeRegistryUpdateEntry {
-        virtual_lamp_id: None,
+        virtual_lamps: IdSet::EMPTY,
         short_address: Some(15),
         setpoint: Some(LightSetpoint {
             power: PowerState::On,
@@ -827,7 +827,7 @@ fn registry_runtime_entry_last_dapc_source_none_preserves_existing_value() {
     let mut obs = runtime_observation_api_timestamped(12_500);
     obs.last_dapc_source = LastDapcSource::Sniffer;
     let follow_up = RuntimeRegistryUpdateEntry {
-        virtual_lamp_id: None,
+        virtual_lamps: IdSet::EMPTY,
         short_address: Some(15),
         setpoint: Some(LightSetpoint {
             power: PowerState::On,
@@ -858,7 +858,7 @@ fn registry_runtime_missing_virtual_lamp_and_short_fails() {
     let (publisher, conf_rx, store, _counters, _host) = spawn_cmd_stack(1);
     seed_physical(&publisher, &store, 20);
     let entry = RuntimeRegistryUpdateEntry {
-        virtual_lamp_id: None,
+        virtual_lamps: IdSet::EMPTY,
         short_address: None,
         setpoint: Some(LightSetpoint {
             power: PowerState::On,
@@ -1031,7 +1031,7 @@ fn a_foreign_recall_verb_is_resolved_against_the_shadowed_level() {
         &publisher,
         dali2rust_contracts::bus::command_envelope(SOURCE_ID_UNSPECIFIED, c, BusId::default().0, Some(dali2rust_contracts::msg::Origin::Internal), RegistryLevelTransitionCommand {
             adapter_id: 0,
-            virtual_lamp_id: None,
+            virtual_lamps: IdSet::EMPTY,
             short_address: Some(21),
             transition: LevelTransition::GoToLastActiveLevel,
             observation: Some(dali2rust_contracts::msg::RuntimeObservation::sniffer_timestamped(33_000)),
@@ -1064,7 +1064,7 @@ fn an_unresolvable_verb_leaves_the_stored_level_untouched() {
         &publisher,
         dali2rust_contracts::bus::command_envelope(SOURCE_ID_UNSPECIFIED, c, BusId::default().0, Some(dali2rust_contracts::msg::Origin::Internal), RegistryLevelTransitionCommand {
             adapter_id: 0,
-            virtual_lamp_id: None,
+            virtual_lamps: IdSet::EMPTY,
             short_address: Some(22),
             transition: LevelTransition::StepUp,
             observation: Some(dali2rust_contracts::msg::RuntimeObservation::sniffer_timestamped(41_000)),
@@ -1103,7 +1103,7 @@ fn a_recall_of_an_unread_preset_lights_the_lamp_at_no_level_and_keeps_the_rule_s
         &publisher,
         dali2rust_contracts::bus::command_envelope(SOURCE_ID_UNSPECIFIED, c, BusId::default().0, Some(dali2rust_contracts::msg::Origin::Internal), RegistryLevelTransitionCommand {
             adapter_id: 0,
-            virtual_lamp_id: None,
+            virtual_lamps: IdSet::EMPTY,
             short_address: Some(23),
             transition: LevelTransition::RecallMaxLevel,
             observation: Some(runtime_observation_api_timestamped(51_000)),
@@ -1123,7 +1123,7 @@ fn a_recall_of_an_unread_preset_lights_the_lamp_at_no_level_and_keeps_the_rule_s
         &publisher,
         dali2rust_contracts::bus::command_envelope(SOURCE_ID_UNSPECIFIED, 923, BusId::default().0, Some(dali2rust_contracts::msg::Origin::Internal), RegistryLevelTransitionCommand {
             adapter_id: 0,
-            virtual_lamp_id: None,
+            virtual_lamps: IdSet::EMPTY,
             short_address: Some(23),
             transition: LevelTransition::GoToLastActiveLevel,
             observation: Some(runtime_observation_api_timestamped(52_000)),
@@ -1143,7 +1143,7 @@ fn a_recall_of_an_unread_preset_lights_the_lamp_at_no_level_and_keeps_the_rule_s
 fn level_transition(short: u8, transition: LevelTransition, at_ms: u32, hold_hcl: bool) -> RegistryLevelTransitionCommand {
     RegistryLevelTransitionCommand {
         adapter_id: 0,
-        virtual_lamp_id: None,
+        virtual_lamps: IdSet::EMPTY,
         short_address: Some(short),
         transition,
         observation: Some(runtime_observation_api_timestamped(u64::from(at_ms))),
@@ -1294,7 +1294,7 @@ fn a_transition_naming_gear_its_lamp_is_no_longer_bound_to_is_refused() {
         &publisher,
         dali2rust_contracts::bus::command_envelope(SOURCE_ID_UNSPECIFIED, 2211, BusId::default().0, Some(dali2rust_contracts::msg::Origin::Internal), RegistryLevelTransitionCommand {
             adapter_id: 0,
-            virtual_lamp_id: Some(8),
+            virtual_lamps: IdSet::one(8),
             short_address: Some(11),
             transition: LevelTransition::RecallMaxLevel,
             observation: Some(runtime_observation_api_timestamped(60_000)),

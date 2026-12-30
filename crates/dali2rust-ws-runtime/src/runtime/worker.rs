@@ -5,10 +5,11 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use crate::runtime::coalesce::BurstCoalescer;
+use dali2rust_views::owed_states::{OwedStates, LONGEST_PAUSE};
 use dali2rust_views::ws::{
     button_firmware_frame, cluster_info_frame, cluster_inputs_frame, cluster_lamps_frame, cluster_status_frame, diagnostics_snapshot_frame, event_channels, health_snapshot_frame,
-    log_batch_frame, log_batch_prefix, project_event_where, sniffer_batch_frame,
-    stats_snapshot_frame, Channel, SnifferDecoderState,
+    log_batch_frame, log_batch_prefix, project_event_where, runtime_state_frames, sniffer_batch_frame,
+    stats_snapshot_frame, Channel, SnifferDecoderState, RUNTIME_STATE_CHANNELS,
 };
 use dali2rust_views::http::button_firmware_state::ButtonFirmwareHttpState;
 use dali2rust_views::http::cluster_info_state::ClusterInfoHttpState;
@@ -18,8 +19,10 @@ use dali2rust_views::http::cluster_status_state::ClusterStatusHttpState;
 use dali2rust_views::http::diagnostics_state::DiagnosticsHttpState;
 use dali2rust_views::http::health_state::HealthHttpState;
 use dali2rust_views::http::stats_state::StatsHttpState;
+use dali2rust_bus::worker_counters::{mirror, raise};
 use dali2rust_bus::{BusFrame, BusSubscriberRx, EventInboxProbe};
 use dali2rust_contracts::msg::{BusEventPayload, ClusterSubject};
+use dali2rust_domain::registry::{RuntimeStateGroup, RuntimeStatesReadPort};
 use dali2rust_bsp::log_ring::LogRing;
 use dali2rust_bsp::stack_probe::StackLowWater;
 use dali2rust_bsp::std_thread_stack::EVENT_WORKER_STACK;
@@ -27,7 +30,7 @@ use dali2rust_platform::dali::{SnifferRecord, SnifferTap};
 use dali2rust_platform::logs::{LogLevel, LogLine};
 
 use crate::counters::WsCounters;
-use crate::runtime::hub::WsHub;
+use crate::runtime::hub::{WsHub, STATES_IN_A_SENDING};
 
 const IDLE_RECV_TIMEOUT: Duration = Duration::from_millis(250);
 
@@ -58,6 +61,7 @@ pub struct WsWorkerPorts {
     pub cluster_lamps: Arc<dyn ClusterLampsHttpState>,
     pub cluster_inputs: Arc<dyn ClusterInputsHttpState>,
     pub button_firmware: Arc<dyn ButtonFirmwareHttpState>,
+    pub runtime_states: Arc<dyn RuntimeStatesReadPort>,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -159,7 +163,7 @@ fn run(
     clock_ms: Arc<dyn Fn() -> u64 + Send + Sync>,
 ) {
     let mut decoder = SnifferDecoderState::default();
-    let mut burst = BurstCoalescer::new();
+    let mut waiting = Waiting::default();
     let mut timers = Timers::new(Instant::now());
     let mut drains = Drains::new(&hub, &inbox);
     let backlog = Backlog {
@@ -170,18 +174,20 @@ fn run(
     };
     loop {
         if !hub.has_clients() {
+            waiting = Waiting::default();
             if backlog.park_until_watched(&hub, &mut drains).is_break() {
                 break;
             }
             continue;
         }
-        match ev_rx.recv_timeout(timers.next_wait(Instant::now())) {
-            Ok(frame) => drain_events(&hub, &ev_rx, frame, &mut burst, (&ports, clock_ms())),
+        match ev_rx.recv_timeout(next_wait(&timers, &waiting.states, Instant::now())) {
+            Ok(frame) => drain_events(&hub, &ev_rx, frame, &mut waiting, (&ports, clock_ms())),
             Err(RecvTimeoutError::Timeout) => {}
             Err(RecvTimeoutError::Disconnected) => break,
         }
         if hub.has_clients() {
             report_inbox_overflow(&hub, &inbox, &mut drains.last_inbox_dropped);
+            send_states_if_due(&hub, &ports, &mut waiting.states, clock_ms());
             tick(
                 &hub,
                 &tap,
@@ -194,6 +200,60 @@ fn run(
             );
         }
     }
+}
+
+#[derive(Default)]
+struct Waiting {
+    burst: BurstCoalescer,
+    states: OwedStates,
+}
+
+fn next_wait(timers: &Timers, states: &OwedStates, now: Instant) -> Duration {
+    let of_the_timers = timers.next_wait(now);
+    states.wait(now).map_or(of_the_timers, |wait| wait.min(of_the_timers))
+}
+
+#[inline(never)]
+fn send_states_if_due(hub: &WsHub, ports: &WsWorkerPorts, states: &mut OwedStates, now_ms: u64) {
+    let started = Instant::now();
+    if !states.is_due(started) {
+        return;
+    }
+    if hub.is_behind(RUNTIME_STATE_CHANNELS) && states.age(started) < LONGEST_PAUSE {
+        return states.hold_back(started);
+    }
+    let counters = hub.counters();
+    raise(&counters.state_oldest_peak_ms, millis(states.age(started)));
+    send_states(hub, ports, states, now_ms);
+    if let Some(pause) = states.sent(started.elapsed(), Instant::now()) {
+        mirror(&counters.state_pause_ms, millis(pause));
+    }
+    WORKER_STACK.note("states");
+}
+
+fn send_states(hub: &WsHub, ports: &WsWorkerPorts, states: &mut OwedStates, now_ms: u64) {
+    let is_watched = RUNTIME_STATE_CHANNELS.iter().any(|channel| hub.any_subscriber(*channel));
+    let mut room = STATES_IN_A_SENDING;
+    while let Some(portion) = states.next(usize::MAX) {
+        if !is_watched {
+            continue;
+        }
+        let groups = ports.runtime_states.runtime_states(portion.adapter_id, portion.short_addresses);
+        let (now, later) = groups.split_at(room.min(groups.len()));
+        now.iter().for_each(|group| tell_state(hub, portion.adapter_id, group, now_ms));
+        later.iter().for_each(|group| states.owe_again(portion, group.short_addresses));
+        room -= now.len();
+    }
+}
+
+fn tell_state(hub: &WsHub, adapter_id: u8, group: &RuntimeStateGroup, now_ms: u64) {
+    for (channel, text) in runtime_state_frames(adapter_id, group, &|channel| hub.any_subscriber(channel), now_ms) {
+        hub.broadcast(channel, &text);
+    }
+}
+
+fn millis(duration: Duration) -> u32 {
+    u32::try_from(duration.as_millis()).unwrap_or(u32::MAX)
 }
 
 struct Backlog<'a> {
@@ -247,13 +307,14 @@ fn drain_events(
     hub: &WsHub,
     ev_rx: &BusSubscriberRx,
     first: BusFrame,
-    burst: &mut BurstCoalescer,
+    waiting: &mut Waiting,
     (ports, now_ms): (&WsWorkerPorts, u64),
 ) {
-    let mut moved = push_event(burst, first, PortsMoved::default());
+    let mut moved = push_event(hub, waiting, first, PortsMoved::default());
     while let Ok(frame) = ev_rx.try_recv() {
-        moved = push_event(burst, frame, moved);
+        moved = push_event(hub, waiting, frame, moved);
     }
+    let burst = &mut waiting.burst;
     WsCounters::bump(
         &hub.counters().events_coalesced_total,
         burst.take_superseded(),
@@ -293,15 +354,20 @@ fn broadcast_cluster(hub: &WsHub, ports: &WsWorkerPorts, moved: PortsMoved, now_
     WORKER_STACK.note("cluster");
 }
 
-fn push_event(burst: &mut BurstCoalescer, frame: BusFrame, moved: PortsMoved) -> PortsMoved {
+fn push_event(hub: &WsHub, waiting: &mut Waiting, frame: BusFrame, moved: PortsMoved) -> PortsMoved {
     let BusFrame::Event(envelope) = frame else {
         return moved;
     };
     match &envelope.payload {
         BusEventPayload::ClusterStateChangedEvent(changed) => moved.with(changed.subject),
         BusEventPayload::ButtonFirmwareChangedEvent(_) => PortsMoved { button_firmware: true, ..moved },
+        BusEventPayload::RuntimeStateChangedEvent(changed) => {
+            let merged = waiting.states.note(changed.adapter_id, changed.short_addresses, Instant::now());
+            WsCounters::bump(&hub.counters().events_coalesced_total, merged);
+            moved
+        }
         _ => {
-            crate::runtime::coalesce::push_envelope(burst, envelope);
+            crate::runtime::coalesce::push_envelope(&mut waiting.burst, envelope);
             moved
         }
     }

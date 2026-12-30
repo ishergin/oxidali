@@ -18,7 +18,7 @@ use dali2rust_mqtt_runtime::{MockMqttClient, PublishedMessage};
 use dali2rust_platform::mqtt::MqttQos;
 use dali2rust_test_support::{recv_command_matching, remains_false_for, try_recv_command_matching, wait_until};
 use serde_json::Value;
-use support::{enabled_settings, registry_event, runtime_frame, spawn_bridge, Harness, StubHaReadPort, StubSettings};
+use support::{enabled_settings, registry_event, spawn_bridge, Harness, StubHaReadPort, StubSettings};
 
 const WAIT: Duration = Duration::from_secs(10);
 const QUIET: Duration = Duration::from_secs(1);
@@ -365,7 +365,7 @@ fn a_state_committed_while_its_lamp_moves_is_published_on_its_own_topic() {
     let mock = Arc::clone(&h.mock);
     wait_until(move || on(&mock, LAMP_CONFIG).iter().any(|m| m.payload.is_empty()), WAIT);
     assert!(on(&h.mock, LAMP_CONFIG).iter().all(|m| m.payload.is_empty()), "the lamp is between the halves of its move");
-    event(&h, runtime_frame(LAMP, 77));
+    event(&h, h.port.runtime_frame(LAMP, 77));
     let mock = Arc::clone(&h.mock);
     wait_until(move || on(&mock, LAMP_STATE).iter().any(|m| String::from_utf8_lossy(&m.payload).contains("77")), WAIT);
     assert!(on(&h.mock, LAMP_AVAILABILITY).is_empty(), "availability goes out with the config, once");

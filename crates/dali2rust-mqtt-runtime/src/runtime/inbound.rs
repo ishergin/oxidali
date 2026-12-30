@@ -1,5 +1,5 @@
 use std::sync::mpsc::RecvTimeoutError;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use dali2rust_views::ha::{
     caps_accept, caps_accept_for_group, ha_light_command_to_request, switch_command, HaCommandTarget, HaTopics,
@@ -23,7 +23,8 @@ pub(super) fn serve_inbound(cx: &mut ServeTurn<'_>, topics: &HaTopics, session: 
     for message in cx.rules.pacer.take_due(now_ms) {
         publish_rule_message(cx.ports, &message);
     }
-    let wait = Duration::from_millis(u64::from(cx.rules.pacer.wait_ms(now_ms, WAIT_MS)));
+    let of_the_rules = Duration::from_millis(u64::from(cx.rules.pacer.wait_ms(now_ms, WAIT_MS)));
+    let wait = session.owed.wait(Instant::now()).map_or(of_the_rules, |wait| wait.min(of_the_rules));
     match cx.incoming.recv_timeout(wait) {
         Ok(message) => {
             route_inbound(cx, topics, session, message, monotonic_ms());

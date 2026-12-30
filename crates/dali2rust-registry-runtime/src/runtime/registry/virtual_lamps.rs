@@ -1,5 +1,5 @@
 use dali2rust_contracts::msg::{fixed_text_64, FixedText64};
-use dali2rust_contracts::msg::{ClusterPlacementEntity, VirtualLampConfigUpdateCommand};
+use dali2rust_contracts::msg::{ClusterPlacementEntity, IdSet, VirtualLampConfigUpdateCommand};
 use dali2rust_domain::registry::{
     AdapterSnapshot, VirtualLampCapabilityReadPort, VirtualLampCapabilityView, VirtualLampReadPort,
     VirtualLampSnapshot, VirtualLampView,
@@ -225,6 +225,11 @@ impl RegistryStore {
         g.lamps
             .get(&(adapter_id, virtual_lamp_id))
             .and_then(|r| r.binding_short)
+    }
+
+    pub(crate) fn internal_bound_short_addresses(&self, adapter_id: u8, lamps: IdSet) -> IdSet {
+        let g = self.read_inner();
+        lamps.iter().filter_map(|lamp| g.lamps.get(&(adapter_id, lamp))?.binding_short).collect()
     }
 
     pub(crate) fn internal_virtual_lamp_bound_to_short(

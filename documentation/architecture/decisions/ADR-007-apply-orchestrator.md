@@ -53,7 +53,8 @@ events, bounded batches, or consumer-side coalescing.
 | Group, scene and policy apply | this orchestrator and its pacing core |
 | HCL scheduler | coalesces its desired set per tick, caps it, and self-clocks on each command's confirmation |
 | Poller | one read in flight, wire-time budget ([ADR-009](ADR-009-background-wire-time-budget.md)) |
-| State fan-out | coalescing per tick; a group or broadcast expansion paces itself in batches of eight under one shared retry budget |
+| State fan-out | coalescing per tick; one command per distinct outcome ([ADR-041](ADR-041-one-message-for-many-lamps.md)), and an expansion of many outcomes paces itself in batches of eight under one shared retry budget |
+| Registry | one commit event per distinct resulting state, in the same paced batches |
 | Chunked config writes | a series of fixed maximum length, committed by a closing bracket ([ADR-012](ADR-012-async-chunked-config-writes.md)) |
 | Discovery | each device published as the wire describes it ([ADR-021](ADR-021-required-event-delivery.md)) |
 | Cluster | the sender paces each target's datagrams with a ceiling and a bounded waiting line ([ADR-035](ADR-035-cluster-of-installations-over-udp.md) §Loops); a receiver publishes one command per accepting part of a frame it executes |

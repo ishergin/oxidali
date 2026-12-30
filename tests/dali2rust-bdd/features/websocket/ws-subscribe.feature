@@ -156,3 +156,28 @@ Feature: WebSocket subscribe and event envelope
     When I open a WebSocket connection with Host and Origin for "unrelated.invalid"
     Then the WebSocket connection should be closed with code 1008
     And the diagnostics websocket counter "upgrades_rejected_total" should be at least 1
+
+  @id:WS-065
+  Scenario: Lamps that ended alike are one frame naming all of them
+    Given adapter 0 has discovered physical devices 0 and 1
+    And virtual lamps 1 and 2 are bound to physical devices 0 and 1
+    And an open WebSocket connection
+    And the WebSocket client is subscribed to "virtual_lamps"
+    When another master sets the whole line to level 120
+    Then the WebSocket client should receive one runtime state frame of virtual lamps 1, 2 at level 120
+    And the WebSocket client should receive no frame within 300 ms
+
+  @id:WS-066
+  Scenario: Lamps that ended differently after one command have a frame each
+    Given adapter 0 has discovered physical devices 0 and 1
+    And virtual lamps 1 and 2 are bound to physical devices 0 and 1
+    When a foreign DAPC frame for short address 0 level 137 is observed on the bus
+    And a foreign DAPC frame for short address 1 level 90 is observed on the bus
+    Then virtual lamp 1 should eventually be on at level 137
+    And virtual lamp 2 should eventually be on at level 90
+    When another master darkens the whole line, lamps 1 to 2 on it
+    Given an open WebSocket connection
+    And the WebSocket client is subscribed to "virtual_lamps"
+    When a foreign go-to-last-active-level for every lamp is observed on the bus
+    Then the WebSocket client should receive one runtime state frame of virtual lamp 1 at level 137
+    And the WebSocket client should receive one runtime state frame of virtual lamp 2 at level 90

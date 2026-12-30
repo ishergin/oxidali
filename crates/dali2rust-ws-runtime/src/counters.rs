@@ -6,6 +6,8 @@ pub struct WsCounters {
     pub events_sent_total: AtomicU32,
     pub events_dropped_total: AtomicU32,
     pub events_coalesced_total: AtomicU32,
+    pub state_pause_ms: AtomicU32,
+    pub state_oldest_peak_ms: AtomicU32,
     pub inbox_overflow_total: AtomicU32,
     pub upgrades_rejected_total: AtomicU32,
     pub sniffer_records_total: AtomicU32,

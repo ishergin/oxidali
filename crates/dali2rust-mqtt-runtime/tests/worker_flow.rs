@@ -14,7 +14,7 @@ use dali2rust_test_support::{
     command_frame, recv_command_matching, remains_false_for, wait_until,
 };
 use support::{
-    absence_frame, button_press_frame, enabled_settings, registry_event, runtime_frame,
+    button_press_frame, enabled_settings, registry_event,
     spawn_bridge, spawn_bridge_with_config, StubHaReadPort, StubSettings,
 };
 
@@ -23,7 +23,7 @@ const PANEL_BUTTON_CONFIG: &str = "homeassistant/event/ctl1/a0_in0_0/config";
 const PANEL_OCCUPANCY_CONFIG: &str = "homeassistant/binary_sensor/ctl1/a0_in0_1/config";
 const PANEL_CONFIGS: [&str; 2] = [PANEL_BUTTON_CONFIG, PANEL_OCCUPANCY_CONFIG];
 const REPUBLISH_RUN: u64 = 78;
-const COMMITS: u8 = 60;
+const CHANGES: u8 = 60;
 const REGISTRY_LEVEL: u8 = 77;
 
 #[test]
@@ -47,12 +47,11 @@ fn a_backlog_from_a_disabled_period_is_discarded_not_replayed() {
         ..enabled_settings()
     });
     let read_port = StubHaReadPort::with_lamp(1);
-    read_port.set_lamp_state(0, 1, LightSetpoint::from_level(REGISTRY_LEVEL, None));
     let h = spawn_bridge(Arc::clone(&settings) as Arc<StubSettings>, read_port);
 
     for level in 1..=10u8 {
         assert_eq!(
-            h.publisher.try_publish(BusChannel::Events, runtime_frame(1, level)),
+            h.publisher.try_publish(BusChannel::Events, h.port.runtime_frame(1, level)),
             PublishResult::Queued
         );
     }
@@ -65,6 +64,7 @@ fn a_backlog_from_a_disabled_period_is_discarded_not_replayed() {
         h.counters.bus_discarded_total.load(Ordering::Relaxed) >= 10,
         "a disabled bridge must discard, not accumulate"
     );
+    h.port.set_lamp_state(0, 1, LightSetpoint::from_level(REGISTRY_LEVEL, None));
 
     settings.set(enabled_settings());
     let mock = Arc::clone(&h.mock);
@@ -85,7 +85,7 @@ fn a_backlog_from_a_disabled_period_is_discarded_not_replayed() {
     );
 
     assert_eq!(
-        h.publisher.try_publish(BusChannel::Events, runtime_frame(1, 42)),
+        h.publisher.try_publish(BusChannel::Events, h.port.runtime_frame(1, 42)),
         PublishResult::Queued
     );
     let mock = Arc::clone(&h.mock);
@@ -208,7 +208,7 @@ fn hidden_lamp_bridge() -> support::Harness {
 fn touch_the_hidden_lamp_and_wait_for_the_shown_one(h: &support::Harness, level: u8) {
     let changed = dali2rust_contracts::msg::VirtualLampChangedEvent { adapter_id: 0, virtual_lamp_id: 2 };
     assert_eq!(h.publisher.try_publish(BusChannel::Events, registry_event(changed)), PublishResult::Queued);
-    assert_eq!(h.publisher.try_publish(BusChannel::Events, runtime_frame(1, level)), PublishResult::Queued);
+    assert_eq!(h.publisher.try_publish(BusChannel::Events, h.port.runtime_frame(1, level)), PublishResult::Queued);
     let mock = Arc::clone(&h.mock);
     let wanted = format!("\"brightness\":{level}");
     wait_until(move || mock.published_on(SHOWN_LAMP_STATE).iter().any(|m| String::from_utf8_lossy(&m.payload).contains(&wanted)), WAIT_S);
@@ -341,7 +341,7 @@ fn a_refused_select_announce_is_retried_rather_than_recorded_as_done() {
 
     h.mock.fail_next_publishes(3);
     assert_eq!(
-        h.publisher.try_publish(BusChannel::Events, runtime_frame(1, 30)),
+        h.publisher.try_publish(BusChannel::Events, h.port.runtime_frame(1, 30)),
         PublishResult::Queued
     );
     let counters = Arc::clone(&h.counters);
@@ -351,7 +351,7 @@ fn a_refused_select_announce_is_retried_rather_than_recorded_as_done() {
     );
 
     assert_eq!(
-        h.publisher.try_publish(BusChannel::Events, runtime_frame(1, 31)),
+        h.publisher.try_publish(BusChannel::Events, h.port.runtime_frame(1, 31)),
         PublishResult::Queued
     );
     let mock = Arc::clone(&h.mock);
@@ -374,7 +374,7 @@ fn a_lamp_config_is_never_announced_without_its_availability_mqtt030() {
     wait_until(move || counters.is_connected(), WAIT_S);
 
     assert_eq!(
-        h.publisher.try_publish(BusChannel::Events, runtime_frame(1, 42)),
+        h.publisher.try_publish(BusChannel::Events, h.port.runtime_frame(1, 42)),
         PublishResult::Queued
     );
     let mock = Arc::clone(&h.mock);
@@ -393,46 +393,24 @@ fn a_lamp_config_is_never_announced_without_its_availability_mqtt030() {
 }
 
 #[test]
-fn a_burst_of_commits_for_one_lamp_is_coalesced_before_the_broker_sees_it() {
+fn a_burst_of_changes_of_one_lamp_is_coalesced_before_the_bridge_works_it_off() {
     let settings = StubSettings::new(enabled_settings());
-    let read_port = StubHaReadPort::with_lamp(1);
-    let h = spawn_bridge(Arc::clone(&settings) as Arc<StubSettings>, read_port);
+    let h = spawn_bridge(settings, StubHaReadPort::with_lamp(1));
     let counters = Arc::clone(&h.counters);
     wait_until(move || counters.is_connected(), WAIT_S);
 
-    for level in 1..=COMMITS {
-        assert_eq!(
-            h.publisher.try_publish(BusChannel::Events, runtime_frame(1, level)),
-            PublishResult::Queued,
-            "the inbox must not shed: that is the defect under test"
-        );
+    for _ in 0..CHANGES {
+        h.publish(dali2rust_contracts::msg::VirtualLampChangedEvent { adapter_id: 0, virtual_lamp_id: 1 });
     }
 
     let held_and_latest = BRIDGE_COALESCE_FROM + 1;
-    let counters = Arc::clone(&h.counters);
-    wait_until(
-        move || {
-            let peak = counters.bus_backlog_peak.load(Ordering::Relaxed);
-            counters.bus_coalesced_total.load(Ordering::Relaxed) > 0
-                && usize::try_from(peak).unwrap_or(usize::MAX) >= held_and_latest
-        },
-        WAIT_S,
-    );
-    let peak = h.counters.bus_backlog_peak.load(Ordering::Relaxed);
+    let peak = || usize::try_from(h.counters.bus_backlog_peak.load(Ordering::Relaxed)).unwrap_or(usize::MAX);
+    wait_until(|| h.counters.bus_coalesced_total.load(Ordering::Relaxed) > 0 && peak() >= held_and_latest, WAIT_S);
     assert_eq!(
-        usize::try_from(peak).unwrap_or(usize::MAX),
+        peak(),
         held_and_latest,
         "the bridge merges only behind {BRIDGE_COALESCE_FROM} held frames, so one lamp's burst \
-         peaks at those plus its latest commit"
-    );
-    let mock = Arc::clone(&h.mock);
-    wait_until(
-        move || {
-            mock.published_on("dali/ctl1/a0/vl/1/state")
-                .last()
-                .is_some_and(|p| String::from_utf8_lossy(&p.payload).contains("\"brightness\":60"))
-        },
-        WAIT_S,
+         peaks at those plus its latest change"
     );
 }
 
@@ -446,7 +424,7 @@ fn an_absent_gear_takes_its_bound_lamp_offline() {
     wait_until(move || counters.is_connected(), WAIT_S);
 
     assert_eq!(
-        h.publisher.try_publish(BusChannel::Events, runtime_frame(1, 42)),
+        h.publisher.try_publish(BusChannel::Events, h.port.runtime_frame(1, 42)),
         PublishResult::Queued
     );
     let mock = Arc::clone(&h.mock);
@@ -460,7 +438,7 @@ fn an_absent_gear_takes_its_bound_lamp_offline() {
     );
 
     assert_eq!(
-        h.publisher.try_publish(BusChannel::Events, absence_frame(7)),
+        h.publisher.try_publish(BusChannel::Events, h.port.absence_frame(7)),
         PublishResult::Queued
     );
     let mock = Arc::clone(&h.mock);

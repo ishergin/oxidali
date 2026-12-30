@@ -59,8 +59,8 @@ pub fn projected_event_frame(correlation_id: u64) -> BusFrame {
         Some(Origin::Internal),
         dali2rust_contracts::msg::RuntimeStateChangedEvent {
             adapter_id: 0,
-            virtual_lamp_id: Some(1),
-            short_address: Some(1),
+            virtual_lamps: dali2rust_contracts::msg::IdSet::one(1),
+            short_addresses: dali2rust_contracts::msg::IdSet::one(1),
             state_setpoint: SETPOINT,
             state_observation: dali2rust_contracts::msg::RuntimeObservation::default(),
             commit_source: dali2rust_contracts::msg::RuntimeSource::Api,

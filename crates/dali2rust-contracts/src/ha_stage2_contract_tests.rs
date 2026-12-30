@@ -433,7 +433,7 @@ fn registry_runtime_update_command_serde_roundtrip() {
     let cmd = RegistryRuntimeUpdateCommand {
         adapter_id: 0,
         update: RuntimeRegistryUpdateEntry {
-            virtual_lamp_id: Some(12),
+            virtual_lamps: crate::msg::IdSet::one(12),
             short_address: None,
             setpoint: Some(LightSetpoint {
                 power: PowerState::On,
@@ -450,7 +450,7 @@ fn registry_runtime_update_command_serde_roundtrip() {
     let json = serde_json::to_string(&cmd).expect("serialize");
     let parsed: RegistryRuntimeUpdateCommand = serde_json::from_str(&json).expect("deserialize");
     assert_eq!(parsed.adapter_id, 0);
-    assert_eq!(parsed.update.virtual_lamp_id, Some(12));
+    assert_eq!(parsed.update.virtual_lamps, crate::msg::IdSet::one(12));
     assert_eq!(parsed.update.observed_at_mono_ms, Some(7_654_321));
 }
 

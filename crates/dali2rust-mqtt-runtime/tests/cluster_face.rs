@@ -16,7 +16,7 @@ use dali2rust_mqtt_runtime::{MockMqttClient, MqttCounters};
 use dali2rust_test_support::{recv_command_matching, remains_false_for, wait_until};
 use serde_json::Value;
 use support::cluster::{edit, edit_node, record, shared_world, FakeCluster, SharedWorld, WorldNode, CLUSTER_ROOT, CLUSTER_TAG};
-use support::{enabled_settings, runtime_frame, spawn_bridge_in_cluster, Harness, StubHaReadPort, StubSettings};
+use support::{enabled_settings, spawn_bridge_in_cluster, Harness, StubHaReadPort, StubSettings};
 
 const WAIT_S: Duration = Duration::from_secs(10);
 const QUIET: Duration = Duration::from_secs(2);
@@ -132,7 +132,7 @@ fn a_node_beside_a_face_publishes_its_own_lamp_and_nothing_of_the_cluster() {
     let world = two_node_world();
     let (beside, _) = node_bridge(0, "ctl1", &world, ClusterFace::Elsewhere { node: NEIGHBOUR });
     wait_for_any(&beside.mock, OWN_CONFIG);
-    let _ = beside.publisher.try_publish(BusChannel::Events, runtime_frame(OWN_LAMP, 50));
+    let _ = beside.publisher.try_publish(BusChannel::Events, beside.port.runtime_frame(OWN_LAMP, 50));
     wait_for_any(&beside.mock, "dali/ctl1/a0/vl/3/state");
     assert_eq!(beside.mock.last_will().map(|will| will.topic).as_deref(), Some(OWN_AVAILABILITY));
     assert!(beside.mock.published().iter().all(|m| !m.topic.contains(CLUSTER_ROOT) && !m.topic.contains("dali-cluster-")));
@@ -681,11 +681,11 @@ struct Flood {
 impl Flood {
     fn of_lamp_states(face: &Harness) -> Self {
         let stop = Arc::new(AtomicBool::new(false));
-        let (publisher, stopped) = (face.publisher.clone(), Arc::clone(&stop));
+        let (publisher, port, stopped) = (face.publisher.clone(), Arc::clone(&face.port), Arc::clone(&stop));
         let worker = std::thread::spawn(move || {
             let mut level = 1_u8;
             while !stopped.load(Ordering::Relaxed) {
-                let _ = publisher.try_publish(BusChannel::Events, runtime_frame(OWN_LAMP, level));
+                let _ = publisher.try_publish(BusChannel::Events, port.runtime_frame(OWN_LAMP, level));
                 level = level % 200 + 1;
                 std::thread::park_timeout(FLOOD_GAP);
             }

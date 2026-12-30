@@ -1,6 +1,6 @@
 # ADR-023: Bus subscribers have names, and the coalescing key is shared
 
-Status: Accepted
+Status: Accepted, amended by [ADR-041](ADR-041-one-message-for-many-lamps.md)
 Date: 2026-09-07
 
 ## Context
@@ -23,10 +23,11 @@ property that makes it correct: survivors drain at their last write's position.
    production event subscriber is named and names are unique; test taps may stay
    anonymous. Only events carry names: that is the channel whose overflow matters, and
    the periodic diagnostics frame sizes its worst case per channel.
-2. **One coalescer, one key.** The last-wins burst buffer lives in `dali2rust-api`
+2. **One coalescer, one key.** The last-wins burst buffer lives in `dali2rust-views`
    (`coalesce::BurstCoalescer<T>`), and both the WebSocket fan-out and the MQTT bridge key
-   it with `ws::coalesce_key`. Every state the bridge carries is WebSocket-projected and
-   keyed, and a later retained state fully supersedes an earlier one. An occurrence — an
+   it with `ws::coalesce_key`. A later trigger of one record fully supersedes an earlier
+   one. The runtime state of a lamp has no key: it is owed, not buffered
+   ([ADR-041](ADR-041-one-message-for-many-lamps.md)). An occurrence — an
    input-device event or a rule activation — supersedes nothing and carries no key, so two
    button presses or two firings of one rule stay two frames.
 

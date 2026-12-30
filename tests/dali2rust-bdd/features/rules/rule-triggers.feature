@@ -305,3 +305,23 @@ Feature: Every trigger of a rule is heard from what happens to the frame it puts
     When the board "02:00:00:0a:0b:02" sends the input event {"adapter":0,"device":5,"instance":0,"instance_type":2,"groups":[null,null,null],"scheme":2,"kind":"position","event_info":100,"value":100} twice with one sequence number
     Then the DALI mock transport should eventually have sent forward frame 0xFF03
     And the rule "r" should have fired 1 time
+
+  @id:RULE-137
+  Scenario: One command to the whole line starts the rule of every lamp it changed and a rule of their group once
+    Given adapter 0 has discovered physical devices 0 and 1
+    And virtual lamps 1 and 2 are bound to physical devices 0 and 1
+    And physical device 0 reports membership of group 7 read from the gear
+    And physical device 1 reports membership of group 7 read from the gear
+    When another master darkens the whole line, lamps 1 to 2 on it
+    And I PUT JSON {"base_revision":0,"source":"rule \"first\" cooldown 0ms {\n  when lamp(1) turns on\n  do log(\"1\")\n}\nrule \"second\" cooldown 0ms {\n  when lamp(2) turns on\n  do log(\"2\")\n}\nrule \"group\" cooldown 0ms {\n  when group(7) becomes any_on\n  do log(\"g\")\n}\nrule \"dark\" cooldown 0ms {\n  when group(7) becomes all_off\n  do log(\"d\")\n}\n"} to "/api/v1/rules"
+    Then the response status should be 202
+    And the last operation eventually succeeds
+    When another master sets the whole line to level 120
+    Then the rule "second" eventually has fired at least 1 times
+    And the rule "dark" should have fired 0 times
+    When another master darkens the whole line, lamps 1 to 2 on it
+    Then the rule "dark" eventually has fired at least 1 times
+    And the rule "first" should have fired 1 time
+    And the rule "second" should have fired 1 time
+    And the rule "group" should have fired 1 time
+    And the rule "dark" should have fired 1 time

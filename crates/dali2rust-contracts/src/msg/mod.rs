@@ -5,6 +5,7 @@ pub mod device_firmware;
 pub mod envelopes;
 pub mod errors;
 pub mod events;
+pub mod id_set;
 pub mod kinds;
 pub mod observation_order;
 pub(crate) mod payload_macros;
@@ -42,6 +43,7 @@ pub use envelopes::{BusEnvelope, CommandEnvelope, ConfirmationEnvelope, EventEnv
 pub use errors::{CompactErrorPayload, ErrorCode, ErrorPayload};
 pub use events::{
     RulesActivationEvent, RulesChangedEvent,BusEventPayload, DaliAttributeReadChunk, EVENT_VARIANT_NAMES};
+pub use id_set::IdSet;
 pub use observation_order::{observation_supersedes, OBSERVATION_ORDER_WINDOW_MS};
 pub use kinds::{
     AttributeGroupReadOutcome, ButtonAnswer, ButtonLink, ButtonPause, ButtonPortMode, ChannelKind, ColorFamily, ColorMode, ConfigWriteResource, DaliAttributeGroup, DisplayPage,

@@ -538,13 +538,22 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
            them, or cut from a batch over its frame budget — and every batch
            carries that count, so the Log screen draws the gap where it fell.
            A lost line is narration: no lamp, group or bus figure on any screen
-           goes stale with it. -->
+           goes stale with it.
+
+           `State pause ms` and `State oldest peak ms` are gauges. The state of
+           a lamp is told first at once and then after a pause four times as
+           long as the last sending took, so the first figure is how far a page
+           may trail a moving lamp now, and the second the longest a state has
+           waited since boot. Steps superseded on the way count under
+           `Events coalesced`: work spared, not loss. -->
       <div class="card">
         <header><h3>WebSocket</h3></header>
         <div class="attr"><span class="k">Clients</span><span class="v">2</span><span class="delta"></span></div>
         <div class="attr"><span class="k">Events sent total</span><span class="v">31 470</span><span class="delta live">+18</span></div>
         <div class="attr"><span class="k">Events dropped total</span><span class="v fault">6</span><span class="delta"></span></div>
         <div class="attr"><span class="k">Events coalesced total</span><span class="v">1 204</span><span class="delta live">+3</span></div>
+        <div class="attr"><span class="k">State pause ms</span><span class="v">24</span><span class="delta"></span></div>
+        <div class="attr"><span class="k">State oldest peak ms</span><span class="v">410</span><span class="delta"></span></div>
         <div class="attr"><span class="k">Inbox overflow total</span><span class="v fault">1</span><span class="delta"></span></div>
         <div class="attr"><span class="k">Upgrades rejected total</span><span class="v">3</span><span class="delta"></span></div>
         <div class="attr"><span class="k">Sniffer records total</span><span class="v">88 219</span><span class="delta live">+39</span></div>
@@ -577,8 +586,10 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 
            `Bus backlog peak` is a gauge, not a total: the largest burst the
            bridge held from its inbox in one turn since boot. From 16 held
-           frames the bridge coalesces, so `Bus coalesced` moves only in a
-           turn whose backlog reached 16. -->
+           frames the bridge coalesces announcements of one record. `Bus
+           coalesced` counts those and the lamp states superseded before the
+           bridge told them; its pace is shown by the same two gauges as the
+           WebSocket's. -->
       <div class="card span2">
         <header><h3>MQTT bridge</h3></header>
         <div class="attr"><span class="k">Connected</span><span class="v">yes</span><span class="delta"></span></div>
@@ -595,6 +606,8 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
         <div class="attr"><span class="k">Bus discarded total</span><span class="v">0</span><span class="delta"></span></div>
         <div class="attr"><span class="k">Bus coalesced total</span><span class="v">57</span><span class="delta live">+1</span></div>
         <div class="attr"><span class="k">Bus backlog peak</span><span class="v">23</span><span class="delta"></span></div>
+        <div class="attr"><span class="k">State pause ms</span><span class="v">36</span><span class="delta"></span></div>
+        <div class="attr"><span class="k">State oldest peak ms</span><span class="v">620</span><span class="delta"></span></div>
         <div class="attr"><span class="k">Rule publishes dropped total</span><span class="v">0</span><span class="delta"></span></div>
       </div>
 

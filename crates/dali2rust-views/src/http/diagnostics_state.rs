@@ -289,6 +289,8 @@ pub struct WebSocketDto {
     pub events_sent_total: u32,
     pub events_dropped_total: u32,
     pub events_coalesced_total: u32,
+    pub state_pause_ms: u32,
+    pub state_oldest_peak_ms: u32,
     pub inbox_overflow_total: u32,
     pub upgrades_rejected_total: u32,
     pub sniffer_records_total: u32,
@@ -313,6 +315,8 @@ pub struct MqttBridgeDto {
     pub bus_discarded_total: u32,
     pub bus_coalesced_total: u32,
     pub bus_backlog_peak: u32,
+    pub state_pause_ms: u32,
+    pub state_oldest_peak_ms: u32,
     pub rule_publishes_dropped_total: u32,
 }
 
@@ -452,7 +456,7 @@ declare_widest_dtos! {
     }
     WebSocketDto {
         clients, events_sent_total, events_dropped_total, events_coalesced_total,
-        inbox_overflow_total, upgrades_rejected_total, sniffer_records_total,
+        state_pause_ms, state_oldest_peak_ms, inbox_overflow_total, upgrades_rejected_total, sniffer_records_total,
         sniffer_dropped_total, logs_lines_total, logs_dropped_total,
     }
     MqttBridgeDto {
@@ -461,7 +465,7 @@ declare_widest_dtos! {
         commands_ingress_rejected_total, discovery_published_total, discovery_failed_total,
         terminal_event_publish_failed_total, terminal_event_publish_retried_total,
         bus_discarded_total, bus_coalesced_total, bus_backlog_peak,
-        rule_publishes_dropped_total,
+        state_pause_ms, state_oldest_peak_ms, rule_publishes_dropped_total,
     }
     ApplyOrchestratorDto {
         runs_started, cells_published, skips_published, cell_retries, outcome_timeouts,

@@ -1,18 +1,17 @@
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Arc;
-use std::time::Duration;
 
 use dali2rust_bsp::{esp_thread, std_thread_stack};
 use dali2rust_bus::{
-    wait_then_drain, BusChannel, BusFrame, BusId, BusPublisher, BusSubscriberRx,
+    BurstPace, wait_then_drain, BusChannel, BusFrame, BusId, BusPublisher, BusSubscriberRx,
     RequiredPublishOutcome,
 };
 use dali2rust_contracts::bus::command_envelope;
 use dali2rust_contracts::msg::{
-    BusEventPayload, ColorFamily, ColorMode, DaliAttributeReadChunk,
+    BusCommandPayload, BusEventPayload, ColorFamily, ColorMode, DaliAttributeReadChunk,
     DaliAttributeReadOutcomesEvent, DaliLevelTransitionAppliedEvent, DaliObservedFrameEvent,
     DaliSceneRecalledEvent, DaliSceneTargetState, DaliTargetScope, DaliTargetStateAppliedEvent,
-    LastDapcSource, LevelTransition, LightSetpoint, ObservedKind, Origin, PowerState,
+    IdSet, LastDapcSource, LevelTransition, LightSetpoint, ObservedKind, Origin, PowerState,
     RegistryLevelTransitionCommand, RegistryRuntimeUpdateCommand,
     RuntimeObservation, RuntimeRegistryUpdateEntry, RuntimeSource,
 };
@@ -257,7 +256,7 @@ dali2rust_contracts::dispatch_bus_events! {
 
 struct RuntimeFact {
     registry_adapter_id: u8,
-    virtual_lamp_id: Option<u8>,
+    virtual_lamps: IdSet,
     short_address: Option<u8>,
     setpoint: LightSetpoint,
     observation: RuntimeObservation,
@@ -268,22 +267,18 @@ struct RuntimeFact {
     observed_at_mono_ms: Option<u32>,
 }
 
-const EXPANSION_BATCH: usize = 8;
-
-const EXPANSION_PAUSE: Duration = Duration::from_millis(15);
-
 const EXPANSION_BUDGET_MS: u32 = 1_525;
 
 struct ExpansionPace {
     remaining_ms: u32,
-    since_pause: usize,
+    batches: BurstPace,
 }
 
 impl ExpansionPace {
     fn new() -> Self {
         Self {
             remaining_ms: EXPANSION_BUDGET_MS,
-            since_pause: 0,
+            batches: BurstPace::default(),
         }
     }
 
@@ -294,44 +289,9 @@ impl ExpansionPace {
         counters: &Arc<ProjectorCounters>,
         fact: RuntimeFact,
     ) {
-        self.pause_between_batches();
+        self.batches.before_one_more();
         let outcome = publish_required_fact(publisher, bus_id, counters, fact, self.remaining_ms);
         self.remaining_ms = self.remaining_ms.saturating_sub(outcome);
-    }
-
-    fn pause_between_batches(&mut self) {
-        if self.since_pause >= EXPANSION_BATCH {
-            self.since_pause = 0;
-            // sleep-ok: bounded inter-batch pacing, ADR-007 mass-command policy
-            std::thread::sleep(EXPANSION_PAUSE);
-        }
-        self.since_pause += 1;
-    }
-
-    fn publish_transition(
-        &mut self,
-        publisher: &BusPublisher,
-        bus_id: BusId,
-        counters: &Arc<ProjectorCounters>,
-        correlation_id: u64,
-        command: RegistryLevelTransitionCommand,
-    ) {
-        self.pause_between_batches();
-        let outcome = dali2rust_bus::publish_required(
-            publisher,
-            BusChannel::Commands,
-            BusFrame::command(command_envelope(
-                SOURCE_ID_UNSPECIFIED,
-                correlation_id,
-                bus_id.0,
-                Some(Origin::Internal),
-                command,
-            )),
-            &dali2rust_bus::REQUIRED_PUBLISH_BACKOFF_MS,
-            self.remaining_ms,
-            "projector-level-transition",
-        );
-        self.remaining_ms = self.remaining_ms.saturating_sub(count_required_outcome(counters, &outcome));
     }
 }
 
@@ -352,28 +312,32 @@ fn publish_required_fact(
     fact: RuntimeFact,
     budget_ms: u32,
 ) -> u32 {
+    let command = RegistryRuntimeUpdateCommand::internal(fact.registry_adapter_id, RuntimeRegistryUpdateEntry {
+        virtual_lamps: fact.virtual_lamps,
+        short_address: fact.short_address,
+        setpoint: Some(fact.setpoint),
+        observation: Some(fact.observation),
+        last_dapc_source: fact.last_dapc_source,
+        source: fact.source,
+        observed_at_mono_ms: fact.observed_at_mono_ms,
+        hold_hcl: fact.hold_hcl,
+    });
+    publish_to_registry(publisher, bus_id, counters, fact.correlation_id, command.into(), budget_ms)
+}
+
+fn publish_to_registry(
+    publisher: &BusPublisher,
+    bus_id: BusId,
+    counters: &Arc<ProjectorCounters>,
+    correlation_id: u64,
+    command: BusCommandPayload,
+    budget_ms: u32,
+) -> u32 {
+    let envelope = command_envelope(SOURCE_ID_UNSPECIFIED, correlation_id, bus_id.0, Some(Origin::Internal), command);
     let outcome = dali2rust_bus::publish_required(
         publisher,
         BusChannel::Commands,
-        BusFrame::command(command_envelope(
-            SOURCE_ID_UNSPECIFIED,
-            fact.correlation_id,
-            bus_id.0,
-            Some(Origin::Internal),
-            RegistryRuntimeUpdateCommand::internal(
-                fact.registry_adapter_id,
-                RuntimeRegistryUpdateEntry {
-                    virtual_lamp_id: fact.virtual_lamp_id,
-                    short_address: fact.short_address,
-                    setpoint: Some(fact.setpoint),
-                    observation: Some(fact.observation),
-                    last_dapc_source: fact.last_dapc_source,
-                    source: fact.source,
-                    observed_at_mono_ms: fact.observed_at_mono_ms,
-                    hold_hcl: fact.hold_hcl,
-                },
-            ),
-        )),
+        BusFrame::command(envelope),
         &dali2rust_bus::REQUIRED_PUBLISH_BACKOFF_MS,
         budget_ms,
         "state-fanout",
@@ -466,26 +430,11 @@ fn handle_target_state_applied(
         DaliTargetScope::Short | DaliTargetScope::VirtualLamp => {
             publish_applied_direct(publisher, bus_id, counters, corr, body, now);
         }
-        DaliTargetScope::Group => match body.group_id {
-            Some(group_id) => expand_group(publisher, bus_id, read_port, counters, GroupExpansion {
+        DaliTargetScope::Group | DaliTargetScope::Broadcast => {
+            expand_mass(publisher, bus_id, read_port, counters, MassExpansion {
                 registry_adapter_id: body.registry_adapter_id,
-                group_id,
-                setpoint: &body.setpoint,
-                unknown_color_family: ColorFamily::None,
-                source: body.source,
-                hold_hcl: body.hold_hcl,
-                correlation_id: mass_correlation(body.source, corr),
-                last_dapc_source: product_last_dapc(body.dapc_applied, true),
-                last_seen_ms: now,
-                observed_at_mono_ms: Some(body.applied_at_mono_ms),
-            }),
-            None => {
-                counters.note_ignored(IgnoredCause::Unresolved);
-            }
-        },
-        DaliTargetScope::Broadcast => {
-            expand_broadcast(publisher, bus_id, read_port, counters, BroadcastExpansion {
-                registry_adapter_id: body.registry_adapter_id,
+                scope: body.scope,
+                group_id: body.group_id,
                 setpoint: &body.setpoint,
                 unknown_color_family: ColorFamily::None,
                 source: body.source,
@@ -516,7 +465,7 @@ fn publish_applied_direct(
         counters,
         RuntimeFact {
             registry_adapter_id: body.registry_adapter_id,
-            virtual_lamp_id: body.virtual_lamp_id,
+            virtual_lamps: IdSet::from(body.virtual_lamp_id),
             short_address: body.short_address,
             setpoint: body.setpoint.clone(),
             observation: RuntimeObservation::timestamped(body.source, now),
@@ -529,9 +478,10 @@ fn publish_applied_direct(
     );
 }
 
-struct GroupExpansion<'a> {
+struct MassExpansion<'a> {
     registry_adapter_id: u8,
-    group_id: u8,
+    scope: DaliTargetScope,
+    group_id: Option<u8>,
     setpoint: &'a LightSetpoint,
     unknown_color_family: ColorFamily,
     source: RuntimeSource,
@@ -542,99 +492,82 @@ struct GroupExpansion<'a> {
     observed_at_mono_ms: Option<u32>,
 }
 
-#[inline(never)]
-fn expand_group(
-    publisher: &BusPublisher,
-    bus_id: BusId,
-    read_port: &dyn ProjectorReadPort,
-    counters: &Arc<ProjectorCounters>,
-    exp: GroupExpansion<'_>,
-) {
-    let Some(snapshot) = read_port.group_apply_snapshot(exp.registry_adapter_id) else {
-        counters.note_ignored(IgnoredCause::Unresolved);
-        return;
-    };
-    let Some(bit) = group_mask_bit(exp.group_id) else {
-        counters.note_ignored(IgnoredCause::Unresolved);
-        return;
-    };
-    let mut pace = ExpansionPace::new();
-    for row in snapshot
-        .rows
-        .iter()
-        .filter(|row| row.applied_groups_mask & bit != 0)
-    {
-        let lamp = read_port.virtual_lamp_capability_view(exp.registry_adapter_id, row.virtual_lamp_id);
-        pace.publish(
-            publisher,
-            bus_id,
-            counters,
-            RuntimeFact {
-                registry_adapter_id: exp.registry_adapter_id,
-                virtual_lamp_id: Some(row.virtual_lamp_id),
-                short_address: None,
-                setpoint: filter_setpoint_for_capabilities(exp.setpoint, &lamp, exp.unknown_color_family),
-                observation: RuntimeObservation::timestamped(exp.source, exp.last_seen_ms),
-                last_dapc_source: exp.last_dapc_source,
-                source: exp.source,
-                hold_hcl: exp.hold_hcl,
-                correlation_id: exp.correlation_id,
-                observed_at_mono_ms: exp.observed_at_mono_ms,
-            },
-        );
-    }
-    counters.group_expansions.fetch_add(1, Ordering::Relaxed);
-}
+#[derive(Default)]
+struct SharedSetpoints(Vec<(IdSet, LightSetpoint)>);
 
-struct BroadcastExpansion<'a> {
-    registry_adapter_id: u8,
-    setpoint: &'a LightSetpoint,
-    unknown_color_family: ColorFamily,
-    source: RuntimeSource,
-    hold_hcl: bool,
-    correlation_id: u64,
-    last_dapc_source: Option<LastDapcSource>,
-    last_seen_ms: u64,
-    observed_at_mono_ms: Option<u32>,
-}
-
-#[inline(never)]
-fn expand_broadcast(
-    publisher: &BusPublisher,
-    bus_id: BusId,
-    read_port: &dyn ProjectorReadPort,
-    counters: &Arc<ProjectorCounters>,
-    exp: BroadcastExpansion<'_>,
-) {
-    let mut pace = ExpansionPace::new();
-    for view in read_port.list_virtual_lamp_capability_views(exp.registry_adapter_id) {
-        if view.binding_short.is_none() {
-            counters.skipped_unbound.fetch_add(1, Ordering::Relaxed);
-            continue;
+impl SharedSetpoints {
+    fn add(&mut self, virtual_lamp_id: u8, setpoint: LightSetpoint) {
+        match self.0.iter_mut().find(|(_, held)| *held == setpoint) {
+            Some((lamps, _)) => lamps.insert(virtual_lamp_id),
+            None => self.0.push((IdSet::one(virtual_lamp_id), setpoint)),
         }
-        pace.publish(
-            publisher,
-            bus_id,
-            counters,
-            RuntimeFact {
-                registry_adapter_id: exp.registry_adapter_id,
-                virtual_lamp_id: Some(view.virtual_lamp_id),
-                short_address: None,
-                setpoint: filter_setpoint_for_capabilities(
-                    exp.setpoint,
-                    &view,
-                    exp.unknown_color_family,
-                ),
-                observation: RuntimeObservation::timestamped(exp.source, exp.last_seen_ms),
-                last_dapc_source: exp.last_dapc_source,
-                source: exp.source,
-                hold_hcl: exp.hold_hcl,
-                correlation_id: exp.correlation_id,
-                observed_at_mono_ms: exp.observed_at_mono_ms,
-            },
-        );
     }
-    counters.broadcast_expansions.fetch_add(1, Ordering::Relaxed);
+}
+
+#[inline(never)]
+fn expand_mass(
+    publisher: &BusPublisher,
+    bus_id: BusId,
+    read_port: &dyn ProjectorReadPort,
+    counters: &Arc<ProjectorCounters>,
+    exp: MassExpansion<'_>,
+) {
+    let Some(members) = mass_members(read_port, counters, exp.registry_adapter_id, exp.scope, exp.group_id) else {
+        counters.note_ignored(IgnoredCause::Unresolved);
+        return;
+    };
+    let mut pace = ExpansionPace::new();
+    for (virtual_lamps, setpoint) in mass_setpoints(read_port, &exp, members).0 {
+        pace.publish(publisher, bus_id, counters, mass_fact(&exp, virtual_lamps, setpoint));
+    }
+    let expansions = if exp.scope == DaliTargetScope::Group { &counters.group_expansions } else { &counters.broadcast_expansions };
+    expansions.fetch_add(1, Ordering::Relaxed);
+}
+
+fn mass_setpoints(read_port: &dyn ProjectorReadPort, exp: &MassExpansion<'_>, members: IdSet) -> SharedSetpoints {
+    let mut shared = SharedSetpoints::default();
+    for virtual_lamp_id in members.iter() {
+        let lamp = read_port.virtual_lamp_capability_view(exp.registry_adapter_id, virtual_lamp_id);
+        shared.add(virtual_lamp_id, filter_setpoint_for_capabilities(exp.setpoint, &lamp, exp.unknown_color_family));
+    }
+    shared
+}
+
+fn mass_fact(exp: &MassExpansion<'_>, virtual_lamps: IdSet, setpoint: LightSetpoint) -> RuntimeFact {
+    RuntimeFact {
+        registry_adapter_id: exp.registry_adapter_id,
+        virtual_lamps,
+        short_address: None,
+        setpoint,
+        observation: RuntimeObservation::timestamped(exp.source, exp.last_seen_ms),
+        last_dapc_source: exp.last_dapc_source,
+        source: exp.source,
+        hold_hcl: exp.hold_hcl,
+        correlation_id: exp.correlation_id,
+        observed_at_mono_ms: exp.observed_at_mono_ms,
+    }
+}
+
+fn mass_members(
+    read_port: &dyn ProjectorReadPort,
+    counters: &ProjectorCounters,
+    adapter_id: u8,
+    scope: DaliTargetScope,
+    group_id: Option<u8>,
+) -> Option<IdSet> {
+    match scope {
+        DaliTargetScope::Group => read_port.applied_group_member_mask(adapter_id, group_id?).map(IdSet::from_mask),
+        DaliTargetScope::Broadcast => Some(bound_lamps(read_port, counters, adapter_id)),
+        DaliTargetScope::Short | DaliTargetScope::VirtualLamp | DaliTargetScope::AddressRange => None,
+    }
+}
+
+fn bound_lamps(read_port: &dyn ProjectorReadPort, counters: &ProjectorCounters, adapter_id: u8) -> IdSet {
+    let views = read_port.list_virtual_lamp_capability_views(adapter_id);
+    let bound: IdSet = views.iter().filter(|view| view.binding_short.is_some()).map(|view| view.virtual_lamp_id).collect();
+    let unbound = views.iter().filter(|view| view.binding_short.is_none()).count();
+    counters.skipped_unbound.fetch_add(u32::try_from(unbound).unwrap_or(u32::MAX), Ordering::Relaxed);
+    bound
 }
 
 struct SceneRecallExpansion {
@@ -667,49 +600,45 @@ fn expand_scene_recall(
     else {
         return;
     };
-    let mut pace = ExpansionPace::new();
+    let mut shared = SharedSetpoints::default();
     for row in snapshot.rows.iter().filter(|row| row.applied_included) {
         if !recall_reaches_row(member_mask, exp.short_address, row) {
             continue;
         }
-        publish_scene_row(publisher, bus_id, read_port, counters, &exp, row, &mut pace);
+        if let Some(setpoint) = scene_row_setpoint(read_port, exp.registry_adapter_id, row) {
+            shared.add(row.virtual_lamp_id, setpoint);
+        }
+    }
+    let mut pace = ExpansionPace::new();
+    for (virtual_lamps, setpoint) in shared.0 {
+        pace.publish(publisher, bus_id, counters, scene_fact(&exp, virtual_lamps, setpoint));
     }
     counters.scene_expansions.fetch_add(1, Ordering::Relaxed);
 }
 
-#[allow(clippy::too_many_arguments, reason = "the expansion's context, threaded whole")]
-fn publish_scene_row(
-    publisher: &BusPublisher,
-    bus_id: BusId,
+fn scene_row_setpoint(
     read_port: &dyn ProjectorReadPort,
-    counters: &Arc<ProjectorCounters>,
-    exp: &SceneRecallExpansion,
+    registry_adapter_id: u8,
     row: &dali2rust_domain::registry::SceneApplyRowView,
-    pace: &mut ExpansionPace,
-) {
-    let Some(target) = row.applied_target.as_ref() else {
-        return;
-    };
-    let lamp = read_port.virtual_lamp_capability_view(exp.registry_adapter_id, row.virtual_lamp_id);
-    let setpoint =
-        filter_setpoint_for_capabilities(&scene_target_to_setpoint(target), &lamp, ColorFamily::None);
-    pace.publish(
-        publisher,
-        bus_id,
-        counters,
-        RuntimeFact {
-            registry_adapter_id: exp.registry_adapter_id,
-            virtual_lamp_id: Some(row.virtual_lamp_id),
-            short_address: None,
-            setpoint,
-            observation: RuntimeObservation::timestamped(exp.source, exp.last_seen_ms),
-            last_dapc_source: Some(LastDapcSource::Scene),
-            source: exp.source,
-            hold_hcl: exp.hold_hcl,
-            correlation_id: exp.correlation_id,
-            observed_at_mono_ms: exp.observed_at_mono_ms,
-        },
-    );
+) -> Option<LightSetpoint> {
+    let target = row.applied_target.as_ref()?;
+    let lamp = read_port.virtual_lamp_capability_view(registry_adapter_id, row.virtual_lamp_id);
+    Some(filter_setpoint_for_capabilities(&scene_target_to_setpoint(target), &lamp, ColorFamily::None))
+}
+
+fn scene_fact(exp: &SceneRecallExpansion, virtual_lamps: IdSet, setpoint: LightSetpoint) -> RuntimeFact {
+    RuntimeFact {
+        registry_adapter_id: exp.registry_adapter_id,
+        virtual_lamps,
+        short_address: None,
+        setpoint,
+        observation: RuntimeObservation::timestamped(exp.source, exp.last_seen_ms),
+        last_dapc_source: Some(LastDapcSource::Scene),
+        source: exp.source,
+        hold_hcl: exp.hold_hcl,
+        correlation_id: exp.correlation_id,
+        observed_at_mono_ms: exp.observed_at_mono_ms,
+    }
 }
 
 fn resolve_member_mask(
@@ -754,10 +683,6 @@ fn applied_group_members(
     group_id: u8,
 ) -> Option<u64> {
     read_port.applied_group_member_mask(registry_adapter_id, group_id)
-}
-
-fn group_mask_bit(group_id: u8) -> Option<u16> {
-    (group_id <= 15).then(|| 1u16 << group_id)
 }
 
 fn handle_scene_recalled(
@@ -860,34 +785,15 @@ struct TransitionFact {
     correlation_id: u64,
 }
 
-fn transition_members(
+fn transition_target(
     read_port: &dyn ProjectorReadPort,
-    body: &TransitionTarget,
-) -> Option<Vec<(Option<u8>, Option<u8>)>> {
-    let aid = body.registry_adapter_id;
-    match body.scope {
-        DaliTargetScope::Short => body.short_address.map(|short| vec![(None, Some(short))]),
-        DaliTargetScope::Group => {
-            let bit = body.group_id.and_then(group_mask_bit)?;
-            read_port.group_apply_snapshot(aid).map(|snapshot| {
-                snapshot
-                    .rows
-                    .iter()
-                    .filter(|row| row.applied_groups_mask & bit != 0)
-                    .map(|row| (Some(row.virtual_lamp_id), None))
-                    .collect()
-            })
-        }
-        DaliTargetScope::Broadcast => Some(
-            read_port
-                .list_virtual_lamp_capability_views(aid)
-                .into_iter()
-                .filter(|view| view.binding_short.is_some())
-                .map(|view| (Some(view.virtual_lamp_id), None))
-                .collect(),
-        ),
-        DaliTargetScope::VirtualLamp => body.virtual_lamp_id.map(|vl| vec![(Some(vl), body.short_address)]),
-        DaliTargetScope::AddressRange => None,
+    counters: &ProjectorCounters,
+    target: &TransitionTarget,
+) -> Option<(IdSet, Option<u8>)> {
+    match target.scope {
+        DaliTargetScope::Short => target.short_address.map(|short| (IdSet::EMPTY, Some(short))),
+        DaliTargetScope::VirtualLamp => target.virtual_lamp_id.map(|lamp| (IdSet::one(lamp), target.short_address)),
+        scope => mass_members(read_port, counters, target.registry_adapter_id, scope, target.group_id).map(|lamps| (lamps, None)),
     }
 }
 
@@ -954,27 +860,25 @@ fn expand_transition(
     counters: &Arc<ProjectorCounters>,
     fact: TransitionFact,
 ) {
-    let Some(members) = transition_members(read_port, &fact.target) else {
+    let Some((virtual_lamps, short_address)) = transition_target(read_port, counters, &fact.target) else {
         counters.note_ignored(IgnoredCause::Unresolved);
         return;
     };
-    if members.is_empty() {
+    if virtual_lamps.is_empty() && short_address.is_none() {
         counters.note_ignored(IgnoredCause::NothingToProject);
         return;
     }
-    let mut pace = ExpansionPace::new();
-    for (virtual_lamp_id, short_address) in members {
-        pace.publish_transition(publisher, bus_id, counters, fact.correlation_id, RegistryLevelTransitionCommand {
-            adapter_id: fact.target.registry_adapter_id,
-            virtual_lamp_id,
-            short_address,
-            transition: fact.transition,
-            observation: Some(fact.observation.clone()),
-            source: fact.source,
-            observed_at_mono_ms: Some(fact.observed_at_mono_ms),
-            hold_hcl: fact.hold_hcl,
-        });
-    }
+    let command = RegistryLevelTransitionCommand {
+        adapter_id: fact.target.registry_adapter_id,
+        virtual_lamps,
+        short_address,
+        transition: fact.transition,
+        observation: Some(fact.observation),
+        source: fact.source,
+        observed_at_mono_ms: Some(fact.observed_at_mono_ms),
+        hold_hcl: fact.hold_hcl,
+    };
+    publish_to_registry(publisher, bus_id, counters, fact.correlation_id, command.into(), EXPANSION_BUDGET_MS);
     counters
         .transitions_expanded
         .fetch_add(1, Ordering::Relaxed);
@@ -1017,37 +921,19 @@ fn observed_mass_fact(
     body: &DaliObservedFrameEvent,
     setpoint: &LightSetpoint,
 ) {
-    let last_dapc_source = body.dapc_observed.then_some(LastDapcSource::Group);
-    if body.scope == DaliTargetScope::Group {
-        let Some(group_id) = body.group_id else {
-            counters.note_ignored(IgnoredCause::Unresolved);
-            return;
-        };
-        expand_group(publisher, bus_id, read_port, counters, GroupExpansion {
-            registry_adapter_id: body.registry_adapter_id,
-            group_id,
-            setpoint,
-            unknown_color_family: body.unknown_color_family,
-            source: RuntimeSource::Sniffer,
-            hold_hcl: true,
-            correlation_id: CORRELATION_NONE,
-            last_dapc_source,
-            last_seen_ms: body.observed_at_ms,
-            observed_at_mono_ms: Some(body.observed_at_mono_ms),
-        });
-    } else {
-        expand_broadcast(publisher, bus_id, read_port, counters, BroadcastExpansion {
-            registry_adapter_id: body.registry_adapter_id,
-            setpoint,
-            unknown_color_family: body.unknown_color_family,
-            source: RuntimeSource::Sniffer,
-            hold_hcl: true,
-            correlation_id: CORRELATION_NONE,
-            last_dapc_source,
-            last_seen_ms: body.observed_at_ms,
-            observed_at_mono_ms: Some(body.observed_at_mono_ms),
-        });
-    }
+    expand_mass(publisher, bus_id, read_port, counters, MassExpansion {
+        registry_adapter_id: body.registry_adapter_id,
+        scope: body.scope,
+        group_id: body.group_id,
+        setpoint,
+        unknown_color_family: body.unknown_color_family,
+        source: RuntimeSource::Sniffer,
+        hold_hcl: true,
+        correlation_id: CORRELATION_NONE,
+        last_dapc_source: body.dapc_observed.then_some(LastDapcSource::Group),
+        last_seen_ms: body.observed_at_ms,
+        observed_at_mono_ms: Some(body.observed_at_mono_ms),
+    });
 }
 
 fn observed_short_fact(
@@ -1066,7 +952,7 @@ fn observed_short_fact(
         counters,
         RuntimeFact {
             registry_adapter_id: body.registry_adapter_id,
-            virtual_lamp_id: bound_vl,
+            virtual_lamps: IdSet::from(bound_vl),
             short_address: Some(short),
             setpoint,
             observation: RuntimeObservation::sniffer_timestamped(body.observed_at_ms),
@@ -1114,7 +1000,7 @@ fn handle_read_outcomes(
         counters,
         RuntimeFact {
             registry_adapter_id: body.registry_adapter_id,
-            virtual_lamp_id: None,
+            virtual_lamps: IdSet::EMPTY,
             short_address: Some(body.short_address),
             setpoint: LightSetpoint::default(),
             observation: RuntimeObservation::device_absent(RuntimeSource::Poller),
@@ -1148,7 +1034,7 @@ fn handle_runtime_status_chunk(
         counters,
         RuntimeFact {
             registry_adapter_id,
-            virtual_lamp_id: None,
+            virtual_lamps: IdSet::EMPTY,
             short_address: Some(short_address),
             setpoint: setpoint.clone(),
             observation: observation.clone(),

@@ -1,22 +1,108 @@
 use std::sync::atomic::Ordering;
 
+use dali2rust_bus::BurstPace;
 use dali2rust_contracts::msg::{
-    ErrorCode, LastDapcSource, LightSetpoint, RegistryRuntimeUpdateCommand, RuntimeObservation,
-    RuntimeRegistryUpdateEntry,
+    ErrorCode, IdSet, LastDapcSource, LightSetpoint, RegistryLevelTransitionCommand,
+    RegistryRuntimeUpdateCommand, RuntimeObservation, RuntimeRegistryUpdateEntry, SetpointDimensions,
 };
+use dali2rust_domain::registry::RuntimeStatesReadPort;
 
-use crate::runtime::registry::physical_devices::{PhysicalRuntimeCommit, RuntimeCommitOutcome};
+use crate::runtime::registry::physical_devices::{
+    LevelTransitionCommit, PhysicalRuntimeCommit, RuntimeCommitOutcome,
+};
 use crate::runtime::registry::publish::{publish_runtime_state_changed, RuntimeCommitMeta};
 
 use super::command_ctx::CommandCtx;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum RuntimeApplyOutcome {
-    Applied,
-    NotApplied,
-    VlUnbound,
-    Superseded,
-    Unchanged,
+const RUNTIME_NOT_APPLIED: &str = "runtime_not_applied";
+
+#[derive(Default)]
+struct Committed {
+    changed: IdSet,
+    unchanged: u32,
+    superseded: u32,
+    without_a_record: u32,
+}
+
+impl Committed {
+    fn add(&mut self, short_address: u8, outcome: RuntimeCommitOutcome) {
+        match outcome {
+            RuntimeCommitOutcome::Committed => self.changed.insert(short_address),
+            RuntimeCommitOutcome::Unchanged => self.unchanged += 1,
+            RuntimeCommitOutcome::Superseded => self.superseded += 1,
+            RuntimeCommitOutcome::NoRecord => self.without_a_record += 1,
+        }
+    }
+
+    fn refusal(&self) -> Option<(ErrorCode, &'static str)> {
+        if !self.changed.is_empty() || self.unchanged + self.superseded > 0 {
+            None
+        } else if self.without_a_record > 0 {
+            Some((ErrorCode::OperationFailed, RUNTIME_NOT_APPLIED))
+        } else {
+            Some((ErrorCode::VlUnbound, "vl_unbound"))
+        }
+    }
+
+    fn answer(&self, ctx: &CommandCtx<'_>) {
+        let counters = &ctx.counters;
+        counters.runtime_updates_applied.fetch_add(self.changed.len() + self.unchanged, Ordering::Relaxed);
+        counters.runtime_updates_superseded.fetch_add(self.superseded, Ordering::Relaxed);
+        counters.physical_device_runtime_applied.fetch_add(self.changed.len(), Ordering::Relaxed);
+        match self.refusal() {
+            Some((code, reason)) => ctx.confirm_failed(code, reason),
+            None => ctx.confirm_ok(),
+        }
+    }
+}
+
+fn targets_of(ctx: &CommandCtx<'_>, adapter_id: u8, lamps: IdSet, short_address: Option<u8>) -> Result<IdSet, ()> {
+    match short_address {
+        Some(short_address) if lamps.is_empty() => check_short_exists(ctx, short_address),
+        Some(short_address) => {
+            check_runtime_binding_match(ctx, adapter_id, lamps, short_address)?;
+            Ok(IdSet::one(short_address))
+        }
+        None if lamps.is_empty() => {
+            fail_runtime_invalid(ctx, "runtime_missing_target");
+            Err(())
+        }
+        None => Ok(ctx.store.internal_bound_short_addresses(adapter_id, lamps)),
+    }
+}
+
+fn commit_each(short_addresses: IdSet, commit: impl Fn(u8) -> RuntimeCommitOutcome) -> Committed {
+    short_addresses.iter().fold(Committed::default(), |mut committed, short_address| {
+        committed.add(short_address, commit(short_address));
+        committed
+    })
+}
+
+fn check_short_exists(ctx: &CommandCtx<'_>, short_address: u8) -> Result<IdSet, ()> {
+    let target = IdSet::one(short_address);
+    if target.is_empty() {
+        ctx.confirm_failed(ErrorCode::OperationFailed, RUNTIME_NOT_APPLIED);
+        return Err(());
+    }
+    Ok(target)
+}
+
+fn check_runtime_binding_match(
+    ctx: &CommandCtx<'_>,
+    adapter_id: u8,
+    lamps: IdSet,
+    short_address: u8,
+) -> Result<(), ()> {
+    let bound = lamps.only().and_then(|lamp| ctx.store.internal_virtual_lamp_binding_short(adapter_id, lamp));
+    if bound == Some(short_address) {
+        return Ok(());
+    }
+    ctx.confirm_failed(ErrorCode::Conflict, "runtime_binding_mismatch");
+    Err(())
+}
+
+fn fail_runtime_invalid(ctx: &CommandCtx<'_>, reason: &'static str) {
+    ctx.confirm_failed(ErrorCode::InvalidValue, reason);
 }
 
 pub(super) fn handle_runtime_update(ctx: &CommandCtx<'_>, reg: &RegistryRuntimeUpdateCommand) {
@@ -27,88 +113,41 @@ pub(super) fn handle_runtime_update(ctx: &CommandCtx<'_>, reg: &RegistryRuntimeU
     let Some(setpoint) = entry.setpoint.as_ref() else {
         return fail_runtime_invalid(ctx, "runtime_missing_setpoint");
     };
-    let Some(obs) = entry.observation.as_ref() else {
+    let Some(observation) = entry.observation.as_ref() else {
         return fail_runtime_invalid(ctx, "runtime_missing_observation");
     };
-    if entry.virtual_lamp_id.is_none() && entry.short_address.is_none() {
-        return fail_runtime_invalid(ctx, "runtime_missing_target");
-    }
-
-    let applied = match apply_registry_runtime_targets(ctx, reg.adapter_id, entry, setpoint, obs) {
-        Ok(outcome) => outcome,
-        Err(()) => return,
+    let Ok(targets) = targets_of(ctx, reg.adapter_id, entry.virtual_lamps, entry.short_address) else {
+        return;
     };
-    finish_runtime_update_outcome(ctx, applied);
-}
-
-fn fail_runtime_invalid(ctx: &CommandCtx<'_>, reason: &'static str) {
-    ctx.confirm_failed(ErrorCode::InvalidValue, reason);
-}
-
-fn finish_runtime_update_outcome(ctx: &CommandCtx<'_>, outcome: RuntimeApplyOutcome) {
-    match outcome {
-        RuntimeApplyOutcome::Applied => {
-            ctx.counters
-                .runtime_updates_applied
-                .fetch_add(1, Ordering::Relaxed);
-            ctx.confirm_ok();
-        }
-        RuntimeApplyOutcome::NotApplied => {
-            ctx.confirm_failed(ErrorCode::OperationFailed, "runtime_not_applied");
-        }
-        RuntimeApplyOutcome::VlUnbound => {
-            ctx.confirm_failed(ErrorCode::VlUnbound, "vl_unbound");
-        }
-        RuntimeApplyOutcome::Superseded => {
-            ctx.counters
-                .runtime_updates_superseded
-                .fetch_add(1, Ordering::Relaxed);
-            ctx.confirm_ok();
-        }
-        RuntimeApplyOutcome::Unchanged => {
-            ctx.counters
-                .runtime_updates_applied
-                .fetch_add(1, Ordering::Relaxed);
-            ctx.confirm_ok();
-        }
+    if !targets.is_empty() {
+        ctx.store.clear_active_scene_unless_from_scene(reg.adapter_id, entry.last_dapc_source);
     }
+    let committed = commit_each(targets, |short_address| {
+        ctx.store.apply_physical_runtime_short(reg.adapter_id, &physical_commit(entry, short_address, setpoint, observation))
+    });
+    announce(ctx, reg.adapter_id, committed.changed, RuntimeCommitMeta {
+        source: entry.source,
+        dimensions: setpoint.dimensions(),
+        holds_hcl: entry.hold_hcl,
+    });
+    committed.answer(ctx);
 }
 
-fn apply_registry_runtime_targets(
-    ctx: &CommandCtx<'_>,
-    aid: u8,
+fn physical_commit<'a>(
     entry: &RuntimeRegistryUpdateEntry,
-    setpoint: &LightSetpoint,
-    obs: &RuntimeObservation,
-) -> Result<RuntimeApplyOutcome, ()> {
-    let (vl, sa) = match (entry.virtual_lamp_id, entry.short_address) {
-        (Some(vl_id), Some(sa_cmd)) => {
-            check_runtime_binding_match(ctx, aid, vl_id, sa_cmd)?;
-            (Some(vl_id), sa_cmd)
-        }
-        (Some(vl_id), None) => match ctx.store.internal_virtual_lamp_binding_short(aid, vl_id) {
-            Some(sa_bound) => (Some(vl_id), sa_bound),
-            None => return Ok(RuntimeApplyOutcome::VlUnbound),
-        },
-        (None, Some(sa_only)) => (None, sa_only),
-        (None, None) => unreachable!("missing_target checked above"),
-    };
-    ctx.store.clear_active_scene_unless_from_scene(aid, entry.last_dapc_source);
-    Ok(apply_runtime_physical_and_publish(
-        ctx,
-        aid,
-        vl,
-        &PhysicalRuntimeCommit {
-            short_address: sa,
-            setpoint,
-            observation: obs,
-            observed_at_mono_ms: entry.observed_at_mono_ms,
-            entry_last_dapc_source: entry.last_dapc_source,
-            entry_source: entry.source,
-            entry_holds_hcl: entry.hold_hcl,
-            clears_power_cycle_seen: issues_a_level_command(entry, setpoint),
-        },
-    ))
+    short_address: u8,
+    setpoint: &'a LightSetpoint,
+    observation: &'a RuntimeObservation,
+) -> PhysicalRuntimeCommit<'a> {
+    PhysicalRuntimeCommit {
+        short_address,
+        setpoint,
+        observation,
+        observed_at_mono_ms: entry.observed_at_mono_ms,
+        entry_last_dapc_source: entry.last_dapc_source,
+        entry_source: entry.source,
+        clears_power_cycle_seen: issues_a_level_command(entry, setpoint),
+    }
 }
 
 // IEC 62386-102 §9.16.9
@@ -118,170 +157,41 @@ fn issues_a_level_command(entry: &RuntimeRegistryUpdateEntry, setpoint: &LightSe
             || entry.last_dapc_source == Some(LastDapcSource::Scene))
 }
 
-fn check_runtime_binding_match(
-    ctx: &CommandCtx<'_>,
-    aid: u8,
-    vl_id: u8,
-    sa_cmd: u8,
-) -> Result<(), ()> {
-    if ctx.store.internal_virtual_lamp_binding_short(aid, vl_id) == Some(sa_cmd) {
-        return Ok(());
-    }
-    ctx.confirm_failed(ErrorCode::Conflict, "runtime_binding_mismatch");
-    Err(())
-}
-
-fn store_outcome_to_runtime_outcome(outcome: RuntimeCommitOutcome) -> RuntimeApplyOutcome {
-    match outcome {
-        RuntimeCommitOutcome::Committed => RuntimeApplyOutcome::Applied,
-        RuntimeCommitOutcome::Unchanged => RuntimeApplyOutcome::Unchanged,
-        RuntimeCommitOutcome::Superseded => RuntimeApplyOutcome::Superseded,
-        RuntimeCommitOutcome::NoRecord => RuntimeApplyOutcome::NotApplied,
-    }
-}
-
-fn apply_runtime_physical_and_publish(
-    ctx: &CommandCtx<'_>,
-    adapter_id: u8,
-    vl: Option<u8>,
-    commit: &PhysicalRuntimeCommit<'_>,
-) -> RuntimeApplyOutcome {
-    let short_address = commit.short_address;
-    let outcome = store_outcome_to_runtime_outcome(
-        ctx.store.apply_physical_runtime_short(adapter_id, commit),
-    );
-    if outcome != RuntimeApplyOutcome::Applied {
-        return outcome;
-    }
-    ctx.counters
-        .physical_device_runtime_applied
-        .fetch_add(1, Ordering::Relaxed);
-    if vl.is_some() {
-        ctx.counters
-            .virtual_lamp_runtime_applied
-            .fetch_add(1, Ordering::Relaxed);
-    }
-    publish_runtime_snapshot(
-        ctx,
-        adapter_id,
-        vl,
-        short_address,
-        RuntimeCommitMeta {
-            source: commit.entry_source,
-            dimensions: commit.setpoint.dimensions(),
-            holds_hcl: commit.entry_holds_hcl,
-        },
-    );
-    RuntimeApplyOutcome::Applied
-}
-
-fn publish_runtime_snapshot(
-    ctx: &CommandCtx<'_>,
-    adapter_id: u8,
-    vl: Option<u8>,
-    short_address: u8,
-    commit: RuntimeCommitMeta,
-) {
-    let Some((snap_sp, snap_obs)) =
-        ctx.store.runtime_state_payload_from_physical(adapter_id, short_address)
-    else {
-        log::warn!(
-            "registry: physical record missing after runtime apply \
-             (adapter={adapter_id} short={short_address}); RuntimeStateChangedEvent skipped"
-        );
-        return;
-    };
-    let vl = vl.or_else(|| ctx.store.internal_virtual_lamp_bound_to_short(adapter_id, short_address));
-    publish_runtime_state_changed(
-        ctx.publisher,
-        &ctx.counters.runtime_events_published,
-        ctx.corr,
-        adapter_id,
-        vl,
-        Some(short_address),
-        &snap_sp,
-        &snap_obs,
-        commit,
-    );
-}
-
-fn resolve_transition_target(
-    ctx: &CommandCtx<'_>,
-    cmd: &dali2rust_contracts::msg::RegistryLevelTransitionCommand,
-) -> Result<(Option<u8>, u8), ()> {
-    match (cmd.virtual_lamp_id, cmd.short_address) {
-        (Some(vl_id), Some(short)) => {
-            check_runtime_binding_match(ctx, cmd.adapter_id, vl_id, short)?;
-            Ok((Some(vl_id), short))
-        }
-        (Some(vl_id), None) => match ctx.store.internal_virtual_lamp_binding_short(cmd.adapter_id, vl_id) {
-            Some(bound) => Ok((Some(vl_id), bound)),
-            None => {
-                ctx.confirm_failed(ErrorCode::VlUnbound, "transition_vl_unbound");
-                Err(())
-            }
-        },
-        (None, Some(short)) => Ok((None, short)),
-        (None, None) => {
-            fail_runtime_invalid(ctx, "transition_missing_target");
-            Err(())
-        }
-    }
-}
-
-pub(super) fn handle_level_transition(
-    ctx: &CommandCtx<'_>,
-    cmd: &dali2rust_contracts::msg::RegistryLevelTransitionCommand,
-) {
+pub(super) fn handle_level_transition(ctx: &CommandCtx<'_>, cmd: &RegistryLevelTransitionCommand) {
     if ctx.check_adapter_target(cmd.adapter_id).is_err() {
         return;
     }
-    let Some(obs) = cmd.observation.as_ref() else {
+    let Some(observation) = cmd.observation.as_ref() else {
         return fail_runtime_invalid(ctx, "transition_missing_observation");
     };
-    let Ok((vl, short_address)) = resolve_transition_target(ctx, cmd) else {
+    let Ok(targets) = targets_of(ctx, cmd.adapter_id, cmd.virtual_lamps, cmd.short_address) else {
         return;
     };
-    let outcome = store_outcome_to_runtime_outcome(ctx.store.apply_level_transition_short(
-        cmd.adapter_id,
-        &crate::runtime::registry::physical_devices::LevelTransitionCommit {
+    let committed = commit_each(targets, |short_address| {
+        ctx.store.apply_level_transition_short(cmd.adapter_id, &LevelTransitionCommit {
             short_address,
             transition: cmd.transition,
-            observation: obs,
+            observation,
             source: cmd.source,
             observed_at_mono_ms: cmd.observed_at_mono_ms,
-            holds_hcl: cmd.hold_hcl,
-        },
-    ));
-    let outcome = announce_transition(ctx, cmd, vl, short_address, outcome);
-    finish_runtime_update_outcome(ctx, outcome);
+        })
+    });
+    announce(ctx, cmd.adapter_id, committed.changed, RuntimeCommitMeta {
+        source: cmd.source,
+        dimensions: SetpointDimensions { level: true, color: false },
+        holds_hcl: cmd.hold_hcl,
+    });
+    committed.answer(ctx);
 }
 
-fn announce_transition(
-    ctx: &CommandCtx<'_>,
-    cmd: &dali2rust_contracts::msg::RegistryLevelTransitionCommand,
-    vl: Option<u8>,
-    short_address: u8,
-    outcome: RuntimeApplyOutcome,
-) -> RuntimeApplyOutcome {
-    if outcome != RuntimeApplyOutcome::Applied {
-        return outcome;
+fn announce(ctx: &CommandCtx<'_>, adapter_id: u8, changed: IdSet, commit: RuntimeCommitMeta) {
+    let mut pace = BurstPace::default();
+    for state in ctx.store.runtime_states(adapter_id, changed) {
+        pace.before_one_more();
+        ctx.counters.virtual_lamp_runtime_applied.fetch_add(state.virtual_lamps.len(), Ordering::Relaxed);
+        ctx.counters.runtime_events_published.fetch_add(1, Ordering::Relaxed);
+        publish_runtime_state_changed(ctx.publisher, ctx.corr, adapter_id, state, commit);
     }
-    ctx.counters
-        .physical_device_runtime_applied
-        .fetch_add(1, Ordering::Relaxed);
-    publish_runtime_snapshot(
-        ctx,
-        cmd.adapter_id,
-        vl,
-        short_address,
-        RuntimeCommitMeta {
-            source: cmd.source,
-            dimensions: dali2rust_contracts::msg::SetpointDimensions { level: true, color: false },
-            holds_hcl: cmd.hold_hcl,
-        },
-    );
-    RuntimeApplyOutcome::Applied
 }
 
 #[cfg(test)]

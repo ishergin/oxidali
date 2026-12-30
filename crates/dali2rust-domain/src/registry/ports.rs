@@ -1,6 +1,6 @@
 use std::borrow::Cow;
 
-use dali2rust_contracts::msg::{ClusterPlacementEntity, DeviceTypeSet, LightSetpoint, OperationType};
+use dali2rust_contracts::msg::{ClusterPlacementEntity, DeviceTypeSet, IdSet, LightSetpoint, OperationType, RuntimeObservation};
 
 use crate::dali::banks::luminaire_write::Bank1Layout;
 use crate::dali::banks::IdentityRead;
@@ -171,7 +171,19 @@ pub trait HomeAssistantSettingsReadPort: Send + Sync {
     fn home_assistant_settings_view(&self) -> HomeAssistantSettingsView;
 }
 
-pub trait HaPublishReadPort: Send + Sync {
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RuntimeStateGroup {
+    pub virtual_lamps: IdSet,
+    pub short_addresses: IdSet,
+    pub setpoint: LightSetpoint,
+    pub observation: RuntimeObservation,
+}
+
+pub trait RuntimeStatesReadPort: Send + Sync {
+    fn runtime_states(&self, adapter_id: u8, short_addresses: IdSet) -> Vec<RuntimeStateGroup>;
+}
+
+pub trait HaPublishReadPort: RuntimeStatesReadPort {
     fn ha_lamp_views(&self, adapter_id: u8) -> Vec<HaLampView>;
     fn ha_input_views(&self, adapter_id: u8) -> Vec<HaInputView>;
     fn ha_input_view(&self, adapter_id: u8, short_address: u8) -> Option<HaInputView>;

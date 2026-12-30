@@ -8,14 +8,14 @@ use dali2rust_bus::{
     PublishResult,
 };
 use dali2rust_contracts::msg::{
-    BusCommandPayload, BusEventPayload, ClusterPlacementEntity, HaHome, HomeAssistantDiscoveryPublishCommand, LightSetpoint, Origin,
-    RuntimeObservation,
+    BusCommandPayload, BusEventPayload, ClusterPlacementEntity, HaHome, HomeAssistantDiscoveryPublishCommand, IdSet, LightSetpoint, Origin,
+    RuntimeObservation, RuntimeSource,
 };
 use dali2rust_contracts::SOURCE_ID_UNSPECIFIED;
 use dali2rust_domain::registry::{
     CapabilityFlagsView, ClusterIdentity, HaGroupView, HaInputInstanceView, HaInputReading, HaInputView, HaLampView,
     HaPlacementView, HaPublishReadPort, HaSceneView, HomeAssistantSecretReadPort,
-    HomeAssistantSettingsReadPort, HomeAssistantSettingsView,
+    HomeAssistantSettingsReadPort, HomeAssistantSettingsView, RuntimeStateGroup, RuntimeStatesReadPort,
 };
 pub mod cluster;
 
@@ -32,6 +32,8 @@ pub struct StubSettings {
 }
 
 const PARK_WAIT: Duration = Duration::from_secs(8);
+#[allow(dead_code, reason = "one binary per test file; not every file needs the worker's pause over")]
+const IDLE_TURNS: u32 = 2;
 const BOOT_READING_MS: u32 = 0;
 
 #[allow(dead_code, reason = "one binary per test file; not every file stamps an input event")]
@@ -103,25 +105,27 @@ pub struct StubHaReadPort {
     held: Mutex<bool>,
     lamp_states: Mutex<Vec<((u8, u8), LightSetpoint)>>,
     input_readings: Mutex<Vec<((u8, u8), HaInputReading)>>,
+    absent: Mutex<IdSet>,
 }
 
 const LAMP_ID_SPAN: u8 = 64;
 const GROUP_ID_SPAN: u8 = 16;
 
+pub fn dimmable_lamp(virtual_lamp_id: u8) -> HaLampView {
+    HaLampView {
+        virtual_lamp_id,
+        name: format!("Lamp {virtual_lamp_id}"),
+        ha_entity_enabled: true,
+        capabilities: CapabilityFlagsView { brightness: true, ..Default::default() },
+        color_temperature_range: None,
+        unreachable: false,
+    }
+}
+
 impl StubHaReadPort {
     pub fn with_lamp(virtual_lamp_id: u8) -> Arc<Self> {
         Arc::new(Self {
-            lamps: Mutex::new(vec![HaLampView {
-                virtual_lamp_id,
-                name: format!("Lamp {virtual_lamp_id}"),
-                ha_entity_enabled: true,
-                capabilities: CapabilityFlagsView {
-                    brightness: true,
-                    ..Default::default()
-                },
-                color_temperature_range: None,
-                unreachable: false,
-            }]),
+            lamps: Mutex::new(vec![dimmable_lamp(virtual_lamp_id)]),
             groups: Mutex::new(Vec::new()),
             scenes: Mutex::new(Vec::new()),
             binding_short: Mutex::new(None),
@@ -134,6 +138,7 @@ impl StubHaReadPort {
             held: Mutex::new(false),
             lamp_states: Mutex::new(Vec::new()),
             input_readings: Mutex::new(Vec::new()),
+            absent: Mutex::new(IdSet::EMPTY),
         })
     }
 
@@ -417,6 +422,8 @@ pub struct Harness {
     pub key_lights: Arc<MockKeyLights>,
     #[allow(dead_code, reason = "holds the settings port so a test can flip it live")]
     pub settings: Arc<StubSettings>,
+    #[allow(dead_code, reason = "one binary per test file; not every file feeds commits")]
+    pub port: Arc<StubHaReadPort>,
     #[allow(dead_code, reason = "not every test file asserts on published commands")]
     pub cmd_rx: std::sync::mpsc::Receiver<BusFrame>,
     #[allow(dead_code, reason = "not every test file asserts on published events")]
@@ -512,7 +519,7 @@ fn spawn_bridge_on(
             publisher: publisher.clone(),
             bus_id: BusId::default(),
             correlation: Arc::new(CorrelationIdAllocator::new()),
-            read_port,
+            read_port: Arc::clone(&read_port) as _,
             settings: Arc::clone(&settings) as Arc<dyn HaSettingsPortAlias>,
             settings_watch: Arc::new(StubSettingsWatch(AtomicU32::new(0))),
             secret: Arc::new(StubSecret),
@@ -532,6 +539,7 @@ fn spawn_bridge_on(
         rule_topics,
         key_lights,
         settings,
+        port: read_port,
         cmd_rx,
         ev_obs_rx,
         _host: host,
@@ -557,7 +565,26 @@ fn relay_ledger(bus: std::sync::mpsc::Receiver<BusFrame>, port: Arc<StubHaReadPo
 impl Harness {
     #[allow(dead_code, reason = "one binary per test file; not every file feeds events")]
     pub fn publish(&self, payload: impl Into<BusEventPayload>) {
-        assert_eq!(self.publisher.try_publish(BusChannel::Events, registry_event(payload)), PublishResult::Queued);
+        self.send(registry_event(payload));
+    }
+
+    #[allow(dead_code, reason = "one binary per test file; not every file feeds events")]
+    pub fn send(&self, frame: BusFrame) {
+        assert_eq!(self.publisher.try_publish(BusChannel::Events, frame), PublishResult::Queued);
+    }
+
+    #[allow(dead_code, reason = "one binary per test file; not every file parks the worker")]
+    pub fn carried(&self, events: usize) {
+        for _ in 0..events {
+            assert!(self.ev_obs_rx.recv_timeout(PARK_WAIT).is_ok(), "the bus never carried the events to the worker");
+        }
+    }
+
+    #[allow(dead_code, reason = "one binary per test file; not every file needs the worker's pause over")]
+    pub fn settle(&self) {
+        let turn = self.settings.turns();
+        wait_until(|| self.settings.turns() > turn.wrapping_add(IDLE_TURNS), PARK_WAIT);
+        while self.ev_obs_rx.try_recv().is_ok() {}
     }
 }
 
@@ -593,49 +620,70 @@ pub fn button_press_frame(short_address: u8, instance_number: u8) -> BusFrame {
     })
 }
 
-#[allow(dead_code, reason = "one binary per test file; not every file feeds commits")]
-pub fn runtime_frame(virtual_lamp_id: u8, level: u8) -> BusFrame {
-    commit_frame(0, virtual_lamp_id, LightSetpoint::from_level(level, None))
-}
-
-#[allow(dead_code, reason = "one binary per test file; not every file feeds commits")]
-pub fn commit_frame(adapter_id: u8, virtual_lamp_id: u8, setpoint: LightSetpoint) -> BusFrame {
+fn commit_event(adapter_id: u8, lamps: IdSet, shorts: IdSet, group: &RuntimeStateGroup) -> BusFrame {
     BusFrame::event(dali2rust_contracts::bus::event_envelope(
         0,
-        u64::from(setpoint.level.unwrap_or_default()),
+        0,
         BusId::default().0,
         Some(Origin::Internal),
         dali2rust_contracts::msg::RuntimeStateChangedEvent {
             adapter_id,
-            virtual_lamp_id: Some(virtual_lamp_id),
-            short_address: Some(virtual_lamp_id),
-            commit_dimensions: setpoint.dimensions(),
-            state_setpoint: setpoint,
-            state_observation: RuntimeObservation::default(),
-            commit_source: dali2rust_contracts::msg::RuntimeSource::Api,
+            virtual_lamps: lamps,
+            short_addresses: shorts,
+            commit_dimensions: group.setpoint.dimensions(),
+            state_setpoint: group.setpoint.clone(),
+            state_observation: group.observation.clone(),
+            commit_source: RuntimeSource::Api,
             commit_holds_hcl: true,
         },
     ))
 }
 
-#[allow(dead_code, reason = "one binary per test file")]
-pub fn absence_frame(short_address: u8) -> BusFrame {
-    BusFrame::event(dali2rust_contracts::bus::event_envelope(
-        0,
-        900,
-        BusId::default().0,
-        Some(Origin::Internal),
-        dali2rust_contracts::msg::RuntimeStateChangedEvent {
-            adapter_id: 0,
-            virtual_lamp_id: None,
-            short_address: Some(short_address),
-            commit_dimensions: LightSetpoint::default().dimensions(),
-            state_setpoint: LightSetpoint::default(),
-            state_observation: RuntimeObservation::device_absent(
-                dali2rust_contracts::msg::RuntimeSource::Poller,
-            ),
-            commit_source: dali2rust_contracts::msg::RuntimeSource::Poller,
-            commit_holds_hcl: true,
-        },
-    ))
+impl StubHaReadPort {
+    #[allow(dead_code, reason = "one binary per test file; not every file feeds commits")]
+    pub fn runtime_frame(&self, virtual_lamp_id: u8, level: u8) -> BusFrame {
+        self.commit_frame(0, virtual_lamp_id, LightSetpoint::from_level(level, None))
+    }
+
+    #[allow(dead_code, reason = "one binary per test file; not every file feeds commits")]
+    pub fn commit_frame(&self, adapter_id: u8, virtual_lamp_id: u8, setpoint: LightSetpoint) -> BusFrame {
+        self.set_lamp_state(adapter_id, virtual_lamp_id, setpoint);
+        self.commit_of(adapter_id, IdSet::one(virtual_lamp_id))
+    }
+
+    #[allow(dead_code, reason = "one binary per test file")]
+    pub fn absence_frame(&self, short_address: u8) -> BusFrame {
+        self.absent.lock().unwrap().insert(short_address);
+        self.commit_of(0, IdSet::one(short_address))
+    }
+
+    #[allow(dead_code, reason = "one binary per test file; only the pace file commits many lamps at once")]
+    pub fn commit_of(&self, adapter_id: u8, shorts: IdSet) -> BusFrame {
+        let states = self.runtime_states(adapter_id, shorts);
+        let lamps = states.iter().fold(IdSet::EMPTY, |lamps, state| lamps.union(state.virtual_lamps));
+        commit_event(adapter_id, lamps, shorts, states.first().expect("a short address was committed"))
+    }
+
+    fn bound_state(&self, adapter_id: u8, short_address: u8) -> RuntimeStateGroup {
+        let bound = *self.binding_short.lock().unwrap() == Some(short_address);
+        let lamps = if bound { self.ha_lamp_ids_for_short(adapter_id, short_address) } else { vec![short_address] };
+        let states = self.lamp_states.lock().unwrap();
+        let of_the_lamp = states.iter().find(|(key, _)| *key == (adapter_id, short_address));
+        let observation = match self.absent.lock().unwrap().contains(short_address) {
+            true => RuntimeObservation::device_absent(RuntimeSource::Poller),
+            false => RuntimeObservation::default(),
+        };
+        RuntimeStateGroup {
+            virtual_lamps: lamps.into_iter().collect(),
+            short_addresses: IdSet::one(short_address),
+            setpoint: of_the_lamp.map(|(_, setpoint)| setpoint.clone()).unwrap_or_default(),
+            observation,
+        }
+    }
+}
+
+impl RuntimeStatesReadPort for StubHaReadPort {
+    fn runtime_states(&self, adapter_id: u8, short_addresses: IdSet) -> Vec<RuntimeStateGroup> {
+        short_addresses.iter().map(|short| self.bound_state(adapter_id, short)).collect()
+    }
 }

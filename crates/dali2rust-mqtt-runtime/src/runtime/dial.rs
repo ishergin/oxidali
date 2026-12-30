@@ -419,11 +419,18 @@ mod tests {
     use dali2rust_bus::{BusId, BusPublisher};
     use dali2rust_domain::registry::{
         HaGroupView, HaLampView, HaPublishReadPort, HaSceneView, HomeAssistantSecretReadPort,
-        HomeAssistantSettingsApplyWatchPort, HomeAssistantSettingsReadPort,
+        HomeAssistantSettingsApplyWatchPort, HomeAssistantSettingsReadPort, RuntimeStateGroup,
     };
+    use dali2rust_contracts::msg::IdSet;
     use dali2rust_platform::mqtt::MqttIncoming;
 
     struct EmptyReadPort;
+
+    impl dali2rust_domain::registry::RuntimeStatesReadPort for EmptyReadPort {
+        fn runtime_states(&self, _adapter_id: u8, _short_addresses: IdSet) -> Vec<RuntimeStateGroup> {
+            Vec::new()
+        }
+    }
 
     impl HaPublishReadPort for EmptyReadPort {
         fn ha_input_views(

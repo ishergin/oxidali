@@ -3,6 +3,7 @@ use std::hash::{Hash, Hasher};
 use std::time::Duration;
 
 use dali2rust_views::ha::HaTopics;
+use dali2rust_views::owed_states::OwedStates;
 use dali2rust_domain::registry::HomeAssistantSettingsView;
 use dali2rust_platform::mqtt::{
     MqttClient, MqttError, MqttLastWill, MqttQos, MqttSessionConfig, MqttSubAck,
@@ -104,6 +105,7 @@ pub(super) struct Session {
     pub(super) homes: HashMap<EntityKey, HaHome>,
     pub(super) lamp_availability: HashMap<(u8, u8), bool>,
     pub(super) stated: HashMap<EntityKey, u64>,
+    pub(super) owed: OwedStates,
     pub(super) groups_dirty: HashSet<u8>,
     pub(super) replan: bool,
     pub(super) said_retain: Option<bool>,
@@ -169,6 +171,7 @@ impl Session {
             homes,
             lamp_availability,
             stated,
+            owed,
             groups_dirty,
             replan,
             said_retain,
@@ -190,10 +193,9 @@ impl Session {
         homes.clear();
         lamp_availability.clear();
         stated.clear();
+        *owed = OwedStates::default();
         groups_dirty.clear();
-        *replan = false;
-        *said_retain = None;
-        *restate = false;
+        (*replan, *restate, *said_retain) = (false, false, None);
         *role = Role::Own;
         *face = None;
         *face_memory = None;

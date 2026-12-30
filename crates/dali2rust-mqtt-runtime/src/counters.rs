@@ -23,6 +23,8 @@ pub struct MqttCounters {
     pub bus_discarded_total: AtomicU32,
     pub bus_coalesced_total: AtomicU32,
     pub bus_backlog_peak: AtomicU32,
+    pub state_pause_ms: AtomicU32,
+    pub state_oldest_peak_ms: AtomicU32,
     pub terminal_event_publish_failed_total: AtomicU32,
     pub terminal_event_publish_retried_total: AtomicU32,
     pub cluster_commands_refused_total: AtomicU32,

@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use dali2rust_bus::BusId;
 use dali2rust_contracts::msg::{
-    DeviceType, ErrorCode, LightSetpoint, PowerState,
+    IdSet, DeviceType, ErrorCode, LightSetpoint, PowerState,
     RegistryRuntimeUpdateCommand, RuntimeObservation, RuntimeRegistryUpdateEntry, RuntimeSource,
     StatusFlags,
 };
@@ -56,7 +56,7 @@ fn runtime_entry(
     observation: RuntimeObservation,
 ) -> RuntimeRegistryUpdateEntry {
     RuntimeRegistryUpdateEntry {
-        virtual_lamp_id: None,
+        virtual_lamps: IdSet::EMPTY,
         short_address: Some(SHORT),
         setpoint: Some(level_setpoint(level)),
         observation: Some(observation),
@@ -264,7 +264,7 @@ fn a_bare_level_records_the_power_it_commands() {
 
 fn absence_entry() -> RuntimeRegistryUpdateEntry {
     RuntimeRegistryUpdateEntry {
-        virtual_lamp_id: None,
+        virtual_lamps: IdSet::EMPTY,
         short_address: Some(SHORT),
         setpoint: Some(LightSetpoint::default()),
         observation: Some(RuntimeObservation::device_absent(RuntimeSource::Poller)),
