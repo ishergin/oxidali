@@ -21,13 +21,16 @@ impl NodeSender<'_> {
         if self.mode != OwnMode::Running {
             return;
         }
-        let Some(fact) = Fact::of(payload, correlation_id) else {
-            return;
-        };
+        if let Some(fact) = Fact::of(payload, correlation_id) {
+            self.forward_fact(&fact, is_cluster_repeat(correlation_id));
+        }
+    }
+
+    fn forward_fact(&mut self, fact: &Fact, repeat: bool) {
         let now_ms = monotonic_ms();
         let wire = self.ports.presence.foreign_standing(now_ms);
         let reading = Reading::of(self.ports);
-        match forwarding(&fact, &reading.settings, &*self.ports.parts, wire) {
+        match forwarding(fact, &reading.settings, &*self.ports.parts, wire) {
             Ok(request) => {
                 let observed = Observed { request, turn: self.landing.ran_now() };
                 if fact.foreign() {
@@ -38,8 +41,8 @@ impl NodeSender<'_> {
             }
             Err(skip) => {
                 bump(self.ports.counters.skipped(skip));
-                if matches!(skip, Skip::SourceOff | Skip::NotSent) || is_cluster_repeat(correlation_id) {
-                    self.note_wire(&reading, &fact, wire);
+                if repeat || matches!(skip, Skip::SourceOff | Skip::NotSent) {
+                    self.note_wire(&reading, fact, wire);
                 }
             }
         }

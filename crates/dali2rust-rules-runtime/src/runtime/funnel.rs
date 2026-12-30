@@ -4,6 +4,7 @@ use dali2rust_contracts::msg::{
     BusEventPayload, DaliInputEventObservedEvent, DaliInputManualConfigEvent, DaliLampPowerReadEvent, DaliTargetScope,
     InputEventKind as WireKind, PowerState, RuntimeStateChangedEvent,
 };
+use dali2rust_contracts::is_cluster_repeat;
 use dali2rust_rules_model::{GroupRef, LampRef, LightTarget};
 
 use crate::runtime::engine::{ChangeOrigin, Commander, EngineInput, GroupState, InputEventKind};
@@ -177,7 +178,7 @@ impl FunnelState {
                 inputs.extend(self.group_edges(world, mover));
                 inputs
             }
-            BusEventPayload::DaliSceneRecalledEvent(ev) if ev.error.is_none() => {
+            BusEventPayload::DaliSceneRecalledEvent(ev) if ev.error.is_none() && !is_cluster_repeat(correlation_id) => {
                 vec![EngineInput::SceneRecalled {
                     adapter_id: ev.registry_adapter_id,
                     scene_id: ev.scene_id,

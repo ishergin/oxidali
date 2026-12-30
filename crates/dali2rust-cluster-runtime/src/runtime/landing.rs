@@ -3,6 +3,7 @@ use std::collections::VecDeque;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use dali2rust_contracts::cluster_number;
+use dali2rust_contracts::msg::LevelTransition;
 use dali2rust_platform::liveness::monotonic_ms;
 
 use crate::frame::{Action, Command, LightVerb, SourceClass, Target};
@@ -61,12 +62,13 @@ struct Landed {
 }
 
 impl Landed {
-    fn target(&self) -> Target {
-        target_of(&self.command.action)
-    }
-
     const fn waits(&self) -> bool {
         matches!(self.turn, Turn::Queued(_))
+    }
+
+    fn may_follow(&self, other: &Self) -> bool {
+        let of_one_turn = self.gate.is_none() && self.turn == other.turn;
+        self.turn > other.turn || (of_one_turn && !is_relative(&other.command.action))
     }
 }
 
@@ -100,7 +102,7 @@ impl LandingLine {
 
     fn expire(&mut self, now_ms: u32) {
         let within = |landed: &Landed, life_ms| !reached(now_ms, landed.at_ms.wrapping_add(life_ms));
-        let one_waits = self.landed.iter().any(|landed| landed.waits() && within(landed, LONGEST_QUEUE_MS));
+        let one_waits = self.landed.iter().any(|landed| landed.gate.is_some() && landed.waits() && within(landed, LONGEST_QUEUE_MS));
         self.landed.retain(|landed| one_waits || within(landed, CONTEST_MS));
     }
 
@@ -110,7 +112,7 @@ impl LandingLine {
 
     fn note(&mut self, next: Landed) {
         self.landed.retain(|landed| {
-            landed.place > next.place || landed.turn > next.turn || !outdone(&landed.command, &next.command)
+            landed.place > next.place || landed.may_follow(&next) || !outdone(&landed.command, &next.command)
         });
         if self.landed.len() >= RECENT_COMMANDS {
             self.landed.pop_front();
@@ -130,7 +132,7 @@ impl LandingLine {
     fn undone(&self, at: usize) -> Option<(&Command, Gate)> {
         let landed = self.landed.get(at)?;
         let mut earlier = self.landed.iter().take(at);
-        let undone = earlier.any(|earlier| earlier.turn > landed.turn && undoes(&earlier.command.action, &landed.command.action));
+        let undone = earlier.any(|earlier| earlier.may_follow(landed) && undoes(&earlier.command.action, &landed.command.action));
         landed.gate.filter(|_| undone).map(|gate| (&landed.command, gate))
     }
 }
@@ -138,24 +140,18 @@ impl LandingLine {
 fn undoes(earlier: &Action, later: &Action) -> bool {
     let (of_earlier, of_later) = (target_of(earlier), target_of(later));
     if is_relative(later) {
-        return covers(of_earlier, of_later) && !is_relative(earlier) && moves_level(earlier);
+        return covers(of_earlier, of_later) && states_a_level(earlier);
     }
-    let one_field = (moves_level(earlier) && moves_level(later)) || (moves_colour(earlier) && moves_colour(later));
-    one_field && (covers(of_earlier, of_later) || covers(of_later, of_earlier))
+    covers(of_earlier, of_later) || covers(of_later, of_earlier)
 }
 
-fn moves_level(action: &Action) -> bool {
+const fn states_a_level(action: &Action) -> bool {
     match action {
-        Action::Light { verb: LightVerb::Setpoint(setpoint), .. } => setpoint.commanded_power().is_some(),
-        Action::Light { verb: LightVerb::Transition(_) | LightVerb::StopFade, .. } | Action::RecallScene { .. } => true,
-    }
-}
-
-fn moves_colour(action: &Action) -> bool {
-    match action {
-        Action::Light { verb: LightVerb::Setpoint(setpoint), .. } => setpoint.states_color(),
-        Action::Light { verb: LightVerb::Transition(_) | LightVerb::StopFade, .. } => false,
-        Action::RecallScene { .. } => true,
+        Action::Light { verb: LightVerb::Setpoint(setpoint), .. } => setpoint.dapc_level().is_some(),
+        Action::Light { verb: LightVerb::Transition(transition), .. } => {
+            matches!(transition, LevelTransition::RecallMaxLevel | LevelTransition::RecallMinLevel)
+        }
+        Action::Light { verb: LightVerb::StopFade, .. } | Action::RecallScene { .. } => false,
     }
 }
 

@@ -980,6 +980,20 @@ fn a_scene_a_person_recalls_is_answered_every_time_and_one_a_rule_recalled_until
     assert!(!answered(RuntimeSource::Rules, told(depth)));
 }
 
+#[test]
+fn a_scene_the_cluster_runs_again_is_answered_once() {
+    let h = harness("rules-scene-repeat");
+    publish_document(&h, 91, "rule \"сцена\" cooldown 0ms {\n  when scene(3) recalled\n  do lamp(6).level(33)\n}\n", 0);
+    assert!(recv_signal(&h, 91).error.is_none());
+    wait_revision(&h.store, 1);
+    let recalled = |repeat| {
+        let correlation = dali2rust_contracts::cluster_correlation(5, repeat);
+        publish_bus_event(&h, correlation, scene_recalled_by(RuntimeSource::Cluster));
+        recv_setpoint(&h).is_some()
+    };
+    assert_eq!([false, true, false].map(recalled), [true, false, true]);
+}
+
 fn siblings_answered(said: &str, answer: impl Fn(u8) -> String, correlation: impl Fn(u8) -> u64) -> usize {
     let h = harness(said);
     let rules: String = (0..8)

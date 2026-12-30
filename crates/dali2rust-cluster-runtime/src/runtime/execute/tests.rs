@@ -23,7 +23,7 @@ const LAMP: crate::frame::LampAddress = crate::frame::LampAddress { node: 1, ada
 const QUIET: Duration = Duration::from_millis(50);
 const PATIENCE: Duration = Duration::from_secs(2);
 
-struct Parts(Vec<ClusterPartView>);
+pub(in crate::runtime) struct Parts(pub(in crate::runtime) Vec<ClusterPartView>);
 
 impl ClusterPartReadPort for Parts {
     fn cluster_part(&self, kind: ClusterRecordKind, adapter: u8, local: u8) -> Option<ClusterPartView> {
@@ -37,7 +37,7 @@ impl ClusterPartReadPort for Parts {
     }
 }
 
-struct Settings(ClusterSettingsView);
+pub(in crate::runtime) struct Settings(pub(in crate::runtime) ClusterSettingsView);
 
 impl ClusterSettingsReadPort for Settings {
     fn cluster_settings_view(&self) -> ClusterSettingsView {

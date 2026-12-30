@@ -1,16 +1,21 @@
 use std::sync::atomic::Ordering::Relaxed;
 use std::time::Duration;
 
-use dali2rust_bus::BusFrame;
-use dali2rust_contracts::is_cluster_repeat;
+use dali2rust_bus::{BusChannel, BusConfig, BusFrame, BusHost, BusId, PublishResult};
+use dali2rust_contracts::bus::build_confirmation_envelope_with_product_error;
 use dali2rust_contracts::msg::{
-    BusCommandPayload, ColorMode, ColorValue, DaliTargetScope, LevelPreset, LevelTransition, LightSetpoint, Origin, PowerState,
+    BusCommandPayload, ColorMode, ColorValue, DaliTargetScope, DeliveryStatus, ErrorCode, LevelPreset, LevelTransition, LightSetpoint,
+    Origin, PowerState,
 };
+use dali2rust_contracts::{cluster_correlation, is_cluster_repeat};
 use dali2rust_domain::registry::ClusterSettingsView;
+use dali2rust_test_support::try_wait_until;
 
 use crate::frame::{Action, LightVerb, RecallScope, RecordRef};
 
-use super::super::execute::tests::{group, group_of, level, rig_with, scene, Rig, CHANNEL, SCENE};
+use super::super::execute::tests::{group, group_of, level, rig_with, scene, Parts, Rig, Settings, CHANNEL, SCENE};
+use super::super::hold::ForeignHold;
+use super::super::incoming::CommandIntake;
 use super::*;
 
 const NOW_MS: u32 = u32::MAX - 10;
@@ -59,6 +64,14 @@ fn red() -> Option<ColorValue> {
 
 fn colour_only() -> LightSetpoint {
     LightSetpoint { power: PowerState::Unknown, level: None, color: red() }
+}
+
+fn colour() -> Action {
+    to_channel(LightVerb::Setpoint(colour_only()))
+}
+
+const fn on() -> LightSetpoint {
+    LightSetpoint { power: PowerState::On, level: None, color: None }
 }
 
 fn levels(rig: &Rig, count: usize) -> Vec<Option<u8>> {
@@ -129,12 +142,45 @@ fn a_late_step_is_lost_to_a_newer_level_and_a_step_runs_again_only_after_a_level
     landing.ran_at(0, NOW_MS);
     landing.land_at(FIRST, &command(6, step()), HEARD, NOW_MS);
     forwarded(&landing, 7, step());
-    landing.land_at(FIRST, &command(3, to_channel(LightVerb::Setpoint(colour_only()))), HEARD, NOW_MS);
-    assert_eq!(rig.published(3).len(), 3, "the level, one step, the colour");
+    assert_eq!(rig.published(2).len(), 2, "the level and one step");
     let recall = to_channel(LightVerb::Transition(LevelTransition::RecallMaxLevel));
     landing.land_at(SECOND, &command(6, recall), HEARD, NOW_MS);
     assert_eq!(rig.published(2).len(), 2, "the recall and the step after it");
     assert_eq!(rig.read(|c| &c.commands_run_again_total), 1);
+}
+
+#[test]
+fn a_step_is_not_doubled_behind_a_command_that_may_have_left_the_level_as_it_was() {
+    let recall = Action::RecallScene { scene: SCENE, scope: RecallScope::Node };
+    for late in [colour(), to_channel(LightVerb::Setpoint(on())), recall] {
+        let rig = node();
+        let landing = landing(&rig);
+        landing.land_at(SECOND, &command(5, step()), HEARD, NOW_MS);
+        assert!(landing.land_at(FIRST, &command(4, late.clone()), HEARD, NOW_MS).is_some());
+        rig.published(2);
+        assert_eq!(rig.read(|c| &c.commands_run_again_total), 0, "{late:?}");
+    }
+}
+
+#[test]
+fn a_colour_and_a_level_run_again_behind_each_other_because_each_stops_the_other_s_fade() {
+    for (newer, older, ran) in [(at(50), colour(), [Some(50), None, Some(50)]), (colour(), at(50), [None, Some(50), None])] {
+        let rig = node();
+        let landing = landing(&rig);
+        landing.land_at(SECOND, &command(5, newer), HEARD, NOW_MS);
+        landing.land_at(FIRST, &command(4, older), HEARD, NOW_MS);
+        assert_eq!(levels(&rig, 3), ran);
+    }
+}
+
+#[test]
+fn lamps_switched_on_without_a_level_are_switched_on_again_behind_an_older_off() {
+    let rig = node();
+    let landing = landing(&rig);
+    let off = LightSetpoint::from_level(0, None);
+    landing.land_at(SECOND, &command(5, to_channel(LightVerb::Setpoint(on()))), HEARD, NOW_MS);
+    landing.land_at(FIRST, &command(4, to_channel(LightVerb::Setpoint(off))), HEARD, NOW_MS);
+    assert_eq!(levels(&rig, 3), [None, Some(0), None]);
 }
 
 #[test]
@@ -202,8 +248,31 @@ fn a_command_the_wire_s_owner_runs_is_only_followed_by_what_this_node_ran_after_
     assert_eq!(landing.land_at(FIRST, &command(3, at(50)), Way::ByAnother, NOW_MS), None);
     assert_eq!(levels(&rig, 2), [Some(200), Some(200)]);
     landing.land_at(FIRST, &command(4, at(70)), Way::ByAnother, NOW_MS);
+    landing.ran_now();
     forwarded(&landing, 5, at(90));
+    forwarded(&landing, 6, step());
     rig.published(0);
+}
+
+#[test]
+fn a_command_the_wire_s_owner_runs_may_have_come_after_the_frame_this_node_hears_of_next() {
+    for (newer, again) in [(at(90), [Some(90), Some(20)].as_slice()), (step(), &[])] {
+        let rig = node();
+        let landing = landing(&rig);
+        landing.land_at(SECOND, &command(4, at(70)), Way::ByAnother, NOW_MS);
+        forwarded(&landing, 5, newer);
+        forwarded(&landing, 6, at(20));
+        assert_eq!(levels(&rig, again.len()), again);
+    }
+}
+
+#[test]
+fn a_command_the_wire_s_owner_runs_is_remembered_no_longer_than_the_contest() {
+    let rig = node();
+    let landing = landing(&rig);
+    landing.land_at(SECOND, &command(6, at(70)), Way::ByAnother, NOW_MS);
+    assert!(landing.land_at(FIRST, &command(5, at(50)), HEARD, NOW_MS.wrapping_add(CONTEST_MS)).is_some());
+    assert_eq!(levels(&rig, 1), [Some(50)]);
 }
 
 #[test]
@@ -291,7 +360,6 @@ fn a_command_nobody_heard_of_again_is_not_waited_for_without_end() {
 fn a_command_folded_into_the_next_one_ran_when_that_one_did() {
     let rig = node();
     let landing = landing(&rig);
-    let colour = || to_channel(LightVerb::Setpoint(colour_only()));
     landing.land_at(SECOND, &command(1, colour()), HEARD, NOW_MS);
     landing.land_at(SECOND, &command(2, at(30)), HEARD, NOW_MS);
     landing.ran_at(1, NOW_MS);
@@ -332,6 +400,36 @@ fn a_command_displaced_in_the_line_by_the_hand_still_stands_before_an_older_one(
     landing.line().ran(0..=0, NOW_MS);
     assert_eq!(landing.land_at(FIRST, &command(4, at(200)), HEARD, NOW_MS), None);
     assert_eq!(levels(&rig, 1), [Some(50)]);
+}
+
+#[test]
+fn a_command_the_line_displaced_has_run_and_one_it_refused_has_not() {
+    let (parts, settings) = (vec![group(0, LOCAL_GROUP, true)], ClusterSettingsView::default());
+    for (code, remembered) in [(ErrorCode::Superseded, vec![Turn::Ran(1)]), (ErrorCode::Conflict, Vec::new())] {
+        let rig = rig_with(parts.clone(), settings.clone());
+        let (_host, publisher, confirmations) = BusHost::spawn(BusConfig::default(), |reg| reg.subscribe_confirmations(1));
+        let intake = CommandIntake {
+            publisher: publisher.clone(),
+            bus_id: BusId(1),
+            execution: Arc::clone(&rig.execution),
+            settings: Arc::new(Settings(settings.clone())),
+            parts: Arc::new(Parts(parts.clone())),
+            confirmations,
+            hold: Arc::new(ForeignHold::new()),
+            landing: Arc::new(landing(&rig)),
+        };
+        intake.landing.land_at(SECOND, &command(5, at(50)), HEARD, NOW_MS);
+        let error = Some((code, "told by the line"));
+        let answer = build_confirmation_envelope_with_product_error(cluster_correlation(0, false), DeliveryStatus::ExecutionFailed, 0, 0, error);
+        assert_eq!(publisher.try_publish(BusChannel::Confirmations, BusFrame::confirmation(answer)), PublishResult::Queued);
+        let heard = || {
+            intake.drain_confirmations();
+            rig.read(|c| &c.commands_rejected_total) == 1
+        };
+        assert!(try_wait_until(heard, PATIENCE), "{code:?}");
+        let turns: Vec<Turn> = intake.landing.line().landed.iter().map(|landed| landed.turn).collect();
+        assert_eq!(turns, remembered, "{code:?}");
+    }
 }
 
 #[test]
@@ -425,7 +523,7 @@ impl Lamp {
             BusCommandPayload::DaliRecallLevelPresetCommand(command) => self.take_level(format!("{:?}", command.preset)),
             BusCommandPayload::DaliStepCommand(_) => self.steps += 1,
             BusCommandPayload::DaliRecallSceneCommand(_) => {
-                *self = Self { level: "scene".to_owned(), steps: 0, colour: "scene".to_owned() };
+                *self = Self { level: "scene".to_owned(), steps: self.steps, colour: "scene".to_owned() };
             }
             other => panic!("{other:?} is no command of the contest"),
         }

@@ -305,21 +305,26 @@ that ran on its wire, for a quarter of a second after they ran, and with each th
 had there. A turn is known in advance for a command that waits in the DALI worker's line,
 because the worker never reorders two lamp-driving frames, and from the applied event for
 one given here by hand, by a rule or by a foreign master, which the wire executed before the
-cluster heard it. A command that comes is compared with the remembered ones:
+cluster heard it. A command nobody reports about is waited for a second at most. A command
+that comes is compared with the remembered ones:
 
 - one older than a command that states everything it would is left undone
   (`overtaken_total` of `/api/v1/stats/causes`). A schedule's command never makes an
   operator's one undone, because the operator's also stops the schedules;
-- where an older command has its turn after a newer one and moves the same field of the same
-  lamps, the newer runs again behind it, and so does every one after that which the repeat
-  would undo (`run_again_total`). A command that had its turn after the neighbour's is let
-  be, so the hand on a slider is not answered by its earlier position;
-- a step or a dim runs again only behind a level that undid it: the level set the lamps
-  anew, so the step is still one step.
+- where an older command has its turn after a newer one of the same lamps, the newer runs
+  again behind it, and so does every one after that which the repeat would undo
+  (`run_again_total`). A level and a colour are no exception: the activation of either stops
+  the fade of the other ([ADR-026](ADR-026-dt8-colour-activation.md)). A command that had its
+  turn after the neighbour's is let be, so the hand on a slider is not answered by its
+  earlier position;
+- a step or a dim runs again only behind a command that states a level, because that one set
+  the lamps anew and the step is still one step.
 
 A repeat is a target of its own for the DALI worker: it never displaces a command that waits
-in the line. On a shared wire the node that repeats says so with a wire note, as it does for
-every frame no command of the cluster stands for.
+in the line. A rule that answers the recall of a scene does not hear a repeat. On a shared
+wire the node that repeats says so with a wire note, as it does for every frame no command
+of the cluster stands for; and it takes a neighbour's command to have run after the next
+frame it hears of, because the two may have met on the wire.
 
 So every wire ends at the same command whatever course the datagrams took. The order
 decides only inside the quarter of a second. Later than that a command runs as it comes: a
@@ -331,8 +336,14 @@ What stays open:
 - two channels that hold one lamp are different targets and are not compared;
 - a command whose both copies were lost is in no order at all;
 - more than sixteen commands inside the quarter of a second: the oldest are forgotten;
-- a step of all lamps against a level of one channel given in the same moment: repeating the
-  step would be a second step for the other channels, so that channel may end one step apart;
+- a step against a command given in the same moment that may leave the level of a lamp as it
+  is: a scene, power on without a level, a level of only some of the lamps the step moves.
+  Repeating the step could be a second one, so a wire may end one step apart;
+- a level and, in the same moment, a colour alone after it: the colour stops the level's
+  fade where it has got to, on each wire at its own point, as it does on one wire;
+- a level left undone because the lamps were switched off in the same moment: they are dark
+  on every wire, but on this one the next power on without a level brings back the level
+  before it;
 - two nodes on one wire: the newer command runs again as soon as the older is heard, and the
   neighbour's frame of the older one may still come after it.
 
