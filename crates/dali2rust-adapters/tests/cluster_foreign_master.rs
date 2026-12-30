@@ -10,7 +10,7 @@ use dali2rust_bus::BusConfig;
 use dali2rust_cluster_runtime::frame::{decode, Command, Frame, SourceClass};
 use dali2rust_cluster_runtime::presence::PresenceTiming;
 use dali2rust_cluster_runtime::relay::RelayComposition;
-use dali2rust_test_support::{spin_until, try_wait_until, ClusterHub, ClusterHubBinder, HubDatagram, MockNetworkLink, SharedWire, Speaker};
+use dali2rust_test_support::{remains_false_for, spin_until, try_wait_until, ClusterHub, ClusterHubBinder, HubDatagram, MockNetworkLink, SharedWire, Speaker};
 use serde_json::{json, Value};
 
 const PULSE_PERIOD_MS: u32 = 250;
@@ -368,12 +368,15 @@ fn set_channel(node: &Node, level: u8) {
     node.send("PUT", "/api/v1/cluster/channels/2/target-state", &json!({ "power": "on", "level": level }).to_string());
 }
 
-fn end_at(cluster: &Cluster, last: u16) {
-    let ended = |wire: &Wire| wire.frames().last().map(|heard| heard.frame) == Some(last);
-    let both = || ended(&cluster.shared) && ended(&cluster.apart);
-    assert!(try_wait_until(both, SETTLE), "shared {:04X?}, apart {:04X?}", cluster.shared.frames(), cluster.apart.frames());
-    std::thread::sleep(PAST_THE_CONTEST);
-    assert!(both(), "moved on: shared {:04X?}, apart {:04X?}", cluster.shared.frames(), cluster.apart.frames());
+fn last_frames_once_quiet(cluster: &Cluster) -> [Option<u16>; 2] {
+    let wires = [&cluster.shared, &cluster.apart];
+    let carried = || wires.map(|wire| wire.frames().len());
+    let quiet = || {
+        let before = carried();
+        remains_false_for(|| carried() != before, PAST_THE_CONTEST)
+    };
+    assert!(try_wait_until(quiet, SETTLE), "the wires never fall quiet: {:?}", carried());
+    wires.map(|wire| wire.frames().last().map(|heard| heard.frame))
 }
 
 #[test]
@@ -387,10 +390,12 @@ fn a_repeat_beside_the_owner_is_noted_and_never_comes_back_as_a_foreign_command(
             assert!(older.wait_held(SETTLE).is_some(), "the third node's command is on its way");
             set_channel(&cluster.beside, 50);
             set_channel(&cluster.beside, 100);
-            std::thread::sleep(PAST_THE_ECHO);
+            let last = || cluster.shared.frames().last().map(|heard| heard.frame);
+            assert!(try_wait_until(|| last() == Some(GROUP_5_DAPC_100), SETTLE), "{:04X?}", cluster.shared.frames());
+            assert!(remains_false_for(|| last() != Some(GROUP_5_DAPC_100), PAST_THE_ECHO), "the older command is still held");
             older.release();
         });
-        end_at(&cluster, GROUP_5_DAPC_100);
+        assert_eq!(last_frames_once_quiet(&cluster), [Some(GROUP_5_DAPC_100); 2]);
         repeats(&cluster.beside) > 0
     });
     assert!(repeated, "no older command ever crossed the one beside the owner: {:04X?}", cluster.shared.frames());
@@ -408,9 +413,8 @@ fn a_foreign_command_held_while_a_neighbour_s_runs_is_run_again_and_every_wire_e
         set_channel(&cluster.third, 200);
         let forwarded = || cluster.third.sent_frames().contains(&GROUP_5_DAPC_50) && cluster.third.sent_frames().contains(&GROUP_5_DAPC_200);
         assert!(try_wait_until(forwarded, SETTLE), "{:04X?}", cluster.third.sent_frames());
-        std::thread::sleep(PAST_THE_CONTEST);
-        let last = |wire: &Wire| wire.frames().last().map(|heard| heard.frame);
-        assert_eq!(last(&cluster.shared), last(&cluster.apart), "shared {:04X?}, apart {:04X?}", cluster.shared.frames(), cluster.apart.frames());
+        let [shared, apart] = last_frames_once_quiet(&cluster);
+        assert_eq!(shared, apart, "shared {:04X?}, apart {:04X?}", cluster.shared.frames(), cluster.apart.frames());
         repeats(&cluster.owner) > 0
     });
     assert!(repeated, "the neighbour's command never ran inside the hold: {:04X?}", cluster.shared.frames());
