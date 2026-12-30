@@ -11,7 +11,7 @@ use dali2rust_adapters::host_node::{
 };
 use dali2rust_adapters::http::host::{run_blocking, HostServer};
 use dali2rust_adapters::{
-    build_router_with_bus_and_transport, ButtonFirmwareOptions, HardwareDisplay, StackOptions, StaticAsset,
+    build_router_with_bus_and_transport, HardwareDisplay, StackOptions, StaticAsset,
 };
 use dali2rust_platform::net::{ipv4_text, mac_text};
 use dali2rust_test_support::NorFlash;
@@ -269,10 +269,6 @@ fn print_banner(addr: &str, bench_fleet: bool, web_assets: &[StaticAsset], host:
     println!("  console (stdin): {CONSOLE_HELP}");
 }
 
-fn button_firmware() -> ButtonFirmwareOptions {
-    ButtonFirmwareOptions { flash: Some(Arc::<NorFlash>::default()), clock: None }
-}
-
 fn main() {
     let addr = http_addr();
     let dist_gz =
@@ -282,7 +278,7 @@ fn main() {
     let host = host_options();
     let transport = Arc::new(Mutex::new(sim_transport(bench_fleet)));
     let console_transport = Arc::clone(&transport);
-    let options = host.apply(StackOptions { web_assets, button_firmware: button_firmware(), ..StackOptions::default() });
+    let options = host.apply(StackOptions { web_assets, button_flash: Some(Arc::<NorFlash>::default()), ..StackOptions::default() });
     let (router, ws_hub, runtime) =
         build_router_with_bus_and_transport(DEV_SERVER_VERSION, transport, HardwareDisplay::none(), options);
 

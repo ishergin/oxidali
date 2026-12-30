@@ -63,14 +63,9 @@ pub struct StackOptions {
     pub poller_config: dali2rust_poller_runtime::PollerConfig,
     pub mqtt_client: Option<dali2rust_platform::mqtt::MqttClientBundle>,
     pub firmware_update: Option<crate::ota::FirmwareUpdatePorts>,
-    pub button_firmware: ButtonFirmwareOptions,
-    pub cluster: ClusterComposition,
-}
-
-#[derive(Clone, Default)]
-pub struct ButtonFirmwareOptions {
-    pub flash: Option<Arc<dyn dali2rust_bsp::slice_store_core::RawFlash>>,
+    pub button_flash: Option<Arc<dyn dali2rust_bsp::slice_store_core::RawFlash>>,
     pub clock: Option<Arc<dyn dali2rust_platform::clock::Clock>>,
+    pub cluster: ClusterComposition,
 }
 
 impl Default for StackOptions {
@@ -90,7 +85,8 @@ impl Default for StackOptions {
             poller_config: dali2rust_poller_runtime::PollerConfig::default(),
             mqtt_client: None,
             firmware_update: None,
-            button_firmware: ButtonFirmwareOptions::default(),
+            button_flash: None,
+            clock: None,
             cluster: ClusterComposition::default(),
         }
     }
@@ -101,7 +97,7 @@ struct PostBootOptions {
     gauges: http_bridges::PlatformGauges,
     web_assets: &'static [StaticAsset],
     firmware_update: Option<crate::ota::FirmwareUpdatePorts>,
-    button_clock: Arc<dyn dali2rust_platform::clock::Clock>,
+    clock: Arc<dyn dali2rust_platform::clock::Clock>,
     cluster: ClusterComposition,
 }
 
@@ -130,7 +126,8 @@ fn split_options(version: &'static str, options: StackOptions) -> (BootArgs, Pos
         poller_config,
         mqtt_client,
         firmware_update,
-        button_firmware,
+        button_flash,
+        clock,
         cluster,
     } = options;
     let args = BootArgs {
@@ -144,11 +141,11 @@ fn split_options(version: &'static str, options: StackOptions) -> (BootArgs, Pos
         poller_config,
         controller_hardware_id: network_link.as_ref().and_then(|l| l.hardware_address()),
         mqtt_client,
-        button_flash: button_firmware.flash,
+        button_flash,
     };
-    let button_clock = button_firmware.clock.unwrap_or_else(|| Arc::new(dali2rust_dali_runtime::StdClock::new()));
+    let clock = clock.unwrap_or_else(|| Arc::new(dali2rust_dali_runtime::StdClock::new()));
     let gauges = http_bridges::PlatformGauges { heap: heap_stats, cpu: cpu_load, link: network_link };
-    (args, PostBootOptions { runtime_config, gauges, web_assets, firmware_update, button_clock, cluster })
+    (args, PostBootOptions { runtime_config, gauges, web_assets, firmware_update, clock, cluster })
 }
 
 pub fn build_router_with_bus_and_transport<T: DaliTransport + Send + 'static>(
@@ -158,12 +155,10 @@ pub fn build_router_with_bus_and_transport<T: DaliTransport + Send + 'static>(
     options: StackOptions,
 ) -> (Router, Arc<WsHub>, Box<BusStackRuntime>) {
     let (mut booted, rest) = boot_from_options(version, options);
-    let clock: Arc<dyn dali2rust_platform::clock::Clock> =
-        Arc::new(dali2rust_dali_runtime::StdClock::new());
     let cluster_seams = ClusterSeams::new(&rest.cluster);
     let controller_summary = controller_summary_source(&booted, rest.gauges.link.clone(), &cluster_seams);
     let (workers, read_models) =
-        spawn_fleet((version, transport, hardware_display), &mut booted, &rest, &clock, cluster_seams);
+        spawn_fleet((version, transport, hardware_display), &mut booted, &rest, cluster_seams);
     let (rules, rooms) = (rules_http_deps(&booted), rooms_http_state(&booted));
     let router = assemble_router(
         RouterParts {
@@ -196,7 +191,6 @@ fn spawn_fleet<T: DaliTransport + Send + 'static>(
     (version, transport, hardware_display): (&'static str, Arc<Mutex<T>>, HardwareDisplay),
     booted: &mut BootedStack,
     rest: &PostBootOptions,
-    clock: &Arc<dyn dali2rust_platform::clock::Clock>,
     cluster_seams: ClusterSeams,
 ) -> (workers::SpawnedWorkers, ReadModelPorts) {
     let WorkerChannels { pipeline, services, ws_ev, cluster, rooms } =
@@ -211,7 +205,7 @@ fn spawn_fleet<T: DaliTransport + Send + 'static>(
         booted,
         rest,
         (counter_handles, cluster_seams),
-        clock,
+        &rest.clock,
         Arc::clone(&workers.arbitration_transitions),
     );
     workers.ws_worker = Some(spawn_websocket_worker(&booted.ws, ws_ev, &read_models, &booted.registry.deps.store));
@@ -433,7 +427,7 @@ fn button_update_seams(rest: &PostBootOptions, booted: &BootedStack) -> ButtonUp
     ButtonUpdateSeams {
         bus_id: booted.bus_id,
         correlation: Arc::clone(&booted.dispatch.correlation),
-        clock: Arc::clone(&rest.button_clock),
+        clock: Arc::clone(&rest.clock),
         role: Arc::clone(&booted.registry.deps.store) as _,
         shared: Arc::clone(&booted.button_updates),
     }
@@ -894,7 +888,8 @@ pub struct HttpTestPorts {
     pub cpu_load: Option<Arc<dyn dali2rust_platform::cpu_load::CpuLoadPort>>,
     pub poller_config: dali2rust_poller_runtime::PollerConfig,
     pub display_panel: Option<Arc<Mutex<dyn dali2rust_display_runtime::DisplayPanel>>>,
-    pub button_firmware: ButtonFirmwareOptions,
+    pub button_flash: Option<Arc<dyn dali2rust_bsp::slice_store_core::RawFlash>>,
+    pub clock: Option<Arc<dyn dali2rust_platform::clock::Clock>>,
     pub cluster: Option<ClusterComposition>,
 }
 
@@ -926,7 +921,8 @@ pub fn build_http_test_stack<T: DaliTransport + Send + 'static>(
             network_link: ports.network_link,
             cpu_load: ports.cpu_load,
             firmware_update: Some(crate::ota::FirmwareUpdatePorts::host()),
-            button_firmware: ports.button_firmware,
+            button_flash: ports.button_flash,
+            clock: ports.clock,
             cluster: ports.cluster.unwrap_or_default(),
             ..StackOptions::default()
         },

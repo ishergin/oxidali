@@ -285,7 +285,7 @@ async fn bus_loses_power(world: &mut DaliWorld, seconds: u64) {
 async fn half_an_hour(world: &mut DaliWorld) {
     let mut wire = wire(world);
     wire.rig.bus.run_for(HALF_AN_HOUR.as_secs() * SECOND);
-    world.button_storage.clock.skip(HALF_AN_HOUR);
+    world.clock.skip(HALF_AN_HOUR);
 }
 
 // KEYPAD-104 KEYPAD-105 KEYPAD-106 KEYPAD-107 KEYPAD-108 KEYPAD-109 KEYPAD-110 KEYPAD-111 KEYPAD-113 KEYPAD-115 KEYPAD-116 KEYPAD-117 KEYPAD-118 KEYPAD-119 KEYPAD-120 KEYPAD-122 KEYPAD-123 KEYPAD-124 KEYPAD-125 KEYPAD-144 KEYPAD-145 KEYPAD-146

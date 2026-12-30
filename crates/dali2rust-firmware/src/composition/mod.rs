@@ -147,21 +147,20 @@ fn stack_options(
         web_assets: crate::web_assets::WEB_ASSETS,
         mqtt_client: mqtt_client(),
         firmware_update: firmware_update_ports(),
-        button_firmware: button_firmware_region(),
+        button_flash: button_flash(),
         cluster: cluster_composition(),
         ..StackOptions::default()
     }
 }
 
 #[cfg(target_os = "espidf")]
-fn button_firmware_region() -> dali2rust_adapters::ButtonFirmwareOptions {
-    let flash = crate::persistence_store::mount_button_firmware_region();
-    dali2rust_adapters::ButtonFirmwareOptions { flash, clock: None }
+fn button_flash() -> Option<Arc<dyn dali2rust_bsp::slice_store_core::RawFlash>> {
+    crate::persistence_store::mount_button_firmware_region()
 }
 
 #[cfg(not(target_os = "espidf"))]
-fn button_firmware_region() -> dali2rust_adapters::ButtonFirmwareOptions {
-    dali2rust_adapters::ButtonFirmwareOptions::default()
+const fn button_flash() -> Option<Arc<dyn dali2rust_bsp::slice_store_core::RawFlash>> {
+    None
 }
 
 #[cfg(target_os = "espidf")]

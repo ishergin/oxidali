@@ -19,7 +19,7 @@ use dali2rust_platform::cpu_load::CpuLoadPort;
 use dali2rust_platform::dali::DaliTransport;
 use dali2rust_platform::net::NetworkLink;
 use dali2rust_platform::slice_store::SliceStore;
-use dali2rust_test_support::MockNetworkLink;
+use dali2rust_test_support::{MockNetworkLink, SkippingClock};
 
 pub mod button_wire;
 pub mod held_flash;
@@ -89,6 +89,7 @@ pub struct DaliWorld {
     pub peer: Option<dali2rust_test_support::FakePeerController>,
     pub cluster: Option<steps::cluster_steps::ClusterRig>,
     pub button_storage: held_flash::ButtonStorage,
+    pub clock: Arc<SkippingClock>,
     pub button: Option<steps::button_steps::ButtonRig>,
     pub button_wire: Option<Arc<Mutex<button_wire::ButtonWire>>>,
     pub others: BTreeMap<String, other_controller::OtherController>,
@@ -140,6 +141,7 @@ impl DaliWorld {
             peer: None,
             cluster: None,
             button_storage: held_flash::ButtonStorage::default(),
+            clock: Arc::default(),
             button: None,
             button_wire: None,
             others: BTreeMap::new(),
@@ -256,7 +258,8 @@ impl DaliWorld {
             cpu_load: self.cpu_load.clone().map(|load| load as Arc<dyn CpuLoadPort>),
             poller_config: self.poller_config,
             display_panel: Some(display_panel),
-            button_firmware: self.button_storage.options(),
+            button_flash: Some(self.button_storage.flash()),
+            clock: Some(Arc::clone(&self.clock) as _),
             cluster: self.cluster.as_ref().map(steps::cluster_steps::ClusterRig::composition),
         }
     }
