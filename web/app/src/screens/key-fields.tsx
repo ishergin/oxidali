@@ -1,4 +1,5 @@
-import type { ComponentChildren } from 'preact'
+import type { ComponentChildren, TargetedEvent } from 'preact'
+import { useState } from 'preact/hooks'
 
 import type { ButtonStep, KeyStep, KeyTarget } from '../api/types'
 import { LEVEL_MAX, SCENE_COUNT } from '../format'
@@ -62,6 +63,19 @@ export function YesNo({ label, value, change }: { label: string; value: boolean;
   )
 }
 
+export function useTyped(value: string, read: (raw: string) => void) {
+  const [typed, type] = useState<string | null>(null)
+  return {
+    value: typed ?? value,
+    onInput: (e: TargetedEvent<HTMLInputElement>) => type(e.currentTarget.value),
+    onChange: (e: TargetedEvent<HTMLInputElement>) => {
+      read(e.currentTarget.value)
+      type(null)
+    },
+    onBlur: () => type(null),
+  }
+}
+
 export function Num({
   label,
   value,
@@ -81,6 +95,7 @@ export function Num({
     const typed = Math.round(Number(raw))
     if (raw !== '' && typed >= min && typed <= max) change(typed)
   }
+  const typed = useTyped(String(value), read)
   return (
     <input
       class="num"
@@ -89,11 +104,7 @@ export function Num({
       min={min}
       max={max}
       step={step}
-      value={value}
-      onChange={(e) => {
-        read(e.currentTarget.value)
-        e.currentTarget.value = String(value)
-      }}
+      {...typed}
     />
   )
 }

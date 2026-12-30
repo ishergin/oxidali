@@ -1915,6 +1915,40 @@ export type KeyTarget =
   | { scope: 'broadcast'; adapter_id: number }
   | { scope: 'cluster_channel'; id: number }
 
+export type RoomTarget = Exclude<KeyTarget, { scope: 'broadcast' }>
+
+export interface RoomRow {
+  target: RoomTarget
+  usual: number | null
+  night: number | null
+  pause_ms: number | null
+}
+
+export interface RoomLampElsewhere {
+  adapter_id: number
+  id: number
+  room_id: number
+}
+
+export type RoomRowRead = RoomRow & { missing: boolean; elsewhere: RoomLampElsewhere[] }
+
+export interface Room {
+  id: number
+  revision: number
+  name: string
+  off_order: 'reversed' | 'same'
+  pause_ms: number
+  rows: RoomRowRead[]
+}
+
+export type RoomBody = Omit<Room, 'id' | 'rows'> & { rows: RoomRow[] }
+
+export interface RoomList {
+  limits: { rooms: number; rows: number }
+  diagnostic: 'unreadable' | 'damaged' | 'newer_version' | null
+  rooms: Room[]
+}
+
 export type KeyStep = {
   command: string
   target?: KeyTarget

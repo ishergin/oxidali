@@ -6,6 +6,8 @@ export interface Route {
     | 'input-devices'
     | 'input-device'
     | 'lamps'
+    | 'rooms'
+    | 'room'
     | 'groups'
     | 'scenes'
     | 'scene'
@@ -41,6 +43,8 @@ const ROUTES: { re: RegExp; name: Route['name']; keys: string[] }[] = [
   { re: /^\/input-devices\/(\d+)$/, name: 'input-device', keys: ['short'] },
   { re: /^\/input-devices\/(\d+)\/(\d+|settings|statistics|keys)$/, name: 'input-device', keys: ['short', 'instance'] },
   { re: /^\/lamps$/, name: 'lamps', keys: [] },
+  { re: /^\/rooms$/, name: 'rooms', keys: [] },
+  { re: /^\/rooms\/(\d+)$/, name: 'room', keys: ['id'] },
   { re: /^\/groups$/, name: 'groups', keys: [] },
   { re: /^\/scenes$/, name: 'scenes', keys: [] },
   { re: /^\/scenes\/(\d+)$/, name: 'scene', keys: ['id'] },

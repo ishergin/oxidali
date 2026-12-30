@@ -17,6 +17,8 @@ import { Groups } from './screens/groups'
 import { HclScheduleEditor, HclSchedules } from './screens/hcl'
 import { Lamps } from './screens/lamps'
 import { Operations } from './screens/operations'
+import { RoomScreen } from './screens/room-detail'
+import { RoomsScreen } from './screens/rooms'
 import { RulesScreen } from './screens/rules'
 import { Scenes } from './screens/scenes'
 import { SettingsHomeAssistant } from './screens/settings-home-assistant'
@@ -50,6 +52,7 @@ const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
       { href: '#/', icon: '▦', label: 'Dashboard', match: ['dashboard'] },
       { href: '#/devices', icon: '◧', label: 'Physical devices', match: ['devices', 'device'] },
       { href: '#/lamps', icon: '◍', label: 'Virtual lamps', match: ['lamps'] },
+      { href: '#/rooms', icon: '⌑', label: 'Rooms', match: ['rooms', 'room'] },
       { href: '#/input-devices', icon: '⌘', label: 'Input devices', match: ['input-devices', 'input-device'] },
       { href: '#/groups', icon: '⊞', label: 'Groups', match: ['groups'] },
       { href: '#/scenes', icon: '✦', label: 'Scenes', match: ['scenes', 'scene'] },
@@ -187,6 +190,10 @@ function Screen() {
       )
     case 'lamps':
       return <Lamps />
+    case 'rooms':
+      return <RoomsScreen />
+    case 'room':
+      return <RoomScreen key={r.params.id} id={Number(r.params.id)} />
     case 'groups':
       return <Groups />
     case 'scenes':

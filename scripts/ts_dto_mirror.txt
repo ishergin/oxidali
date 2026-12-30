@@ -104,6 +104,7 @@ KeyDetailDto KeyDetail
 KeyDto KeyRow
 KeyIndicatorDto KeyIndicator
 KeyStepDto KeyStep
+LampElsewhereDto RoomLampElsewhere
 LampMarkDto ClusterPartLampMark
 LevelRequest DaliLevelRequest
 LuminaireMaintenanceDto LuminaireMaintenance
@@ -145,6 +146,8 @@ RegistryDto RegistryCounters
 RestoreScopeRequest RestoredSlices
 RgbBody Rgb
 RgbDto Rgb
+RoomDto Room
+RoomRowDto RoomRowRead
 RulesWorkerDto RulesWorkerCounters
 SceneDto Scene
 SceneMatrixDto SceneMatrix

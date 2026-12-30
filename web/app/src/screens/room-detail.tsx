@@ -1,0 +1,344 @@
+import { useEffect, useState } from 'preact/hooks'
+
+import { api } from '../api/client'
+import type { Room, RoomList, RoomRow, RoomRowRead } from '../api/types'
+import { useConfirmTap } from '../components/ui'
+import { LEVEL_MAX } from '../format'
+import { usePoll } from '../hooks'
+import { holdRoute, nav } from '../router'
+import { Num, Select, useTyped } from './key-fields'
+import { type Lights, useLights } from './key-names'
+import { targetName } from './key-view'
+import { useLeaveGuard } from './leave-guard'
+import { LevelCell, LightName, ShowHeld, Strip, TableNotes, useStandby, whyRefused } from './room-parts'
+import {
+  COLUMNS,
+  NAME_PROBLEMS,
+  NO_EDITS,
+  START_LEVEL,
+  bodyOf,
+  moved,
+  nameProblem,
+  pauseOf,
+  pauseText,
+  rowKey,
+  sentence,
+  standsIn,
+  stillToSave,
+  withChange,
+  withEdit,
+  withRooms,
+  withRow,
+  withoutRow,
+} from './rooms-view'
+
+const OFF_ORDERS = [
+  ['reversed', 'from the bottom'],
+  ['same', 'from the top too'],
+] as const
+
+const LIGHT_WIDTHS = ['92px', 'auto', '26%', '26%', '136px', '54px']
+
+function Pause({ label, value, placeholder, disabled, change }: { label: string; value: number | null; placeholder?: string; disabled?: boolean; change: (ms: number | null) => void }) {
+  const typed = useTyped(pauseText(value), (raw) => {
+    const ms = pauseOf(raw)
+    if (ms !== undefined) change(ms)
+  })
+  return (
+    <input
+      class="num"
+      inputMode="decimal"
+      aria-label={label}
+      placeholder={placeholder}
+      disabled={disabled}
+      {...typed}
+    />
+  )
+}
+
+function AddLight({ room, rooms, lights, locked, add, close }: { room: Room; rooms: readonly Room[]; lights: Lights; locked: boolean; add: (row: RoomRow) => void; close: () => void }) {
+  const [picked, pick] = useState('')
+  const [levels, setLevels] = useState({ usual: START_LEVEL.usual, night: 0 })
+  const taken = standsIn(rooms)
+  const free = lights.forRooms.map((group) => ({ ...group, options: group.options.filter(({ value }) => !taken.has(rowKey(value))) }))
+  const elsewhere = lights.forRooms.flatMap(({ options }) => options).filter(({ value }) => (taken.get(rowKey(value))?.id ?? room.id) !== room.id)
+  const choices = free.flatMap(({ options }) => options)
+  const target = choices.find(({ value }) => rowKey(value) === picked)?.value
+  return (
+    <fieldset class="panel" disabled={locked}>
+      <select class="sel" aria-label="Light" value={picked} onChange={(e) => pick(e.currentTarget.value)}>
+        <option value="">{choices.length > 0 ? 'Choose a light' : 'No light is free'}</option>
+        {free
+          .filter(({ options }) => options.length > 0)
+          .map(({ label, options }) => (
+            <optgroup key={label} label={label}>
+              {options.map((option) => (
+                <option key={rowKey(option.value)} value={rowKey(option.value)}>
+                  {option.label}
+                </option>
+              ))}
+            </optgroup>
+          ))}
+        {elsewhere.length > 0 && (
+          <optgroup label="In another room">
+            {elsewhere.map((option) => (
+              <option key={rowKey(option.value)} disabled>
+                {option.label}, in {taken.get(rowKey(option.value))?.name}
+              </option>
+            ))}
+          </optgroup>
+        )}
+      </select>
+      {COLUMNS.map(([column, title]) => (
+        <label class="lab" key={column}>
+          {title}
+          <Num label={`${title}, 0 to ${LEVEL_MAX}`} value={levels[column]} min={0} max={LEVEL_MAX} change={(level) => setLevels({ ...levels, [column]: level })} />
+        </label>
+      ))}
+      <span>0 stays off</span>
+      <span class="spacer" />
+      <button class="btn sm ghost" onClick={close}>
+        Cancel
+      </button>
+      <button
+        class="btn sm"
+        disabled={target === undefined}
+        onClick={() => {
+          if (target === undefined) return
+          add({ target, usual: levels.usual || null, night: levels.night || null, pause_ms: null })
+          pick('')
+        }}
+      >
+        Add
+      </button>
+    </fieldset>
+  )
+}
+
+function LightRow({ room, held, index, rooms, lights, change }: { room: Room; held: Room; index: number; rooms: readonly Room[]; lights: Lights; change: (room: Room) => void }) {
+  const row: RoomRowRead = room.rows[index]
+  const last = index === room.rows.length - 1
+  const name = targetName(row.target, lights.names)
+  const before = held.rows.find((one) => rowKey(one.target) === rowKey(row.target))
+  return (
+    <tr>
+      <td class="o">
+        <span class="ord">
+          <button class="btn sm ghost" aria-label={`Move ${name} up`} disabled={index === 0} onClick={() => change(moved(room, index, -1))}>
+            ↑
+          </button>
+          <button class="btn sm ghost" aria-label={`Move ${name} down`} disabled={last} onClick={() => change(moved(room, index, 1))}>
+            ↓
+          </button>
+        </span>
+      </td>
+      <th scope="row">
+        <LightName row={row} rooms={rooms} lights={lights} />
+      </th>
+      {COLUMNS.map(([column, title]) => (
+        <td data-c={title} key={column}>
+          <LevelCell light={name} column={column} value={row[column]} held={before?.[column]} disabled={false} change={(level) => change(withChange(room, row.target, { [column]: level }))} />
+        </td>
+      ))}
+      <td data-c="Pause to the next">
+        {!last && (
+          <span class="pz">
+            <Pause
+              label={`Pause between ${name} and the next light, seconds; empty is the common one`}
+              value={row.pause_ms}
+              placeholder={pauseText(room.pause_ms)}
+              change={(pause_ms) => change(withChange(room, row.target, { pause_ms }))}
+            />
+            <span class="unit">s</span>
+          </span>
+        )}
+      </td>
+      <td class="last">
+        <button class="x" aria-label={`Take ${name} out of the room`} onClick={() => change(withoutRow(room, row.target))}>
+          ×
+        </button>
+      </td>
+    </tr>
+  )
+}
+
+function LightsCard({ room, held, list, lights, locked, change }: { room: Room; held: Room; list: RoomList; lights: Lights; locked: boolean; change: (room: Room) => void }) {
+  const [adding, setAdding] = useState(false)
+  const rooms = list.rooms.map((one) => (one.id === room.id ? room : one))
+  const empty = room.rows.length === 0
+  return (
+    <section class="card">
+      <header>
+        <h3>Lights</h3>
+        <span class="spacer" />
+        {!empty && (
+          <>
+            <label class="lab">
+              Pause between lights
+              <Pause label="Pause between lights, seconds" value={room.pause_ms} disabled={locked} change={(pause_ms) => change({ ...room, pause_ms: pause_ms ?? 0 })} />s
+            </label>
+            <label class="lab">
+              On from the top, off
+              <Select label="Order of switching off" value={room.off_order} choices={OFF_ORDERS} disabled={locked} pick={(off_order) => change({ ...room, off_order })} />
+            </label>
+            <button class="btn sm" aria-expanded={adding} disabled={locked} onClick={() => setAdding(!adding)}>
+              Add light
+            </button>
+          </>
+        )}
+      </header>
+      {empty && !adding && (
+        <div class="empty">
+          <b>No lights yet</b>
+          Add a lamp, a DALI group or a cluster channel, and say how bright it comes on.
+          <br />
+          <button class="btn primary" disabled={locked} onClick={() => setAdding(true)}>
+            Add light
+          </button>
+        </div>
+      )}
+      {!empty && (
+        <fieldset class="rtw" disabled={locked}>
+          <table class="rt">
+            <colgroup>
+              {LIGHT_WIDTHS.map((width, index) => (
+                <col key={index} style={{ width }} />
+              ))}
+            </colgroup>
+            <thead>
+              <tr>
+                <th scope="col">
+                  Order
+                </th>
+                <th scope="col">Light</th>
+                {COLUMNS.map(([column, title]) => (
+                  <th scope="col" key={column}>
+                    {title}
+                  </th>
+                ))}
+                <th scope="col">
+                  Pause to next
+                </th>
+                <th scope="col">
+                  <span class="vh">Take out</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {room.rows.map((row, index) => (
+                <LightRow key={rowKey(row.target)} room={room} held={held} index={index} rooms={rooms} lights={lights} change={change} />
+              ))}
+            </tbody>
+          </table>
+        </fieldset>
+      )}
+      {adding && <AddLight room={room} rooms={rooms} lights={lights} locked={locked} add={(row) => change(withRow(room, row))} close={() => setAdding(false)} />}
+    </section>
+  )
+}
+
+export function RoomScreen({ id }: { id: number }) {
+  const { data, error, publish, reload } = usePoll(api.rooms)
+  const lights = useLights()
+  const standby = useStandby()
+  const [edits, setEdits] = useState(NO_EDITS)
+  const [why, setWhy] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [confirming, tap] = useConfirmTap<'delete'>()
+  const drop = () => {
+    setEdits(NO_EDITS)
+    setWhy(null)
+    void reload()
+  }
+  useEffect(() => {
+    const left = stillToSave(edits, data?.rooms ?? [])
+    if (left === edits) return
+    setEdits(left)
+    setWhy(null)
+  }, [data])
+  const [, leaveBar] = useLeaveGuard(edits.size > 0 ? 'The room' : null, drop)
+  const polled = data?.rooms.find((room) => room.id === id)
+  const edit = edits.get(id)
+  const held = edit?.base ?? polled
+  const room = edit?.room ?? polled
+  if (!data || !room || !held) {
+    return (
+      <div class="rooms">
+        <div class="crumbs">
+          <a href="#/rooms">Rooms</a>
+        </div>
+        <TableNotes list={data} standby={standby} />
+        {data?.diagnostic !== 'unreadable' && (
+          <div class="card empty">{data ? 'There is no such room.' : error ? `The rooms could not be read: ${error}` : 'Reading the room…'}</div>
+        )}
+      </div>
+    )
+  }
+  const locked = standby || busy || data.diagnostic === 'unreadable'
+  const problem = nameProblem(room.name, data.rooms, id)
+  const change = (next: Room) => setEdits((now) => withEdit(now, held, next))
+  const attempt = async (act: () => Promise<void>) => {
+    setBusy(true)
+    setWhy(null)
+    try {
+      await act()
+    } catch (e) {
+      setWhy(whyRefused(e, room, data.rooms, lights.names))
+      void reload()
+    }
+    setBusy(false)
+  }
+  const save = () =>
+    attempt(async () => {
+      const saved = await api.saveRoom(id, bodyOf(room, held.revision))
+      publish(withRooms(data, [saved]))
+      setEdits(NO_EDITS)
+    })
+  const remove = () =>
+    attempt(async () => {
+      await api.deleteRoom(id, held.revision)
+      holdRoute(null)
+      nav('/rooms')
+    })
+  return (
+    <div class="rooms">
+      <div class="crumbs">
+        <a href="#/rooms">Rooms</a> / {held.name}
+      </div>
+      <div class="head">
+        <input
+          class={`h1-edit${room.name === held.name ? '' : ' dirty'}`}
+          value={room.name}
+          disabled={locked}
+          aria-label="Name of the room"
+          aria-invalid={problem !== null}
+          onInput={(e) => change({ ...room, name: e.currentTarget.value })}
+        />
+        {problem && <span class="lost">{NAME_PROBLEMS[problem]}</span>}
+        {room.rows.length === 0 && <span class="sub">no lights</span>}
+        <span class="spacer" />
+        {why && <span class="lost">Not saved</span>}
+        <button class={`btn ${confirming === 'delete' ? 'sure' : 'ghost'}`} disabled={locked} onClick={() => tap('delete', () => void remove())}>
+          {confirming === 'delete' ? 'Sure?' : 'Delete room'}
+        </button>
+        <button class="btn ghost" disabled={!edit || busy} onClick={drop}>
+          Cancel
+        </button>
+        <button class="btn primary" disabled={!edit || locked || problem !== null} onClick={() => void save()}>
+          Save
+        </button>
+      </div>
+      <TableNotes list={data} standby={standby} />
+      {why && (
+        <Strip title={edit ? 'Not saved' : 'Not done'} error>
+          <span>{sentence(why)}</span>
+          <span class="spacer" />
+          {edit && <ShowHeld show={drop} />}
+        </Strip>
+      )}
+      <LightsCard room={room} held={held} list={data} lights={lights} locked={locked} change={change} />
+      <p class="hint">The order and the pauses are for switching the whole room with one key. Keys cannot do that yet.</p>
+      {leaveBar}
+    </div>
+  )
+}
