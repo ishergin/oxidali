@@ -46,6 +46,7 @@ Scope: why the system is built this way. How it works is in the
 | [037](ADR-037-every-node-publishes-its-own.md) | Every node publishes its own | Accepted | A node's Home Assistant entities never depend on the cluster; the face publishes only channels and the cluster scene select; the will stays on the node's own topic |
 | [038](ADR-038-json-views-in-their-own-crate.md) | JSON views live in their own crate | Accepted | `dali2rust-views` builds and parses JSON; `dali2rust-api` serves HTTP over it; the runtimes depend on the views only |
 | [039](ADR-039-a-cluster-channel-without-lamps.md) | A cluster channel without lamps | Accepted | A switch is a kind of channel; every node holds its state, the latest flip stands, nothing is stored |
+| [040](ADR-040-one-table-of-brightness-for-rooms.md) | One table of brightness for rooms | Accepted, not built | A light has one row in one room with a usual and a night level; night is a volatile state of a room; one executor, not rules; a fade is set for a whole room |
 
 A new record takes the next number and the same sections (`Status`, `Date`, `Context`,
 `Decision`, `Consequences`). A later decision that changes an earlier one is merged into

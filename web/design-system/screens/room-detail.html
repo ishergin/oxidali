@@ -1,0 +1,288 @@
+<!-- @dsCard group="Screens" name="Room" subtitle="One room: its lights in the order of a key with pauses, the fade kept in the lamps, the keys that ask for it, how its night begins, and the refusals" -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Room — dali2rust</title>
+<style>
+:root {
+  /* Surfaces */
+  --bg: #0e1116;
+  --surface: #161b22;
+  --raised: #1d242e;
+  --overlay: #232c38;
+  --border: #2a3340;
+  --border-strong: #3a4656;
+
+  /* Text */
+  --text: #e7edf4;
+  --text-muted: #93a1b0;
+  --text-faint: #5c6773;
+
+  /* Lamp accent — warm amber, the "light is on" color */
+  --accent: #f0b429;
+  --accent-strong: #ffc84d;
+  --accent-soft: rgba(240, 180, 41, 0.14);
+  --accent-glow: rgba(240, 180, 41, 0.35);
+
+  /* Status */
+  --ok: #46c26a;
+  --ok-soft: rgba(70, 194, 106, 0.14);
+  --warn: #e3a008;
+  --warn-soft: rgba(227, 160, 8, 0.15);
+  --err: #f2555a;
+  --err-soft: rgba(242, 85, 90, 0.13);
+  --info: #4da3ff;
+  --info-soft: rgba(77, 163, 255, 0.13);
+  /* Desired ≠ applied ("dirty") shares the warn hue */
+  --dirty: #e3a008;
+  --dirty-soft: rgba(227, 160, 8, 0.12);
+
+  /* Derived surfaces: row hover wash, soft row separators, floating shadow,
+   * text on solid accent fills (readable on amber in both themes). */
+  --hover: rgba(35, 44, 56, 0.5);
+  --border-soft: rgba(42, 51, 64, 0.5);
+  --shadow: 0 8px 28px rgba(0, 0, 0, 0.45);
+  --accent-contrast: #14161a;
+
+  /* Shape & type */
+  --radius: 10px;
+  --radius-sm: 6px;
+  --font: "Inter", -apple-system, "Segoe UI", system-ui, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+
+  /* Spacing scale (px): 4 8 12 16 24 32 */
+}
+
+/* Everything about one room on one page: its lights in the order a key goes
+   through them, how smoothly they change, the keys that ask for the room, and
+   how its night begins. The levels are the same two cells as on Rooms.
+
+   The order and the pauses are followed for a key only. Anything else changes the
+   room in one step, so the page says it under the table and nowhere asks for a
+   pause per source. A pause belongs to the gap between a row and the next one, so
+   it is the same on the way on and on the way off; an empty field is the common
+   pause, drawn as a placeholder, and a number of its own is drawn as a number.
+
+   The fade is not a part of a command: a lamp keeps the three values itself and
+   uses them for everything, scenes and other masters included. That is why it is
+   written by its own button and not by Save, to every lamp of the room, and why
+   the lamps that hold something else are named before the write. Keys are saved
+   at once for the same reason: a key is a setting of a button on the wall. The room
+   is renamed in the page title, as every other thing with a name. */
+* { box-sizing: border-box; min-width: 0; } [hidden] { display: none !important; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 var(--font); -webkit-font-smoothing: antialiased; }
+button, select, input { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--info); outline-offset: 1px; }
+.page { max-width: 1132px; margin: 0 auto; padding: 22px 24px 60px; }
+.crumbs { font-size: 12px; color: var(--text-faint); margin-bottom: 10px; }
+.crumbs a { color: var(--text-muted); text-decoration: none; }
+.head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 14px; }
+.head h1 { font-size: 20px; font-weight: 650; letter-spacing: -.01em; margin: 0; }
+.spacer { flex: 1; }
+.badge { display: inline-flex; align-items: center; padding: 2px 7px; border-radius: var(--radius-sm); border: 1px solid var(--border); background: var(--raised); font-family: var(--mono); font-size: 11px; color: var(--text-muted); white-space: nowrap; }
+.badge.addr { color: var(--text); }
+.btn { display: inline-flex; flex: none; align-items: center; padding: 6px 12px; border-radius: var(--radius-sm); border: 1px solid var(--border-strong); background: var(--raised); color: var(--text); font: 500 12px/1.45 var(--font); white-space: nowrap; text-decoration: none; }
+.btn:hover { background: var(--overlay); } .btn:disabled { opacity: .45; cursor: default; }
+.btn.primary { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 40%, transparent); color: var(--accent-strong); }
+.btn.ghost { background: transparent; border-color: var(--border); color: var(--text-muted); }
+.btn.sm { padding: 4px 9px; font-size: 11px; }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
+.card > header { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 9px 14px; min-height: 44px; border-bottom: 1px solid var(--border); }
+.card h3 { margin: 0; font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--text-faint); }
+.stack { display: grid; gap: 14px; }
+.vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.lamp { display: inline-flex; align-items: center; gap: 7px; } .lamp.on::before, .lamp.off::before { content: ""; box-sizing: border-box; flex: none; width: 8px; height: 8px; border-radius: 50%; border: 1px solid var(--text-faint); }
+.lamp.on::before { background: var(--accent); border-color: var(--accent); }
+.hint { font-size: 11.5px; color: var(--text-muted); margin: 10px 0 0; max-width: 78ch; } .hint.w { color: var(--warn); }
+.hint a, .foot a, .v > a:not([class]), .strip a:not([class]), .rt a.away { color: inherit; text-decoration: underline; }
+.attr { display: grid; grid-template-columns: minmax(84px, 1fr) minmax(0, auto); column-gap: 14px; align-items: center; padding: 9px 14px; border-bottom: 1px solid var(--border); min-height: 42px; }
+.attr:last-child { border-bottom: none; }
+.attr .k { color: var(--text-muted); font-size: 13px; } .rowhint { display: block; font-size: 11px; color: var(--text-muted); }
+.attr .v { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; font-size: 13px; }
+.selchip { font: 11px var(--font); padding: 3px 9px; border-radius: 999px; border: 1px solid var(--border); background: var(--raised); color: var(--text-muted); }
+.selchip:hover { color: var(--text); }
+.selchip[aria-pressed="true"] { background: var(--info-soft); border-color: color-mix(in srgb, var(--info) 40%, transparent); color: var(--info); }
+.sel, .num { padding: 5px 8px; background: var(--raised); border: 1px solid var(--border-strong); border-radius: var(--radius-sm); font: 12px var(--mono); max-width: 100%; }
+.sel { font-family: var(--font); font-size: 12.5px; }
+.num { width: 54px; text-align: right; } .num.time { width: 66px; text-align: center; } .num.name { width: 230px; text-align: left; font-family: var(--font); }
+.unit { font: 11px var(--mono); color: var(--text-muted); white-space: nowrap; }
+input[type="range"] { width: 100%; height: 16px; margin: 0; background: none; appearance: none; -webkit-appearance: none; }
+input[type="range"]::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: linear-gradient(90deg, var(--accent) var(--p, 50%), var(--raised) var(--p, 50%)); }
+input[type="range"]::-moz-range-track { height: 6px; border-radius: 3px; background: linear-gradient(90deg, var(--accent) var(--p, 50%), var(--raised) var(--p, 50%)); }
+input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; margin-top: -5px; border-radius: 50%; background: var(--accent-strong); border: 2px solid var(--bg); box-shadow: 0 0 0 1px var(--accent); }
+.tg { display: inline-flex; align-items: center; gap: 5px; padding: 1px 2px 1px 9px; border-radius: 999px; border: 1px solid var(--border-strong); background: var(--raised); font: 12px var(--font); }
+.tg button { width: 24px; height: 24px; border: 0; background: none; padding: 0; color: var(--text-muted); font-size: 14px; line-height: 1; } .tg button:hover { color: var(--text); }
+.foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--border); font-size: 11.5px; color: var(--text-muted); } .attr + .foot { border-top: 0; }
+.lost { color: var(--warn); }
+.empty { padding: 26px 18px; font-size: 13px; color: var(--text-muted); text-align: center; } .empty b { display: block; margin-bottom: 4px; font-size: 14px; font-weight: 600; color: var(--text); } .empty .btn { margin-top: 12px; }
+.g { display: inline-flex; gap: 3px; justify-content: center; color: var(--text-muted); vertical-align: middle; }
+.g i { width: 7px; height: 7px; border-radius: 50%; background: currentColor; } .g i.long { width: 19px; border-radius: 4px; }
+.state-label { display: flex; align-items: center; gap: 10px; margin: 30px 0 12px; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--text-faint); }
+.state-label .ln { flex: 1; height: 1px; background: var(--border); }
+.rtw { overflow-x: auto; }
+.rt { border-collapse: collapse; width: 100%; table-layout: fixed; }
+.rt th { text-align: left; font-weight: 400; }
+.rt thead th { padding: 9px 14px; background: var(--raised); border-bottom: 1px solid var(--border); font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .07em; color: var(--text-muted); }
+.rt tbody th, .rt td { padding: 5px 14px; height: 40px; border-bottom: 1px solid var(--border-soft); font-size: 13px; vertical-align: middle; }
+.rt tbody:last-child tr:last-child > * { border-bottom: 0; }
+.rt .away { font-size: 11px; color: var(--text-muted); }
+.now { display: inline-block; margin-left: 6px; padding: 0 7px; border-radius: 999px; font: 11px/1.6 var(--font); letter-spacing: 0; text-transform: none; color: var(--info); background: var(--info-soft); }
+.lvl { display: grid; grid-template-columns: minmax(40px, 1fr) 54px 46px; gap: 8px; align-items: center; }
+.off0 { padding: 4px 0; border: 0; background: none; font-size: 12.5px; color: var(--text-muted); } .off0:hover { color: var(--text); text-decoration: underline; }
+.num.draft { border-color: color-mix(in srgb, var(--warn) 55%, transparent); }
+.strip { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-bottom: 14px; padding: 9px 14px; border-radius: var(--radius-sm); font-size: 12.5px; color: var(--text-muted); background: var(--surface); border: 1px solid var(--border-strong); }
+.strip b { font-weight: 600; color: var(--text); }
+.strip.err { background: var(--err-soft); border-color: color-mix(in srgb, var(--err) 35%, transparent); } .strip.err b { color: var(--err); }
+.strip.info { background: var(--info-soft); border-color: color-mix(in srgb, var(--info) 30%, transparent); } .strip.info b { color: var(--info); }
+.h1-edit { font-size: 20px; font-weight: 650; letter-spacing: -.01em; color: var(--text); padding: 2px 8px; margin-left: -9px; width: 160px; max-width: 100%; border: 1px solid transparent; border-radius: var(--radius-sm); background: transparent; font-family: var(--font); }
+.h1-edit:hover, .h1-edit:focus { border-color: var(--border-strong); background: var(--raised); outline: none; }
+.h1-edit::placeholder { color: var(--text-faint); font-style: italic; font-weight: 400; }
+.cols { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 14px; align-items: start; margin-top: 14px; }
+.card > header .lab { display: inline-flex; align-items: center; gap: 7px; font-size: 12.5px; color: var(--text-muted); }
+.ord { display: flex; gap: 4px; } .ord .btn { padding: 3px 7px; } .rt .last { text-align: right; } .x { width: 26px; height: 26px; border: 0; background: none; color: var(--text-muted); font-size: 15px; line-height: 1; } .x:hover { color: var(--text); }
+.pz { display: flex; align-items: center; gap: 6px; } .pz .num { width: 48px; }
+.kdev + .kdev { border-top: 1px solid var(--border); } .kdev { padding: 9px 0 7px; }
+.kdev .kh { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 0 14px 4px; font-size: 13px; } .kh a { font-weight: 600; color: var(--text); text-decoration: none; } .kh a:hover { text-decoration: underline; } .kh .also { font-size: 11px; color: var(--text-muted); }
+.kn { padding: 4px 14px 1px; font: 600 11px var(--mono); color: var(--text-muted); }
+.kline { display: grid; grid-template-columns: 24px 78px minmax(0, 1fr) auto; gap: 10px; align-items: center; min-height: 32px; padding: 3px 14px; font-size: 13px; } .kline .how { font-size: 12px; color: var(--text-muted); }
+.panel { display: flex; flex-wrap: wrap; align-items: center; gap: 9px 12px; padding: 12px 14px; background: var(--overlay); border-top: 1px solid var(--border); font-size: 12.5px; color: var(--text-muted); } .panel b { font-weight: 600; font-size: 13px; color: var(--text); }
+.panel .wide { flex: 1 1 100%; } .panel .addrow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 14px; align-items: start; }
+.foot .btn { margin-left: auto; } .btn.sure { background: var(--err-soft); border-color: color-mix(in srgb, var(--err) 45%, transparent); color: var(--err); }
+.attr.top { align-items: start; } .attr .v.ln1 { font-size: 13px; color: var(--text); }
+@media (max-width: 900px) { .cols, .pair { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 640px) { .page { padding-left: 12px; padding-right: 12px; } .rt, .rt tbody { display: block; } .rt thead, .rt colgroup { display: none; }
+  .rt tr { display: grid; grid-template-columns: 1fr 1fr; border-bottom: 1px solid var(--border-soft); padding: 4px 0; } .rt tbody th, .rt td { height: auto; padding: 6px 12px; border-bottom: 0; }
+  .rt td.o { grid-column: 2; grid-row: 1; justify-self: end; } .rt tbody th { grid-column: 1; grid-row: 1; } .rt td[data-c]::before { content: attr(data-c); display: block; font-size: 11px; color: var(--text-faint); }
+  .lvl { grid-template-columns: 54px 1fr; } .lvl input[type="range"] { grid-column: 1 / -1; } .attr { grid-template-columns: minmax(0, 1fr); row-gap: 6px; } .attr .v { justify-content: flex-start; } .kline { grid-template-columns: 24px minmax(0, 1fr) auto; } .kline .how { display: none; } }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<div class="page">
+<div class="crumbs"><a href="#rooms">Rooms</a> / зал</div>
+<div class="head"><input class="h1-edit" value="зал" aria-label="Name of the room"><span class="rowhint">usual light, 2 lamps lit</span><span class="spacer"></span><button class="btn ghost">Delete room</button><button class="btn ghost" disabled>Cancel</button><button class="btn primary" disabled>Save</button></div>
+<section class="card"><header><h3>Lights</h3><span class="spacer"></span><label class="lab">Pause between lights <input class="num" value="0" aria-label="Pause between lights, seconds"> s</label><label class="lab">On from the top, off <select class="sel" aria-label="Order of switching off"><option selected>from the bottom</option><option>from the top too</option></select></label><button class="btn sm" aria-expanded="false">Add light</button></header>
+<div class="rtw"><table class="rt"><colgroup><col style="width:84px"><col><col style="width:26%"><col style="width:26%"><col style="width:136px"><col style="width:48px"></colgroup><thead><tr><th scope="col">Order</th><th scope="col">Light</th><th scope="col">Usual <span class="now">now</span></th><th scope="col">Night</th><th scope="col">Pause to next</th><th scope="col"><span class="vh">Take out</span></th></tr></thead><tbody>
+<tr><td class="o"><span class="ord"><button class="btn sm ghost" aria-label="Move люстра up" disabled>&#8593;</button><button class="btn sm ghost" aria-label="Move люстра down">&#8595;</button></span></td><th scope="row"><span class="lamp on">люстра<span class="vh">, on</span></span></th><td data-c="Usual"><span class="lvl"><input type="range" min="0" max="254" value="200" style="--p:78.7%" aria-label="люстра, usual"><input class="num" type="number" min="0" max="254" value="200" aria-label="люстра, usual, 0 to 254"><span class="unit">23 %</span></span></td><td data-c="Night"><button class="off0" aria-label="люстра, night: stays off, change">stays off</button></td><td data-c="Pause to the next"><span class="pz"><input class="num" value="0.5" placeholder="0" aria-label="Pause between люстра and the next light, seconds; empty is the common one"><span class="unit">s</span></span></td><td class="last"><button class="x" aria-label="Take люстра out of the room">&times;</button></td></tr>
+<tr><td class="o"><span class="ord"><button class="btn sm ghost" aria-label="Move торшер up">&#8593;</button><button class="btn sm ghost" aria-label="Move торшер down">&#8595;</button></span></td><th scope="row"><span class="lamp on">торшер<span class="vh">, on</span></span></th><td data-c="Usual"><span class="lvl"><input type="range" min="0" max="254" value="170" style="--p:66.9%" aria-label="торшер, usual"><input class="num" type="number" min="0" max="254" value="170" aria-label="торшер, usual, 0 to 254"><span class="unit">10 %</span></span></td><td data-c="Night"><span class="lvl"><input type="range" min="0" max="254" value="96" style="--p:37.8%" aria-label="торшер, night"><input class="num" type="number" min="0" max="254" value="96" aria-label="торшер, night, 0 to 254"><span class="unit">1.3 %</span></span></td><td data-c="Pause to the next"><span class="pz"><input class="num" value="" placeholder="0" aria-label="Pause between торшер and the next light, seconds; empty is the common one"><span class="unit">s</span></span></td><td class="last"><button class="x" aria-label="Take торшер out of the room">&times;</button></td></tr>
+<tr><td class="o"><span class="ord"><button class="btn sm ghost" aria-label="Move бра up">&#8593;</button><button class="btn sm ghost" aria-label="Move бра down">&#8595;</button></span></td><th scope="row"><span class="lamp off">бра<span class="vh">, off</span></span></th><td data-c="Usual"><span class="lvl"><input type="range" min="0" max="254" value="150" style="--p:59.1%" aria-label="бра, usual"><input class="num" type="number" min="0" max="254" value="150" aria-label="бра, usual, 0 to 254"><span class="unit">5.8 %</span></span></td><td data-c="Night"><button class="off0" aria-label="бра, night: stays off, change">stays off</button></td><td data-c="Pause to the next"><span class="pz"><input class="num" value="" placeholder="0" aria-label="Pause between бра and the next light, seconds; empty is the common one"><span class="unit">s</span></span></td><td class="last"><button class="x" aria-label="Take бра out of the room">&times;</button></td></tr>
+<tr><td class="o"><span class="ord"><button class="btn sm ghost" aria-label="Move подсветка up">&#8593;</button><button class="btn sm ghost" aria-label="Move подсветка down" disabled>&#8595;</button></span></td><th scope="row"><span class="lamp off">подсветка<span class="vh">, off</span></span> <span class="badge">channel 2</span></th><td data-c="Usual"><button class="off0" aria-label="подсветка, usual: stays off, change">stays off</button></td><td data-c="Night"><span class="lvl"><input type="range" min="0" max="254" value="80" style="--p:31.5%" aria-label="подсветка, night"><input class="num" type="number" min="0" max="254" value="80" aria-label="подсветка, night, 0 to 254"><span class="unit">0.9 %</span></span></td><td></td><td class="last"><button class="x" aria-label="Take подсветка out of the room">&times;</button></td></tr>
+</tbody></table></div><div class="foot"><span>The order and the pauses are for a key. A rule and «Good night» change the room in one step.</span></div></section>
+<div class="cols"><div class="stack"><section class="card"><header><h3>Keys</h3><span class="spacer"></span><span class="rowhint">saved at once</span><button class="btn sm" aria-expanded="false">Add key</button></header>
+<div class="kdev"><div class="kh"><a href="#keys">зал, у двери</a><span class="badge addr">SA 05</span><span class="spacer"></span><span class="also">K2, K3, K4 do something else</span></div><div class="kn">K1</div><div class="kline"><span class="g" aria-hidden="true"><i></i></span><span class="how">press</span><span>Room light</span><a class="btn sm ghost" href="#keys">Edit</a></div><div class="kline"><span class="g" aria-hidden="true"><i></i><i></i></span><span class="how">press twice</span><span>Room light, usual even at night</span><a class="btn sm ghost" href="#keys">Edit</a></div><div class="kline"><span class="g" aria-hidden="true"><i class="long"></i></span><span class="how">hold</span><span>Dim, other way each time</span><a class="btn sm ghost" href="#keys">Edit</a></div></div>
+<div class="kdev"><div class="kh"><a href="#keys">зал, у дивана</a><span class="badge addr">SA 07</span></div><div class="kn">K1</div><div class="kline"><span class="g" aria-hidden="true"><i></i></span><span class="how">press</span><span>Room light, only on</span><a class="btn sm ghost" href="#keys">Edit</a></div><div class="kline"><span class="g" aria-hidden="true"><i class="long"></i></span><span class="how">hold</span><span>Dim up</span><a class="btn sm ghost" href="#keys">Edit</a></div><div class="kn">K2</div><div class="kline"><span class="g" aria-hidden="true"><i></i></span><span class="how">press</span><span>Room light, only off</span><a class="btn sm ghost" href="#keys">Edit</a></div><div class="kline"><span class="g" aria-hidden="true"><i class="long"></i></span><span class="how">hold</span><span>Dim down</span><a class="btn sm ghost" href="#keys">Edit</a></div></div>
+</section></div>
+<div class="stack"><section class="card"><header><h3>Fade</h3><span class="spacer"></span><span class="rowhint">kept in the lamps</span></header>
+<div class="attr"><span class="k">Fade time<span class="rowhint">On, off and every change of level.</span></span><span class="v"><select class="sel" aria-label="Fade time"><option>leave as it is</option><option>0, use the extended one</option><option>0.7 s</option><option>1.0 s</option><option selected>1.4 s</option><option>2.0 s</option><option>2.8 s</option><option>4.0 s</option><option>5.7 s</option><option>8.0 s</option><option>11.3 s</option><option>16 s</option><option>22.6 s</option><option>32 s</option><option>45.3 s</option><option>64 s</option><option>90.5 s</option></select></span></div>
+<div class="attr"><span class="k">Extended fade time<span class="rowhint">Not used: the fade time is not 0.</span></span><span class="v"><input class="num" value="3" aria-label="Extended fade time, 1 to 16"><span class="unit">&times;</span><select class="sel" aria-label="Extended fade time, unit"><option>leave as it is</option><option>none</option><option selected>0.1 s</option><option>1 s</option><option>10 s</option><option>1 min</option></select></span></div>
+<div class="attr"><span class="k">Fade rate<span class="rowhint">While a key is held. DALI value 7.</span></span><span class="v"><select class="sel" aria-label="Fade rate"><option>leave as it is</option><option>0.7 s from dim to full</option><option>1.0 s from dim to full</option><option>1.4 s from dim to full</option><option>2.0 s from dim to full</option><option>2.8 s from dim to full</option><option>4.0 s from dim to full</option><option selected>5.7 s from dim to full</option><option>8.0 s from dim to full</option><option>11.3 s from dim to full</option><option>16 s from dim to full</option><option>22.6 s from dim to full</option><option>32 s from dim to full</option><option>45.3 s from dim to full</option><option>64 s from dim to full</option><option>90.5 s from dim to full</option></select></span></div>
+<div class="foot"><span>All 3 lamps hold these values. подсветка is a cluster channel: its lamps keep their own.</span><span class="spacer"></span><button class="btn sm" disabled>Write to all lamps</button></div></section>
+<section class="card"><header><h3>Night here</h3></header>
+<div class="attr"><span class="k">Now<span class="rowhint">In this room only.</span></span><span class="v"><span>usual light</span><button class="btn sm">Begin the night here</button></span></div>
+<div class="attr"><span class="k">Begins<span class="rowhint">When the last lamp of the house has gone off.</span></span><span class="v"><button class="selchip" aria-pressed="true">With the whole house</button><button class="selchip" aria-pressed="false">By itself</button></span></div>
+<div class="attr"><span class="k">Hours</span><span class="v"><span>22:30 to 01:00, until 07:00 or 09:00</span><a href="#rooms">Rooms</a></span></div>
+<div class="attr"><span class="k">Nightlights<span class="rowhint">They do not hold up the night, and «Good night» leaves them alone.</span></span><span class="v"><select class="sel" aria-label="Add a nightlight"><option>+ add</option></select></span></div>
+</section></div></div>
+
+  <div class="state-label"><span>Adding a light</span><span class="ln"></span></div>
+  <!-- A lamp of another room is listed and named, not hidden: otherwise somebody
+       looks for it here in vain. It is moved by taking it out there first. -->
+<section class="card"><header><h3>Lights</h3><span class="spacer"></span><label class="lab">Pause between lights <input class="num" value="0" aria-label="Pause between lights, seconds"> s</label><label class="lab">On from the top, off <select class="sel" aria-label="Order of switching off"><option selected>from the bottom</option><option>from the top too</option></select></label><button class="btn sm" aria-expanded="true">Add light</button></header>
+<div class="rtw"><table class="rt"><colgroup><col style="width:84px"><col><col style="width:26%"><col style="width:26%"><col style="width:136px"><col style="width:48px"></colgroup><thead><tr><th scope="col">Order</th><th scope="col">Light</th><th scope="col">Usual <span class="now">now</span></th><th scope="col">Night</th><th scope="col">Pause to next</th><th scope="col"><span class="vh">Take out</span></th></tr></thead><tbody>
+<tr><td class="o"><span class="ord"><button class="btn sm ghost" aria-label="Move люстра up" disabled>&#8593;</button><button class="btn sm ghost" aria-label="Move люстра down">&#8595;</button></span></td><th scope="row"><span class="lamp on">люстра<span class="vh">, on</span></span></th><td data-c="Usual"><span class="lvl"><input type="range" min="0" max="254" value="200" style="--p:78.7%" aria-label="люстра, usual"><input class="num" type="number" min="0" max="254" value="200" aria-label="люстра, usual, 0 to 254"><span class="unit">23 %</span></span></td><td data-c="Night"><button class="off0" aria-label="люстра, night: stays off, change">stays off</button></td><td data-c="Pause to the next"><span class="pz"><input class="num" value="0.5" placeholder="0" aria-label="Pause between люстра and the next light, seconds; empty is the common one"><span class="unit">s</span></span></td><td class="last"><button class="x" aria-label="Take люстра out of the room">&times;</button></td></tr>
+<tr><td class="o"><span class="ord"><button class="btn sm ghost" aria-label="Move торшер up">&#8593;</button><button class="btn sm ghost" aria-label="Move торшер down">&#8595;</button></span></td><th scope="row"><span class="lamp on">торшер<span class="vh">, on</span></span></th><td data-c="Usual"><span class="lvl"><input type="range" min="0" max="254" value="170" style="--p:66.9%" aria-label="торшер, usual"><input class="num" type="number" min="0" max="254" value="170" aria-label="торшер, usual, 0 to 254"><span class="unit">10 %</span></span></td><td data-c="Night"><span class="lvl"><input type="range" min="0" max="254" value="96" style="--p:37.8%" aria-label="торшер, night"><input class="num" type="number" min="0" max="254" value="96" aria-label="торшер, night, 0 to 254"><span class="unit">1.3 %</span></span></td><td data-c="Pause to the next"><span class="pz"><input class="num" value="" placeholder="0" aria-label="Pause between торшер and the next light, seconds; empty is the common one"><span class="unit">s</span></span></td><td class="last"><button class="x" aria-label="Take торшер out of the room">&times;</button></td></tr>
+<tr><td class="o"><span class="ord"><button class="btn sm ghost" aria-label="Move бра up">&#8593;</button><button class="btn sm ghost" aria-label="Move бра down">&#8595;</button></span></td><th scope="row"><span class="lamp off">бра<span class="vh">, off</span></span></th><td data-c="Usual"><span class="lvl"><input type="range" min="0" max="254" value="150" style="--p:59.1%" aria-label="бра, usual"><input class="num" type="number" min="0" max="254" value="150" aria-label="бра, usual, 0 to 254"><span class="unit">5.8 %</span></span></td><td data-c="Night"><button class="off0" aria-label="бра, night: stays off, change">stays off</button></td><td data-c="Pause to the next"><span class="pz"><input class="num" value="" placeholder="0" aria-label="Pause between бра and the next light, seconds; empty is the common one"><span class="unit">s</span></span></td><td class="last"><button class="x" aria-label="Take бра out of the room">&times;</button></td></tr>
+<tr><td class="o"><span class="ord"><button class="btn sm ghost" aria-label="Move подсветка up">&#8593;</button><button class="btn sm ghost" aria-label="Move подсветка down" disabled>&#8595;</button></span></td><th scope="row"><span class="lamp off">подсветка<span class="vh">, off</span></span> <span class="badge">channel 2</span></th><td data-c="Usual"><button class="off0" aria-label="подсветка, usual: stays off, change">stays off</button></td><td data-c="Night"><span class="lvl"><input type="range" min="0" max="254" value="80" style="--p:31.5%" aria-label="подсветка, night"><input class="num" type="number" min="0" max="254" value="80" aria-label="подсветка, night, 0 to 254"><span class="unit">0.9 %</span></span></td><td></td><td class="last"><button class="x" aria-label="Take подсветка out of the room">&times;</button></td></tr>
+</tbody></table></div><div class="panel"><span class="addrow"><select class="sel" aria-label="Light"><option>Choose a light</option><optgroup label="Lamps"><option>гирлянда</option><option>аквариум</option></optgroup><optgroup label="Groups"><option>group 6, витрина</option></optgroup><optgroup label="Cluster"><option>channel 3, терраса</option></optgroup><optgroup label="In another room"><option disabled>стол, in кухня</option><option disabled>ночник, in спальня</option></optgroup></select><span>Usual</span><input class="num" value="200" aria-label="Usual, 0 to 254"><span>Night</span><input class="num" value="0" aria-label="Night, 0 to 254"><span>0 stays off</span></span><span class="spacer"></span><button class="btn sm ghost">Cancel</button><button class="btn sm">Add</button></div></section>
+
+  <div class="state-label"><span>A lamp that stands in two rooms</span><span class="ln"></span></div>
+  <!-- The controller refuses the whole room and names the lamp and where it is. The
+       draft stays, and the table it had before is in force. -->
+<div class="crumbs"><a href="#rooms">Rooms</a> / зал</div>
+<div class="head"><input class="h1-edit" value="зал" aria-label="Name of the room"><span class="rowhint">usual light</span><span class="spacer"></span><span class="lost">Not saved</span><button class="btn ghost">Delete room</button><button class="btn ghost">Cancel</button><button class="btn primary">Save</button></div>
+<div class="strip err" role="alert"><b>Not saved</b><span>Group 6, витрина, holds the lamp стол, and стол stands in <a href="#room">кухня</a>. A lamp stands in one room.</span></div>
+
+  <div class="state-label"><span>No lights yet</span><span class="ln"></span></div>
+  <!-- A room is made by its name and filled here. A key can be added first: until
+       there is a light it asks for nothing, and the page says so. -->
+<div class="crumbs"><a href="#rooms">Rooms</a> / балкон</div>
+<div class="head"><input class="h1-edit" value="балкон" aria-label="Name of the room"><span class="rowhint">no lights</span><span class="spacer"></span><button class="btn ghost">Delete room</button><button class="btn ghost" disabled>Cancel</button><button class="btn primary" disabled>Save</button></div>
+<section class="card"><header><h3>Lights</h3></header><div class="empty"><b>No lights yet</b>Add a lamp, a DALI group or a cluster channel, and say how bright it comes on.<br>Its keys do nothing until then.<br><button class="btn primary">Add light</button></div></section>
+
+  <div class="state-label"><span>Adding a key</span><span class="ln"></span></div>
+  <!-- The key names itself: pressing it is easier than finding it in a list. While the
+       page waits, that press switches nothing. A key that already does something keeps
+       it until «Replace». -->
+<div class="pair">
+<section class="card"><header><h3>Keys</h3><span class="spacer"></span><span class="rowhint">saved at once</span><button class="btn sm" aria-expanded="true">Add key</button></header>
+<div class="panel"><b class="wide">Press the key on the wall now</b><span class="wide">It switches nothing while this page waits, 24 s more. Or choose it:</span><span class="addrow"><select class="sel" aria-label="Button"><option selected>кухня</option><option>вход</option><option>спальня, у двери</option></select><select class="sel" aria-label="Key"><option selected>K1</option><option>K2</option><option>K3</option><option>K4</option></select><select class="sel" aria-label="Gesture"><option selected>press</option><option>press twice</option><option>hold</option></select></span><span class="spacer"></span><button class="btn sm ghost">Cancel</button><button class="btn sm" disabled>Add</button></div></section>
+<section class="card"><header><h3>Keys</h3><span class="spacer"></span><span class="rowhint">saved at once</span><button class="btn sm" aria-expanded="true">Add key</button></header>
+<div class="panel"><b class="wide">вход, K2, press</b><span class="addrow wide"><select class="sel" aria-label="Action"><option selected>Room light</option><option>Good night</option><option>Good morning</option></select><select class="sel" aria-label="Direction"><option selected>off if lit, on if dark</option><option>only on</option><option>only off</option></select></span><span class="wide">It now does <span class="lost">Scene «вечер»</span>. The room takes its place.</span><span class="spacer"></span><button class="btn sm ghost">Cancel</button><button class="btn sm">Replace</button></div></section>
+</div>
+
+  <div class="state-label"><span>The fade</span><span class="ln"></span></div>
+  <!-- The room keeps no fade of its own, so the page shows what the lamps hold. Where
+       they differ it starts from «leave as it is», and a lamp nobody has read is said to
+       be not read. Before the write every lamp that will change is named with what it has
+       now; after it, every lamp that did not take the value and what it keeps. While it
+       runs the same line counts the lamps. The extended time counts only at fade time 0,
+       and its row says which of the two is in use. -->
+<div class="pair">
+<section class="card"><header><h3>Fade</h3><span class="spacer"></span><span class="rowhint">kept in the lamps</span></header>
+<div class="attr"><span class="k">Fade time<span class="rowhint">On, off and every change of level.</span></span><span class="v"><select class="sel" aria-label="Fade time"><option selected>leave as it is</option><option>0, use the extended one</option><option>0.7 s</option><option>1.0 s</option><option>1.4 s</option><option>2.0 s</option><option>2.8 s</option><option>4.0 s</option><option>5.7 s</option><option>8.0 s</option><option>11.3 s</option><option>16 s</option><option>22.6 s</option><option>32 s</option><option>45.3 s</option><option>64 s</option><option>90.5 s</option></select></span></div>
+<div class="attr"><span class="k">Extended fade time<span class="rowhint">Works only when the fade time is 0.</span></span><span class="v"><select class="sel" aria-label="Extended fade time, unit"><option selected>leave as it is</option><option>none</option><option>0.1 s</option><option>1 s</option><option>10 s</option><option>1 min</option></select></span></div>
+<div class="attr"><span class="k">Fade rate<span class="rowhint">While a key is held.</span></span><span class="v"><select class="sel" aria-label="Fade rate"><option selected>leave as it is</option><option>0.7 s from dim to full</option><option>1.0 s from dim to full</option><option>1.4 s from dim to full</option><option>2.0 s from dim to full</option><option>2.8 s from dim to full</option><option>4.0 s from dim to full</option><option>5.7 s from dim to full</option><option>8.0 s from dim to full</option><option>11.3 s from dim to full</option><option>16 s from dim to full</option><option>22.6 s from dim to full</option><option>32 s from dim to full</option><option>45.3 s from dim to full</option><option>64 s from dim to full</option><option>90.5 s from dim to full</option></select></span></div>
+<div class="foot"><span>The lamps differ: <a href="#device">люстра</a> 1.4 s, <a href="#device">бра</a> 0.3 s, <a href="#device">торшер</a> not read.</span><span class="spacer"></span><button class="btn sm" disabled>Write to all lamps</button></div></section>
+<section class="card"><header><h3>Fade</h3><span class="spacer"></span><span class="rowhint">kept in the lamps</span></header>
+<div class="attr"><span class="k">Fade time<span class="rowhint">On, off and every change of level.</span></span><span class="v"><select class="sel" aria-label="Fade time"><option>leave as it is</option><option selected>0, use the extended one</option><option>0.7 s</option><option>1.0 s</option><option>1.4 s</option><option>2.0 s</option><option>2.8 s</option><option>4.0 s</option><option>5.7 s</option><option>8.0 s</option><option>11.3 s</option><option>16 s</option><option>22.6 s</option><option>32 s</option><option>45.3 s</option><option>64 s</option><option>90.5 s</option></select></span></div>
+<div class="attr"><span class="k">Extended fade time<span class="rowhint">In use: 30 s, because the fade time is 0.</span></span><span class="v"><input class="num" value="3" aria-label="Extended fade time, 1 to 16"><span class="unit">&times;</span><select class="sel" aria-label="Extended fade time, unit"><option>leave as it is</option><option>none</option><option>0.1 s</option><option>1 s</option><option selected>10 s</option><option>1 min</option></select></span></div>
+<div class="attr"><span class="k">Fade rate<span class="rowhint">While a key is held. DALI value 7.</span></span><span class="v"><select class="sel" aria-label="Fade rate"><option>leave as it is</option><option>0.7 s from dim to full</option><option>1.0 s from dim to full</option><option>1.4 s from dim to full</option><option>2.0 s from dim to full</option><option>2.8 s from dim to full</option><option>4.0 s from dim to full</option><option selected>5.7 s from dim to full</option><option>8.0 s from dim to full</option><option>11.3 s from dim to full</option><option>16 s from dim to full</option><option>22.6 s from dim to full</option><option>32 s from dim to full</option><option>45.3 s from dim to full</option><option>64 s from dim to full</option><option>90.5 s from dim to full</option></select></span></div>
+<div class="foot"><span>торшер has no extended fade time and would switch at once. It is left as it is.</span><span class="spacer"></span><button class="btn sm">Write to all lamps</button></div></section>
+<section class="card"><header><h3>Fade</h3><span class="spacer"></span><span class="rowhint">kept in the lamps</span></header>
+<div class="attr"><span class="k">Fade time<span class="rowhint">On, off and every change of level.</span></span><span class="v"><select class="sel" aria-label="Fade time"><option>leave as it is</option><option>0, use the extended one</option><option>0.7 s</option><option>1.0 s</option><option selected>1.4 s</option><option>2.0 s</option><option>2.8 s</option><option>4.0 s</option><option>5.7 s</option><option>8.0 s</option><option>11.3 s</option><option>16 s</option><option>22.6 s</option><option>32 s</option><option>45.3 s</option><option>64 s</option><option>90.5 s</option></select></span></div>
+<div class="attr"><span class="k">Extended fade time<span class="rowhint">Works only when the fade time is 0.</span></span><span class="v"><select class="sel" aria-label="Extended fade time, unit"><option selected>leave as it is</option><option>none</option><option>0.1 s</option><option>1 s</option><option>10 s</option><option>1 min</option></select></span></div>
+<div class="attr"><span class="k">Fade rate<span class="rowhint">While a key is held.</span></span><span class="v"><select class="sel" aria-label="Fade rate"><option selected>leave as it is</option><option>0.7 s from dim to full</option><option>1.0 s from dim to full</option><option>1.4 s from dim to full</option><option>2.0 s from dim to full</option><option>2.8 s from dim to full</option><option>4.0 s from dim to full</option><option>5.7 s from dim to full</option><option>8.0 s from dim to full</option><option>11.3 s from dim to full</option><option>16 s from dim to full</option><option>22.6 s from dim to full</option><option>32 s from dim to full</option><option>45.3 s from dim to full</option><option>64 s from dim to full</option><option>90.5 s from dim to full</option></select></span></div>
+<div class="foot"><span><span class="lost">Will change:</span> <a href="#device">бра</a> from 0.3 s, <a href="#device">торшер</a>, not read.</span><span class="spacer"></span><button class="btn sm">Write to all lamps</button></div></section>
+<section class="card"><header><h3>Fade</h3><span class="spacer"></span><span class="rowhint">kept in the lamps</span></header>
+<div class="attr"><span class="k">Fade time<span class="rowhint">On, off and every change of level.</span></span><span class="v"><select class="sel" aria-label="Fade time"><option>leave as it is</option><option>0, use the extended one</option><option>0.7 s</option><option>1.0 s</option><option selected>1.4 s</option><option>2.0 s</option><option>2.8 s</option><option>4.0 s</option><option>5.7 s</option><option>8.0 s</option><option>11.3 s</option><option>16 s</option><option>22.6 s</option><option>32 s</option><option>45.3 s</option><option>64 s</option><option>90.5 s</option></select></span></div>
+<div class="attr"><span class="k">Extended fade time<span class="rowhint">Works only when the fade time is 0.</span></span><span class="v"><select class="sel" aria-label="Extended fade time, unit"><option selected>leave as it is</option><option>none</option><option>0.1 s</option><option>1 s</option><option>10 s</option><option>1 min</option></select></span></div>
+<div class="attr"><span class="k">Fade rate<span class="rowhint">While a key is held.</span></span><span class="v"><select class="sel" aria-label="Fade rate"><option selected>leave as it is</option><option>0.7 s from dim to full</option><option>1.0 s from dim to full</option><option>1.4 s from dim to full</option><option>2.0 s from dim to full</option><option>2.8 s from dim to full</option><option>4.0 s from dim to full</option><option>5.7 s from dim to full</option><option>8.0 s from dim to full</option><option>11.3 s from dim to full</option><option>16 s from dim to full</option><option>22.6 s from dim to full</option><option>32 s from dim to full</option><option>45.3 s from dim to full</option><option>64 s from dim to full</option><option>90.5 s from dim to full</option></select></span></div>
+<div class="foot"><span class="lost">2 of 3 lamps written.</span> <span><a href="#device">бра</a> did not answer and keeps 0.3 s.</span><span class="spacer"></span><button class="btn sm">Write to it again</button></div></section>
+</div>
+
+  <div class="state-label"><span>How the night begins here</span><span class="ln"></span></div>
+  <!-- Only a room that begins the night by itself has hours of its own and takes others
+       along; a room that is taken along says by whom, and is changed there. -->
+<div class="pair">
+<section class="card"><header><h3>Night here</h3></header>
+<div class="attr"><span class="k">Now<span class="rowhint">In this room only.</span></span><span class="v"><span>night since 22:53</span><button class="btn sm">End it here</button></span></div>
+<div class="attr"><span class="k">Begins<span class="rowhint">When its last lamp has gone off.</span></span><span class="v"><button class="selchip" aria-pressed="false">With the whole house</button><button class="selchip" aria-pressed="true">By itself</button></span></div>
+<div class="attr"><span class="k">Switched off with<span class="rowhint">Another key only darkens the room.</span></span><span class="v"><select class="sel" aria-label="Key that ends the evening here"><option selected>спальня, у кровати, K1</option><option>any key</option></select></span></div>
+<div class="attr"><span class="k">Dark for</span><span class="v"><input class="num" value="3" aria-label="Minutes dark"><span class="unit">min</span></span></div>
+<div class="attr"><span class="k">Hours</span><span class="v"><button class="selchip" aria-pressed="false">As the house</button><button class="selchip" aria-pressed="true">Its own</button></span></div>
+<div class="attr"><span class="k">Not before, at the latest</span><span class="v"><input class="num time" value="20:30" aria-label="Not before"><input class="num time" value="21:30" aria-label="At the latest"></span></div>
+<div class="attr"><span class="k">Until</span><span class="v"><input class="num time" value="07:00" aria-label="Until, Monday to Friday"><span>Mon to Fri</span><input class="num time" value="09:00" aria-label="Until, Saturday and Sunday"><span>Sat, Sun</span></span></div>
+<div class="attr"><span class="k">Takes along<span class="rowhint">The way to the bathroom.</span></span><span class="v"><span class="tg">коридор<button aria-label="Remove коридор">&times;</button></span><select class="sel" aria-label="Add a room"><option>+ add</option></select></span></div>
+<div class="attr"><span class="k">Nightlights<span class="rowhint">They do not hold up the night, and «Good night» leaves them alone.</span></span><span class="v"><span class="tg">ночник<button aria-label="Remove ночник">&times;</button></span><select class="sel" aria-label="Add a nightlight"><option>+ add</option></select></span></div>
+</section>
+<div class="stack"><section class="card"><header><h3>Night here</h3></header>
+<div class="attr"><span class="k">Begins<span class="rowhint">Спальня takes this room along. Change it there.</span></span><span class="v"><span>With <a href="#room" style="color:inherit">спальня</a>, or with the whole house if that comes first</span></span></div>
+<div class="attr"><span class="k">Nightlights<span class="rowhint">They do not hold up the night, and «Good night» leaves them alone.</span></span><span class="v"><select class="sel" aria-label="Add a nightlight"><option>+ add</option></select></span></div>
+</section>
+<section class="card"><header><h3>Night here</h3></header>
+<div class="attr"><span class="k">Begins<span class="rowhint">When the last lamp of the house has gone off.</span></span><span class="v"><button class="selchip" aria-pressed="true">With the whole house</button><button class="selchip" aria-pressed="false">By itself</button></span></div>
+<div class="foot"><span class="lost">No light is on at night here. The key gives the usual light at night too.</span></div></section></div>
+</div>
+
+  <div class="state-label"><span>Deleting</span><span class="ln"></span></div>
+  <!-- The second tap deletes. What changes for the people in the house is said before it:
+       which keys go silent and that the lamps stay as they are. -->
+<div class="crumbs"><a href="#rooms">Rooms</a> / зал</div>
+<div class="head"><input class="h1-edit" value="зал" aria-label="Name of the room"><span class="rowhint">usual light, 2 lamps lit</span><span class="spacer"></span><button class="btn sure">Sure?</button><button class="btn ghost" disabled>Cancel</button><button class="btn primary" disabled>Save</button></div>
+<div class="strip"><b>3 keys will do nothing</b><span>зал, у двери, K1; зал, у дивана, K1 and K2. The buttons on the wall forget the room when they are written. The lamps stay as they are now.</span></div>
+</div>
+</body>
+</html>
