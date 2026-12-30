@@ -131,6 +131,15 @@ fn a_lamp_that_came_into_two_groups_stays_where_it_was() {
 }
 
 #[test]
+fn a_lamp_of_a_deleted_room_stays_with_the_room_it_went_to() {
+    let before = rooms(&world(&[]), &[("прихожая", &[group(6)]), ("зал", &[GROUP]), ("кухня", &[group(4)])]);
+    let in_two = world(&[(3, 1 << 5), (4, 1 << 5)]);
+    let without = before.without(2, &in_two);
+    let in_the_first_too = world(&[(4, 1 << 5), (6, 1 << 5)]);
+    assert_eq!(Placement::of(&without, &in_the_first_too).room_of(at(5)), Some(3));
+}
+
+#[test]
 fn a_lamp_new_to_both_groups_goes_to_the_first_room() {
     let held = rooms(&world(&[]), &[("кухня", &[group(4)]), ("зал", &[GROUP])]);
     let after = world(&[(3, 1 << 5), (4, 1 << 5)]);

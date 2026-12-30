@@ -1,4 +1,4 @@
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Barrier, Mutex};
 use std::time::Duration;
 
 use dali2rust_bsp::slice_store_files::InMemorySliceStore;
@@ -12,7 +12,7 @@ use dali2rust_contracts::{CORRELATION_NONE, SOURCE_ID_UNSPECIFIED};
 use dali2rust_domain::rooms::{
     room_bytes, room_chunks, AdapterLamps, Room, RoomLamps, RoomLampsReadPort, RoomRow, RoomTarget, RoomsReadPort, RoomsTrouble,
 };
-use dali2rust_platform::slice_store::{SliceKey, SliceStore};
+use dali2rust_platform::slice_store::{SliceKey, SliceStore, SliceWriteSession, StoreError};
 use dali2rust_rooms_runtime::{
     spawn_rooms_worker, RoomsStore, RoomsWorkerSeams, ROOMS_WORKER_HANDLED_COMMANDS,
     ROOMS_WORKER_HANDLED_EVENTS,
@@ -20,6 +20,7 @@ use dali2rust_rooms_runtime::{
 use dali2rust_test_support::{publish_queued, recv_confirmation_for, wait_until, write_slice, FailingSliceWrite, UnreadableSlices};
 
 const DEADLINE: Duration = Duration::from_secs(5);
+const NOT_YET: Duration = Duration::from_millis(100);
 const INBOX: usize = 64;
 const HALL: u8 = 1;
 const KITCHEN: u8 = 2;
@@ -59,6 +60,10 @@ fn room_with(name: &str, lamps: &[u8]) -> Room {
 
 impl Bench {
     fn over(slices: Arc<dyn SliceStore>) -> Self {
+        Self::with(Some(slices))
+    }
+
+    fn with(slices: Option<Arc<dyn SliceStore>>) -> Self {
         let (host, publisher, (rx, confirmations)) = BusHost::spawn(BusConfig::default(), |reg| {
             let worker = reg.subscribe_commands_and_events(INBOX, ROOMS_WORKER_HANDLED_COMMANDS, ROOMS_WORKER_HANDLED_EVENTS);
             (worker, reg.subscribe_confirmations(INBOX))
@@ -68,7 +73,7 @@ impl Bench {
         let seams = RoomsWorkerSeams {
             store: Arc::clone(&store),
             lamps: Arc::clone(&lamps) as _,
-            slices: Some(slices),
+            slices,
         };
         let _worker = spawn_rooms_worker(rx, publisher.clone(), seams);
         Self { _host: host, publisher, store, lamps, confirmations, next: 1 }
@@ -147,6 +152,36 @@ fn a_saved_room_is_held_and_read_again_after_a_restart() {
     assert_eq!(after.trouble(), None);
 }
 
+struct SlowToRead {
+    inner: Arc<InMemorySliceStore>,
+    asked: Barrier,
+}
+
+impl SliceStore for SlowToRead {
+    fn load(&self, key: SliceKey) -> Result<Vec<u8>, StoreError> {
+        self.asked.wait();
+        self.inner.load(key)
+    }
+
+    fn begin_write(&self, key: SliceKey) -> Result<Box<dyn SliceWriteSession + '_>, StoreError> {
+        self.inner.begin_write(key)
+    }
+}
+
+#[test]
+fn nobody_is_answered_before_the_stored_table_is_read() {
+    let stored = Arc::new(InMemorySliceStore::new());
+    stored_over(&stored, &room_with("Hall", &[0]));
+    let slow = Arc::new(SlowToRead { inner: stored, asked: Barrier::new(2) });
+    let (built, answered) = std::sync::mpsc::channel();
+    let over = Arc::clone(&slow);
+    std::thread::spawn(move || built.send(Bench::over(over)));
+    assert!(answered.recv_timeout(NOT_YET).is_err(), "built before the flash was read");
+    slow.asked.wait();
+    let bench = answered.recv_timeout(DEADLINE).expect("built once it is read");
+    assert_eq!(bench.held(HALL), Some(room_with("Hall", &[0])));
+}
+
 #[test]
 fn a_deleted_room_is_gone_after_a_restart_too() {
     let slices = Arc::new(InMemorySliceStore::new());
@@ -205,7 +240,10 @@ fn a_flash_that_refused_the_write_keeps_the_old_table_in_force() {
     slices.fail_next_write_of(SliceKey::Rooms);
     assert_eq!(bench.delete_seen(HALL, hall.revision()), refusal(ErrorCode::StoreFailed, "rooms_store_failed"));
     assert_eq!(bench.held(HALL), Some(hall.clone()));
-    bench.save(HALL, &hall).expect("the same room again needs no write, so the armed failure is still there");
+    slices.fail_next_write_of(SliceKey::Rooms);
+    bench.save(HALL, &hall).expect("the same room again needs no write");
+    let not_deleted = bench.delete_seen(HALL, hall.revision());
+    assert_eq!(not_deleted, refusal(ErrorCode::StoreFailed, "rooms_store_failed"), "the armed failure was still there");
     bench.delete_seen(HALL, hall.revision()).expect("deleted");
 }
 
@@ -222,6 +260,28 @@ fn a_table_that_cannot_be_read_refuses_writes_until_it_is_read() {
     wait_until(|| bench.held(HALL).is_some(), DEADLINE);
     assert_eq!((bench.held(HALL), bench.trouble()), (Some(hall), None));
     bench.save(KITCHEN, &room_with("Kitchen", &[1])).expect("saved");
+}
+
+#[test]
+fn a_table_that_stopped_being_readable_stays_in_force_as_it_was_read() {
+    let slices = Arc::new(UnreadableSlices::default());
+    let hall = room_with("Hall", &[0]);
+    let mut bench = Bench::over(Arc::clone(&slices) as _);
+    bench.save(HALL, &hall).expect("saved");
+    slices.fail_reads_of(SliceKey::Rooms);
+    bench.announce_an_import();
+    wait_until(|| bench.trouble() == Some(RoomsTrouble::Unreadable), DEADLINE);
+    assert_eq!(bench.held(HALL), Some(hall));
+}
+
+#[test]
+fn a_build_that_keeps_nothing_in_flash_holds_the_rooms_until_it_restarts() {
+    let mut bench = Bench::with(None);
+    let hall = room_with("Hall", &[0]);
+    bench.save(HALL, &hall).expect("saved");
+    assert_eq!((bench.held(HALL), bench.trouble()), (Some(hall.clone()), None));
+    bench.delete_seen(HALL, hall.revision()).expect("deleted");
+    assert_eq!(bench.held(HALL), None);
 }
 
 #[test]
@@ -247,6 +307,20 @@ fn an_imported_table_replaces_the_one_held() {
     write_slice(ours.as_ref(), SliceKey::Rooms, &imported);
     bench.announce_an_import();
     wait_until(|| bench.held(HALL) == Some(kitchen.clone()), DEADLINE);
+}
+
+#[test]
+fn a_room_saved_before_an_import_is_announced_does_not_undo_it() {
+    let (ours, theirs) = (Arc::new(InMemorySliceStore::new()), Arc::new(InMemorySliceStore::new()));
+    let (hall, imported) = (room_with("Hall", &[0]), room_with("Corridor", &[3]));
+    let bytes = stored_over(&theirs, &imported);
+    let mut bench = Bench::over(Arc::clone(&ours) as _);
+    bench.save(HALL, &hall).expect("saved");
+    write_slice(ours.as_ref(), SliceKey::Rooms, &bytes);
+    let over_the_old_one = bench.save_over(HALL, &room_with("Hall", &[0, 1]), Some(hall.revision()));
+    assert_eq!(over_the_old_one, refusal(ErrorCode::Conflict, "room_stale_revision"));
+    bench.save(KITCHEN, &room_with("Kitchen", &[0])).expect("saved beside the imported room");
+    assert_eq!(bench.held(HALL), Some(imported));
 }
 
 #[test]

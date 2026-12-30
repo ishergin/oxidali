@@ -71,6 +71,7 @@ composition subscribes (`dali2rust-adapters/src/runtime/bus_host.rs`).
 | Home Assistant bridge funnel | 64 |
 | WebSocket fan-out events | 128 |
 | Rules funnel | 128 |
+| Rooms funnel | 64 |
 | OTA commands | 2 |
 | Redundancy: arbitration / replication / supervisor events | 16 / 8 / 4 |
 | Cluster funnel / confirmations | 128 / 32 |

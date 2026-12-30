@@ -220,15 +220,15 @@ bus. Exactly one worker owns each command kind: only `DaliWorker` touches the wi
 only the registry worker writes the registry.
 
 <p align="center">
-  <img src="documentation/images/firmware-components.excalidraw.svg" alt="Firmware components: ingress modules, the cluster among them, publish typed commands on a bounded bus; the cluster reaches other Oxidali nodes over UDP and HTTP; workers own the DALI wire, the registry, operations, state fan-out and the display; the PHY interrupt drives the Pico-DALI2" width="100%">
+  <img src="documentation/images/firmware-components.excalidraw.svg" alt="Firmware components: ingress modules, the cluster among them, publish typed commands on a bounded bus; the cluster reaches other Oxidali nodes over UDP and HTTP; workers own the DALI wire, the registry, the table of rooms, operations, state fan-out and the display; the PHY interrupt drives the Pico-DALI2" width="100%">
 </p>
 
 The cluster sits on the same bus as one more module. Its sender and receiver carry
 commands, records, state and input events between controllers over UDP, and its relay
 hands an edit to the node that owns the record. Each runtime slice is a crate of its
 own: the DALI worker, registry, operations, state fan-out, display, HCL, poller,
-WebSocket hub, MQTT bridge, rules, redundancy, OTA and cluster. The crates and their
-roles are listed in [01 §Crates](documentation/architecture/01-overview.md#crates).
+WebSocket hub, MQTT bridge, rules, rooms, redundancy, OTA and cluster. The crates and
+their roles are listed in [01 §Crates](documentation/architecture/01-overview.md#crates).
 
 ### One request, end to end
 

@@ -302,8 +302,8 @@ stacks and memory → [07](07-memory-and-cores.md); the slice store →
   `dali2rust_platform::flash_gate` (why: ADR-025). The running slot is read under the gate
   at boot and after every update or validation, and every other caller — the HTTP task
   included — answers from that reading; with none taken yet, the query waits for the gate
-  rather than answer a default, because the boot verifier reads `pending_verify` there. Other writers (registry flush, replication
-  import) defer while `firmware_write_open()`; the update raises that flag before it takes
+  rather than answer a default, because the boot verifier reads `pending_verify` there. Other writers defer (registry flush,
+  replication import) or refuse (a save of a room) while `firmware_write_open()`; the update raises that flag before it takes
   the gate and lowers it only after `esp_ota_end` and the boot selection, whether they
   succeeded or not. The update slot is opened for sequential writes, so no hold outlasts
   one firmware chunk. A new flash writer or `esp_ota_get_*_partition` caller takes the

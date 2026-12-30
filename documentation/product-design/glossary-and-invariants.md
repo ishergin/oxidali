@@ -57,7 +57,7 @@ state-DTO — [`rest-api/contracts/state-contracts.md`](rest-api/contracts/state
 ## Инварианты
 
 - **Один писатель.** Registry worker — единственный владелец изменяемого состояния
-  (документ правил — у rules worker); HTTP, мост Home Assistant, WebSocket, HCL, правила,
+  (документ правил — у rules worker, таблица комнат — у rooms worker); HTTP, мост Home Assistant, WebSocket, HCL, правила,
   кластер и запланированный adapter proxy реестр напрямую не мутируют. Все читают через
   read-порты без методов записи.
 - **Один владелец провода.** Только `DaliWorker` вызывает транспорт DALI; приоритет,

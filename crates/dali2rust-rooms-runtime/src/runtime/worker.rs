@@ -1,4 +1,4 @@
-use std::sync::mpsc::RecvTimeoutError;
+use std::sync::mpsc::{sync_channel, RecvTimeoutError};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -12,7 +12,8 @@ use dali2rust_contracts::msg::{
 };
 use dali2rust_contracts::SOURCE_ID_UNSPECIFIED;
 use dali2rust_domain::rooms::{RoomLampsReadPort, RoomRefusal, Rooms, RoomsReadPort, RoomsTable, RoomsTrouble};
-use dali2rust_platform::slice_store::{SliceKey, SliceStore};
+use dali2rust_platform::flash_gate;
+use dali2rust_platform::slice_store::{SliceKey, SliceStore, StoreError};
 
 use super::persistence::{encode, load};
 use super::staging::Staging;
@@ -49,11 +50,15 @@ dali2rust_contracts::dispatch_bus_commands! {
 }
 
 pub fn spawn_rooms_worker(rx: BusSubscriberRx, publisher: BusPublisher, seams: RoomsWorkerSeams) -> std::thread::JoinHandle<()> {
-    spawn_named_stack_in(c"rooms-worker", COMMAND_WORKER_STACK, StackHome::ExternalOnXip, move || {
+    let (read, first_read) = sync_channel(1);
+    let handle = spawn_named_stack_in(c"rooms-worker", COMMAND_WORKER_STACK, StackHome::ExternalOnXip, move || {
         let mut worker = RoomsWorker { publisher, seams, staging: Staging::default() };
         worker.read_the_slice();
+        let _ = read.send(());
         worker.serve(&rx);
-    })
+    });
+    let _ = first_read.recv();
+    handle
 }
 
 impl RoomsWorker {
@@ -113,6 +118,7 @@ impl RoomsWorker {
     }
 
     fn rewrite(&self, change: impl FnOnce(&Rooms) -> Result<Rooms, RoomRefusal>) -> Result<(), Refused> {
+        self.read_the_slice();
         let held = self.seams.store.rooms_table();
         if held.trouble == Some(RoomsTrouble::Unreadable) {
             return Err(NOT_STORED);
@@ -127,7 +133,10 @@ impl RoomsWorker {
 
     fn write_the_slice(&self, rooms: &Rooms) -> Result<(), Refused> {
         let Some(slices) = &self.seams.slices else { return Ok(()) };
-        let written = encode(rooms).and_then(|bytes| write_slice(slices.as_ref(), SliceKey::Rooms, &bytes));
+        let written = match encode(rooms) {
+            Ok(_) if flash_gate::firmware_write_open() => Err(StoreError::Deferred),
+            encoded => encoded.and_then(|bytes| write_slice(slices.as_ref(), SliceKey::Rooms, &bytes)),
+        };
         written.map_err(|error| {
             log::error!("rooms: the table was not written: {error}");
             NOT_STORED

@@ -1,0 +1,152 @@
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
+
+use dali2rust_api::confirmation_bridge::{spawn_confirmation_bridge, PendingConfirmationSlots};
+use dali2rust_api::http::dispatcher::ApiBusContext;
+use dali2rust_api::http::handler::ApiHandler;
+use dali2rust_api::http::handlers::rooms::{RoomsHandler, RoomsRoute};
+use dali2rust_bus::{BusChannel, BusConfig, BusFrame, BusHost, BusId, BusPublisher, BusSubscriberRx, CorrelationIdAllocator};
+use dali2rust_contracts::bus::build_confirmation_envelope_with_product_error;
+use dali2rust_contracts::msg::{BusCommandPayload, DeliveryStatus, ErrorCode};
+use dali2rust_contracts::SOURCE_ID_UNSPECIFIED;
+use dali2rust_domain::rooms::{
+    AdapterLamps, Room, RoomLamps, RoomLampsReadPort, RoomRow, RoomTarget, Rooms, RoomsReadPort, RoomsTable,
+};
+use dali2rust_test_support::publish_queued;
+use dali2rust_views::http::rooms_state::RoomsHttpState;
+use serde_json::{json, Value};
+
+const SLOTS: usize = 2;
+const INBOX: usize = 32;
+const ANSWERED_WITHIN_MS: u64 = 5_000;
+const NOBODY_CONFIRMS_MS: u64 = 20;
+const HALL: u8 = 1;
+const KITCHEN: u8 = 2;
+
+type Refusal = (ErrorCode, &'static str);
+
+struct World {
+    table: Mutex<Arc<RoomsTable>>,
+    lamps: Mutex<RoomLamps>,
+}
+
+impl RoomsReadPort for World {
+    fn rooms_table(&self) -> Arc<RoomsTable> {
+        Arc::clone(&self.table.lock().expect("table lock"))
+    }
+}
+
+impl RoomLampsReadPort for World {
+    fn room_lamps(&self) -> RoomLamps {
+        self.lamps.lock().expect("lamps lock").clone()
+    }
+}
+
+fn knowing(known: u64) -> RoomLamps {
+    RoomLamps { adapters: vec![AdapterLamps { known, ..AdapterLamps::default() }] }
+}
+
+fn with_lamp(name: &str, id: u8) -> Room {
+    let target = RoomTarget::Lamp { adapter_id: 0, id };
+    Room { rows: vec![RoomRow { target, usual: Some(200), night: None, pause_ms: None }], ..Room::named(name) }
+}
+
+impl World {
+    fn with_an_empty_hall() -> Self {
+        let rooms = Rooms::default().with(HALL, Room::named("Hall"), &knowing(1)).expect("the hall");
+        Self { table: Mutex::new(Arc::new(RoomsTable { rooms, trouble: None })), lamps: Mutex::new(knowing(1)) }
+    }
+
+    fn put(&self, id: u8, room: Room) {
+        let rooms = self.rooms_table().rooms.with(id, room, &self.room_lamps()).expect("a room");
+        *self.table.lock().expect("table lock") = Arc::new(RoomsTable { rooms, trouble: None });
+    }
+}
+
+fn a_worker_that(commands: &BusSubscriberRx, publisher: &BusPublisher, finds: impl FnOnce(), answers: Option<Refusal>) {
+    let correlation_id = loop {
+        match commands.recv() {
+            Ok(BusFrame::Command(command)) if matches!(command.payload, BusCommandPayload::RoomCommitCommand(_)) => {
+                break command.meta.correlation_id;
+            }
+            Ok(_) => {}
+            Err(_) => return,
+        }
+    };
+    finds();
+    if answers.is_some() {
+        let status = DeliveryStatus::ExecutionFailed;
+        let refused = build_confirmation_envelope_with_product_error(correlation_id, status, 0, SOURCE_ID_UNSPECIFIED, answers);
+        publish_queued(publisher, BusChannel::Confirmations, BusFrame::confirmation(refused));
+    }
+}
+
+fn a_lamp_saved_into_the_hall(finds: impl FnOnce(&World) + Send, answers: Option<Refusal>) -> (u16, Value) {
+    let world = Arc::new(World::with_an_empty_hall());
+    let (_host, publisher, (commands, confirmations)) = BusHost::spawn(BusConfig::default(), |reg| {
+        (reg.subscribe_commands(INBOX, &["RoomCommitCommand", "RoomStageCommand"]), reg.subscribe_confirmations(4))
+    });
+    let slots = Arc::new(PendingConfirmationSlots::with_capacity(SLOTS));
+    let _bridge = spawn_confirmation_bridge(confirmations, Arc::clone(&slots));
+    let bus = ApiBusContext {
+        publisher: publisher.clone(),
+        bus_id: BusId::default(),
+        correlation: Arc::new(CorrelationIdAllocator::new()),
+        slots,
+        timeout_ms: if answers.is_some() { ANSWERED_WITHIN_MS } else { NOBODY_CONFIRMS_MS },
+    };
+    let state = RoomsHttpState { rooms: Arc::clone(&world) as _, lamps: Arc::clone(&world) as _ };
+    let revision = world.rooms_table().rooms.room(HALL).expect("the hall").revision();
+    let row = json!({ "target": { "scope": "virtual_lamp", "adapter_id": 0, "id": 0 }, "usual": 200, "night": null, "pause_ms": null });
+    let body = json!({ "revision": revision, "name": "Hall", "off_order": "reversed", "pause_ms": 0, "rows": [row] }).to_string();
+    let path = HashMap::from([("room_id".to_owned(), HALL.to_string())]);
+    std::thread::scope(|scope| {
+        let (world, publisher) = (&world, &publisher);
+        scope.spawn(move || a_worker_that(&commands, publisher, || finds(world), answers));
+        let answer = RoomsHandler::new(bus, state, RoomsRoute::Put).handle_request("PUT", "", body.as_bytes(), &path);
+        (answer.status, serde_json::from_slice(&answer.body.into_bytes()).expect("json"))
+    })
+}
+
+#[test]
+fn a_refusal_of_the_worker_names_what_is_in_the_way_like_the_first_check_does() {
+    let taken = a_lamp_saved_into_the_hall(
+        |world| world.put(KITCHEN, with_lamp("Kitchen", 0)),
+        Some((ErrorCode::Conflict, "room_lamp_taken")),
+    );
+    let lamp = json!({ "adapter_id": 0, "id": 0 });
+    let named = json!({ "error": "conflict", "message": "room_lamp_taken", "field": "rows[0].target", "lamp": lamp, "room_id": KITCHEN });
+    assert_eq!(taken, (409, named));
+    let renamed = a_lamp_saved_into_the_hall(
+        |world| {
+            world.put(HALL, Room::named("Corridor"));
+            world.put(KITCHEN, with_lamp("Kitchen", 0));
+        },
+        Some((ErrorCode::Conflict, "room_stale_revision")),
+    );
+    assert_eq!(renamed, (409, json!({ "error": "conflict", "message": "room_stale_revision" })));
+    let forgotten = a_lamp_saved_into_the_hall(
+        |world| *world.lamps.lock().expect("lamps lock") = knowing(0),
+        Some((ErrorCode::InvalidValue, "room_light_unknown")),
+    );
+    let named = json!({ "error": "invalid_value", "message": "room_light_unknown", "field": "rows[0].target" });
+    assert_eq!(forgotten, (422, named));
+}
+
+#[test]
+fn a_refusal_whose_cause_is_gone_is_passed_on_as_it_came() {
+    let passed_on = a_lamp_saved_into_the_hall(|_| {}, Some((ErrorCode::Conflict, "room_lamp_taken")));
+    assert_eq!(passed_on, (409, json!({ "error": "conflict", "message": "room_lamp_taken" })));
+}
+
+#[test]
+fn a_save_that_lost_a_piece_on_the_bus_is_told_as_not_done() {
+    let lost = a_lamp_saved_into_the_hall(|_| {}, Some((ErrorCode::OperationFailed, "room_write_incomplete")));
+    assert_eq!((lost.0, &lost.1["error"]), (503, &json!("execution_failed")));
+}
+
+#[test]
+fn a_save_that_outlived_its_answer_is_a_timeout_and_not_a_foreign_change() {
+    let late = a_lamp_saved_into_the_hall(|world| world.put(HALL, with_lamp("Hall", 0)), None);
+    assert_eq!((late.0, &late.1["error"]), (504, &json!("confirmation_timeout")));
+}

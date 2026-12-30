@@ -316,7 +316,7 @@ async fn then_vl_runtime_colour_unknown(world: &mut DaliWorld, lamp: u8) {
     assert!(left.is_empty(), "virtual lamp {lamp} still states a colour in {left:?}");
 }
 
-// SYS-210 SYS-211 SYS-212 SYS-213 SYS-214 SYS-241 RULE-031 RULE-036 RULE-038 RULE-039 SYS-246 SYS-258 SYS-263 RULE-106 RULE-107 RULE-123 GRP-081 GRP-082 SYS-272 ROOM-002
+// SYS-210 SYS-211 SYS-212 SYS-213 SYS-214 SYS-241 RULE-031 RULE-036 RULE-038 RULE-039 SYS-246 SYS-258 SYS-263 RULE-106 RULE-107 RULE-123 GRP-081 GRP-082 SYS-272 ROOM-002 ROOM-003
 #[then(regex = r"^the virtual lamp (\d+) runtime level should eventually be (\d+)$")]
 async fn then_vl_runtime_level_eventually(world: &mut DaliWorld, lamp: u8, level: u8) {
     wait_until(

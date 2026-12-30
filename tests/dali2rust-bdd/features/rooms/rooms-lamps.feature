@@ -62,6 +62,11 @@ Feature: Rooms — whose lamp it is
       | channel 5 | 50    | 5     |
     Then the response status should be 409
     And the answer should say {"message":"room_light_taken","field":"rows[0].target","room_id":1}
+    And room 1 should be lit by
+      | light     | usual | night |
+      | group 2   | 100   | 3     |
+      | channel 5 | 100   | 3     |
+    And room 2 should say {"rows":[]}
 
   @id:ROOM-013
   Scenario: A lamp that joins the group of another room stays where it is named by itself
@@ -100,7 +105,7 @@ Feature: Rooms — whose lamp it is
     When I restart the host stack
     And I send a GET request to "/api/v1/rooms/1"
     Then the JSON pointer "/rows/0/elsewhere/0/room_id" should be 2
-    When adapter 0 desired membership excludes virtual lamp 1 from group 3
+    When adapter 0 desired membership includes virtual lamp 1 in group 2
     And I send a GET request to "/api/v1/rooms/1"
     Then the JSON pointer "/rows/0/elsewhere/0" should be absent
 
@@ -116,6 +121,9 @@ Feature: Rooms — whose lamp it is
       | lamp 9 | 90    | 2     |
     Then the response status should be 422
     And the answer should say {"error":"invalid_value","message":"room_light_unknown","field":"rows[1].target"}
+    When I change room 1 to {"rows":[{"target":{"scope":"virtual_lamp","adapter_id":2,"id":1},"usual":100,"night":3,"pause_ms":null}]}
+    Then the response status should be 422
+    And the answer should say {"message":"room_light_unknown","field":"rows[0].target"}
     When I send a DELETE request to "/api/v1/adapters/0/virtual-lamps/2"
     Then the response status should be 204
     When I send a GET request to "/api/v1/rooms/1"
@@ -127,3 +135,18 @@ Feature: Rooms — whose lamp it is
       | light  | usual | night |
       | lamp 1 | 100   | 3     |
       | lamp 2 | 90    | 2     |
+
+  @id:ROOM-017
+  Scenario: A lamp that joins the groups of two rooms at once goes to the one with the lower number
+    Given room 1 "Hall" is lit by
+      | light   | usual | night |
+      | group 2 | 100   | 3     |
+    And room 2 "Kitchen" is lit by
+      | light   | usual | night |
+      | group 3 | 50    | 5     |
+    Given adapter 0 desired membership includes virtual lamp 1 in groups 2 and 3
+    When I send a GET request to "/api/v1/rooms/1"
+    Then the JSON pointer "/rows/0/elsewhere/0" should be absent
+    When I send a GET request to "/api/v1/rooms/2"
+    Then the JSON pointer "/rows/0/elsewhere/0/id" should be 1
+    And the JSON pointer "/rows/0/elsewhere/0/room_id" should be 1

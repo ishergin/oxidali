@@ -83,6 +83,8 @@ flowchart LR
   Bus --> Registry[Registry worker]
   Registry -- changed events, confirmations --> Bus
   Registry --> ReadPorts[Read ports] --> Ingress
+  Bus --> Rooms[Rooms worker] --> ReadPorts
+  Rooms -- confirmations --> Bus
   Bus --> Observers[Operations, apply orchestrator, display, WS, MQTT, rules]
 ```
 

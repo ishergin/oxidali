@@ -13,18 +13,25 @@ Feature: Rooms — where the table is kept
       | light     | usual | night | pause |
       | lamp 1    | 100   | 3     | 700   |
       | channel 4 | 80    | -     | -     |
-    When I export "/api/v1/config/slices/rooms" and keep the body
+    And room 2 "Kitchen" is lit by
+      | light  | usual | night |
+      | lamp 2 | 60    | 1     |
+    When I change room 1 to {"off_order":"same","pause_ms":300}
+    And I export "/api/v1/config/slices/rooms" and keep the body
     And I delete room 1
-    And I add a room "Kitchen"
     And I add a room "Porch"
     And I PUT the kept body to "/api/v1/config/slices/rooms"
     Then the response status should be 202
     And the last operation eventually succeeds
-    And the rooms should eventually be "1 Hall"
+    And the rooms should eventually be "1 Hall, 2 Kitchen"
+    And room 1 should say {"off_order":"same","pause_ms":300}
     And room 1 should be lit by
       | light     | usual | night | pause |
       | lamp 1    | 100   | 3     | 700   |
       | channel 4 | 80    | -     | -     |
+    And room 2 should be lit by
+      | light  | usual | night |
+      | lamp 2 | 60    | 1     |
 
   @id:ROOM-021
   Scenario: Imported rooms may name a lamp that is gone
@@ -70,7 +77,8 @@ Feature: Rooms — where the table is kept
     And room 1 "Hall" is lit by
       | light  | usual | night |
       | lamp 1 | 100   | 3     |
-    And reads of the stored "rooms" slice fail
+    When another screen opens room 1
+    Given reads of the stored "rooms" slice fail
     When I restart the host stack
     Then the JSON pointer "/diagnostic" at "/api/v1/rooms" should eventually be "unreadable"
     And the rooms should be ""
@@ -78,6 +86,12 @@ Feature: Rooms — where the table is kept
     Then the response status should be 503
     And the JSON error should be "store_failed"
     When I add a room "Kitchen"
+    Then the response status should be 503
+    And the JSON error should be "store_failed"
+    When the other screen changes that room to {"name":"Corridor"}
+    Then the response status should be 503
+    And the JSON error should be "store_failed"
+    When the other screen deletes that room
     Then the response status should be 503
     And the JSON error should be "store_failed"
     When I send a GET request to "/api/v1/health"
@@ -118,7 +132,7 @@ Feature: Rooms — where the table is kept
       | group 3 | 100   | 3     |
     Then the standby should eventually hold the configuration of this controller
     When I turn to the standby
-    Then the rooms should be "1 Hall"
+    Then the rooms should eventually be "1 Hall"
     And room 1 should be lit by
       | light   | usual | night |
       | group 3 | 100   | 3     |
@@ -130,3 +144,50 @@ Feature: Rooms — where the table is kept
     When I delete room 1
     Then the response status should be 409
     And the rooms should be "1 Hall"
+
+  @id:ROOM-026
+  Scenario Outline: A record the controller cannot take is named, and the next change replaces it
+    Given in-memory slice persistence is enabled for the host stack
+    And virtual lamps 1 to 2 exist
+    And room 1 "Hall" is lit by
+      | light  | usual | night |
+      | lamp 1 | 100   | 3     |
+    And the stored rooms are <record>
+    When I restart the host stack
+    Then the rooms should be ""
+    And the JSON pointer "/diagnostic" at "/api/v1/rooms" should eventually be "<diagnostic>"
+    When I send a GET request to "/api/v1/rooms/1"
+    Then the response status should be 404
+    When I add a room "Kitchen"
+    Then the response status should be 200
+    And the JSON pointer "/diagnostic" at "/api/v1/rooms" should eventually be null
+    When I restart the host stack
+    Then the rooms should be "1 Kitchen"
+    And the JSON pointer "/diagnostic" at "/api/v1/rooms" should eventually be null
+
+    Examples:
+      | record                      | diagnostic    |
+      | cut short                   | damaged       |
+      | written by a newer firmware | newer_version |
+
+  @id:ROOM-027
+  Scenario: A room changed while the standby led is still changed after the primary returns
+    Given a DALI bus with buttons at addresses "5"
+    And lamps 20 and 21 in group 3
+    And this controller and a standby are a pair on this bus
+    When lamps 20 and 21 become virtual lamps 1 and 2 in group 3
+    And button 5 is found and its settings are read
+    And room 1 "Hall" is lit by
+      | light   | usual | night |
+      | group 3 | 100   | 3     |
+    Then the standby should eventually hold the configuration of this controller
+    When this controller loses power
+    Then the standby should eventually be active
+    When I turn to the standby
+    And I change room 1 to {"name":"Corridor"}
+    Then the response status should be 200
+    When this controller is switched on again
+    Then the standby should eventually be passive
+    And the standby should eventually hold the configuration of this controller
+    When I turn to this controller
+    Then the rooms should eventually be "1 Corridor"

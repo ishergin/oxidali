@@ -213,7 +213,7 @@ All run in `just verify`; `just ci` also runs the suite itself.
 | `verify_bdd_tree_policy.sh` | Allowed and forbidden top-level feature directories. |
 | `verify_bdd_ids.sh` | Every scenario has an `@id`; IDs unique, prefixes registered; one file-level `@stage-*`; stage values. |
 | `verify_bdd_coverage.sh` | Chains the two above and `verify_bdd_stages.py` (no `@wip` in a finished stage; every stage tag names a `status.md` row); no empty feature directory; every ID in a step comment is an executable `@id`; every step's ID list names each scenario that reaches it, through a Background or an Outline's `Examples` rows included; every feature step matches a step pattern. |
-| `verify_room_cases.py` | Every case of the rooms module ([cases](../product-design/runtime-modules/rooms/cases.md)) names its sub-stage; a case of a finished one names what proves it, a scenario or a crate test that exists; every `ROOM-`, `NIGHT-` and `MASTER-` scenario stands in the list. |
+| `verify_room_cases.py` | Every case of the rooms module ([cases](../product-design/runtime-modules/rooms/cases.md)) names its sub-stage; a case of a finished one names what proves it, a finished scenario or a test of a named crate; every finished `ROOM-`, `NIGHT-` and `MASTER-` scenario stands in the list, and the list never shrinks. |
 | `verify_bdd_layers.sh` | The black-box boundary, over the whole BDD crate except `benches/`. |
 | `verify_no_bdd_production_hooks.sh` | No `bdd` feature, `bdd_*` hooks or registry seed reach-in. |
 | `verify_test_layers.sh` | No sleeps, manual `postcard` or duplicate helpers and harnesses in tests; sleep markers in crate sources. Chains `verify_duplication.sh`. |

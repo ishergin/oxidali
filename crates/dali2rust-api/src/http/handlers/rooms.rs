@@ -14,6 +14,8 @@ use crate::http::dispatcher::{dispatch_and_wait_for_success, publish_series_and_
 use crate::http::handler::ApiHandler;
 use crate::http::handlers::common::{json_err, json_stream_dto, parse_body_object, parse_resource_id_param, serialize_or_log};
 
+const REFUSED_BY_THE_TABLE: [u16; 2] = [409, 422];
+
 type Answer = Result<HttpResponse, HttpResponse>;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -92,14 +94,24 @@ impl RoomsHandler {
     #[inline(never)]
     fn write(&self, rooms: &Rooms, room_id: u8, room: Room, seen_revision: Option<u32>) -> Answer {
         let (bytes, revision) = (room_bytes(&room), room.revision());
-        rooms.with(room_id, room, &self.state.lamps()).map_err(|refusal| refused(&refusal))?;
+        rooms.with(room_id, room.clone(), &self.state.lamps()).map_err(|refusal| refused(&refusal))?;
         let corr = self.bus.correlation.next_id();
         let total_len = u16::try_from(bytes.len()).unwrap_or(u16::MAX);
         let commit = self.bus.frame(corr, RoomCommitCommand { room_id, total_len, revision, seen_revision });
         let stages = room_chunks(&bytes).map(|(chunk_index, bytes)| self.bus.frame(corr, RoomStageCommand { chunk_index, bytes }));
         let frames = stages.chain(std::iter::once(commit)).collect();
-        publish_series_and_wait_for_success(&self.bus.publisher, &self.bus.slots, self.bus.timeout_ms, corr, frames)?;
+        publish_series_and_wait_for_success(&self.bus.publisher, &self.bus.slots, self.bus.timeout_ms, corr, frames)
+            .map_err(|answer| self.explained(answer, room_id, room, seen_revision))?;
         self.shown(room_id)
+    }
+
+    fn explained(&self, answer: HttpResponse, room_id: u8, room: Room, seen_revision: Option<u32>) -> HttpResponse {
+        if !REFUSED_BY_THE_TABLE.contains(&answer.status) {
+            return answer;
+        }
+        let table = self.state.table();
+        let again = table.rooms.check_seen(room_id, seen_revision).and_then(|()| table.rooms.with(room_id, room, &self.state.lamps()));
+        again.map_or_else(|refusal| refused(&refusal), |_| answer)
     }
 
     fn delete(&self, room_id: u8, body: &[u8]) -> Answer {

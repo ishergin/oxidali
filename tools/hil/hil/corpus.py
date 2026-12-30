@@ -28,7 +28,7 @@ SINGLETON_PATHS = (
     "health", "controller", "adapters", "time", "diagnostics", "stats",
     "firmware", "redundancy", "settings/redundancy", "settings/poller",
     "settings/dali", "settings/home-assistant", "policies", "hcl-schedules",
-    "rules", "operations", "config/slices",
+    "rules", "rooms", "operations", "config/slices",
 )
 
 SECRET_SLICES = ("home_assistant_settings",)

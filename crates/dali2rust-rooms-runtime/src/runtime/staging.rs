@@ -1,7 +1,5 @@
-use dali2rust_contracts::msg::{RoomStageCommand, ROOM_CHUNK_BYTES};
+use dali2rust_contracts::msg::RoomStageCommand;
 use dali2rust_domain::rooms::{room_from, Room};
-
-const MAX_ROOM_BYTES: usize = 4096;
 
 #[derive(Debug, Default)]
 pub(crate) struct Staging {
@@ -14,8 +12,7 @@ impl Staging {
         if chunk.chunk_index == 0 {
             *self = Self { correlation_id, bytes: Vec::new() };
         }
-        let in_order = self.bytes.len() == usize::from(chunk.chunk_index) * ROOM_CHUNK_BYTES;
-        if self.correlation_id == correlation_id && in_order && self.bytes.len() < MAX_ROOM_BYTES {
+        if self.correlation_id == correlation_id {
             self.bytes.extend_from_slice(chunk.bytes.as_slice());
         }
     }
@@ -75,6 +72,9 @@ mod tests {
         for lost in 0..whole.len() {
             assert_eq!(staged(without(lost)).take(SAVE, length, room.revision()), None, "piece {lost}");
         }
+        let mut swapped = whole.clone();
+        swapped.swap(1, 2);
+        assert_eq!(staged(swapped.into_iter()).take(SAVE, length, room.revision()), None);
         let every = || staged(whole.iter().cloned());
         assert_eq!(every().take(SAVE + 1, length, room.revision()), None);
         assert_eq!(every().take(SAVE, length - 1, room.revision()), None);
