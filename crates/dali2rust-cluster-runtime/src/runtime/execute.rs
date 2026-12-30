@@ -8,7 +8,7 @@ use dali2rust_contracts::msg::{
     DaliRecallSceneCommand, DaliSetTargetStateCommand, DaliStepCommand, DaliStopFadeCommand, DeliveryStatus,
     DimDirection, LevelPreset, LevelTransition, LightSetpoint, Origin, StepKind,
 };
-use dali2rust_contracts::SOURCE_ID_UNSPECIFIED;
+use dali2rust_contracts::{cluster_correlation, cluster_number, SOURCE_ID_UNSPECIFIED};
 use dali2rust_domain::registry::{
     capability_supports_color_mode, AdapterReadPort, CapabilityFlagsView, ClusterLampReadPort, ClusterPartReadPort,
     ClusterPartView, ClusterSettingsReadPort,
@@ -21,19 +21,6 @@ use super::counters::{bump, ClusterCounters};
 #[cfg(test)]
 pub(super) mod tests;
 
-const CORRELATION_SHIFT: u32 = 32;
-const CORRELATION_TAG: u64 = 0x434C_5553 << CORRELATION_SHIFT;
-const CORRELATION_TAG_MASK: u64 = 0xFFFF_FFFF << CORRELATION_SHIFT;
-
-#[expect(clippy::cast_possible_truncation, reason = "the tag fills the upper half")]
-pub(crate) const fn own_number(correlation_id: u64) -> Option<u32> {
-    if correlation_id & CORRELATION_TAG_MASK == CORRELATION_TAG {
-        Some(correlation_id as u32)
-    } else {
-        None
-    }
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Gate {
     Own,
@@ -44,11 +31,12 @@ pub(crate) enum Gate {
 pub(crate) struct Stamp {
     pub(crate) hold_hcl: bool,
     pub(crate) origin: Origin,
+    pub(crate) repeat: bool,
 }
 
 impl Stamp {
     pub(crate) const fn of(command: &Command) -> Self {
-        Self { hold_hcl: command.hold_hcl, origin: origin_of(command.source) }
+        Self { hold_hcl: command.hold_hcl, origin: origin_of(command.source), repeat: false }
     }
 }
 
@@ -260,7 +248,7 @@ pub struct ClusterExecution {
     next: AtomicU32,
 }
 
-const PLAN_STAMP: Stamp = Stamp { hold_hcl: false, origin: Origin::Cluster };
+const PLAN_STAMP: Stamp = Stamp { hold_hcl: false, origin: Origin::Cluster, repeat: false };
 
 impl ClusterExecution {
     pub(crate) fn new(
@@ -312,14 +300,14 @@ impl ClusterExecution {
         if !info.bound || !verb.fits(info.capabilities) {
             return LampOutcome::Refused;
         }
-        LampOutcome::Executed { queued: self.publish(verb.on_lamp(lamp, stamp.hold_hcl), stamp.origin).is_some() }
+        LampOutcome::Executed { queued: self.publish(verb.on_lamp(lamp, stamp.hold_hcl), stamp).is_some() }
     }
 
     fn on_all(&self, verb: &Verb, pass: Pass) -> Outcome {
         let accepts = self.reads.settings.cluster_settings_view().accept_all_lamps;
         let mut outcome = Outcome::default();
         for adapter in 0..self.reads.adapters.adapter_count() {
-            outcome.take(accepts, pass, || self.publish(verb.on_all(adapter, pass.hold_hcl()), pass.stamp.origin));
+            outcome.take(accepts, pass, || self.publish(verb.on_all(adapter, pass.hold_hcl()), pass.stamp));
         }
         outcome
     }
@@ -334,7 +322,7 @@ impl ClusterExecution {
     fn on_channel(&self, channel: RecordRef, pass: Pass, build: impl Fn(&ClusterPartView) -> BusCommandPayload) -> Outcome {
         let mut outcome = Outcome::default();
         for part in self.linked(ClusterRecordKind::Channel, channel) {
-            outcome.take(part.accept, pass, || self.publish(build(&part), pass.stamp.origin));
+            outcome.take(part.accept, pass, || self.publish(build(&part), pass.stamp));
         }
         outcome
     }
@@ -344,7 +332,7 @@ impl ClusterExecution {
         for part in self.linked(ClusterRecordKind::Scene, scene) {
             let recall = DaliRecallSceneCommand::broadcast(part.adapter, part.local);
             let recall = DaliRecallSceneCommand { hold_hcl: pass.hold_hcl(), ..recall };
-            outcome.take(part.accept, pass, || self.publish(recall.into(), pass.stamp.origin));
+            outcome.take(part.accept, pass, || self.publish(recall.into(), pass.stamp));
         }
         outcome
     }
@@ -358,15 +346,19 @@ impl ClusterExecution {
             };
             let command = DaliRecallSceneCommand::for_group(scene_part.adapter, group.local, scene_part.local);
             let recall = DaliRecallSceneCommand { hold_hcl: pass.hold_hcl(), ..command };
-            outcome.take(scene_part.accept && group.accept, pass, || self.publish(recall.into(), pass.stamp.origin));
+            outcome.take(scene_part.accept && group.accept, pass, || self.publish(recall.into(), pass.stamp));
         }
         outcome
     }
 
-    fn publish(&self, payload: BusCommandPayload, origin: Origin) -> Option<u32> {
-        let number = self.next.fetch_add(1, Relaxed);
-        let correlation_id = CORRELATION_TAG | u64::from(number);
-        let envelope = command_envelope(SOURCE_ID_UNSPECIFIED, correlation_id, self.bus_id.0, Some(origin), payload);
+    pub(crate) fn next_number(&self) -> u32 {
+        self.next.fetch_add(1, Relaxed)
+    }
+
+    fn publish(&self, payload: BusCommandPayload, stamp: Stamp) -> Option<u32> {
+        let number = self.next_number();
+        let correlation_id = cluster_correlation(number, stamp.repeat);
+        let envelope = command_envelope(SOURCE_ID_UNSPECIFIED, correlation_id, self.bus_id.0, Some(stamp.origin), payload);
         let frame = BusFrame::command(envelope);
         let queued = publish_or_drop(&self.publisher, BusChannel::Commands, frame, "cluster-execute") == PublishResult::Queued;
         let counter = if queued { &self.counters.commands_executed_total } else { &self.counters.commands_rejected_total };
@@ -375,7 +367,7 @@ impl ClusterExecution {
     }
 
     pub(crate) fn note_confirmation(&self, confirmation: &ConfirmationEnvelope) -> Option<u32> {
-        let number = own_number(confirmation.meta.correlation_id)?;
+        let number = cluster_number(confirmation.meta.correlation_id)?;
         let refused = confirmation.status != DeliveryStatus::Ok;
         if refused {
             bump(&self.counters.commands_rejected_total);

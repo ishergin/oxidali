@@ -1,13 +1,15 @@
+use core::ops::RangeInclusive;
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
+use dali2rust_contracts::cluster_number;
 use dali2rust_platform::liveness::monotonic_ms;
 
-use crate::frame::{Command, SourceClass, Target};
+use crate::frame::{Action, Command, LightVerb, SourceClass, Target};
 
 use super::announce::reached;
 use super::counters::{bump, ClusterCounters};
-use super::execute::{own_number, ClusterExecution, Gate, Outcome, Stamp};
+use super::execute::{ClusterExecution, Gate, Outcome, Stamp};
 use super::hold::{settles, target_of};
 use super::outgoing::is_relative;
 
@@ -33,9 +35,18 @@ pub(crate) enum Way {
     ByAnother,
 }
 
+impl Way {
+    const fn gate(self) -> Option<Gate> {
+        match self {
+            Self::Here(gate) => Some(gate),
+            Self::Already(_) => Some(Gate::Own),
+            Self::ByAnother => None,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum Turn {
-    Elsewhere,
     Ran(u32),
     Queued(u32),
 }
@@ -56,10 +67,6 @@ impl Landed {
 
     const fn waits(&self) -> bool {
         matches!(self.turn, Turn::Queued(_))
-    }
-
-    fn ran_after(&self, other: &Self) -> bool {
-        !self.waits() && self.turn > other.turn
     }
 }
 
@@ -82,6 +89,8 @@ impl LandingLine {
 
     fn next_turn(&mut self) -> u32 {
         self.turns = self.turns.saturating_add(1);
+        let by_another = self.landed.iter_mut().filter(|landed| landed.gate.is_none() && landed.waits());
+        by_another.for_each(|landed| landed.turn = Turn::Ran(self.turns));
         self.turns
     }
 
@@ -99,50 +108,69 @@ impl LandingLine {
         self.landed.iter().any(|landed| landed.place > place && outdone(command, &landed.command))
     }
 
-    fn note(&mut self, next: Landed) -> usize {
+    fn note(&mut self, next: Landed) {
         self.landed.retain(|landed| {
             landed.place > next.place || landed.turn > next.turn || !outdone(&landed.command, &next.command)
         });
         if self.landed.len() >= RECENT_COMMANDS {
             self.landed.pop_front();
         }
-        let at = self.landed.partition_point(|landed| landed.place < next.place);
+        let at = self.landed.partition_point(|landed| landed.place <= next.place);
         self.landed.insert(at, next);
-        at
     }
 
-    fn ran(&mut self, number: u32, now_ms: u32) -> bool {
+    fn ran(&mut self, numbers: RangeInclusive<u32>, now_ms: u32) {
         let turn = Turn::Ran(self.next_turn());
-        let mut any = false;
-        for landed in self.landed.iter_mut().filter(|landed| matches!(landed.turn, Turn::Queued(queued) if queued <= number)) {
-            (landed.turn, landed.at_ms, any) = (turn, now_ms, true);
+        let waiting = |landed: &&mut Landed| matches!(landed.turn, Turn::Queued(queued) if numbers.contains(&queued));
+        for landed in self.landed.iter_mut().filter(waiting) {
+            (landed.turn, landed.at_ms) = (turn, now_ms);
         }
-        any
     }
 
-    fn undone(&self, at: usize, just_landed: Option<usize>) -> Option<(&Command, Gate)> {
+    fn undone(&self, at: usize) -> Option<(&Command, Gate)> {
         let landed = self.landed.get(at)?;
-        let gate = landed.gate?;
-        let mut earlier = self.landed.iter().enumerate().take(at);
-        let undone = earlier.any(|(index, earlier)| {
-            overlap(earlier.target(), landed.target()) && (Some(index) == just_landed || earlier.ran_after(landed))
-        });
-        undone.then_some((&landed.command, gate))
+        let mut earlier = self.landed.iter().take(at);
+        let undone = earlier.any(|earlier| earlier.turn > landed.turn && undoes(&earlier.command.action, &landed.command.action));
+        landed.gate.filter(|_| undone).map(|gate| (&landed.command, gate))
     }
 }
 
-fn overlap(one: Target, other: Target) -> bool {
-    match (one, other) {
+fn undoes(earlier: &Action, later: &Action) -> bool {
+    let (of_earlier, of_later) = (target_of(earlier), target_of(later));
+    if is_relative(later) {
+        return covers(of_earlier, of_later) && !is_relative(earlier) && moves_level(earlier);
+    }
+    let one_field = (moves_level(earlier) && moves_level(later)) || (moves_colour(earlier) && moves_colour(later));
+    one_field && (covers(of_earlier, of_later) || covers(of_later, of_earlier))
+}
+
+fn moves_level(action: &Action) -> bool {
+    match action {
+        Action::Light { verb: LightVerb::Setpoint(setpoint), .. } => setpoint.commanded_power().is_some(),
+        Action::Light { verb: LightVerb::Transition(_) | LightVerb::StopFade, .. } | Action::RecallScene { .. } => true,
+    }
+}
+
+fn moves_colour(action: &Action) -> bool {
+    match action {
+        Action::Light { verb: LightVerb::Setpoint(setpoint), .. } => setpoint.states_color(),
+        Action::Light { verb: LightVerb::Transition(_) | LightVerb::StopFade, .. } => false,
+        Action::RecallScene { .. } => true,
+    }
+}
+
+fn covers(by: Target, target: Target) -> bool {
+    match (by, target) {
         (Target::Lamp(_), _) | (_, Target::Lamp(_)) => false,
-        (Target::All, _) | (_, Target::All) => true,
-        (Target::Channel(one), Target::Channel(other)) => one == other,
+        (Target::All, _) => true,
+        _ => by == target,
     }
 }
 
 fn outdone(earlier: &Command, by: &Command) -> bool {
-    let (target, of_later) = (target_of(&earlier.action), target_of(&by.action));
-    let covered = of_later == target || of_later == Target::All;
-    covered && settles(&by.action, &earlier.action) && (stops_schedules(by) || !stops_schedules(earlier))
+    covers(target_of(&by.action), target_of(&earlier.action))
+        && settles(&by.action, &earlier.action)
+        && (stops_schedules(by) || !stops_schedules(earlier))
 }
 
 fn stops_schedules(command: &Command) -> bool {
@@ -177,16 +205,21 @@ impl CommandLanding {
     }
 
     pub(crate) fn ran(&self, correlation_id: u64) {
-        if let Some(number) = own_number(correlation_id) {
+        if let Some(number) = cluster_number(correlation_id) {
             self.ran_at(number, monotonic_ms());
         }
     }
 
     fn ran_at(&self, number: u32, now_ms: u32) {
-        let mut line = self.line();
-        if line.ran(number, now_ms) {
-            self.mend(&mut line, None, now_ms);
-        }
+        self.line().ran(0..=number, now_ms);
+    }
+
+    pub(crate) fn prune(&self, now_ms: u32) {
+        self.line().expire(now_ms);
+    }
+
+    pub(crate) fn superseded(&self, number: u32) {
+        self.line().ran(number..=number, monotonic_ms());
     }
 
     pub(crate) fn refused(&self, number: u32) {
@@ -205,29 +238,28 @@ impl CommandLanding {
             bump(&self.counters.commands_overtaken_total);
             return None;
         }
-        let (outcome, gate, turn) = self.take_turn(command, way);
+        let (outcome, turn) = self.take_turn(command, way);
         if let Some(turn) = turn {
-            let gate = gate.filter(|_| !is_relative(&command.action));
-            let at = line.note(Landed { place, command: command.clone(), gate, turn, at_ms: now_ms });
-            self.mend(&mut line, Some(at), now_ms);
+            line.note(Landed { place, command: command.clone(), gate: way.gate(), turn, at_ms: now_ms });
+            self.mend(&mut line, now_ms);
         }
         outcome
     }
 
-    fn take_turn(&self, command: &Command, way: Way) -> (Option<Outcome>, Option<Gate>, Option<Turn>) {
+    fn take_turn(&self, command: &Command, way: Way) -> (Option<Outcome>, Option<Turn>) {
         match way {
             Way::Here(gate) => {
                 let outcome = self.execution.execute(&command.action, Stamp::of(command), gate);
-                (Some(outcome), Some(gate), outcome.last.map(Turn::Queued))
+                (Some(outcome), outcome.last.map(Turn::Queued))
             }
-            Way::Already(turn) => (None, Some(Gate::Own), Some(Turn::Ran(turn))),
-            Way::ByAnother => (None, None, Some(Turn::Elsewhere)),
+            Way::Already(turn) => (None, Some(Turn::Ran(turn))),
+            Way::ByAnother => (None, Some(Turn::Queued(self.execution.next_number()))),
         }
     }
 
-    fn mend(&self, line: &mut LandingLine, just_landed: Option<usize>, now_ms: u32) {
+    fn mend(&self, line: &mut LandingLine, now_ms: u32) {
         for at in 0..line.landed.len() {
-            let queued = line.undone(at, just_landed).and_then(|(command, gate)| self.run_again(command, gate));
+            let queued = line.undone(at).and_then(|(command, gate)| self.run_again(command, gate));
             if let (Some(number), Some(landed)) = (queued, line.landed.get_mut(at)) {
                 (landed.turn, landed.at_ms) = (Turn::Queued(number), now_ms);
             }
@@ -236,7 +268,7 @@ impl CommandLanding {
 
     fn run_again(&self, command: &Command, gate: Gate) -> Option<u32> {
         bump(&self.counters.commands_run_again_total);
-        let stamp = Stamp { hold_hcl: false, ..Stamp::of(command) };
+        let stamp = Stamp { repeat: true, ..Stamp::of(command) };
         self.execution.execute(&command.action, stamp, gate).last
     }
 }

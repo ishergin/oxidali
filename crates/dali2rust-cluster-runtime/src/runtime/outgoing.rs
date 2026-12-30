@@ -79,8 +79,10 @@ impl Queued {
         if let (Some(later), Some(base)) = setpoints {
             let mut merged = base.clone();
             merged.merge_from(later);
-            *later = merged;
-            self.turn = self.turn.min(earlier.turn);
+            if merged != *later {
+                *later = merged;
+                self.turn = self.turn.min(earlier.turn);
+            }
         }
         self
     }

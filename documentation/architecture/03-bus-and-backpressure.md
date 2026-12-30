@@ -257,7 +257,9 @@ composition subscribes (`dali2rust-adapters/src/runtime/bus_host.rs`).
   is refused at ingress and its producer hears that by its own discipline.
 - `hold_hcl` is part of the target: two commands that differ in it never displace or
   fold into each other, because one commit could not carry both claims on the HCL
-  schedule.
+  schedule. So is the mark of a command the cluster runs again, which must not displace
+  one that waits
+  ([ADR-035](decisions/ADR-035-cluster-of-installations-over-udp.md) §Two nodes at once).
 - A displaced command whose fields were carried rides with the survivor and gets the
   survivor's outcome: success once the survivor's applied fact is published, or the same
   failure or gate refusal. One that contributed nothing is answered `superseded` (409). Coalescing may
@@ -268,9 +270,10 @@ composition subscribes (`dali2rust-adapters/src/runtime/bus_host.rs`).
   waiting command stays and goes to the wire in its turn, the later ones wait behind it
   and displace each other as usual. Targets restated together are served one after
   another, and each ends at its last value. The turn is the target's, not a field's: a
-  colour restated behind a level of the same target may wait until the hands stop. A
-  turn is not held against a more urgent lamp-driving command, so what a schedule or a
-  poll keeps waiting never stands before an operator.
+  colour restated behind a level of the same target may wait until the hands stop. The
+  turn of a schedule's command is not held against an operator's, so what the schedules
+  keep waiting never stands before a hand; two hands serve each other by turns, whichever
+  of the screen, Home Assistant and the cluster they came by.
 - The worker never reorders two lamp-driving frames, so publish order is the order the
   lamps end in. A producer that means two verbs to land together merges them before
   publishing, as the rules engine does within one activation

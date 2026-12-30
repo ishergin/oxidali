@@ -2,6 +2,7 @@ use std::sync::atomic::Ordering::Relaxed;
 use std::time::Duration;
 
 use dali2rust_bus::BusFrame;
+use dali2rust_contracts::is_cluster_repeat;
 use dali2rust_contracts::msg::{
     BusCommandPayload, ColorMode, ColorValue, DaliTargetScope, LevelPreset, LevelTransition, LightSetpoint, Origin, PowerState,
 };
@@ -120,17 +121,77 @@ fn a_late_setpoint_of_another_channel_is_none_of_the_newer_one_s_business() {
 }
 
 #[test]
-fn a_late_step_is_lost_to_a_newer_level_and_a_step_is_never_run_twice() {
+fn a_late_step_is_lost_to_a_newer_level_and_a_step_runs_again_only_after_a_level_that_undid_it() {
     let rig = node();
     let landing = landing(&rig);
     landing.land_at(SECOND, &command(5, at(50)), HEARD, NOW_MS);
     assert_eq!(landing.land_at(FIRST, &command(4, step()), HEARD, NOW_MS), None);
+    landing.ran_at(0, NOW_MS);
     landing.land_at(FIRST, &command(6, step()), HEARD, NOW_MS);
-    landing.land_at(FIRST, &command(7, step()), Way::Already(landing.ran_now()), NOW_MS);
+    forwarded(&landing, 7, step());
+    landing.land_at(FIRST, &command(3, to_channel(LightVerb::Setpoint(colour_only()))), HEARD, NOW_MS);
+    assert_eq!(rig.published(3).len(), 3, "the level, one step, the colour");
     let recall = to_channel(LightVerb::Transition(LevelTransition::RecallMaxLevel));
     landing.land_at(SECOND, &command(6, recall), HEARD, NOW_MS);
-    assert_eq!(rig.published(3).len(), 3, "the level, one step, the recall");
+    assert_eq!(rig.published(2).len(), 2, "the recall and the step after it");
+    assert_eq!(rig.read(|c| &c.commands_run_again_total), 1);
+}
+
+#[test]
+fn a_level_run_again_is_followed_by_the_step_that_came_after_it() {
+    let rig = node();
+    let landing = landing(&rig);
+    landing.land_at(SECOND, &command(5, at(50)), HEARD, NOW_MS);
+    landing.land_at(SECOND, &command(6, step()), HEARD, NOW_MS);
+    let coloured = to_channel(LightVerb::Setpoint(LightSetpoint { color: red(), ..level(120) }));
+    landing.land_at(FIRST, &command(4, coloured), HEARD, NOW_MS);
+    assert_eq!(levels(&rig, 5), [Some(50), None, Some(120), Some(50), None]);
+}
+
+#[test]
+fn a_command_run_again_is_followed_by_every_newer_one_that_still_waits() {
+    let rig = node();
+    let landing = landing(&rig);
+    let coloured = |value| to_channel(LightVerb::Setpoint(LightSetpoint { color: red(), ..level(value) }));
+    landing.land_at(FIRST, &command(1, to_channel(LightVerb::Setpoint(colour_only()))), OWN, NOW_MS);
+    let turn = landing.ran_now();
+    landing.land_at(SECOND, &command(3, at(50)), HEARD, NOW_MS);
+    landing.land_at(FIRST, &command(4, coloured(120)), Way::Already(turn), NOW_MS);
+    landing.land_at(FIRST, &command(2, coloured(9)), Way::Already(turn), NOW_MS);
+    assert_eq!(levels(&rig, 6), [None, Some(50), Some(120), Some(9), Some(50), Some(120)]);
+}
+
+#[test]
+fn commands_of_one_place_stay_in_the_order_they_came_in() {
+    let rig = node();
+    let landing = landing(&rig);
+    let coloured = to_channel(LightVerb::Setpoint(LightSetpoint { color: red(), ..level(120) }));
+    landing.land_at(SECOND, &command(0, coloured), HEARD, NOW_MS);
+    landing.land_at(SECOND, &command(0, at(50)), HEARD, NOW_MS);
+    assert_eq!(levels(&rig, 2), [Some(120), Some(50)]);
     assert_eq!(rig.read(|c| &c.commands_run_again_total), 0);
+}
+
+#[test]
+fn a_command_run_again_says_so_to_the_line() {
+    let rig = node();
+    let landing = landing(&rig);
+    let recall = to_channel(LightVerb::Transition(LevelTransition::RecallMaxLevel));
+    landing.land_at(SECOND, &command(5, recall), HEARD, NOW_MS);
+    landing.land_at(FIRST, &command(4, at(80)), HEARD, NOW_MS);
+    let repeats: Vec<bool> = rig.published(3).iter().map(|command| is_cluster_repeat(command.meta.correlation_id)).collect();
+    assert_eq!(repeats, [false, false, true]);
+}
+
+#[test]
+fn what_is_over_is_forgotten_without_waiting_for_another_command() {
+    let rig = node();
+    let landing = landing(&rig);
+    forwarded(&landing, 1, at(10));
+    landing.prune(NOW_MS.wrapping_add(CONTEST_MS - 1));
+    assert_eq!(landing.line().landed.len(), 1);
+    landing.prune(NOW_MS.wrapping_add(CONTEST_MS));
+    assert!(landing.line().landed.is_empty());
 }
 
 #[test]
@@ -141,7 +202,18 @@ fn a_command_the_wire_s_owner_runs_is_only_followed_by_what_this_node_ran_after_
     assert_eq!(landing.land_at(FIRST, &command(3, at(50)), Way::ByAnother, NOW_MS), None);
     assert_eq!(levels(&rig, 2), [Some(200), Some(200)]);
     landing.land_at(FIRST, &command(4, at(70)), Way::ByAnother, NOW_MS);
+    forwarded(&landing, 5, at(90));
     rig.published(0);
+}
+
+#[test]
+fn a_command_the_wire_s_owner_runs_after_the_hand_s_is_followed_by_the_hand_s() {
+    let rig = node();
+    let landing = landing(&rig);
+    let turn = landing.ran_now();
+    landing.land_at(SECOND, &command(3, at(200)), Way::ByAnother, NOW_MS);
+    landing.land_at(FIRST, &command(4, at(50)), Way::Already(turn), NOW_MS);
+    assert_eq!(levels(&rig, 1), [Some(50)]);
 }
 
 fn forwarded(landing: &CommandLanding, order: u32, action: Action) {
@@ -149,17 +221,14 @@ fn forwarded(landing: &CommandLanding, order: u32, action: Action) {
 }
 
 #[test]
-fn a_forwarded_command_is_run_again_once_a_neighbour_s_older_one_has_run_after_it() {
+fn a_forwarded_command_is_run_again_behind_a_neighbour_s_older_one_that_still_waits() {
     let rig = node();
     let landing = landing(&rig);
     forwarded(&landing, 1, at(10));
     landing.land_at(SECOND, &command(2, at(30)), HEARD, NOW_MS);
     forwarded(&landing, 3, at(20));
-    assert_eq!(levels(&rig, 1), [Some(30)], "nothing has undone the last command yet");
-    landing.ran_at(0, NOW_MS);
-    assert_eq!(levels(&rig, 1), [Some(20)]);
+    assert_eq!(levels(&rig, 2), [Some(30), Some(20)]);
     landing.ran_at(1, NOW_MS);
-    rig.published(0);
     assert_eq!(rig.read(|c| &c.commands_run_again_total), 1);
 }
 
@@ -192,10 +261,9 @@ fn a_neighbour_s_command_that_waited_long_for_the_line_is_still_followed_by_the_
     let rig = node();
     let landing = landing(&rig);
     landing.land_at(SECOND, &command(1, at(200)), HEARD, NOW_MS);
-    forwarded(&landing, 2, at(50));
-    landing.land_at(SECOND, &command(3, to(ELSEWHERE, LightVerb::StopFade)), HEARD, LATE_MS);
-    landing.ran_at(0, LATE_MS);
-    assert_eq!(levels(&rig, 3), [Some(200), None, Some(50)]);
+    let turn = landing.ran_now();
+    landing.land_at(FIRST, &command(2, at(50)), Way::Already(turn), LATE_MS);
+    assert_eq!(levels(&rig, 2), [Some(200), Some(50)]);
 }
 
 #[test]
@@ -223,14 +291,13 @@ fn a_command_nobody_heard_of_again_is_not_waited_for_without_end() {
 fn a_command_folded_into_the_next_one_ran_when_that_one_did() {
     let rig = node();
     let landing = landing(&rig);
-    let coloured = to_channel(LightVerb::Setpoint(LightSetpoint { color: red(), ..level(120) }));
-    landing.land_at(SECOND, &command(1, to_channel(LightVerb::Setpoint(colour_only()))), HEARD, NOW_MS);
-    forwarded(&landing, 2, coloured);
-    landing.land_at(SECOND, &command(3, at(30)), HEARD, NOW_MS);
+    let colour = || to_channel(LightVerb::Setpoint(colour_only()));
+    landing.land_at(SECOND, &command(1, colour()), HEARD, NOW_MS);
+    landing.land_at(SECOND, &command(2, at(30)), HEARD, NOW_MS);
     landing.ran_at(1, NOW_MS);
-    assert_eq!(levels(&rig, 3), [None, Some(30), Some(120)]);
-    landing.ran_at(2, NOW_MS);
-    assert_eq!(levels(&rig, 1), [Some(30)]);
+    forwarded(&landing, 3, colour());
+    assert_eq!(levels(&rig, 2), [None, Some(30)]);
+    assert_eq!(rig.read(|c| &c.commands_run_again_total), 0);
 }
 
 #[test]
@@ -244,7 +311,7 @@ fn a_command_that_stops_the_schedules_is_not_lost_to_a_newer_one_of_a_schedule()
         BusCommandPayload::DaliSetTargetStateCommand(state) => (state.setpoint.level, state.hold_hcl),
         other => panic!("{other:?}"),
     }).collect();
-    assert_eq!(ran, [(Some(50), true), (Some(200), true), (Some(50), false)]);
+    assert_eq!(ran, [(Some(50), true), (Some(200), true), (Some(50), true)]);
 }
 
 #[test]
@@ -255,6 +322,16 @@ fn a_command_the_line_refused_stands_in_nobody_s_way() {
     landing.refused(0);
     assert!(landing.land_at(FIRST, &command(4, at(200)), HEARD, NOW_MS).is_some());
     assert_eq!(levels(&rig, 2), [Some(50), Some(200)]);
+}
+
+#[test]
+fn a_command_displaced_in_the_line_by_the_hand_still_stands_before_an_older_one() {
+    let rig = node();
+    let landing = landing(&rig);
+    landing.land_at(SECOND, &command(5, at(50)), HEARD, NOW_MS);
+    landing.line().ran(0..=0, NOW_MS);
+    assert_eq!(landing.land_at(FIRST, &command(4, at(200)), HEARD, NOW_MS), None);
+    assert_eq!(levels(&rig, 1), [Some(50)]);
 }
 
 #[test]
@@ -299,7 +376,7 @@ fn the_line_never_holds_more_than_its_room() {
         let record = crate::frame::RecordRef { number, ..CHANNEL };
         let action = Action::Light { target: Target::Channel(record), verb: LightVerb::Setpoint(level(1)) };
         let place = Place { order: u32::from(number), node: FIRST };
-        line.note(Landed { place, command: command(place.order, action), gate: None, turn: Turn::Elsewhere, at_ms: NOW_MS });
+        line.note(Landed { place, command: command(place.order, action), gate: None, turn: Turn::Ran(0), at_ms: NOW_MS });
     }
     assert_eq!((line.landed.len(), line.landed.capacity()), (RECENT_COMMANDS, room));
 }
@@ -324,13 +401,18 @@ impl Dice {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 struct Lamp {
     level: String,
+    steps: u32,
     colour: String,
 }
 
 impl Lamp {
+    fn take_level(&mut self, level: String) {
+        (self.level, self.steps) = (level, 0);
+    }
+
     fn set(&mut self, setpoint: &LightSetpoint) {
         if let Some(level) = setpoint.dapc_level() {
-            self.level = level.to_string();
+            self.take_level(level.to_string());
         }
         if setpoint.states_color() {
             self.colour = format!("{:?}", setpoint.color);
@@ -340,9 +422,10 @@ impl Lamp {
     fn obey(&mut self, payload: &BusCommandPayload) {
         match payload {
             BusCommandPayload::DaliSetTargetStateCommand(command) => self.set(&command.setpoint),
-            BusCommandPayload::DaliRecallLevelPresetCommand(command) => self.level = format!("{:?}", command.preset),
+            BusCommandPayload::DaliRecallLevelPresetCommand(command) => self.take_level(format!("{:?}", command.preset)),
+            BusCommandPayload::DaliStepCommand(_) => self.steps += 1,
             BusCommandPayload::DaliRecallSceneCommand(_) => {
-                *self = Self { level: "scene".to_owned(), colour: "scene".to_owned() };
+                *self = Self { level: "scene".to_owned(), steps: 0, colour: "scene".to_owned() };
             }
             other => panic!("{other:?} is no command of the contest"),
         }
@@ -354,25 +437,47 @@ fn reaches(payload: &BusCommandPayload, lamp: u8) -> bool {
         BusCommandPayload::DaliSetTargetStateCommand(command) => (command.scope, command.group_id),
         BusCommandPayload::DaliRecallLevelPresetCommand(command) => (command.scope, command.group_id),
         BusCommandPayload::DaliRecallSceneCommand(command) => (command.scope, command.group_id),
+        BusCommandPayload::DaliStepCommand(command) => (command.scope, command.group_id),
         other => panic!("{other:?} is no command of the contest"),
     };
     scope == DaliTargetScope::Broadcast || group == lamp
 }
 
-fn restates(later: &BusCommandPayload, earlier: &BusCommandPayload) -> bool {
-    let (BusCommandPayload::DaliSetTargetStateCommand(later), BusCommandPayload::DaliSetTargetStateCommand(earlier)) = (later, earlier) else {
-        return false;
-    };
-    let mut both = earlier.setpoint.clone();
-    both.merge_from(&later.setpoint);
-    let of_one_target = (later.scope, later.group_id, later.hold_hcl) == (earlier.scope, earlier.group_id, earlier.hold_hcl);
-    of_one_target && later.scope != DaliTargetScope::Broadcast && both == later.setpoint
-}
-
 struct Queued {
     payload: BusCommandPayload,
     number: u32,
+    repeat: bool,
     given_by_hand: Option<Action>,
+}
+
+impl Queued {
+    fn setpoint_over(&self, earlier: &Self) -> Option<LightSetpoint> {
+        let (BusCommandPayload::DaliSetTargetStateCommand(own), BusCommandPayload::DaliSetTargetStateCommand(before)) =
+            (&self.payload, &earlier.payload)
+        else {
+            return None;
+        };
+        let of_one_key = (own.scope, own.group_id, self.repeat) == (before.scope, before.group_id, earlier.repeat);
+        let mut both = before.setpoint.clone();
+        both.merge_from(&own.setpoint);
+        (of_one_key && own.scope != DaliTargetScope::Broadcast).then_some(both)
+    }
+
+    fn restates(&self, earlier: &Self) -> bool {
+        let BusCommandPayload::DaliSetTargetStateCommand(own) = &self.payload else { return false };
+        self.setpoint_over(earlier).is_some_and(|both| both == own.setpoint)
+    }
+
+    fn carry(&mut self, earlier: &Self) -> bool {
+        let both = self.setpoint_over(earlier).filter(|_| self.given_by_hand.is_some() == earlier.given_by_hand.is_some());
+        let (Some(both), BusCommandPayload::DaliSetTargetStateCommand(own)) = (both, &mut self.payload) else { return false };
+        own.setpoint = both;
+        true
+    }
+
+    fn is_a_step(&self) -> bool {
+        matches!(self.payload, BusCommandPayload::DaliStepCommand(_))
+    }
 }
 
 struct Node {
@@ -403,14 +508,15 @@ impl Node {
             let BusFrame::Command(command) = self.rig.commands.recv_timeout(PATIENCE).expect("a queued command arrives") else {
                 panic!("another kind on the command channel");
             };
-            let number = own_number(command.meta.correlation_id).expect("a command of the cluster");
-            self.wire.push_back(Queued { payload: command.payload.clone(), number, given_by_hand: given_by_hand.cloned() });
+            let number = cluster_number(command.meta.correlation_id).expect("a command of the cluster");
+            let repeat = is_cluster_repeat(command.meta.correlation_id);
+            self.wire.push_back(Queued { payload: command.payload.clone(), number, repeat, given_by_hand: given_by_hand.cloned() });
             self.taken = self.taken.wrapping_add(1);
         }
     }
 
     fn give_by_hand(&mut self, action: &Action) {
-        let hand = Stamp { hold_hcl: true, origin: Origin::Api };
+        let hand = Stamp { hold_hcl: true, origin: Origin::Api, repeat: false };
         self.rig.execution.execute(action, hand, Gate::Own);
         self.queue(Some(action));
     }
@@ -424,10 +530,13 @@ impl Node {
 
     fn run_one(&mut self, dice: &mut Dice) {
         let Some(front) = self.wire.pop_front() else { return };
-        if self.wire.iter().any(|later| restates(&later.payload, &front.payload)) {
+        if self.wire.iter().take_while(|later| !later.is_a_step()).any(|later| later.restates(&front)) {
             if front.given_by_hand.is_none() && dice.roll(2) == 0 {
-                self.landing.refused(front.number);
+                self.landing.line().ran(front.number..=front.number, NOW_MS);
             }
+            return;
+        }
+        if front.given_by_hand.is_none() && self.wire.front_mut().is_some_and(|next| next.carry(&front)) {
             return;
         }
         for (lamp, group) in self.lamps.iter_mut().zip(LAMPS) {
@@ -529,10 +638,11 @@ fn contestants() -> Vec<Action> {
         LightVerb::Setpoint(LightSetpoint { color: red(), ..level(120) }),
         LightVerb::Transition(LevelTransition::RecallMaxLevel),
     ];
+    let steps = [to_channel(LightVerb::Transition(LevelTransition::StepUp)), to(ELSEWHERE, LightVerb::Transition(LevelTransition::StepUp))];
     let of_all = |verb: &LightVerb| Action::Light { target: Target::All, verb: verb.clone() };
     let elsewhere = to(ELSEWHERE, LightVerb::Setpoint(level(90)));
     let recalls = [RecallScope::Node, RecallScope::Channel(CHANNEL)].map(|scope| Action::RecallScene { scene: SCENE, scope });
-    verbs.iter().map(of_all).chain(verbs.iter().cloned().map(to_channel)).chain(recalls).chain([elsewhere]).collect()
+    verbs.iter().map(of_all).chain(verbs.iter().cloned().map(to_channel)).chain(recalls).chain([elsewhere]).chain(steps).collect()
 }
 
 fn agree(lamps: &[[Lamp; LAMPS.len()]]) -> bool {

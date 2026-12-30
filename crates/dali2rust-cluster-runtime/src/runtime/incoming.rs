@@ -2,6 +2,7 @@ use core::sync::atomic::Ordering::Relaxed;
 use std::sync::Arc;
 
 use dali2rust_bus::{BusFrame, BusId, BusPublisher, BusSubscriberRx};
+use dali2rust_contracts::msg::ErrorCode;
 use dali2rust_domain::registry::{ClusterPartReadPort, ClusterSettingsReadPort};
 use dali2rust_platform::liveness::monotonic_ms;
 
@@ -93,8 +94,10 @@ impl CommandIntake {
     pub(crate) fn drain_confirmations(&self) {
         while let Ok(frame) = self.confirmations.try_recv() {
             if let BusFrame::Confirmation(confirmation) = frame {
-                if let Some(number) = self.execution.note_confirmation(&confirmation) {
-                    self.landing.refused(number);
+                match (self.execution.note_confirmation(&confirmation), &confirmation.confirmation.error) {
+                    (Some(number), Some(error)) if error.code == ErrorCode::Superseded => self.landing.superseded(number),
+                    (Some(number), _) => self.landing.refused(number),
+                    (None, _) => {}
                 }
             }
         }

@@ -23,9 +23,21 @@ pub(crate) const ECHO_MS: u32 = ABSOLUTE_HOLD_MS;
 pub(crate) const HOLD_DEPTH: usize = 8;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Observed {
+    pub(crate) request: ClusterCommandCommand,
+    pub(crate) turn: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 struct Waiting {
-    request: ClusterCommandCommand,
+    observed: Observed,
     due_ms: u32,
+}
+
+impl Waiting {
+    const fn action(&self) -> &Action {
+        &self.observed.request.action
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -44,7 +56,7 @@ struct Echo {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Held {
     Cancelled,
-    Queued { held: bool, pushed_out: Option<ClusterCommandCommand> },
+    Queued { held: bool, pushed_out: Option<Observed> },
 }
 
 #[derive(Debug, Default)]
@@ -58,16 +70,17 @@ impl HoldLine {
         Self { waiting: VecDeque::with_capacity(HOLD_DEPTH), echoes: VecDeque::with_capacity(HOLD_DEPTH) }
     }
 
-    pub(crate) fn hold(&mut self, request: ClusterCommandCommand, shared: bool, now_ms: u32) -> Held {
+    pub(crate) fn hold(&mut self, observed: Observed, shared: bool, now_ms: u32) -> Held {
         self.expire(now_ms);
-        if self.take_echo(&request.action) {
+        let action = &observed.request.action;
+        if self.take_echo(action) {
             return Held::Cancelled;
         }
-        self.forget_echoes_on(&request.action);
+        self.forget_echoes_on(action);
         let pushed_out = (self.waiting.len() >= HOLD_DEPTH).then(|| self.waiting.pop_front()).flatten();
-        let due_ms = if shared { now_ms.wrapping_add(hold_ms(&request.action)) } else { now_ms };
-        self.waiting.push_back(Waiting { request, due_ms });
-        Held::Queued { held: shared, pushed_out: pushed_out.map(|out| out.request) }
+        let due_ms = if shared { now_ms.wrapping_add(hold_ms(action)) } else { now_ms };
+        self.waiting.push_back(Waiting { observed, due_ms });
+        Held::Queued { held: shared, pushed_out: pushed_out.map(|out| out.observed) }
     }
 
     pub(crate) fn cancel(&mut self, neighbour: &Action, carrier: Carrier, now_ms: u32) -> (u32, bool) {
@@ -85,22 +98,22 @@ impl HoldLine {
         (cancelled, evicted)
     }
 
-    pub(crate) fn take_due(&mut self, now_ms: u32) -> Option<ClusterCommandCommand> {
+    pub(crate) fn take_due(&mut self, now_ms: u32) -> Option<Observed> {
         let due = self.waiting.front().is_some_and(|front| reached(now_ms, front.due_ms));
-        due.then(|| self.waiting.pop_front()).flatten().map(|waiting| waiting.request)
+        due.then(|| self.waiting.pop_front()).flatten().map(|waiting| waiting.observed)
     }
 
     pub(crate) fn deadline(&self) -> Option<u32> {
         self.waiting.front().map(|front| front.due_ms)
     }
 
-    pub(crate) fn clear(&mut self) -> impl Iterator<Item = ClusterCommandCommand> + '_ {
+    pub(crate) fn clear(&mut self) -> impl Iterator<Item = Observed> + '_ {
         self.echoes.clear();
-        self.waiting.drain(..).map(|waiting| waiting.request)
+        self.waiting.drain(..).map(|waiting| waiting.observed)
     }
 
     fn cancel_waiting(&mut self, neighbour: &Action, carrier: Carrier) -> u32 {
-        let matches = |waiting: &Waiting| same_command(&waiting.request.action, neighbour);
+        let matches = |waiting: &Waiting| same_command(waiting.action(), neighbour);
         let found = if is_relative(neighbour) {
             self.waiting.iter().position(matches)
         } else {
@@ -120,7 +133,7 @@ impl HoldLine {
         self.waiting.retain(|waiting| {
             let earlier = index < before;
             index += 1;
-            let gone = earlier && covers(by, &waiting.request.action);
+            let gone = earlier && covers(by, waiting.action());
             removed += u32::from(gone);
             !gone
         });

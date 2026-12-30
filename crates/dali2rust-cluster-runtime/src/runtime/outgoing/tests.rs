@@ -424,6 +424,19 @@ fn forwarded_as(correlation_id: u64, request: ClusterCommandCommand) -> Queued {
 }
 
 #[test]
+fn a_folded_setpoint_ran_when_the_earlier_one_did_only_where_it_carries_something_of_it() {
+    let level_only = LightSetpoint { power: PowerState::On, level: Some(150), color: None };
+    let colour_only = LightSetpoint { power: PowerState::Unknown, level: None, color: warm_white() };
+    let at_turn = |turn, setpoint: &LightSetpoint| Queued { turn, ..forwarded(on_channel(3, setpoint.clone(), SourceClass::Operator)) };
+    for (earlier, turn) in [(&colour_only, 1), (&level_only, 2)] {
+        let Some(Due::Waiting(folded)) = waiting_after(at_turn(1, earlier), at_turn(2, &level_only)) else {
+            panic!("a setpoint waits");
+        };
+        assert_eq!(folded.turn, turn, "{earlier:?}");
+    }
+}
+
+#[test]
 fn a_forwarded_setpoint_is_never_folded_over_one_waiting_before_a_step_to_all_lamps() {
     let on_warm = LightSetpoint { power: PowerState::On, level: Some(100), color: warm_white() };
     let colour_only = LightSetpoint { power: PowerState::Unknown, level: None, color: warm_white() };

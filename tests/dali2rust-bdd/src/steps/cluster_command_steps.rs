@@ -200,7 +200,7 @@ fn send_twice(speaker: &Speaker, command: &Command) {
     speaker.repeat(&bytes);
 }
 
-// CLU-440 CLU-441
+// CLU-440 CLU-441 CLU-446
 #[when(regex = r#"^the board "([0-9a-f:]{17})" sends the command (\{.*\}) and at once the board "([0-9a-f:]{17})" the command (\{.*\}), each twice$"#)]
 async fn boards_command_at_once(world: &mut DaliWorld, first: String, of_first: String, second: String, of_second: String) {
     let rig = rig(world);

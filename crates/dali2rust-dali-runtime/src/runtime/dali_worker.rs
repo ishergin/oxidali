@@ -15,10 +15,10 @@ use dali2rust_contracts::msg::{
     ErrorCode, EventEnvelope, HclTargetScope, LightSetpoint, OperationWorkerSignal, Origin,
     RuntimeSource,
 };
-use dali2rust_contracts::SOURCE_ID_UNSPECIFIED;
+use dali2rust_contracts::{is_cluster_repeat, SOURCE_ID_UNSPECIFIED};
 use dali2rust_domain::dali::commands::dali_command_from_wire;
 use dali2rust_domain::dali::commands::DaliResponse;
-use dali2rust_domain::dali::ses::command_priority;
+use dali2rust_domain::dali::ses::{command_priority, TransactionPriority};
 use dali2rust_domain::dali::controller::{DaliApplicationController, LineWait, WireFault, WireHold};
 use dali2rust_domain::dali::frame::{ForwardFrame, HoldCause};
 use dali2rust_domain::dali::pres::standard::StandardCommand;

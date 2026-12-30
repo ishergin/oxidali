@@ -28,12 +28,13 @@ fn up() -> LightVerb {
     LightVerb::Transition(LevelTransition::Up)
 }
 
-fn foreign(action: Action) -> ClusterCommandCommand {
-    ClusterCommandCommand { action, source: SourceClass::ForeignMaster, hold_hcl: true, chain_depth: 0 }
+fn foreign(action: Action) -> Observed {
+    let request = ClusterCommandCommand { action, source: SourceClass::ForeignMaster, hold_hcl: true, chain_depth: 0 };
+    Observed { request, turn: 0 }
 }
 
 fn drain(line: &mut HoldLine, now_ms: u32) -> Vec<Action> {
-    core::iter::from_fn(|| line.take_due(now_ms)).map(|request| request.action).collect()
+    core::iter::from_fn(|| line.take_due(now_ms)).map(|observed| observed.request.action).collect()
 }
 
 #[test]
@@ -42,6 +43,16 @@ fn alone_on_the_wire_an_observation_leaves_at_once() {
     let held = line.hold(foreign(light(3, up())), false, START_MS);
     assert_eq!(held, Held::Queued { held: false, pushed_out: None });
     assert_eq!(drain(&mut line, START_MS), [light(3, up())]);
+}
+
+#[test]
+fn an_observation_leaves_with_the_turn_it_had_on_the_wire() {
+    let mut line = HoldLine::new();
+    for turn in 1..=2 {
+        line.hold(Observed { turn, ..foreign(light(3, up())) }, true, START_MS);
+    }
+    let left = core::iter::from_fn(|| line.take_due(START_MS + RELATIVE_HOLD_MS));
+    assert_eq!(left.map(|observed| observed.turn).collect::<Vec<_>>(), [1, 2]);
 }
 
 #[test]

@@ -372,6 +372,7 @@ impl<'a> NodeSender<'a> {
         let running = self.take_position(&reading, now_ms);
         self.carry(&reading, running, now_ms);
         self.ports.presence.prune(now_ms);
+        self.landing.prune(now_ms);
         self.publish_if_changed(now_ms);
     }
 

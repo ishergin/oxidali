@@ -56,6 +56,12 @@ Feature: Cluster — two nodes command one channel at once
     And the JSON pointer "/cluster_commands_crossed/run_again_total" at "/api/v1/stats/causes" should eventually be "1"
     And the JSON pointer "/cluster_commands_crossed/overtaken_total" at "/api/v1/stats/causes" should eventually be "0"
 
+  @id:CLU-446
+  Scenario: A step is run again after an older level that undid it
+    When the board "02:00:00:0a:0b:02" sends the command {"channel":[16,1,5],"dim":"step_up","order":5} and at once the board "02:00:00:0a:0b:03" the command {"channel":[16,1,5],"level":100,"order":4}, each twice
+    Then the DALI mock transport forward trace should eventually be exactly "8F03, 8E64, 8F03"
+    And the JSON pointer "/cluster_commands_crossed/run_again_total" at "/api/v1/stats/causes" should eventually be "1"
+
   @id:CLU-442
   Scenario: A node that heard none of the others is obeyed once the contest is over
     When the board "02:00:00:0a:0b:02" sends the command {"channel":[16,1,5],"level":200,"order":500} twice with one sequence number

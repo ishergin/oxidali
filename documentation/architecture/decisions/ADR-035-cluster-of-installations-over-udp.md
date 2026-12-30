@@ -300,24 +300,26 @@ the command it heard last, and the wires at different ones.
 
 Every command therefore carries its place in one order: a number one greater than the
 greatest its sender has given or heard, and the sender's node number, the higher node
-later when the numbers are equal. A node remembers the last few commands of the cluster
+later when the numbers are equal. A node remembers the last sixteen commands of the cluster
 that ran on its wire, for a quarter of a second after they ran, and with each the turn it
-had there: its own events, which come in the order of the frames, say which command ran
-after which. A command that comes is compared with them:
+had there. A turn is known in advance for a command that waits in the DALI worker's line,
+because the worker never reorders two lamp-driving frames, and from the applied event for
+one given here by hand, by a rule or by a foreign master, which the wire executed before the
+cluster heard it. A command that comes is compared with the remembered ones:
 
 - one older than a command that states everything it would is left undone
   (`overtaken_total` of `/api/v1/stats/causes`). A schedule's command never makes an
   operator's one undone, because the operator's also stops the schedules;
-- where an older command runs after a newer one of an overlapping target, the newer runs
-  again once the older has run (`run_again_total`). So does a command given here by hand,
-  by a rule or by a foreign master, which its wire executed before the cluster heard it.
-  One that ran after the neighbour's is let be;
-- a relative verb is never run again, because two steps are two steps. One that is older
-  than a level already given is left undone.
+- where an older command has its turn after a newer one and moves the same field of the same
+  lamps, the newer runs again behind it, and so does every one after that which the repeat
+  would undo (`run_again_total`). A command that had its turn after the neighbour's is let
+  be, so the hand on a slider is not answered by its earlier position;
+- a step or a dim runs again only behind a level that undid it: the level set the lamps
+  anew, so the step is still one step.
 
-A repeated command does not claim the schedules a second time (`hold_hcl`), and with that
-it is another target for the DALI worker: it never displaces a command of the hand that
-waits in the line.
+A repeat is a target of its own for the DALI worker: it never displaces a command that waits
+in the line. On a shared wire the node that repeats says so with a wire note, as it does for
+every frame no command of the cluster stands for.
 
 So every wire ends at the same command whatever course the datagrams took. The order
 decides only inside the quarter of a second. Later than that a command runs as it comes: a
@@ -328,8 +330,9 @@ What stays open:
 
 - two channels that hold one lamp are different targets and are not compared;
 - a command whose both copies were lost is in no order at all;
-- a step or a dim against a level given in the same moment: a wire that took the step first
-  ends at the level, the others one step from it;
+- more than sixteen commands inside the quarter of a second: the oldest are forgotten;
+- a step of all lamps against a level of one channel given in the same moment: repeating the
+  step would be a second step for the other channels, so that channel may end one step apart;
 - two nodes on one wire: the newer command runs again as soon as the older is heard, and the
   neighbour's frame of the older one may still come after it.
 
@@ -403,7 +406,9 @@ reaches the other wires, so the foreign commands held before it must still go. A
 the neighbour sends to the cluster — forwarded, or the neighbour's own part of a command
 typed for a channel — is cancelled by that command and never noted, so each frame has one
 carrier; neither is a fact of cluster origin executed for another node, which a protected
-neighbour never runs. A note goes twice with one sequence number and does not wait in the
+neighbour never runs. A repeat of a command
+([Two nodes at once](#two-nodes-at-once)) is noted, because it comes later than the
+command that would cancel it. A note goes twice with one sequence number and does not wait in the
 neighbour's line; the stats count the notes sent and taken.
 
 While two nodes both think they own the wire — the window this record already allows —

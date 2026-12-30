@@ -112,7 +112,7 @@ impl AdapterReadPort for OneAdapter {
 }
 
 fn stamp(hold_hcl: bool) -> Stamp {
-    Stamp { hold_hcl, origin: Origin::Cluster }
+    Stamp { hold_hcl, origin: Origin::Cluster, repeat: false }
 }
 
 fn part(kind: ClusterRecordKind, (adapter, local): (u8, u8), record: RecordRef, accept: bool) -> ClusterPartView {
@@ -200,7 +200,7 @@ fn a_neighbour_s_setpoint_runs_on_every_accepting_part_of_the_channel_as_a_clust
     for (command, expected) in published.iter().zip(expected) {
         assert_eq!(command.payload, expected);
         assert_eq!(command.meta.origin, Origin::Cluster);
-        assert_eq!(command.meta.correlation_id & CORRELATION_TAG_MASK, CORRELATION_TAG);
+        assert!(cluster_number(command.meta.correlation_id).is_some());
     }
     assert_eq!(rig.read(|c| &c.commands_executed_total), 2);
 }
@@ -496,7 +496,7 @@ fn a_command_of_the_hcl_class_runs_with_the_hcl_cluster_origin_and_every_other_c
 #[test]
 fn only_a_refused_confirmation_of_its_own_command_counts_as_rejected() {
     let rig = rig(Vec::new());
-    let ours = CORRELATION_TAG | 4;
+    let ours = cluster_correlation(4, false);
     let refusal = Some((ErrorCode::Conflict, "controller_passive"));
     let refused = build_confirmation_envelope_with_product_error(ours, DeliveryStatus::ExecutionFailed, 0, 0, refusal);
     rig.execution.note_confirmation(&refused);

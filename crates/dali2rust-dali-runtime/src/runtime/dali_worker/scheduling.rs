@@ -184,6 +184,7 @@ struct SupersedeKey {
     scope: u8,
     identity: u8,
     hold_hcl: bool,
+    repeat: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -238,13 +239,21 @@ fn places_held(batch: &[Queued], adapter_id: BusId) -> Vec<bool> {
     let mut met = std::collections::HashSet::new();
     let mut is_first = |queued: &Queued| supersede_coalesce_key(&queued.frame, adapter_id).is_some_and(|key| met.insert(key));
     let mut held: Vec<bool> = batch.iter().map(|queued| is_first(queued) && queued.lost_a_turn).collect();
-    let mut most_urgent_behind = u8::MAX;
+    let mut most_urgent_behind = None;
     for (queued, holds) in batch.iter().zip(&mut held).rev().filter(|(queued, _)| writes_lamp_state(&queued.frame, adapter_id)) {
-        let priority = frame_priority_key(&queued.frame, adapter_id);
-        *holds &= priority <= most_urgent_behind;
-        most_urgent_behind = most_urgent_behind.min(priority);
+        let class = lamp_class(&queued.frame, adapter_id);
+        *holds &= most_urgent_behind.is_none_or(|behind| class <= behind);
+        most_urgent_behind = Some(most_urgent_behind.map_or(class, |behind| class.min(behind)));
     }
     held
+}
+
+fn lamp_class(frame: &BusFrame, adapter_id: BusId) -> TransactionPriority {
+    let class = match frame {
+        BusFrame::Command(ce) => crate::runtime::priority::command_transaction_priority(&ce.meta, &ce.payload, adapter_id),
+        _ => None,
+    };
+    class.unwrap_or(TransactionPriority::PeriodicQuery)
 }
 
 fn yield_to(batch: &mut [Queued], index: usize, heir: &mut Heir) -> Fate {
@@ -267,13 +276,13 @@ fn fate_before(batch: &mut [Queued], index: usize, heir: &mut Heir) -> Fate {
     if heir.apart || !same_origin(&batch[index].frame, &batch[heir.index].frame) {
         return Fate::Kept;
     }
-    match frame_with_setpoint(&batch[heir.index].frame, merged(earlier, next)) {
-        Some(folded) => {
-            batch[heir.index].frame = folded;
-            Fate::CarriedBy(heir.index)
-        }
-        None => Fate::Kept,
-    }
+    let folded = frame_with_setpoint(&batch[heir.index].frame, merged(earlier, next));
+    carried_by(&mut batch[heir.index], folded).map_or(Fate::Kept, |()| Fate::CarriedBy(heir.index))
+}
+
+fn carried_by(heir: &mut Queued, folded: Option<BusFrame>) -> Option<()> {
+    heir.frame = folded?;
+    Some(())
 }
 
 fn merged(earlier: &LightSetpoint, later: &LightSetpoint) -> LightSetpoint {
@@ -290,8 +299,8 @@ fn supersede_coalesce_key(frame: &BusFrame, adapter_id: BusId) -> Option<Superse
         return None;
     }
     match &ce.payload {
-        BusCommandPayload::DaliSetTargetStateCommand(ts) => target_state_key(ts),
-        BusCommandPayload::DaliRecallSceneCommand(rc) => Some(recall_key(rc)),
+        BusCommandPayload::DaliSetTargetStateCommand(ts) => target_state_key(ts, is_cluster_repeat(ce.meta.correlation_id)),
+        BusCommandPayload::DaliRecallSceneCommand(rc) => Some(recall_key(rc, is_cluster_repeat(ce.meta.correlation_id))),
         BusCommandPayload::DaliReadAttributesCommand(ar) if ce.meta.origin == Origin::Api => {
             Some(operator_read_key(ar))
         }
@@ -299,13 +308,14 @@ fn supersede_coalesce_key(frame: &BusFrame, adapter_id: BusId) -> Option<Superse
     }
 }
 
-fn recall_key(rc: &dali2rust_contracts::msg::DaliRecallSceneCommand) -> SupersedeKey {
+fn recall_key(rc: &dali2rust_contracts::msg::DaliRecallSceneCommand, repeat: bool) -> SupersedeKey {
     SupersedeKey {
         kind: SupersedeKind::RecallScene { scene_id: rc.scene_id },
         adapter: rc.registry_adapter_id,
         scope: rc.scope as u8,
         identity: recall_identity(rc),
         hold_hcl: rc.hold_hcl,
+        repeat,
     }
 }
 
@@ -319,11 +329,13 @@ fn operator_read_key(ar: &dali2rust_contracts::msg::DaliReadAttributesCommand) -
         scope: DaliTargetScope::Short as u8,
         identity: ar.short_address,
         hold_hcl: false,
+        repeat: false,
     }
 }
 
 fn target_state_key(
     ts: &dali2rust_contracts::msg::DaliSetTargetStateCommand,
+    repeat: bool,
 ) -> Option<SupersedeKey> {
     let identity = match ts.scope {
         DaliTargetScope::Short => ts.short_address,
@@ -337,6 +349,7 @@ fn target_state_key(
         scope: ts.scope as u8,
         identity,
         hold_hcl: ts.hold_hcl,
+        repeat,
     })
 }
 
@@ -733,14 +746,44 @@ mod tests {
         assert!(turns <= 2, "a press waited {turns} turns behind the background");
     }
 
-    fn from_the_schedule(mut queued: Queued) -> Queued {
+    fn given_by(origin: Origin, mut queued: Queued) -> Queued {
         let BusFrame::Command(ce) = &queued.frame else {
             panic!("a command");
         };
         let mut envelope = (**ce).clone();
-        envelope.meta.origin = Origin::Hcl;
+        envelope.meta.origin = origin;
         queued.frame = BusFrame::command(envelope);
         queued
+    }
+
+    fn from_the_schedule(queued: Queued) -> Queued {
+        given_by(Origin::Hcl, queued)
+    }
+
+    #[test]
+    fn a_hand_in_home_assistant_keeps_its_place_before_one_on_the_screen() {
+        const AT_HOME_ASSISTANT: u8 = 1;
+        const ON_THE_SCREEN: u8 = 2;
+        let mut waiting = Waiting { batch: Vec::new(), next: 0 };
+        let mut taken = Vec::new();
+        for pass in 0..PASSES {
+            waiting.batch.push(given_by(Origin::Mqtt, group_setpoint(0, AT_HOME_ASSISTANT, 1 + pass as u8)));
+            waiting.hear(ON_THE_SCREEN, 1 + pass as u8);
+            taken.extend(waiting.take());
+        }
+        let longest = taken.split(|(group, _)| *group == AT_HOME_ASSISTANT).map(<[_]>::len).max();
+        assert!(longest <= Some(2), "it waited {longest:?} turns: {taken:?}");
+    }
+
+    #[test]
+    fn a_repeat_of_the_cluster_never_displaces_a_command_that_waits() {
+        let given = |repeat| dali2rust_contracts::cluster_correlation(FIRST as u32, repeat);
+        let recall = |id| group_frame(id, dali2rust_contracts::msg::DaliRecallSceneCommand::for_group(0, 3, 7));
+        assert_eq!(displaced([group_setpoint(FIRST, 3, 100), group_setpoint(given(true), 3, 50)]), [false, false]);
+        assert_eq!(displaced([group_setpoint(FIRST, 3, 100), group_setpoint(given(false), 3, 50)]), [true, false]);
+        assert_eq!(displaced([group_setpoint(given(true), 3, 100), group_setpoint(given(true), 3, 50)]), [true, false]);
+        assert_eq!(displaced([recall(FIRST), recall(given(true))]), [false, false]);
+        assert_eq!(displaced([recall(FIRST), recall(given(false))]), [true, false]);
     }
 
     const ROUNDS: u64 = 50;
