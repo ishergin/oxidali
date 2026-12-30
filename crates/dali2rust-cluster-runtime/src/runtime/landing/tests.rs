@@ -3,19 +3,21 @@ use std::time::Duration;
 
 use dali2rust_bus::BusFrame;
 use dali2rust_contracts::msg::{
-    BusCommandPayload, ColorMode, ColorValue, LevelPreset, LevelTransition, LightSetpoint, PowerState,
+    BusCommandPayload, ColorMode, ColorValue, DaliTargetScope, LevelPreset, LevelTransition, LightSetpoint, Origin, PowerState,
 };
 use dali2rust_domain::registry::ClusterSettingsView;
 
-use crate::frame::{LightVerb, RecallScope, SourceClass};
+use crate::frame::{Action, LightVerb, RecallScope, RecordRef};
 
-use super::super::execute::tests::{group, level, rig_with, scene, Rig, CHANNEL, SCENE};
+use super::super::execute::tests::{group, group_of, level, rig_with, scene, Rig, CHANNEL, SCENE};
 use super::*;
 
 const NOW_MS: u32 = u32::MAX - 10;
 const PATIENCE: Duration = Duration::from_secs(2);
 const LOCAL_GROUP: u8 = 3;
 const LOCAL_SCENE: u8 = 9;
+const ELSEWHERE: RecordRef = RecordRef { number: CHANNEL.number + 1, ..CHANNEL };
+const GROUP_ELSEWHERE: u8 = 4;
 const FIRST: u8 = 0;
 const SECOND: u8 = 1;
 const OWN: Way = Way::Here(Gate::Own);
@@ -23,7 +25,7 @@ const HEARD: Way = Way::Here(Gate::Accepting);
 
 fn node() -> Rig {
     let settings = ClusterSettingsView { accept_all_lamps: true, ..ClusterSettingsView::default() };
-    rig_with(vec![group(0, LOCAL_GROUP, true), scene(0, LOCAL_SCENE, true)], settings)
+    rig_with(vec![group(0, LOCAL_GROUP, true), group_of(ELSEWHERE, GROUP_ELSEWHERE), scene(0, LOCAL_SCENE, true)], settings)
 }
 
 fn landing(rig: &Rig) -> CommandLanding {
@@ -36,6 +38,10 @@ fn command(order: u32, action: Action) -> Command {
 
 fn to_channel(verb: LightVerb) -> Action {
     Action::Light { target: Target::Channel(CHANNEL), verb }
+}
+
+fn to(channel: RecordRef, verb: LightVerb) -> Action {
+    Action::Light { target: Target::Channel(channel), verb }
 }
 
 fn at(value: u8) -> Action {
@@ -97,6 +103,7 @@ fn a_node_that_heard_nothing_yet_is_obeyed_once_the_contest_is_over() {
     let rig = node();
     let landing = landing(&rig);
     landing.land_at(SECOND, &command(500, at(50)), HEARD, NOW_MS);
+    landing.ran_at(0, NOW_MS);
     assert_eq!(landing.land_at(FIRST, &command(1, at(60)), HEARD, NOW_MS.wrapping_add(CONTEST_MS - 1)), None);
     assert!(landing.land_at(FIRST, &command(2, at(70)), HEARD, NOW_MS.wrapping_add(CONTEST_MS)).is_some());
     assert_eq!(levels(&rig, 2), [Some(50), Some(70)]);
@@ -106,11 +113,10 @@ fn a_node_that_heard_nothing_yet_is_obeyed_once_the_contest_is_over() {
 fn a_late_setpoint_of_another_channel_is_none_of_the_newer_one_s_business() {
     let rig = node();
     let landing = landing(&rig);
-    let elsewhere = crate::frame::RecordRef { number: CHANNEL.number + 1, ..CHANNEL };
-    let action = Action::Light { target: Target::Channel(elsewhere), verb: LightVerb::Setpoint(level(9)) };
-    landing.land_at(SECOND, &command(5, action), Way::ByAnother, NOW_MS);
+    let action = to(ELSEWHERE, LightVerb::Setpoint(level(9)));
+    landing.land_at(SECOND, &command(5, action), HEARD, NOW_MS);
     assert!(landing.land_at(FIRST, &command(1, at(60)), HEARD, NOW_MS).is_some());
-    assert_eq!(levels(&rig, 1), [Some(60)]);
+    assert_eq!(levels(&rig, 2), [Some(9), Some(60)]);
 }
 
 #[test]
@@ -120,9 +126,9 @@ fn a_late_step_is_lost_to_a_newer_level_and_a_step_is_never_run_twice() {
     landing.land_at(SECOND, &command(5, at(50)), HEARD, NOW_MS);
     assert_eq!(landing.land_at(FIRST, &command(4, step()), HEARD, NOW_MS), None);
     landing.land_at(FIRST, &command(6, step()), HEARD, NOW_MS);
-    landing.land_at(FIRST, &command(7, step()), Way::Already, NOW_MS);
+    landing.land_at(FIRST, &command(7, step()), Way::Already(landing.ran_now()), NOW_MS);
     let recall = to_channel(LightVerb::Transition(LevelTransition::RecallMaxLevel));
-    landing.land_at(SECOND, &command(5, recall), HEARD, NOW_MS);
+    landing.land_at(SECOND, &command(6, recall), HEARD, NOW_MS);
     assert_eq!(rig.published(3).len(), 3, "the level, one step, the recall");
     assert_eq!(rig.read(|c| &c.commands_run_again_total), 0);
 }
@@ -138,16 +144,117 @@ fn a_command_the_wire_s_owner_runs_is_only_followed_by_what_this_node_ran_after_
     rig.published(0);
 }
 
+fn forwarded(landing: &CommandLanding, order: u32, action: Action) {
+    landing.land_at(FIRST, &command(order, action), Way::Already(landing.ran_now()), NOW_MS);
+}
+
 #[test]
-fn a_forwarded_command_is_run_again_only_after_a_neighbour_s_command_crossed_it() {
+fn a_forwarded_command_is_run_again_once_a_neighbour_s_older_one_has_run_after_it() {
     let rig = node();
     let landing = landing(&rig);
-    landing.land_at(FIRST, &command(1, at(10)), Way::Already, NOW_MS);
-    landing.land_at(FIRST, &command(2, at(20)), Way::Already, NOW_MS);
+    forwarded(&landing, 1, at(10));
+    landing.land_at(SECOND, &command(2, at(30)), HEARD, NOW_MS);
+    forwarded(&landing, 3, at(20));
+    assert_eq!(levels(&rig, 1), [Some(30)], "nothing has undone the last command yet");
+    landing.ran_at(0, NOW_MS);
+    assert_eq!(levels(&rig, 1), [Some(20)]);
+    landing.ran_at(1, NOW_MS);
     rig.published(0);
+    assert_eq!(rig.read(|c| &c.commands_run_again_total), 1);
+}
+
+#[test]
+fn a_forwarded_command_that_ran_after_a_neighbour_s_is_not_run_again_over_the_next_one_of_the_hand() {
+    let rig = node();
+    let landing = landing(&rig);
+    landing.land_at(SECOND, &command(1, at(200)), HEARD, NOW_MS);
+    landing.ran_at(0, NOW_MS);
+    forwarded(&landing, 2, at(50));
+    forwarded(&landing, 3, at(80));
+    assert_eq!(levels(&rig, 1), [Some(200)]);
+}
+
+#[test]
+fn a_command_waiting_to_be_sent_keeps_the_turn_it_had_on_the_wire() {
+    let rig = node();
+    let landing = landing(&rig);
+    let turn = landing.ran_now();
+    landing.land_at(SECOND, &command(1, at(200)), HEARD, NOW_MS);
+    landing.ran_at(0, NOW_MS);
+    landing.land_at(FIRST, &command(2, at(50)), Way::Already(turn), NOW_MS);
+    assert_eq!(levels(&rig, 2), [Some(200), Some(50)]);
+}
+
+const LATE_MS: u32 = NOW_MS.wrapping_add(2 * CONTEST_MS);
+
+#[test]
+fn a_neighbour_s_command_that_waited_long_for_the_line_is_still_followed_by_the_newer_one() {
+    let rig = node();
+    let landing = landing(&rig);
+    landing.land_at(SECOND, &command(1, at(200)), HEARD, NOW_MS);
+    forwarded(&landing, 2, at(50));
+    landing.land_at(SECOND, &command(3, to(ELSEWHERE, LightVerb::StopFade)), HEARD, LATE_MS);
+    landing.ran_at(0, LATE_MS);
+    assert_eq!(levels(&rig, 3), [Some(200), None, Some(50)]);
+}
+
+#[test]
+fn the_contest_with_a_command_that_waited_long_counts_from_when_it_ran() {
+    let rig = node();
+    let landing = landing(&rig);
+    let turn = landing.ran_now();
+    landing.land_at(SECOND, &command(1, at(200)), HEARD, NOW_MS);
+    landing.ran_at(0, LATE_MS);
+    landing.land_at(FIRST, &command(2, at(50)), Way::Already(turn), LATE_MS.wrapping_add(CONTEST_MS - 1));
+    assert_eq!(levels(&rig, 2), [Some(200), Some(50)]);
+}
+
+#[test]
+fn a_command_nobody_heard_of_again_is_not_waited_for_without_end() {
+    let rig = node();
+    let landing = landing(&rig);
+    landing.land_at(SECOND, &command(5, at(200)), HEARD, NOW_MS);
+    let older = command(4, at(50));
+    assert_eq!(landing.land_at(FIRST, &older, HEARD, NOW_MS.wrapping_add(LONGEST_QUEUE_MS - 1)), None);
+    assert!(landing.land_at(FIRST, &older, HEARD, NOW_MS.wrapping_add(LONGEST_QUEUE_MS)).is_some());
+}
+
+#[test]
+fn a_command_folded_into_the_next_one_ran_when_that_one_did() {
+    let rig = node();
+    let landing = landing(&rig);
+    let coloured = to_channel(LightVerb::Setpoint(LightSetpoint { color: red(), ..level(120) }));
+    landing.land_at(SECOND, &command(1, to_channel(LightVerb::Setpoint(colour_only()))), HEARD, NOW_MS);
+    forwarded(&landing, 2, coloured);
     landing.land_at(SECOND, &command(3, at(30)), HEARD, NOW_MS);
-    landing.land_at(FIRST, &command(4, at(40)), Way::Already, NOW_MS);
-    assert_eq!(levels(&rig, 2), [Some(30), Some(40)]);
+    landing.ran_at(1, NOW_MS);
+    assert_eq!(levels(&rig, 3), [None, Some(30), Some(120)]);
+    landing.ran_at(2, NOW_MS);
+    assert_eq!(levels(&rig, 1), [Some(30)]);
+}
+
+#[test]
+fn a_command_that_stops_the_schedules_is_not_lost_to_a_newer_one_of_a_schedule() {
+    let rig = node();
+    let landing = landing(&rig);
+    let of_the_schedule = Command { source: SourceClass::Hcl, ..command(5, at(50)) };
+    landing.land_at(SECOND, &of_the_schedule, HEARD, NOW_MS);
+    landing.land_at(FIRST, &command(4, at(200)), HEARD, NOW_MS);
+    let ran: Vec<_> = rig.published(3).into_iter().map(|command| match command.payload {
+        BusCommandPayload::DaliSetTargetStateCommand(state) => (state.setpoint.level, state.hold_hcl),
+        other => panic!("{other:?}"),
+    }).collect();
+    assert_eq!(ran, [(Some(50), true), (Some(200), true), (Some(50), false)]);
+}
+
+#[test]
+fn a_command_the_line_refused_stands_in_nobody_s_way() {
+    let rig = node();
+    let landing = landing(&rig);
+    landing.land_at(SECOND, &command(5, at(50)), HEARD, NOW_MS);
+    landing.refused(0);
+    assert!(landing.land_at(FIRST, &command(4, at(200)), HEARD, NOW_MS).is_some());
+    assert_eq!(levels(&rig, 2), [Some(50), Some(200)]);
 }
 
 #[test]
@@ -192,9 +299,26 @@ fn the_line_never_holds_more_than_its_room() {
         let record = crate::frame::RecordRef { number, ..CHANNEL };
         let action = Action::Light { target: Target::Channel(record), verb: LightVerb::Setpoint(level(1)) };
         let place = Place { order: u32::from(number), node: FIRST };
-        line.note(Landed { place, command: command(place.order, action), way: OWN, at_ms: NOW_MS });
+        line.note(Landed { place, command: command(place.order, action), gate: None, turn: Turn::Elsewhere, at_ms: NOW_MS });
     }
     assert_eq!((line.landed.len(), line.landed.capacity()), (RECENT_COMMANDS, room));
+}
+
+const LAMPS: [u8; 2] = [LOCAL_GROUP, GROUP_ELSEWHERE];
+const NODES: usize = 3;
+const PAIR_COURSES: usize = 12;
+const CROWD_COURSES: u64 = 1500;
+
+struct Dice(u64);
+
+impl Dice {
+    fn roll(&mut self, sides: usize) -> usize {
+        const MULTIPLIER: u64 = 6_364_136_223_846_793_005;
+        const INCREMENT: u64 = 1_442_695_040_888_963_407;
+        const UPPER_HALF: u32 = 33;
+        self.0 = self.0.wrapping_mul(MULTIPLIER).wrapping_add(INCREMENT);
+        (self.0 >> UPPER_HALF) as usize % sides
+    }
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -204,6 +328,15 @@ struct Lamp {
 }
 
 impl Lamp {
+    fn set(&mut self, setpoint: &LightSetpoint) {
+        if let Some(level) = setpoint.dapc_level() {
+            self.level = level.to_string();
+        }
+        if setpoint.states_color() {
+            self.colour = format!("{:?}", setpoint.color);
+        }
+    }
+
     fn obey(&mut self, payload: &BusCommandPayload) {
         match payload {
             BusCommandPayload::DaliSetTargetStateCommand(command) => self.set(&command.setpoint),
@@ -214,51 +347,176 @@ impl Lamp {
             other => panic!("{other:?} is no command of the contest"),
         }
     }
-
-    fn set(&mut self, setpoint: &LightSetpoint) {
-        if let Some(level) = setpoint.dapc_level() {
-            self.level = level.to_string();
-        }
-        if setpoint.states_color() {
-            self.colour = format!("{:?}", setpoint.color);
-        }
-    }
 }
 
-struct Contest {
+fn reaches(payload: &BusCommandPayload, lamp: u8) -> bool {
+    let (scope, group) = match payload {
+        BusCommandPayload::DaliSetTargetStateCommand(command) => (command.scope, command.group_id),
+        BusCommandPayload::DaliRecallLevelPresetCommand(command) => (command.scope, command.group_id),
+        BusCommandPayload::DaliRecallSceneCommand(command) => (command.scope, command.group_id),
+        other => panic!("{other:?} is no command of the contest"),
+    };
+    scope == DaliTargetScope::Broadcast || group == lamp
+}
+
+fn restates(later: &BusCommandPayload, earlier: &BusCommandPayload) -> bool {
+    let (BusCommandPayload::DaliSetTargetStateCommand(later), BusCommandPayload::DaliSetTargetStateCommand(earlier)) = (later, earlier) else {
+        return false;
+    };
+    let mut both = earlier.setpoint.clone();
+    both.merge_from(&later.setpoint);
+    let of_one_target = (later.scope, later.group_id, later.hold_hcl) == (earlier.scope, earlier.group_id, earlier.hold_hcl);
+    of_one_target && later.scope != DaliTargetScope::Broadcast && both == later.setpoint
+}
+
+struct Queued {
+    payload: BusCommandPayload,
+    number: u32,
+    given_by_hand: Option<Action>,
+}
+
+struct Node {
     rig: Rig,
+    landing: CommandLanding,
     taken: u32,
+    wire: VecDeque<Queued>,
+    to_forward: VecDeque<(Action, u32)>,
+    heard: Vec<(u8, Command)>,
+    lamps: [Lamp; LAMPS.len()],
 }
 
-#[derive(Clone, Copy)]
-enum Turn<'a> {
-    OnWire(&'a Command),
-    Land(u8, &'a Command, Way),
-}
-
-impl Contest {
-    fn published(&mut self) -> Vec<BusCommandPayload> {
-        let queued = self.rig.counters.commands_executed_total.load(Relaxed);
-        let count = queued.wrapping_sub(core::mem::replace(&mut self.taken, queued));
-        (0..count)
-            .map(|_| match self.rig.commands.recv_timeout(PATIENCE).expect("a queued command arrives") {
-                BusFrame::Command(command) => command.payload.clone(),
-                other => panic!("{other:?} on the command channel"),
-            })
-            .collect()
+impl Node {
+    fn new() -> Self {
+        let rig = node();
+        let (landing, lamps) = (landing(&rig), Default::default());
+        Self { rig, landing, taken: 0, wire: VecDeque::new(), to_forward: VecDeque::new(), heard: Vec::new(), lamps }
     }
 
-    fn after(&mut self, turns: &[Turn<'_>]) -> Lamp {
-        let landing = landing(&self.rig);
-        for turn in turns {
-            match turn {
-                Turn::OnWire(command) => drop(self.rig.execution.execute(&command.action, Stamp::of(command), Gate::Own)),
-                Turn::Land(node, command, way) => drop(landing.land_at(*node, command, *way, NOW_MS)),
+    fn forget(&mut self) {
+        self.landing = landing(&self.rig);
+        self.lamps = Default::default();
+    }
+
+    fn queue(&mut self, given_by_hand: Option<&Action>) {
+        let queued = self.rig.counters.commands_executed_total.load(Relaxed);
+        while self.taken != queued {
+            let BusFrame::Command(command) = self.rig.commands.recv_timeout(PATIENCE).expect("a queued command arrives") else {
+                panic!("another kind on the command channel");
+            };
+            let number = own_number(command.meta.correlation_id).expect("a command of the cluster");
+            self.wire.push_back(Queued { payload: command.payload.clone(), number, given_by_hand: given_by_hand.cloned() });
+            self.taken = self.taken.wrapping_add(1);
+        }
+    }
+
+    fn give_by_hand(&mut self, action: &Action) {
+        let hand = Stamp { hold_hcl: true, origin: Origin::Api };
+        self.rig.execution.execute(action, hand, Gate::Own);
+        self.queue(Some(action));
+    }
+
+    fn command_the_cluster(&mut self, number: u8, action: Action) -> (u8, Command) {
+        let sent = command(self.landing.next_order(), action);
+        self.landing.land_at(number, &sent, OWN, NOW_MS);
+        self.queue(None);
+        (number, sent)
+    }
+
+    fn run_one(&mut self, dice: &mut Dice) {
+        let Some(front) = self.wire.pop_front() else { return };
+        if self.wire.iter().any(|later| restates(&later.payload, &front.payload)) {
+            if front.given_by_hand.is_none() && dice.roll(2) == 0 {
+                self.landing.refused(front.number);
+            }
+            return;
+        }
+        for (lamp, group) in self.lamps.iter_mut().zip(LAMPS) {
+            if reaches(&front.payload, group) {
+                lamp.obey(&front.payload);
             }
         }
-        let mut lamp = Lamp::default();
-        self.published().iter().for_each(|payload| lamp.obey(payload));
-        lamp
+        match front.given_by_hand {
+            Some(action) => self.to_forward.push_back((action, self.landing.ran_now())),
+            None => self.landing.ran_at(front.number, NOW_MS),
+        }
+        self.queue(None);
+    }
+
+    fn forward_one(&mut self, number: u8) -> Option<(u8, Command)> {
+        let (action, turn) = self.to_forward.pop_front()?;
+        let sent = command(self.landing.next_order(), action);
+        self.landing.land_at(number, &sent, Way::Already(turn), NOW_MS);
+        self.queue(None);
+        Some((number, sent))
+    }
+
+    fn hear_one(&mut self, dice: &mut Dice) {
+        if self.heard.is_empty() {
+            return;
+        }
+        let (from, command) = self.heard.swap_remove(dice.roll(self.heard.len()));
+        self.landing.hear(command.order);
+        self.landing.land_at(from, &command, HEARD, NOW_MS);
+        self.queue(None);
+    }
+
+    fn busy(&self) -> bool {
+        !(self.wire.is_empty() && self.to_forward.is_empty() && self.heard.is_empty())
+    }
+}
+
+struct Crowd {
+    nodes: Vec<Node>,
+}
+
+impl Crowd {
+    fn of(nodes: usize) -> Self {
+        Self { nodes: (0..nodes).map(|_| Node::new()).collect() }
+    }
+
+    fn tell(&mut self, sent: Option<(u8, Command)>) {
+        let Some((from, command)) = sent else { return };
+        for (_, node) in self.nodes.iter_mut().enumerate().filter(|(at, _)| *at != usize::from(from)) {
+            node.heard.push((from, command.clone()));
+        }
+    }
+
+    fn step(&mut self, given: &mut Vec<(usize, Action)>, dice: &mut Dice) {
+        const DEEDS: usize = 5;
+        let at = dice.roll(self.nodes.len());
+        let node = &mut self.nodes[at];
+        let number = u8::try_from(at).expect("a small crowd");
+        let next = given.iter().position(|(of, _)| *of == at);
+        let sent = match (dice.roll(DEEDS), next) {
+            (0, Some(next)) => Some(node.command_the_cluster(number, given.remove(next).1)),
+            (1, Some(next)) => {
+                node.give_by_hand(&given.remove(next).1);
+                None
+            }
+            (2, _) => {
+                node.hear_one(dice);
+                None
+            }
+            (3, _) => node.forward_one(number),
+            _ => {
+                node.run_one(dice);
+                None
+            }
+        };
+        self.tell(sent);
+    }
+
+    fn settle(&mut self, given: &[(usize, Action)], dice: &mut Dice) -> Vec<[Lamp; LAMPS.len()]> {
+        const PATIENT_STEPS: usize = 5_000;
+        self.nodes.iter_mut().for_each(Node::forget);
+        let mut left = given.to_vec();
+        for _ in 0..PATIENT_STEPS {
+            self.step(&mut left, dice);
+            if left.is_empty() && !self.nodes.iter().any(Node::busy) {
+                return self.nodes.iter().map(|node| node.lamps.clone()).collect();
+            }
+        }
+        panic!("the nodes never settled after {given:?}");
     }
 }
 
@@ -272,34 +530,36 @@ fn contestants() -> Vec<Action> {
         LightVerb::Transition(LevelTransition::RecallMaxLevel),
     ];
     let of_all = |verb: &LightVerb| Action::Light { target: Target::All, verb: verb.clone() };
+    let elsewhere = to(ELSEWHERE, LightVerb::Setpoint(level(90)));
     let recalls = [RecallScope::Node, RecallScope::Channel(CHANNEL)].map(|scope| Action::RecallScene { scene: SCENE, scope });
-    verbs.iter().map(of_all).chain(verbs.iter().cloned().map(to_channel)).chain(recalls).collect()
+    verbs.iter().map(of_all).chain(verbs.iter().cloned().map(to_channel)).chain(recalls).chain([elsewhere]).collect()
 }
 
-fn courses<'a>(own: (u8, &'a Command), other: (u8, &'a Command)) -> Vec<Vec<Turn<'a>>> {
-    let (ran, run) = (Turn::Land(own.0, own.1, Way::Already), Turn::Land(own.0, own.1, OWN));
-    let heard = Turn::Land(other.0, other.1, HEARD);
-    let mut courses = vec![vec![run, heard], vec![heard, run], vec![Turn::OnWire(own.1), ran, heard]];
-    if own.1.order > other.1.order {
-        courses.push(vec![Turn::OnWire(own.1), heard, ran]);
-    }
-    courses
+fn agree(lamps: &[[Lamp; LAMPS.len()]]) -> bool {
+    lamps.windows(2).all(|pair| pair[0] == pair[1])
 }
 
 #[test]
 fn whatever_two_nodes_command_at_once_and_in_whatever_course_every_wire_ends_the_same() {
-    let mut contest = Contest { rig: node(), taken: 0 };
+    let (mut pair, mut dice) = (Crowd::of(2), Dice(1));
     for (one, other) in contestants().iter().flat_map(|one| contestants().into_iter().map(move |other| (one.clone(), other))) {
-        for (of_first, of_second) in [(1, 1), (1, 2), (2, 1)] {
-            let (first, second) = (command(of_first, one.clone()), command(of_second, other.clone()));
-            let bystander = [Turn::Land(FIRST, &first, HEARD), Turn::Land(SECOND, &second, HEARD)];
-            let wanted = contest.after(&bystander);
-            let reversed = vec![bystander[1], bystander[0]];
-            let of_the_first = courses((FIRST, &first), (SECOND, &second));
-            let of_the_second = courses((SECOND, &second), (FIRST, &first));
-            for (at, course) in of_the_first.into_iter().chain(of_the_second).chain([reversed]).enumerate() {
-                assert_eq!(contest.after(&course), wanted, "course {at} of {first:?} against {second:?}");
-            }
+        for course in 0..PAIR_COURSES {
+            let given = [(0, one.clone()), (1, other.clone())];
+            let lamps = pair.settle(&given, &mut dice);
+            assert!(agree(&lamps), "course {course} of {given:?}: {lamps:?}");
         }
+    }
+}
+
+#[test]
+fn whatever_three_nodes_command_at_once_every_wire_ends_the_same() {
+    const MOST_COMMANDS: usize = 6;
+    let (mut crowd, actions) = (Crowd::of(NODES), contestants());
+    for seed in 0..CROWD_COURSES {
+        let mut dice = Dice(seed);
+        let commands = 2 + dice.roll(MOST_COMMANDS - 1);
+        let given: Vec<_> = (0..commands).map(|_| (dice.roll(NODES), actions[dice.roll(actions.len())].clone())).collect();
+        let lamps = crowd.settle(&given, &mut dice);
+        assert!(agree(&lamps), "seed {seed}, {given:?}: {lamps:?}");
     }
 }

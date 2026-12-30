@@ -184,11 +184,11 @@ async fn board_notes_frame_twice(world: &mut DaliWorld, mac: String, json: Strin
     speaker.repeat(&bytes);
 }
 
-// CLU-076 CLU-077 CLU-078 CLU-079 CLU-080 CLU-081 CLU-082 CLU-086 CLU-087 CLU-088 CLU-089 CLU-098 CLU-100 CLU-102 CLU-103 CLU-109 CLU-111 CLU-178 CLU-179 CLU-187 CLU-220 CLU-221 CLU-222 CLU-223 CLU-224 CLU-225 CLU-226 CLU-306 CLU-307 CLU-442 CLU-443 RULE-119 CLU-444
+// CLU-076 CLU-077 CLU-078 CLU-079 CLU-080 CLU-081 CLU-082 CLU-086 CLU-087 CLU-088 CLU-089 CLU-098 CLU-100 CLU-102 CLU-103 CLU-109 CLU-111 CLU-178 CLU-179 CLU-187 CLU-220 CLU-221 CLU-222 CLU-223 CLU-224 CLU-225 CLU-226 CLU-306 CLU-307 CLU-442 CLU-443 RULE-119 CLU-444 CLU-445
 #[when(regex = r#"^the board "([0-9a-f:]{17})" sends the command (\{.*\}) twice with one sequence number$"#)]
 async fn board_sends_command_twice(world: &mut DaliWorld, mac: String, json: String) {
     let command = CommandSpec::parse(&json).given_by_a_neighbour();
-    send_twice(&rig(world).speaker(hardware_address(&mac)), &command);
+    send_twice(rig(world).speaker(hardware_address(&mac)), &command);
 }
 
 fn send_twice(speaker: &Speaker, command: &Command) {
@@ -293,7 +293,7 @@ fn assert_rising(pairs: &[(u32, Command)]) {
     assert!(seqs.windows(2).all(|two| two.first() < two.get(1)), "the commands left in their order: {seqs:?}");
 }
 
-// CLU-104 CLU-105 CLU-230 CLU-300 KEYPAD-136
+// CLU-104 CLU-105 CLU-230 CLU-300 KEYPAD-136 CLU-445
 #[then(regex = r"^the cluster hub should carry from this controller the commands (\[.*\]) in this order, each twice with one sequence number$")]
 async fn hub_carries_commands_in_order(world: &mut DaliWorld, json: String) {
     let specs: Vec<serde_json::Value> = serde_json::from_str(&json).expect("a list of command specs");

@@ -26,7 +26,7 @@ impl NodeSender<'_> {
         if let Some(cause) = self.refusal(&reading, request) {
             return self.refuse(correlation_id, ErrorCode::Conflict, cause);
         }
-        let queued = Queued { correlation_id, request: request.clone(), forwarded: false, ran_here: false };
+        let queued = Queued { correlation_id, request: request.clone(), forwarded: false, ran_here: false, turn: 0 };
         if self.mode == OwnMode::Listening {
             self.keep_until_running(&reading, queued);
         } else {
@@ -42,7 +42,7 @@ impl NodeSender<'_> {
             return confirm(&self.ports.publisher, queued.correlation_id, refused);
         }
         let now_ms = monotonic_ms();
-        let kept = self.outgoing.keep(Queued { ran_here: true, ..queued }, now_ms);
+        let kept = self.outgoing.keep(Queued { ran_here: true, turn: self.landing.ran_now(), ..queued }, now_ms);
         self.admitted(reading, kept, now_ms);
     }
 
@@ -147,7 +147,7 @@ impl NodeSender<'_> {
         if queued.forwarded {
             self.hint_at(reading, command);
         }
-        self.landing.land(reading.settings.node_number, command, Way::Already);
+        self.landing.land(reading.settings.node_number, command, Way::Already(queued.turn));
     }
 
     fn send_command(&mut self, reading: &Reading, queued: Queued, now_ms: u32) {

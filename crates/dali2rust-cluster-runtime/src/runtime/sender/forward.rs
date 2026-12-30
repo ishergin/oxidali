@@ -17,6 +17,7 @@ const NOTE_COPIES: usize = 2;
 
 impl NodeSender<'_> {
     pub(super) fn forward(&mut self, payload: &BusEventPayload, correlation_id: u64) {
+        self.landing.ran(correlation_id);
         if self.mode != OwnMode::Running {
             return;
         }
@@ -52,7 +53,8 @@ impl NodeSender<'_> {
 
     fn send_forwarded(&mut self, reading: &Reading, request: ClusterCommandCommand) {
         bump(&self.ports.counters.commands_forwarded_total);
-        let queued = Queued { correlation_id: CORRELATION_NONE, request, forwarded: true, ran_here: false };
+        let turn = self.landing.ran_now();
+        let queued = Queued { correlation_id: CORRELATION_NONE, request, forwarded: true, ran_here: false, turn };
         self.admit_request(reading, queued);
     }
 

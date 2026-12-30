@@ -221,8 +221,8 @@ unless named.
   (`dali2rust-platform::cpu_load`, sampled by the heartbeat through
   `dali2rust-bsp::cpu_load`): the share of the second its idle task did not run. An
   interrupt counts with whatever it interrupted, so the ones that land on an idle core do
-  not show, the DALI PHY interrupt on core 0 among them. An idle stretch is accounted when
-  it ends, so one longer than the second reads first as load and then as none.
+  not show, the DALI PHY interrupt on core 0 among them. The kernel accounts the idle task
+  at every tick, so the figure lags by a millisecond.
 
 ## Reading memory at runtime
 

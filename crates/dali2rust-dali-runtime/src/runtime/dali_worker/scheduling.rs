@@ -237,12 +237,20 @@ fn stand_in_line(heirs: &mut std::collections::HashMap<SupersedeKey, Heir>, key:
 fn places_held(batch: &[Queued], adapter_id: BusId) -> Vec<bool> {
     let mut met = std::collections::HashSet::new();
     let mut is_first = |queued: &Queued| supersede_coalesce_key(&queued.frame, adapter_id).is_some_and(|key| met.insert(key));
-    batch.iter().map(|queued| is_first(queued) && queued.lost_a_turn).collect()
+    let mut held: Vec<bool> = batch.iter().map(|queued| is_first(queued) && queued.lost_a_turn).collect();
+    let mut most_urgent_behind = u8::MAX;
+    for (queued, holds) in batch.iter().zip(&mut held).rev().filter(|(queued, _)| writes_lamp_state(&queued.frame, adapter_id)) {
+        let priority = frame_priority_key(&queued.frame, adapter_id);
+        *holds &= priority <= most_urgent_behind;
+        most_urgent_behind = most_urgent_behind.min(priority);
+    }
+    held
 }
 
 fn yield_to(batch: &mut [Queued], index: usize, heir: &mut Heir) -> Fate {
+    let was_waiting = batch[index].lost_a_turn;
     let fate = fate_before(batch, index, heir);
-    batch[heir.index].lost_a_turn |= fate != Fate::Kept && heir.apart && heir.drives_lamps;
+    batch[heir.index].lost_a_turn |= fate != Fate::Kept && (was_waiting || (heir.apart && heir.drives_lamps));
     fate
 }
 
@@ -650,11 +658,25 @@ mod tests {
         }
     }
 
-    fn driven_by_hands() -> Vec<(u8, u8)> {
+    const EVERY_ORDER: [fn(usize) -> Vec<u8>; 3] = [in_one_order, one_hand_twice, there_and_back];
+
+    fn in_one_order(_pass: usize) -> Vec<u8> {
+        (1..=HANDS).collect()
+    }
+
+    fn one_hand_twice(_pass: usize) -> Vec<u8> {
+        vec![1, 2, 3, 1]
+    }
+
+    fn there_and_back(pass: usize) -> Vec<u8> {
+        if pass % 2 == 0 { (1..=HANDS).collect() } else { (1..=HANDS).rev().collect() }
+    }
+
+    fn driven_by_hands(order: fn(usize) -> Vec<u8>) -> Vec<(u8, u8)> {
         let mut waiting = Waiting { batch: Vec::new(), next: 0 };
         let mut taken = Vec::new();
         for pass in 0..PASSES {
-            (1..=HANDS).for_each(|group| waiting.hear(group, 1 + pass as u8));
+            order(pass).into_iter().for_each(|group| waiting.hear(group, 1 + pass as u8));
             taken.extend(waiting.take());
         }
         taken.extend(std::iter::from_fn(|| waiting.take()));
@@ -663,28 +685,52 @@ mod tests {
 
     #[test]
     fn a_target_restated_before_every_turn_still_gets_its_turns() {
-        let taken = driven_by_hands();
-        let turns = &taken[..PASSES];
-        for group in 1..=HANDS {
-            let longest = turns.split(|(driven, _)| *driven == group).map(<[_]>::len).max();
-            assert!(longest <= Some(2 * usize::from(HANDS)), "group {group} waited {longest:?} turns: {turns:?}");
+        for order in EVERY_ORDER {
+            let taken = driven_by_hands(order);
+            let turns = &taken[..PASSES];
+            for group in order(0) {
+                let longest = turns.split(|(driven, _)| *driven == group).map(<[_]>::len).max();
+                assert!(longest <= Some(2 * usize::from(HANDS)), "group {group} waited {longest:?} turns: {turns:?}");
+            }
         }
     }
 
     #[test]
     fn a_target_that_kept_its_turn_ends_at_the_last_level_it_was_given() {
-        let taken = driven_by_hands();
-        for group in 1..=HANDS {
-            let levels: Vec<u8> = taken.iter().filter(|(driven, _)| *driven == group).map(|(_, level)| *level).collect();
-            assert!(levels.is_sorted(), "group {group} went back to an older level: {levels:?}");
-            assert_eq!(levels.last(), Some(&(PASSES as u8)), "group {group}");
+        for order in EVERY_ORDER {
+            let taken = driven_by_hands(order);
+            for group in order(0) {
+                let levels: Vec<u8> = taken.iter().filter(|(driven, _)| *driven == group).map(|(_, level)| *level).collect();
+                assert!(levels.is_sorted(), "group {group} went back to an older level: {levels:?}");
+                assert_eq!(levels.last(), Some(&(PASSES as u8)), "group {group}");
+            }
         }
     }
 
     #[test]
     fn a_kept_turn_leaves_no_backlog_when_the_hands_stop() {
-        let taken = driven_by_hands();
-        assert!(taken.len() <= PASSES + 2 * usize::from(HANDS), "{} commands after the hands stopped", taken.len() - PASSES);
+        for order in EVERY_ORDER {
+            let taken = driven_by_hands(order);
+            assert!(taken.len() <= PASSES + 2 * usize::from(HANDS), "{} commands after the hands stopped", taken.len() - PASSES);
+        }
+    }
+
+    #[test]
+    fn an_operator_waits_behind_no_place_the_background_kept() {
+        const OPERATOR: u8 = 9;
+        const PLAYED_BEFORE: u8 = 10;
+        let mut waiting = Waiting { batch: Vec::new(), next: 0 };
+        for pass in 0..PLAYED_BEFORE {
+            (1..=2 * HANDS).for_each(|group| waiting.batch.push(from_the_schedule(group_setpoint(0, group, 1 + pass))));
+            waiting.take();
+        }
+        waiting.hear(OPERATOR, 1);
+        let mut turns = 0;
+        while waiting.take().is_some_and(|(group, _)| group != OPERATOR) {
+            turns += 1;
+            (1..=2 * HANDS).for_each(|group| waiting.batch.push(from_the_schedule(group_setpoint(0, group, 100))));
+        }
+        assert!(turns <= 2, "a press waited {turns} turns behind the background");
     }
 
     fn from_the_schedule(mut queued: Queued) -> Queued {

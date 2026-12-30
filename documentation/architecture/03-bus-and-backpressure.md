@@ -248,8 +248,8 @@ composition subscribes (`dali2rust-adapters/src/runtime/bus_host.rs`).
   and the runtime source of its commit — and nothing is folded across a lamp-driving
   frame that reaches the wire in between. A setpoint whose fields can be neither folded
   nor found restated by the later setpoints of its key taken together is not displaced:
-  both go to the wire. So a key keeps at most one frame per field of a setpoint, however
-  long two targets alternate.
+  both go to the wire. So a key keeps at most one frame per field of a setpoint, and the
+  one that holds its turn, however long two targets alternate.
 - A relative verb — `UP`, `DOWN`, a step, a stopped fade — has no key and is never
   displaced, so two steps are two frames. Nor is a setpoint displaced across one: every
   lamp-driving frame without a key starts the keys afresh, and the setpoint before it
@@ -267,7 +267,10 @@ composition subscribes (`dali2rust-adapters/src/runtime/bus_host.rs`).
   targets keep it busy. A target therefore loses its turn at most once: after that the
   waiting command stays and goes to the wire in its turn, the later ones wait behind it
   and displace each other as usual. Targets restated together are served one after
-  another, and each ends at its last value.
+  another, and each ends at its last value. The turn is the target's, not a field's: a
+  colour restated behind a level of the same target may wait until the hands stop. A
+  turn is not held against a more urgent lamp-driving command, so what a schedule or a
+  poll keeps waiting never stands before an operator.
 - The worker never reorders two lamp-driving frames, so publish order is the order the
   lamps end in. A producer that means two verbs to land together merges them before
   publishing, as the rules engine does within one activation

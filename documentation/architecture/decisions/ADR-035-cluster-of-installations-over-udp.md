@@ -300,25 +300,38 @@ the command it heard last, and the wires at different ones.
 
 Every command therefore carries its place in one order: a number one greater than the
 greatest its sender has given or heard, and the sender's node number, the higher node
-later when the numbers are equal. A node remembers the last few absolute commands that ran
-on its wire for a quarter of a second, and compares a command that comes with them:
+later when the numbers are equal. A node remembers the last few commands of the cluster
+that ran on its wire, for a quarter of a second after they ran, and with each the turn it
+had there: its own events, which come in the order of the frames, say which command ran
+after which. A command that comes is compared with them:
 
 - one older than a command that states everything it would is left undone
-  (`overtaken_total` of `/api/v1/stats/causes`);
-- after any other older one, the newer commands of an overlapping target run again, in
-  their order (`run_again_total`);
-- a foreign master's command, which its wire executed before this node could compare it, is
-  run again once if a neighbour's command to the same target is remembered;
-- a relative verb is never remembered nor run again, because two steps are two steps. One
-  that is older than a level already given is left undone.
+  (`overtaken_total` of `/api/v1/stats/causes`). A schedule's command never makes an
+  operator's one undone, because the operator's also stops the schedules;
+- where an older command runs after a newer one of an overlapping target, the newer runs
+  again once the older has run (`run_again_total`). So does a command given here by hand,
+  by a rule or by a foreign master, which its wire executed before the cluster heard it.
+  One that ran after the neighbour's is let be;
+- a relative verb is never run again, because two steps are two steps. One that is older
+  than a level already given is left undone.
+
+A repeated command does not claim the schedules a second time (`hold_hcl`), and with that
+it is another target for the DALI worker: it never displaces a command of the hand that
+waits in the line.
 
 So every wire ends at the same command whatever course the datagrams took. The order
 decides only inside the quarter of a second. Later than that a command runs as it comes: a
 node that has just started has heard nothing, counts from one, and must still be obeyed.
 The clocks of the nodes are not compared, because nothing here sets them.
 
-What stays open: two channels that hold one lamp are different targets and are not
-compared, and a command whose both copies were lost is in no order at all.
+What stays open:
+
+- two channels that hold one lamp are different targets and are not compared;
+- a command whose both copies were lost is in no order at all;
+- a step or a dim against a level given in the same moment: a wire that took the step first
+  ends at the level, the others one step from it;
+- two nodes on one wire: the newer command runs again as soon as the older is heard, and the
+  neighbour's frame of the older one may still come after it.
 
 ### What is forwarded
 

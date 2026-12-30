@@ -29,15 +29,19 @@ pub struct CpuLoadMeter {
     cores: [CoreLoad; CORES],
 }
 
+impl CoreLoad {
+    const fn new() -> Self {
+        Self { idle_us: AtomicU32::new(0), load: AtomicU32::new(0), peak: AtomicU32::new(0) }
+    }
+}
+
 impl CpuLoadMeter {
     pub const fn new() -> Self {
-        const IDLE: CoreLoad =
-            CoreLoad { idle_us: AtomicU32::new(0), load: AtomicU32::new(0), peak: AtomicU32::new(0) };
         Self {
             sampled_at_us: AtomicU32::new(0),
             started: AtomicBool::new(false),
             measured: AtomicBool::new(false),
-            cores: [IDLE; CORES],
+            cores: [const { CoreLoad::new() }; CORES],
         }
     }
 
@@ -49,8 +53,8 @@ impl CpuLoadMeter {
         }
         for (core, idled_us) in self.cores.iter().zip::<[u32; CORES]>(idled) {
             let load = busy_permille(elapsed_us, idled_us);
-            core.load.store(load, Relaxed);
             core.peak.fetch_max(load, Relaxed);
+            core.load.store(load, Relaxed);
         }
         self.measured.store(true, Relaxed);
     }

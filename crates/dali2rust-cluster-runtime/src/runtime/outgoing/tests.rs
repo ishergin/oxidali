@@ -19,7 +19,7 @@ fn setpoint(number: u8, level: u8) -> ClusterCommandCommand {
 }
 
 fn queued(correlation_id: u64, request: ClusterCommandCommand) -> Queued {
-    Queued { correlation_id, request, forwarded: false, ran_here: false }
+    Queued { correlation_id, request, forwarded: false, ran_here: false, turn: 0 }
 }
 
 fn repeat_of(request: &ClusterCommandCommand, seq: u32) -> Repeat {
@@ -169,7 +169,7 @@ fn a_forwarded_setpoint_and_a_command_given_here_keep_their_own_flag_through_the
     let mut outgoing = Outgoing::new();
     send(&mut outgoing, 1, setpoint(3, 100), START_MS);
     let inside = START_MS + COPY_GAP_MS;
-    let forwarded = Queued { correlation_id: CORRELATION_NONE, request: setpoint(3, 150), forwarded: true, ran_here: false };
+    let forwarded = Queued { correlation_id: CORRELATION_NONE, request: setpoint(3, 150), forwarded: true, ran_here: false, turn: 0 };
     assert_eq!(outgoing.admit(forwarded.clone(), inside), Admission::Later { superseded: None });
     let given_here = queued(4, setpoint(3, 200));
     assert_eq!(outgoing.admit(given_here.clone(), inside + 1), Admission::Later { superseded: Some(forwarded) });
@@ -188,7 +188,7 @@ fn warm_white() -> Option<ColorValue> {
 }
 
 fn forwarded(request: ClusterCommandCommand) -> Queued {
-    Queued { correlation_id: CORRELATION_NONE, request, forwarded: true, ran_here: false }
+    Queued { correlation_id: CORRELATION_NONE, request, forwarded: true, ran_here: false, turn: 0 }
 }
 
 fn waiting_after(earlier: Queued, later: Queued) -> Option<Due> {
@@ -420,7 +420,7 @@ fn a_channel_waits_for_nothing_on_another_channel_and_a_later_setpoint_never_rep
 }
 
 fn forwarded_as(correlation_id: u64, request: ClusterCommandCommand) -> Queued {
-    Queued { correlation_id, request, forwarded: true, ran_here: false }
+    Queued { correlation_id, request, forwarded: true, ran_here: false, turn: 0 }
 }
 
 #[test]
@@ -543,7 +543,7 @@ fn a_queued_input_event_is_not_taken_once_the_node_stops_sharing_them() {
 }
 
 fn ran_here(correlation_id: u64, request: ClusterCommandCommand) -> Queued {
-    Queued { correlation_id, request, forwarded: false, ran_here: true }
+    Queued { correlation_id, request, forwarded: false, ran_here: true, turn: 0 }
 }
 
 fn waiting_now(outgoing: &mut Outgoing, now_ms: u32) -> Vec<u64> {

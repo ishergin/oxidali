@@ -25,6 +25,15 @@ const CORRELATION_SHIFT: u32 = 32;
 const CORRELATION_TAG: u64 = 0x434C_5553 << CORRELATION_SHIFT;
 const CORRELATION_TAG_MASK: u64 = 0xFFFF_FFFF << CORRELATION_SHIFT;
 
+#[expect(clippy::cast_possible_truncation, reason = "the tag fills the upper half")]
+pub(crate) const fn own_number(correlation_id: u64) -> Option<u32> {
+    if correlation_id & CORRELATION_TAG_MASK == CORRELATION_TAG {
+        Some(correlation_id as u32)
+    } else {
+        None
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Gate {
     Own,
@@ -71,19 +80,21 @@ pub(crate) struct Outcome {
     pub(crate) matched: u8,
     pub(crate) accepted: u8,
     pub(crate) queued: u8,
+    pub(crate) last: Option<u32>,
 }
 
 impl Outcome {
-    const UNSUPPORTED: Self = Self { unsupported: true, matched: 0, accepted: 0, queued: 0 };
+    const UNSUPPORTED: Self = Self { unsupported: true, matched: 0, accepted: 0, queued: 0, last: None };
 
-    fn take(&mut self, accepts: bool, pass: Pass, publish: impl FnOnce() -> bool) {
+    fn take(&mut self, accepts: bool, pass: Pass, publish: impl FnOnce() -> Option<u32>) {
         self.matched = self.matched.saturating_add(1);
         if pass.gate == Gate::Accepting && !accepts {
             return;
         }
         self.accepted = self.accepted.saturating_add(1);
-        if pass.publish && publish() {
+        if let Some(number) = pass.publish.then(publish).flatten() {
             self.queued = self.queued.saturating_add(1);
+            self.last = Some(number);
         }
     }
 
@@ -301,7 +312,7 @@ impl ClusterExecution {
         if !info.bound || !verb.fits(info.capabilities) {
             return LampOutcome::Refused;
         }
-        LampOutcome::Executed { queued: self.publish(verb.on_lamp(lamp, stamp.hold_hcl), stamp.origin) }
+        LampOutcome::Executed { queued: self.publish(verb.on_lamp(lamp, stamp.hold_hcl), stamp.origin).is_some() }
     }
 
     fn on_all(&self, verb: &Verb, pass: Pass) -> Outcome {
@@ -352,20 +363,23 @@ impl ClusterExecution {
         outcome
     }
 
-    fn publish(&self, payload: BusCommandPayload, origin: Origin) -> bool {
-        let correlation_id = CORRELATION_TAG | u64::from(self.next.fetch_add(1, Relaxed));
+    fn publish(&self, payload: BusCommandPayload, origin: Origin) -> Option<u32> {
+        let number = self.next.fetch_add(1, Relaxed);
+        let correlation_id = CORRELATION_TAG | u64::from(number);
         let envelope = command_envelope(SOURCE_ID_UNSPECIFIED, correlation_id, self.bus_id.0, Some(origin), payload);
         let frame = BusFrame::command(envelope);
         let queued = publish_or_drop(&self.publisher, BusChannel::Commands, frame, "cluster-execute") == PublishResult::Queued;
         let counter = if queued { &self.counters.commands_executed_total } else { &self.counters.commands_rejected_total };
         bump(counter);
-        queued
+        queued.then_some(number)
     }
 
-    pub(crate) fn note_confirmation(&self, confirmation: &ConfirmationEnvelope) {
-        let ours = confirmation.meta.correlation_id & CORRELATION_TAG_MASK == CORRELATION_TAG;
-        if ours && confirmation.status != DeliveryStatus::Ok {
+    pub(crate) fn note_confirmation(&self, confirmation: &ConfirmationEnvelope) -> Option<u32> {
+        let number = own_number(confirmation.meta.correlation_id)?;
+        let refused = confirmation.status != DeliveryStatus::Ok;
+        if refused {
             bump(&self.counters.commands_rejected_total);
         }
+        refused.then_some(number)
     }
 }

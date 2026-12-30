@@ -119,6 +119,10 @@ fn part(kind: ClusterRecordKind, (adapter, local): (u8, u8), record: RecordRef, 
     ClusterPartView { kind, adapter, local, record, send: true, accept, revision: 1, lamps: ClusterPartLamps::default() }
 }
 
+pub(in crate::runtime) fn group_of(channel: RecordRef, local: u8) -> ClusterPartView {
+    part(ClusterRecordKind::Channel, (0, local), channel, true)
+}
+
 pub(in crate::runtime) fn group(adapter: u8, local: u8, accept: bool) -> ClusterPartView {
     part(ClusterRecordKind::Channel, (adapter, local), CHANNEL, accept)
 }
@@ -187,7 +191,7 @@ fn on_channel(verb: LightVerb) -> Action {
 fn a_neighbour_s_setpoint_runs_on_every_accepting_part_of_the_channel_as_a_cluster_command() {
     let rig = rig(vec![group(0, 3, true), group(1, 5, true), group(0, 7, false)]);
     let outcome = rig.execution.execute(&on_channel(LightVerb::Setpoint(level(200))), stamp(false), Gate::Accepting);
-    assert_eq!(outcome, Outcome { unsupported: false, matched: 3, accepted: 2, queued: 2 });
+    assert_eq!(outcome, Outcome { unsupported: false, matched: 3, accepted: 2, queued: 2, last: Some(1) });
     let published = rig.published(2);
     let expected = [(0, 3), (1, 5)].map(|(adapter, local)| {
         let command = DaliSetTargetStateCommand::for_group(adapter, local, &level(200));
@@ -213,7 +217,7 @@ fn this_node_s_own_command_runs_on_its_part_whatever_accept_says() {
 fn a_plan_counts_this_node_s_parts_and_publishes_nothing() {
     let rig = rig(vec![group(0, 3, false), scene(0, 4, true)]);
     let outcome = rig.execution.plan(&on_channel(LightVerb::Setpoint(level(10))), Gate::Own);
-    assert_eq!(outcome, Outcome { unsupported: false, matched: 1, accepted: 1, queued: 0 });
+    assert_eq!(outcome, Outcome { unsupported: false, matched: 1, accepted: 1, queued: 0, last: None });
     let recall = Action::RecallScene { scene: SCENE, scope: RecallScope::Node };
     assert_eq!(rig.execution.plan(&recall, Gate::Own).accepted, 1);
     rig.published(0);

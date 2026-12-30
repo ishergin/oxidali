@@ -93,7 +93,9 @@ impl CommandIntake {
     pub(crate) fn drain_confirmations(&self) {
         while let Ok(frame) = self.confirmations.try_recv() {
             if let BusFrame::Confirmation(confirmation) = frame {
-                self.execution.note_confirmation(&confirmation);
+                if let Some(number) = self.execution.note_confirmation(&confirmation) {
+                    self.landing.refused(number);
+                }
             }
         }
     }

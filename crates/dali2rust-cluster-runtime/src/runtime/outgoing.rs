@@ -67,6 +67,7 @@ pub(crate) struct Queued {
     pub(crate) request: ClusterCommandCommand,
     pub(crate) forwarded: bool,
     pub(crate) ran_here: bool,
+    pub(crate) turn: u32,
 }
 
 impl Queued {
@@ -79,6 +80,7 @@ impl Queued {
             let mut merged = base.clone();
             merged.merge_from(later);
             *later = merged;
+            self.turn = self.turn.min(earlier.turn);
         }
         self
     }

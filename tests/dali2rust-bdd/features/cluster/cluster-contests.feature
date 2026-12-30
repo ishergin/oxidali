@@ -7,9 +7,10 @@ Feature: Cluster — two nodes command one channel at once
   heard, and of two equal ones the higher node's is the later. A node that
   hears an older command after a newer one leaves it undone when the newer
   states all it would, and otherwise runs the newer again after it, so every
-  wire ends at the same command. The order decides only within a quarter of a
-  second: a node that heard nothing is obeyed once the contest is over. The
-  scenarios play the neighbours on the cluster hub in frames of the production
+  wire ends at the same command. What a hand on this node gave after the
+  neighbour's command had run here is not run again. The order decides only
+  within a quarter of a second: a node that heard nothing is obeyed once the
+  contest is over. The scenarios play the neighbours on the cluster hub in frames of the production
   codec.
 
   Background:
@@ -75,3 +76,15 @@ Feature: Cluster — two nodes command one channel at once
     Then the response status should be 200
     And the cluster hub should carry from this controller the command {"channel":[16,1,5],"level":100,"executed_on_wire":0,"order":501} twice with one sequence number
     And the DALI mock transport forward trace should eventually be exactly "8EC8, 8E64"
+
+  @id:CLU-445
+  Scenario: A command given here after a neighbour's has run is not run again over the next one
+    When the board "02:00:00:0a:0b:02" sends the command {"channel":[16,1,5],"level":200,"order":5} twice with one sequence number
+    Then the DALI mock transport forward trace should eventually be exactly "8EC8"
+    When the cluster hub sets aside what this controller has sent so far
+    And I PUT JSON {"power":"on","level":50} to "/api/v1/adapters/0/groups/7/target-state"
+    Then the DALI mock transport forward trace should eventually be exactly "8EC8, 8E32"
+    When I PUT JSON {"power":"on","level":80} to "/api/v1/adapters/0/groups/7/target-state"
+    Then the cluster hub should carry from this controller the commands [{"channel":[16,1,5],"level":50,"executed_on_wire":0,"order":6},{"channel":[16,1,5],"level":80,"executed_on_wire":0,"order":7}] in this order, each twice with one sequence number
+    And the DALI mock transport forward trace should eventually be exactly "8EC8, 8E32, 8E50"
+    And the JSON pointer "/cluster_commands_crossed/run_again_total" at "/api/v1/stats/causes" should eventually be "0"
