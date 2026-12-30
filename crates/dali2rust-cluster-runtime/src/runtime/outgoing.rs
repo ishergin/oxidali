@@ -67,6 +67,7 @@ pub(crate) struct Queued {
     pub(crate) request: ClusterCommandCommand,
     pub(crate) forwarded: bool,
     pub(crate) ran_here: bool,
+    pub(crate) turn: u32,
 }
 
 impl Queued {
@@ -78,7 +79,10 @@ impl Queued {
         if let (Some(later), Some(base)) = setpoints {
             let mut merged = base.clone();
             merged.merge_from(later);
-            *later = merged;
+            if merged != *later {
+                *later = merged;
+                self.turn = self.turn.min(earlier.turn);
+            }
         }
         self
     }
@@ -94,7 +98,7 @@ impl Queued {
         self.ran_here && !(setpoints && later.folds_over(self))
     }
 
-    const fn already_ran(&self) -> bool {
+    pub(crate) const fn already_ran(&self) -> bool {
         self.forwarded || self.ran_here
     }
 
@@ -313,7 +317,7 @@ impl Outgoing {
     }
 
     pub(crate) fn admit(&mut self, queued: Queued, now_ms: u32) -> Admission {
-        self.place(queued, self.copying(), now_ms)
+        self.place(queued, self.commands_copying(), now_ms)
     }
 
     pub(crate) fn keep(&mut self, queued: Queued, now_ms: u32) -> Admission {
@@ -394,7 +398,7 @@ impl Outgoing {
     }
 
     pub(crate) fn admit_input(&mut self, event: InputEvent) -> InputAdmission {
-        let held = self.copying();
+        let held = self.inputs.copying() || self.commands_copying();
         self.inputs.admit(event, held)
     }
 
@@ -423,14 +427,15 @@ impl Outgoing {
     }
 
     pub(crate) fn take_due(&mut self, now_ms: u32, shares_inputs: bool) -> Option<Due> {
-        if self.inputs.copying() {
-            return self.inputs.take_repeat(now_ms).map(Due::InputRepeat);
+        if let Some(repeat) = self.inputs.take_repeat(now_ms) {
+            return Some(Due::InputRepeat(repeat));
         }
-        if self.copying() {
+        if self.commands_copying() {
             let slot = self.most_late(now_ms, Slot::repeat_due)?;
             return slot.repeat.take().map(|(_, repeat)| Due::Repeat(repeat));
         }
-        if let Some(event) = shares_inputs.then(|| self.inputs.pop()).flatten() {
+        let input_may_go = shares_inputs && !self.inputs.copying();
+        if let Some(event) = input_may_go.then(|| self.inputs.pop()).flatten() {
             return Some(Due::Input(event));
         }
         let next = self.next_waiting(now_ms)?;
@@ -438,10 +443,12 @@ impl Outgoing {
     }
 
     pub(crate) fn deadline(&self) -> Option<u32> {
-        if self.copying() {
-            return earliest(self.held().filter_map(Slot::repeat_due).chain(self.inputs.repeat_due()));
-        }
-        earliest(self.held().filter(|slot| self.first_in_order(slot)).filter_map(Slot::waiting_due))
+        let commands = if self.commands_copying() {
+            earliest(self.held().filter_map(Slot::repeat_due))
+        } else {
+            earliest(self.held().filter(|slot| self.first_in_order(slot)).filter_map(Slot::waiting_due))
+        };
+        earliest(commands.into_iter().chain(self.inputs.repeat_due()))
     }
 
     fn next_waiting(&self, now_ms: u32) -> Option<usize> {
@@ -455,8 +462,8 @@ impl Outgoing {
         first.map(|(index, ..)| index)
     }
 
-    fn copying(&self) -> bool {
-        self.inputs.copying() || self.held().any(|slot| slot.repeat.is_some())
+    fn commands_copying(&self) -> bool {
+        self.held().any(|slot| slot.repeat.is_some())
     }
 
     fn held(&self) -> impl Iterator<Item = &Slot> {

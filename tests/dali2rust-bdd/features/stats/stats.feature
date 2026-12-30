@@ -12,6 +12,16 @@ Feature: Stats read model
     And the stats heap fields should be null on the host build
     And the stats network block should be null on the host build
 
+  @id:STATS-014
+  Scenario: Stats report how busy each processor core was in the last second and in the busiest one
+    Given the controller runs on a processor whose cores were idle for 25 and 60 percent of one second and for 90 and 95 of the next
+    When I send a GET request to "/api/v1/stats"
+    Then the response status should be 200
+    And the JSON pointer "/controller/cpu/core0_permille" should be 100
+    And the JSON pointer "/controller/cpu/core1_permille" should be 50
+    And the JSON pointer "/controller/cpu/core0_peak_permille" should be 750
+    And the JSON pointer "/controller/cpu/core1_peak_permille" should be 400
+
   @id:STATS-003
   Scenario: The stats DALI block counts what the worker executed
     Given a DALI mock transport with response 200

@@ -49,6 +49,7 @@ fn step_up() -> Command {
         hold_hcl: false,
         executed_on_wire: Some(0),
         chain_depth: 0,
+        order: 1,
     }
 }
 

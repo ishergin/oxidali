@@ -1,4 +1,5 @@
 use std::cell::RefCell;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
 use cucumber::{then, when};
@@ -12,13 +13,15 @@ use dali2rust_test_support::{try_wait_until, HubDatagram};
 use serde::Deserialize;
 use serde_json::Value;
 
-use crate::steps::cluster_steps::{hardware_address, rig, ClusterRig};
+use crate::steps::cluster_steps::{hardware_address, rig, ClusterRig, Speaker};
 use crate::steps::polling::fetch_json;
 use crate::DaliWorld;
 
 const HUB_DEADLINE: Duration = Duration::from_secs(4);
 const STATS_DEADLINE: Duration = Duration::from_secs(8);
 const COPIES: usize = 2;
+
+static AFTER_ALL_HEARD: AtomicU32 = AtomicU32::new(1_000_000);
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -37,6 +40,7 @@ struct CommandSpec {
     hold_hcl: Option<bool>,
     executed_on_wire: Option<u8>,
     depth: Option<u8>,
+    order: Option<u32>,
 }
 
 fn record([number, generation, nonce]: [u32; 3]) -> RecordRef {
@@ -113,7 +117,13 @@ impl CommandSpec {
     fn command(&self) -> Command {
         let hold_hcl = self.hold_hcl.unwrap_or(true);
         let (action, source, executed_on_wire) = (self.action(), self.source(), self.executed_on_wire);
-        Command { action, source, hold_hcl, executed_on_wire, chain_depth: self.depth.unwrap_or(0) }
+        let order = self.order.unwrap_or(0);
+        Command { action, source, hold_hcl, executed_on_wire, chain_depth: self.depth.unwrap_or(0), order }
+    }
+
+    fn given_by_a_neighbour(&self) -> Command {
+        let order = self.order.unwrap_or_else(|| AFTER_ALL_HEARD.fetch_add(1, Ordering::Relaxed));
+        Command { order, ..self.command() }
     }
 }
 
@@ -174,17 +184,29 @@ async fn board_notes_frame_twice(world: &mut DaliWorld, mac: String, json: Strin
     speaker.repeat(&bytes);
 }
 
-// CLU-076 CLU-077 CLU-078 CLU-079 CLU-080 CLU-081 CLU-082 CLU-086 CLU-087 CLU-088 CLU-089 CLU-098 CLU-100 CLU-102 CLU-103 CLU-109 CLU-111 CLU-178 CLU-179 CLU-187 CLU-220 CLU-221 CLU-222 CLU-223 CLU-224 CLU-225 CLU-226 CLU-306 CLU-307 RULE-119
+// CLU-076 CLU-077 CLU-078 CLU-079 CLU-080 CLU-081 CLU-082 CLU-086 CLU-087 CLU-088 CLU-089 CLU-098 CLU-100 CLU-102 CLU-103 CLU-109 CLU-111 CLU-178 CLU-179 CLU-187 CLU-220 CLU-221 CLU-222 CLU-223 CLU-224 CLU-225 CLU-226 CLU-306 CLU-307 CLU-442 CLU-443 RULE-119 CLU-444 CLU-445
 #[when(regex = r#"^the board "([0-9a-f:]{17})" sends the command (\{.*\}) twice with one sequence number$"#)]
 async fn board_sends_command_twice(world: &mut DaliWorld, mac: String, json: String) {
-    let command = CommandSpec::parse(&json).command();
-    let speaker = rig(world).speaker(hardware_address(&mac));
+    let command = CommandSpec::parse(&json).given_by_a_neighbour();
+    send_twice(rig(world).speaker(hardware_address(&mac)), &command);
+}
+
+fn send_twice(speaker: &Speaker, command: &Command) {
     let mut bytes = Vec::new();
     speaker.speak(|header| {
-        bytes = command_datagram(header, &command);
+        bytes = command_datagram(header, command);
         bytes.clone()
     });
     speaker.repeat(&bytes);
+}
+
+// CLU-440 CLU-441 CLU-446
+#[when(regex = r#"^the board "([0-9a-f:]{17})" sends the command (\{.*\}) and at once the board "([0-9a-f:]{17})" the command (\{.*\}), each twice$"#)]
+async fn boards_command_at_once(world: &mut DaliWorld, first: String, of_first: String, second: String, of_second: String) {
+    let rig = rig(world);
+    let sends = [(first, of_first), (second, of_second)]
+        .map(|(mac, json)| (rig.speaker(hardware_address(&mac)), CommandSpec::parse(&json).given_by_a_neighbour()));
+    sends.iter().for_each(|(speaker, command)| send_twice(speaker, command));
 }
 
 // CLU-111
@@ -196,7 +218,7 @@ async fn board_loses_command(world: &mut DaliWorld, mac: String) {
 // CLU-078 CLU-223
 #[when(regex = r#"^a datagram with this controller's own hardware address carries the command (\{.*\}) as node (\d) of cluster "([^"]*)"$"#)]
 async fn own_address_sends_command(world: &mut DaliWorld, json: String, node: u8, name: String) {
-    let command = CommandSpec::parse(&json).command();
+    let command = CommandSpec::parse(&json).given_by_a_neighbour();
     let speaker = rig(world).impostor(node, name);
     speaker.speak(|header| command_datagram(header, &command));
 }
@@ -218,6 +240,11 @@ fn sent_commands(rig: &ClusterRig, window: Duration, enough: usize) -> Vec<(u32,
     seen
 }
 
+fn as_stated(command: &Command, wanted: &Command) -> Command {
+    let order = if wanted.order == 0 { 0 } else { command.order };
+    Command { order, ..command.clone() }
+}
+
 fn colour_stated_or_none(mut command: Command) -> Command {
     if let Action::Light { verb: LightVerb::Setpoint(setpoint), .. } = &mut command.action {
         if !setpoint.states_color() {
@@ -227,7 +254,7 @@ fn colour_stated_or_none(mut command: Command) -> Command {
     command
 }
 
-// CLU-083 CLU-090 CLU-092 CLU-094 CLU-095 CLU-097 CLU-099 CLU-101 CLU-170 CLU-171 CLU-172 CLU-173 CLU-176 CLU-177 CLU-178 CLU-179 CLU-185 CLU-227 CLU-228 CLU-307 CLU-357 CLU-358 CLU-392
+// CLU-083 CLU-090 CLU-092 CLU-094 CLU-095 CLU-097 CLU-099 CLU-101 CLU-170 CLU-171 CLU-172 CLU-173 CLU-176 CLU-177 CLU-178 CLU-179 CLU-185 CLU-227 CLU-228 CLU-307 CLU-357 CLU-358 CLU-392 CLU-443
 #[then(regex = r"^the cluster hub should carry from this controller the command (\{.*\}) twice with one sequence number$")]
 async fn hub_carries_command_twice(world: &mut DaliWorld, json: String) {
     let wanted = CommandSpec::parse(&json).command();
@@ -235,13 +262,13 @@ async fn hub_carries_command_twice(world: &mut DaliWorld, json: String) {
     let [(first_seq, first, first_bytes), (second_seq, second, second_bytes)] = sent.as_slice() else {
         panic!("{} command datagrams from this controller within {HUB_DEADLINE:?}", sent.len());
     };
-    assert_eq!(first, &wanted, "the command on the hub");
-    assert_eq!(second, &wanted, "the second copy");
+    assert_eq!(as_stated(first, &wanted), wanted, "the command on the hub");
+    assert_eq!(as_stated(second, &wanted), wanted, "the second copy");
     assert_eq!(first_seq, second_seq, "the copies share one sequence number");
     assert_eq!(first_bytes.bytes, second_bytes.bytes, "the copies are the same datagram");
 }
 
-// CLU-076 CLU-081 CLU-091 CLU-093 CLU-094 CLU-095 CLU-096 CLU-097 CLU-098 CLU-099 CLU-100 CLU-102 CLU-108 CLU-109 CLU-110 CLU-171 CLU-173 CLU-174 CLU-175 CLU-177 CLU-178 CLU-179 CLU-180 CLU-185 CLU-187 CLU-220 CLU-226 CLU-228 CLU-301 CLU-305 CLU-308 CLU-356 CLU-359 CLU-391
+// CLU-076 CLU-081 CLU-091 CLU-093 CLU-094 CLU-095 CLU-096 CLU-097 CLU-098 CLU-099 CLU-100 CLU-102 CLU-108 CLU-109 CLU-110 CLU-171 CLU-173 CLU-174 CLU-175 CLU-177 CLU-178 CLU-179 CLU-180 CLU-185 CLU-187 CLU-220 CLU-226 CLU-228 CLU-301 CLU-305 CLU-308 CLU-356 CLU-359 CLU-391 CLU-442
 #[then(regex = r"^the cluster hub should carry no command from this controller within (\d+) ms$")]
 async fn hub_carries_no_command(world: &mut DaliWorld, window_ms: u64) {
     let sent = sent_commands(rig(world), Duration::from_millis(window_ms), 1);
@@ -266,7 +293,7 @@ fn assert_rising(pairs: &[(u32, Command)]) {
     assert!(seqs.windows(2).all(|two| two.first() < two.get(1)), "the commands left in their order: {seqs:?}");
 }
 
-// CLU-104 CLU-105 CLU-230 CLU-300 KEYPAD-136
+// CLU-104 CLU-105 CLU-230 CLU-300 KEYPAD-136 CLU-445
 #[then(regex = r"^the cluster hub should carry from this controller the commands (\[.*\]) in this order, each twice with one sequence number$")]
 async fn hub_carries_commands_in_order(world: &mut DaliWorld, json: String) {
     let specs: Vec<serde_json::Value> = serde_json::from_str(&json).expect("a list of command specs");
@@ -274,7 +301,7 @@ async fn hub_carries_commands_in_order(world: &mut DaliWorld, json: String) {
     let sent = sent_commands(rig(world), HUB_DEADLINE, wanted.len() * COPIES);
     let pairs = command_pairs(&sent);
     assert_rising(&pairs);
-    let commands: Vec<Command> = pairs.into_iter().map(|(_, command)| command).collect();
+    let commands: Vec<Command> = pairs.iter().zip(&wanted).map(|((_, command), wanted)| as_stated(command, wanted)).collect();
     assert_eq!(commands, wanted, "the commands on the hub");
 }
 
@@ -312,5 +339,5 @@ async fn hub_carries_sent_or_dropped(world: &mut DaliWorld, forwarded: u64, json
     let pairs = command_pairs(&sent_commands(rig(world), HUB_DEADLINE, sent * COPIES + 1));
     assert_eq!(pairs.len(), sent, "every command counted sent is on the hub, and no more");
     assert_rising(&pairs);
-    assert!(pairs.iter().all(|(_, command)| command == &wanted), "only {wanted:?} left: {pairs:?}");
+    assert!(pairs.iter().all(|(_, command)| as_stated(command, &wanted) == wanted), "only {wanted:?} left: {pairs:?}");
 }

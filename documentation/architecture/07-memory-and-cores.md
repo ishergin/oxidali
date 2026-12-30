@@ -216,6 +216,13 @@ unless named.
   thread and the UART log writer.
 - Everything else, httpd and lwIP included, is unpinned. The heartbeat reports where
   the interrupt and httpd actually run (`cores: dali_isr=… httpd=…`).
+- `controller.cpu` on `/api/v1/stats` and the heartbeat's `cpu load:` line say how busy
+  each core was over the last second and over the busiest one since boot
+  (`dali2rust-platform::cpu_load`, sampled by the heartbeat through
+  `dali2rust-bsp::cpu_load`): the share of the second its idle task did not run. An
+  interrupt counts with whatever it interrupted, so the ones that land on an idle core do
+  not show, the DALI PHY interrupt on core 0 among them. The kernel accounts the idle task
+  at every tick, so the figure lags by a millisecond.
 
 ## Reading memory at runtime
 

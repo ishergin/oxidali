@@ -42,6 +42,8 @@ pub struct ClusterCounters {
     pub commands_dropped_accept_off_total: AtomicU32,
     pub commands_dropped_not_wire_owner_total: AtomicU32,
     pub commands_dropped_executed_on_wire_total: AtomicU32,
+    pub commands_overtaken_total: AtomicU32,
+    pub commands_run_again_total: AtomicU32,
     pub commands_forwarded_total: AtomicU32,
     pub forwards_skipped_cluster_origin_total: AtomicU32,
     pub forwards_skipped_source_off_total: AtomicU32,

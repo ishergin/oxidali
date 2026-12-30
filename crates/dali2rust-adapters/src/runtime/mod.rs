@@ -55,6 +55,7 @@ pub struct StackOptions {
     pub adapter_count: u8,
     pub persistence_slices: Option<Arc<dyn SliceStore>>,
     pub heap_stats: Option<Arc<dyn dali2rust_platform::heap::HeapStatsPort>>,
+    pub cpu_load: Option<Arc<dyn dali2rust_platform::cpu_load::CpuLoadPort>>,
     pub network_link: Option<Arc<dyn dali2rust_platform::net::NetworkLink>>,
     pub wall_clock: Option<Arc<dali2rust_bsp::wall_clock::SystemWallClock>>,
     pub web_assets: &'static [StaticAsset],
@@ -81,6 +82,7 @@ impl Default for StackOptions {
             adapter_count: 1,
             persistence_slices: None,
             heap_stats: None,
+            cpu_load: None,
             network_link: None,
             wall_clock: None,
             web_assets: &[],
@@ -120,6 +122,7 @@ fn split_options(version: &'static str, options: StackOptions) -> (BootArgs, Pos
         adapter_count,
         persistence_slices,
         heap_stats,
+        cpu_load,
         network_link,
         wall_clock,
         web_assets,
@@ -144,7 +147,7 @@ fn split_options(version: &'static str, options: StackOptions) -> (BootArgs, Pos
         button_flash: button_firmware.flash,
     };
     let button_clock = button_firmware.clock.unwrap_or_else(|| Arc::new(dali2rust_dali_runtime::StdClock::new()));
-    let gauges = http_bridges::PlatformGauges { heap: heap_stats, link: network_link };
+    let gauges = http_bridges::PlatformGauges { heap: heap_stats, cpu: cpu_load, link: network_link };
     (args, PostBootOptions { runtime_config, gauges, web_assets, firmware_update, button_clock, cluster })
 }
 
@@ -782,7 +785,10 @@ fn read_model_ports(args: ReadModelArgs) -> ReadModelPorts {
             Arc::clone(&args.store),
         )),
         redundancy,
-        stats_causes: Arc::new(http_bridges::StatsCausesBridge::new(args.counters.clone())),
+        stats_causes: Arc::new(http_bridges::StatsCausesBridge::new(
+            args.counters.clone(),
+            Arc::clone(&args.cluster.counters),
+        )),
         stats: Arc::new(http_bridges::StatsBridge::new(
             uptime.clone(),
             args.publisher,
@@ -883,6 +889,7 @@ fn cluster_inputs_bridge(
 pub struct HttpTestPorts {
     pub mqtt_client: Option<dali2rust_platform::mqtt::MqttClientBundle>,
     pub network_link: Option<Arc<dyn dali2rust_platform::net::NetworkLink>>,
+    pub cpu_load: Option<Arc<dyn dali2rust_platform::cpu_load::CpuLoadPort>>,
     pub poller_config: dali2rust_poller_runtime::PollerConfig,
     pub display_panel: Option<Arc<Mutex<dyn dali2rust_display_runtime::DisplayPanel>>>,
     pub button_firmware: ButtonFirmwareOptions,
@@ -915,6 +922,7 @@ pub fn build_http_test_stack<T: DaliTransport + Send + 'static>(
             poller_config: ports.poller_config,
             mqtt_client: ports.mqtt_client,
             network_link: ports.network_link,
+            cpu_load: ports.cpu_load,
             firmware_update: Some(crate::ota::FirmwareUpdatePorts::host()),
             button_firmware: ports.button_firmware,
             cluster: ports.cluster.unwrap_or_default(),

@@ -42,6 +42,7 @@ use super::page_slot::PageSlot;
 use super::counters::{bump, ClusterCounters};
 use super::execute::{ClusterExecution, ExecutionReads};
 use super::hold::ForeignHold;
+use super::landing::CommandLanding;
 use super::incoming::CommandIntake;
 use super::input_announce::InputAnnouncer;
 use super::input_intake::InputIntake;
@@ -133,6 +134,7 @@ pub fn spawn_cluster_worker(inboxes: ClusterInboxes, ports: ClusterWorkerPorts) 
     let execution = execution(&ports);
     let settings = Arc::clone(&ports.settings);
     let hold = Arc::new(ForeignHold::new());
+    let landing = Arc::new(CommandLanding::new(Arc::clone(&execution), Arc::clone(&ports.counters)));
     let commands = CommandIntake {
         publisher: ports.publisher.clone(),
         bus_id: ports.bus_id,
@@ -141,6 +143,7 @@ pub fn spawn_cluster_worker(inboxes: ClusterInboxes, ports: ClusterWorkerPorts) 
         parts: Arc::clone(&ports.parts),
         confirmations: inboxes.confirmations,
         hold: Arc::clone(&hold),
+        landing: Arc::clone(&landing),
     };
     let inputs = InputIntake { publisher: ports.publisher.clone(), bus_id: ports.bus_id };
     let receiver = spawn_named_stack_in(
@@ -154,7 +157,7 @@ pub fn spawn_cluster_worker(inboxes: ClusterInboxes, ports: ClusterWorkerPorts) 
         c"cluster_tx",
         std_thread_stack::EVENT_WORKER_STACK,
         StackHome::ExternalOnXip,
-        move || run_sender(inbox, &ports, Links { handoff: handoff_tx, execution, hold }),
+        move || run_sender(inbox, &ports, Links { handoff: handoff_tx, execution, hold, landing }),
     );
     ClusterWorkerThreads { sender, receiver }
 }
@@ -188,6 +191,7 @@ struct Links {
     handoff: Sender<LinkHandoff>,
     execution: Arc<ClusterExecution>,
     hold: Arc<ForeignHold>,
+    landing: Arc<CommandLanding>,
 }
 
 fn run_sender(inbox: BusSubscriberRx, ports: &ClusterWorkerPorts, links: Links) {
@@ -302,6 +306,7 @@ struct NodeSender<'a> {
     handoff: Sender<LinkHandoff>,
     execution: Arc<ClusterExecution>,
     hold: Arc<ForeignHold>,
+    landing: Arc<CommandLanding>,
     outgoing: PsramBox<Outgoing>,
     mode: OwnMode,
     buffer: PsramBox<DatagramBuffer>,
@@ -325,7 +330,7 @@ struct NodeSender<'a> {
 }
 
 impl<'a> NodeSender<'a> {
-    fn new(ports: &'a ClusterWorkerPorts, Links { handoff, execution, hold }: Links) -> Self {
+    fn new(ports: &'a ClusterWorkerPorts, Links { handoff, execution, hold, landing }: Links) -> Self {
         let now_ms = monotonic_ms();
         let digest = ports.presence.digest(now_ms);
         let buffer = datagram_buffer();
@@ -334,6 +339,7 @@ impl<'a> NodeSender<'a> {
             handoff,
             execution,
             hold,
+            landing,
             outgoing: placed_outgoing(),
             mode: OwnMode::Off,
             buffer,
@@ -366,6 +372,7 @@ impl<'a> NodeSender<'a> {
         let running = self.take_position(&reading, now_ms);
         self.carry(&reading, running, now_ms);
         self.ports.presence.prune(now_ms);
+        self.landing.prune(now_ms);
         self.publish_if_changed(now_ms);
     }
 

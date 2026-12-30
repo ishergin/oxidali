@@ -19,12 +19,12 @@ fn setpoint(number: u8, level: u8) -> ClusterCommandCommand {
 }
 
 fn queued(correlation_id: u64, request: ClusterCommandCommand) -> Queued {
-    Queued { correlation_id, request, forwarded: false, ran_here: false }
+    Queued { correlation_id, request, forwarded: false, ran_here: false, turn: 0 }
 }
 
 fn repeat_of(request: &ClusterCommandCommand, seq: u32) -> Repeat {
     let header = Header { cluster_tag: 1, sender_mac: [2, 0, 0, 0, 0, 1], boot_epoch: 3, node_no: 0, seq };
-    let command = Command { action: request.action.clone(), source: request.source, hold_hcl: true, executed_on_wire: None, chain_depth: 0 };
+    let command = Command { action: request.action.clone(), source: request.source, hold_hcl: true, executed_on_wire: None, chain_depth: 0, order: 0 };
     Repeat { header, command }
 }
 
@@ -169,7 +169,7 @@ fn a_forwarded_setpoint_and_a_command_given_here_keep_their_own_flag_through_the
     let mut outgoing = Outgoing::new();
     send(&mut outgoing, 1, setpoint(3, 100), START_MS);
     let inside = START_MS + COPY_GAP_MS;
-    let forwarded = Queued { correlation_id: CORRELATION_NONE, request: setpoint(3, 150), forwarded: true, ran_here: false };
+    let forwarded = Queued { correlation_id: CORRELATION_NONE, request: setpoint(3, 150), forwarded: true, ran_here: false, turn: 0 };
     assert_eq!(outgoing.admit(forwarded.clone(), inside), Admission::Later { superseded: None });
     let given_here = queued(4, setpoint(3, 200));
     assert_eq!(outgoing.admit(given_here.clone(), inside + 1), Admission::Later { superseded: Some(forwarded) });
@@ -188,7 +188,7 @@ fn warm_white() -> Option<ColorValue> {
 }
 
 fn forwarded(request: ClusterCommandCommand) -> Queued {
-    Queued { correlation_id: CORRELATION_NONE, request, forwarded: true, ran_here: false }
+    Queued { correlation_id: CORRELATION_NONE, request, forwarded: true, ran_here: false, turn: 0 }
 }
 
 fn waiting_after(earlier: Queued, later: Queued) -> Option<Due> {
@@ -420,7 +420,20 @@ fn a_channel_waits_for_nothing_on_another_channel_and_a_later_setpoint_never_rep
 }
 
 fn forwarded_as(correlation_id: u64, request: ClusterCommandCommand) -> Queued {
-    Queued { correlation_id, request, forwarded: true, ran_here: false }
+    Queued { correlation_id, request, forwarded: true, ran_here: false, turn: 0 }
+}
+
+#[test]
+fn a_folded_setpoint_ran_when_the_earlier_one_did_only_where_it_carries_something_of_it() {
+    let level_only = LightSetpoint { power: PowerState::On, level: Some(150), color: None };
+    let colour_only = LightSetpoint { power: PowerState::Unknown, level: None, color: warm_white() };
+    let at_turn = |turn, setpoint: &LightSetpoint| Queued { turn, ..forwarded(on_channel(3, setpoint.clone(), SourceClass::Operator)) };
+    for (earlier, turn) in [(&colour_only, 1), (&level_only, 2)] {
+        let Some(Due::Waiting(folded)) = waiting_after(at_turn(1, earlier), at_turn(2, &level_only)) else {
+            panic!("a setpoint waits");
+        };
+        assert_eq!(folded.turn, turn, "{earlier:?}");
+    }
 }
 
 #[test]
@@ -490,20 +503,42 @@ fn input_repeat(seq: u32) -> InputRepeat {
 }
 
 #[test]
-fn an_input_event_and_a_command_share_the_one_pending_second_copy() {
+fn an_input_event_waits_for_the_second_copy_of_a_command() {
     let mut outgoing = Outgoing::new();
     send(&mut outgoing, 1, setpoint(3, 100), START_MS);
     assert_eq!(outgoing.admit_input(press()), InputAdmission::Later, "the command's copy is pending");
-    assert_eq!(outgoing.take_due(START_MS + COPY_GAP_MS, SHARED), Some(Due::Repeat(repeat_of(&setpoint(3, 100), 1))));
-    let gone_ms = START_MS + COPY_GAP_MS;
-    assert_eq!(outgoing.take_due(gone_ms, SHARED), Some(Due::Input(press())));
-    outgoing.input_sent(input_repeat(2), gone_ms);
-    let other = queued(3, setpoint(4, 100));
-    assert_eq!(outgoing.admit(other.clone(), gone_ms + 1), Admission::AfterCopy, "the input's copy is pending");
-    assert_eq!(outgoing.deadline(), Some(gone_ms + COPY_GAP_MS));
-    assert_eq!(outgoing.take_due(gone_ms + COPY_GAP_MS - 1, SHARED), None);
-    assert_eq!(outgoing.take_due(gone_ms + COPY_GAP_MS, SHARED), Some(Due::InputRepeat(input_repeat(2))));
-    assert_eq!(outgoing.take_due(gone_ms + COPY_GAP_MS, SHARED), Some(Due::Waiting(other)));
+    let copied_ms = START_MS + COPY_GAP_MS;
+    assert_eq!(outgoing.deadline(), Some(copied_ms));
+    assert_eq!(outgoing.take_due(copied_ms, SHARED), Some(Due::Repeat(repeat_of(&setpoint(3, 100), 1))));
+    assert_eq!(outgoing.take_due(copied_ms, SHARED), Some(Due::Input(press())));
+}
+
+#[test]
+fn a_command_goes_at_once_while_only_the_second_copy_of_an_input_event_is_pending() {
+    let mut outgoing = Outgoing::new();
+    assert_eq!(outgoing.admit_input(press()), InputAdmission::Now(press()));
+    outgoing.input_sent(input_repeat(1), START_MS);
+    let command_ms = START_MS + COPY_GAP_MS / 2;
+    send(&mut outgoing, 2, setpoint(3, 100), command_ms);
+    assert_eq!(outgoing.deadline(), Some(START_MS + COPY_GAP_MS), "the older copy is due first");
+    assert_eq!(outgoing.take_due(START_MS + COPY_GAP_MS - 1, SHARED), None);
+    assert_eq!(outgoing.take_due(START_MS + COPY_GAP_MS, SHARED), Some(Due::InputRepeat(input_repeat(1))));
+    assert_eq!(outgoing.take_due(START_MS + COPY_GAP_MS, SHARED), None);
+    assert_eq!(outgoing.deadline(), Some(command_ms + COPY_GAP_MS));
+    assert!(matches!(outgoing.take_due(command_ms + COPY_GAP_MS, SHARED), Some(Due::Repeat(_))));
+}
+
+#[test]
+fn a_release_never_overtakes_its_press_past_a_command_between_them() {
+    let release = InputEvent { event_info: 0, ..press() };
+    let mut outgoing = Outgoing::new();
+    outgoing.input_sent(input_repeat(1), START_MS);
+    send(&mut outgoing, 2, setpoint(3, 100), START_MS - COPY_GAP_MS / 2);
+    assert_eq!(outgoing.admit_input(release), InputAdmission::Later);
+    assert!(matches!(outgoing.take_due(START_MS + COPY_GAP_MS / 2, SHARED), Some(Due::Repeat(_))));
+    assert_eq!(outgoing.take_due(START_MS + COPY_GAP_MS / 2, SHARED), None, "the press still owes its second copy");
+    assert_eq!(outgoing.take_due(START_MS + COPY_GAP_MS, SHARED), Some(Due::InputRepeat(input_repeat(1))));
+    assert_eq!(outgoing.take_due(START_MS + COPY_GAP_MS, SHARED), Some(Due::Input(release)));
 }
 
 #[test]
@@ -521,7 +556,7 @@ fn a_queued_input_event_is_not_taken_once_the_node_stops_sharing_them() {
 }
 
 fn ran_here(correlation_id: u64, request: ClusterCommandCommand) -> Queued {
-    Queued { correlation_id, request, forwarded: false, ran_here: true }
+    Queued { correlation_id, request, forwarded: false, ran_here: true, turn: 0 }
 }
 
 fn waiting_now(outgoing: &mut Outgoing, now_ms: u32) -> Vec<u64> {

@@ -111,6 +111,30 @@ function MemoryCard({ c }: { c: StatsReportPayload['controller'] }) {
   )
 }
 
+function PercentRow({ label, permille, sub }: { label: string; permille: number; sub?: boolean }) {
+  return (
+    <div class={`attr${sub ? ' sub' : ''}`}>
+      <span class="k">{label}</span>
+      <span class="v">
+        {Math.round(permille / 10)} <span class="unit">%</span>
+      </span>
+      <span class="delta" />
+    </div>
+  )
+}
+
+function ProcessorCard({ cpu }: { cpu: StatsReportPayload['controller']['cpu'] }) {
+  if (cpu === null) return null
+  return (
+    <Card title="Processor" span2>
+      <PercentRow label="Core 0, last second" permille={cpu.core0_permille} />
+      <PercentRow label="Core 0, busiest second since boot" permille={cpu.core0_peak_permille} sub />
+      <PercentRow label="Core 1, last second" permille={cpu.core1_permille} />
+      <PercentRow label="Core 1, busiest second since boot" permille={cpu.core1_peak_permille} sub />
+    </Card>
+  )
+}
+
 function Tile({
   label,
   value,
@@ -204,6 +228,8 @@ export function StatsScreen() {
 
       <div class="grid2">
         <MemoryCard c={c} />
+
+        <ProcessorCard cpu={c.cpu} />
 
         <Card title="Bus">
           <CounterRows block={data.bus} path="bus" deltas={deltas} isFault={isFault} />

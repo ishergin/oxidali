@@ -186,6 +186,29 @@ fn a_group_command_on_one_node_runs_on_the_other_and_nothing_comes_back() {
 }
 
 #[test]
+fn two_commands_that_pass_each_other_on_the_way_leave_both_wires_at_the_same_level() {
+    let (hub, first, second) = running_pair();
+    both_send_and_accept_group_5(&first, &second);
+    let command = |node: &Node, level: u8| {
+        node.send("PUT", "/api/v1/cluster/channels/2/target-state", &json!({ "power": "on", "level": level }).to_string());
+    };
+    let held = hub.hold_next_send(|sent| sent.source == FIRST.address && is_command(sent));
+    std::thread::scope(|scope| {
+        scope.spawn(|| command(&first, 200));
+        assert!(held.wait_held(SETTLE).is_some(), "the first node's command is on its way out");
+        command(&second, 80);
+        held.release();
+    });
+    let both_heard = || [&first, &second].iter().all(|node| node.stat("commands_received_total") == 2);
+    assert!(try_wait_until(both_heard, SETTLE), "each node heard both copies of the other's command");
+    let ends_at = |node: &Node| node.sent_frames().last() == Some(&GROUP_5_DAPC_80);
+    let settled = || ends_at(&first) && second.sent_frames() == [GROUP_5_DAPC_80];
+    assert!(try_wait_until(settled, SETTLE), "{:04X?} and {:04X?}", first.sent_frames(), second.sent_frames());
+    let overtaken = second.read("/api/v1/stats/causes")["cluster_commands_crossed"]["overtaken_total"].as_u64();
+    assert_eq!(overtaken, Some(1), "the second node left the older command undone");
+}
+
+#[test]
 fn a_slider_on_one_node_reaches_the_other_as_its_last_setpoint_and_not_as_a_burst() {
     let (hub, first, second) = running_pair();
     both_send_and_accept_group_5(&first, &second);

@@ -1468,6 +1468,13 @@ export interface Diagnostics {
   mqtt: MqttBridgeCounters
 }
 
+export type StatsCpu = {
+  core0_permille: number
+  core1_permille: number
+  core0_peak_permille: number
+  core1_peak_permille: number
+}
+
 export type StatsController = {
   uptime_ms: number
   free_heap_bytes: number | null
@@ -1480,6 +1487,7 @@ export type StatsController = {
   rust_internal_peak_bytes: number | null
   rust_psram_live_bytes: number | null
   rust_psram_peak_bytes: number | null
+  cpu: StatsCpu | null
 }
 
 export type StatsBus = {
@@ -1668,12 +1676,18 @@ export type StatsIgnoredEventCauses = {
   unresolved_total: number
 }
 
+export type StatsCrossedCommandCauses = {
+  overtaken_total: number
+  run_again_total: number
+}
+
 export interface StatsCauses {
   dali_bus_busy: StatsBusBusyCauses
   apply_runs_aborted: StatsRunAbortCauses
   operations_failed: StatsOperationFailureCauses
   health_probes: StatsProbeEndingCauses
   projector_ignored: StatsIgnoredEventCauses
+  cluster_commands_crossed: StatsCrossedCommandCauses
 }
 
 export type StatsCluster = {

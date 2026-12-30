@@ -20,10 +20,12 @@ pub const PULSE_FLAGS_VERSION: u8 = 2;
 
 pub const LAMP_SHARED_VERSION: u8 = 2;
 
-const NEWEST_VERSION: u8 = 2;
+pub const COMMAND_ORDER_VERSION: u8 = 3;
+
+const NEWEST_VERSION: u8 = 3;
 
 const _: () = assert!(
-    CHAIN_DEPTH_VERSION <= NEWEST_VERSION && PULSE_FLAGS_VERSION <= NEWEST_VERSION && LAMP_SHARED_VERSION <= NEWEST_VERSION
+    COMMAND_ORDER_VERSION <= NEWEST_VERSION && PULSE_FLAGS_VERSION <= NEWEST_VERSION && LAMP_SHARED_VERSION <= NEWEST_VERSION
 );
 
 pub const PREAMBLE_BYTES: usize = PROTOCOL_TAG.len() + 2;
@@ -122,7 +124,7 @@ impl<'a> Frame<'a> {
 
     const fn version(&self) -> u8 {
         match self {
-            Self::Command(command) if command.carries_chain_depth() => CHAIN_DEPTH_VERSION,
+            Self::Command(_) => COMMAND_ORDER_VERSION,
             Self::Pulse(Pulse { flags: Some(_), .. }) => PULSE_FLAGS_VERSION,
             Self::LampInfo(_) => LAMP_SHARED_VERSION,
             _ => PROTOCOL_VERSION,
@@ -142,8 +144,7 @@ impl<'a> Frame<'a> {
 
     fn write_body(&self, out: &mut [u8]) -> Result<usize, EncodeError> {
         match self {
-            Self::Command(command) if command.carries_chain_depth() => put_with_depth(command, out),
-            Self::Command(command) => put(command, out),
+            Self::Command(command) => put_command(command, out),
             Self::Pulse(pulse) => put_pulse(pulse, out),
             Self::Hello(hello) => put(hello, out),
             Self::ChannelSceneInfo(page) => page.write(out),
@@ -158,8 +159,7 @@ impl<'a> Frame<'a> {
 
     fn read_body(version: u8, kind: FrameKind, body: &'a [u8]) -> Result<Self, Rejection> {
         let frame = match kind {
-            FrameKind::Command if version == CHAIN_DEPTH_VERSION => Self::Command(with_depth(body)?),
-            FrameKind::Command => Self::Command(whole(body)?),
+            FrameKind::Command => Self::Command(read_command(version, body)?),
             FrameKind::Pulse => Self::Pulse(read_pulse(version, body)?),
             FrameKind::Hello => Self::Hello(whole(body)?),
             FrameKind::ChannelSceneInfo => Self::ChannelSceneInfo(InfoPage::decode(body)?),
@@ -224,7 +224,7 @@ fn read_preamble(datagram: &[u8]) -> Result<(u8, FrameKind, &[u8]), Rejection> {
 
 const fn known_version(kind: FrameKind, version: u8) -> bool {
     match kind {
-        FrameKind::Command => version == PROTOCOL_VERSION || version == CHAIN_DEPTH_VERSION,
+        FrameKind::Command => version <= COMMAND_ORDER_VERSION,
         FrameKind::Pulse => version == PROTOCOL_VERSION || version == PULSE_FLAGS_VERSION,
         FrameKind::LampInfo => version == LAMP_SHARED_VERSION,
         _ => version == PROTOCOL_VERSION,
@@ -249,10 +249,10 @@ pub(crate) fn put<T: Serialize + ?Sized>(value: &T, out: &mut [u8]) -> Result<us
         .map_err(|_| EncodeError::TooLarge)
 }
 
-fn put_with_depth(command: &Command, out: &mut [u8]) -> Result<usize, EncodeError> {
+fn put_command(command: &Command, out: &mut [u8]) -> Result<usize, EncodeError> {
     let at = put(command, out)?;
     let rest = out.get_mut(at..).ok_or(EncodeError::TooLarge)?;
-    Ok(at + put(&command.chain_depth, rest)?)
+    Ok(at + put(&(command.carried_chain_depth(), command.order), rest)?)
 }
 
 fn put_pulse(pulse: &Pulse<'_>, out: &mut [u8]) -> Result<usize, EncodeError> {
@@ -272,9 +272,14 @@ fn read_pulse(version: u8, body: &[u8]) -> Result<Pulse<'_>, Rejection> {
     Ok(Pulse { flags: Some(whole(rest)?), ..pulse })
 }
 
-fn with_depth(body: &[u8]) -> Result<Command, Rejection> {
+fn read_command(version: u8, body: &[u8]) -> Result<Command, Rejection> {
     let (command, rest) = postcard::take_from_bytes::<Command>(body).map_err(|_| Rejection::Malformed)?;
-    Ok(Command { chain_depth: whole(rest)?, ..command })
+    let (chain_depth, order) = match version {
+        COMMAND_ORDER_VERSION => whole(rest)?,
+        CHAIN_DEPTH_VERSION => (whole(rest)?, 0),
+        _ => whole::<()>(rest).map(|()| (0, 0))?,
+    };
+    Ok(Command { chain_depth, order, ..command })
 }
 
 fn whole<'a, T: Deserialize<'a>>(body: &'a [u8]) -> Result<T, Rejection> {

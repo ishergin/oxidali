@@ -2,11 +2,13 @@ use core::sync::atomic::Ordering::Relaxed;
 use std::sync::Arc;
 
 use dali2rust_bus::{BusFrame, BusId, BusPublisher, BusSubscriberRx};
+use dali2rust_contracts::msg::ErrorCode;
 use dali2rust_domain::registry::{ClusterPartReadPort, ClusterSettingsReadPort};
 use dali2rust_platform::liveness::monotonic_ms;
 
 use super::counters::{bump, ClusterCounters};
 use super::execute::{ClusterExecution, Gate, Stamp};
+use super::landing::{CommandLanding, Way};
 use super::forwarding::Fact;
 use super::hint::{hint, publish_hint};
 use super::hold::{Carrier, ForeignHold};
@@ -21,6 +23,7 @@ pub(crate) struct CommandIntake {
     pub(crate) parts: Arc<dyn ClusterPartReadPort>,
     pub(crate) confirmations: BusSubscriberRx,
     pub(crate) hold: Arc<ForeignHold>,
+    pub(crate) landing: Arc<CommandLanding>,
 }
 
 impl CommandIntake {
@@ -47,6 +50,9 @@ impl CommandIntake {
 
     fn take_command(&self, node: u8, command: &Command, admission: CommandAdmission, counters: &ClusterCounters) {
         bump(&counters.commands_received_total);
+        if admission != CommandAdmission::NotMember {
+            self.landing.hear(command.order);
+        }
         let Some(standing) = running_standing(admission, counters) else {
             return;
         };
@@ -54,8 +60,10 @@ impl CommandIntake {
         if let Action::Light { target: Target::Lamp(lamp), verb } = &command.action {
             return self.execution.execute_lamp(*lamp, verb, Stamp::of(command), standing.node).count_drop(counters);
         }
-        if !self.wire_drops(command, standing, counters) {
-            self.execution.execute(&command.action, Stamp::of(command), Gate::Accepting).count_drop(counters);
+        let dropped = self.wire_drops(command, standing, counters);
+        let way = if dropped { Way::ByAnother } else { Way::Here(Gate::Accepting) };
+        if let Some(outcome) = self.landing.land(node, command, way) {
+            outcome.count_drop(counters);
         }
     }
 
@@ -86,7 +94,11 @@ impl CommandIntake {
     pub(crate) fn drain_confirmations(&self) {
         while let Ok(frame) = self.confirmations.try_recv() {
             if let BusFrame::Confirmation(confirmation) = frame {
-                self.execution.note_confirmation(&confirmation);
+                match (self.execution.note_confirmation(&confirmation), &confirmation.confirmation.error) {
+                    (Some(number), Some(error)) if error.code == ErrorCode::Superseded => self.landing.superseded(number),
+                    (Some(number), _) => self.landing.refused(number),
+                    (None, _) => {}
+                }
             }
         }
     }

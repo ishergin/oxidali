@@ -3,7 +3,7 @@ pub mod msg;
 pub mod source_id;
 
 pub use source_id::{
-    awaits_a_confirmation, rule_command_depth, rules_chain_correlation, rules_chain_depth, rules_echo_correlation,
+    awaits_a_confirmation, cluster_correlation, cluster_number, is_cluster_repeat, rule_command_depth, rules_chain_correlation, rules_chain_depth, rules_echo_correlation,
     CORRELATION_NONE, SOURCE_ID_UNSPECIFIED,
 };
 

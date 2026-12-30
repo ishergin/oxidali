@@ -240,6 +240,20 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
         </div>
       </div>
 
+      <!-- One figure a core, never their mean: the DALI interrupt runs on core 0
+           alone, so a full core hides behind an idle one. The busiest second is
+           faint in a sub row because it is history: it never falls until a
+           restart. Percent, neutral: a busy core is not a fault. The card is
+           absent on a build without a processor meter, as Memory is without a
+           heap. -->
+      <div class="card span2">
+        <header><h3>Processor</h3></header>
+        <div class="attr"><span class="k">Core 0, last second</span><span class="v">18 <span class="unit">%</span></span><span class="delta"></span></div>
+        <div class="attr sub"><span class="k">Core 0, busiest second since boot</span><span class="v">64 <span class="unit">%</span></span><span class="delta"></span></div>
+        <div class="attr"><span class="k">Core 1, last second</span><span class="v">11 <span class="unit">%</span></span><span class="delta"></span></div>
+        <div class="attr sub"><span class="k">Core 1, busiest second since boot</span><span class="v">47 <span class="unit">%</span></span><span class="delta"></span></div>
+      </div>
+
       <!-- Every counter card spells its rows as the field names, underscores
            to spaces and the first letter capitalised, in the order the report
            sends them; a value is `fault` only for the six fields an operator

@@ -141,6 +141,7 @@ fn stack_options(
         runtime_config,
         persistence_slices,
         heap_stats: heap_stats_port(),
+        cpu_load: cpu_load_port(),
         network_link: network_link(),
         wall_clock: Some(wall_clock),
         web_assets: crate::web_assets::WEB_ASSETS,
@@ -234,6 +235,30 @@ fn heap_stats_port() -> Option<Arc<dyn dali2rust_platform::heap::HeapStatsPort>>
 #[cfg(not(target_os = "espidf"))]
 fn heap_stats_port() -> Option<Arc<dyn dali2rust_platform::heap::HeapStatsPort>> {
     None
+}
+
+#[cfg(target_os = "espidf")]
+fn cpu_load_port() -> Option<Arc<dyn dali2rust_platform::cpu_load::CpuLoadPort>> {
+    Some(Arc::new(dali2rust_bsp::cpu_load::EspCpuLoad))
+}
+
+#[cfg(not(target_os = "espidf"))]
+fn cpu_load_port() -> Option<Arc<dyn dali2rust_platform::cpu_load::CpuLoadPort>> {
+    None
+}
+
+#[cfg(target_os = "espidf")]
+fn sample_cpu_load() {
+    dali2rust_bsp::cpu_load::EspCpuLoad.sample();
+}
+
+#[cfg(not(target_os = "espidf"))]
+fn sample_cpu_load() {}
+
+fn log_cpu_load() {
+    if let Some(load) = cpu_load_port().and_then(|port| port.snapshot()) {
+        log::info!("cpu load: last second {:?} per mille, peak {:?}", load.load_permille, load.peak_permille);
+    }
 }
 
 #[cfg(target_os = "espidf")]
@@ -488,6 +513,7 @@ fn heartbeat_loop(heap_check_s: u64) -> ! {
 
 fn heartbeat_tick(tick: u64, heap_check_s: u64) {
     dali2rust_bsp::alloc_probe::poll(false);
+    sample_cpu_load();
     log_internal_pressure();
     flush_boot_census();
     if heap_check_s > 0 && tick % heap_check_s == 0 {
@@ -497,6 +523,7 @@ fn heartbeat_tick(tick: u64, heap_check_s: u64) {
         log::info!("firmware heartbeat: uptime={tick}s");
         log_console_drops();
         log_core_placement();
+        log_cpu_load();
         log_network_link();
         dali2rust_bsp::alloc_probe::poll(true);
         log_census();

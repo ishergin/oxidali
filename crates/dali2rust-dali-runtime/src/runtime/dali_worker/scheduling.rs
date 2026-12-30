@@ -19,7 +19,7 @@ pub(super) fn run_command_loop(inputs: &mut WorkerInputs<impl DaliApplicationCon
     let holds = GateHolds::new(read_port);
     while let Ok(frame) = cmd_rx.recv() {
         let mut batch = vec![Queued::new(frame)];
-        while let Some(Queued { frame, riders }) = take_next_command(&mut batch, cmd_rx, &env) {
+        while let Some(Queued { frame, riders, .. }) = take_next_command(&mut batch, cmd_rx, &env) {
             let scope = frame_scope(&frame, interactive, adapter_id);
             let hold = holds.for_frame(&frame);
             let run = |c: &mut _| process_one(frame, c, &env, &riders);
@@ -98,11 +98,12 @@ fn frame_lease(
 pub(super) struct Queued {
     frame: BusFrame,
     riders: Vec<u64>,
+    lost_a_turn: bool,
 }
 
 impl Queued {
     fn new(frame: BusFrame) -> Self {
-        Self { frame, riders: Vec::new() }
+        Self { frame, riders: Vec::new(), lost_a_turn: false }
     }
 }
 
@@ -183,6 +184,7 @@ struct SupersedeKey {
     scope: u8,
     identity: u8,
     hold_hcl: bool,
+    repeat: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -196,38 +198,72 @@ enum Fate {
 struct Heir {
     index: usize,
     apart: bool,
+    drives_lamps: bool,
     from_here_on: Option<LightSetpoint>,
 }
 
 fn settle_fates(batch: &mut [Queued], adapter_id: BusId) -> Vec<Fate> {
     let mut fates = vec![Fate::Kept; batch.len()];
+    let holds_its_place = places_held(batch, adapter_id);
     let mut heirs = std::collections::HashMap::<SupersedeKey, Heir>::new();
     for index in (0..batch.len()).rev() {
         let key = supersede_coalesce_key(&batch[index].frame, adapter_id);
         let from_here_on = target_state_setpoint(&batch[index].frame).cloned();
-        let heir = key.and_then(|key| heirs.get_mut(&key));
+        let heir = key.and_then(|key| heirs.get_mut(&key)).filter(|heir| !(heir.apart && holds_its_place[index]));
         let (fate, from_here_on) = match heir {
             Some(heir) => (yield_to(batch, index, heir), heir.from_here_on.clone()),
             None => (Fate::Kept, from_here_on),
         };
         fates[index] = fate;
-        if fate != Fate::Kept {
-            continue;
-        }
-        if writes_lamp_state(&batch[index].frame, adapter_id) {
-            match key {
-                Some(_) => heirs.values_mut().for_each(|heir| heir.apart = true),
-                None => heirs.clear(),
-            }
-        }
-        if let Some(key) = key {
-            heirs.insert(key, Heir { index, apart: false, from_here_on });
+        if fate == Fate::Kept {
+            let drives_lamps = writes_lamp_state(&batch[index].frame, adapter_id);
+            stand_in_line(&mut heirs, key, Heir { index, apart: false, drives_lamps, from_here_on });
         }
     }
     fates
 }
 
+fn stand_in_line(heirs: &mut std::collections::HashMap<SupersedeKey, Heir>, key: Option<SupersedeKey>, next: Heir) {
+    if next.drives_lamps {
+        match key {
+            Some(_) => heirs.values_mut().for_each(|heir| heir.apart = true),
+            None => heirs.clear(),
+        }
+    }
+    if let Some(key) = key {
+        heirs.insert(key, next);
+    }
+}
+
+fn places_held(batch: &[Queued], adapter_id: BusId) -> Vec<bool> {
+    let mut met = std::collections::HashSet::new();
+    let mut is_first = |queued: &Queued| supersede_coalesce_key(&queued.frame, adapter_id).is_some_and(|key| met.insert(key));
+    let mut held: Vec<bool> = batch.iter().map(|queued| is_first(queued) && queued.lost_a_turn).collect();
+    let mut most_urgent_behind = None;
+    for (queued, holds) in batch.iter().zip(&mut held).rev().filter(|(queued, _)| writes_lamp_state(&queued.frame, adapter_id)) {
+        let class = lamp_class(&queued.frame, adapter_id);
+        *holds &= most_urgent_behind.is_none_or(|behind| class <= behind);
+        most_urgent_behind = Some(most_urgent_behind.map_or(class, |behind| class.min(behind)));
+    }
+    held
+}
+
+fn lamp_class(frame: &BusFrame, adapter_id: BusId) -> TransactionPriority {
+    let class = match frame {
+        BusFrame::Command(ce) => crate::runtime::priority::command_transaction_priority(&ce.meta, &ce.payload, adapter_id),
+        _ => None,
+    };
+    class.unwrap_or(TransactionPriority::PeriodicQuery)
+}
+
 fn yield_to(batch: &mut [Queued], index: usize, heir: &mut Heir) -> Fate {
+    let was_waiting = batch[index].lost_a_turn;
+    let fate = fate_before(batch, index, heir);
+    batch[heir.index].lost_a_turn |= fate != Fate::Kept && (was_waiting || (heir.apart && heir.drives_lamps));
+    fate
+}
+
+fn fate_before(batch: &mut [Queued], index: usize, heir: &mut Heir) -> Fate {
     let setpoints = (target_state_setpoint(&batch[index].frame), target_state_setpoint(&batch[heir.index].frame));
     let ((Some(earlier), Some(next)), Some(later)) = (setpoints, &heir.from_here_on) else {
         return Fate::Superseded;
@@ -240,13 +276,13 @@ fn yield_to(batch: &mut [Queued], index: usize, heir: &mut Heir) -> Fate {
     if heir.apart || !same_origin(&batch[index].frame, &batch[heir.index].frame) {
         return Fate::Kept;
     }
-    match frame_with_setpoint(&batch[heir.index].frame, merged(earlier, next)) {
-        Some(folded) => {
-            batch[heir.index].frame = folded;
-            Fate::CarriedBy(heir.index)
-        }
-        None => Fate::Kept,
-    }
+    let folded = frame_with_setpoint(&batch[heir.index].frame, merged(earlier, next));
+    carried_by(&mut batch[heir.index], folded).map_or(Fate::Kept, |()| Fate::CarriedBy(heir.index))
+}
+
+fn carried_by(heir: &mut Queued, folded: Option<BusFrame>) -> Option<()> {
+    heir.frame = folded?;
+    Some(())
 }
 
 fn merged(earlier: &LightSetpoint, later: &LightSetpoint) -> LightSetpoint {
@@ -263,8 +299,8 @@ fn supersede_coalesce_key(frame: &BusFrame, adapter_id: BusId) -> Option<Superse
         return None;
     }
     match &ce.payload {
-        BusCommandPayload::DaliSetTargetStateCommand(ts) => target_state_key(ts),
-        BusCommandPayload::DaliRecallSceneCommand(rc) => Some(recall_key(rc)),
+        BusCommandPayload::DaliSetTargetStateCommand(ts) => target_state_key(ts, is_cluster_repeat(ce.meta.correlation_id)),
+        BusCommandPayload::DaliRecallSceneCommand(rc) => Some(recall_key(rc, is_cluster_repeat(ce.meta.correlation_id))),
         BusCommandPayload::DaliReadAttributesCommand(ar) if ce.meta.origin == Origin::Api => {
             Some(operator_read_key(ar))
         }
@@ -272,13 +308,14 @@ fn supersede_coalesce_key(frame: &BusFrame, adapter_id: BusId) -> Option<Superse
     }
 }
 
-fn recall_key(rc: &dali2rust_contracts::msg::DaliRecallSceneCommand) -> SupersedeKey {
+fn recall_key(rc: &dali2rust_contracts::msg::DaliRecallSceneCommand, repeat: bool) -> SupersedeKey {
     SupersedeKey {
         kind: SupersedeKind::RecallScene { scene_id: rc.scene_id },
         adapter: rc.registry_adapter_id,
         scope: rc.scope as u8,
         identity: recall_identity(rc),
         hold_hcl: rc.hold_hcl,
+        repeat,
     }
 }
 
@@ -292,11 +329,13 @@ fn operator_read_key(ar: &dali2rust_contracts::msg::DaliReadAttributesCommand) -
         scope: DaliTargetScope::Short as u8,
         identity: ar.short_address,
         hold_hcl: false,
+        repeat: false,
     }
 }
 
 fn target_state_key(
     ts: &dali2rust_contracts::msg::DaliSetTargetStateCommand,
+    repeat: bool,
 ) -> Option<SupersedeKey> {
     let identity = match ts.scope {
         DaliTargetScope::Short => ts.short_address,
@@ -310,6 +349,7 @@ fn target_state_key(
         scope: ts.scope as u8,
         identity,
         hold_hcl: ts.hold_hcl,
+        repeat,
     })
 }
 
@@ -429,6 +469,7 @@ mod tests {
                 dali2rust_contracts::msg::DaliSetTargetStateCommand::for_short(0, 1, &setpoint),
             )),
             riders: riders.to_vec(),
+            lost_a_turn: false,
         }
     }
 
@@ -599,14 +640,150 @@ mod tests {
         assert_eq!(left_of(batch), [(SECOND, 2, Some(50), false), (RIDER, 1, Some(30), false)]);
     }
 
-    fn from_the_schedule(mut queued: Queued) -> Queued {
+    const HANDS: u8 = 4;
+    const PASSES: usize = 60;
+
+    struct Waiting {
+        batch: Vec<Queued>,
+        next: u64,
+    }
+
+    impl Waiting {
+        fn hear(&mut self, group: u8, level: u8) {
+            self.batch.push(group_setpoint(self.next, group, level));
+            self.next += 1;
+        }
+
+        fn take(&mut self) -> Option<(u8, u8)> {
+            let fates = settle_fates(&mut self.batch, BusId::default());
+            let (kept, _) = settle_batch(std::mem::take(&mut self.batch), &fates);
+            self.batch = kept;
+            if self.batch.is_empty() {
+                return None;
+            }
+            let BusFrame::Command(ce) = self.batch.remove(0).frame else {
+                panic!("a command went in");
+            };
+            let BusCommandPayload::DaliSetTargetStateCommand(ts) = &ce.payload else {
+                panic!("a setpoint went in");
+            };
+            Some((ts.group_id, ts.setpoint.level.expect("a level went in")))
+        }
+    }
+
+    const EVERY_ORDER: [fn(usize) -> Vec<u8>; 3] = [in_one_order, one_hand_twice, there_and_back];
+
+    fn in_one_order(_pass: usize) -> Vec<u8> {
+        (1..=HANDS).collect()
+    }
+
+    fn one_hand_twice(_pass: usize) -> Vec<u8> {
+        vec![1, 2, 3, 1]
+    }
+
+    fn there_and_back(pass: usize) -> Vec<u8> {
+        if pass % 2 == 0 { (1..=HANDS).collect() } else { (1..=HANDS).rev().collect() }
+    }
+
+    fn driven_by_hands(order: fn(usize) -> Vec<u8>) -> Vec<(u8, u8)> {
+        let mut waiting = Waiting { batch: Vec::new(), next: 0 };
+        let mut taken = Vec::new();
+        for pass in 0..PASSES {
+            order(pass).into_iter().for_each(|group| waiting.hear(group, 1 + pass as u8));
+            taken.extend(waiting.take());
+        }
+        taken.extend(std::iter::from_fn(|| waiting.take()));
+        taken
+    }
+
+    #[test]
+    fn a_target_restated_before_every_turn_still_gets_its_turns() {
+        for order in EVERY_ORDER {
+            let taken = driven_by_hands(order);
+            let turns = &taken[..PASSES];
+            for group in order(0) {
+                let longest = turns.split(|(driven, _)| *driven == group).map(<[_]>::len).max();
+                assert!(longest <= Some(2 * usize::from(HANDS)), "group {group} waited {longest:?} turns: {turns:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_target_that_kept_its_turn_ends_at_the_last_level_it_was_given() {
+        for order in EVERY_ORDER {
+            let taken = driven_by_hands(order);
+            for group in order(0) {
+                let levels: Vec<u8> = taken.iter().filter(|(driven, _)| *driven == group).map(|(_, level)| *level).collect();
+                assert!(levels.is_sorted(), "group {group} went back to an older level: {levels:?}");
+                assert_eq!(levels.last(), Some(&(PASSES as u8)), "group {group}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_kept_turn_leaves_no_backlog_when_the_hands_stop() {
+        for order in EVERY_ORDER {
+            let taken = driven_by_hands(order);
+            assert!(taken.len() <= PASSES + 2 * usize::from(HANDS), "{} commands after the hands stopped", taken.len() - PASSES);
+        }
+    }
+
+    #[test]
+    fn an_operator_waits_behind_no_place_the_background_kept() {
+        const OPERATOR: u8 = 9;
+        const PLAYED_BEFORE: u8 = 10;
+        let mut waiting = Waiting { batch: Vec::new(), next: 0 };
+        for pass in 0..PLAYED_BEFORE {
+            (1..=2 * HANDS).for_each(|group| waiting.batch.push(from_the_schedule(group_setpoint(0, group, 1 + pass))));
+            waiting.take();
+        }
+        waiting.hear(OPERATOR, 1);
+        let mut turns = 0;
+        while waiting.take().is_some_and(|(group, _)| group != OPERATOR) {
+            turns += 1;
+            (1..=2 * HANDS).for_each(|group| waiting.batch.push(from_the_schedule(group_setpoint(0, group, 100))));
+        }
+        assert!(turns <= 2, "a press waited {turns} turns behind the background");
+    }
+
+    fn given_by(origin: Origin, mut queued: Queued) -> Queued {
         let BusFrame::Command(ce) = &queued.frame else {
             panic!("a command");
         };
         let mut envelope = (**ce).clone();
-        envelope.meta.origin = Origin::Hcl;
+        envelope.meta.origin = origin;
         queued.frame = BusFrame::command(envelope);
         queued
+    }
+
+    fn from_the_schedule(queued: Queued) -> Queued {
+        given_by(Origin::Hcl, queued)
+    }
+
+    #[test]
+    fn a_hand_in_home_assistant_keeps_its_place_before_one_on_the_screen() {
+        const AT_HOME_ASSISTANT: u8 = 1;
+        const ON_THE_SCREEN: u8 = 2;
+        let mut waiting = Waiting { batch: Vec::new(), next: 0 };
+        let mut taken = Vec::new();
+        for pass in 0..PASSES {
+            waiting.batch.push(given_by(Origin::Mqtt, group_setpoint(0, AT_HOME_ASSISTANT, 1 + pass as u8)));
+            waiting.hear(ON_THE_SCREEN, 1 + pass as u8);
+            taken.extend(waiting.take());
+        }
+        let longest = taken.split(|(group, _)| *group == AT_HOME_ASSISTANT).map(<[_]>::len).max();
+        assert!(longest <= Some(2), "it waited {longest:?} turns: {taken:?}");
+    }
+
+    #[test]
+    fn a_repeat_of_the_cluster_never_displaces_a_command_that_waits() {
+        let given = |repeat| dali2rust_contracts::cluster_correlation(FIRST as u32, repeat);
+        let recall = |id| group_frame(id, dali2rust_contracts::msg::DaliRecallSceneCommand::for_group(0, 3, 7));
+        assert_eq!(displaced([group_setpoint(FIRST, 3, 100), group_setpoint(given(true), 3, 50)]), [false, false]);
+        assert_eq!(displaced([group_setpoint(FIRST, 3, 100), group_setpoint(given(false), 3, 50)]), [true, false]);
+        assert_eq!(displaced([group_setpoint(given(true), 3, 100), group_setpoint(given(true), 3, 50)]), [true, false]);
+        assert_eq!(displaced([recall(FIRST), recall(given(true))]), [false, false]);
+        assert_eq!(displaced([recall(FIRST), recall(given(false))]), [true, false]);
     }
 
     const ROUNDS: u64 = 50;

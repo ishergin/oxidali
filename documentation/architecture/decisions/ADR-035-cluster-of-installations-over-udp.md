@@ -292,6 +292,61 @@ so any such scheme either doubles steps or swallows real key presses. Protection
 off while a foreign master is forwarded on a shared wire is a storm, so the settings refuse
 that combination instead of warning about it.
 
+### Two nodes at once
+
+Two nodes that command one channel in the same moment send past each other, and each hears
+the other's command after it ran its own. With nothing to compare, each wire would end at
+the command it heard last, and the wires at different ones.
+
+Every command therefore carries its place in one order: a number one greater than the
+greatest its sender has given or heard, and the sender's node number, the higher node
+later when the numbers are equal. A node remembers the last sixteen commands of the cluster
+that ran on its wire, for a quarter of a second after they ran, and with each the turn it
+had there. A turn is known in advance for a command that waits in the DALI worker's line,
+because the worker never reorders two lamp-driving frames, and from the applied event for
+one given here by hand, by a rule or by a foreign master, which the wire executed before the
+cluster heard it. A command nobody reports about is waited for a second at most. A command
+that comes is compared with the remembered ones:
+
+- one older than a command that states everything it would is left undone
+  (`overtaken_total` of `/api/v1/stats/causes`). A schedule's command never makes an
+  operator's one undone, because the operator's also stops the schedules;
+- where an older command has its turn after a newer one of the same lamps, the newer runs
+  again behind it, and so does every one after that which the repeat would undo
+  (`run_again_total`). A level and a colour are no exception: the activation of either stops
+  the fade of the other ([ADR-026](ADR-026-dt8-colour-activation.md)). A command that had its
+  turn after the neighbour's is let be, so the hand on a slider is not answered by its
+  earlier position;
+- a step or a dim runs again only behind a command that states a level, because that one set
+  the lamps anew and the step is still one step.
+
+A repeat is a target of its own for the DALI worker: it never displaces a command that waits
+in the line. A rule that answers the recall of a scene does not hear a repeat. On a shared
+wire the node that repeats says so with a wire note, as it does for every frame no command
+of the cluster stands for; and it takes a neighbour's command to have run after the next
+frame it hears of, because the two may have met on the wire.
+
+So every wire ends at the same command whatever course the datagrams took. The order
+decides only inside the quarter of a second. Later than that a command runs as it comes: a
+node that has just started has heard nothing, counts from one, and must still be obeyed.
+The clocks of the nodes are not compared, because nothing here sets them.
+
+What stays open:
+
+- two channels that hold one lamp are different targets and are not compared;
+- a command whose both copies were lost is in no order at all;
+- more than sixteen commands inside the quarter of a second: the oldest are forgotten;
+- a step against a command given in the same moment that may leave the level of a lamp as it
+  is: a scene, power on without a level, a level of only some of the lamps the step moves.
+  Repeating the step could be a second one, so a wire may end one step apart;
+- a level and, in the same moment, a colour alone after it: the colour stops the level's
+  fade where it has got to, on each wire at its own point, as it does on one wire;
+- a level left undone because the lamps were switched off in the same moment: they are dark
+  on every wire, but on this one the next power on without a level brings back the level
+  before it;
+- two nodes on one wire: the newer command runs again as soon as the older is heard, and the
+  neighbour's frame of the older one may still come after it.
+
 ### What is forwarded
 
 Group and broadcast commands of every source and every verb. Out of the box the operator
@@ -362,7 +417,9 @@ reaches the other wires, so the foreign commands held before it must still go. A
 the neighbour sends to the cluster — forwarded, or the neighbour's own part of a command
 typed for a channel — is cancelled by that command and never noted, so each frame has one
 carrier; neither is a fact of cluster origin executed for another node, which a protected
-neighbour never runs. A note goes twice with one sequence number and does not wait in the
+neighbour never runs. A repeat of a command
+([Two nodes at once](#two-nodes-at-once)) is noted, because it comes later than the
+command that would cancel it. A note goes twice with one sequence number and does not wait in the
 neighbour's line; the stats count the notes sent and taken.
 
 While two nodes both think they own the wire — the window this record already allows —
@@ -395,8 +452,9 @@ a recall, against a burst that fills the interrupt's ring.
 A node shares the events of its IEC 62386-103 input devices that name a short address and
 pages the devices themselves like its channel info. An event is an occurrence, not a state
 a neighbour could re-read, so it is never folded: it goes twice with one sequence number
-through the same single pending second copy as the commands, and a release never overtakes
-its press. Only measured values are paced — illuminance at most once a second, position
+and the next event waits for that second copy, so a release never overtakes its press. A
+command waits only for the second copy of a command, never for an event's: the event is
+what the command answers, and the light of the house does not wait for its repeat. Only measured values are paced — illuminance at most once a second, position
 once a 250 ms window, the newest value trailing — because a sensor's next report replaces
 its last; every occupancy report goes, since one may be the only "occupied" of a room. A
 late event is taken, as a late command is, unless a later event of the same board and boot

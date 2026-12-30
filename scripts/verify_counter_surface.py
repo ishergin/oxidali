@@ -24,6 +24,7 @@ RESOURCE_DOCS = (
     ("StatsOperationFailureCausesDto", STATS_CAUSES_DOC),
     ("StatsProbeEndingCausesDto", STATS_CAUSES_DOC),
     ("StatsIgnoredEventCausesDto", STATS_CAUSES_DOC),
+    ("StatsCrossedCommandCausesDto", STATS_CAUSES_DOC),
     ("RedundancyStateDto", ROOT / "documentation/product-design/rest-api/resources/redundancy.md"),
     (
         "RedundancyArbitrationDto",

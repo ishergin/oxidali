@@ -5,8 +5,9 @@ use crate::frame::{encode, Action, Command, Frame, Header, Target};
 use crate::presence::OwnMode;
 
 use super::super::counters::bump;
-use super::super::execute::{is_supported, Gate, Outcome, Stamp};
+use super::super::execute::{is_supported, Gate};
 use super::super::hint::{hint, publish_hint};
+use super::super::landing::Way;
 use super::super::outgoing::{is_relative, Admission, Due, Queued, Repeat, TargetKey};
 use super::{confirm, ClusterWorkerPorts, NodeSender, Reading};
 
@@ -25,7 +26,7 @@ impl NodeSender<'_> {
         if let Some(cause) = self.refusal(&reading, request) {
             return self.refuse(correlation_id, ErrorCode::Conflict, cause);
         }
-        let queued = Queued { correlation_id, request: request.clone(), forwarded: false, ran_here: false };
+        let queued = Queued { correlation_id, request: request.clone(), forwarded: false, ran_here: false, turn: 0 };
         if self.mode == OwnMode::Listening {
             self.keep_until_running(&reading, queued);
         } else {
@@ -34,14 +35,14 @@ impl NodeSender<'_> {
     }
 
     fn keep_until_running(&mut self, reading: &Reading, queued: Queued) {
-        let ran_here = self.run_own_part(reading, &self.command_of(reading, &queued)).accepted > 0;
+        let ran_here = self.run_own_part(reading, &self.command_of(reading, &queued));
         if queued.relative() {
             count_unsent(self.ports, &queued);
             let refused = (!ran_here).then_some((ErrorCode::Conflict, CLUSTER_NOT_RUNNING));
             return confirm(&self.ports.publisher, queued.correlation_id, refused);
         }
         let now_ms = monotonic_ms();
-        let kept = self.outgoing.keep(Queued { ran_here: true, ..queued }, now_ms);
+        let kept = self.outgoing.keep(Queued { ran_here: true, turn: self.landing.ran_now(), ..queued }, now_ms);
         self.admitted(reading, kept, now_ms);
     }
 
@@ -124,16 +125,29 @@ impl NodeSender<'_> {
         let request = &queued.request;
         let executed_on_wire = self.executed_on_wire(reading, &request.action, queued.forwarded);
         let (source, hold_hcl, chain_depth) = (request.source, request.hold_hcl, request.chain_depth);
-        Command { action: request.action.clone(), source, hold_hcl, executed_on_wire, chain_depth }
+        let order = self.landing.next_order();
+        Command { action: request.action.clone(), source, hold_hcl, executed_on_wire, chain_depth, order }
     }
 
     fn hint_at(&self, reading: &Reading, command: &Command) {
         publish_hint(&self.ports.publisher, self.ports.bus_id, hint(reading.settings.node_number, true, command));
     }
 
-    fn run_own_part(&self, reading: &Reading, command: &Command) -> Outcome {
+    fn run_own_part(&self, reading: &Reading, command: &Command) -> bool {
         self.hint_at(reading, command);
-        self.execution.execute(&command.action, Stamp::of(command), Gate::Own)
+        let outcome = self.landing.land(reading.settings.node_number, command, Way::Here(Gate::Own));
+        outcome.is_some_and(|outcome| outcome.accepted > 0)
+    }
+
+    fn land_sent(&self, reading: &Reading, queued: &Queued, command: &Command) {
+        if !queued.already_ran() {
+            self.run_own_part(reading, command);
+            return;
+        }
+        if queued.forwarded {
+            self.hint_at(reading, command);
+        }
+        self.landing.land(reading.settings.node_number, command, Way::Already(queued.turn));
     }
 
     fn send_command(&mut self, reading: &Reading, queued: Queued, now_ms: u32) {
@@ -147,11 +161,7 @@ impl NodeSender<'_> {
             }
             return self.refuse(correlation_id, ErrorCode::ExecutionFailed, CLUSTER_SEND_FAILED);
         }
-        if queued.forwarded {
-            self.hint_at(reading, &command);
-        } else if !queued.ran_here {
-            self.run_own_part(reading, &command);
-        }
+        self.land_sent(reading, &queued, &command);
         bump(&self.ports.counters.commands_sent_total);
         self.outgoing.sent(key, Repeat { header, command }, now_ms);
         confirm(&self.ports.publisher, correlation_id, None);

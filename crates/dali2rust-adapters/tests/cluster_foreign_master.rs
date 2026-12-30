@@ -10,7 +10,7 @@ use dali2rust_bus::BusConfig;
 use dali2rust_cluster_runtime::frame::{decode, Command, Frame, SourceClass};
 use dali2rust_cluster_runtime::presence::PresenceTiming;
 use dali2rust_cluster_runtime::relay::RelayComposition;
-use dali2rust_test_support::{spin_until, try_wait_until, ClusterHub, ClusterHubBinder, HubDatagram, MockNetworkLink, SharedWire, Speaker};
+use dali2rust_test_support::{remains_false_for, spin_until, try_wait_until, ClusterHub, ClusterHubBinder, HubDatagram, MockNetworkLink, SharedWire, Speaker};
 use serde_json::{json, Value};
 
 const PULSE_PERIOD_MS: u32 = 250;
@@ -21,10 +21,15 @@ const OK: u16 = 200;
 const CREATED: u16 = 201;
 const ACCEPTED: u16 = 202;
 const GROUP_5_DAPC_200: u16 = 0x8AC8;
+const GROUP_5_DAPC_100: u16 = 0x8A64;
+const GROUP_5_DAPC_50: u16 = 0x8A32;
 const GROUP_5_STEP_UP: u16 = 0x8B03;
 const GROUP_5_UP: u16 = 0x8B01;
 const STEPS: usize = 3;
 const HELD_KEY_UPS: usize = 20;
+const CONTESTS: usize = 5;
+const PAST_THE_ECHO: Duration = Duration::from_millis(80);
+const PAST_THE_CONTEST: Duration = Duration::from_millis(400);
 
 type Wire = Arc<SharedWire<SimDaliTransport>>;
 
@@ -353,4 +358,64 @@ fn a_channel_step_typed_beside_the_owner_is_cancelled_once_and_a_held_foreign_st
     assert!(!try_wait_until(|| cluster.third.sent_frames().len() > 2, QUIET), "a step ran three times: {:04X?}", cluster.third.sent_frames());
     assert_eq!(cluster.shared.frames().len(), 2, "{:04X?}", cluster.shared.frames());
     assert_eq!(cluster.beside.stat("wire_notes_sent_total"), 0, "the channel command carries its own frame");
+}
+
+fn repeats(node: &Node) -> u64 {
+    node.read("/api/v1/stats/causes")["cluster_commands_crossed"]["run_again_total"].as_u64().unwrap_or(u64::MAX)
+}
+
+fn set_channel(node: &Node, level: u8) {
+    node.send("PUT", "/api/v1/cluster/channels/2/target-state", &json!({ "power": "on", "level": level }).to_string());
+}
+
+fn last_frames_once_quiet(cluster: &Cluster) -> [Option<u16>; 2] {
+    let wires = [&cluster.shared, &cluster.apart];
+    let carried = || wires.map(|wire| wire.frames().len());
+    let quiet = || {
+        let before = carried();
+        remains_false_for(|| carried() != before, PAST_THE_CONTEST)
+    };
+    assert!(try_wait_until(quiet, SETTLE), "the wires never fall quiet: {:?}", carried());
+    wires.map(|wire| wire.frames().last().map(|heard| heard.frame))
+}
+
+#[test]
+fn a_repeat_beside_the_owner_is_noted_and_never_comes_back_as_a_foreign_command() {
+    let cluster = forwarding_cluster();
+    let is_of_the_third = |sent: &HubDatagram| sent.source == APART.address && matches!(decode(&sent.bytes).map(|decoded| decoded.frame), Ok(Frame::Command(_)));
+    let repeated = (0..CONTESTS).any(|_| {
+        let older = cluster.hub.hold_next_send(is_of_the_third);
+        std::thread::scope(|scope| {
+            scope.spawn(|| set_channel(&cluster.third, 200));
+            assert!(older.wait_held(SETTLE).is_some(), "the third node's command is on its way");
+            set_channel(&cluster.beside, 50);
+            set_channel(&cluster.beside, 100);
+            let last = || cluster.shared.frames().last().map(|heard| heard.frame);
+            assert!(try_wait_until(|| last() == Some(GROUP_5_DAPC_100), SETTLE), "{:04X?}", cluster.shared.frames());
+            assert!(remains_false_for(|| last() != Some(GROUP_5_DAPC_100), PAST_THE_ECHO), "the older command is still held");
+            older.release();
+        });
+        assert_eq!(last_frames_once_quiet(&cluster), [Some(GROUP_5_DAPC_100); 2]);
+        repeats(&cluster.beside) > 0
+    });
+    assert!(repeated, "no older command ever crossed the one beside the owner: {:04X?}", cluster.shared.frames());
+    assert_eq!(cluster.owner.stat("foreign_forwarded_total"), 0);
+    assert_eq!(cluster.beside.stat("wire_notes_sent_total"), repeats(&cluster.beside));
+}
+
+#[test]
+fn a_foreign_command_held_while_a_neighbour_s_runs_is_run_again_and_every_wire_ends_at_it() {
+    let cluster = forwarding_cluster();
+    let repeated = (0..CONTESTS).any(|_| {
+        let held = cluster.owner.stat("foreign_held_total");
+        cluster.shared.foreign(GROUP_5_DAPC_50);
+        assert!(spin_until(|| cluster.owner.stat("foreign_held_total") > held, SETTLE), "the owner holds what it heard");
+        set_channel(&cluster.third, 200);
+        let forwarded = || cluster.third.sent_frames().contains(&GROUP_5_DAPC_50) && cluster.third.sent_frames().contains(&GROUP_5_DAPC_200);
+        assert!(try_wait_until(forwarded, SETTLE), "{:04X?}", cluster.third.sent_frames());
+        let [shared, apart] = last_frames_once_quiet(&cluster);
+        assert_eq!(shared, apart, "shared {:04X?}, apart {:04X?}", cluster.shared.frames(), cluster.apart.frames());
+        repeats(&cluster.owner) > 0
+    });
+    assert!(repeated, "the neighbour's command never ran inside the hold: {:04X?}", cluster.shared.frames());
 }

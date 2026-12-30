@@ -17,13 +17,13 @@ use crate::frame::BirthMark;
 
 const BUS: BusId = BusId(1);
 const MARK: BirthMark = BirthMark { generation: 5, nonce: 77 };
-const CHANNEL: RecordRef = RecordRef { number: 3, mark: MARK };
-const SCENE: RecordRef = RecordRef { number: 9, mark: MARK };
+pub(in crate::runtime) const CHANNEL: RecordRef = RecordRef { number: 3, mark: MARK };
+pub(in crate::runtime) const SCENE: RecordRef = RecordRef { number: 9, mark: MARK };
 const LAMP: crate::frame::LampAddress = crate::frame::LampAddress { node: 1, adapter: 0, lamp: 4 };
 const QUIET: Duration = Duration::from_millis(50);
 const PATIENCE: Duration = Duration::from_secs(2);
 
-struct Parts(Vec<ClusterPartView>);
+pub(in crate::runtime) struct Parts(pub(in crate::runtime) Vec<ClusterPartView>);
 
 impl ClusterPartReadPort for Parts {
     fn cluster_part(&self, kind: ClusterRecordKind, adapter: u8, local: u8) -> Option<ClusterPartView> {
@@ -37,7 +37,7 @@ impl ClusterPartReadPort for Parts {
     }
 }
 
-struct Settings(ClusterSettingsView);
+pub(in crate::runtime) struct Settings(pub(in crate::runtime) ClusterSettingsView);
 
 impl ClusterSettingsReadPort for Settings {
     fn cluster_settings_view(&self) -> ClusterSettingsView {
@@ -112,33 +112,37 @@ impl AdapterReadPort for OneAdapter {
 }
 
 fn stamp(hold_hcl: bool) -> Stamp {
-    Stamp { hold_hcl, origin: Origin::Cluster }
+    Stamp { hold_hcl, origin: Origin::Cluster, repeat: false }
 }
 
 fn part(kind: ClusterRecordKind, (adapter, local): (u8, u8), record: RecordRef, accept: bool) -> ClusterPartView {
     ClusterPartView { kind, adapter, local, record, send: true, accept, revision: 1, lamps: ClusterPartLamps::default() }
 }
 
-fn group(adapter: u8, local: u8, accept: bool) -> ClusterPartView {
+pub(in crate::runtime) fn group_of(channel: RecordRef, local: u8) -> ClusterPartView {
+    part(ClusterRecordKind::Channel, (0, local), channel, true)
+}
+
+pub(in crate::runtime) fn group(adapter: u8, local: u8, accept: bool) -> ClusterPartView {
     part(ClusterRecordKind::Channel, (adapter, local), CHANNEL, accept)
 }
 
-fn scene(adapter: u8, local: u8, accept: bool) -> ClusterPartView {
+pub(in crate::runtime) fn scene(adapter: u8, local: u8, accept: bool) -> ClusterPartView {
     part(ClusterRecordKind::Scene, (adapter, local), SCENE, accept)
 }
 
-struct Rig {
+pub(in crate::runtime) struct Rig {
     _host: BusHost,
-    execution: ClusterExecution,
-    commands: BusSubscriberRx,
-    counters: Arc<ClusterCounters>,
+    pub(in crate::runtime) execution: Arc<ClusterExecution>,
+    pub(in crate::runtime) commands: BusSubscriberRx,
+    pub(in crate::runtime) counters: Arc<ClusterCounters>,
 }
 
 fn rig(parts: Vec<ClusterPartView>) -> Rig {
     rig_with(parts, ClusterSettingsView::default())
 }
 
-fn rig_with(parts: Vec<ClusterPartView>, settings: ClusterSettingsView) -> Rig {
+pub(in crate::runtime) fn rig_with(parts: Vec<ClusterPartView>, settings: ClusterSettingsView) -> Rig {
     rig_with_lamps(parts, settings, Vec::new())
 }
 
@@ -152,12 +156,12 @@ fn rig_with_lamps(parts: Vec<ClusterPartView>, settings: ClusterSettingsView, la
         adapters: Arc::new(OneAdapter),
         lamps: Arc::new(Lamps(lamps)),
     };
-    let execution = ClusterExecution::new((publisher, BUS), reads, Arc::clone(&counters));
+    let execution = Arc::new(ClusterExecution::new((publisher, BUS), reads, Arc::clone(&counters)));
     Rig { _host: host, execution, commands, counters }
 }
 
 impl Rig {
-    fn published(&self, count: usize) -> Vec<CommandEnvelope> {
+    pub(in crate::runtime) fn published(&self, count: usize) -> Vec<CommandEnvelope> {
         let mut seen = Vec::new();
         while seen.len() < count {
             match self.commands.recv_timeout(PATIENCE) {
@@ -170,12 +174,12 @@ impl Rig {
         seen
     }
 
-    fn read(&self, counter: impl Fn(&ClusterCounters) -> &AtomicU32) -> u32 {
+    pub(in crate::runtime) fn read(&self, counter: impl Fn(&ClusterCounters) -> &AtomicU32) -> u32 {
         counter(&self.counters).load(Ordering::Relaxed)
     }
 }
 
-fn level(value: u8) -> LightSetpoint {
+pub(in crate::runtime) fn level(value: u8) -> LightSetpoint {
     LightSetpoint { power: PowerState::On, level: Some(value), color: None }
 }
 
@@ -187,7 +191,7 @@ fn on_channel(verb: LightVerb) -> Action {
 fn a_neighbour_s_setpoint_runs_on_every_accepting_part_of_the_channel_as_a_cluster_command() {
     let rig = rig(vec![group(0, 3, true), group(1, 5, true), group(0, 7, false)]);
     let outcome = rig.execution.execute(&on_channel(LightVerb::Setpoint(level(200))), stamp(false), Gate::Accepting);
-    assert_eq!(outcome, Outcome { unsupported: false, matched: 3, accepted: 2, queued: 2 });
+    assert_eq!(outcome, Outcome { unsupported: false, matched: 3, accepted: 2, queued: 2, last: Some(1) });
     let published = rig.published(2);
     let expected = [(0, 3), (1, 5)].map(|(adapter, local)| {
         let command = DaliSetTargetStateCommand::for_group(adapter, local, &level(200));
@@ -196,7 +200,7 @@ fn a_neighbour_s_setpoint_runs_on_every_accepting_part_of_the_channel_as_a_clust
     for (command, expected) in published.iter().zip(expected) {
         assert_eq!(command.payload, expected);
         assert_eq!(command.meta.origin, Origin::Cluster);
-        assert_eq!(command.meta.correlation_id & CORRELATION_TAG_MASK, CORRELATION_TAG);
+        assert!(cluster_number(command.meta.correlation_id).is_some());
     }
     assert_eq!(rig.read(|c| &c.commands_executed_total), 2);
 }
@@ -213,7 +217,7 @@ fn this_node_s_own_command_runs_on_its_part_whatever_accept_says() {
 fn a_plan_counts_this_node_s_parts_and_publishes_nothing() {
     let rig = rig(vec![group(0, 3, false), scene(0, 4, true)]);
     let outcome = rig.execution.plan(&on_channel(LightVerb::Setpoint(level(10))), Gate::Own);
-    assert_eq!(outcome, Outcome { unsupported: false, matched: 1, accepted: 1, queued: 0 });
+    assert_eq!(outcome, Outcome { unsupported: false, matched: 1, accepted: 1, queued: 0, last: None });
     let recall = Action::RecallScene { scene: SCENE, scope: RecallScope::Node };
     assert_eq!(rig.execution.plan(&recall, Gate::Own).accepted, 1);
     rig.published(0);
@@ -483,7 +487,7 @@ fn a_command_of_the_hcl_class_runs_with_the_hcl_cluster_origin_and_every_other_c
         (SourceClass::Operator, Origin::Cluster),
         (SourceClass::HomeAssistant, Origin::Cluster),
     ] {
-        let command = Command { action: on_channel(LightVerb::Setpoint(level(5))), source, hold_hcl: true, executed_on_wire: None, chain_depth: 0 };
+        let command = Command { action: on_channel(LightVerb::Setpoint(level(5))), source, hold_hcl: true, executed_on_wire: None, chain_depth: 0, order: 0 };
         rig.execution.execute(&command.action, Stamp::of(&command), Gate::Accepting);
         assert_eq!(rig.published(1)[0].meta.origin, origin, "{source:?}");
     }
@@ -492,7 +496,7 @@ fn a_command_of_the_hcl_class_runs_with_the_hcl_cluster_origin_and_every_other_c
 #[test]
 fn only_a_refused_confirmation_of_its_own_command_counts_as_rejected() {
     let rig = rig(Vec::new());
-    let ours = CORRELATION_TAG | 4;
+    let ours = cluster_correlation(4, false);
     let refusal = Some((ErrorCode::Conflict, "controller_passive"));
     let refused = build_confirmation_envelope_with_product_error(ours, DeliveryStatus::ExecutionFailed, 0, 0, refusal);
     rig.execution.note_confirmation(&refused);
