@@ -8,7 +8,7 @@ use dali2rust_contracts::msg::{BusCommandPayload, KeyActionsChangedEvent, KeyInd
 use dali2rust_domain::dali::dev103::instance_type::PUSH_BUTTON;
 use dali2rust_domain::registry::{HaInputInstanceView, HaInputView, HomeAssistantSettingsView};
 use dali2rust_mqtt_runtime::MockMqttClient;
-use dali2rust_test_support::{recv_command_matching, wait_until};
+use dali2rust_test_support::{recv_command_matching, try_wait_until, wait_until};
 use support::{enabled_settings, spawn_bridge, Harness, StubHaReadPort, StubSettings};
 
 const WAIT: Duration = Duration::from_secs(8);
@@ -65,8 +65,10 @@ fn a_key_with_an_on_and_off_of_its_own_is_a_switch_that_home_assistant_turns() {
     lights_up(&harness, true);
     wait_for(&harness.mock, STATE, |last| last == "ON");
     assert!(harness.mock.published_on(STATE).iter().all(|message| message.retain), "the state is retained as retain_state says");
-    assert_eq!(last_on(&harness.mock, PLAIN_CONFIG).as_deref(), Some(""), "a key without a state is no switch");
-    assert_eq!(last_on(&harness.mock, HIDDEN_CONFIG).as_deref(), Some(""), "nor is one of a hidden button");
+    for (config, why) in [(PLAIN_CONFIG, "a key without a state is no switch"), (HIDDEN_CONFIG, "nor is one of a hidden button")] {
+        let retracted = try_wait_until(|| last_on(&harness.mock, config).is_some(), WAIT);
+        assert_eq!((retracted, last_on(&harness.mock, config).as_deref()), (true, Some("")), "{why}");
+    }
     harness.mock.deliver(HIDDEN_COMMAND, b"OFF");
     harness.mock.deliver(COMMAND, b"off");
     let unroutable = Arc::clone(&harness.counters);

@@ -2635,7 +2635,7 @@ impl RulesClusterPort for RulesClusterBridge {
     }
 
     fn refusal(&self) -> Option<RulesPartialCause> {
-        let named = self.lamps.command_refusal()?;
+        let named = dali2rust_cluster_runtime::rule_refusal(self.presence.own_status().mode)?;
         Some(RulesPartialCause::from_name(named).unwrap_or(RulesPartialCause::ClusterSendFailed))
     }
 

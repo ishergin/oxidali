@@ -144,7 +144,9 @@ cache. The editor may offer a name and write the address.
   the standby (`controller_passive`), a cluster that is off or has no address, a silent
   node, an unknown target, an unknown state, a verb no frame carries, a neighbour's lamp
   that is not a cluster lamp (`lamp_not_shared`; its trigger and condition still read
-  it). A refusal the cluster
+  it). A node that still listens after its start takes a rule's command
+  ([ADR-035](ADR-035-cluster-of-installations-over-udp.md) §Loops) and refuses only a
+  relative verb that has no part here to run on. A refusal the cluster
   worker answers later — busy, no part, not running — reaches the rule's status and the
   feed when its confirmation arrives. None of them is a compile error.
 - Conditions and triggers read the caches through one narrow read port; the engine keeps

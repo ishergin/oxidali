@@ -59,7 +59,7 @@ mod inputs;
 mod switches;
 
 pub use command::{
-    command_refusal, CLUSTER_BUSY, CLUSTER_COMMAND_UNSUPPORTED, CLUSTER_NOT_RUNNING, CLUSTER_NO_ADDRESS, CLUSTER_OFF, CLUSTER_SEND_FAILED,
+    command_refusal, rule_refusal, CLUSTER_BUSY, CLUSTER_COMMAND_UNSUPPORTED, CLUSTER_NOT_RUNNING, CLUSTER_NO_ADDRESS, CLUSTER_OFF, CLUSTER_SEND_FAILED,
     CONTROLLER_PASSIVE,
 };
 
@@ -378,7 +378,7 @@ impl<'a> NodeSender<'a> {
         let base = self.base_mode(reading);
         let settled = self.ports.presence.settle(reading.identity(), base, listened_ms, now_ms);
         self.mode = settled.mode;
-        self.drop_caches(claimed);
+        self.drop_claimed(claimed);
         if settled.entered_running || self.slot_due(now_ms) {
             self.on_slot(reading, settled, now_ms);
         }
@@ -455,7 +455,10 @@ impl<'a> NodeSender<'a> {
         (bound.listen.listened_ms(now_ms), claimed)
     }
 
-    fn drop_caches(&self, claimed: Claimed) {
+    fn drop_claimed(&mut self, claimed: Claimed) {
+        if claimed != Claimed::Same {
+            self.abandon_commands(CLUSTER_NOT_RUNNING);
+        }
         match claimed {
             Claimed::Same => {}
             Claimed::Number(node) => {
@@ -494,7 +497,8 @@ impl<'a> NodeSender<'a> {
             let paced = |at_ms: u32| self.page_slot.clamp(now_ms, at_ms);
             let info = self.announcer.deadline().map(paced).map_or(u32::MAX, left);
             let lamps = self.lamp_announcer.deadline().map(paced).map_or(u32::MAX, left);
-            let commands = self.outgoing.deadline().map_or(u32::MAX, left);
+            let sends = |_: &u32| self.mode == OwnMode::Running;
+            let commands = self.outgoing.deadline().filter(sends).map_or(u32::MAX, left);
             let held = self.hold.line().deadline().map_or(u32::MAX, left);
             let block = self.block_deadline().map_or(u32::MAX, left);
             let inputs = self.input_announcer.deadline().map(paced).map_or(u32::MAX, left);
@@ -517,6 +521,9 @@ impl<'a> NodeSender<'a> {
     }
 
     fn bind(&mut self, port: u16, claim: Claim, now_ms: u32) {
+        if self.link.is_some() {
+            self.abandon_commands(CLUSTER_NOT_RUNNING);
+        }
         self.unbind();
         self.next_slot_ms = now_ms;
         match self.ports.binder.bind(port) {

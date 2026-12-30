@@ -263,6 +263,16 @@ diagnostics snapshot ceilings stay where they were.
   given after it; otherwise the later one waits behind. At most two such waits are in a
   target's line at once, so the line always keeps room for the relative verbs it admits
   and the command after them; beyond them the later one replaces again.
+- A node that still listens before it takes its number already leads its wire, so a rule's
+  or a key's command runs this node's own part at once and only its frame waits until the
+  node runs. A later setpoint folds over a waiting one and takes its own place in the
+  order; a command it cannot be told with in one frame waits in front of it, within the
+  limit above. A relative verb runs here and is not sent: it counts as dropped, because a
+  step that arrives seconds late moves a light nobody is watching. What waits is let go
+  when the node ends in another state, or its number, cluster or port changes. It is not
+  compared with what the neighbours were told in the meantime, which this node does not
+  take yet: the kept command lands last. A request over REST or from Home Assistant is
+  refused instead: its author is told and can repeat it, and the person at a key is not.
 - Wire protection, a setting. Every node that hears the same DALI frame is on one wire, and
   the wire is named after one of its nodes. One live node owns it. Only the owner executes
   incoming commands to channels, to all lamps and scene recalls, and only it forwards a
