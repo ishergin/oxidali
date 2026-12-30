@@ -1,4 +1,5 @@
-use dali2rust_platform::slice_store::{SliceKey, SliceStore, SliceWriteSession, StoreError};
+use dali2rust_bsp::slice_write::write_slice;
+use dali2rust_platform::slice_store::{SliceKey, SliceStore};
 use dali2rust_rules_model::{CompileError, NameResolver, RuleCompiler};
 
 use super::persistence::{
@@ -6,9 +7,6 @@ use super::persistence::{
     RULES_TEXT_BANKS,
 };
 use super::store::RulesDocument;
-
-const BANK_WRITE_ATTEMPTS: u32 = 10;
-const BANK_WRITE_RETRY: std::time::Duration = std::time::Duration::from_millis(50);
 
 pub(crate) type BankWriter = fn(&dyn SliceStore, &RulesDocument) -> Result<(), usize>;
 
@@ -18,7 +16,7 @@ pub(crate) fn write_banks(slices: &dyn SliceStore, doc: &RulesDocument) -> Resul
         if bytes.is_empty() && slices.load(key).map_or(true, |held| held.is_empty()) {
             continue;
         }
-        write_one(slices, key, &bytes).map_err(|()| written)?;
+        write_slice(slices, key, &bytes).map_err(|_| written)?;
         written += 1;
     }
     write_manifest(slices, doc).map_err(|_| written)
@@ -35,27 +33,7 @@ pub(crate) fn write_manifest(slices: &dyn SliceStore, doc: &RulesDocument) -> Re
         entries,
     };
     let bytes = postcard::to_allocvec(&manifest).map_err(|_| 0_usize)?;
-    write_one(slices, RULES_MANIFEST_KEY, &bytes).map_err(|()| 0)
-}
-
-fn write_one(slices: &dyn SliceStore, key: SliceKey, bytes: &[u8]) -> Result<(), ()> {
-    let mut session = begin_write_when_free(slices, key)?;
-    session.append(bytes).map_err(|_| ())?;
-    session.commit().map_err(|_| ())
-}
-
-fn begin_write_when_free(
-    slices: &dyn SliceStore,
-    key: SliceKey,
-) -> Result<Box<dyn SliceWriteSession + '_>, ()> {
-    for _ in 1..BANK_WRITE_ATTEMPTS {
-        match slices.begin_write(key) {
-            // sleep-ok: bounded back-off while another writer holds the bank's slot
-            Err(StoreError::Deferred) => std::thread::sleep(BANK_WRITE_RETRY),
-            other => return other.map_err(|_| ()),
-        }
-    }
-    slices.begin_write(key).map_err(|_| ())
+    write_slice(slices, RULES_MANIFEST_KEY, &bytes).map_err(|_| 0)
 }
 
 pub(crate) fn load_document(
@@ -108,45 +86,5 @@ fn uncompiled_document(
         compiled: None,
         diagnostic: Some(format!("rules_compile_failed: {error}")),
         enable_table: manifest.entries.clone(),
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use std::sync::atomic::{AtomicU32, Ordering};
-
-    use dali2rust_bsp::slice_store_files::InMemorySliceStore;
-    use dali2rust_platform::slice_store::{SliceKey, SliceStore, SliceWriteSession, StoreError};
-
-    use super::{write_one, BANK_WRITE_ATTEMPTS};
-
-    struct BusyFor {
-        inner: InMemorySliceStore,
-        refusals: AtomicU32,
-    }
-
-    impl SliceStore for BusyFor {
-        fn load(&self, key: SliceKey) -> Result<Vec<u8>, StoreError> {
-            self.inner.load(key)
-        }
-
-        fn begin_write(&self, key: SliceKey) -> Result<Box<dyn SliceWriteSession + '_>, StoreError> {
-            let left = self.refusals.load(Ordering::Relaxed);
-            if left > 0 {
-                self.refusals.store(left - 1, Ordering::Relaxed);
-                return Err(StoreError::Deferred);
-            }
-            self.inner.begin_write(key)
-        }
-    }
-
-    #[test]
-    fn a_bank_write_waits_out_another_writer_of_its_slot() {
-        let busy = BusyFor { inner: InMemorySliceStore::new(), refusals: AtomicU32::new(2) };
-        assert_eq!(write_one(&busy, SliceKey::Rules { bank: 0 }, b"rule"), Ok(()));
-        assert_eq!(busy.load(SliceKey::Rules { bank: 0 }).expect("written"), b"rule");
-
-        let stuck = BusyFor { inner: InMemorySliceStore::new(), refusals: AtomicU32::new(BANK_WRITE_ATTEMPTS) };
-        assert_eq!(write_one(&stuck, SliceKey::Rules { bank: 0 }, b"rule"), Err(()));
     }
 }

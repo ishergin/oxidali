@@ -2,7 +2,8 @@ use std::sync::Arc;
 
 use dali2rust_api::confirmation_bridge::PendingConfirmationSlots;
 use dali2rust_api::http::app::{AppBuilder, RouteKey};
-use dali2rust_api::http::dispatcher::CorrelationIdAllocator;
+use dali2rust_api::http::dispatcher::{ApiBusContext, CorrelationIdAllocator};
+use dali2rust_api::http::handlers::rooms::{RoomsHandler, RoomsRoute};
 use dali2rust_api::http::handler::ApiHandler;
 use dali2rust_api::http::handlers::adapters::{
     AdapterGetHandler, AdapterPatchHandler, AdaptersListHandler,
@@ -14,7 +15,7 @@ use dali2rust_api::http::handlers::groups::{
     GroupTargetStateHandler, GroupsListHandler,
 };
 use dali2rust_api::http::handlers::hcl::{
-    HclBusContext, HclScheduleCreateHandler, HclScheduleDeleteHandler, HclScheduleDetailHandler,
+    HclScheduleCreateHandler, HclScheduleDeleteHandler, HclScheduleDetailHandler,
     HclScheduleListHandler, HclSchedulePatchHandler,
 };
 use dali2rust_api::http::handlers::hcl_override::{HclHoldsGetHandler, HclOverrideDeleteHandler, HclOverrideGetHandler};
@@ -52,6 +53,7 @@ use dali2rust_api::http::handlers::settings_dali::{
 use dali2rust_api::http::handlers::cluster::{ClusterSettingsGetHandler, ClusterSettingsPatchHandler};
 use dali2rust_views::http::cluster_status_state::ClusterStatusHttpState;
 use dali2rust_views::http::redundancy_state::RedundancyHttpState;
+use dali2rust_views::http::rooms_state::RoomsHttpState;
 use dali2rust_api::http::handlers::cluster_status::{ClusterNodeForgetHandler, ClusterStatusGetHandler};
 use dali2rust_contracts::msg::ClusterRecordKind;
 use dali2rust_views::http::cluster_info_state::ClusterInfoHttpState;
@@ -315,6 +317,7 @@ pub(super) struct RouterParts {
     pub(super) controller_summary:
         Arc<dyn dali2rust_api::http::handlers::controller::ControllerSummarySource>,
     pub(super) rules: RulesHttpDeps,
+    pub(super) rooms: RoomsHttpState,
 }
 
 pub(super) fn build_app_router(
@@ -345,6 +348,7 @@ pub(super) fn build_app_router(
     let builder = wire_input_devices(builder, bus, registry, &op_read);
     let builder = wire_input_device_keys(builder, bus, registry, &parts.rules.keys);
     let builder = wire_rules(builder, bus, &parts.rules);
+    let builder = wire_rooms(builder, bus, &parts.rooms);
     let builder = wire_settings_and_lamps(builder, bus, registry, (&redundancy_read, &presence));
     let builder = wire_cluster_records(builder, bus, &registry.cluster, (&cluster_info, &relay, &cluster_lamps));
     let builder = wire_cluster_lamp_commands(builder, bus, registry, (&cluster_info, &cluster_lamps));
@@ -739,6 +743,30 @@ fn wire_scenes(
         .with_handler(RouteKey::SceneRecall, target_state(bus, state, SceneRecallHandler::new))
 }
 
+fn api_bus_context(bus: &HttpBusDispatch) -> ApiBusContext {
+    ApiBusContext {
+        publisher: bus.publisher.clone(),
+        slots: Arc::clone(&bus.slots),
+        correlation: Arc::clone(&bus.correlation),
+        bus_id: bus.bus_id,
+        timeout_ms: bus.confirmation_timeout_ms,
+    }
+}
+
+const ROOMS_ROUTES: [(RouteKey, RoomsRoute); 5] = [
+    (RouteKey::RoomsList, RoomsRoute::List),
+    (RouteKey::RoomCreate, RoomsRoute::Create),
+    (RouteKey::RoomGet, RoomsRoute::Get),
+    (RouteKey::RoomPut, RoomsRoute::Put),
+    (RouteKey::RoomDelete, RoomsRoute::Delete),
+];
+
+#[inline(never)]
+fn wire_rooms(builder: AppBuilder, bus: &HttpBusDispatch, state: &RoomsHttpState) -> AppBuilder {
+    let handler = |route| Box::new(RoomsHandler::new(api_bus_context(bus), state.clone(), route));
+    ROOMS_ROUTES.iter().fold(builder, |builder, (key, route)| builder.with_handler(*key, handler(*route)))
+}
+
 #[inline(never)]
 fn wire_hcl(
     builder: AppBuilder,
@@ -748,13 +776,7 @@ fn wire_hcl(
     op_read: &Arc<dyn OperationReadPort>,
 ) -> AppBuilder {
     let state = &registry.hcl_state;
-    let ctx = HclBusContext {
-        publisher: bus.publisher.clone(),
-        slots: Arc::clone(&bus.slots),
-        correlation: Arc::clone(&bus.correlation),
-        bus_id: bus.bus_id,
-        timeout_ms: bus.confirmation_timeout_ms,
-    };
+    let ctx = api_bus_context(bus);
     wire_hcl_overrides(builder, state, ledger, ctx.clone())
         .with_handler(RouteKey::HclSchedulesList, read(state, HclScheduleListHandler::new))
         .with_handler(RouteKey::HclScheduleGet, read(state, HclScheduleDetailHandler::new))
@@ -776,7 +798,7 @@ fn wire_hcl_overrides(
     builder: AppBuilder,
     state: &Arc<dyn dali2rust_views::http::hcl_state::HclScheduleHttpState>,
     ledger: &Arc<dali2rust_hcl_runtime::HclOverrideLedgerRead>,
-    ctx: HclBusContext,
+    ctx: ApiBusContext,
 ) -> AppBuilder {
     let overrides = Arc::clone(ledger) as Arc<dyn HclOverrideReadPort>;
     let holds = Arc::clone(ledger) as Arc<dyn HclHoldsPort>;

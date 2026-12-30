@@ -121,7 +121,7 @@ pub struct PairEdits {
 }
 
 fn only_a_user_writes(key: SliceKey) -> bool {
-    matches!(key, SliceKey::Rules { .. } | SliceKey::ControllerSettings)
+    matches!(key, SliceKey::Rules { .. } | SliceKey::ControllerSettings | SliceKey::Rooms)
 }
 
 fn stored_rows(store: &dyn SliceStore) -> BTreeMap<String, Row> {

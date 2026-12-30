@@ -809,7 +809,7 @@ fn registry_kind(key: SliceKey) -> Option<PersistenceSliceKind> {
         SliceKey::Buttons => PersistenceSliceKind::Buttons,
         SliceKey::KeyActions => PersistenceSliceKind::KeyActions,
         SliceKey::InputDevices { bank } => PersistenceSliceKind::InputDevices { bank },
-        SliceKey::ControllerSettings | SliceKey::PairEdits | SliceKey::Rules { .. } => return None,
+        SliceKey::ControllerSettings | SliceKey::PairEdits | SliceKey::Rooms | SliceKey::Rules { .. } => return None,
     })
 }
 
@@ -1738,7 +1738,10 @@ mod tests {
     #[test]
     fn a_slice_that_does_not_decode_is_refused_unless_another_runtime_owns_it() {
         for key in SliceKey::every(ADAPTER_COUNT) {
-            let foreign = matches!(key, SliceKey::ControllerSettings | SliceKey::PairEdits | SliceKey::Rules { .. });
+            let foreign = matches!(
+                key,
+                SliceKey::ControllerSettings | SliceKey::PairEdits | SliceKey::Rooms | SliceKey::Rules { .. }
+            );
             match validate_registry_slice(key, b"torn") {
                 None => assert!(foreign, "{} has no validator", key.label()),
                 Some(checked) => assert!(!foreign && checked.is_err(), "{}", key.label()),

@@ -44,6 +44,7 @@
 | `PWR-` | `poller/` | Обнаружение цикла питания gear: `QUERY POWER FAILURE` в пробе шины и обход |
 | `RED-` | `redundancy/` | Резервирование контроллера |
 | `REG-` | `groups/`, `scenes/` | Реестр: desired против applied у групп и сцен |
+| `ROOM-` | `rooms/` | Комнаты: таблица яркости, чья лампа, хранение |
 | `RULE-` | `rules/` | Движок правил |
 | `SCN-` | `scenes/` | Сцены |
 | `SET-DALI-` | `settings_dali/` | Настройки DALI |

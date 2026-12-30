@@ -225,7 +225,7 @@ unchecked image, and `hil flash` refuses one unless told `--allow-red-isr`.
 | `verify_contracts_codegen.sh` → `verify_native_contracts.sh` | `msg/` + `postcard` only; no FlatBuffers or byte round-trip builders |
 | `verify_docs.py` | every markdown link resolves; size caps (`scripts/doc_size_caps.txt`); no dated text; no passage of 40 words repeated between documents |
 | `verify_issue_ids.py` | every issue number cited in a tracked or new text file or file name — `ISSUE-NN`, `issueNN` in an identifier — resolves to one issue-registry row, and only the registry cites a closed one |
-| `verify_bdd_ids.sh`, `verify_bdd_coverage.sh` (+ tree policy, `verify_bdd_stages.py`), `verify_bdd_layers.sh`, `verify_no_bdd_production_hooks.sh`, `verify_test_layers.sh` (+ `verify_duplication.sh`) | [05](05-testing-and-bdd.md) |
+| `verify_bdd_ids.sh`, `verify_bdd_coverage.sh` (+ tree policy, `verify_bdd_stages.py`), `verify_room_cases.py`, `verify_bdd_layers.sh`, `verify_no_bdd_production_hooks.sh`, `verify_test_layers.sh` (+ `verify_duplication.sh`) | [05](05-testing-and-bdd.md) |
 | `verify_runtime_boundaries.sh` | no `#[path]` in a host crate, the firmware, the BDD crate or the gear emulator; fixed composition file set |
 | `verify_fixed_bus_guardrails.sh` | no `String`/`Vec`/`serde_json::Value` in bus messages, no JSON in registry state; no crate but `dali2rust-views` and `dali2rust-api` lists `serde_json` outside its dev-dependencies |
 | `verify_comments.py` | no comment outside the one-line markers; budget `scripts/comment_budget.txt` |

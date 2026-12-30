@@ -26,6 +26,7 @@ members = [
     "crates/dali2rust-rules-model",
     "crates/dali2rust-rules-runtime",
     "crates/dali2rust-rules-lang",
+    "crates/dali2rust-rooms-runtime",
     "crates/dali2rust-display-runtime",
     "crates/dali2rust-dali-runtime",
     "crates/dali2rust-bsp",

@@ -146,7 +146,8 @@ fn record_bit(key: SliceKey) -> Option<u8> {
         | SliceKey::HaDelivered
         | SliceKey::Buttons
         | SliceKey::KeyActions
-        | SliceKey::PairEdits => None,
+        | SliceKey::PairEdits
+        | SliceKey::Rooms => None,
     }
 }
 
@@ -229,6 +230,7 @@ impl ReplacedEntities {
             | SliceKey::PhysicalDeviceBank { .. }
             | SliceKey::ControllerSettings
             | SliceKey::PairEdits
+            | SliceKey::Rooms
             | SliceKey::PollerSettings
             | SliceKey::Rules { .. }
             | SliceKey::HomeAssistantSettings

@@ -41,6 +41,7 @@ pub const NAMED_EVENT_SUBSCRIBERS: &[&str] = &[
     "replication",
     "cluster",
     "button_update",
+    "rooms",
 ];
 
 #[derive(Clone, Copy)]
@@ -86,6 +87,8 @@ const CLUSTER: EventInbox =
 const BUTTON_UPDATE: EventInbox =
     event_inbox("button_update", dali2rust_button_update_runtime::worker::BUTTON_UPDATE_HANDLED_EVENTS, 64);
 
+const ROOMS: EventInbox = event_inbox("rooms", dali2rust_rooms_runtime::ROOMS_WORKER_HANDLED_EVENTS, 64);
+
 fn named_events<S: dali2rust_bus::Sender<dali2rust_bus::BusFrame> + Clone>(
     reg: &mut dali2rust_bus::BusRegistrar<S, dali2rust_bus::BusSubscriberRx>,
     subscriber: EventInbox,
@@ -126,6 +129,7 @@ pub(crate) fn spawn_bus_subscribers(
                 ),
                 confirmations: reg.subscribe_confirmations(CLUSTER_CONFIRMATION_INBOX),
             },
+            rooms: named_commands_and_events(reg, dali2rust_rooms_runtime::ROOMS_WORKER_HANDLED_COMMANDS, ROOMS),
         });
 
     BusSubscribers {
@@ -200,14 +204,14 @@ mod tests {
     use super::{
         spawn_bus_subscribers, EventInbox, APPLY_ORCHESTRATOR, ARBITRATION, BUTTON_UPDATE, CLUSTER, DISPLAY,
         HCL_SCHEDULER, MQTT_BRIDGE, NAMED_EVENT_SUBSCRIBERS, OPERATION_TRACKER, POLLER,
-        PROJECTOR, REGISTRY, REPLICATION, RULES, SUPERVISOR, WS_FANOUT,
+        PROJECTOR, REGISTRY, REPLICATION, ROOMS, RULES, SUPERVISOR, WS_FANOUT,
     };
     use dali2rust_registry_runtime::{
         ANNOUNCED_EVENTS, ANNOUNCEMENTS_PER_PARK, ANNOUNCEMENT_PARK_WINDOW,
         ANNOUNCEMENT_SHARE_OF_INBOX,
     };
 
-    const EVENT_INBOXES: [EventInbox; 15] = [
+    const EVENT_INBOXES: [EventInbox; 16] = [
         REGISTRY,
         DISPLAY,
         OPERATION_TRACKER,
@@ -223,6 +227,7 @@ mod tests {
         REPLICATION,
         CLUSTER,
         BUTTON_UPDATE,
+        ROOMS,
     ];
 
     fn most_announced_in_a_park(handled: &[&str]) -> usize {

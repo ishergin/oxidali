@@ -29,6 +29,7 @@ allowed_top_level = {
     "physical_devices",
     "poller",
     "redundancy",
+    "rooms",
     "config_transfer",
     "policies",
     "scenes",

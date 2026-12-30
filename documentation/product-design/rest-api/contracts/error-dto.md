@@ -13,7 +13,7 @@
 
 | Поверхность | Форма |
 |---|---|
-| Ответ HTTP с ошибкой | `{"error": "<code>"}`, иногда с `"message"`. Плоская строка, а не объект. Парсер правил добавляет `line` / `column`. |
+| Ответ HTTP с ошибкой | `{"error": "<code>"}`, иногда с `"message"`. Плоская строка, а не объект. Парсер правил добавляет `line` / `column`, таблица комнат — `field`, `lamp`, `room_id`, `limit` ([`../resources/rooms.md`](../resources/rooms.md)). |
 | Тело подтверждения диагностических `/dali/*` | Своя форма — [`../resources/diagnostic-dali.md`](../resources/diagnostic-dali.md) §Ответ. |
 | Терминальная операция (`GET /operations/{id}`, канал WS `operations`) | `error: {code, message}`. `code` — из словаря ниже, `message` называет конкретную причину (`adapter_disabled`, `controller_passive`, `rule_set_conflict`, `below_device_minimum`, `transport_unsupported_24bit`, имя шага прошивки, …) и полезен оператору. |
 | Состояние света (`state.error`) | `{code}` без текста. Доезжает только `device_absent` — [`state-contracts.md`](state-contracts.md) §`RuntimeObservation`. |
@@ -47,7 +47,7 @@
 | `commands_ingress_overload` | 503 | Входная очередь шины полна, либо очередь DALI-воркера уже держит предел фоновых команд оператора. Повторить позже. |
 | `delivery_rejected` | 503 | Команду не принял ни один подписчик: владельца нет или его инбокс полон. Повторить. |
 | `flash_busy` | 503 | Задача httpd не ждёт записи прошивки и сброса реестра: флеш занят. Ничего не изменено; повторить (`PUT /time`). |
-| `store_failed` | 503 | Хранилище отказало в записи (`PUT /time`); прежнее значение осталось в силе. |
+| `store_failed` | 503 | Хранилище отказало в записи (`PUT /time`, комнаты); прежнее значение осталось в силе. |
 | `import_busy` | 503 | Другой импорт слайса ещё ждёт записи ([config transfer](../resources/config-transfer.md) §Импорт). Ничего не изменено; повторить. |
 | `confirmation_slots_exhausted` | 503 | Заняты все слоты ожидания подтверждений. Повторить. |
 | `formatter_failed` | 503 | Подтверждение пришло, но тело ответа из него не собралось. Команда могла исполниться; код означает дефект сборки ответа, а не шины. |

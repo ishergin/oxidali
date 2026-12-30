@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
-use dali2rust_bus::{BusFrame, BusId, BusPublisher};
+use dali2rust_bus::BusFrame;
 use dali2rust_contracts::msg::{
     fixed_text_32, FixedText32, HclPointList, HclScheduleDeleteCommand, HclScheduleUpsertCommand,
     HclTargetList, OperationStatus, CONFIG_WRITE_TTL_MS, MAX_HCL_POINTS_PER_COMMAND,
@@ -13,10 +13,7 @@ use dali2rust_domain::registry::{
 };
 use dali2rust_contracts::SOURCE_ID_UNSPECIFIED;
 
-use crate::confirmation_bridge::PendingConfirmationSlots;
-use crate::http::dispatcher::{
-    dispatch_and_wait_for_success, CorrelationIdAllocator,
-};
+use crate::http::dispatcher::{dispatch_and_wait_for_success, ApiBusContext};
 use dali2rust_views::http::hcl_state::{HclScheduleDto, HclScheduleHttpState, HclSchedulesListBody};
 use crate::http::handler::ApiHandler;
 use crate::http::handlers::common::{
@@ -33,15 +30,6 @@ use dali2rust_views::http::types::HttpResponse;
 const GENERATED_ID_PREFIX: &str = "schedule-";
 const GENERATED_ID_LIMIT: u16 = 64;
 const PENDING_ID_HOLD: Duration = Duration::from_millis(CONFIG_WRITE_TTL_MS as u64);
-
-#[derive(Clone)]
-pub struct HclBusContext {
-    pub publisher: BusPublisher,
-    pub slots: Arc<PendingConfirmationSlots>,
-    pub correlation: Arc<CorrelationIdAllocator>,
-    pub bus_id: BusId,
-    pub timeout_ms: u64,
-}
 
 fn parse_schedule_body(body: &[u8]) -> Result<HclScheduleDto, HttpResponse> {
     let value = parse_typed_body::<serde_json::Value>(body)?;
@@ -110,7 +98,7 @@ struct HeldScheduleId {
 pub struct HclScheduleCreateHandler {
     state: Arc<dyn HclScheduleHttpState>,
     operations: Arc<dyn OperationReadPort>,
-    bus: HclBusContext,
+    bus: ApiBusContext,
     held: Mutex<Vec<HeldScheduleId>>,
 }
 
@@ -118,7 +106,7 @@ impl HclScheduleCreateHandler {
     pub fn new(
         state: Arc<dyn HclScheduleHttpState>,
         operations: Arc<dyn OperationReadPort>,
-        bus: HclBusContext,
+        bus: ApiBusContext,
     ) -> Self {
         Self {
             state,
@@ -225,7 +213,7 @@ impl ApiHandler for HclScheduleCreateHandler {
 
 declare_handler_shell!(HclSchedulePatchHandler {
     state: Arc<dyn HclScheduleHttpState>,
-    bus: HclBusContext,
+    bus: ApiBusContext,
 });
 
 impl ApiHandler for HclSchedulePatchHandler {
@@ -289,7 +277,7 @@ fn apply_merge_patch(target: &mut serde_json::Value, patch: &serde_json::Value) 
 declare_handler_shell! {
     HclScheduleDeleteHandler {
         state: Arc<dyn HclScheduleHttpState>,
-        bus: HclBusContext,
+        bus: ApiBusContext,
     }
 }
 
@@ -332,7 +320,7 @@ impl ApiHandler for HclScheduleDeleteHandler {
 }
 
 fn write_schedule(
-    bus: &HclBusContext,
+    bus: &ApiBusContext,
     dto: &HclScheduleDto,
 ) -> HttpResponse {
     let validated = match validate_schedule(dto) {
@@ -346,7 +334,7 @@ fn write_schedule(
 }
 
 fn publish_schedule_chunks(
-    bus: &HclBusContext,
+    bus: &ApiBusContext,
     schedule: &ValidatedSchedule,
 ) -> Result<String, HttpResponse> {
     let chunk_count = chunk_count(schedule);
@@ -379,7 +367,7 @@ fn publish_schedule_chunks(
     Ok(op_key)
 }
 
-fn chunk_entry(bus: &HclBusContext, command: HclScheduleUpsertCommand) -> (u64, BusFrame) {
+fn chunk_entry(bus: &ApiBusContext, command: HclScheduleUpsertCommand) -> (u64, BusFrame) {
     let correlation_id = bus.correlation.next_id();
     let envelope = dali2rust_contracts::bus::command_envelope(
         SOURCE_ID_UNSPECIFIED,
@@ -406,7 +394,9 @@ fn chunk_slice<T>(rows: &[T], index: usize, per_chunk: usize) -> (u8, &[T]) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use dali2rust_bus::{BusConfig, BusHost};
+    use crate::confirmation_bridge::PendingConfirmationSlots;
+    use crate::http::dispatcher::CorrelationIdAllocator;
+    use dali2rust_bus::{BusConfig, BusHost, BusId};
     use dali2rust_contracts::msg::{HclAlgorithm, HclTargetRow, HclTargetScope};
 
     #[derive(Default)]
@@ -484,7 +474,7 @@ mod tests {
         let (host, publisher, ()) = BusHost::spawn(BusConfig::default(), |reg| {
             let _ = reg.subscribe_commands(64, dali2rust_contracts::msg::COMMAND_VARIANT_NAMES);
         });
-        let bus = HclBusContext {
+        let bus = ApiBusContext {
             publisher,
             slots: Arc::new(PendingConfirmationSlots::with_capacity(4)),
             correlation: Arc::new(CorrelationIdAllocator::new()),

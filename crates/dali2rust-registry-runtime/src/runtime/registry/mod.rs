@@ -41,6 +41,7 @@ pub(crate) mod replaced_slices;
 #[cfg(test)]
 pub(crate) mod slice_table;
 mod resolve;
+mod room_lamps;
 pub(crate) mod rules_world;
 mod runtime_fields;
 mod scenes;

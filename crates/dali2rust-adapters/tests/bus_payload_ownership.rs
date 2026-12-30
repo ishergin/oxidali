@@ -38,9 +38,11 @@ const COMMAND_OWNERS: &[(&str, &[&str])] = &[
         dali2rust_cluster_runtime::CLUSTER_WORKER_HANDLED_COMMANDS,
     ),
     ("button_update", dali2rust_button_update_runtime::worker::BUTTON_UPDATE_HANDLED_COMMANDS),
+    ("rooms", dali2rust_rooms_runtime::ROOMS_WORKER_HANDLED_COMMANDS),
 ];
 
 const EVENT_CONSUMERS: &[(&str, &[&str])] = &[
+    ("rooms", dali2rust_rooms_runtime::ROOMS_WORKER_HANDLED_EVENTS),
     (
         "rules",
         dali2rust_rules_runtime::RULES_WORKER_HANDLED_EVENTS,

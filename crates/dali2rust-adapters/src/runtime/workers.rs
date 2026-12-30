@@ -54,6 +54,7 @@ pub(crate) struct SpawnedWorkers {
     pub ota: Option<std::thread::JoinHandle<()>>,
     pub button_update: Option<std::thread::JoinHandle<()>>,
     pub cluster: Option<dali2rust_cluster_runtime::ClusterWorkerThreads>,
+    pub rooms: Option<std::thread::JoinHandle<()>>,
 }
 
 #[derive(Clone)]
@@ -117,6 +118,7 @@ pub(crate) struct WorkerChannels {
     pub services: ServiceChannels,
     pub ws_ev: WsInboxPending,
     pub cluster: dali2rust_cluster_runtime::ClusterInboxes,
+    pub rooms: BusSubscriberRx,
 }
 
 pub(crate) struct WsInbox {
@@ -1266,6 +1268,7 @@ fn gather_handles(
         ota: None,
         button_update: None,
         cluster: None,
+        rooms: None,
     }
 }
 

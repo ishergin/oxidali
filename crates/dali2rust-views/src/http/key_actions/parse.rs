@@ -120,7 +120,7 @@ fn commands(node: &Node<'_>) -> Result<KeyCommands, String> {
     })
 }
 
-fn target(node: &Node<'_>) -> Result<KeyTarget, String> {
+pub(in crate::http) fn target(node: &Node<'_>) -> Result<KeyTarget, String> {
     let scope = node.read("scope", Value::as_str)?;
     let target = match scope {
         "virtual_lamp" => KeyTarget::Lamp { adapter_id: node.number("adapter_id")?, id: node.number("id")? },

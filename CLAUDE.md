@@ -77,6 +77,7 @@ Detail: [01](documentation/architecture/01-overview.md).
 - `dali2rust-rules-lang` — the one rule compiler, source text → model; no printer.
 - `dali2rust-rules-runtime` — rules store, worker and engine; stores and persists the
   source text and hands it to `dyn RuleCompiler`, never parses it.
+- `dali2rust-rooms-runtime` — the table of the rooms: store, slice and its only writer (ADR-040).
 - `dali2rust-redundancy-runtime` — active/standby arbitration, config pull (ADR-018).
 - `dali2rust-ota-runtime` — firmware update over the network (ADR-024).
 - `dali2rust-button-update-runtime` — the package of the buttons' firmware, its place in

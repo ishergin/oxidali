@@ -157,8 +157,8 @@ record in a DT8 colour mode, and a record without colour keeps its mode.
   an address cut to three bytes is still the same address; `storage` goes on above the
   line, and nothing is kept there. The region opens only if it lies after the slices and
   inside the partition, which a test checks against `partitions-p4.csv` and the start
-  against the partition found. The slices end at `0xF08000` and may grow up to the
-  region, at `0xFE0000`: 864 KiB. Its header is written after the data, so a
+  against the partition found. The slices end at `0xF12000` and may grow up to the
+  region, at `0xFE0000`: 824 KiB. Its header is written after the data, so a
   torn upload leaves no package, and it is not part of a configuration export.
 - Physical devices are stored in banks of four short addresses, and a bank that loads is
   authoritative for its addresses even when it is empty. The registry never writes the
@@ -221,8 +221,8 @@ record in a DT8 colour mode, and a record without colour keeps its mode.
 - A record that changes short address (an address change, a device replacement) dirties
   the bank it left as well as the bank it joined: flushing only the destination would
   leave a stale copy that hydration restores as a second record for the same gear.
-- The rules document is persisted by the rules runtime in its own slices (three source
-  banks and a manifest), written from its own single-writer worker.
+- The rules worker alone writes the rules document's slices (three source banks and a
+  manifest), the [rooms](../product-design/runtime-modules/rooms/README.md) worker `rooms`.
 
 ### Versions
 

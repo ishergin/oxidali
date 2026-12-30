@@ -1,10 +1,11 @@
 use serde::Serialize;
 
-pub const WORST_COMMAND_SUBSCRIBERS: usize = 10;
+pub const WORST_COMMAND_SUBSCRIBERS: usize = 11;
 pub const WORST_CONFIRMATION_SUBSCRIBERS: usize = 7;
-pub const WORST_EVENT_SUBSCRIBERS: [&str; 15] = [
+pub const WORST_EVENT_SUBSCRIBERS: [&str; 16] = [
     "registry", "display", "operation_tracker", "apply_orchestrator", "fanout_projector", "hcl_scheduler", "poller",
     "rules", "mqtt_bridge", "ws_fanout", "arbitration", "arb-supervisor", "replication", "cluster", "button_update",
+    "rooms",
 ];
 
 #[cfg(test)]

@@ -6,10 +6,9 @@ use dali2rust_contracts::msg::HclOverrideClearCommand;
 use dali2rust_contracts::SOURCE_ID_UNSPECIFIED;
 use dali2rust_domain::registry::{HclHoldsPort, HclHoldsView, HclOverrideReadPort};
 
-use crate::http::dispatcher::dispatch_and_wait_for_success;
+use crate::http::dispatcher::{dispatch_and_wait_for_success, ApiBusContext};
 use crate::http::handler::ApiHandler;
 use crate::http::handlers::common::{json_err, json_stream_dto};
-use crate::http::handlers::hcl::HclBusContext;
 use crate::http::handlers::hcl_validate::schedule_id_path;
 use crate::http::handlers::resource_surface::declare_handler_shell;
 use dali2rust_views::http::hcl_state::{hcl_holds_dto, hcl_override_view_to_dto, HclScheduleHttpState};
@@ -85,7 +84,7 @@ impl ApiHandler for HclHoldsGetHandler {
 declare_handler_shell! {
     HclOverrideDeleteHandler {
         state: Arc<dyn HclScheduleHttpState>,
-        bus: HclBusContext,
+        bus: ApiBusContext,
     }
 }
 

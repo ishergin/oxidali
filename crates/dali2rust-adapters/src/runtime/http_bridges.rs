@@ -305,6 +305,7 @@ impl ForeignSliceOwner for ForeignSliceBridge {
             SliceKey::ControllerSettings => crate::runtime::time_settings::validate_settings_slice(bytes),
             SliceKey::Rules { bank } => dali2rust_rules_runtime::runtime::persistence::validate_bank(bank, bytes)
                 .map_err(str::to_string),
+            SliceKey::Rooms => dali2rust_rooms_runtime::validate_rooms_slice(bytes),
             other => Err(format!("no owner reads {}", other.label())),
         }
     }

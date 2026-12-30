@@ -17,7 +17,7 @@ pub const MAX_KELVIN: u16 = 10_000;
 pub const MAX_ON_SECONDS: u32 = 24 * 60 * 60;
 pub const MINUTES_PER_DAY: u16 = 24 * 60;
 const HOLD: KeyGesture = KeyGesture::Button(ButtonEvent::LongPressStart);
-const MAX_LEVEL: u8 = dali2rust_button_record::step::LEVEL_MAX;
+pub(crate) const MAX_LEVEL: u8 = dali2rust_button_record::step::LEVEL_MAX;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum KeyTarget {
@@ -36,7 +36,7 @@ impl KeyTarget {
         }
     }
 
-    fn is_valid(self) -> bool {
+    pub(crate) fn is_valid(self) -> bool {
         let numbered = match self {
             Self::Lamp { id, .. } => id < VIRTUAL_LAMP_COUNT,
             Self::Group { id, .. } => id < GROUP_COUNT,
@@ -170,7 +170,7 @@ fn lights_if_set(level: Option<u8>) -> bool {
     level.is_none_or(lights)
 }
 
-fn named(valid: bool, field: &str) -> Result<(), String> {
+pub(crate) fn named(valid: bool, field: &str) -> Result<(), String> {
     if valid { Ok(()) } else { Err(field.to_owned()) }
 }
 

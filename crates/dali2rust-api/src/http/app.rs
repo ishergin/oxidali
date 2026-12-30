@@ -66,6 +66,11 @@ pub enum RouteKey {
     HclScheduleDelete,
     HclOverrideGet,
     HclOverrideDelete,
+    RoomsList,
+    RoomCreate,
+    RoomGet,
+    RoomPut,
+    RoomDelete,
     SettingsPollerGet,
     SettingsPollerPatch,
     SettingsDisplayGet,
@@ -411,6 +416,11 @@ const ROUTE_TABLE: &[(RouteKey, HttpMethod, &str)] = &[
         HttpMethod::Delete,
         "/api/v1/hcl-schedules/{schedule_id}/override",
     ),
+    (RouteKey::RoomsList, HttpMethod::Get, "/api/v1/rooms"),
+    (RouteKey::RoomCreate, HttpMethod::Post, "/api/v1/rooms"),
+    (RouteKey::RoomGet, HttpMethod::Get, "/api/v1/rooms/{room_id}"),
+    (RouteKey::RoomPut, HttpMethod::Put, "/api/v1/rooms/{room_id}"),
+    (RouteKey::RoomDelete, HttpMethod::Delete, "/api/v1/rooms/{room_id}"),
     (
         RouteKey::SettingsPollerGet,
         HttpMethod::Get,
@@ -828,6 +838,9 @@ const PAIR_CONFIG_ROUTES: &[RouteKey] = &[
     RouteKey::HclScheduleCreate,
     RouteKey::HclSchedulePatch,
     RouteKey::HclScheduleDelete,
+    RouteKey::RoomCreate,
+    RouteKey::RoomPut,
+    RouteKey::RoomDelete,
     RouteKey::SettingsPollerPatch,
     RouteKey::PoliciesPatch,
     RouteKey::ConfigSlicePut,
@@ -872,7 +885,7 @@ mod route_table_tests {
 
     #[test]
     fn route_table_is_complete_and_unique() {
-        assert_eq!(ROUTE_TABLE.len(), 162, "route table row count");
+        assert_eq!(ROUTE_TABLE.len(), 167, "route table row count");
         let mut keys = HashSet::new();
         let mut routes = HashSet::new();
         for (key, method, path) in ROUTE_TABLE {
@@ -1001,6 +1014,7 @@ mod pair_gate_tests {
             }
             K::ScenePatch | K::SceneMatrixPatch | K::SceneMatrixPut => ThePairs(&[SCENE]),
             K::HclScheduleCreate | K::HclSchedulePatch | K::HclScheduleDelete => ThePairs(&[SliceKey::HclSchedules]),
+            K::RoomCreate | K::RoomPut | K::RoomDelete => ThePairs(&[SliceKey::Rooms]),
             K::SettingsPollerPatch => ThePairs(&[SliceKey::PollerSettings]),
             K::PoliciesPatch => ThePairs(&[SliceKey::Policies]),
             K::ConfigSlicePut => ThePairs(&[DEVICES, LAMPS, GROUPS, SCENE, INPUTS]),

@@ -14,7 +14,7 @@ use dali2rust_api::http::handlers::static_assets::StaticAsset;
 use dali2rust_api::http::router::Router;
 use dali2rust_button_update_runtime::shared::ButtonUpdates;
 use dali2rust_button_update_runtime::worker::ButtonUpdateSeams;
-use dali2rust_bus::{BusConfig, BusId, BusPublisher};
+use dali2rust_bus::{BusConfig, BusId, BusPublisher, BusSubscriberRx};
 pub use dali2rust_cluster_runtime::{
     fixed_boot_epoch, mixed_boot_epoch, wall_clock_now, ClusterComposition, EpochSource,
 };
@@ -27,6 +27,8 @@ use dali2rust_platform::dali::DaliTransport;
 use dali2rust_platform::slice_store::SliceStore;
 use dali2rust_redundancy_runtime::{PersistedConfigMark, WakeOnPersistSliceStore};
 pub use dali2rust_registry_runtime::RegistryStore;
+use dali2rust_rooms_runtime::{spawn_rooms_worker, RoomsStore, RoomsWorkerSeams};
+use dali2rust_views::http::rooms_state::RoomsHttpState;
 pub use dali2rust_ws_runtime::{
     spawn_ws_worker, RegisterRejected, WsCounters, WsHub, WsHubConfig, WsSink, WsSinkError,
     WsWorkerPorts, MAX_WS_CLIENTS,
@@ -159,7 +161,7 @@ pub fn build_router_with_bus_and_transport<T: DaliTransport + Send + 'static>(
     let controller_summary = controller_summary_source(&booted, rest.gauges.link.clone(), &cluster_seams);
     let (workers, read_models) =
         spawn_fleet((version, transport, hardware_display), &mut booted, &rest, &clock, cluster_seams);
-    let rules = rules_http_deps(&booted);
+    let (rules, rooms) = (rules_http_deps(&booted), rooms_http_state(&booted));
     let router = assemble_router(
         RouterParts {
             version,
@@ -172,6 +174,7 @@ pub fn build_router_with_bus_and_transport<T: DaliTransport + Send + 'static>(
             read_models,
             controller_summary,
             rules,
+            rooms,
         },
         &workers,
     );
@@ -193,7 +196,7 @@ fn spawn_fleet<T: DaliTransport + Send + 'static>(
     clock: &Arc<dyn dali2rust_platform::clock::Clock>,
     cluster_seams: ClusterSeams,
 ) -> (workers::SpawnedWorkers, ReadModelPorts) {
-    let WorkerChannels { pipeline, services, ws_ev, cluster } =
+    let WorkerChannels { pipeline, services, ws_ev, cluster, rooms } =
         booted.bus.channels.take().expect("worker inboxes taken twice");
     let ws_ev = ws_ev.attach(&booted.bus.publisher);
     let inputs = worker_inputs(rest, booted, hardware_display, (pipeline, services), &cluster_seams);
@@ -210,7 +213,21 @@ fn spawn_fleet<T: DaliTransport + Send + 'static>(
     );
     workers.ws_worker = Some(spawn_websocket_worker(&booted.ws, ws_ev, &read_models));
     workers.cluster = Some(cluster_threads);
+    workers.rooms = Some(spawn_rooms(booted, rooms));
     (workers, read_models)
+}
+
+fn spawn_rooms(booted: &BootedStack, rx: BusSubscriberRx) -> std::thread::JoinHandle<()> {
+    let seams = RoomsWorkerSeams {
+        store: Arc::clone(&booted.rooms_store),
+        lamps: Arc::clone(&booted.diagnostics_store) as _,
+        slices: booted.registry.deps.persistence_slices(),
+    };
+    spawn_rooms_worker(rx, booted.bus.publisher.clone(), seams)
+}
+
+fn rooms_http_state(booted: &BootedStack) -> RoomsHttpState {
+    RoomsHttpState { rooms: Arc::clone(&booted.rooms_store) as _, lamps: Arc::clone(&booted.diagnostics_store) as _ }
 }
 
 fn spawn_cluster_slice(
@@ -382,6 +399,7 @@ struct BootedStack {
     scheduling: SchedulingDeps,
     diagnostics_store: Arc<RegistryStore>,
     rules_store: Arc<dali2rust_rules_runtime::RulesStore>,
+    rooms_store: Arc<RoomsStore>,
     diagnostics_slots: Arc<dali2rust_api::confirmation_bridge::PendingConfirmationSlots>,
     interactive: Arc<dali2rust_platform::dali::WireActivity>,
     ws: WsWiring,
@@ -522,8 +540,6 @@ fn boot_stack(args: BootArgs) -> Box<BootedStack> {
     let bus = spawn_bus_subscribers(args.bus_config, args.bus_id, Arc::clone(&interactive));
     let dispatch = HttpBusDispatch::for_bus(args.bus_config, args.bus_id, bus.publisher.clone());
     let (clock_wiring, registry, persisted) = boot_clock_and_registry(&args, &bus);
-    let diagnostics_store = Arc::clone(&registry.deps.store);
-    let diagnostics_slots = Arc::clone(&dispatch.slots);
     let rules_store = Arc::new(dali2rust_rules_runtime::RulesStore::new());
     let mqtt = boot_mqtt(
         args.mqtt_client, args.adapter_count, args.version, &registry, &bus, &dispatch, &rules_store,
@@ -542,12 +558,13 @@ fn boot_stack(args: BootArgs) -> Box<BootedStack> {
         bus_id: args.bus_id,
         adapter_count: args.adapter_count,
         bus,
+        diagnostics_slots: Arc::clone(&dispatch.slots),
         dispatch,
+        diagnostics_store: Arc::clone(&registry.deps.store),
         registry,
         scheduling,
-        diagnostics_store,
-        diagnostics_slots,
         rules_store,
+        rooms_store: Arc::new(RoomsStore::new()),
         interactive,
         ws: wire_websocket(),
         mqtt: Mutex::new(mqtt),

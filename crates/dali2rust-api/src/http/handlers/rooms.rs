@@ -1,0 +1,153 @@
+use std::collections::HashMap;
+use std::io::Write;
+use std::sync::Arc;
+
+use dali2rust_contracts::msg::{ErrorCode, RoomCommitCommand, RoomDeleteCommand, RoomStageCommand};
+use dali2rust_domain::rooms::{
+    is_a_room_id, room_bytes, room_chunks, Room, RoomRefusal, Rooms, RoomsTable, RoomsTrouble, LAST_ROOM_ID, MAX_ROOMS, MAX_ROOM_ROWS,
+};
+use dali2rust_views::http::rooms_state::{parse_new_room, parse_room_save, parse_seen_revision, RoomsHttpState};
+use dali2rust_views::http::types::HttpResponse;
+use serde_json::{json, Value};
+
+use crate::http::dispatcher::{dispatch_and_wait_for_success, publish_series_and_wait_for_success, ApiBusContext};
+use crate::http::handler::ApiHandler;
+use crate::http::handlers::common::{json_err, json_stream_dto, parse_body_object, parse_resource_id_param, serialize_or_log};
+
+type Answer = Result<HttpResponse, HttpResponse>;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RoomsRoute {
+    List,
+    Create,
+    Get,
+    Put,
+    Delete,
+}
+
+pub struct RoomsHandler {
+    bus: ApiBusContext,
+    state: RoomsHttpState,
+    route: RoomsRoute,
+}
+
+impl ApiHandler for RoomsHandler {
+    fn handle_request(&self, _method: &str, _path: &str, body: &[u8], params: &HashMap<String, String>) -> HttpResponse {
+        self.act(body, params).unwrap_or_else(|refusal| refusal)
+    }
+}
+
+impl RoomsHandler {
+    pub const fn new(bus: ApiBusContext, state: RoomsHttpState, route: RoomsRoute) -> Self {
+        Self { bus, state, route }
+    }
+
+    fn act(&self, body: &[u8], params: &HashMap<String, String>) -> Answer {
+        match self.route {
+            RoomsRoute::List => Ok(self.list()),
+            RoomsRoute::Create => self.create(body),
+            RoomsRoute::Get => self.shown(room_id(params)?),
+            RoomsRoute::Put => self.put(room_id(params)?, body),
+            RoomsRoute::Delete => self.delete(room_id(params)?, body),
+        }
+    }
+
+    fn list(&self) -> HttpResponse {
+        let state = self.state.clone();
+        HttpResponse::json_stream(200, Box::new(move |out: &mut dyn Write| state.write_all(out)))
+    }
+
+    fn shown(&self, id: u8) -> Answer {
+        if let Some(room) = self.state.room(id) {
+            return Ok(json_stream_dto(room));
+        }
+        self.read_table()?;
+        Err(refused(&RoomRefusal::Unknown))
+    }
+
+    fn read_table(&self) -> Result<Arc<RoomsTable>, HttpResponse> {
+        let table = self.state.table();
+        if table.trouble == Some(RoomsTrouble::Unreadable) {
+            return Err(json_err(503, ErrorCode::StoreFailed.rest_name()));
+        }
+        Ok(table)
+    }
+
+    fn create(&self, body: &[u8]) -> Answer {
+        let body = parse_body_object(body, &["name"], &["id", "revision", "off_order", "pause_ms", "rows"])?;
+        let room = parse_new_room(&body).map_err(wrong_field)?;
+        let table = self.read_table()?;
+        let id = table.rooms.free_id().map_err(|refusal| refused(&refusal))?;
+        self.write(&table.rooms, id, room, None)
+    }
+
+    fn put(&self, id: u8, body: &[u8]) -> Answer {
+        let body = parse_body_object(body, &["revision", "name", "off_order", "pause_ms", "rows"], &["id"])?;
+        let save = parse_room_save(&body).map_err(wrong_field)?;
+        let table = self.read_table()?;
+        table.rooms.check_seen(id, Some(save.revision)).map_err(|refusal| refused(&refusal))?;
+        self.write(&table.rooms, id, save.room, Some(save.revision))
+    }
+
+    #[inline(never)]
+    fn write(&self, rooms: &Rooms, room_id: u8, room: Room, seen_revision: Option<u32>) -> Answer {
+        let (bytes, revision) = (room_bytes(&room), room.revision());
+        rooms.with(room_id, room, &self.state.lamps()).map_err(|refusal| refused(&refusal))?;
+        let corr = self.bus.correlation.next_id();
+        let total_len = u16::try_from(bytes.len()).unwrap_or(u16::MAX);
+        let commit = self.bus.frame(corr, RoomCommitCommand { room_id, total_len, revision, seen_revision });
+        let stages = room_chunks(&bytes).map(|(chunk_index, bytes)| self.bus.frame(corr, RoomStageCommand { chunk_index, bytes }));
+        let frames = stages.chain(std::iter::once(commit)).collect();
+        publish_series_and_wait_for_success(&self.bus.publisher, &self.bus.slots, self.bus.timeout_ms, corr, frames)?;
+        self.shown(room_id)
+    }
+
+    fn delete(&self, room_id: u8, body: &[u8]) -> Answer {
+        let body = parse_body_object(body, &["revision"], &[])?;
+        let seen_revision = parse_seen_revision(&body).map_err(wrong_field)?;
+        let table = self.read_table()?;
+        table.rooms.check_seen(room_id, Some(seen_revision)).map_err(|refusal| refused(&refusal))?;
+        let corr = self.bus.correlation.next_id();
+        let delete = self.bus.frame(corr, RoomDeleteCommand { room_id, seen_revision });
+        dispatch_and_wait_for_success(&self.bus.publisher, &self.bus.slots, corr, self.bus.timeout_ms, delete)?;
+        Ok(HttpResponse::no_content())
+    }
+}
+
+fn room_id(params: &HashMap<String, String>) -> Result<u8, HttpResponse> {
+    let id = parse_resource_id_param(params, "room_id", u16::from(LAST_ROOM_ID))?;
+    is_a_room_id(id).then_some(id).ok_or_else(|| json_err(400, ErrorCode::InvalidResourceId.rest_name()))
+}
+
+fn wrong_field(field: String) -> HttpResponse {
+    refused(&RoomRefusal::Field(field))
+}
+
+fn refused(refusal: &RoomRefusal) -> HttpResponse {
+    let code = refusal.code();
+    let status = match code {
+        ErrorCode::NotFound => return json_err(404, code.rest_name()),
+        ErrorCode::InvalidValue => 422,
+        _ => 409,
+    };
+    let message = if let RoomRefusal::Field(field) = refusal { field } else { refusal.name() };
+    let mut body = json!({ "error": code.rest_name(), "message": message });
+    if let Some(field) = refusal.field() {
+        body["field"] = json!(field);
+    }
+    name_what_is_in_the_way(refusal, &mut body);
+    HttpResponse::json(status, serialize_or_log(&body))
+}
+
+fn name_what_is_in_the_way(refusal: &RoomRefusal, body: &mut Value) {
+    match refusal {
+        RoomRefusal::NameTaken { room } | RoomRefusal::LightTaken { room, .. } => body["room_id"] = json!(room),
+        RoomRefusal::LampTaken { lamp, room, .. } => {
+            body["lamp"] = json!({ "adapter_id": lamp.adapter_id, "id": lamp.id });
+            body["room_id"] = json!(room);
+        }
+        RoomRefusal::TooManyRooms => body["limit"] = json!(MAX_ROOMS),
+        RoomRefusal::TooManyRows => body["limit"] = json!(MAX_ROOM_ROWS),
+        RoomRefusal::Field(_) | RoomRefusal::Unknown | RoomRefusal::Stale | RoomRefusal::LightUnknown { .. } => {}
+    }
+}
