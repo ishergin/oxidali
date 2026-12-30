@@ -13,7 +13,8 @@ node sends only to its own subnet's broadcast address, so no datagram leaves the
 | `segment.sh up\|down N`, `impair\|clear\|cut\|mend` | the bridge `dalisim0` (`10.77.0.1`) and namespaces `dalisim0…N-1` at `10.77.0.10…`; loss, delay and a cut link |
 | `nodes.sh start\|start-one\|stop-one\|stop` | a host dev server per namespace: its console on a FIFO `n<i>/ctl`, its output in `n<i>/log`, its slices in `n<i>/data` |
 | `driver.py` | the scenarios over REST and the consoles; writes `report.json` |
-| `run.sh BINARY RUN_DIR N [SCENARIO…]` | segment up, nodes up, driver, everything down |
+| `load.py`, `automation.py`, `processor.py`, `measure.py` | latency and load on the same fleet, the loads of rules, scenes and schedules, the processor time, and the instruments of all; writes `report.json` |
+| `run.sh BINARY RUN_DIR N [SCENARIO…]` | segment up, nodes up, driver, everything down; `DALI_SIM_DRIVER=load.py` runs the loads in place of the scenarios |
 
 ```bash
 cargo build -p dali2rust-adapters --example host_dev_server
@@ -52,6 +53,48 @@ Two processes share no DALI wire: in `pair` the console command `controller 1 on
 standby plays its primary's answer to the arbitration question, so the scenario proves the
 network's half of a pair, and the lamps of the two are not the same lamps. The pair on one
 wire is proved by `tests/dali2rust-bdd/features/redundancy/pair-on-one-line.feature`.
+
+## Latency and load
+
+`load.py` scans and binds every node, puts all lamps into one channel and eight lamps of
+every node into a zone of each node, turns the line time on, and then runs, in order:
+`single` (one level at a time from every node in turn), `button` (a wall button of one
+node drives its own lamp, then every lamp of the house, then the same with the button's
+events kept from the neighbours), `kinds` (level, temperature, both, colour),
+`background` (levels over a poller, open pages and both), `sliders` (one, two, four and
+eight zones dragged at once), `page` (page requests to a node while a hand drags there),
+`echo` (the WebSocket frames one command brings to an open page), `lamps` (every lamp
+commanded by itself, by its own node and by one node for all), `contest` (two nodes
+command one channel within 60 ms), `loss` (1, 5, 10 and 20 % of the datagrams lost),
+`storm` (48 hands without a pause, then one command), `rooms` (a full table of rooms),
+the automation loads below, `processor` (the processor time one command, key, page read
+and second of polling take in the asked node and in its neighbour, whole and by thread)
+and `long` (levels over a poller and open pages for `--long-s` seconds, with the memory of
+the nodes).
+
+The automation loads bring rules, scenes and schedules up to a controller's limits, and
+each takes its rules and schedules away when it ends, while the scenes stay: `watch` (64 rules on every node hear every lamp
+and never act), `answer` (one key answered by one rule, by the last of 64, by 64 rules
+of one node and by 512 of all), `quarrel` (rules of two nodes, then 512 of all, answer
+one key with different levels of the same channels), `steps` (one rule goes through the
+zones with a pause between them), `pauses` (64 rules of one node pause at once, twice
+what the engine keeps waiting, so half lose their second step), `chain` (a rule's lamp
+wakes the next rule), `scenes` (64 lamps programmed beside house commands, 16 cluster
+scenes recalled one by one and at once), `schedules` (a moving curve for each group no
+channel holds, seven a node, over two ticks; those groups are empty, so only the wire
+carries it) and `all-scenarios` (rules, schedules, a scene and the poller together, over
+a tick).
+
+A latency runs from the request to the end of the frame on each line, taken from the
+node's own `trace`, so every node is measured by one clock. The host server accepts a
+new connection only every 50 ms, so the loads open theirs before the clock starts and
+keep them; a load that opens one per request measures that poll. What this does not show
+is the board: its Ethernet driver, its flash, its ten sockets and its own processor. The
+`processor` load counts this computer's microseconds, so it compares one kind of work with
+another and needs the `--release` build, whose optimisation is the firmware's. A press
+is counted from the event, so the button's own frame and the settling after it are not
+in it. An unanswered question holds the simulated line up to 10 ms longer than a real
+one.
 
 The simulated gear is not persisted: a node that restarts finds empty gear, so `silent`
 judges presence and the stored parts, not the wire.
