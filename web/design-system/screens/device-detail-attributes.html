@@ -114,6 +114,8 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
   border: 1px solid var(--border-strong); border-radius: var(--radius-sm);
   font-size: 12px; min-width: 158px; flex: none; }
 .attr .v select.attr-enum option { background: var(--raised); color: var(--text); }
+.attr .v select.attr-enum.short { min-width: 72px; } .attr .v input.n { width: 44px; } .attr .by { color: var(--text-faint); font-size: 11px; }
+.roomlink { color: inherit; font-family: var(--font); }
 .attr .note { grid-column: 2 / -1; font-size: 11px; color: var(--text-faint); text-align: right; }
 .attr .src { justify-self: end; }
 .attr.controls { grid-template-columns: 1fr auto 0; }
@@ -188,8 +190,17 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
            labelled as the delegation it is, the mirror image of the note on
            the extended row below. -->
       <div class="attr"><span class="k">Fade time</span><span class="v"><select class="attr-enum"><option>0 &mdash; extended fade time</option><option selected>1.0 s</option><option>1.4 s</option><option>2.0 s</option><option>2.8 s</option><option>&hellip;</option><option>90.5 s</option></select></span><span class="src readback"><span class="dot"></span>readback · 12 s</span></div>
-      <div class="attr"><span class="k">Fade rate</span><span class="v"><input value="7"><span class="unit"></span></span><span class="src readback"><span class="dot"></span>readback · 12 s</span></div>
-      <div class="attr"><span class="k">Extended fade time</span><span class="v"><input value="3000"><span class="unit">ms</span></span><span class="src readback"><span class="dot"></span>readback · 12 s</span><span class="note">dormant while fade time ≠ 0</span></div>
+      <!-- The extended fade time is two numbers on the wire, a base of 1 to 16 and a
+           multiplier (IEC 62386-102), so it is asked for as those two: every choice
+           is a value the gear can hold, and nothing typed is rounded behind the operator's
+           back. The fade rate is fifteen values and is read as the time from dim to full;
+           the number stays beside it, because a sniffer and a data sheet speak in it. The
+           page of a room has the same three choices. -->
+      <div class="attr"><span class="k">Extended fade time</span><span class="v"><input value="3" class="n" aria-label="Extended fade time, 1 to 16"><span class="by">&times;</span><select class="attr-enum short" aria-label="Extended fade time, unit"><option>none</option><option selected>0.1 s</option><option>1 s</option><option>10 s</option><option>1 min</option></select></span><span class="src readback"><span class="dot"></span>readback · 12 s</span><span class="note">0.3 s · dormant while fade time ≠ 0</span></div>
+      <div class="attr"><span class="k">Fade rate</span><span class="v"><select class="attr-enum"><option>5 &mdash; 2.8 s, dim to full</option><option>6 &mdash; 4.0 s, dim to full</option><option selected>7 &mdash; 5.7 s, dim to full</option><option>8 &mdash; 8.0 s, dim to full</option><option>&hellip;</option></select></span><span class="src readback"><span class="dot"></span>readback · 12 s</span></div>
+      <!-- A lamp of a room keeps whatever is written here. The room has no fade of its own
+           to compare with; its page writes all its lamps at once, and the row leads there. -->
+      <div class="attr"><span class="k">Room</span><span class="v plain"><a class="roomlink" href="#room">зал</a></span><span></span><span class="note">the fade of all its lamps at once is written there</span></div>
       <!-- §9.6 dimming bounds. The gear may legally CLAMP: min lands in
            [PHM, maxLevel], max in [minLevel, 254], so the value shown after a
            write is the CONFIRMED readback — what the gear accepted, not what
