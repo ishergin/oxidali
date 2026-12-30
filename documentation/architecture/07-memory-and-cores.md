@@ -121,7 +121,7 @@ unless named.
 | `HYDRATION_WORKER` | 48 KiB | One-shot boot hydration, joined; `registry-reload`, started by the first slice import (import, replication) or re-read of a held slice, and kept |
 | `HTTPD_TASK_STACK_BYTES` (adapters) | 20 KiB | The one httpd task |
 | `OTA_UPDATE_STACK` | 16 KiB | One update, spawned fallibly when it starts |
-| `COMMAND_WORKER_STACK` | 12 KiB | Deep executors: DALI worker, rules worker |
+| `COMMAND_WORKER_STACK` | 12 KiB | Deep executors: DALI worker, rules worker, rooms worker |
 | `STATE_WORKER_STACK` | 10 KiB | Workers that own state and build views: registry, operation tracker |
 | `EVENT_WORKER_STACK` | 8 KiB | Workers that route small payloads: projector, sniffer translator, apply orchestrator, HCL, poller, WebSocket, MQTT, replication, the cluster's `cluster_tx` and `cluster_rx`, whose datagram buffers are in PSRAM, and its `cluster_relay` runner, started at the first relayed write and kept; the boot verifier; the `ws-client` senders of the WebSocket clients ([02](02-runtime-and-threading.md)), up to 64 KiB under the four-client cap and kept once started |
 | `RING_CONSUMER_STACK` | 8 KiB | Ring and driver pollers: `dali-sniff`, IP watcher |

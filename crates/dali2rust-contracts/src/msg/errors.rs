@@ -32,6 +32,7 @@ pub enum ErrorCode {
     ReadContended = 24,
     PolicyException = 25,
     UnknownDevice = 26,
+    StoreFailed = 27,
 }
 
 impl ErrorCode {
@@ -64,6 +65,7 @@ impl ErrorCode {
             Self::ReadContended => "read_contended",
             Self::PolicyException => "policy_exception",
             Self::UnknownDevice => "unknown_device",
+            Self::StoreFailed => "store_failed",
         }
     }
 }

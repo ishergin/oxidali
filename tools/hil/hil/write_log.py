@@ -23,6 +23,7 @@ FIELDWISE = (
     (re.compile(r"(policies|time)"), "%s"),
 )
 WHOLE = (
+    (re.compile(r"rooms/([0-9]+)"), "room/%s", EVERY),
     (re.compile(r"(rules)"), "%s", EVERY),
     (re.compile(r"hcl-schedules/([^/]+)/override"), "hcl_override/%s", EVERY),
     (re.compile(r"adapters/[0-9]+/physical-devices/([0-9]+)/target-state"), "shown/%s", EVERY),
@@ -35,7 +36,8 @@ WHOLE = (
 GROUP_MATRIX = re.compile(r"adapters/[0-9]+/group-membership-matrix")
 SCENE_MATRIX = re.compile(r"adapters/[0-9]+/scenes/([0-9]+)/matrix")
 CREATED = ((re.compile(r"hcl-schedules"), "hcl/%s", "schedule_id"),
-           (re.compile(r"adapters/[0-9]+/virtual-lamps"), "vl/%s", "virtual_lamp_id"))
+           (re.compile(r"adapters/[0-9]+/virtual-lamps"), "vl/%s", "virtual_lamp_id"),
+           (re.compile(r"rooms"), "room/%s", "id"))
 INDIRECT = (re.compile(r"rules/[^/]+/run"), re.compile(r"hcl-schedules(/[^/]+(/override)?)?"),
             re.compile(r"time"))
 RESTART_ROUTE = re.compile(r"redundancy/switchover|firmware/updates")

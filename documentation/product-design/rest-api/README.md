@@ -58,6 +58,7 @@ Rust DTO в `crates/dali2rust-views` (они канон); шинная стор�
 | [Groups](resources/groups.md) | `/adapters/{id}/groups/…`, `/adapters/{id}/group-membership-matrix` |
 | [Scenes](resources/scenes.md) | `/adapters/{id}/scenes/…` |
 | [HCL schedules](resources/hcl.md) | `/hcl-schedules/…` |
+| [Rooms](resources/rooms.md) | `/rooms[/{id}]` |
 | [Input devices](resources/input-devices.md) | `/adapters/{id}/input-devices/…` |
 | [Key actions](resources/input-device-keys.md) | `/adapters/{id}/input-devices/{short}/keys/…` |
 | [Rules](resources/rules.md) | `/rules`, `/rules/parse`, `/rules/{name}[/run]` |

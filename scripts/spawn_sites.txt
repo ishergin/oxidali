@@ -33,6 +33,7 @@ crates/dali2rust-redundancy-runtime/src/runtime/arbitration_worker.rs        arb
 crates/dali2rust-redundancy-runtime/src/runtime/replication.rs               replication               boot     config pull worker, started with the bus workers
 crates/dali2rust-redundancy-runtime/src/runtime/supervisor.rs                arb-supervisor            boot     arbitration supervisor, started with the bus workers
 crates/dali2rust-registry-runtime/src/runtime/registry_worker/mod.rs         registry_worker           boot     the registry's single writer, started with the bus workers
+crates/dali2rust-rooms-runtime/src/runtime/worker.rs                         rooms-worker              boot     rooms worker, started with the bus workers
 crates/dali2rust-rules-runtime/src/runtime/worker.rs                         rules-worker              boot     rules worker, started with the bus workers
 crates/dali2rust-test-support/src/peer.rs                                    thread::spawn             host     fake peer controller of host tests; the crate is never linked into the firmware
 crates/dali2rust-ws-runtime/src/runtime/worker.rs                            ws_worker                 boot     WebSocket fan-out, spawned last from the bus workers

@@ -23,6 +23,7 @@ pub struct BusStackRuntime {
     pub(crate) _ws_worker: Option<std::thread::JoinHandle<()>>,
     pub(crate) _mqtt_worker: Option<std::thread::JoinHandle<()>>,
     _cluster: Option<dali2rust_cluster_runtime::ClusterWorkerThreads>,
+    _rooms: Option<std::thread::JoinHandle<()>>,
 }
 
 impl BusStackRuntime {
@@ -48,6 +49,7 @@ impl BusStackRuntime {
             _ws_worker: workers.ws_worker,
             _mqtt_worker: workers.mqtt,
             _cluster: workers.cluster,
+            _rooms: workers.rooms,
         }
     }
 

@@ -163,6 +163,7 @@ fn refusal_naming(code: ErrorCode, message: &str) -> Option<HttpResponse> {
         ErrorCode::Conflict => gate_refusal(message),
         ErrorCode::NotFound => json_err(404, code.rest_name()),
         ErrorCode::InvalidResourceId => json_err(400, code.rest_name()),
+        ErrorCode::StoreFailed => json_err(503, code.rest_name()),
         _ => return None,
     })
 }
@@ -654,6 +655,7 @@ mod tests {
             (executed, Some(ErrorCode::Superseded), "", (409, "superseded")),
             (executed, Some(ErrorCode::VlUnbound), "", (422, "vl_unbound")),
             (executed, Some(ErrorCode::UnknownDevice), "", (422, "unknown_device")),
+            (executed, Some(ErrorCode::StoreFailed), "", (503, "store_failed")),
             (executed, Some(ErrorCode::InvalidValue), "", (422, "invalid_value")),
             (executed, Some(ErrorCode::ConfirmationTimeout), "", (504, "confirmation_timeout")),
             (executed, Some(ErrorCode::NotFound), "", (404, "not_found")),

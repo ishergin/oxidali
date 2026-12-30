@@ -99,6 +99,7 @@ verify:
     python3 scripts/verify_issue_ids.py
     bash scripts/verify_bdd_ids.sh
     bash scripts/verify_bdd_coverage.sh
+    python3 scripts/verify_room_cases.py
     bash scripts/verify_bdd_layers.sh
     bash scripts/verify_no_bdd_production_hooks.sh
     bash scripts/verify_runtime_boundaries.sh

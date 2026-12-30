@@ -1,6 +1,6 @@
 use dali2rust_platform::slice_store::SliceKey;
 
-use self::Owner::{Controller, Redundancy, Registry, Rules};
+use self::Owner::{Controller, Redundancy, Registry, Rooms, Rules};
 use self::Reach::{ThisUnit, Transferred};
 use self::Shape::{Banked, PerAdapter, Single};
 
@@ -12,6 +12,7 @@ pub(crate) enum Owner {
     Controller,
     Rules,
     Redundancy,
+    Rooms,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -66,6 +67,7 @@ pub(crate) const fn facts(key: SliceKey) -> SliceFacts {
         SliceKey::PairEdits => of(Redundancy, ThisUnit, Single),
         SliceKey::ControllerSettings => of(Controller, Transferred, Single),
         SliceKey::Rules { .. } => of(Rules, Transferred, Banked),
+        SliceKey::Rooms => of(Rooms, Transferred, Single),
     }
 }
 

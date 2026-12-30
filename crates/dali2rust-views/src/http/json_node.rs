@@ -13,6 +13,10 @@ impl<'a> Node<'a> {
         }
     }
 
+    pub(super) const fn body(object: &'a Map<String, Value>) -> Self {
+        Self { path: String::new(), object }
+    }
+
     pub(super) fn only(&self, fields: &[&str]) -> Result<(), String> {
         match self.object.keys().find(|key| !fields.contains(&key.as_str())) {
             Some(key) => Err(self.at(key)),
@@ -21,7 +25,7 @@ impl<'a> Node<'a> {
     }
 
     pub(super) fn at(&self, name: &str) -> String {
-        format!("{}.{name}", self.path)
+        if self.path.is_empty() { name.to_owned() } else { format!("{}.{name}", self.path) }
     }
 
     pub(super) fn read<T>(&self, name: &str, read: impl FnOnce(&'a Value) -> Option<T>) -> Result<T, String> {
@@ -37,6 +41,11 @@ impl<'a> Node<'a> {
             None | Some(Value::Null) => Ok(None),
             Some(_) => self.number(name).map(Some),
         }
+    }
+
+    pub(super) fn number_or_told_null<T: TryFrom<u64>>(&self, name: &str) -> Result<Option<T>, String> {
+        self.read(name, Some)?;
+        self.number_or_null(name)
     }
 
     pub(super) fn flag(&self, name: &str) -> Result<bool, String> {

@@ -437,7 +437,9 @@ face in force is the lowest live node whose flag is on.
   WebSocket snapshot ceilings carry them: `STATS_SNAPSHOT_CEILING_BYTES` 8832 against a
   measured worst case of 8775 with the relay's four counters, the rules' cluster commands
   and the face's refused commands — the smallest 8768 + 64·k that holds it, k = 1 —
-  `DIAGNOSTICS_SNAPSHOT_CEILING_BYTES` 8896 against 8861 — 8832 + 64·k, k = 1. The status resource goes out
+  `DIAGNOSTICS_SNAPSHOT_CEILING_BYTES` 8992, the measured worst case itself, with the rooms
+  worker ([ADR-040](ADR-040-one-table-of-brightness-for-rooms.md)) among the subscribers it
+  counts. The status resource goes out
   whole in one `ClusterStatus` frame, whose ceiling is 16384 against a measured worst case
   of 16321: eight nodes with the flags their pulses announce and 24 ignored boards, every
   text at its widest. The ceiling cannot grow: it equals the byte budget of one WebSocket

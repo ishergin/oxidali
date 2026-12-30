@@ -64,7 +64,7 @@ async fn set_the_indicator(world: &mut DaliWorld, key: u8, short: u8, body: Stri
     save(world, &body, &format!("/api/v1/adapters/0/input-devices/{short}/keys/{}/indicator", key - 1));
 }
 
-// KEYPAD-063 KEYPAD-053 KEYPAD-059 KEYPAD-084 KEYPAD-085 KEYPAD-134
+// KEYPAD-063 KEYPAD-053 KEYPAD-059 KEYPAD-084 KEYPAD-085 KEYPAD-134 ROOM-001 ROOM-003
 #[then(regex = r"^nothing should be sent to the lamps or the input devices for (\d+) ms$")]
 async fn wire_stays_silent(world: &mut DaliWorld, window_ms: u64) {
     let sent = || {

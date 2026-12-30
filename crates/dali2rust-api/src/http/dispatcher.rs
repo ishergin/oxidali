@@ -8,7 +8,7 @@ use crate::confirmation_bridge::{Confirmed, PendingConfirmationSlots, ReplyForma
 use crate::http::handlers::common::refusal_before_the_wire;
 use dali2rust_views::http::types::{HttpBody, HttpResponse, NO_EXTRA_HEADERS};
 use dali2rust_contracts::bus::command_envelope;
-use dali2rust_contracts::msg::DaliCommandPayload;
+use dali2rust_contracts::msg::{BusCommandPayload, DaliCommandPayload, Origin};
 
 pub use dali2rust_bus::CorrelationIdAllocator;
 
@@ -45,6 +45,25 @@ impl WireDispatchParams {
             raw_mode: true,
             raw_expects_backward,
         }
+    }
+}
+
+#[derive(Clone)]
+pub struct ApiBusContext {
+    pub publisher: BusPublisher,
+    pub slots: Arc<PendingConfirmationSlots>,
+    pub correlation: Arc<CorrelationIdAllocator>,
+    pub bus_id: BusId,
+    pub timeout_ms: u64,
+}
+
+impl ApiBusContext {
+    pub fn frame<P>(&self, correlation_id: u64, payload: P) -> BusFrame
+    where
+        BusCommandPayload: From<P>,
+    {
+        let (source, origin) = (SOURCE_ID_UNSPECIFIED, Some(Origin::Api));
+        BusFrame::command(command_envelope(source, correlation_id, self.bus_id.0, origin, payload))
     }
 }
 

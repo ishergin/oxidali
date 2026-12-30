@@ -1,0 +1,182 @@
+use dali2rust_contracts::msg::ErrorCode;
+use serde::{Deserialize, Serialize};
+
+use super::{row_field, LampSet, Placement, Room, RoomLamp, RoomLamps, RoomRow, RoomTarget, MAX_ROOMS, MAX_ROOM_ROWS};
+
+pub const FIRST_ROOM_ID: u8 = 1;
+pub const LAST_ROOM_ID: u8 = 32;
+
+const _: () = assert!((LAST_ROOM_ID - FIRST_ROOM_ID) as usize + 1 == MAX_ROOMS);
+
+#[must_use]
+pub const fn is_a_room_id(id: u8) -> bool {
+    id >= FIRST_ROOM_ID && id <= LAST_ROOM_ID
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HeldRoom {
+    pub id: u8,
+    pub room: Room,
+    pub(super) lamps: LampSet,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Rooms {
+    held: Vec<HeldRoom>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum RoomRefusal {
+    Field(String),
+    Unknown,
+    Stale,
+    NameTaken { room: u8 },
+    TooManyRooms,
+    TooManyRows,
+    LightUnknown { row: usize },
+    LampTaken { row: usize, lamp: RoomLamp, room: u8 },
+    LightTaken { row: usize, room: u8 },
+}
+
+impl RoomRefusal {
+    #[must_use]
+    pub const fn name(&self) -> &'static str {
+        match self {
+            Self::Field(_) => "room_field_invalid",
+            Self::Unknown => "room_not_found",
+            Self::Stale => "room_stale_revision",
+            Self::NameTaken { .. } => "room_name_taken",
+            Self::TooManyRooms => "rooms_limit_reached",
+            Self::TooManyRows => "room_rows_limit_reached",
+            Self::LightUnknown { .. } => "room_light_unknown",
+            Self::LampTaken { .. } => "room_lamp_taken",
+            Self::LightTaken { .. } => "room_light_taken",
+        }
+    }
+
+    #[must_use]
+    pub const fn code(&self) -> ErrorCode {
+        match self {
+            Self::Unknown => ErrorCode::NotFound,
+            Self::Field(_) | Self::LightUnknown { .. } => ErrorCode::InvalidValue,
+            Self::Stale | Self::NameTaken { .. } | Self::TooManyRooms | Self::TooManyRows => ErrorCode::Conflict,
+            Self::LampTaken { .. } | Self::LightTaken { .. } => ErrorCode::Conflict,
+        }
+    }
+
+    #[must_use]
+    pub fn field(&self) -> Option<String> {
+        match self {
+            Self::Field(field) => Some(field.clone()),
+            Self::NameTaken { .. } => Some("name".to_owned()),
+            Self::LightUnknown { row } | Self::LampTaken { row, .. } | Self::LightTaken { row, .. } => Some(row_field(*row, "target")),
+            Self::Unknown | Self::Stale | Self::TooManyRooms | Self::TooManyRows => None,
+        }
+    }
+}
+
+impl Rooms {
+    pub fn from_held(held: Vec<HeldRoom>) -> Result<Self, String> {
+        held.into_iter().try_fold(Self::default(), Self::and_then)
+    }
+
+    fn and_then(mut self, next: HeldRoom) -> Result<Self, String> {
+        let at = |field: String| format!("rooms[{}].{field}", self.held.len());
+        let in_order = self.held.last().is_none_or(|last| last.id < next.id);
+        if !in_order || !is_a_room_id(next.id) {
+            return Err(at("id".to_owned()));
+        }
+        next.room.check().map_err(at)?;
+        self.check_alone(next.id, &next.room).map_err(|refusal| refusal.name().to_owned())?;
+        self.held.push(next);
+        Ok(self)
+    }
+
+    pub fn iter(&self) -> impl Iterator<Item = &HeldRoom> {
+        self.held.iter()
+    }
+
+    #[must_use]
+    pub fn held(&self) -> &[HeldRoom] {
+        &self.held
+    }
+
+    #[must_use]
+    pub fn room(&self, id: u8) -> Option<&Room> {
+        self.held.iter().find(|one| one.id == id).map(|one| &one.room)
+    }
+
+    pub fn free_id(&self) -> Result<u8, RoomRefusal> {
+        (FIRST_ROOM_ID..=LAST_ROOM_ID).find(|id| self.room(*id).is_none()).ok_or(RoomRefusal::TooManyRooms)
+    }
+
+    pub fn check_seen(&self, id: u8, seen: Option<u32>) -> Result<(), RoomRefusal> {
+        match (self.room(id), seen) {
+            (None, Some(_)) => Err(RoomRefusal::Unknown),
+            (held, seen) if held.map(Room::revision) == seen => Ok(()),
+            _ => Err(RoomRefusal::Stale),
+        }
+    }
+
+    pub fn with(&self, id: u8, room: Room, lamps: &RoomLamps) -> Result<Self, RoomRefusal> {
+        if !is_a_room_id(id) {
+            return Err(RoomRefusal::TooManyRooms);
+        }
+        room.check().map_err(RoomRefusal::Field)?;
+        self.check_new_rows(id, &room, lamps)?;
+        self.check_alone(id, &room)?;
+        let mut held = self.held.clone();
+        match held.binary_search_by_key(&id, |one| one.id) {
+            Ok(at) => held[at].room = room,
+            Err(at) => held.insert(at, HeldRoom { id, room, lamps: LampSet::default() }),
+        }
+        Ok(Self { held }.remembering(lamps))
+    }
+
+    #[must_use]
+    pub fn without(&self, id: u8, lamps: &RoomLamps) -> Self {
+        let held = self.held.iter().filter(|one| one.id != id).cloned().collect();
+        Self { held }.remembering(lamps)
+    }
+
+    fn remembering(mut self, lamps: &RoomLamps) -> Self {
+        let placement = Placement::of(&self, lamps);
+        for one in &mut self.held {
+            one.lamps = placement.lamps_of(one.id);
+        }
+        self
+    }
+
+    fn check_alone(&self, id: u8, room: &Room) -> Result<(), RoomRefusal> {
+        let others = || self.held.iter().filter(|one| one.id != id);
+        if let Some(other) = others().find(|one| one.room.name == room.name) {
+            return Err(RoomRefusal::NameTaken { room: other.id });
+        }
+        for (row, light) in room.rows.iter().enumerate() {
+            if let Some(room) = self.room_lighting(light.target).filter(|at| *at != id) {
+                return Err(RoomRefusal::LightTaken { row, room });
+            }
+        }
+        let rows = others().map(|one| one.room.rows.len()).sum::<usize>() + room.rows.len();
+        if rows > MAX_ROOM_ROWS { Err(RoomRefusal::TooManyRows) } else { Ok(()) }
+    }
+
+    fn room_lighting(&self, target: RoomTarget) -> Option<u8> {
+        self.held.iter().find(|one| one.room.rows.iter().any(|row| row.target == target)).map(|one| one.id)
+    }
+
+    fn check_new_rows(&self, id: u8, room: &Room, lamps: &RoomLamps) -> Result<(), RoomRefusal> {
+        let placement = Placement::of(self, lamps);
+        let before = self.room(id).map_or(&[][..], |held| &held.rows);
+        let is_new = |light: &RoomRow| before.iter().all(|old| old.target != light.target);
+        for (row, light) in room.rows.iter().enumerate().filter(|(_, light)| is_new(light)) {
+            if !lamps.knows(light.target) {
+                return Err(RoomRefusal::LightUnknown { row });
+            }
+            if let Some((lamp, room)) = placement.first_elsewhere(id, light) {
+                return Err(RoomRefusal::LampTaken { row, lamp, room });
+            }
+        }
+        Ok(())
+    }
+}

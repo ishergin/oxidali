@@ -54,7 +54,11 @@ const PAIR_EDITS_BANK_SECTORS: u32 = 2;
 const PAIR_EDITS_BANK_BYTES: u32 = PAIR_EDITS_BANK_SECTORS * SECTOR_BYTES;
 const PAIR_EDITS_SLOT_OFFSET: u32 = KEY_ACTIONS_SLOT_OFFSET + 2 * KEY_ACTIONS_BANK_BYTES;
 
-pub const LAYOUT_BYTES: u32 = PAIR_EDITS_SLOT_OFFSET + 2 * PAIR_EDITS_BANK_BYTES;
+const ROOMS_BANK_SECTORS: u32 = 5;
+const ROOMS_BANK_BYTES: u32 = ROOMS_BANK_SECTORS * SECTOR_BYTES;
+const ROOMS_SLOT_OFFSET: u32 = PAIR_EDITS_SLOT_OFFSET + 2 * PAIR_EDITS_BANK_BYTES;
+
+pub const LAYOUT_BYTES: u32 = ROOMS_SLOT_OFFSET + 2 * ROOMS_BANK_BYTES;
 
 pub const BANK_HEADER_BYTES: u32 = 16;
 
@@ -68,6 +72,8 @@ pub const KEY_ACTIONS_SLOT_PAYLOAD_BYTES: u32 = KEY_ACTIONS_BANK_BYTES - BANK_HE
 
 pub const PAIR_EDITS_SLOT_PAYLOAD_BYTES: u32 = PAIR_EDITS_BANK_BYTES - BANK_HEADER_BYTES;
 
+pub const ROOMS_SLOT_PAYLOAD_BYTES: u32 = ROOMS_BANK_BYTES - BANK_HEADER_BYTES;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SlotGeometry {
     pub offset: u32,
@@ -77,6 +83,7 @@ pub struct SlotGeometry {
 const BUTTONS_SLOT: SlotGeometry = SlotGeometry { offset: BUTTONS_SLOT_OFFSET, bank_bytes: BUTTONS_BANK_BYTES };
 const KEY_ACTIONS_SLOT: SlotGeometry = SlotGeometry { offset: KEY_ACTIONS_SLOT_OFFSET, bank_bytes: KEY_ACTIONS_BANK_BYTES };
 const PAIR_EDITS_SLOT: SlotGeometry = SlotGeometry { offset: PAIR_EDITS_SLOT_OFFSET, bank_bytes: PAIR_EDITS_BANK_BYTES };
+const ROOMS_SLOT: SlotGeometry = SlotGeometry { offset: ROOMS_SLOT_OFFSET, bank_bytes: ROOMS_BANK_BYTES };
 
 impl SlotGeometry {
     pub fn bank_offset(&self, bank: u8) -> u32 {
@@ -130,6 +137,7 @@ pub fn slot_geometry(key: SliceKey) -> Option<SlotGeometry> {
         SliceKey::Buttons => Some(BUTTONS_SLOT),
         SliceKey::KeyActions => Some(KEY_ACTIONS_SLOT),
         SliceKey::PairEdits => Some(PAIR_EDITS_SLOT),
+        SliceKey::Rooms => Some(ROOMS_SLOT),
         _ => small_slot_index(key).map(|index| SlotGeometry {
             offset: LARGE_REGION_BYTES + index * 2 * SMALL_BANK_BYTES,
             bank_bytes: SMALL_BANK_BYTES,
@@ -175,7 +183,8 @@ const PLACEMENT_SLOT_INDEX: u32 =
 const BUTTONS_SLOT_INDEX: u32 = PLACEMENT_SLOT_INDEX + PLACEMENT_SLOT_COUNT;
 const KEY_ACTIONS_SLOT_INDEX: u32 = BUTTONS_SLOT_INDEX + 1;
 const PAIR_EDITS_SLOT_INDEX: u32 = KEY_ACTIONS_SLOT_INDEX + 1;
-pub const TOTAL_SLOT_COUNT: u32 = PAIR_EDITS_SLOT_INDEX + 1;
+const ROOMS_SLOT_INDEX: u32 = PAIR_EDITS_SLOT_INDEX + 1;
+pub const TOTAL_SLOT_COUNT: u32 = ROOMS_SLOT_INDEX + 1;
 
 pub fn slot_index(key: SliceKey) -> Option<u32> {
     match key {
@@ -202,6 +211,7 @@ pub fn slot_index(key: SliceKey) -> Option<u32> {
         SliceKey::Buttons => Some(BUTTONS_SLOT_INDEX),
         SliceKey::KeyActions => Some(KEY_ACTIONS_SLOT_INDEX),
         SliceKey::PairEdits => Some(PAIR_EDITS_SLOT_INDEX),
+        SliceKey::Rooms => Some(ROOMS_SLOT_INDEX),
         _ => small_slot_index(key).map(|index| LARGE_SLOT_COUNT + index),
     }
 }
@@ -283,7 +293,7 @@ mod tests {
         SliceKey::every(MAX_ADAPTERS as u8).collect()
     }
 
-    const INSTALLED_SLOTS: [(SliceKey, u32, u32); 20] = [
+    const INSTALLED_SLOTS: [(SliceKey, u32, u32); 21] = [
         (SliceKey::PhysicalDevices { adapter_id: 0 }, 0, 8),
         (SliceKey::PhysicalDevices { adapter_id: 7 }, 112, 8),
         (SliceKey::Adapters, 128, 1),
@@ -304,6 +314,7 @@ mod tests {
         (SliceKey::Buttons, 728, 3),
         (SliceKey::KeyActions, 734, 5),
         (SliceKey::PairEdits, 744, 2),
+        (SliceKey::Rooms, 748, 5),
     ];
 
     const INSTALLED_LAYOUT_SECTORS: u32 = 728;

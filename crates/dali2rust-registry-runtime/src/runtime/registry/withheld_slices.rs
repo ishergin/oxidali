@@ -102,6 +102,7 @@ fn place(key: SliceKey) -> Option<(Word, u32)> {
         | SliceKey::PhysicalDeviceBank { .. }
         | SliceKey::ControllerSettings
         | SliceKey::PairEdits
+        | SliceKey::Rooms
         | SliceKey::Rules { .. } => None,
     }
 }

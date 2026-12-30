@@ -65,6 +65,7 @@
 | Бит расписания HCL | `HclScheduleEnableCommand` | registry worker | правила (`hcl.enable` / `hcl.disable`) | подтверждение; его никто не ждёт |
 | Home Assistant | `HomeAssistantDiscoveryPublishCommand`, `MqttPublishCommand` | MQTT bridge | HTTP; правила (`mqtt.publish`) | `202` + операция; без ответа |
 | Правила | `RuleStageCommand`, `RuleCommitCommand`, `RuleEnableCommand`, `RuleRunCommand` | rules worker | HTTP | `202` + операция `config_write`; включение — ожидание ревизии |
+| Комнаты | `RoomStageCommand`, `RoomCommitCommand`, `RoomDeleteCommand` | rooms worker | HTTP | подтверждение запроса |
 | Прошивка | `FirmwareUpdateBeginCommand` | OTA worker | HTTP | `202` + операция `firmware_update` |
 | Прошивка кнопок | `ButtonFirmwarePackageCommand`, `ButtonFirmwareUpdateCommand`, `OperationCancelCommand` | воркер обновления | HTTP | `202` + операция `config_write` для пакета, `button_firmware_update` для обновления; отмена — подтверждение запроса |
 
@@ -156,6 +157,12 @@ points открывает серию; индексы остальных обяз
 набора, одним бампом ревизии и одним `RulesChangedEvent`. Новая серия (другой
 correlation id) вытесняет незакрытую. Серия может быть длиннее ingress-очереди,
 поэтому HTTP публикует её с ограниченным ретраем (`publish_required`).
+
+**Комната** — куски её байтов (`RoomStageCommand`) и закрывающая `RoomCommitCommand` с длиной,
+ревизией и той ревизией, которую видел пишущий. Кусок с индексом 0 открывает серию и вытесняет
+прежнюю; кусок не по порядку пропускается, и серия, чья длина или ревизия не сошлись, отвергается
+`room_write_incomplete`. Воркер комнат проверяет таблицу ещё раз, пишет слайс и только потом
+заменяет её в памяти и подтверждает.
 
 ## Runtime-команды реестра
 

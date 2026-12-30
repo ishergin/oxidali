@@ -1,6 +1,6 @@
 # ADR-040: One table says how bright a room is, by day and by night
 
-Status: Accepted; not built yet
+Status: Accepted
 Date: 2026-12-30
 
 ## Context
@@ -48,6 +48,11 @@ Forces:
   its direction and its next step, and publishes the same semantic commands as every other
   producer. The rule engine does not run a key that is bound to a room; rules may ask for a
   room and read the night.
+- **A room is saved while the caller waits.** A save is one room, some 1.5 KB at most, in
+  chunks closed by a commit, like the Home Assistant settings of
+  [ADR-012](ADR-012-async-chunked-config-writes.md), under one deadline. The answer comes
+  after the flash, so a screen never shows as saved what a restart would lose; one that
+  comes too late is a `504`, and the revision tells a repeat from a foreign change.
 - **A key names the room, not the lamps.** Its action says which way it works: off if lit and
   on if dark, only on, or only off. Order and pauses are followed for a key only; anything
   else changes the room in one step.

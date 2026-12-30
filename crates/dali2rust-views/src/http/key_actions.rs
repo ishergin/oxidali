@@ -12,6 +12,7 @@ use super::key_indicators::KeyIndicatorDto;
 
 mod parse;
 
+pub(super) use parse::target as key_target;
 pub use parse::{parse_key_save, KeySave, WithoutController};
 
 const MINUTES_PER_HOUR: u16 = 60;

@@ -34,8 +34,8 @@ operation turns the cache off. Read against ESP-IDF 5.5.3 it is narrower than th
    internal; PSRAM always (a task that never touches flash); or PSRAM on the XIP image and
    internal on a build without it.
 2. **On the XIP image every thread that never maps flash and is not on the wire's timing
-   path has its stack in PSRAM**: the state and event workers, the rules worker,
-   replication, the confirmation bridge, the WebSocket and MQTT workers, the display,
+   path has its stack in PSRAM**: the state and event workers, the rules and rooms
+   workers, replication, the confirmation bridge, the WebSocket and MQTT workers, the display,
    supervisors, the census, the IP and SNTP watchers, WebSocket senders, the OTA listener
    and boot hydration.
 3. **The httpd task's stack is in PSRAM on the XIP image** (`task_caps`), and the boot

@@ -1749,6 +1749,37 @@ declare_bus_payloads! {
         instance_number: 31,
         on: true,
     };
+
+    pub struct RoomStageCommand {
+        pub chunk_index: u8,
+        pub bytes: RoomChunk,
+    }
+    budget = RoomStageCommand {
+        chunk_index: u8::MAX,
+        bytes: crate::msg::payload_test_samples::worst_bytes(),
+    };
+
+    pub struct RoomCommitCommand {
+        pub room_id: u8,
+        pub total_len: u16,
+        pub revision: u32,
+        pub seen_revision: Option<u32>,
+    }
+    budget = RoomCommitCommand {
+        room_id: u8::MAX,
+        total_len: u16::MAX,
+        revision: u32::MAX,
+        seen_revision: Some(u32::MAX),
+    };
+
+    pub struct RoomDeleteCommand {
+        pub room_id: u8,
+        pub seen_revision: u32,
+    }
+    budget = RoomDeleteCommand {
+        room_id: u8::MAX,
+        seen_revision: u32::MAX,
+    };
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -1796,6 +1827,10 @@ pub const BUTTON_COUNTERS: usize = 17;
 pub type ButtonCounters = [u32; BUTTON_COUNTERS];
 
 pub type ButtonSettingsChunk = FixedItems<u8, BUTTON_SETTINGS_CHUNK_BYTES>;
+
+pub const ROOM_CHUNK_BYTES: usize = 96;
+
+pub type RoomChunk = FixedItems<u8, ROOM_CHUNK_BYTES>;
 
 pub const MAX_RULES_SOURCE_BYTES: usize = 12_240;
 

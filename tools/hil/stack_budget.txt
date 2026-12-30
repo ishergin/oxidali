@@ -43,6 +43,8 @@ cluster_relay         8192   2172
 # These two walk registry contents and were measured on an empty registry: tighten from a populated run.
 replication           8192   3000
 rules-worker         12288   7928
+# The deep path is a save: the table decoded, checked against the lamps and written to flash.
+rooms-worker         12288   -1
 # The depth during a firmware update.
 ota-worker            3072   2000
 # Statically 3616 below the thread closure, at a command refused in the middle of an update;

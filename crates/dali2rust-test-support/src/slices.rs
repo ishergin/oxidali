@@ -8,6 +8,7 @@ use dali2rust_platform::slice_store::{SliceKey, SliceStore, SliceWriteSession, S
 pub struct UnreadableSlices {
     stored: InMemorySliceStore,
     unreadable: Mutex<Vec<SliceKey>>,
+    unwritable: Mutex<Vec<SliceKey>>,
 }
 
 impl UnreadableSlices {
@@ -17,6 +18,10 @@ impl UnreadableSlices {
 
     pub fn read_everything(&self) {
         self.unreadable.lock().expect("unreadable lock").clear();
+    }
+
+    pub fn fail_writes_of(&self, key: SliceKey) {
+        self.unwritable.lock().expect("unwritable lock").push(key);
     }
 }
 
@@ -29,6 +34,9 @@ impl SliceStore for UnreadableSlices {
     }
 
     fn begin_write(&self, key: SliceKey) -> Result<Box<dyn SliceWriteSession + '_>, StoreError> {
+        if self.unwritable.lock().expect("unwritable lock").contains(&key) {
+            return Err(StoreError::Backend(format!("{}: flash write failed", key.label())));
+        }
         self.stored.begin_write(key)
     }
 }
