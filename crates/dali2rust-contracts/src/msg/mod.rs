@@ -28,7 +28,7 @@ pub use cluster::{
 };
 pub use commands::{
     ButtonReplacementIntentCommand,
-    ButtonCounters, ButtonSettingsChunk, KeyAddress, KeyIndicatorShows, BUTTON_COUNTERS, BUTTON_SETTINGS_CHUNK_BYTES, MAX_RULES_SOURCE_BYTES, RoomChunk, ROOM_CHUNK_BYTES, RULE_SOURCE_CHUNK_BYTES, fnv1a32, operation_ttl_ms, BusCommandPayload, COMMAND_VARIANT_NAMES};
+    ButtonCounters, ButtonSettingsChunk, KeyAddress, KeyIndicatorShows, KeyRoom, BUTTON_COUNTERS, BUTTON_SETTINGS_CHUNK_BYTES, MAX_RULES_SOURCE_BYTES, RoomChunk, ROOM_CHUNK_BYTES, RULE_SOURCE_CHUNK_BYTES, fnv1a32, operation_ttl_ms, BusCommandPayload, COMMAND_VARIANT_NAMES};
 pub use rules_cause::RulesPartialCause;
 pub use cluster::{
     CHAIN_ROOT_DEPTH, CLUSTER_BUSY, CLUSTER_COMMAND_UNSUPPORTED, CLUSTER_NOT_RUNNING, CLUSTER_NO_ADDRESS, CLUSTER_OFF, CLUSTER_SEND_FAILED,
@@ -53,7 +53,7 @@ pub use kinds::{
     MemoryBankReadPreset,
     CommissioningStep, IdentifyMechanism, InitialiseScope, InputDeviceLifecycleKind,
     InputEventKind, ManualConfigSource, MessageKind, ObservedFrameWidth, ObservedKind,
-    OperationStatus, OperationType, OperationWorkerSignal, Origin, PowerState, ProbeAudience, RuntimeSource,
+    OperationStatus, OperationType, OperationWorkerSignal, Origin, PowerState, ProbeAudience, RoomVerb, RuntimeSource,
 };
 pub use state::{
     ButtonIdentity, ButtonPresence, ButtonReadout, CapabilityFlags, ColorValue, Dt6ReadSnapshot, Dt7ReadSnapshot, Dt7SwitchingWrite, ExtendedVersionEntry, FailureStatus, Level,
@@ -133,7 +133,7 @@ pub use commands::{
 pub use commands::DaliBusHealthProbeCommand;
 pub use commands::{
     ClusterLampsExecuteCommand, ClusterLampsUpdateCommand, ClusterPlacementUpdateCommand, DaliGroupPresenceProbeCommand, DaliLampPowerReadCommand, KeyIndicatorCommitCommand, KeyOwnStateSetCommand,
-    RoomCommitCommand, RoomDeleteCommand, RoomStageCommand,
+    RoomCommitCommand, RoomDeleteCommand, RoomKeyChoiceCommand, RoomKeysForgetCommand, RoomLightCommand, RoomStageCommand,
     HomeAssistantDeviceMovedCommand,
 };
 pub use commands::DaliStopFadeCommand;

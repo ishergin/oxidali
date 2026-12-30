@@ -103,6 +103,7 @@ InstanceDto InputInstance
 KeyDetailDto KeyDetail
 KeyDto KeyRow
 KeyIndicatorDto KeyIndicator
+KeyRoomDto KeyRoom
 KeyStepDto KeyStep
 LampElsewhereDto RoomLampElsewhere
 LampMarkDto ClusterPartLampMark
@@ -147,6 +148,7 @@ RestoreScopeRequest RestoredSlices
 RgbBody Rgb
 RgbDto Rgb
 RoomDto Room
+RoomKeyDto RoomKey
 RoomRowDto RoomRowRead
 RulesWorkerDto RulesWorkerCounters
 SceneDto Scene

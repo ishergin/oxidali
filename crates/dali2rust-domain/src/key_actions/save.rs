@@ -1,11 +1,12 @@
 use dali2rust_button_record::{RecordError, Settings};
+use dali2rust_contracts::msg::KeyRoom;
 
 use super::indicator::KeyIndicator;
 use super::mode::{check_mode, group_to_write, has_own_actions, may_act_itself, NoMode};
 use super::standin::{does_the_same, gesture_of, with_standin, Standin};
 use super::{KeyAction, KeyGesture};
 use crate::dali::dev103::event::{button_filter, magnitude_filter};
-use crate::dali::dev103::{ButtonEvent, EventScheme};
+use crate::dali::dev103::EventScheme;
 
 const UNKNOWN_BUT_SET: u8 = 1;
 const WITH_THE_PUSH: u8 = 1 << 1;
@@ -43,31 +44,19 @@ pub struct ButtonNow {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct KeyNow {
     pub action: Option<KeyAction>,
+    pub room: Option<KeyRoom>,
     pub own_standin: bool,
     pub events: KeyEvents,
     pub push_events: KeyEvents,
     pub button: Option<ButtonNow>,
 }
 
-const fn own_bits(event: ButtonEvent) -> u8 {
-    match event {
-        ButtonEvent::Release => button_filter::RELEASE,
-        ButtonEvent::Press => button_filter::PRESS,
-        ButtonEvent::ShortPress => button_filter::SHORT_PRESS,
-        ButtonEvent::DoublePress => button_filter::DOUBLE_PRESS,
-        ButtonEvent::LongPressStart => button_filter::LONG_PRESS_START,
-        ButtonEvent::LongPressRepeat => button_filter::LONG_PRESS_REPEAT,
-        ButtonEvent::LongPressStop => button_filter::LONG_PRESS_STOP,
-        ButtonEvent::ButtonFree | ButtonEvent::ButtonStuck => button_filter::STUCK_FREE,
-    }
-}
-
 // IEC 62386-301 Table 5
 #[must_use]
 pub const fn opens(gesture: KeyGesture, repeats: bool, has_push: bool) -> u8 {
     match gesture {
-        KeyGesture::Button(event) if repeats => own_bits(event) | button_filter::LONG_PRESS_REPEAT,
-        KeyGesture::Button(event) => own_bits(event),
+        KeyGesture::Button(event) if repeats => event.filter_bit() | button_filter::LONG_PRESS_REPEAT,
+        KeyGesture::Button(event) => event.filter_bit(),
         KeyGesture::Turn if !has_push => magnitude_filter::POSITION,
         KeyGesture::Turn | KeyGesture::PushAndTurn => magnitude_filter::POSITION | WITH_THE_PUSH,
     }
@@ -91,6 +80,12 @@ pub const fn push_of(knob: u8) -> u8 {
 }
 
 impl KeyNow {
+    #[must_use]
+    pub fn is_taken_from(&self, room: &KeyRoom) -> bool {
+        let has_work = self.action.is_some() || self.button.as_ref().is_some_and(|button| button.standin.is_some());
+        has_work && self.room.is_none_or(|held| held.room_id != room.room_id)
+    }
+
     #[must_use]
     pub fn has_push(&self) -> bool {
         self.button.as_ref().is_some_and(|button| button.settings.port_mode().has_push())

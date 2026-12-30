@@ -26,7 +26,7 @@ async fn keys_send_every_event(world: &mut DaliWorld, short: u8) {
     send_every_event(world, short);
 }
 
-fn send_every_event(world: &DaliWorld, short: u8) {
+pub(super) fn send_every_event(world: &DaliWorld, short: u8) {
     let mock = world.dali_mock().lock().expect("mock lock");
     mock.hold_event_schemes24(short, EVENTS_NAME_THEIR_DEVICE);
     for instance in 0..KEYS {
@@ -38,13 +38,13 @@ fn send_every_event(world: &DaliWorld, short: u8) {
     }
 }
 
-// KEYPAD-050 KEYPAD-051 KEYPAD-052 KEYPAD-055 KEYPAD-056 KEYPAD-057 KEYPAD-058 KEYPAD-059 KEYPAD-060 KEYPAD-061 KEYPAD-062 KEYPAD-063 KEYPAD-064 KEYPAD-065 KEYPAD-066 KEYPAD-068 KEYPAD-069 KEYPAD-080 KEYPAD-081 KEYPAD-082 KEYPAD-084 KEYPAD-085 KEYPAD-134 KEYPAD-135 KEYPAD-136 KEYPAD-140 KEYPAD-141 KEYPAD-142
+// KEYPAD-050 KEYPAD-051 KEYPAD-052 KEYPAD-055 KEYPAD-056 KEYPAD-057 KEYPAD-058 KEYPAD-059 KEYPAD-060 KEYPAD-061 KEYPAD-062 KEYPAD-063 KEYPAD-064 KEYPAD-065 KEYPAD-066 KEYPAD-068 KEYPAD-069 KEYPAD-080 KEYPAD-081 KEYPAD-082 KEYPAD-084 KEYPAD-085 KEYPAD-134 KEYPAD-135 KEYPAD-136 KEYPAD-140 KEYPAD-141 KEYPAD-142 ROOM-061 ROOM-064 ROOM-085
 #[when(regex = r"^I save (\{.*\}) to key (\d+) of button (\d+) for a ([a-z_]+)$")]
 async fn save_a_key(world: &mut DaliWorld, body: String, instance: u8, short: u8, gesture: String) {
     save_key(world, &body, (short, instance, &gesture));
 }
 
-fn save_key(world: &mut DaliWorld, body: &str, (short, instance, gesture): (u8, u8, &str)) {
+pub(super) fn save_key(world: &mut DaliWorld, body: &str, (short, instance, gesture): (u8, u8, &str)) {
     save(world, body, &format!("/api/v1/adapters/0/input-devices/{short}/keys/{instance}/{gesture}"));
 }
 

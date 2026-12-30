@@ -5,24 +5,26 @@ use std::time::Duration;
 use dali2rust_bus::{BusChannel, BusFrame, PublishResult};
 use dali2rust_contracts::bus::build_confirmation_envelope;
 use dali2rust_contracts::msg::{
-    BusCommandPayload, BusEventPayload, CommandEnvelope, DeliveryStatus, KeyAddress, KeyIndicatorShows, KeyOwnStateSetCommand, PowerState,
-    RuntimeSource,
+    BusCommandPayload, BusEventPayload, CommandEnvelope, DeliveryStatus, KeyActionsChangedEvent, KeyAddress, KeyIndicatorShows,
+    KeyOwnStateSetCommand, KeyRoom, PowerState, RoomLightCommand, RoomVerb, RuntimeSource,
 };
 use dali2rust_contracts::{CORRELATION_NONE, SOURCE_ID_UNSPECIFIED};
 use dali2rust_domain::dali::dev103::{instance_type, ButtonEvent};
 use dali2rust_domain::key_actions::indicator::{KeyIndicator, KeyPlace};
-use dali2rust_domain::key_actions::{KeyAction, KeyActionsReadPort, KeyEffect, KeyTarget};
+use dali2rust_domain::key_actions::{KeyAction, KeyActionsReadPort, KeyEffect, KeyRoomsReadPort, KeyTarget};
+use dali2rust_domain::rooms::{Room, RoomLamps, Rooms, RoomsReadPort, RoomsTable, FIRST_ROOM_ID};
 use dali2rust_rules_model::testing::StubResolver;
 use dali2rust_test_support::fs::temp_slice_store;
 use dali2rust_test_support::{recv_event_matching, try_recv_command_matching};
 
 use crate::{
-    bound_lamp, empty_world, harness_spawn, input_observed, member_flipped, publish, publish_bus_event, publish_document, recv_setpoint, recv_signal,
-    EmptyWorld, Harness, COMMAND_WAIT, EFFECT_LAMP, EVENT_DEADLINE, LIT_GROUP_ID, PUSH_BUTTON,
+    bound_lamp, commands_before_the_marker, empty_world, harness_spawn, input_observed, member_flipped, publish, publish_bus_event,
+    publish_document, recv_setpoint, recv_signal, run_rule, EmptyWorld, Harness, COMMAND_WAIT, EFFECT_LAMP, EVENT_DEADLINE, LIT_GROUP_ID, PUSH_BUTTON,
 };
 
 const LEVEL: u8 = 77;
 const LED_ON: u8 = 0;
+const LET_GO_MS: u32 = 1_000;
 const SENT_AGAIN_WITHIN: Duration = Duration::from_secs(8);
 
 #[derive(Default)]
@@ -30,9 +32,33 @@ pub struct HeldKeys {
     revision: AtomicU32,
     rows: Mutex<Vec<(KeyAddress, KeyAction)>>,
     indicators: Mutex<Vec<(KeyPlace, KeyIndicator)>>,
+    led: Mutex<Vec<(KeyAddress, KeyRoom)>>,
+    table: Mutex<Arc<RoomsTable>>,
+    choosing: AtomicBool,
+}
+
+impl RoomsReadPort for HeldKeys {
+    fn rooms_table(&self) -> Arc<RoomsTable> {
+        Arc::clone(&self.table.lock().expect("rooms"))
+    }
+
+    fn is_choosing_a_key(&self) -> bool {
+        self.choosing.load(Ordering::Acquire)
+    }
 }
 
 impl HeldKeys {
+    fn hold_for_the_hall(&self, rows: Vec<(KeyAddress, KeyAction)>) {
+        let led = |(key, _): &(KeyAddress, KeyAction)| (*key, KeyRoom { room_id: FIRST_ROOM_ID, verb: RoomVerb::Toggle });
+        *self.led.lock().expect("led") = rows.iter().map(led).collect();
+        self.hold(rows);
+    }
+
+    pub fn have_the_hall(&self) {
+        let rooms = Rooms::default().with(FIRST_ROOM_ID, Room::named("Hall"), &RoomLamps::default()).expect("a room");
+        *self.table.lock().expect("rooms") = Arc::new(RoomsTable { rooms, trouble: None });
+    }
+
     pub fn hold(&self, rows: Vec<(KeyAddress, KeyAction)>) {
         *self.rows.lock().expect("keys") = rows;
         self.revision.fetch_add(1, Ordering::Release);
@@ -41,6 +67,12 @@ impl HeldKeys {
     pub fn show(&self, indicators: Vec<(KeyPlace, KeyIndicator)>) {
         *self.indicators.lock().expect("indicators") = indicators;
         self.revision.fetch_add(1, Ordering::Release);
+    }
+}
+
+impl KeyRoomsReadPort for HeldKeys {
+    fn key_rooms(&self) -> Vec<(KeyAddress, KeyRoom)> {
+        self.led.lock().expect("led").clone()
     }
 }
 
@@ -93,6 +125,50 @@ fn a_saved_key_acts_at_the_next_press_and_a_broken_document_does_not_stop_it() {
     keys.hold(pressed(LEVEL + 1));
     press(&h);
     assert_eq!(recv_setpoint(&h), Some((PowerState::On, Some(LEVEL + 1))), "the action saved last");
+}
+
+#[test]
+fn a_key_led_by_a_room_that_stands_is_left_to_it() {
+    let (h, keys) = worker_with("rules-keys-of-a-room");
+    keys.hold_for_the_hall(pressed(LEVEL));
+    press(&h);
+    assert_eq!(recv_setpoint(&h), Some((PowerState::On, Some(LEVEL))), "there is no such room yet");
+    keys.have_the_hall();
+    let (short_address, _) = PUSH_BUTTON;
+    publish_bus_event(&h, CORRELATION_NONE, KeyActionsChangedEvent { registry_adapter_id: 0, short_address });
+    press(&h);
+    assert_eq!(recv_setpoint(&h), None, "the room answers this press");
+}
+
+#[test]
+fn a_rule_asks_for_a_room_by_its_name_or_number_and_a_room_that_is_gone_refuses_that_command_alone() {
+    let (h, keys) = worker_with("rules-room");
+    keys.have_the_hall();
+    let verbs = "room(\"Hall\").on() room(1).off() room(\"Attic\").on() room(2).toggle()";
+    let marker = format!("lamp({EFFECT_LAMP}).level({LEVEL})");
+    publish_document(&h, 11, &format!("rule \"light\" {{\n  when http trigger\n  do {verbs}\n     {marker}\n}}\n"), 0);
+    assert_eq!(recv_signal(&h, 11).error, None, "a room is looked for when its command runs");
+    run_rule(&h, 12, "light");
+    let asked: Vec<BusCommandPayload> = commands_before_the_marker(&h, EFFECT_LAMP as u8);
+    let hall = |verb| BusCommandPayload::from(RoomLightCommand { room_id: FIRST_ROOM_ID, verb });
+    assert_eq!(asked, [hall(RoomVerb::On), hall(RoomVerb::Off)]);
+}
+
+#[test]
+fn a_key_being_chosen_does_nothing_until_it_is_let_go() {
+    let world = EmptyWorld { lamps: vec![bound_lamp(EFFECT_LAMP)], ..empty_world() };
+    let (keys, skipped_ms) = (Arc::clone(&world.keys), Arc::clone(&world.skipped_ms));
+    let h = harness_spawn(Arc::new(temp_slice_store("rules-keys-chosen")), world, Arc::new(StubResolver::permissive()));
+    keys.hold(pressed(LEVEL));
+    keys.choosing.store(true, Ordering::Release);
+    press(&h);
+    publish_document(&h, 11, "", 0);
+    recv_signal(&h, 11);
+    keys.choosing.store(false, Ordering::Release);
+    skipped_ms.store(LET_GO_MS, Ordering::Relaxed);
+    press(&h);
+    assert_eq!(recv_setpoint(&h), Some((PowerState::On, Some(LEVEL))));
+    assert_eq!(recv_setpoint(&h), None, "the press that chose the key did nothing");
 }
 
 #[test]

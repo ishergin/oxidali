@@ -106,8 +106,9 @@ impl Rooms {
         self.held.iter().find(|one| one.id == id).map(|one| &one.room)
     }
 
-    pub fn free_id(&self) -> Result<u8, RoomRefusal> {
-        (FIRST_ROOM_ID..=LAST_ROOM_ID).find(|id| self.room(*id).is_none()).ok_or(RoomRefusal::TooManyRooms)
+    pub fn free_id(&self, is_led_to: impl Fn(u8) -> bool) -> Result<u8, RoomRefusal> {
+        let free = |id: &u8| self.room(*id).is_none() && !is_led_to(*id);
+        (FIRST_ROOM_ID..=LAST_ROOM_ID).find(free).ok_or(RoomRefusal::TooManyRooms)
     }
 
     pub fn check_seen(&self, id: u8, seen: Option<u32>) -> Result<(), RoomRefusal> {

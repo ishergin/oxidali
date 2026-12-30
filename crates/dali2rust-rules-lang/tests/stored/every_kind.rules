@@ -4,6 +4,7 @@
 def "night" {
   scene(13).recall(group("ночь"))
   timer("t1").restart(3m)
+  room("Зал").toggle()
 }
 
 def "steps" {

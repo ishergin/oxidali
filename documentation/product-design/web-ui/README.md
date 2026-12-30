@@ -108,8 +108,8 @@
 | `#/devices`, `#/devices/{sa}[/{tab}]` | Физические устройства: список и карточка с вкладками | [`commissioning.md`](commissioning.md) (секция Commissioning), [`lamp-state.md`](lamp-state.md) |
 | `#/lamps` | Виртуальные лампы; пока кластер включён, колонка Cluster даёт адрес лампы в кластере `N1·VL6`, а переключатель Cluster lamp (`cluster_lamp`) — разрешение другим узлам командовать лампой и брать её в свои правила; колонка HA device — устройство Home Assistant лампы | [`lamp-state.md`](lamp-state.md), [`cluster-control.md`](cluster-control.md) §Вкладка Lamps, [`settings-home-assistant.md`](settings-home-assistant.md) |
 | `#/input-devices`, `#/input-devices/{sa}[/{n}]`, `#/input-devices/{sa}/settings` | Устройства ввода и их инстансы, у кнопки DB4B — ещё вкладка Settings; строка HA device в карточке устройства | [`rules.md`](rules.md), [`settings-home-assistant.md`](settings-home-assistant.md) |
-| `#/rooms` | Таблица яркостей «обычно» и «ночь» по всем комнатам; сохраняет по комнате за запрос, несохранённое остаётся черновиком и названо | [`rooms`](../runtime-modules/rooms/README.md), [`Rooms`](../rest-api/resources/rooms.md) |
-| `#/rooms/{id}` | Комната: имя, лампы, группы и каналы по порядку, их уровни и паузы; удаление в два нажатия | то же |
+| `#/rooms` | Таблица яркостей «обычно» и «ночь» по всем комнатам и клавиши каждой, отдельно — клавиши без комнаты; сохраняет по комнате за запрос, несохранённое остаётся черновиком и названо | [`rooms`](../runtime-modules/rooms/README.md), [`Rooms`](../rest-api/resources/rooms.md) |
+| `#/rooms/{id}` | Комната: имя, лампы, группы и каналы по порядку, их уровни и паузы, её клавиши; новую клавишу называют нажатием на стене; удаление в два нажатия, первое говорит, какие клавиши замолчат | то же |
 | `#/groups` | Матрица групп; столбец группы в канале кластера закрыт | [`groups.md`](groups.md) |
 | `#/scenes`, `#/scenes/{id}` | Сцены и редактор матрицы | — |
 | `#/hcl`, `#/hcl/{id}` | Расписания HCL и редактор | [`hcl.md`](hcl.md) |

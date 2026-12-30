@@ -4,7 +4,7 @@ use std::sync::Arc;
 use dali2rust_bus::{publish_required, BusChannel, BusFrame, HANDLER_PUBLISH_BACKOFF_MS, REQUIRED_PUBLISH_UNCAPPED};
 use dali2rust_contracts::msg::{
     BusCommandPayload, CommandEnvelope, Dali103ButtonSettingsStageCommand, Dali103KeySaveCommand,
-    KeyActionCommitCommand, KeyActionReleaseCommand, KeyActionStageCommand, KeyAddress, OperationBeginCommand, OperationKey, OperationType,
+    KeyActionCommitCommand, KeyActionReleaseCommand, KeyActionStageCommand, KeyAddress, KeyRoom, OperationBeginCommand, OperationKey, OperationType,
 };
 use dali2rust_domain::dali::db4b::record::RecordError;
 use dali2rust_domain::dali::db4b::settings_chunks;
@@ -12,15 +12,16 @@ use dali2rust_domain::key_actions::save::{KeyPlan, NoPlan};
 use dali2rust_domain::key_actions::standin::Standin;
 use dali2rust_domain::key_actions::{action_bytes, action_chunks, KeyAction, KeyGesture};
 use dali2rust_views::http::input_device_state::{InputDeviceDto, InputDeviceHttpState};
-use dali2rust_views::http::key_actions::{parse_key_save, write_keys, KeyActionsHttpState, KeySave, WithoutController};
+use dali2rust_views::http::key_actions::{parse_key_save, write_keys, KeyActionsHttpState, KeySave, NoRoomAction, WithoutController};
 use dali2rust_views::http::types::HttpResponse;
+use serde_json::json;
 
 use super::input_devices::{no_mode, InputDeviceBus};
 use crate::http::dispatcher::publish_series_and_wait_for_success;
 use crate::http::handler::ApiHandler;
 use crate::http::handlers::common::{
     accepted_operation_response, json_err, json_err_with_message, json_stream_dto, parse_adapter_id,
-    parse_body_object, parse_resource_id_param, MAX_SHORT_ADDRESS,
+    parse_body_object, parse_resource_id_param, serialize_or_log, MAX_SHORT_ADDRESS,
 };
 use crate::http::handlers::operation_dispatch::publish_begin_then_operation_series;
 
@@ -29,7 +30,7 @@ mod indicator;
 type PathParams = std::collections::HashMap<String, String>;
 type Answer = Result<HttpResponse, HttpResponse>;
 
-const WRITABLE: [&str; 2] = ["action", "without_controller"];
+const WRITABLE: [&str; 5] = ["action", "room", "replace", "node", "without_controller"];
 const READ_ONLY: [&str; 5] = ["instance", "gesture", "events_ready", "rules", "rule_text"];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -51,6 +52,7 @@ pub struct InputDeviceKeysHandler {
 struct Planned {
     plan: KeyPlan,
     own_standin: bool,
+    room: Option<KeyRoom>,
 }
 
 impl ApiHandler for InputDeviceKeysHandler {
@@ -87,10 +89,11 @@ impl InputDeviceKeysHandler {
             InputDeviceKeysRoute::Put => {
                 let body = parse_body_object(body, &WRITABLE, &READ_ONLY)?;
                 let save = parse_key_save(&body, gesture).map_err(|field| invalid(&field))?;
+                let save = self.led_by_its_room(&key, gesture, save)?;
                 self.save(&device, key, gesture, save)
             }
             InputDeviceKeysRoute::Delete => {
-                self.save(&device, key, gesture, KeySave { action: None, without_controller: WithoutController::Same })
+                self.save(&device, key, gesture, KeySave::NOTHING)
             }
             _ => self.shown(&key, gesture),
         }
@@ -98,6 +101,34 @@ impl InputDeviceKeysHandler {
 
     fn shown(&self, key: &KeyAddress, gesture: KeyGesture) -> Answer {
         self.keys.key(key, gesture).map(json_stream_dto).ok_or_else(|| json_err(404, "instance_not_found"))
+    }
+
+    #[inline(never)]
+    fn led_by_its_room(&self, key: &KeyAddress, gesture: KeyGesture, save: KeySave) -> Result<KeySave, HttpResponse> {
+        if save.node.is_some_and(|node| node != self.keys.own_node()) {
+            return Err(json_err_with_message(409, "conflict", "key_of_another_node"));
+        }
+        let Some(room) = save.room else { return Ok(save) };
+        let action = self.keys.room_action(&room).map_err(|none| match none {
+            NoRoomAction::Unknown => invalid("room.room_id"),
+            NoRoomAction::NothingToDo => json_err(422, "room_has_no_light"),
+        })?;
+        let now = self.keys.now(key, gesture);
+        let told_back = |told: &KeyAction| *told == action || now.action.as_ref() == Some(told);
+        if !save.action.as_ref().is_none_or(told_back) {
+            return Err(invalid("action"));
+        }
+        if now.is_taken_from(&room) && !save.replace {
+            return Err(self.taken(key, gesture));
+        }
+        Ok(KeySave { action: Some(action), ..save })
+    }
+
+    #[inline(never)]
+    fn taken(&self, key: &KeyAddress, gesture: KeyGesture) -> HttpResponse {
+        let held = self.keys.key(key, gesture);
+        let body = json!({ "error": "conflict", "message": "key_taken", "key": held });
+        HttpResponse::json(409, serialize_or_log(&body))
     }
 
     #[inline(never)]
@@ -153,7 +184,7 @@ impl InputDeviceKeysHandler {
                 WithoutController::Same => false,
             };
         let plan = now.plan((key.instance_number, gesture), save.action.as_ref(), standin.as_ref()).map_err(no_place)?;
-        Ok(Planned { plan, own_standin })
+        Ok(Planned { plan, own_standin, room: save.room })
     }
 
     #[inline(never)]
@@ -163,8 +194,8 @@ impl InputDeviceKeysHandler {
         let stages = action_chunks(&bytes)
             .map(|(chunk_index, bytes)| self.frame(corr, KeyActionStageCommand { registry_adapter_id, chunk_index, bytes }));
         let total_len = u16::try_from(bytes.len()).unwrap_or(u16::MAX);
-        let Planned { plan, own_standin } = *planned;
-        let commit = KeyActionCommitCommand { key, total_len, awaits_the_button: plan.needs_the_button(), own_standin };
+        let Planned { plan, own_standin, room } = *planned;
+        let commit = KeyActionCommitCommand { key, total_len, awaits_the_button: plan.needs_the_button(), own_standin, room };
         let commit = self.frame(corr, commit);
         let frames = stages.chain(std::iter::once(commit)).collect();
         publish_series_and_wait_for_success(&self.bus.publisher, &self.bus.slots, self.bus.timeout_ms, corr, frames)

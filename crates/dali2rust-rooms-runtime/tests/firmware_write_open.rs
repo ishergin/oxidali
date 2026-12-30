@@ -12,7 +12,9 @@ use dali2rust_platform::slice_store::{SliceKey, SliceStore};
 use dali2rust_rooms_runtime::{
     spawn_rooms_worker, RoomsStore, RoomsWorkerSeams, ROOMS_WORKER_HANDLED_COMMANDS, ROOMS_WORKER_HANDLED_EVENTS,
 };
-use dali2rust_test_support::{publish_queued, recv_confirmation_for};
+use dali2rust_test_support::{publish_queued, recv_confirmation_for, SettableClock};
+
+mod support;
 
 const DEADLINE: Duration = Duration::from_secs(5);
 const INBOX: usize = 16;
@@ -33,7 +35,8 @@ fn a_room_is_not_written_beside_a_firmware_write() {
         (worker, reg.subscribe_confirmations(INBOX))
     });
     let (slices, store) = (Arc::new(InMemorySliceStore::new()), Arc::new(RoomsStore::new()));
-    let seams = RoomsWorkerSeams { store: Arc::clone(&store), lamps: Arc::new(NoLamps), slices: Some(Arc::clone(&slices) as _) };
+    let light = support::light_of(Arc::default(), Arc::default(), Arc::new(SettableClock::at(0)));
+    let seams = RoomsWorkerSeams { store: Arc::clone(&store), lamps: Arc::new(NoLamps), slices: Some(Arc::clone(&slices) as _), light };
     let _worker = spawn_rooms_worker(rx, publisher.clone(), seams);
     let hall = Room::named("Hall");
     let bytes = room_bytes(&hall);

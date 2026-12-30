@@ -36,6 +36,9 @@ use dali2rust_domain::registry::{
     ClusterLampReadPort, ColorTemperatureRangeView, HaPlacementReadPort, LastDapcSourceView, PhysicalDeviceStateView, RuntimeErrorView,
     VirtualLampReadPort, VirtualLampView,
 };
+use dali2rust_domain::rooms::{
+    LampSet, RoomLampsReadPort, RoomSightReadPort, RoomsReadPort, Sight, TableLight, TableLightReadPort,
+};
 use dali2rust_platform::liveness::monotonic_ms;
 use dali2rust_views::http::cluster_parts_state::{
     cluster_part_view_to_dto, ClusterPartDto, ClusterPartsHttpState, ClusterPartsHttpStateBridge,
@@ -105,7 +108,7 @@ use dali2rust_cluster_runtime::{
     own_standing, BlockState, ClusterCounters, ClusterPresenceReadPort, HomeReads, IgnoredView, NodeView, OwnStatus,
     RecordStanding,
 };
-use dali2rust_contracts::msg::{ClusterChannelKind, ClusterRecordKind, ClusterRecordRef};
+use dali2rust_contracts::msg::{ClusterChannelKind, ClusterRecordKind, ClusterRecordRef, DaliSetTargetStateCommand};
 use dali2rust_domain::registry::{
     cluster_node_of, AdapterReadPort, ClusterCopyReadPort, ClusterPartKeys, ClusterPartReadPort, ClusterRecordNumbers,
     ClusterRecordReadPort, ClusterRecordView, ClusterSettingsReadPort, ClusterSwitchReadPort, ClusterSwitchView, ClusterWire,
@@ -1453,29 +1456,27 @@ fn instance_dto(view: &dali2rust_registry_runtime::InstanceView) -> InstanceDto 
     }
 }
 
-use dali2rust_contracts::msg::KeyAddress;
+use dali2rust_contracts::msg::{KeyAddress, KeyRoom};
 use dali2rust_domain::key_actions::indicator::{KeyIndicator, KeyPlace};
 use dali2rust_domain::key_actions::save::{push_of, ButtonNow, KeyEvents, KeyNow};
 use dali2rust_domain::key_actions::standin::{standin_in, standin_of, Standin};
-use dali2rust_domain::key_actions::{KeyAction, KeyActionsReadPort, KeyGesture};
-use dali2rust_registry_runtime::InstanceView;
+use dali2rust_domain::key_actions::{KeyAction, KeyGesture};
+use dali2rust_registry_runtime::{InstanceView, KeyRow};
 use dali2rust_rules_model::{key_rules, rule_text, KeyOrigin};
 use dali2rust_rules_runtime::{KeySource, RulesStore};
-use dali2rust_views::http::key_actions::{KeyActionsHttpState, KeyDetailDto, KeyDto};
+use dali2rust_views::http::key_actions::{KeyActionsHttpState, KeyDetailDto, KeyDto, NoRoomAction};
 use dali2rust_views::http::key_indicators::KeyIndicatorDto;
 
 const PRIMARY_ADAPTER: u8 = 0;
 const DOUBLE_TIMER_SLOT: usize = 1;
 
 pub(crate) struct KeyActionsBridge {
-    store: Arc<RegistryStore>,
-    rules: Arc<RulesStore>,
+    pub(crate) store: Arc<RegistryStore>,
+    pub(crate) rules: Arc<RulesStore>,
+    pub(crate) rooms: Arc<dyn RoomsReadPort>,
 }
 
 impl KeyActionsBridge {
-    pub(crate) fn new(store: Arc<RegistryStore>, rules: Arc<RulesStore>) -> Self {
-        Self { store, rules }
-    }
 
     fn instances(&self, adapter_id: u8, short_address: u8) -> Vec<InstanceView> {
         let detail = self.store.input_device_detail(adapter_id, short_address);
@@ -1506,17 +1507,17 @@ impl KeyActionsBridge {
         let events_at = |number: u8| instances.iter().find(|at| at.instance_number == number).map(events_of).unwrap_or_default();
         let row = self.store.key_row(key);
         let own_standin = row.as_ref().is_some_and(|row| row.own_standin);
-        let action = row.map(|row| row.action);
+        let (action, room) = row.map(|row| (row.action, row.room)).unzip();
         let button = self.button(key, gesture, action.as_ref());
         let push_events = if gesture.is_a_turn() { events_at(push_of(key.instance_number)) } else { KeyEvents::default() };
-        KeyNow { events: events_at(key.instance_number), push_events, button, own_standin, action }
+        KeyNow { events: events_at(key.instance_number), push_events, button, own_standin, action, room: room.flatten() }
     }
 
     fn row(&self, key: &KeyAddress, gesture: KeyGesture, (instance, all): (&InstanceView, &[InstanceView])) -> KeyDto {
         let source = KeySource {
             key: input_of(key),
             instance_groups: instance.instance_groups.map(|group| group.value.flatten()),
-            own_node: Some(self.store.cluster_settings_view().node_number),
+            own_node: Some(self.own_node()),
         };
         let rules = self.rules.rules_started_by(&source, gesture);
         KeyDto::new(key, gesture, &self.now_of(key, gesture, all), rules)
@@ -1528,7 +1529,10 @@ impl KeyActionsBridge {
     }
 
     fn rule_text(&self, key: &KeyAddress, gesture: KeyGesture) -> Option<String> {
-        let action = self.store.key_action(key)?;
+        let KeyRow { action, room, .. } = self.store.key_row(key)?;
+        if room.is_some() {
+            return None;
+        }
         text_of(key, gesture, &action, self.store.adapter_count())
     }
 }
@@ -1571,6 +1575,16 @@ impl KeyActionsHttpState for KeyActionsBridge {
 
     fn standin_of(&self, adapter_id: u8, action: &KeyAction) -> Option<Standin> {
         standin_of(action, &|target| self.store.wire_target(adapter_id, target))
+    }
+
+    fn room_action(&self, led: &KeyRoom) -> Result<KeyAction, NoRoomAction> {
+        let table = self.rooms.rooms_table();
+        let room = table.rooms.room(led.room_id).ok_or(NoRoomAction::Unknown)?;
+        room.ordinary_action(led.verb).ok_or(NoRoomAction::NothingToDo)
+    }
+
+    fn own_node(&self) -> u8 {
+        self.store.cluster_settings_view().node_number
     }
 
     fn indicators(&self, adapter_id: u8, short_address: u8) -> Vec<KeyIndicatorDto> {
@@ -2722,6 +2736,54 @@ fn channel_reading(view: &ClusterView<'_>, number: u8, reads: ReadScope) -> Clus
     };
     let on = view.lamps_on(&record, reads == ReadScope::Reachable);
     Ok(ClusterChannelReading { record: rules_record_ref(&record), on })
+}
+
+pub(crate) struct TableLightBridge {
+    pub rooms: Arc<dyn RoomsReadPort>,
+    pub registry: Arc<RegistryStore>,
+}
+
+impl TableLightReadPort for TableLightBridge {
+    fn light_of(&self, command: &DaliSetTargetStateCommand) -> TableLight {
+        let table = self.rooms.rooms_table();
+        if table.rooms.held().is_empty() {
+            return TableLight::AsTold;
+        }
+        let reached = self.registry.bound_lamps_reached_by(command);
+        table.rooms.light_of(&self.registry.room_lamps(), &reached, &self.registry.room_sight().lit)
+    }
+}
+
+pub(crate) struct RoomSightBridge {
+    pub store: Arc<RegistryStore>,
+    pub info: Arc<dyn ClusterInfoHttpState>,
+}
+
+impl RoomSightReadPort for RoomSightBridge {
+    fn sight(&self, channels: &[u8]) -> Sight {
+        let mut sight = self.store.room_sight();
+        if channels.is_empty() {
+            return sight;
+        }
+        let view = ClusterView::read(self.info.as_ref());
+        for number in channels {
+            match channel_reading(&view, *number, ReadScope::Reachable).ok().and_then(|reading| reading.on) {
+                Some(true) => sight.lit_channels.push(*number),
+                Some(false) => {}
+                None => sight.unknown_channels.push(*number),
+            }
+        }
+        sight
+    }
+
+    fn slowest_fade_ms(&self, lamps: &LampSet) -> u32 {
+        self.store.slowest_fade_ms(lamps)
+    }
+
+    fn channel(&self, number: u8) -> Option<ClusterRecordRef> {
+        let view = ClusterView::read(self.info.as_ref());
+        channel_reading(&view, number, ReadScope::Reachable).ok().map(|reading| reading.record)
+    }
 }
 
 pub(crate) struct ButtonFirmwareBridge {

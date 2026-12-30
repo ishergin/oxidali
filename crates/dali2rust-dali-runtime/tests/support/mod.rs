@@ -308,6 +308,7 @@ pub fn assert_a_lost_fact_fails_the_operation(operation: &DemoBusOperation) {
 pub struct ReadPortDouble {
     pub policy_armed: bool,
     pub known_shorts: Vec<u8>,
+    pub bound: Vec<(u8, u8)>,
     pub identity: IdentityRead,
     pub held_after: Option<HeldAfter>,
     pub hold: HoldSwitch,
@@ -371,8 +372,8 @@ impl RegistryReadPort for ReadPortDouble {
         VirtualLampSnapshot::default()
     }
 
-    fn virtual_lamp_binding_short(&self, _adapter_id: u8, _virtual_lamp_id: u8) -> Option<u8> {
-        None
+    fn virtual_lamp_binding_short(&self, _adapter_id: u8, virtual_lamp_id: u8) -> Option<u8> {
+        self.bound.iter().find(|(lamp, _)| *lamp == virtual_lamp_id).map(|(_, short)| *short)
     }
 
     fn physical_dt8_gear_features(&self, _adapter_id: u8, _short_address: u8) -> Option<u8> {

@@ -2,6 +2,7 @@ use dali2rust_button_record::{PortMode, SettingsWriter, Step, Target};
 
 use super::super::{KeyCommands, KeyEffect, KeyTarget};
 use super::*;
+use crate::dali::dev103::ButtonEvent;
 use dali2rust_contracts::msg::KeyIndicatorShows;
 
 const KEY: (u8, KeyGesture) = (1, KeyGesture::Button(ButtonEvent::ShortPress));

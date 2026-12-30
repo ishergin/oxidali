@@ -277,6 +277,20 @@ impl ButtonEvent {
     }
 
     #[must_use]
+    pub const fn filter_bit(self) -> u8 {
+        match self {
+            Self::Release => button_filter::RELEASE,
+            Self::Press => button_filter::PRESS,
+            Self::ShortPress => button_filter::SHORT_PRESS,
+            Self::DoublePress => button_filter::DOUBLE_PRESS,
+            Self::LongPressStart => button_filter::LONG_PRESS_START,
+            Self::LongPressRepeat => button_filter::LONG_PRESS_REPEAT,
+            Self::LongPressStop => button_filter::LONG_PRESS_STOP,
+            Self::ButtonFree | Self::ButtonStuck => button_filter::STUCK_FREE,
+        }
+    }
+
+    #[must_use]
     pub const fn from_info(info: u16) -> Option<Self> {
         match info & EVENT_INFO_MASK {
             0x000 => Some(Self::Release),
@@ -289,6 +303,16 @@ impl ButtonEvent {
             0x00E => Some(Self::ButtonFree),
             0x00F => Some(Self::ButtonStuck),
             _ => None,
+        }
+    }
+
+    // IEC 62386-301 Table 2
+    #[must_use]
+    pub const fn told_in_its_place(self) -> &'static [Self] {
+        match self {
+            Self::Press => &[Self::DoublePress],
+            Self::Release => &[Self::LongPressStop, Self::ButtonFree],
+            _ => &[],
         }
     }
 

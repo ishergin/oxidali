@@ -1,6 +1,6 @@
 use crate::cluster::{ClusterLightAction, ClusterSceneAction};
 use crate::condition::Condition;
-use crate::refs::{InputRef, LightTarget};
+use crate::refs::{InputRef, LightTarget, RoomRef};
 use crate::time::DurationMs;
 use crate::value::{ValueExpr, VarValue};
 use serde::Serialize;
@@ -53,9 +53,10 @@ pub enum ActionKind {
     Log,
     StatCount,
     ClusterSceneRecall,
+    RoomLight,
 }
 
-pub const ACTION_KIND_COUNT: usize = 46;
+pub const ACTION_KIND_COUNT: usize = 47;
 
 const ACTION_KIND_NAMES: [&str; ACTION_KIND_COUNT] = [
     "light_on",
@@ -104,6 +105,7 @@ const ACTION_KIND_NAMES: [&str; ACTION_KIND_COUNT] = [
     "log",
     "stat_count",
     "cluster_scene_recall",
+    "room_light",
 ];
 
 impl ActionKind {
@@ -154,6 +156,7 @@ impl ActionKind {
         ActionKind::Log,
         ActionKind::StatCount,
         ActionKind::ClusterSceneRecall,
+        ActionKind::RoomLight,
     ];
 
     pub fn name(self) -> &'static str {
@@ -427,6 +430,21 @@ impl StateAction {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RoomSwitch {
+    On,
+    Off,
+    Toggle,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "kind")]
+pub enum RoomAction {
+    #[serde(rename = "room_light")]
+    Light { room: RoomRef, verb: RoomSwitch },
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(untagged)]
 pub enum Action {
@@ -438,6 +456,7 @@ pub enum Action {
     State(StateAction),
     ClusterLight(ClusterLightAction),
     ClusterScene(ClusterSceneAction),
+    Room(RoomAction),
 }
 
 impl Action {
@@ -451,6 +470,7 @@ impl Action {
             Action::State(a) => a.kind(),
             Action::ClusterLight(a) => a.op.kind(),
             Action::ClusterScene(a) => a.kind(),
+            Action::Room(RoomAction::Light { .. }) => ActionKind::RoomLight,
         }
     }
 }

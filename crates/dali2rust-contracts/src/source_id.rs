@@ -1,3 +1,5 @@
+use crate::msg::RuntimeSource;
+
 pub const SOURCE_ID_UNSPECIFIED: u16 = 0;
 
 pub const CORRELATION_NONE: u64 = 0;
@@ -28,11 +30,13 @@ pub const fn rules_echo_correlation(depth: u8) -> u64 {
 }
 
 #[must_use]
-pub const fn rule_command_depth(correlation_id: u64) -> Option<u8> {
-    match correlation_id & TAG_MASK {
-        RULES_CHAIN_TAG | RULES_ECHO_TAG => Some((correlation_id >> RULES_CHAIN_DEPTH_SHIFT) as u8),
-        _ if correlation_id == CORRELATION_NONE => None,
-        _ => Some(0),
+pub const fn rule_depth_behind(source: RuntimeSource, correlation_id: u64) -> Option<u8> {
+    match (source, correlation_id & TAG_MASK) {
+        (RuntimeSource::Rules | RuntimeSource::Rooms, RULES_CHAIN_TAG | RULES_ECHO_TAG) => {
+            Some((correlation_id >> RULES_CHAIN_DEPTH_SHIFT) as u8)
+        }
+        (RuntimeSource::Rules, _) if correlation_id != CORRELATION_NONE => Some(0),
+        _ => None,
     }
 }
 
@@ -73,7 +77,7 @@ mod tests {
         for repeat in [false, true] {
             let id = cluster_correlation(u32::MAX, repeat);
             assert_eq!((cluster_number(id), is_cluster_repeat(id)), (Some(u32::MAX), repeat));
-            assert_eq!((rules_chain_depth(id), rule_command_depth(id)), (None, Some(0)));
+            assert_eq!((rules_chain_depth(id), rule_depth_behind(RuntimeSource::Rules, id)), (None, Some(0)));
             assert!(awaits_a_confirmation(id));
         }
         let of_a_rule = rules_chain_correlation(1, 9);
@@ -96,7 +100,10 @@ mod tests {
     fn an_echo_tells_its_depth_and_asks_for_no_confirmation() {
         let (command, echo) = (rules_chain_correlation(3, 0), rules_echo_correlation(3));
         assert_ne!(command, echo);
-        assert_eq!([command, echo, 42, CORRELATION_NONE].map(rule_command_depth), [Some(3), Some(3), Some(0), None]);
+        let behind = |source| [command, echo, 42, CORRELATION_NONE].map(|id| rule_depth_behind(source, id));
+        assert_eq!(behind(RuntimeSource::Rules), [Some(3), Some(3), Some(0), None]);
+        assert_eq!(behind(RuntimeSource::Rooms), [Some(3), Some(3), None, None], "a key may ask for a room too");
+        assert_eq!(behind(RuntimeSource::Api), [None; 4]);
         assert_eq!([command, echo, 42, CORRELATION_NONE].map(awaits_a_confirmation), [true, false, true, false]);
         assert_eq!(rules_chain_depth(echo), None, "an echo is no command to forward");
     }

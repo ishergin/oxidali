@@ -13,12 +13,13 @@ use dali2rust_contracts::msg::{
 };
 use dali2rust_dali_runtime::runtime::executor::dev103_button::{recognise_buttons, ButtonVerdict};
 use dali2rust_dali_runtime::{
-    spawn_dali_worker_with_firmware_blocks, DaliController, DaliRuntimeConfig, DaliWorkerCounters, StdClock,
-    WireArrivalObserver, DALI_WORKER_HANDLED_COMMANDS,
+    spawn_dali_worker_with_sources, DaliController, DaliRuntimeConfig, DaliWorkerCounters, StdClock,
+    WireArrivalObserver, WorkerSources, DALI_WORKER_HANDLED_COMMANDS,
 };
 use dali2rust_domain::dali::dev105::{FirmwareBlockReadPort, NoFirmwareBlocks, BLOCK_BYTES_MAX, BLOCK_NUMBER_MAX};
 use dali2rust_domain::dali::frame::HoldCause;
 use dali2rust_domain::dali::ses::DaliPriority;
+use dali2rust_domain::rooms::NoTable;
 use dali2rust_gear_model::firmware_image::Image;
 use dali2rust_platform::dali::{DaliTransport, Frame24Error, Frame32Error, TransferOutcome, WireActivity};
 use dali2rust_test_support::{recv_confirmation_for, recv_event_matching};
@@ -143,7 +144,7 @@ impl Harness {
         let counters = Arc::new(DaliWorkerCounters::default());
         let hold = HoldSwitch::default();
         let registry = ReadPortDouble { hold: Arc::clone(&hold), ..ReadPortDouble::default() };
-        let worker = spawn_dali_worker_with_firmware_blocks(
+        let worker = spawn_dali_worker_with_sources(
             commands,
             DaliController::new(Arc::clone(&wire), Box::new(StdClock::new())),
             DaliRuntimeConfig::default(),
@@ -153,7 +154,7 @@ impl Harness {
             Arc::clone(&counters),
             interactive,
             Arc::new(dali2rust_bus::CorrelationIdAllocator::new()),
-            firmware,
+            WorkerSources { firmware, table: Arc::new(NoTable) },
         );
         Self { counters, hold, wire, publisher, events, confirmations, correlation: 0, _worker: worker, _host: host }
     }

@@ -10,10 +10,10 @@ use dali2rust_contracts::bus::{
 };
 use dali2rust_contracts::msg::DeliveryStatus;
 use dali2rust_contracts::msg::{
-    BusCommandPayload, CommandEnvelope, ConfirmationEnvelope, DaliProgramGroupMembershipCommand,
+    BusCommandPayload, CommandEnvelope, ConfirmationEnvelope, DaliProgramGroupMembershipCommand, DaliSetTargetStateCommand,
     DaliProgramTarget, DaliRecallLastActiveLevelCommand, DaliTargetScope, DiscoveryMode,
     ErrorCode, EventEnvelope, HclTargetScope, LightSetpoint, OperationWorkerSignal, Origin,
-    RuntimeSource,
+    PowerState, RuntimeSource,
 };
 use dali2rust_contracts::{is_cluster_repeat, SOURCE_ID_UNSPECIFIED};
 use dali2rust_domain::dali::commands::dali_command_from_wire;
@@ -24,6 +24,7 @@ use dali2rust_domain::dali::frame::{ForwardFrame, HoldCause};
 use dali2rust_domain::dali::pres::standard::StandardCommand;
 use dali2rust_domain::dali::types::DaliAddress;
 use dali2rust_domain::registry::RegistryReadPort;
+use dali2rust_domain::rooms::{NoTable, RoomLamp, TableLight, TableLightReadPort};
 use dali2rust_platform::dali::WirePriority;
 
 use crate::runtime::config::DaliRuntimeConfig;
@@ -118,6 +119,11 @@ use target_state::handle_set_target_state;
 use wire::process_wire_payload;
 use write_attributes::handle_write_attributes;
 
+pub struct WorkerSources {
+    pub firmware: Arc<dyn FirmwareBlockReadPort>,
+    pub table: Arc<dyn TableLightReadPort>,
+}
+
 struct WorkerInputs<C> {
     cmd_rx: BusSubscriberRx,
     controller: C,
@@ -128,7 +134,7 @@ struct WorkerInputs<C> {
     counters: Arc<DaliWorkerCounters>,
     interactive: Arc<dali2rust_platform::dali::WireActivity>,
     correlation: Arc<dali2rust_bus::CorrelationIdAllocator>,
-    firmware: Arc<dyn FirmwareBlockReadPort>,
+    sources: WorkerSources,
     settings_stage: button_settings::SettingsStage,
     identifications: button_status::Identifications,
 }
@@ -148,7 +154,7 @@ pub fn spawn_dali_worker<C: DaliApplicationController + Send + 'static>(
     interactive: Arc<dali2rust_platform::dali::WireActivity>,
     correlation: Arc<dali2rust_bus::CorrelationIdAllocator>,
 ) -> std::thread::JoinHandle<()> {
-    spawn_dali_worker_with_firmware_blocks(
+    spawn_dali_worker_with_sources(
         cmd_rx,
         controller,
         runtime_config,
@@ -158,15 +164,15 @@ pub fn spawn_dali_worker<C: DaliApplicationController + Send + 'static>(
         counters,
         interactive,
         correlation,
-        Arc::new(NoFirmwareBlocks),
+        WorkerSources { firmware: Arc::new(NoFirmwareBlocks), table: Arc::new(NoTable) },
     )
 }
 
 #[allow(
     clippy::too_many_arguments,
-    reason = "the entry point above plus the read port over the stored firmware package"
+    reason = "the entry point above plus the read ports over what other workers keep"
 )]
-pub fn spawn_dali_worker_with_firmware_blocks<C: DaliApplicationController + Send + 'static>(
+pub fn spawn_dali_worker_with_sources<C: DaliApplicationController + Send + 'static>(
     cmd_rx: BusSubscriberRx,
     controller: C,
     runtime_config: DaliRuntimeConfig,
@@ -176,7 +182,7 @@ pub fn spawn_dali_worker_with_firmware_blocks<C: DaliApplicationController + Sen
     counters: Arc<DaliWorkerCounters>,
     interactive: Arc<dali2rust_platform::dali::WireActivity>,
     correlation: Arc<dali2rust_bus::CorrelationIdAllocator>,
-    firmware: Arc<dyn FirmwareBlockReadPort>,
+    sources: WorkerSources,
 ) -> std::thread::JoinHandle<()> {
     let mut inputs = Box::new(WorkerInputs {
         cmd_rx,
@@ -188,7 +194,7 @@ pub fn spawn_dali_worker_with_firmware_blocks<C: DaliApplicationController + Sen
         counters,
         interactive,
         correlation,
-        firmware,
+        sources,
         settings_stage: button_settings::SettingsStage::default(),
         identifications: button_status::Identifications::default(),
     });
@@ -209,6 +215,7 @@ struct WorkerEnv<'a> {
     counters: &'a DaliWorkerCounters,
     correlation: &'a dali2rust_bus::CorrelationIdAllocator,
     firmware: &'a dyn FirmwareBlockReadPort,
+    table: &'a dyn TableLightReadPort,
     settings_stage: &'a button_settings::SettingsStage,
     identifications: &'a button_status::Identifications,
 }

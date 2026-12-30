@@ -53,6 +53,7 @@ fn rig() -> Rig {
         resolver: Arc::new(StubResolver::permissive()),
         slices: None,
         keys: world.keys.clone(),
+        rooms: world.keys.clone(),
         cluster: None,
         world: Arc::new(world),
         confirmations: Some(confirmations),

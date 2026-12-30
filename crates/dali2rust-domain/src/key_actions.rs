@@ -1,4 +1,4 @@
-use dali2rust_contracts::msg::{ButtonSettingsChunk, KeyAddress, BUTTON_SETTINGS_CHUNK_BYTES};
+use dali2rust_contracts::msg::{ButtonSettingsChunk, KeyAddress, KeyRoom, BUTTON_SETTINGS_CHUNK_BYTES};
 use serde::{Deserialize, Serialize};
 
 use crate::dali::dev103::ButtonEvent;
@@ -136,7 +136,11 @@ pub struct KeyAction {
     pub effect: KeyEffect,
 }
 
-pub trait KeyActionsReadPort: Send + Sync {
+pub trait KeyRoomsReadPort: Send + Sync {
+    fn key_rooms(&self) -> Vec<(KeyAddress, KeyRoom)>;
+}
+
+pub trait KeyActionsReadPort: KeyRoomsReadPort {
     fn key_actions_revision(&self) -> u32;
     fn key_actions(&self) -> Vec<(KeyAddress, KeyAction)>;
     fn key_action(&self, key: &KeyAddress) -> Option<KeyAction>;
@@ -296,9 +300,11 @@ impl KeyCommands {
     }
 }
 
+pub mod choice;
 mod gesture;
 pub mod indicator;
 pub mod mode;
+pub mod room;
 pub mod save;
 pub mod standin;
 

@@ -7,8 +7,9 @@ use dali2rust_api::http::handler::ApiHandler;
 use dali2rust_api::http::handlers::rooms::{RoomsHandler, RoomsRoute};
 use dali2rust_bus::{BusChannel, BusConfig, BusFrame, BusHost, BusId, BusPublisher, BusSubscriberRx, CorrelationIdAllocator};
 use dali2rust_contracts::bus::build_confirmation_envelope_with_product_error;
-use dali2rust_contracts::msg::{BusCommandPayload, DeliveryStatus, ErrorCode};
+use dali2rust_contracts::msg::{BusCommandPayload, DeliveryStatus, ErrorCode, KeyAddress, KeyRoom};
 use dali2rust_contracts::SOURCE_ID_UNSPECIFIED;
+use dali2rust_domain::key_actions::KeyRoomsReadPort;
 use dali2rust_domain::rooms::{
     AdapterLamps, Room, RoomLamps, RoomLampsReadPort, RoomRow, RoomTarget, Rooms, RoomsReadPort, RoomsTable,
 };
@@ -33,6 +34,16 @@ struct World {
 impl RoomsReadPort for World {
     fn rooms_table(&self) -> Arc<RoomsTable> {
         Arc::clone(&self.table.lock().expect("table lock"))
+    }
+
+    fn is_choosing_a_key(&self) -> bool {
+        false
+    }
+}
+
+impl KeyRoomsReadPort for World {
+    fn key_rooms(&self) -> Vec<(KeyAddress, KeyRoom)> {
+        Vec::new()
     }
 }
 
@@ -95,7 +106,7 @@ fn a_lamp_saved_into_the_hall(finds: impl FnOnce(&World) + Send, answers: Option
         slots,
         timeout_ms: if answers.is_some() { ANSWERED_WITHIN_MS } else { NOBODY_CONFIRMS_MS },
     };
-    let state = RoomsHttpState { rooms: Arc::clone(&world) as _, lamps: Arc::clone(&world) as _ };
+    let state = RoomsHttpState { rooms: Arc::clone(&world) as _, lamps: Arc::clone(&world) as _, keys: Arc::clone(&world) as _ };
     let revision = world.rooms_table().rooms.room(HALL).expect("the hall").revision();
     let row = json!({ "target": { "scope": "virtual_lamp", "adapter_id": 0, "id": 0 }, "usual": 200, "night": null, "pause_ms": null });
     let body = json!({ "revision": revision, "name": "Hall", "off_order": "reversed", "pause_ms": 0, "rows": [row] }).to_string();

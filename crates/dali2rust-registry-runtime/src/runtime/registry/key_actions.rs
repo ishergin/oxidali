@@ -1,24 +1,25 @@
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::time::{Duration, Instant};
 
 use dali2rust_contracts::msg::{
-    ButtonSettingsChunk, ErrorCode, KeyActionCommitCommand, KeyAddress, KeyIndicatorCommitCommand, BUTTON_SETTINGS_CHUNK_BYTES,
+    ButtonSettingsChunk, ErrorCode, KeyActionCommitCommand, KeyAddress, KeyIndicatorCommitCommand, KeyRoom, BUTTON_SETTINGS_CHUNK_BYTES,
     OPERATION_TTL_MS,
 };
 use dali2rust_domain::dali::db4b::record::{PortMode, Target};
 use dali2rust_domain::dali::db4b::{ButtonSerial, Settings};
 use dali2rust_domain::dali::dev103::MAX_INSTANCE_INDEX;
 use dali2rust_domain::key_actions::indicator::{KeyIndicator, KeyPlace, MAX_KEY_INDICATORS};
+use dali2rust_domain::key_actions::room::takes_a_room;
 use dali2rust_domain::key_actions::save::{ask, opened_at, opens, KeyEvents, ListeningKey};
 use dali2rust_domain::key_actions::standin::{adopted, gesture_of, standin_in, standin_of, Standin};
-use dali2rust_domain::key_actions::{action_from, KeyAction, KeyActionsReadPort, KeyGesture, KeyTarget, MAX_KEY_ACTIONS};
+use dali2rust_domain::key_actions::{action_from, KeyAction, KeyActionsReadPort, KeyGesture, KeyRoomsReadPort, KeyTarget, MAX_KEY_ACTIONS};
 use dali2rust_domain::registry::MAX_ADAPTERS;
 use dali2rust_platform::slice_store::StoreError;
 
 use super::buttons::{DeviceKey, Homecoming};
 use super::persistence_slices::{
-    decode_grown_slice, KeyActionsBeforeIndicatorsSlice, PersistableKeyAction, PersistableKeyActionsSlice, PersistableKeyIndicator,
-    KEY_ACTIONS_SLICE_VERSION,
+    decode_versioned_slice, KeyActionsBeforeIndicatorsSlice, KeyActionsBeforeRoomsSlice, PersistableKeyAction,
+    PersistableKeyActionsSlice, PersistableKeyIndicator, PersistableKeyRoom, SliceDecodeError, KEY_ACTIONS_SLICE_VERSION,
 };
 use super::store::{Inner, RegistryStore, STAGE_MAX_AGE_MS};
 
@@ -47,6 +48,7 @@ type Refusal = (ErrorCode, &'static str);
 pub struct KeyRow {
     pub action: KeyAction,
     pub own_standin: bool,
+    pub room: Option<KeyRoom>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -134,8 +136,8 @@ impl KeySave {
             return Ok(None);
         }
         let action = action_from(&self.bytes);
-        let action = action.filter(|action| is_possible(&commit.key, action));
-        let row = action.map(|action| KeyRow { action, own_standin: commit.own_standin });
+        let possible = |action: &KeyAction| is_possible(&commit.key, action) && commit.room.is_none_or(|room| fits(&commit.key, &room));
+        let row = action.filter(possible).map(|action| KeyRow { action, own_standin: commit.own_standin, room: commit.room });
         row.map(Some).ok_or((ErrorCode::InvalidValue, KEY_ACTION_REFUSED))
     }
 }
@@ -148,6 +150,10 @@ const fn is_addressed(key: &KeyAddress) -> bool {
 
 fn is_possible(key: &KeyAddress, action: &KeyAction) -> bool {
     is_addressed(key) && KeyGesture::from_code(key.gesture).is_some_and(|gesture| action.check(gesture).is_ok())
+}
+
+fn fits(key: &KeyAddress, room: &KeyRoom) -> bool {
+    KeyGesture::from_code(key.gesture).is_some_and(|gesture| takes_a_room(gesture, room))
 }
 
 impl KeyActions {
@@ -260,6 +266,23 @@ impl KeyActions {
         Ok(())
     }
 
+    fn forget_the_room(&mut self, room_id: u8) -> BTreeSet<DeviceKey> {
+        let leads = |row: &KeyRow| row.room.is_some_and(|room| room.room_id == room_id);
+        self.saves.retain(|_, save| !matches!(&save.ready, Some((_, Awaited::Action(Some(row)))) if leads(row)));
+        for keys in self.displaced.values_mut() {
+            keys.rows.retain(|_, row| !leads(row));
+        }
+        let mut left = BTreeSet::new();
+        self.held.rows.retain(|key, row| {
+            let stays = !leads(row);
+            if !stays {
+                left.insert(key.device());
+            }
+            stays
+        });
+        left
+    }
+
     fn settle(&mut self, corr: u64) -> Result<Option<DeviceKey>, Dropped> {
         let (key, awaited) = self.saves.remove(&corr).and_then(|save| save.ready).ok_or(Dropped)?;
         let moved = match awaited {
@@ -351,7 +374,7 @@ impl Inner {
                 continue;
             };
             let own_standin = self.follower(registry_adapter_id, &action).as_ref() != Some(&standin);
-            rows.insert(key, KeyRow { action, own_standin });
+            rows.insert(key, KeyRow { action, own_standin, room: None });
         }
         let moved = self.key_actions.adopt(rows);
         if moved {
@@ -427,6 +450,18 @@ impl RegistryStore {
         inner.key_actions.hold_indicator(corr, commit)
     }
 
+    pub(crate) fn forget_room_keys(&self, room_id: u8) {
+        let mut inner = self.write_inner();
+        let left = inner.key_actions.forget_the_room(room_id);
+        if !left.is_empty() {
+            inner.note_key_actions();
+        }
+        drop(inner);
+        for device in left {
+            self.mark_moved_key_actions(device);
+        }
+    }
+
     pub(crate) fn drop_key_save(&self, corr: u64) {
         self.write_inner().key_actions.saves.remove(&corr);
     }
@@ -500,6 +535,12 @@ impl RegistryStore {
     }
 }
 
+impl KeyRoomsReadPort for RegistryStore {
+    fn key_rooms(&self) -> Vec<(KeyAddress, KeyRoom)> {
+        rooms_of(&self.read_inner().key_actions.held.rows).collect()
+    }
+}
+
 impl KeyActionsReadPort for RegistryStore {
     fn key_actions_revision(&self) -> u32 {
         self.read_inner().key_actions.revision
@@ -518,6 +559,10 @@ impl KeyActionsReadPort for RegistryStore {
     }
 }
 
+fn rooms_of(rows: &Rows) -> impl Iterator<Item = (KeyAddress, KeyRoom)> + '_ {
+    rows.iter().filter_map(|(key, row)| Some((*key, row.room?)))
+}
+
 fn stored_row(key: &KeyAddress, row: &KeyRow) -> PersistableKeyAction {
     PersistableKeyAction { key: *key, action: row.action.clone(), own_standin: row.own_standin }
 }
@@ -527,6 +572,7 @@ pub(crate) fn persistable_snapshot(inner: &Inner) -> PersistableKeyActionsSlice 
     PersistableKeyActionsSlice {
         keys: rows.iter().map(|(key, row)| stored_row(key, row)).collect(),
         indicators: indicators.iter().map(|(place, indicator)| stored_indicator(place, indicator)).collect(),
+        rooms: rooms_of(rows).map(|(key, room)| PersistableKeyRoom { key, room }).collect(),
     }
 }
 
@@ -541,18 +587,35 @@ fn indicator_of(stored: &PersistableKeyIndicator) -> Option<(KeyPlace, KeyIndica
     Some(((&stored.key).into(), KeyIndicator::of(gesture, stored.shows)?))
 }
 
+fn without_rooms(before: KeyActionsBeforeRoomsSlice) -> PersistableKeyActionsSlice {
+    PersistableKeyActionsSlice { keys: before.keys, indicators: before.indicators, rooms: Vec::new() }
+}
+
 fn without_indicators(before: KeyActionsBeforeIndicatorsSlice) -> PersistableKeyActionsSlice {
-    PersistableKeyActionsSlice { keys: before.keys, indicators: Vec::new() }
+    without_rooms(KeyActionsBeforeRoomsSlice { keys: before.keys, indicators: Vec::new() })
+}
+
+fn decode_what_is_known(bytes: &[u8]) -> Result<PersistableKeyActionsSlice, SliceDecodeError> {
+    let version = KEY_ACTIONS_SLICE_VERSION;
+    decode_versioned_slice(bytes, version)
+        .or_else(|whole| decode_versioned_slice(bytes, version).map(without_rooms).map_err(|_| whole))
+        .or_else(|whole| decode_versioned_slice(bytes, version).map(without_indicators).map_err(|_| whole))
+}
+
+fn are_possible(rooms: &[PersistableKeyRoom], keys: &[PersistableKeyAction]) -> bool {
+    let ordered = rooms.windows(2).all(|pair| matches!(pair, [one, next] if one.key < next.key));
+    let known = |key: &KeyAddress| keys.binary_search_by_key(key, |row| row.key).is_ok();
+    ordered && rooms.iter().all(|row| fits(&row.key, &row.room) && known(&row.key))
 }
 
 pub(crate) fn decode_key_actions(bytes: &[u8]) -> Result<PersistableKeyActionsSlice, StoreError> {
-    let slice: PersistableKeyActionsSlice = decode_grown_slice(bytes, KEY_ACTIONS_SLICE_VERSION, without_indicators)
-        .map_err(|e| StoreError::Backend(e.to_string()))?;
+    let slice = decode_what_is_known(bytes).map_err(|e| StoreError::Backend(e.to_string()))?;
     let possible = slice.keys.iter().all(|row| is_possible(&row.key, &row.action));
     let ordered = slice.keys.windows(2).all(|pair| matches!(pair, [one, next] if one.key < next.key));
     let indicators = slice.indicators.iter().map(indicator_of).collect::<Option<Indicators>>();
     let distinct = indicators.is_some_and(|held| held.len() == slice.indicators.len() && held.len() <= MAX_KEY_INDICATORS);
-    if possible && ordered && distinct && slice.keys.len() <= MAX_KEY_ACTIONS {
+    let kept = slice.keys.len() <= MAX_KEY_ACTIONS && are_possible(&slice.rooms, &slice.keys);
+    if possible && ordered && distinct && kept {
         Ok(slice)
     } else {
         Err(StoreError::Backend("key actions refused: an impossible row".to_string()))
@@ -561,7 +624,11 @@ pub(crate) fn decode_key_actions(bytes: &[u8]) -> Result<PersistableKeyActionsSl
 
 pub(crate) fn hydrate_key_actions_inner(inner: &mut Inner, slice: &PersistableKeyActionsSlice) {
     let rows = slice.keys.iter();
-    let rows = rows.map(|row| (row.key, KeyRow { action: row.action.clone(), own_standin: row.own_standin })).collect();
+    let row = |row: &PersistableKeyAction| KeyRow { action: row.action.clone(), own_standin: row.own_standin, room: None };
+    let mut rows: Rows = rows.map(|held| (held.key, row(held))).collect();
+    for PersistableKeyRoom { key, room } in &slice.rooms {
+        rows.entry(*key).and_modify(|row| row.room = Some(*room));
+    }
     let indicators = slice.indicators.iter().filter_map(indicator_of).collect();
     inner.key_actions.held = Keys { rows, indicators };
     inner.note_key_actions();

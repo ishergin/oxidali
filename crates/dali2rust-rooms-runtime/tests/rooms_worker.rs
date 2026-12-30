@@ -17,7 +17,11 @@ use dali2rust_rooms_runtime::{
     spawn_rooms_worker, RoomsStore, RoomsWorkerSeams, ROOMS_WORKER_HANDLED_COMMANDS,
     ROOMS_WORKER_HANDLED_EVENTS,
 };
-use dali2rust_test_support::{publish_queued, recv_confirmation_for, wait_until, write_slice, FailingSliceWrite, UnreadableSlices};
+use dali2rust_test_support::{
+    publish_queued, recv_confirmation_for, wait_until, write_slice, FailingSliceWrite, SettableClock, UnreadableSlices,
+};
+
+mod support;
 
 const DEADLINE: Duration = Duration::from_secs(5);
 const NOT_YET: Duration = Duration::from_millis(100);
@@ -74,6 +78,7 @@ impl Bench {
             store: Arc::clone(&store),
             lamps: Arc::clone(&lamps) as _,
             slices,
+            light: support::light_of(Arc::default(), Arc::default(), Arc::new(SettableClock::at(0))),
         };
         let _worker = spawn_rooms_worker(rx, publisher.clone(), seams);
         Self { _host: host, publisher, store, lamps, confirmations, next: 1 }

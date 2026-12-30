@@ -238,6 +238,7 @@ const EXECUTOR_OUTPUT: &[&str] = &[
     "HclOverrideResumeCommand",
     "ClusterCommandCommand",
     "DaliLampPowerReadCommand",
+    "RoomLightCommand",
 ];
 
 struct Harness {
@@ -312,6 +313,7 @@ fn harness_hcl(
         lamps.push(bound_lamp(EFFECT_LAMP));
     }
     let world = EmptyWorld { lamps, active, lit_group, overridden, ..empty_world() };
+    world.keys.have_the_hall();
     harness_spawn(slices, world, Arc::new(StubResolver::permissive()))
 }
 
@@ -356,6 +358,7 @@ fn harness_spawn_through(
             resolver,
             slices: Some(worker_slices),
             world: Arc::new(world),
+            rooms: keys.clone(),
             keys,
             cluster,
             confirmations: Some(conf_rx),
@@ -1673,6 +1676,7 @@ const LANDINGS: &[(&str, &str, Landing)] = &[
     ("log", "log(\"x\")", Landing::Counted("log_lines")),
     ("stat_count", "stat(\"имя\").count()", Landing::NoEffect),
     ("cluster_scene_recall", "cluster.scene(1).recall()", Landing::Bus("ClusterCommandCommand")),
+    ("room_light", "room(1).toggle()", Landing::Bus("RoomLightCommand")),
 ];
 
 #[test]

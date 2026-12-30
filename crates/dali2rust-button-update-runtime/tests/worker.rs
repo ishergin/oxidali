@@ -19,11 +19,12 @@ use dali2rust_contracts::msg::{
     fixed_text_32, DaliSettingsChangedEvent, DeliveryStatus, DeviceFirmwareAction, DeviceFirmwareStep, FixedText32, OperationCancelCommand, OperationWorkerSignal, Origin,
 };
 use dali2rust_dali_runtime::{
-    spawn_dali_worker_with_firmware_blocks, DaliController, DaliRuntimeConfig, DaliWorkerCounters, StdClock,
-    DALI_WORKER_HANDLED_COMMANDS,
+    spawn_dali_worker_with_sources, DaliController, DaliRuntimeConfig, DaliWorkerCounters, StdClock,
+    WorkerSources, DALI_WORKER_HANDLED_COMMANDS,
 };
 use dali2rust_domain::dali::dev105::{FirmwareBlockReadPort, BLOCK_BYTES_MAX};
 use dali2rust_domain::registry::{DaliSettingsReadPort, DaliSettingsView};
+use dali2rust_domain::rooms::NoTable;
 use dali2rust_gear_model::firmware_image::Image;
 use dali2rust_platform::dali::WireActivity;
 use dali2rust_registry_runtime::RegistryStore;
@@ -122,7 +123,7 @@ impl Board {
         let correlation = Arc::new(CorrelationIdAllocator::new());
         let shared = Arc::new(ButtonUpdates::open(Some(Arc::clone(&self.flash) as _)));
         let gate = Arc::new(GatedBlocks { blocks: Arc::clone(&shared), parked_at: Mutex::new(block), opened: Condvar::new() });
-        let _dali = spawn_dali_worker_with_firmware_blocks(
+        let _dali = spawn_dali_worker_with_sources(
             dali,
             DaliController::new(Arc::clone(&self.wire), Box::new(StdClock::new())),
             DaliRuntimeConfig::default(),
@@ -132,7 +133,7 @@ impl Board {
             Arc::new(DaliWorkerCounters::default()),
             Arc::new(WireActivity::new()),
             Arc::clone(&correlation),
-            Arc::clone(&gate) as _,
+            WorkerSources { firmware: Arc::clone(&gate) as _, table: Arc::new(NoTable) },
         );
         let seams = ButtonUpdateSeams {
             bus_id: BusId::default(),

@@ -27,7 +27,8 @@ use dali2rust_platform::dali::DaliTransport;
 use dali2rust_platform::slice_store::SliceStore;
 use dali2rust_redundancy_runtime::{PersistedConfigMark, WakeOnPersistSliceStore};
 pub use dali2rust_registry_runtime::RegistryStore;
-use dali2rust_rooms_runtime::{spawn_rooms_worker, RoomsStore, RoomsWorkerSeams};
+use dali2rust_domain::rooms::RoomSightReadPort;
+use dali2rust_rooms_runtime::{spawn_rooms_worker, RoomLightSeams, RoomsStore, RoomsWorkerSeams};
 use dali2rust_views::http::rooms_state::RoomsHttpState;
 pub use dali2rust_ws_runtime::{
     spawn_ws_worker, RegisterRejected, WsCounters, WsHub, WsHubConfig, WsSink, WsSinkError,
@@ -199,6 +200,7 @@ fn spawn_fleet<T: DaliTransport + Send + 'static>(
     let inputs = worker_inputs(rest, booted, hardware_display, (pipeline, services), &cluster_seams);
     let (mut workers, counter_handles) = spawn_bus_workers(transport, inputs);
     let cluster_threads = spawn_cluster_slice(booted, rest, &cluster_seams, cluster);
+    let sight = room_sight(&booted.diagnostics_store, &cluster_seams);
     registry_init::log_internal_free("after workers");
     let read_models = boot_read_models(
         version,
@@ -210,12 +212,28 @@ fn spawn_fleet<T: DaliTransport + Send + 'static>(
     );
     workers.ws_worker = Some(spawn_websocket_worker(&booted.ws, ws_ev, &read_models, &booted.registry.deps.store));
     workers.cluster = Some(cluster_threads);
-    workers.rooms = Some(spawn_rooms(booted, rooms));
+    workers.rooms = Some(spawn_rooms(booted, rooms, room_light_seams(booted, rest, sight)));
     (workers, read_models)
 }
 
-fn spawn_rooms(booted: &BootedStack, rx: BusSubscriberRx) -> std::thread::JoinHandle<()> {
+fn room_sight(store: &Arc<RegistryStore>, seams: &ClusterSeams) -> Arc<dyn RoomSightReadPort> {
+    let info = cluster_info_bridge(store, seams, cluster_lamps_bridge(store, seams));
+    Arc::new(http_bridges::RoomSightBridge { store: Arc::clone(store), info })
+}
+
+fn room_light_seams(booted: &BootedStack, rest: &PostBootOptions, sight: Arc<dyn RoomSightReadPort>) -> RoomLightSeams {
+    RoomLightSeams {
+        keys: Arc::clone(&booted.diagnostics_store) as _,
+        sight,
+        clock: Arc::clone(&rest.clock),
+        correlation: Arc::clone(&booted.dispatch.correlation),
+        bus_id: booted.bus_id,
+    }
+}
+
+fn spawn_rooms(booted: &BootedStack, rx: BusSubscriberRx, light: RoomLightSeams) -> std::thread::JoinHandle<()> {
     let seams = RoomsWorkerSeams {
+        light,
         store: Arc::clone(&booted.rooms_store),
         lamps: Arc::clone(&booted.diagnostics_store) as _,
         slices: booted.registry.deps.persistence_slices(),
@@ -224,7 +242,8 @@ fn spawn_rooms(booted: &BootedStack, rx: BusSubscriberRx) -> std::thread::JoinHa
 }
 
 fn rooms_http_state(booted: &BootedStack) -> RoomsHttpState {
-    RoomsHttpState { rooms: Arc::clone(&booted.rooms_store) as _, lamps: Arc::clone(&booted.diagnostics_store) as _ }
+    let store = &booted.diagnostics_store;
+    RoomsHttpState { rooms: Arc::clone(&booted.rooms_store) as _, lamps: Arc::clone(store) as _, keys: Arc::clone(store) as _ }
 }
 
 fn spawn_cluster_slice(
@@ -356,6 +375,7 @@ fn rules_worker_deps(booted: &BootedStack, cluster: &ClusterSeams) -> workers::R
         )),
         slices: booted.registry.deps.persistence_slices(),
         registry: Arc::clone(&booted.diagnostics_store),
+        rooms: Arc::clone(&booted.rooms_store) as _,
         wall: Arc::clone(&booted.scheduling.wall_clock),
         correlation: Arc::clone(&booted.dispatch.correlation),
         cluster: rules_cluster_reader(&booted.diagnostics_store, cluster),
@@ -380,10 +400,11 @@ fn rules_http_deps(booted: &BootedStack) -> app_router::RulesHttpDeps {
             Arc::clone(&booted.diagnostics_store),
             0,
         )),
-        keys: Arc::new(http_bridges::KeyActionsBridge::new(
-            Arc::clone(&booted.diagnostics_store),
-            Arc::clone(&booted.rules_store),
-        )),
+        keys: Arc::new(http_bridges::KeyActionsBridge {
+            store: Arc::clone(&booted.diagnostics_store),
+            rules: Arc::clone(&booted.rules_store),
+            rooms: Arc::clone(&booted.rooms_store) as _,
+        }),
     }
 }
 

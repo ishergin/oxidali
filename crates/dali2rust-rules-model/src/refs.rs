@@ -85,6 +85,13 @@ pub enum InputSelector {
     Group(InputGroupSelector),
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(untagged)]
+pub enum RoomRef {
+    Number(u8),
+    Name(String),
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
 #[serde(tag = "scope", rename_all = "snake_case")]
 pub enum LightTarget {

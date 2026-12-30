@@ -22,11 +22,13 @@ impl RoomLamp {
 pub struct LampSet([u64; ADAPTER_SLOTS]);
 
 impl LampSet {
-    fn one(lamp: RoomLamp) -> Self {
+    #[must_use]
+    pub fn one(lamp: RoomLamp) -> Self {
         Self::of_adapter(lamp.adapter_id, lamp.bit())
     }
 
-    fn of_adapter(adapter_id: u8, lamps: u64) -> Self {
+    #[must_use]
+    pub fn of_adapter(adapter_id: u8, lamps: u64) -> Self {
         let mut set = Self::default();
         if let Some(slot) = set.0.get_mut(usize::from(adapter_id)) {
             *slot = lamps;
@@ -108,7 +110,8 @@ impl RoomLamps {
         }
     }
 
-    pub(super) fn lit_by(&self, target: RoomTarget) -> LampSet {
+    #[must_use]
+    pub fn lit_by(&self, target: RoomTarget) -> LampSet {
         match target {
             RoomTarget::Lamp { .. } => own_lamp(target),
             RoomTarget::Group { .. } => self.in_group(target),

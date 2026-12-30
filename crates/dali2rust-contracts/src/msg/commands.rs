@@ -11,7 +11,7 @@ use super::kinds::{
     CommissioningStep, ConfigWriteResource, DaliTargetScope, DeviceTypeSet, DimDirection, DiscoveryMode,
     HclAlgorithm,
     HclLevelMode,
-    HclTargetScope, HclTimeRef, InitialiseScope, LevelPreset, MemoryBankReadPreset, OperationType, PowerState, ProbeAudience, StepKind,
+    HclTargetScope, HclTimeRef, InitialiseScope, LevelPreset, MemoryBankReadPreset, OperationType, PowerState, ProbeAudience, RoomVerb, StepKind,
     RuntimeSource,
 };
 use super::payload_macros::declare_bus_payloads;
@@ -1603,12 +1603,14 @@ declare_bus_payloads! {
         pub total_len: u16,
         pub awaits_the_button: bool,
         pub own_standin: bool,
+        pub room: Option<KeyRoom>,
     }
     budget = KeyActionCommitCommand {
         key: KeyAddress::WORST,
         total_len: u16::MAX,
         awaits_the_button: true,
         own_standin: true,
+        room: Some(KeyRoom::WORST),
     };
 
     pub struct Dali103KeySaveCommand {
@@ -1781,6 +1783,29 @@ declare_bus_payloads! {
         room_id: u8::MAX,
         seen_revision: u32::MAX,
     };
+
+    pub struct RoomKeyChoiceCommand {
+        pub seconds: u8,
+    }
+    budget = RoomKeyChoiceCommand {
+        seconds: u8::MAX,
+    };
+
+    pub struct RoomLightCommand {
+        pub room_id: u8,
+        pub verb: RoomVerb,
+    }
+    budget = RoomLightCommand {
+        room_id: u8::MAX,
+        verb: RoomVerb::DimAlternate,
+    };
+
+    pub struct RoomKeysForgetCommand {
+        pub room_id: u8,
+    }
+    budget = RoomKeysForgetCommand {
+        room_id: u8::MAX,
+    };
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -1799,6 +1824,16 @@ impl KeyAddress {
     pub const fn device(&self) -> (u8, u8) {
         (self.registry_adapter_id, self.short_address)
     }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct KeyRoom {
+    pub room_id: u8,
+    pub verb: RoomVerb,
+}
+
+impl KeyRoom {
+    pub const WORST: Self = Self { room_id: u8::MAX, verb: RoomVerb::DimAlternate };
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

@@ -1,4 +1,6 @@
-use super::{LampSet, OffOrder, Placement, RoomLamps, RoomRow, RoomTarget, Rooms};
+use dali2rust_contracts::msg::ClusterRecordRef;
+
+use super::{LampSet, OffOrder, Placement, Room, RoomLamp, RoomLamps, RoomRow, RoomTarget, Rooms};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Column {
@@ -12,6 +14,12 @@ pub struct Sight {
     pub unknown: LampSet,
     pub lit_channels: Vec<u8>,
     pub unknown_channels: Vec<u8>,
+}
+
+pub trait RoomSightReadPort: Send + Sync {
+    fn sight(&self, channels: &[u8]) -> Sight;
+    fn slowest_fade_ms(&self, lamps: &LampSet) -> u32;
+    fn channel(&self, number: u8) -> Option<ClusterRecordRef>;
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -51,8 +59,10 @@ struct Series {
 impl RoomLight {
     #[must_use]
     pub fn of(rooms: &Rooms, id: u8, lamps: &RoomLamps) -> Option<Self> {
-        let room = rooms.room(id)?;
-        let held = Placement::of(rooms, lamps).lamps_of(id);
+        Some(Self::placed(rooms.room(id)?, Placement::of(rooms, lamps).lamps_of(id), lamps))
+    }
+
+    fn placed(room: &Room, held: LampSet, lamps: &RoomLamps) -> Self {
         let mut free = held.without(&super::lamps::own_lamps(&room.rows));
         let rows = room.rows.iter().map(|row| Row {
             light: light_of(row, &mut free, lamps),
@@ -60,12 +70,35 @@ impl RoomLight {
             night: row.night,
             pause_ms: row.pause_ms.unwrap_or(room.pause_ms),
         });
-        Some(Self { rows: rows.collect(), off_order: room.off_order })
+        Self { rows: rows.collect(), off_order: room.off_order }
+    }
+
+    pub(super) fn usual_levels(room: &Room, held: LampSet, lamps: &RoomLamps) -> Vec<(RoomLamp, u8)> {
+        let level_of_each = |row: &Row| match (row.light, row.usual) {
+            (Light::Lamps { lamps, .. }, Some(level)) => lamps.iter().map(|lamp| (lamp, level)).collect(),
+            _ => Vec::new(),
+        };
+        Self::placed(room, held, lamps).rows.iter().flat_map(level_of_each).collect()
+    }
+
+    #[must_use]
+    pub fn channels(&self) -> Vec<u8> {
+        let number = |row: &Row| match row.light {
+            Light::Channel(number) => Some(number),
+            Light::Lamps { .. } => None,
+        };
+        self.rows.iter().filter_map(number).collect()
     }
 
     #[must_use]
     pub fn is_lit(&self, sight: &Sight) -> bool {
         self.rows.iter().any(|row| row.light.is_lit(sight))
+    }
+
+    #[must_use]
+    pub fn lit_targets(&self, sight: &Sight) -> Vec<RoomTarget> {
+        let part = |light: Light| if light.is_one_target() { light } else { light.lit_part(sight) };
+        self.rows.iter().filter(|row| row.light.is_lit(sight)).flat_map(|row| part(row.light).targets()).collect()
     }
 
     #[must_use]
@@ -161,6 +194,10 @@ impl Light {
             }
             Self::Channel(number) => vec![RoomTarget::Channel(*number)],
         }
+    }
+
+    const fn is_one_target(&self) -> bool {
+        matches!(self, Self::Channel(_) | Self::Lamps { whole: Some(_), .. })
     }
 
     fn is_nothing(&self) -> bool {

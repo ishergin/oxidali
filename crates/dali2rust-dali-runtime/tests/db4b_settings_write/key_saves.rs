@@ -39,7 +39,7 @@ impl Stack {
             self.publish(corr, KeyActionStageCommand { registry_adapter_id: ADAPTER, chunk_index, bytes });
         }
         let total_len = u16::try_from(action.len()).expect("fits");
-        self.publish(corr, KeyActionCommitCommand { key, total_len, awaits_the_button, own_standin: false });
+        self.publish(corr, KeyActionCommitCommand { key, total_len, awaits_the_button, own_standin: false, room: None });
     }
 
     fn save(&self, corr: u64, key: KeyAddress, record: Option<(&Settings, u16)>, opens: u8) -> Result<(), String> {

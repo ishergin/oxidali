@@ -7,7 +7,7 @@ use dali2rust_api::http::handler::ApiHandler;
 use dali2rust_api::http::handlers::input_device_keys::{InputDeviceKeysHandler, InputDeviceKeysRoute};
 use dali2rust_api::http::handlers::input_devices::{InputDeviceAction, InputDeviceActionHandler, InputDeviceBus};
 use dali2rust_bus::{BusConfig, BusFrame, BusHost, BusId, BusPublisher, CorrelationIdAllocator};
-use dali2rust_contracts::msg::{BusCommandPayload, ButtonIdentity, ButtonPresence, ButtonReadout, KeyAddress, COMMAND_VARIANT_NAMES};
+use dali2rust_contracts::msg::{BusCommandPayload, ButtonIdentity, ButtonPresence, ButtonReadout, KeyAddress, KeyRoom, COMMAND_VARIANT_NAMES};
 use dali2rust_domain::dali::dev103::ButtonEvent;
 use dali2rust_domain::dali::db4b::SettingsAssembly;
 use dali2rust_domain::dali::db4b::record::{Condition, PortMode, SettingsWriter, Step, Target};
@@ -24,7 +24,7 @@ use dali2rust_views::http::input_device_state::{
     DeviceManualConfigDto, FeedbackDto, InputButtonDto, InputDeviceDto, InputDeviceHttpState, InputDeviceSummaryDto,
     InstanceDto, InstanceManualConfigDto, InstanceRuntimeDto, ReadValueDto,
 };
-use dali2rust_views::http::key_actions::{KeyActionsHttpState, KeyDetailDto, KeyDto};
+use dali2rust_views::http::key_actions::{KeyActionsHttpState, KeyDetailDto, KeyDto, NoRoomAction};
 use dali2rust_views::http::key_indicators::KeyIndicatorDto;
 
 const SLOTS: usize = 2;
@@ -166,6 +166,14 @@ impl KeyActionsHttpState for Button {
 
     fn standin_of(&self, _adapter_id: u8, _action: &KeyAction) -> Option<Standin> {
         self.alone.clone()
+    }
+
+    fn room_action(&self, _room: &KeyRoom) -> Result<KeyAction, NoRoomAction> {
+        Err(NoRoomAction::Unknown)
+    }
+
+    fn own_node(&self) -> u8 {
+        1
     }
 
     fn indicators(&self, _adapter_id: u8, _short_address: u8) -> Vec<KeyIndicatorDto> {

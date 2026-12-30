@@ -7,8 +7,12 @@ use dali2rust_rules_model::{key_rules, reserved_name, InputRef, KeyOrigin, Rule,
 use super::engine::{hears, EngineInput, IndicatorPlan, InputEventKind, KnobAction};
 use super::funnel::button_kind;
 
-pub(crate) fn rules_of(actions: &[(KeyAddress, KeyAction)], adapters: &[u8], clock_is_set: bool) -> Vec<Rule> {
-    actions.iter().flat_map(|(key, action)| rules_of_a_key(key, action, adapters, clock_is_set)).collect()
+pub(crate) fn rules_of<'a>(
+    actions: impl Iterator<Item = &'a (KeyAddress, KeyAction)>,
+    adapters: &[u8],
+    clock_is_set: bool,
+) -> Vec<Rule> {
+    actions.flat_map(|(key, action)| rules_of_a_key(key, action, adapters, clock_is_set)).collect()
 }
 
 pub(crate) fn indicators_of(

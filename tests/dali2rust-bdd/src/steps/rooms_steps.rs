@@ -9,9 +9,11 @@ use serde_json::{json, Map, Value};
 use super::last_json;
 use super::other_controller_steps::succeeds;
 use super::polling::fetch_json;
+use super::room_light_steps::PANEL;
 use crate::DaliWorld;
 
 const ROOMS: &str = "/api/v1/rooms";
+const KEY_CHOICE: &str = "/api/v1/rooms/key-choice";
 const LIGHTS: [(&str, &str); 3] = [("lamp", "virtual_lamp"), ("group", "group"), ("channel", "cluster_channel")];
 const CHANNEL: &str = "cluster_channel";
 const NUMBERS: [(&str, &str); 3] = [("usual", "usual"), ("night", "night"), ("pause", "pause_ms")];
@@ -76,7 +78,9 @@ fn frames_sent(world: &DaliWorld) -> u64 {
 }
 
 fn save(world: &mut DaliWorld, mut room: Value) {
-    let id = room.as_object_mut().and_then(|room| room.remove("id")).expect("the number of the room");
+    let fields = room.as_object_mut().expect("a room");
+    fields.remove("keys");
+    let id = fields.remove("id").expect("the number of the room");
     send(world, "PUT", &format!("{ROOMS}/{id}"), &room);
 }
 
@@ -95,7 +99,7 @@ async fn lamps_exist(world: &mut DaliWorld, first: u8, last: u8) {
 }
 
 // ROOM-002 ROOM-003 ROOM-004 ROOM-005 ROOM-009 ROOM-010 ROOM-011 ROOM-012 ROOM-013 ROOM-014 ROOM-015 ROOM-020 ROOM-021 ROOM-022 ROOM-023 ROOM-024
-// ROOM-025 ROOM-027 ROOM-016 ROOM-017 ROOM-026
+// ROOM-025 ROOM-027 ROOM-016 ROOM-017 ROOM-026 ROOM-030 ROOM-031 ROOM-032 ROOM-033 ROOM-034 ROOM-035 ROOM-036 ROOM-037 ROOM-038 ROOM-039 ROOM-040 ROOM-041 ROOM-042 ROOM-043 ROOM-044 ROOM-045 ROOM-046 ROOM-047 ROOM-048 ROOM-049 ROOM-060 ROOM-061 ROOM-062 ROOM-063 ROOM-064 ROOM-065 ROOM-067 ROOM-068 ROOM-080 ROOM-081 ROOM-082 ROOM-083 ROOM-084 ROOM-085 ROOM-090 ROOM-091
 #[given(regex = r#"^room (\d+) "([^"]+)" is lit by$"#)]
 #[when(regex = r#"^room (\d+) "([^"]+)" is lit by$"#)]
 async fn a_room_is_saved(world: &mut DaliWorld, room: u8, name: String, step: &Step) {
@@ -105,6 +109,15 @@ async fn a_room_is_saved(world: &mut DaliWorld, room: u8, name: String, step: &S
     added["rows"] = rows(step).into();
     save(world, added);
     assert_eq!(last_json(world)["name"], name, "{}", last_json(world));
+}
+
+// ROOM-047
+#[when(regex = r"^room (\d+) is now lit by$")]
+async fn the_table_changes(world: &mut DaliWorld, room: u8, step: &Step) {
+    let mut told = read(world, &path(room));
+    told["rows"] = rows(step).into();
+    save(world, told);
+    assert_eq!(world.last_response().expect("a response").status, 200, "{}", last_json(world));
 }
 
 // ROOM-007 ROOM-008
@@ -127,7 +140,7 @@ async fn a_room_is_full(world: &mut DaliWorld, room: u8, channels: u8, groups: u
     assert_eq!(last_json(world)["id"], room, "{}", last_json(world));
 }
 
-// ROOM-026
+// ROOM-026 ROOM-049
 #[given(regex = r"^the stored rooms are (cut short|written by a newer firmware)$")]
 async fn the_stored_rooms_are_spoilt(world: &mut DaliWorld, how: String) {
     let slices = world.persistence_slices();
@@ -152,7 +165,7 @@ async fn i_add_a_room(world: &mut DaliWorld, name: String) {
     send(world, "POST", ROOMS, &json!({ "name": name }));
 }
 
-// ROOM-001 ROOM-004 ROOM-005 ROOM-006 ROOM-009 ROOM-013 ROOM-015 ROOM-022 ROOM-024 ROOM-025 ROOM-020 ROOM-027
+// ROOM-001 ROOM-004 ROOM-005 ROOM-006 ROOM-009 ROOM-013 ROOM-015 ROOM-022 ROOM-024 ROOM-025 ROOM-020 ROOM-027 ROOM-031 ROOM-033
 #[when(regex = r"^I change room (\d+) to (\{.*\})$")]
 async fn i_change_a_room(world: &mut DaliWorld, room: u8, fields: String) {
     let told = read(world, &path(room));
@@ -187,11 +200,44 @@ async fn another_screen_deletes(world: &mut DaliWorld) {
     send(world, "DELETE", &format!("{ROOMS}/{}", seen["id"]), &json!({ "revision": seen["revision"] }));
 }
 
-// ROOM-003 ROOM-004 ROOM-007 ROOM-009 ROOM-020 ROOM-021 ROOM-024 ROOM-025
+// ROOM-003 ROOM-004 ROOM-007 ROOM-009 ROOM-020 ROOM-021 ROOM-024 ROOM-025 ROOM-067 ROOM-068 ROOM-091
 #[when(regex = r"^I delete room (\d+)$")]
 async fn i_delete_a_room(world: &mut DaliWorld, room: u8) {
     let told = read(world, &path(room));
     send(world, "DELETE", &path(room), &json!({ "revision": told["revision"] }));
+}
+
+fn keys(step: &Step) -> Value {
+    let table = &step.table.as_ref().expect("the step carries the keys").rows;
+    let key = |line: &Vec<String>| {
+        let number: u8 = line[0].parse().expect("the number of a key");
+        json!({ "adapter_id": 0, "short_address": PANEL, "instance": number - 1, "gesture": line[1], "verb": line[2] })
+    };
+    table.iter().skip(1).map(key).collect()
+}
+
+// ROOM-060
+#[then(regex = r"^room (\d+) should be led by$")]
+async fn the_room_is_led_by(world: &mut DaliWorld, room: u8, step: &Step) {
+    assert_eq!(read(world, &path(room))["keys"], keys(step));
+}
+
+// ROOM-067
+#[then("the answer should name the keys")]
+async fn the_answer_names_the_keys(world: &mut DaliWorld, step: &Step) {
+    assert_eq!(last_json(world), json!({ "keys": keys(step) }));
+}
+
+// ROOM-064 ROOM-065
+#[when(regex = r"^the screen waits for a key for (\d+) s$")]
+async fn the_screen_waits(world: &mut DaliWorld, seconds: u8) {
+    succeeds(world, "PUT", KEY_CHOICE, &json!({ "seconds": seconds }));
+}
+
+// ROOM-064
+#[when("the screen waits for a key no more")]
+async fn the_screen_waits_no_more(world: &mut DaliWorld) {
+    succeeds(world, "DELETE", KEY_CHOICE, &json!({}));
 }
 
 // ROOM-001 ROOM-004 ROOM-005 ROOM-008 ROOM-010 ROOM-015 ROOM-020 ROOM-025 ROOM-012 ROOM-016

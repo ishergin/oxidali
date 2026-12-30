@@ -52,7 +52,8 @@ fn reach_of(effect: &Effect) -> Option<Reach> {
         Effect::SceneRecall { target: None, .. }
         | Effect::SceneApply { .. }
         | Effect::ClusterLight { .. }
-        | Effect::ClusterScene { .. } => Some(Reach::Unnamed),
+        | Effect::ClusterScene { .. }
+        | Effect::RoomLight { .. } => Some(Reach::Unnamed),
         _ => None,
     }
 }

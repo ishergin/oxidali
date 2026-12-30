@@ -2,7 +2,7 @@ use super::*;
 
 pub(super) fn run_command_loop(inputs: &mut WorkerInputs<impl DaliApplicationController>) {
     let WorkerInputs { cmd_rx, controller: ctrl, runtime_config, read_port, publisher, adapter_id,
-        counters, interactive, correlation, firmware, settings_stage, identifications } = inputs;
+        counters, interactive, correlation, sources, settings_stage, identifications } = inputs;
     let env = WorkerEnv {
         runtime_config: *runtime_config,
         read_port: read_port.as_ref(),
@@ -11,14 +11,15 @@ pub(super) fn run_command_loop(inputs: &mut WorkerInputs<impl DaliApplicationCon
         adapter_id: *adapter_id,
         counters,
         correlation: correlation.as_ref(),
-        firmware: firmware.as_ref(),
+        firmware: sources.firmware.as_ref(),
+        table: sources.table.as_ref(),
         settings_stage,
         identifications,
     };
     let adapter_id = env.adapter_id;
     let holds = GateHolds::new(read_port);
     while let Ok(frame) = cmd_rx.recv() {
-        let mut batch = vec![Queued::new(frame)];
+        let mut batch = taken_in(frame, &env);
         while let Some(Queued { frame, riders, .. }) = take_next_command(&mut batch, cmd_rx, &env) {
             let scope = frame_scope(&frame, interactive, adapter_id);
             let hold = holds.for_frame(&frame);
@@ -107,13 +108,51 @@ impl Queued {
     }
 }
 
+#[inline(never)]
+fn taken_in(frame: BusFrame, env: &WorkerEnv<'_>) -> Vec<Queued> {
+    let lit = switched_on_without_a_level(&frame, env.adapter_id).map(|told| (told, env.table.light_of(told)));
+    match lit {
+        Some((told, TableLight::Whole(level))) => {
+            retold(&frame, None, at_level(told, level)).into_iter().map(Queued::new).collect()
+        }
+        Some((told, TableLight::Each(levels))) => {
+            let own = |(lamp, level): (RoomLamp, u8)| {
+                let (scope, virtual_lamp_id) = (DaliTargetScope::VirtualLamp, lamp.id);
+                let command = DaliSetTargetStateCommand { scope, virtual_lamp_id, ..at_level(told, level) };
+                retold(&frame, Some(env.correlation.next_id()), command)
+            };
+            levels.into_iter().filter_map(own).chain([frame.clone()]).map(Queued::new).collect()
+        }
+        Some((_, TableLight::AsTold)) | None => vec![Queued::new(frame)],
+    }
+}
+
+fn switched_on_without_a_level(frame: &BusFrame, adapter_id: BusId) -> Option<&DaliSetTargetStateCommand> {
+    let BusFrame::Command(ce) = frame else { return None };
+    let BusCommandPayload::DaliSetTargetStateCommand(told) = &ce.payload else { return None };
+    let is_ours = BusId(ce.meta.target_adapter_id) == adapter_id;
+    (is_ours && told.setpoint.power == PowerState::On && told.setpoint.level.is_none()).then_some(told)
+}
+
+fn at_level(told: &DaliSetTargetStateCommand, level: u8) -> DaliSetTargetStateCommand {
+    DaliSetTargetStateCommand { setpoint: LightSetpoint { level: Some(level), ..told.setpoint.clone() }, ..told.clone() }
+}
+
+fn retold(frame: &BusFrame, correlation_id: Option<u64>, command: DaliSetTargetStateCommand) -> Option<BusFrame> {
+    let BusFrame::Command(ce) = frame else { return None };
+    let mut envelope = (**ce).clone();
+    envelope.payload = command.into();
+    envelope.meta.correlation_id = correlation_id.unwrap_or(envelope.meta.correlation_id);
+    Some(BusFrame::command(envelope))
+}
+
 fn take_next_command(
     batch: &mut Vec<Queued>,
     cmd_rx: &BusSubscriberRx,
     env: &WorkerEnv<'_>,
 ) -> Option<Queued> {
     while let Ok(extra) = cmd_rx.try_recv() {
-        batch.push(Queued::new(extra));
+        batch.extend(taken_in(extra, env));
     }
     supersede_stale_target_state(batch, env.publisher, env.adapter_id, env.counters);
     env.interactive.note_queue_depth(queue_places_held(batch, env.adapter_id));

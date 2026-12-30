@@ -830,6 +830,15 @@ impl InputEventKind {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum RoomVerb {
+    Toggle,
+    On,
+    Off,
+    UsualOn,
+    DimAlternate,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[repr(u8)]
 pub enum InputDeviceLifecycleKind {
     PowerCycle = 0,

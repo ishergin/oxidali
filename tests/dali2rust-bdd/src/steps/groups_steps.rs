@@ -29,7 +29,7 @@ fn patch_group_name(world: &mut DaliWorld, group_id: u8, name: &str) {
     );
 }
 
-fn patch_membership_row(world: &mut DaliWorld, virtual_lamp_id: u8, desired_groups_mask: u16) {
+pub(super) fn patch_membership_row(world: &mut DaliWorld, virtual_lamp_id: u8, desired_groups_mask: u16) {
     let desired: [bool; 16] = std::array::from_fn(|idx| desired_groups_mask & (1u16 << idx) != 0);
     let body = serde_json::to_vec(&json!({
         "rows": [{
@@ -274,7 +274,7 @@ pub(crate) fn bind_discovered_vl1(world: &mut DaliWorld) {
     world.dali_mock().lock().expect("mock lock").clear();
 }
 
-// GRP-030 GRP-063 GRP-070 GRP-072 OP-131 REG-030 SYS-210 MQTT-002 MQTT-016 MQTT-017 SYS-241 GRP-073 MQTT-020 COMM-110 RULE-025 GRP-078 RULE-095 CLU-076 CLU-090 CLU-091 CLU-092 CLU-093 CLU-096 CLU-101 CLU-104 CLU-105 CLU-106 CLU-110 GRP-079 GRP-080 CLU-226 CLU-322 MQTT-030 MQTT-043 MQTT-042 MQTT-047 SYS-259 SYS-263 SYS-265 KEYPAD-126 KEYPAD-127 KEYPAD-128 KEYPAD-129 KEYPAD-137 GRP-081 GRP-082 SYS-272 ROOM-013 ROOM-001 ROOM-011 ROOM-014
+// GRP-030 GRP-063 GRP-070 GRP-072 OP-131 REG-030 SYS-210 MQTT-002 MQTT-016 MQTT-017 SYS-241 GRP-073 MQTT-020 COMM-110 RULE-025 GRP-078 RULE-095 CLU-076 CLU-090 CLU-091 CLU-092 CLU-093 CLU-096 CLU-101 CLU-104 CLU-105 CLU-106 CLU-110 GRP-079 GRP-080 CLU-226 CLU-322 MQTT-030 MQTT-043 MQTT-042 MQTT-047 SYS-259 SYS-263 SYS-265 KEYPAD-126 KEYPAD-127 KEYPAD-128 KEYPAD-129 KEYPAD-137 GRP-081 GRP-082 SYS-272 ROOM-013 ROOM-001 ROOM-011 ROOM-014 ROOM-044
 #[given(regex = r"^adapter 0 desired membership includes virtual lamp (\d+) in group (\d+)$")]
 #[when(regex = r"^adapter 0 desired membership includes virtual lamp (\d+) in group (\d+)$")]
 async fn given_desired_membership_includes(world: &mut DaliWorld, virtual_lamp_id: u8, group_id: u8) {

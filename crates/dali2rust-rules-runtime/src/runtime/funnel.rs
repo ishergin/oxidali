@@ -400,7 +400,7 @@ mod tests {
             assert_eq!(news(source, Some(0)), commanded(Commander::SomebodyElse), "{source:?}");
             assert_eq!(news(source, None), [], "a colour alone turns nothing on or off");
         }
-        for source in [RuntimeSource::Rules, RuntimeSource::Cluster] {
+        for source in [RuntimeSource::Rules, RuntimeSource::Cluster, RuntimeSource::Rooms] {
             assert_eq!(news(source, Some(200)), commanded(Commander::PerhapsThisRule), "{source:?}");
         }
         for source in [RuntimeSource::Hcl, RuntimeSource::ClusterHcl, RuntimeSource::Readback, RuntimeSource::Poller] {

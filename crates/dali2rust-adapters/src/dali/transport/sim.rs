@@ -10,6 +10,7 @@ use dali2rust_dali_phy::backward_window::{BACKWARD_DATA_BITS, BACKWARD_MAX_US, B
 use dali2rust_dali_phy::{PHY_TICK_US, TX_HALF_BIT_TICKS};
 use dali2rust_domain::dali::db4b::identity_bytes;
 use dali2rust_domain::dali::db4b::record::PortMode;
+use dali2rust_domain::dali::dev103::ButtonEvent;
 use dali2rust_domain::dali::frame::forward_frame_us;
 use dali2rust_gear_model::{GearFleet, Rng};
 use dali2rust_platform::dali::{
@@ -188,6 +189,11 @@ impl SimDaliTransport {
 
     pub fn press_button(&mut self, device: usize, instance: usize, pressed: bool) -> usize {
         let frames = self.input_fleet.button_edge(device, instance, pressed);
+        self.inject_all(&frames)
+    }
+
+    pub fn button_event(&mut self, device: usize, instance: usize, event: ButtonEvent) -> usize {
+        let frames = self.input_fleet.button_event(device, instance, event);
         self.inject_all(&frames)
     }
 

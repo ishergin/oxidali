@@ -3,7 +3,7 @@ mod support;
 use std::collections::BTreeSet;
 
 use dali2rust_contracts::msg::{ClusterLampAddress, ClusterRecallScope, ClusterTarget, StepKind};
-use dali2rust_rules_model::{Action, ActionKind, GroupRef, InputRef, LampRef, LightTarget};
+use dali2rust_rules_model::{Action, ActionKind, GroupRef, InputRef, LampRef, LightTarget, RoomRef, RoomSwitch};
 use dali2rust_rules_runtime::{Effect, Engine, EngineInput, LampState, LightVerb as V, PartialReason, WorldSnapshot};
 use support::cluster::{known_cluster, record, world as in_a_cluster, CHANNEL, FAR, LAMP, SCENE};
 use support::{compile, effects_of, engine, group, lamp, run, world, LINE};
@@ -136,8 +136,17 @@ fn cluster_verbs() -> Vec<(&'static str, Effect)> {
     ]
 }
 
+fn room_verbs() -> Vec<(&'static str, Effect)> {
+    let named = |verb| Effect::RoomLight { room: RoomRef::Name("Hall".into()), verb };
+    vec![
+        ("room(\"Hall\").on()", named(RoomSwitch::On)),
+        ("room(\"Hall\").off()", named(RoomSwitch::Off)),
+        ("room(32).toggle()", Effect::RoomLight { room: RoomRef::Number(32), verb: RoomSwitch::Toggle }),
+    ]
+}
+
 fn every_effect() -> Vec<(&'static str, Effect)> {
-    [light_verbs(), scene_and_hcl_verbs(), input_and_state_verbs(), cluster_verbs()].concat()
+    [light_verbs(), scene_and_hcl_verbs(), input_and_state_verbs(), cluster_verbs(), room_verbs()].concat()
 }
 
 #[test]

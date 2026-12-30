@@ -15,7 +15,7 @@ use dali2rust_contracts::msg::{
     RegistryLevelTransitionCommand, RegistryRuntimeUpdateCommand,
     RuntimeObservation, RuntimeRegistryUpdateEntry, RuntimeSource,
 };
-use dali2rust_contracts::{rule_command_depth, rules_echo_correlation, CORRELATION_NONE, SOURCE_ID_UNSPECIFIED};
+use dali2rust_contracts::{rule_depth_behind, rules_echo_correlation, CORRELATION_NONE, SOURCE_ID_UNSPECIFIED};
 use dali2rust_domain::registry::{ProjectorReadPort, VirtualLampCapabilityView};
 
 #[derive(Debug, Default)]
@@ -413,8 +413,7 @@ fn product_last_dapc(dapc: bool, mass: bool) -> Option<LastDapcSource> {
 }
 
 fn mass_correlation(source: RuntimeSource, command: u64) -> u64 {
-    let of_a_rule = (source == RuntimeSource::Rules).then(|| rule_command_depth(command)).flatten();
-    of_a_rule.map_or(CORRELATION_NONE, rules_echo_correlation)
+    rule_depth_behind(source, command).map_or(CORRELATION_NONE, rules_echo_correlation)
 }
 
 fn handle_target_state_applied(

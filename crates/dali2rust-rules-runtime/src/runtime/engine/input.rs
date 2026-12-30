@@ -1,5 +1,5 @@
 use dali2rust_contracts::msg::{ClusterHintTarget, ClusterSourceClass, RuntimeSource};
-use dali2rust_contracts::rule_command_depth;
+use dali2rust_contracts::rule_depth_behind;
 use dali2rust_rules_model::{LightTarget, ReadScope};
 
 use super::world::HclTargetKey;
@@ -45,10 +45,8 @@ impl Commander {
     #[must_use]
     pub const fn of(source: RuntimeSource) -> Option<Self> {
         match source {
-            RuntimeSource::Api | RuntimeSource::Mqtt | RuntimeSource::Sniffer | RuntimeSource::Rooms => {
-                Some(Self::SomebodyElse)
-            },
-            RuntimeSource::Rules | RuntimeSource::Cluster => Some(Self::PerhapsThisRule),
+            RuntimeSource::Api | RuntimeSource::Mqtt | RuntimeSource::Sniffer => Some(Self::SomebodyElse),
+            RuntimeSource::Rules | RuntimeSource::Cluster | RuntimeSource::Rooms => Some(Self::PerhapsThisRule),
             RuntimeSource::Hcl
             | RuntimeSource::ClusterHcl
             | RuntimeSource::Readback
@@ -78,7 +76,7 @@ impl From<RuntimeSource> for ChangeOrigin {
 impl ChangeOrigin {
     #[must_use]
     pub fn of(source: RuntimeSource, correlation_id: u64) -> Self {
-        let of_a_rule = (source == RuntimeSource::Rules).then(|| rule_command_depth(correlation_id)).flatten();
+        let of_a_rule = rule_depth_behind(source, correlation_id);
         of_a_rule.map_or_else(|| source.into(), |depth| Self::Rule { depth })
     }
 }

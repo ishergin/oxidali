@@ -142,7 +142,7 @@ impl RegistryStore {
         }
     }
 
-    fn mark_moved_key_actions(&self, key: DeviceKey) {
+    pub(super) fn mark_moved_key_actions(&self, key: DeviceKey) {
         self.note_a_moved_record(SliceKey::KeyActions, Device::input(key));
         self.dirty.mark_key_actions_dirty();
     }

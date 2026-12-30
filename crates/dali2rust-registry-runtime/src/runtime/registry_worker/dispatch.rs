@@ -19,7 +19,7 @@ use super::group::GroupMatrix;
 use super::hcl::{
     handle_hcl_schedule_delete, handle_hcl_schedule_enable, handle_hcl_schedule_upsert,
 };
-use super::input_devices::{handle_input_device_metadata, handle_input_device_notes, handle_key_action_commit, handle_key_indicator_commit, handle_replacement_intent};
+use super::input_devices::{handle_input_device_metadata, handle_input_device_notes, handle_key_action_commit, handle_room_keys_forget, handle_key_indicator_commit, handle_replacement_intent};
 use super::matrix::{handle_metadata, stage_matrix_chunk};
 use super::home_assistant_settings::{
     handle_controller_id_update, handle_credentials_update, handle_settings_commit,
@@ -129,6 +129,8 @@ dali2rust_contracts::dispatch_bus_commands! {
         handle_key_indicator_commit(ctx, body),
     KeyActionReleaseCommand(_body) =>
         ctx.store.drop_key_save(ctx.corr),
+    RoomKeysForgetCommand(body) =>
+        handle_room_keys_forget(ctx, body),
     ButtonReplacementIntentCommand(body) =>
         handle_replacement_intent(ctx, reload, body),
     PollerSettingsUpdateCommand(body) =>
