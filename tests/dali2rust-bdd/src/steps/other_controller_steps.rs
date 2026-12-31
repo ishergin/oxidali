@@ -71,9 +71,9 @@ fn make_a_pair(world: &DaliWorld) {
 }
 
 fn wait_for_the_role(world: &DaliWorld, name: &str, active: bool) {
-    let port = port_of(world, name);
+    let (port, role) = (port_of(world, name), if active { "active" } else { "passive" });
     let held = || fetch_json(port, REDUNDANCY).and_then(|state| state["active"].as_bool());
-    assert!(try_wait_until(|| held() == Some(active), ROLE_DEADLINE), "{name} active: {:?}", held());
+    assert!(try_wait_until(|| held() == Some(active), ROLE_DEADLINE), "{name} is not {role}: {:?}", fetch_json(port, REDUNDANCY));
 }
 
 pub(super) fn told(port: u16, path: &str, at: &str) -> Option<Value> {
@@ -227,7 +227,7 @@ async fn holds_the_copy(world: &mut DaliWorld) {
     assert!(try_wait_until(same, COPY_DEADLINE), "{:?}\n{:?}", all_told(own), all_told(theirs));
 }
 
-// RED-060 CLU-420 CLU-421 CLU-422 CLU-423 CLU-424 CLU-425 CLU-426 CLU-427 CLU-428 CLU-429 CLU-430 CLU-431 CLU-432 RED-061 RED-062 RED-063 RED-064 RED-065 RED-066 RED-067 RED-068 RED-069 RED-070 RED-071 RED-072 RED-073 RED-074 RED-075 RED-076 RED-077 RED-078 RED-079 RED-080 RED-081 RED-082 RED-083 RED-084 RED-085 RED-086 RED-090 RED-088 RED-091 RED-092 RED-087 RED-089 RED-093 RED-094 RED-095 RED-096 RED-097 RED-098 RED-099 RED-100 CLU-439 NIGHT-080 NIGHT-081 NIGHT-082 NIGHT-083 NIGHT-084 NIGHT-085 NIGHT-086 NIGHT-087
+// RED-060 CLU-420 CLU-421 CLU-422 CLU-423 CLU-424 CLU-425 CLU-426 CLU-427 CLU-428 CLU-429 CLU-430 CLU-431 CLU-432 RED-061 RED-062 RED-063 RED-064 RED-065 RED-066 RED-067 RED-068 RED-069 RED-070 RED-071 RED-072 RED-073 RED-074 RED-075 RED-076 RED-077 RED-078 RED-079 RED-080 RED-081 RED-082 RED-083 RED-084 RED-085 RED-086 RED-090 RED-088 RED-091 RED-092 RED-087 RED-089 RED-093 RED-094 RED-095 RED-096 RED-097 RED-098 RED-099 RED-100 CLU-439 NIGHT-080 NIGHT-081 NIGHT-082 NIGHT-083 NIGHT-084 NIGHT-085 NIGHT-086 NIGHT-087 ROOM-027
 #[then("the standby should eventually know the group that holds only controllers")]
 async fn knows_the_group(world: &mut DaliWorld) {
     let port = port_of(world, STANDBY);
