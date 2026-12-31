@@ -8,7 +8,7 @@ use dali2rust_views::ha::{
     switch_state, HaTopics,
 };
 
-use crate::runtime::discovery::{announce, input_entities, input_view, Entity, EntityKey, Gate};
+use crate::runtime::discovery::{announce, input_entities, input_view, Announced, Entity, EntityKey, Gate, NIGHT};
 use crate::runtime::face::wake_face;
 use crate::runtime::ha_out::HaOut;
 use crate::runtime::moves::shown;
@@ -51,6 +51,7 @@ pub(super) fn state_topic(topics: &HaTopics, (adapter_id, entity): EntityKey) ->
         Entity::Lamp(lamp_id) => topics.lamp_state_topic(adapter_id, lamp_id),
         Entity::Group(group_id) => topics.group_state_topic(adapter_id, group_id),
         Entity::SceneSelect => topics.scene_select_state_topic(adapter_id),
+        Entity::Night => topics.night_state_topic(),
         Entity::Input(short_address, instance_number) => {
             topics.input_state_topic(adapter_id, short_address, instance_number)
         }
@@ -104,6 +105,11 @@ pub(super) fn republish_state(out: &mut HaOut<'_>, adapter_id: u8, entity: Entit
         Entity::Lamp(lamp_id) => republish_lamp_state(out, adapter_id, lamp_id, gate),
         Entity::Group(group_id) => republish_group_state(out, adapter_id, group_id, gate),
         Entity::SceneSelect => republish_select_state(out, adapter_id, gate),
+        Entity::Night => {
+            if !publish_night_state(out, gate) {
+                out.session.owe_the_night_later();
+            }
+        }
         Entity::Input(short_address, instance_number) => {
             republish_input_state(out, adapter_id, (short_address, instance_number), gate);
         }
@@ -111,6 +117,17 @@ pub(super) fn republish_state(out: &mut HaOut<'_>, adapter_id: u8, entity: Entit
             republish_key_switch(out, (adapter_id, short_address, instance_number), gate);
         }
     }
+}
+
+fn publish_night_state(out: &mut HaOut<'_>, gate: StateGate) -> bool {
+    let report = out.ports.night.night();
+    publish_state(out, NIGHT, switch_state(report.is_known.then_some(report.view.is_everywhere)), gate)
+}
+
+#[inline(never)]
+pub(super) fn follow_the_night(out: &mut HaOut<'_>) -> bool {
+    let is_told = announce(out, NIGHT.0, NIGHT.1, Gate::IfChanged) != Announced::Refused;
+    is_told && (!shown(out.session, NIGHT) || publish_night_state(out, StateGate::IfMoved))
 }
 
 fn republish_lamp_state(out: &mut HaOut<'_>, adapter_id: u8, lamp_id: u8, gate: StateGate) {

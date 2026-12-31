@@ -23,6 +23,7 @@ use dali2rust_rules_model::action::ActionKind;
 
 mod rules_worker_flow {
     pub mod keys;
+    mod night;
     pub mod knob;
     pub mod run;
 }
@@ -239,6 +240,7 @@ const EXECUTOR_OUTPUT: &[&str] = &[
     "ClusterCommandCommand",
     "DaliLampPowerReadCommand",
     "RoomLightCommand",
+    "NightTurnCommand",
 ];
 
 struct Harness {
@@ -359,6 +361,7 @@ fn harness_spawn_through(
             slices: Some(worker_slices),
             world: Arc::new(world),
             rooms: keys.clone(),
+            night: Arc::clone(&keys.night) as _,
             keys,
             cluster,
             confirmations: Some(conf_rx),
@@ -1677,6 +1680,7 @@ const LANDINGS: &[(&str, &str, Landing)] = &[
     ("stat_count", "stat(\"имя\").count()", Landing::NoEffect),
     ("cluster_scene_recall", "cluster.scene(1).recall()", Landing::Bus("ClusterCommandCommand")),
     ("room_light", "room(1).toggle()", Landing::Bus("RoomLightCommand")),
+    ("night_turn", "night.start()", Landing::Bus("NightTurnCommand")),
 ];
 
 #[test]

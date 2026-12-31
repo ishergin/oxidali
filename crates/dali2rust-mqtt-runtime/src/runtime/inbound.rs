@@ -5,7 +5,7 @@ use dali2rust_views::ha::{
     caps_accept, caps_accept_for_group, ha_light_command_to_request, switch_command, HaCommandTarget, HaTopics,
 };
 use dali2rust_bus::worker_counters::bump;
-use dali2rust_contracts::msg::{DaliRecallSceneCommand, KeyOwnStateSetCommand};
+use dali2rust_contracts::msg::{DaliRecallSceneCommand, KeyOwnStateSetCommand, NightScope, NightTurnCommand};
 use dali2rust_platform::liveness::monotonic_ms;
 use dali2rust_platform::mqtt::MqttIncoming;
 
@@ -95,6 +95,7 @@ fn handle_command(
         HaCommandTarget::KeySwitch { adapter_id, short_address, instance_number } => {
             key_switch_command(ports, (adapter_id, short_address, instance_number), &message.payload)
         }
+        HaCommandTarget::Night => night_command(ports, &message.payload),
     };
     if !routed {
         bump(&ports.counters.commands_unroutable_total);
@@ -143,6 +144,14 @@ fn key_switch_command(ports: &MqttWorkerPorts, (adapter_id, short_address, insta
         return false;
     };
     publish_command(ports, KeyOwnStateSetCommand { registry_adapter_id: adapter_id, short_address, instance_number, on });
+    true
+}
+
+fn night_command(ports: &MqttWorkerPorts, payload: &[u8]) -> bool {
+    let Some(begins) = switch_command(payload).filter(|_| ports.has_rooms()) else {
+        return false;
+    };
+    publish_command(ports, NightTurnCommand { begins, scope: NightScope::House });
     true
 }
 

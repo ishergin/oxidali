@@ -36,7 +36,8 @@ DEVICE_REGISTRY = ".storage/core.device_registry"
 LAMP = re.compile(r"a(\d+)_vl_(\d+)")
 GROUP = re.compile(r"a(\d+)_group_(\d+)")
 NODE_SELECT = re.compile(r"a(\d+)_scene_select")
-INPUT = re.compile(r"a(\d+)_in(\d+)_(\d+)")
+INPUT = re.compile(r"a(\d+)_in(\d+)_(\d+)(_switch)?")
+NIGHT = "night"
 CHANNEL = re.compile(r"ch(\d+)_(\d+)_([0-9a-f]{8})")
 FACE_SELECT = "scene_select"
 
@@ -298,6 +299,7 @@ class Node:
     channels: list
     cluster_scenes: list
     mqtt: dict = field(default_factory=dict)
+    rooms: list = field(default_factory=list)
 
     @property
     def controller_id(self):
@@ -339,6 +341,7 @@ def observe_node(rest):
         groups=rest.get(root + "/groups").get("groups") or [],
         scenes=rest.get(root + "/scenes").get("scenes") or [],
         inputs=rest.get(root + "/input-devices").get("input_devices") or [],
+        rooms=rest.get("rooms").get("rooms") or [],
         channels=rest.get("cluster/channels").get("channels") or [],
         cluster_scenes=rest.get("cluster/scenes").get("scenes") or [],
         mqtt=rest.get("diagnostics").get("mqtt") or {},
@@ -552,7 +555,7 @@ def _owned_own(node, object_id):
     if inp:
         count = _field(node.inputs, "short_address", int(inp.group(2)), "instance_count")
         return count is not None and int(inp.group(3)) < count
-    return False
+    return object_id == NIGHT and bool(node.rooms)
 
 
 def _owned_face(node, object_id):

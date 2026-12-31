@@ -186,9 +186,10 @@ when device(3) goes offline
 when device(3) comes online
 when hcl override starts for group("кухня")
 when hcl override clears for group("кухня")
+when night starts                  # или ends; для одной комнаты … in room("Hall")
 ```
 
-Источник — `RuntimeStateChangedEvent`; `scene(N) recalled` — `DaliSceneRecalledEvent`:
+Ночь — [`night.md`](night.md). Источник остальных — `RuntimeStateChangedEvent`; `scene(N) recalled` — `DaliSceneRecalledEvent`:
 recall, исполненный этим контроллером, или чужой `GO TO SCENE` на короткий адрес,
 группу или broadcast, увиденный сниффером. Неудавшийся recall триггер не будит, один
 recall будит его один раз, а `GO TO SCENE` с адресом unaddressed broadcast (`0xFD`) не
@@ -276,6 +277,7 @@ rule("X") is enabled
 last_fired("X") older than 10m
 timer("X") is running
 controller is active
+night is on                       # или off; для одной комнаты … in room("Hall")
 var("режим") == "ночь"
 var("счётчик") >= 3
 ```
@@ -483,6 +485,7 @@ def "ночной контур" {
 | `room("Hall").on()` | Привести комнату к её столбцу [таблицы яркостей](../rooms/README.md): тёмное зажечь, горящее поправить |
 | `room("Hall").off()` | Погасить все лампы комнаты, и те, о которых реестр не знает |
 | `room("Hall").toggle()` | Горит хоть одна лампа комнаты — погасить, иначе зажечь |
+| `night.start()`, `night.end()` | Начать и закончить [ночь](night.md) во всём доме, с `room("Hall")` в скобках — в комнате |
 
 Комната меняется одним шагом: порядок и паузы таблицы — для клавиши. Комнату называют именем (до
 64 байт) или номером `1..32`; номер вне диапазона — ошибка компиляции на нём. Имя ищется при

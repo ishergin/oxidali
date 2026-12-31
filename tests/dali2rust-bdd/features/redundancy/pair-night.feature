@@ -100,3 +100,34 @@ Feature: Redundancy — the night of a pair of controllers
     And it should stay night nowhere for 3000 ms
     When this controller is back on the network
     Then it should be night everywhere within 45 s
+
+  @id:NIGHT-086
+  Scenario: A primary that comes back finds the night of the standby, and its rules do not hear it begin
+    When I PUT JSON {"base_revision":0,"source":"rule \"lantern\" cooldown 0ms {\n  when night starts\n  do room(\"Hall\").on()\n}\n"} to "/api/v1/rules"
+    Then the last operation eventually succeeds
+    And the standby should eventually hold the configuration of this controller
+    Given it is 23:30 on a Wednesday
+    When this controller loses power
+    Then the standby should eventually be active
+    When I turn to the standby
+    And I begin the night in the house
+    Then lamps 20 and 21 on this bus reach level 3
+    And the standby has sent the lamp command "86 03" 1 time
+    When this controller is switched on again
+    Then the standby should eventually be passive
+    And it should stay night everywhere for 3000 ms
+    And this controller has sent the lamp command "86 03" 0 times
+
+  @id:NIGHT-087
+  Scenario: The rules of both controllers hear the night begin, and only the one that holds the bus lights a lamp
+    When I PUT JSON {"base_revision":0,"source":"rule \"lantern\" cooldown 0ms {\n  when night starts\n  do room(\"Hall\").on()\n}\n"} to "/api/v1/rules"
+    Then the last operation eventually succeeds
+    And the standby should eventually hold the configuration of this controller
+    Given it is 23:30 on a Wednesday
+    When I begin the night in the house
+    Then lamps 20 and 21 on this bus reach level 3
+    And this controller has sent the lamp command "86 03" 1 time
+    When I turn to the standby
+    Then it should be night everywhere
+    And the rule "lantern" eventually has fired 1 time
+    And the standby has sent the lamp command "86 03" 0 times

@@ -113,6 +113,10 @@ impl House {
         self.night.on_time(self.now);
     }
 
+    fn found(&self) -> Vec<u8> {
+        RoomSet::from_mask(self.night.report(self.now).news().found).iter().collect()
+    }
+
     fn at_night(&self) -> Vec<u8> {
         self.night.rooms().iter().collect()
     }
@@ -764,6 +768,78 @@ fn a_first_room_made_after_the_latest_hour_is_not_at_night() {
     house.follows(&rooms_of(&[]));
     house.pass(1);
     assert_eq!(house.at_night(), NOWHERE);
+}
+
+#[test]
+fn a_clock_that_names_an_unknown_night_is_news_and_the_minutes_after_it_are_not() {
+    let mut night = Night::new(NightPlan::of(&rooms_of(&[])), 0);
+    let at = |mono_ms, local_minute| Now { mono_ms, local_minute };
+    let unknown = night.report(at(0, None));
+    let noon = MONDAY * DAY + u32::from(hm(12, 0));
+    night.on_time(at(1, Some(noon)));
+    let known = night.report(at(1, Some(noon)));
+    assert!(!unknown.says_the_same(&known), "{known:?}");
+    night.on_time(at(2, Some(noon + 1)));
+    assert!(known.says_the_same(&night.report(at(2, Some(noon + 1)))));
+}
+
+#[test]
+fn news_names_the_rooms_at_night_and_the_ones_awake() {
+    let mut house = House::usual(MONDAY, hm(23, 0));
+    house.begins(only(&[HALL, BEDROOM]));
+    let news = house.night.report(house.now).news();
+    let (rooms, awake) = (set(&[HALL, BEDROOM]).mask(), set(&[CORRIDOR, NURSERY]).mask());
+    assert_eq!(news, NightChangedEvent { rooms, everywhere: false, awake, found: 0 });
+    house.begins(NightScope::House);
+    let news = house.night.report(house.now).news();
+    assert_eq!(news, NightChangedEvent { rooms: set(&EVERYWHERE).mask(), everywhere: true, awake: 0, found: 0 });
+}
+
+#[test]
+fn a_night_is_found_after_a_restart_and_begun_anew_once_it_was_ended() {
+    let mut house = House::usual(TUESDAY, hm(2, 0));
+    assert_eq!(house.found(), EVERYWHERE);
+    house.ends(only(&[HALL]));
+    assert_eq!(house.found(), [CORRIDOR, BEDROOM, NURSERY]);
+    house.begins(only(&[HALL]));
+    assert_eq!(house.found(), [CORRIDOR, BEDROOM, NURSERY], "the hall went to sleep before our eyes");
+    house.comes(TUESDAY, hm(7, 0));
+    assert_eq!(house.found(), NOWHERE);
+    house.comes(TUESDAY, hm(23, 0));
+    house.begins(NightScope::House);
+    assert_eq!((house.at_night(), house.found()), (EVERYWHERE.to_vec(), NOWHERE.to_vec()));
+}
+
+#[test]
+fn a_controller_finds_the_night_of_the_first_answer_and_hears_the_later_ones_begin() {
+    let now = Now { mono_ms: 5_000, local_minute: Some(TUESDAY * DAY + u32::from(hm(2, 0))) };
+    let started = || House { night: Night::new(NightPlan::of(&rooms_of(&[])), 0), lit: RoomSet::default(), now };
+    let (told, awake) = (House::asleep(MONDAY).night.told(), House::usual(MONDAY, hm(12, 0)).night.told());
+    let mut standby = started();
+    standby.night.hear(&awake, now);
+    standby.night.hear(&told, now);
+    assert_eq!((standby.at_night(), standby.found()), (EVERYWHERE.to_vec(), NOWHERE.to_vec()));
+    let mut restarted = started();
+    restarted.night.hear(&told, now);
+    assert_eq!(restarted.found(), EVERYWHERE);
+    let mut returned = started();
+    returned.begins(only(&[HALL]));
+    returned.night.find(&told, now);
+    assert_eq!((returned.at_night(), returned.found()), (EVERYWHERE.to_vec(), vec![CORRIDOR, BEDROOM, NURSERY]));
+    returned.night.hear(&awake, now);
+    returned.night.hear(&told, now);
+    assert_eq!(returned.found(), NOWHERE);
+}
+
+#[test]
+fn a_room_made_in_the_night_of_the_house_is_found_at_night() {
+    let rooms = rooms_of(&[]);
+    let mut house = House::new(&rooms.without(CORRIDOR, &RoomLamps::default()), MONDAY, hm(23, 0));
+    house.begins(NightScope::House);
+    house.follows(&rooms);
+    assert_eq!((house.at_night(), house.found()), (EVERYWHERE.to_vec(), vec![CORRIDOR]));
+    house.follows(&rooms.without(CORRIDOR, &RoomLamps::default()));
+    assert_eq!(house.found(), NOWHERE);
 }
 
 #[test]

@@ -1,8 +1,11 @@
 mod support;
 
 use dali2rust_domain::dali::dev103::instance_type;
-use dali2rust_rules_model::{GroupRef, LampRef, LightTarget};
+use dali2rust_domain::rooms::night::RoomSet;
+use dali2rust_rules_model::{GroupRef, LampRef, LightTarget, NightTransition};
+use dali2rust_rules_runtime::runtime::engine::{NightHere, NightTurned};
 use dali2rust_rules_runtime::{ChangeOrigin, EngineInput, InputEventKind, PartialReason, WorldSnapshot};
+use dali2rust_test_support::HeldNight;
 use support::{engine, event_at, fired, world};
 
 use EngineInput as In;
@@ -12,9 +15,13 @@ const AT: (u8, u8) = (3, 1);
 const CODE: u16 = 7;
 
 fn wakes(trigger: &str, input: &EngineInput<'_>) -> bool {
+    wakes_in(trigger, input, &world(0))
+}
+
+fn wakes_in(trigger: &str, input: &EngineInput<'_>, at: &WorldSnapshot) -> bool {
     let mut eng = engine(&format!("rule \"r\" {{ when {trigger} do log(\"x\") }}"));
-    let heard = eng.reads_the_view(input, &world(0));
-    let woke = !eng.handle(input.clone(), &world(0)).is_empty();
+    let heard = eng.reads_the_view(input, at);
+    let woke = !eng.handle(input.clone(), at).is_empty();
     assert_eq!(heard, woke, "{trigger}: the view is read for the inputs that wake a rule and no other");
     woke
 }
@@ -219,6 +226,37 @@ fn a_scene_a_device_and_an_input_device_are_heard_by_their_whole_address() {
     assert!(wakes(manual, &turned(0, 3)));
     assert!(!wakes(manual, &turned(0, 4)) && !wakes(manual, &turned(1, 3)) && !wakes(manual, &cycled(0, Some(3))));
     assert!(!wakes(cycle, &turned(0, 3)));
+}
+
+const NIGHT_WORDS: [&str; 7] = [
+    "night starts",
+    "night ends",
+    "night starts in room(1)",
+    "night ends in room(\"Hall\")",
+    "night starts in room(\"Bedroom\")",
+    "night ends in room(2)",
+    "night starts in room(\"Attic\")",
+];
+
+#[test]
+fn a_night_is_heard_in_its_own_room_and_as_a_whole_only_when_it_is_everywhere() {
+    let night = HeldNight::in_the_evening(&["Hall", "Bedroom"]);
+    let at = WorldSnapshot { night: NightHere::read(&night, &night), ..world(0) };
+    let rooms = |ids: &[u8]| ids.iter().copied().collect::<RoomSet>();
+    let turned = |started: &[u8], ended: &[u8], everywhere| In::NightTurned {
+        turned: NightTurned { started: rooms(started), ended: rooms(ended), everywhere },
+        origin: ChangeOrigin::Outside,
+    };
+    for (input, heard) in [
+        (turned(&[1], &[], None), vec!["night starts in room(1)"]),
+        (turned(&[2], &[1], None), vec!["night ends in room(\"Hall\")", "night starts in room(\"Bedroom\")"]),
+        (turned(&[2], &[], Some(NightTransition::Starts)), vec!["night starts", "night starts in room(\"Bedroom\")"]),
+        (turned(&[], &[2], Some(NightTransition::Ends)), vec!["night ends", "night ends in room(2)"]),
+        (turned(&[9], &[], Some(NightTransition::Ends)), vec!["night ends"]),
+    ] {
+        let woken: Vec<&str> = NIGHT_WORDS.into_iter().filter(|word| wakes_in(word, &input, &at)).collect();
+        assert_eq!(woken, heard, "{input:?}");
+    }
 }
 
 #[test]

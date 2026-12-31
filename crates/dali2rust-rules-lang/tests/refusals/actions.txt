@@ -306,3 +306,13 @@ lamp(1).level(lamp(2).5)
     5:28: expected lamp property
 lamp(1).level(event.5)
     5:26: expected event property
+night.on()
+    5:12: unknown night action "on"
+night start()
+    5:12: expected `.start()` or `.end()`
+night.end
+    6:1: expected `(`
+night.end("Hall")
+    5:16: expected `)` or a room
+night.start(room(0))
+    5:23: room must be 1..=32, got 0

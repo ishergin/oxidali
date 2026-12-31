@@ -11,6 +11,7 @@ use crate::runtime::engine::{ChangeOrigin, Commander, EngineInput, GroupState, I
 use crate::runtime::world_port::RulesWorldPort;
 
 mod cluster;
+mod night;
 pub(crate) use cluster::unheard;
 
 pub(crate) use cluster::ClusterWatch;
@@ -170,6 +171,7 @@ pub(crate) struct FunnelState {
     hcl: HashMap<dali2rust_rules_model::LightTarget, bool>,
     watch_groups: bool,
     cluster: cluster::ClusterFunnel,
+    pub(crate) night: night::NightEdges,
 }
 
 impl FunnelState {

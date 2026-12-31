@@ -10,6 +10,8 @@ use dali2rust_domain::registry::{
     HaPublishReadPort, HomeAssistantSecretReadPort, HomeAssistantSettingsApplyWatchPort,
     HomeAssistantSettingsReadPort, HomeAssistantSettingsView,
 };
+use dali2rust_domain::rooms::night::NightReadPort;
+use dali2rust_domain::rooms::{RoomsReadPort, RoomsTrouble};
 use dali2rust_platform::liveness::monotonic_ms;
 use dali2rust_platform::mqtt::{MqttClient, MqttIncoming, MqttLink};
 
@@ -38,7 +40,19 @@ pub struct MqttWorkerPorts {
     pub role: Arc<dyn dali2rust_domain::registry::DaliSettingsReadPort>,
     pub rule_topics: Arc<dyn RuleTopicsReadPort>,
     pub key_lights: Arc<dyn KeyLightsReadPort>,
+    pub rooms: Arc<dyn RoomsReadPort>,
+    pub night: Arc<dyn NightReadPort>,
     pub cluster: ClusterHaPorts,
+}
+
+impl MqttWorkerPorts {
+    pub(super) fn has_rooms(&self) -> bool {
+        !self.rooms.rooms_table().rooms.held().is_empty()
+    }
+
+    pub(super) fn has_not_read_the_rooms(&self) -> bool {
+        self.rooms.rooms_table().trouble == Some(RoomsTrouble::Unreadable) && !self.has_rooms()
+    }
 }
 
 pub fn spawn_mqtt_worker(

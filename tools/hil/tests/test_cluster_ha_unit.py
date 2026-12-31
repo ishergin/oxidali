@@ -131,6 +131,7 @@ class World:
             "adapters/0/groups": {"groups": []},
             "adapters/0/scenes": {"scenes": []},
             "adapters/0/input-devices": {"input_devices": []},
+            "rooms": {"rooms": []},
             "cluster/channels": {"channels": [{"number": 1, "birth_mark": {
                 "generation": 2, "nonce": 0xDEADBEEF}}]},
             "cluster/scenes": {"scenes": []},
@@ -426,6 +427,17 @@ def test_a_wrong_device_block_and_an_orphan_and_a_stray_face_config_are_red(worl
     assert "a0_vl_1/config: ha_device controller" in text
     assert "a0_vl_9/config: no entity of controller dali-bbb owns it" in text
     assert "%s/config: no cluster record owns it" % oid in text
+
+
+def test_the_switches_of_the_night_and_of_a_key_are_owned_while_what_they_show_is_there(world):
+    node = ACCEPT.observe(ACCEPT.node_clients(world.cfg, []))[0]
+    config = "%s/switch/%s/%%s/config" % (DISC, CID_A)
+    configs = {config % "night": "{}", config % "a0_in5_2_switch": "{}"}
+    orphans, _ = ch.check_orphans([node], configs)
+    assert len(orphans) == 2
+    node.rooms = [{"id": 1}]
+    node.inputs = [{"short_address": 5, "instance_count": 3}]
+    assert ch.check_orphans([node], configs) == ([], [])
 
 
 def test_two_publishing_faces_and_a_silent_availability_are_red(world):

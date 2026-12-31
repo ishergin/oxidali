@@ -1,12 +1,15 @@
 use serde_json::{json, Value};
 
 use super::discovery::{entity_payload, input_label, EntityBase, EntityTopics};
+use super::topics::NIGHT_OBJECT_ID;
 use super::{HaDevice, HaTopics};
 
 pub const SWITCH: &str = "switch";
 pub const SWITCH_ON: &str = "ON";
 pub const SWITCH_OFF: &str = "OFF";
 pub const SWITCH_UNKNOWN: &str = "None";
+
+const NIGHT_NAME: &str = "Night";
 
 #[must_use]
 pub const fn switch_state(on: Option<bool>) -> &'static str {
@@ -51,6 +54,12 @@ pub fn key_switch_discovery_json(
     switch_entity_json(EntityBase::of(topics, device, &object_id, &name), paired)
 }
 
+#[must_use]
+pub fn night_switch_discovery_json(topics: &HaTopics, device: &HaDevice<'_>) -> String {
+    let paired = EntityTopics { state: topics.night_state_topic(), command: topics.night_command_topic() };
+    switch_entity_json(EntityBase::of(topics, device, NIGHT_OBJECT_ID, NIGHT_NAME), paired)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -80,5 +89,16 @@ mod tests {
         assert_eq!(named["command_topic"], "dali/ctl1/a0/in/5/2/switch/set");
         assert_eq!([&named["payload_on"], &named["payload_off"]], ["ON", "OFF"]);
         assert_eq!(told(None)["name"], "Input 5/2 on/off");
+    }
+
+    #[test]
+    fn the_night_is_one_switch_of_the_controllers_device() {
+        let topics = HaTopics::new("homeassistant", "dali", "ctl1");
+        let device = HaDevice { controller_id: "ctl1", version: "0.1.0", cluster: None };
+        let told: Value = serde_json::from_str(&night_switch_discovery_json(&topics, &device)).expect("json");
+        assert_eq!([&told["name"], &told["unique_id"]], ["Night", "ctl1_night"]);
+        assert_eq!([&told["state_topic"], &told["command_topic"]], ["dali/ctl1/house/night/state", "dali/ctl1/house/night/set"]);
+        assert_eq!([&told["payload_on"], &told["payload_off"]], ["ON", "OFF"]);
+        assert_eq!(told["availability_topic"], "dali/ctl1/availability");
     }
 }

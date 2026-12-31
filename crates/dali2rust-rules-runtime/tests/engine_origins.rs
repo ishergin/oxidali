@@ -7,7 +7,7 @@ use dali2rust_rules_runtime::{ActivationOutcome, ChangeOrigin, Engine, EngineInp
 use dali2rust_views::ha::face::FaceTopics;
 use dali2rust_views::ha::topics::HaTopics;
 use support::cluster::{known_cluster, CHANNEL, FAR, LAMP, OWN, SCENE};
-use support::{engine, group, group_turned, is_cut, lamp_turned, made_by, scene_recalled, world};
+use support::{engine, group, group_turned, is_cut, lamp_turned, made_by, night_turned, scene_recalled, world};
 
 const ECHO_MS: u64 = 60;
 const TIMES: u32 = MAX_KEY_ROUNDS + 1;
@@ -133,6 +133,24 @@ fn a_loop_through_any_way_back_to_the_lamp_is_cut_at_the_depth() {
     ] {
         let depths = depths_of_a_loop(&mut eng, &port, |lit| made_by(from, lamp_turned(1, lit)));
         assert_eq!(depths, (0..=MAX_CHAIN_DEPTH + 1).collect::<Vec<_>>(), "{from:?}");
+    }
+}
+
+#[test]
+fn a_loop_of_the_night_through_any_way_back_is_cut_at_the_depth() {
+    let topic = HaTopics::new("homeassistant", "dali", "ctl1").night_command_topic();
+    let published = |payload: &str| format!("mqtt.publish(\"{topic}\", \"{payload}\")");
+    let port = known_cluster();
+    for (end, start, from) in [
+        ("night.end()".to_owned(), "night.start()".to_owned(), ChangeOrigin::Unproven),
+        ("night.end(room(1))".to_owned(), "night.start(room(1))".to_owned(), ChangeOrigin::Unproven),
+        (published("OFF"), published("ON"), ChangeOrigin::Broker),
+    ] {
+        let mut eng = engine(&format!(
+            "rule \"end\" cooldown 0ms {{ when night starts do {end} }}\nrule \"start\" cooldown 0ms {{ when night ends do {start} }}"
+        ));
+        let depths = depths_of_a_loop(&mut eng, &port, |is_night| made_by(from, night_turned(is_night)));
+        assert_eq!(depths, (0..=MAX_CHAIN_DEPTH + 1).collect::<Vec<_>>(), "{end}");
     }
 }
 

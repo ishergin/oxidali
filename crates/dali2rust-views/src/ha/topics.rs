@@ -1,4 +1,7 @@
 pub const COMMAND_SUBSCRIPTIONS: usize = 4;
+pub const NIGHT_OBJECT_ID: &str = "night";
+const HOUSE: &str = "house";
+const PUBLISHED_FILTERS: usize = 9;
 
 pub fn is_topic_safe(s: &str) -> bool {
     !s.is_empty()
@@ -20,6 +23,7 @@ pub enum HaCommandTarget {
     Group { adapter_id: u8, group_id: u8 },
     SceneSelect { adapter_id: u8 },
     KeySwitch { adapter_id: u8, short_address: u8, instance_number: u8 },
+    Night,
 }
 
 impl HaTopics {
@@ -127,6 +131,14 @@ impl HaTopics {
         )
     }
 
+    pub fn night_state_topic(&self) -> String {
+        format!("{}{HOUSE}/{NIGHT_OBJECT_ID}/state", self.command_root)
+    }
+
+    pub fn night_command_topic(&self) -> String {
+        format!("{}{HOUSE}/{NIGHT_OBJECT_ID}/set", self.command_root)
+    }
+
     pub fn availability_topic(&self) -> String {
         format!("{}/{}/availability", self.state_prefix, self.controller_id)
     }
@@ -147,12 +159,12 @@ impl HaTopics {
         [
             format!("{root}/+/vl/+/set"),
             format!("{root}/+/group/+/set"),
-            format!("{root}/+/scene_select/set"),
+            format!("{root}/+/+/set"),
             format!("{root}/+/in/+/+/switch/set"),
         ]
     }
 
-    pub fn published_topic_filters(&self) -> [String; 8] {
+    pub fn published_topic_filters(&self) -> [String; PUBLISHED_FILTERS] {
         let root = format!("{}/{}", self.state_prefix, self.controller_id);
         [
             format!("{root}/availability"),
@@ -162,6 +174,7 @@ impl HaTopics {
             format!("{root}/+/scene_select/state"),
             format!("{root}/+/in/+/+/state"),
             format!("{root}/+/in/+/+/switch/state"),
+            self.night_state_topic(),
             format!("{}/+/{}/+/config", self.discovery_prefix, self.controller_id),
         ]
     }
@@ -169,6 +182,9 @@ impl HaTopics {
     pub fn parse_command_topic(&self, topic: &str) -> Option<HaCommandTarget> {
         let rest = topic.strip_prefix(&self.command_root)?;
         let parts: Vec<&str> = rest.split('/').collect();
+        if parts == [HOUSE, NIGHT_OBJECT_ID, "set"] {
+            return Some(HaCommandTarget::Night);
+        }
         let adapter_id = parts.first()?.strip_prefix('a')?.parse().ok()?;
         match parts[1..] {
             ["vl", id, "set"] => Some(HaCommandTarget::VirtualLamp {
@@ -236,12 +252,13 @@ mod tests {
         f.len() == s.len() && f.iter().zip(&s).all(|(a, b)| *a == "+" || a == b)
     }
 
-    fn command_topics(t: &HaTopics) -> [String; COMMAND_SUBSCRIPTIONS] {
+    fn command_topics(t: &HaTopics) -> [String; 5] {
         [
             t.lamp_command_topic(0, 12),
             t.group_command_topic(0, 7),
             t.scene_select_command_topic(0),
             t.key_switch_command_topic(0, 5, 2),
+            t.night_command_topic(),
         ]
     }
 
@@ -269,6 +286,7 @@ mod tests {
             t.scene_select_state_topic(0),
             t.input_state_topic(0, 3, 1),
             t.key_switch_state_topic(0, 3, 1),
+            t.night_state_topic(),
             t.discovery_topic("light", &HaTopics::lamp_object_id(0, 12)),
             t.discovery_topic("select", &HaTopics::scene_select_object_id(0)),
         ] {
@@ -304,6 +322,8 @@ mod tests {
             t.parse_command_topic(&t.key_switch_command_topic(0, 5, 2)),
             Some(HaCommandTarget::KeySwitch { adapter_id: 0, short_address: 5, instance_number: 2 })
         );
+        assert_eq!(t.night_command_topic(), "dali/ctl1/house/night/set");
+        assert_eq!(t.parse_command_topic(&t.night_command_topic()), Some(HaCommandTarget::Night));
     }
 
     #[test]
@@ -316,6 +336,10 @@ mod tests {
             "dali/ctl1/0/vl/12/set",
             "dali/ctl1/a0/vl/notanumber/set",
             "dali/ctl1/a0/unknown/12/set",
+            "dali/ctl1/a0/night/set",
+            "dali/ctl1/house/scene_select/set",
+            "dali/ctl1/house/night/state",
+            "dali/other/house/night/set",
             "",
         ] {
             assert_eq!(t.parse_command_topic(topic), None, "accepted {topic}");

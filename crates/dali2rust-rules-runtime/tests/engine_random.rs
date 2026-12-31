@@ -3,14 +3,14 @@ mod support;
 use std::sync::Arc;
 
 use dali2rust_contracts::msg::{ClusterHintTarget, ClusterSourceClass, ClusterTarget};
-use dali2rust_rules_model::{LightTarget, ReadScope};
+use dali2rust_rules_model::{LightTarget, NightVerb, ReadScope};
 use dali2rust_rules_runtime::runtime::engine::{MAX_CHAIN_DEPTH, MAX_KEY_ROUNDS, MAX_PENDING_CONTINUATIONS, MAX_TIMERS, MAX_VARS};
 use dali2rust_rules_runtime::{ActivationOutcome, ChangeOrigin, ClusterReader, Effect, Engine, EngineInput, WorldSnapshot};
 use support::cluster::{known_cluster, CHANNEL, FAR, LAMP, SCENE};
 use support::random::{document, input, seen, Rng, RULES};
-use support::{compile, dry_run, group_turned, lamp_turned, made_by, scene_recalled};
+use support::{compile, dry_run, group_turned, lamp_turned, made_by, night_turned, scene_recalled};
 
-const DOCUMENTS: u64 = 600;
+const DOCUMENTS: u64 = 3_000;
 const STEPS: usize = 60;
 const STRIDES_MS: &[u64] = &[0, 50, 900, 1_000, 3_000, 70_000];
 
@@ -156,7 +156,7 @@ type Echo = fn(&Effect, u8) -> Option<EngineInput<'static>>;
 
 fn confirmed(effect: &Effect, depth: u8) -> Option<EngineInput<'static>> {
     let heard = read_back(effect, depth)?;
-    let on_the_line = matches!(effect, Effect::Light { .. } | Effect::SceneRecall { .. } | Effect::SceneApply { .. });
+    let on_the_line = matches!(effect, Effect::Light { .. } | Effect::SceneRecall { .. } | Effect::SceneApply { .. } | Effect::NightTurn { .. });
     Some(if on_the_line { made_by(ChangeOrigin::Rule { depth }, heard) } else { heard })
 }
 
@@ -169,6 +169,7 @@ fn read_back(effect: &Effect, depth: u8) -> Option<EngineInput<'static>> {
         Effect::HclHold { target } => EngineInput::HclOverride { started: true, target: *target },
         Effect::MqttPublish { .. } => EngineInput::MqttMessage { topic: "t", payload: b"1", truncated: false },
         Effect::ClusterScene { .. } => scene_told(depth),
+        Effect::NightTurn { verb, .. } => night_turned(*verb == NightVerb::Start),
         Effect::ClusterLight { target: ClusterTarget::Lamp(_), .. } => EngineInput::ClusterLampChanged {
             node: FAR,
             adapter_id: 0,

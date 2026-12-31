@@ -54,6 +54,7 @@ fn rig() -> Rig {
         slices: None,
         keys: world.keys.clone(),
         rooms: world.keys.clone(),
+        night: Arc::clone(&world.keys.night) as _,
         cluster: None,
         world: Arc::new(world),
         confirmations: Some(confirmations),

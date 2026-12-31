@@ -1,5 +1,5 @@
 use crate::cluster::{ClusterChannelRef, ClusterInputRef, ClusterLampRef, ClusterLightTarget};
-use crate::refs::{DeviceRef, GroupRef, ReadScope, InputRef, LampRef, LightTarget};
+use crate::refs::{DeviceRef, GroupRef, ReadScope, InputRef, LampRef, LightTarget, RoomRef};
 use crate::time::{DurationMs, TimeBound, DaySet};
 use crate::trigger::GroupAggregate;
 use crate::value::{ValueExpr, VarValue};
@@ -31,9 +31,10 @@ pub enum ConditionKind {
     ClusterInputOccupied,
     ClusterInputLight,
     FirstKnownIs,
+    NightIs,
 }
 
-pub const CONDITION_KIND_COUNT: usize = 24;
+pub const CONDITION_KIND_COUNT: usize = 25;
 
 const CONDITION_KIND_NAMES: [&str; CONDITION_KIND_COUNT] = [
     "time_in_range",
@@ -60,6 +61,7 @@ const CONDITION_KIND_NAMES: [&str; CONDITION_KIND_COUNT] = [
     "cluster_input_occupied",
     "cluster_input_light",
     "first_known_is",
+    "night_is",
 ];
 
 impl ConditionKind {
@@ -88,6 +90,7 @@ impl ConditionKind {
         ConditionKind::ClusterInputOccupied,
         ConditionKind::ClusterInputLight,
         ConditionKind::FirstKnownIs,
+        ConditionKind::NightIs,
     ];
 
     pub fn name(self) -> &'static str {
@@ -246,6 +249,11 @@ pub enum Condition {
         targets: Vec<AskedTarget>,
         on: bool,
     },
+    NightIs {
+        on: bool,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        room: Option<RoomRef>,
+    },
 }
 
 impl Condition {
@@ -275,6 +283,7 @@ impl Condition {
             Condition::ClusterInputOccupied { .. } => ConditionKind::ClusterInputOccupied,
             Condition::ClusterInputLight { .. } => ConditionKind::ClusterInputLight,
             Condition::FirstKnownIs { .. } => ConditionKind::FirstKnownIs,
+            Condition::NightIs { .. } => ConditionKind::NightIs,
         }
     }
 }

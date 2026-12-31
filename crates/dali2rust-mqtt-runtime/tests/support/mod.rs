@@ -2,7 +2,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
-use dali2rust_test_support::{wait_until, ActiveRole};
+use dali2rust_test_support::{wait_until, ActiveRole, HeldNight};
 use dali2rust_bus::{
     BusChannel, BusConfig, BusFrame, BusHost, BusId, BusPublisher, CorrelationIdAllocator,
     PublishResult,
@@ -420,6 +420,8 @@ pub struct Harness {
     pub rule_topics: Arc<MockRuleTopics>,
     #[allow(dead_code, reason = "one binary per test file; only the key switches light a key")]
     pub key_lights: Arc<MockKeyLights>,
+    #[allow(dead_code, reason = "one binary per test file; only the switch of the night turns it")]
+    pub night: Arc<HeldNight>,
     #[allow(dead_code, reason = "holds the settings port so a test can flip it live")]
     pub settings: Arc<StubSettings>,
     #[allow(dead_code, reason = "one binary per test file; not every file feeds commits")]
@@ -465,7 +467,7 @@ pub fn spawn_bridge_with_config(
     read_port: Arc<StubHaReadPort>,
     config: BusConfig,
 ) -> Harness {
-    spawn_bridge_on(settings, read_port, config, 1, ClusterHaPorts::detached())
+    spawn_bridge_on(settings, read_port, config, 1, (ClusterHaPorts::detached(), HeldNight::default()))
 }
 
 #[allow(dead_code, reason = "one binary per test file; only the face's file joins a cluster")]
@@ -474,7 +476,7 @@ pub fn spawn_bridge_in_cluster(
     read_port: Arc<StubHaReadPort>,
     cluster: ClusterHaPorts,
 ) -> Harness {
-    spawn_bridge_on(settings, read_port, BusConfig::default(), 1, cluster)
+    spawn_bridge_on(settings, read_port, BusConfig::default(), 1, (cluster, HeldNight::default()))
 }
 
 #[allow(dead_code, reason = "one binary per test file; not every file runs two adapters")]
@@ -483,7 +485,21 @@ pub fn spawn_bridge_for_adapters(
     read_port: Arc<StubHaReadPort>,
     adapter_count: u8,
 ) -> Harness {
-    spawn_bridge_on(settings, read_port, BusConfig::default(), adapter_count, ClusterHaPorts::detached())
+    spawn_bridge_on(settings, read_port, BusConfig::default(), adapter_count, (ClusterHaPorts::detached(), HeldNight::default()))
+}
+
+#[allow(dead_code, reason = "one binary per test file; only the switch of the night has rooms")]
+pub fn spawn_bridge_at_night(settings: Arc<StubSettings>, read_port: Arc<StubHaReadPort>, night: HeldNight) -> Harness {
+    spawn_bridge_at_night_in_cluster(settings, read_port, (ClusterHaPorts::detached(), night))
+}
+
+#[allow(dead_code, reason = "one binary per test file; only the switch of the night has rooms")]
+pub fn spawn_bridge_at_night_in_cluster(
+    settings: Arc<StubSettings>,
+    read_port: Arc<StubHaReadPort>,
+    seams: (ClusterHaPorts, HeldNight),
+) -> Harness {
+    spawn_bridge_on(settings, read_port, BusConfig::default(), 1, seams)
 }
 
 fn spawn_bridge_on(
@@ -491,7 +507,7 @@ fn spawn_bridge_on(
     read_port: Arc<StubHaReadPort>,
     config: BusConfig,
     adapter_count: u8,
-    cluster: ClusterHaPorts,
+    (cluster, night): (ClusterHaPorts, HeldNight),
 ) -> Harness {
     let (host, publisher, (ev_rx, cmd_rx, ev_obs_rx)) = BusHost::spawn(config, |reg| {
         (
@@ -510,6 +526,7 @@ fn spawn_bridge_on(
     let counters = Arc::new(MqttCounters::default());
     let rule_topics = Arc::new(MockRuleTopics::default());
     let key_lights = Arc::new(MockKeyLights::default());
+    let night = Arc::new(night);
     let worker = spawn_mqtt_worker(
         ev_rx,
         bundle.client,
@@ -529,6 +546,8 @@ fn spawn_bridge_on(
             role: Arc::new(ActiveRole),
             rule_topics: Arc::clone(&rule_topics) as _,
             key_lights: Arc::clone(&key_lights) as _,
+            rooms: Arc::clone(&night) as _,
+            night: Arc::clone(&night) as _,
             cluster,
         },
     );
@@ -538,6 +557,7 @@ fn spawn_bridge_on(
         counters,
         rule_topics,
         key_lights,
+        night,
         settings,
         port: read_port,
         cmd_rx,

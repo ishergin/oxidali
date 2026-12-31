@@ -2,9 +2,10 @@ use std::collections::VecDeque;
 use std::sync::Arc;
 
 use dali2rust_contracts::msg::{
-    DaliLampPowerReadCommand, DaliLampPowerReadEvent, DaliTargetScope, KeyAddress, KeyRoom, NightAdoptCommand, NightChangedEvent, NightScope, PowerState,
-    RoomVerb, RuntimeStateChangedEvent,
+    DaliLampPowerReadCommand, DaliLampPowerReadEvent, DaliTargetScope, KeyAddress, KeyRoom, NightAdoptCommand, NightScope, Origin, PowerState,
+    RoomVerb, RuntimeSource, RuntimeStateChangedEvent,
 };
+use dali2rust_contracts::{mass_correlation, CORRELATION_NONE};
 use dali2rust_domain::rooms::night::{Night, NightCause, NightPlan, NightReadPort, Now, RoomSet, ScopeView};
 use dali2rust_domain::rooms::{Column, LampSet, RoomLamp, RoomLight, RoomsReadPort, Sight, WHOLE_HOUSE};
 use dali2rust_platform::wall_clock::{local_minute, WallClock};
@@ -24,7 +25,7 @@ pub(super) struct Keeper {
     tick_at_ms: u64,
     look_at_ms: u64,
     is_moved: bool,
-    is_untold: bool,
+    untold: Option<(Origin, u64)>,
     is_table_new: bool,
     unknown: Vec<(u8, LampSet)>,
     unknown_lately: LampSet,
@@ -69,7 +70,7 @@ impl Keeper {
             tick_at_ms: 0,
             look_at_ms: 0,
             is_moved: true,
-            is_untold: false,
+            untold: None,
             is_table_new: false,
             unknown: Vec::new(),
             unknown_lately: LampSet::default(),
@@ -183,7 +184,7 @@ impl Executor {
     }
 
     fn has_no_night_to_keep(&self) -> bool {
-        self.store.rooms_table().rooms.held().is_empty() && !self.keeper.night.is_everywhere() && !self.keeper.is_untold
+        self.store.rooms_table().rooms.held().is_empty() && !self.keeper.night.is_everywhere() && self.keeper.untold.is_none()
     }
 
     fn is_the_night_ours(&self) -> bool {
@@ -277,7 +278,7 @@ impl Executor {
         own.is_some_and(|own| own.key_in_force(room, &self.seams.keys.key_rooms()).is_none_or(|chosen| chosen == *key))
     }
 
-    pub(super) fn turn_the_night_by(&mut self, cause: NightCause, led: KeyRoom) {
+    pub(super) fn turn_the_night_by(&mut self, (cause, correlation_id): (NightCause, u64), led: KeyRoom) {
         if !self.seams.sight.is_the_wire_ours() {
             return;
         }
@@ -285,7 +286,7 @@ impl Executor {
         if led.verb == RoomVerb::GoodNight {
             self.put_out_for_the_night(led.room_id);
         }
-        self.turn_the_night(ByHand { begins: led.verb == RoomVerb::GoodNight, scope, cause });
+        self.turn_the_night(ByHand { begins: led.verb == RoomVerb::GoodNight, scope, cause }, correlation_id);
     }
 
     fn put_out_for_the_night(&mut self, led: u8) {
@@ -297,12 +298,13 @@ impl Executor {
         }
     }
 
-    pub(crate) fn turn_the_night(&mut self, turned: ByHand) {
+    pub(crate) fn turn_the_night(&mut self, turned: ByHand, correlation_id: u64) {
         self.keeper.turn(turned, self.keeper.at(self.seams.clock.monotonic_ms()));
         if self.store.waits_for_the_peer() {
             self.keeper.keep_for_the_peers_answer(turned);
         }
-        self.tell_the_night();
+        let origin = if turned.cause == NightCause::HomeAssistant { Origin::Mqtt } else { Origin::Rooms };
+        self.tell_the_night_turned_by((origin, mass_correlation(RuntimeSource::Rooms, correlation_id)));
     }
 
     pub(crate) fn takes_the_night(&self) -> bool {
@@ -315,25 +317,32 @@ impl Executor {
             return;
         }
         let now = self.keeper.at(self.seams.clock.monotonic_ms());
-        self.keeper.night.hear(told, now);
         let meanwhile = std::mem::take(&mut self.keeper.turned_meanwhile);
         if leads {
+            self.keeper.night.find(told, now);
             meanwhile.into_iter().for_each(|turned| self.keeper.turn(turned, now));
             self.store.peer_was_asked();
+        } else {
+            self.keeper.night.hear(told, now);
         }
         self.tell_the_night();
     }
 
     fn tell_the_night(&mut self) {
+        let by = self.keeper.untold.unwrap_or((Origin::Rooms, CORRELATION_NONE));
+        self.tell_the_night_turned_by(by);
+    }
+
+    fn tell_the_night_turned_by(&mut self, by: (Origin, u64)) {
         let report = self.keeper.night.report(self.keeper.at(self.seams.clock.monotonic_ms()));
         let before = self.store.night();
-        let changed = NightChangedEvent { rooms: report.rooms.mask(), everywhere: report.view.is_everywhere };
-        let is_turned = (&before.told, before.rooms, before.view.is_everywhere) != (&report.told, report.rooms, report.view.is_everywhere);
+        let changed = report.news();
+        let is_turned = !before.says_the_same(&report);
         if *before != report {
             self.store.replace_night(report);
         }
-        if is_turned || self.keeper.is_untold {
-            self.keeper.is_untold = !self.require_event(changed);
+        if is_turned || self.keeper.untold.is_some() {
+            self.keeper.untold = (!self.require_event(by, changed)).then_some(by);
         }
     }
 }

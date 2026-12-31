@@ -444,6 +444,8 @@ pub(crate) struct MqttWorkerDeps {
     pub secret: Arc<dyn dali2rust_domain::registry::HomeAssistantSecretReadPort>,
     pub rule_topics: Arc<dyn dali2rust_mqtt_runtime::RuleTopicsReadPort>,
     pub key_lights: Arc<dyn dali2rust_mqtt_runtime::KeyLightsReadPort>,
+    pub rooms: Arc<dyn dali2rust_domain::rooms::RoomsReadPort>,
+    pub night: Arc<dyn dali2rust_domain::rooms::night::NightReadPort>,
     pub version: &'static str,
     pub adapter_count: u8,
 }
@@ -475,6 +477,8 @@ fn spawn_mqtt_worker_thread(
             role: deps.role,
             rule_topics: deps.rule_topics,
             key_lights: deps.key_lights,
+            rooms: deps.rooms,
+            night: deps.night,
             cluster,
         },
     )
@@ -716,6 +720,7 @@ fn spawn_rules(
             world,
             keys: rules_deps.registry,
             rooms: rules_deps.rooms,
+            night: rules_deps.night,
             correlation: rules_deps.correlation,
             cluster: Some(rules_deps.cluster),
             confirmations: Some(rules_conf),

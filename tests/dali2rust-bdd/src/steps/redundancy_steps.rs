@@ -100,7 +100,7 @@ async fn export_and_keep(world: &mut DaliWorld, path: String) {
     assert!(!world.kept_body.is_empty(), "export of {path} was empty");
 }
 
-// CFG-012 CFG-013 RED-033 RED-032 CLU-014 CLU-056 CLU-395 CLU-397 RED-043 RED-050 RED-051 RED-052 KEYPAD-057 KEYPAD-069 KEYPAD-135 KEYPAD-142 ROOM-046 ROOM-049 ROOM-092 NIGHT-078
+// CFG-012 CFG-013 RED-033 RED-032 CLU-014 CLU-056 CLU-395 CLU-397 RED-043 RED-050 RED-051 RED-052 KEYPAD-057 KEYPAD-069 KEYPAD-135 KEYPAD-142 ROOM-046 ROOM-049 ROOM-092 NIGHT-078 NIGHT-047
 #[when(regex = r#"^I export "([^"]+)" once it is stored and keep the body$"#)]
 async fn export_once_stored_and_keep(world: &mut DaliWorld, path: String) {
     let stored = |world: &mut DaliWorld| {

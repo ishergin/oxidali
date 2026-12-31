@@ -54,9 +54,10 @@ pub enum ActionKind {
     StatCount,
     ClusterSceneRecall,
     RoomLight,
+    NightTurn,
 }
 
-pub const ACTION_KIND_COUNT: usize = 47;
+pub const ACTION_KIND_COUNT: usize = 48;
 
 const ACTION_KIND_NAMES: [&str; ACTION_KIND_COUNT] = [
     "light_on",
@@ -106,6 +107,7 @@ const ACTION_KIND_NAMES: [&str; ACTION_KIND_COUNT] = [
     "stat_count",
     "cluster_scene_recall",
     "room_light",
+    "night_turn",
 ];
 
 impl ActionKind {
@@ -157,6 +159,7 @@ impl ActionKind {
         ActionKind::StatCount,
         ActionKind::ClusterSceneRecall,
         ActionKind::RoomLight,
+        ActionKind::NightTurn,
     ];
 
     pub fn name(self) -> &'static str {
@@ -438,11 +441,24 @@ pub enum RoomSwitch {
     Toggle,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum NightVerb {
+    Start,
+    End,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "kind")]
 pub enum RoomAction {
     #[serde(rename = "room_light")]
     Light { room: RoomRef, verb: RoomSwitch },
+    #[serde(rename = "night_turn")]
+    Night {
+        verb: NightVerb,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        room: Option<RoomRef>,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -471,6 +487,7 @@ impl Action {
             Action::ClusterLight(a) => a.op.kind(),
             Action::ClusterScene(a) => a.kind(),
             Action::Room(RoomAction::Light { .. }) => ActionKind::RoomLight,
+            Action::Room(RoomAction::Night { .. }) => ActionKind::NightTurn,
         }
     }
 }

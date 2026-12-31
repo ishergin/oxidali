@@ -3,7 +3,7 @@ mod support;
 use std::collections::BTreeSet;
 
 use dali2rust_contracts::msg::{ClusterLampAddress, ClusterRecallScope, ClusterTarget, StepKind};
-use dali2rust_rules_model::{Action, ActionKind, GroupRef, InputRef, LampRef, LightTarget, RoomRef, RoomSwitch};
+use dali2rust_rules_model::{Action, ActionKind, GroupRef, InputRef, LampRef, LightTarget, NightVerb, RoomRef, RoomSwitch};
 use dali2rust_rules_runtime::{Effect, Engine, EngineInput, LampState, LightVerb as V, PartialReason, WorldSnapshot};
 use support::cluster::{known_cluster, record, world as in_a_cluster, CHANNEL, FAR, LAMP, SCENE};
 use support::{compile, effects_of, engine, group, lamp, run, world, LINE};
@@ -142,6 +142,8 @@ fn room_verbs() -> Vec<(&'static str, Effect)> {
         ("room(\"Hall\").on()", named(RoomSwitch::On)),
         ("room(\"Hall\").off()", named(RoomSwitch::Off)),
         ("room(32).toggle()", Effect::RoomLight { room: RoomRef::Number(32), verb: RoomSwitch::Toggle }),
+        ("night.start()", Effect::NightTurn { verb: NightVerb::Start, room: None }),
+        ("night.end(room(\"Hall\"))", Effect::NightTurn { verb: NightVerb::End, room: Some(RoomRef::Name("Hall".into())) }),
     ]
 }
 

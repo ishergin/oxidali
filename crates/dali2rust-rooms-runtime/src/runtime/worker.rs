@@ -222,7 +222,8 @@ impl RoomsWorker {
     fn on_night_turn(&mut self, (correlation_id, origin): (u64, Origin), turn: &NightTurnCommand) {
         let outcome = if self.executor.takes_the_night() { Ok(()) } else { Err(NOT_IN_CHARGE) };
         if outcome.is_ok() {
-            self.executor.turn_the_night(ByHand { begins: turn.begins, scope: turn.scope, cause: NightCause::from(origin) });
+            let turned = ByHand { begins: turn.begins, scope: turn.scope, cause: NightCause::from(origin) };
+            self.executor.turn_the_night(turned, correlation_id);
         }
         self.confirm(correlation_id, outcome);
     }

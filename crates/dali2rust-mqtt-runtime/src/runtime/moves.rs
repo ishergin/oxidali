@@ -39,7 +39,7 @@ impl Move {
     }
 
     pub(in crate::runtime) fn carries(&self, adapter_id: u8, entity: Entity) -> bool {
-        (self.adapter_id, self.placed) == (adapter_id, placed(entity))
+        self.adapter_id == adapter_id && placed(entity) == Some(self.placed)
     }
 
     pub(in crate::runtime) const fn sent_in(&self, session: u32) -> bool {
@@ -64,13 +64,14 @@ impl Move {
     }
 }
 
-pub(in crate::runtime) const fn placed(entity: Entity) -> Placed {
-    match entity {
+pub(in crate::runtime) const fn placed(entity: Entity) -> Option<Placed> {
+    Some(match entity {
         Entity::Lamp(lamp) => Placed::Lamp(lamp),
         Entity::Group(group) => Placed::Group(group),
         Entity::Input(short_address, _) | Entity::KeySwitch(short_address, _) => Placed::InputDevice(short_address),
         Entity::SceneSelect => Placed::SceneSelect,
-    }
+        Entity::Night => return None,
+    })
 }
 
 pub(in crate::runtime) fn shown(session: &Session, key: EntityKey) -> bool {
@@ -82,7 +83,8 @@ pub(in crate::runtime) fn known_home(session: &Session, key: EntityKey, placemen
 }
 
 pub(in crate::runtime) fn queue_move(out: &mut HaOut<'_>, adapter_id: u8, entity: Entity, home: HaHome) {
-    let queued = Move { adapter_id, placed: placed(entity), home, session: out.session.generation, members: 0, step: 0 };
+    let Some(placed) = placed(entity) else { return };
+    let queued = Move { adapter_id, placed, home, session: out.session.generation, members: 0, step: 0 };
     enqueue_move(&mut out.session.retiring, queued, monotonic_ms());
 }
 

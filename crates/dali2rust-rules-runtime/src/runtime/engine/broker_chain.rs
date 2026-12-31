@@ -11,9 +11,11 @@ enum Commanded {
     Line(LightTarget),
     Channel(u8),
     AnyClusterScene,
+    Night,
 }
 
 const CLUSTER_FACE: &str = "dali-cluster-";
+const NIGHT_COMMAND: [&str; 2] = ["night", "house"];
 
 pub(super) fn effect(chain: &mut Chain, world: &WorldSnapshot, effect: &Effect, depth: u32) {
     let Effect::MqttPublish { topic, .. } = effect else {
@@ -28,6 +30,7 @@ pub(super) fn effect(chain: &mut Chain, world: &WorldSnapshot, effect: &Effect, 
             cluster_chain::command(chain, world, &ClusterHintTarget::All, depth);
             vec![ChainKey::AnyClusterScene]
         }
+        Some(Commanded::Night) => vec![ChainKey::Night],
         None => return,
     };
     for key in keys {
@@ -40,6 +43,9 @@ fn commanded_by(topic: &str) -> Option<Commanded> {
     let (last, before) = (tail.next()?, tail.next()?);
     if last == "scene_select" {
         return selects_a_scene(before);
+    }
+    if [last, before] == NIGHT_COMMAND {
+        return Some(Commanded::Night);
     }
     let (id, owner) = (last.parse::<u8>().ok()?, tail.next()?);
     if before == "ch" {

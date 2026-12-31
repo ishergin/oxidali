@@ -2,13 +2,13 @@ use std::hash::{Hash, Hasher};
 
 use dali2rust_views::ha::{
     group_discovery_json, input_component, input_instance_discovery_json, input_state_is_retained, key_switch_discovery_json,
-    lamp_discovery_json, scene_select_discovery_json, HaTopics, DISCOVERY_RETRACTION, SWITCH,
+    lamp_discovery_json, night_switch_discovery_json, scene_select_discovery_json, HaTopics, DISCOVERY_RETRACTION, NIGHT_OBJECT_ID, SWITCH,
 };
 use dali2rust_bus::worker_counters::bump;
 use dali2rust_contracts::msg::{ErrorCode, OperationWorkerSignalEvent};
 use dali2rust_domain::dali::dev103::event::instance_type::PUSH_BUTTON;
 use dali2rust_domain::registry::{
-    ClusterIdentity, HaInputInstanceView, HaInputView, HaPublishReadPort, HomeAssistantSettingsView,
+    ClusterIdentity, HaInputInstanceView, HaInputView, HaPlacementView, HaPublishReadPort, HomeAssistantSettingsView,
 };
 
 use crate::runtime::bus_out::publish_event;
@@ -38,9 +38,12 @@ pub(super) enum Entity {
     Input(u8, u8),
     KeySwitch(u8, u8),
     SceneSelect,
+    Night,
 }
 
 pub(super) type EntityKey = (u8, Entity);
+
+pub(super) const NIGHT: EntityKey = (0, Entity::Night);
 
 #[derive(Clone, Copy)]
 enum Step {
@@ -77,7 +80,7 @@ pub(super) fn plan_discovery(ports: &MqttWorkerPorts, adapter_count: u8, workflo
     let gate = if workflow.is_some() { Gate::Force } else { Gate::IfChanged };
     let mut job = plan_announcements(ports, adapter_count, gate, workflow);
     let port = ports.read_port.as_ref();
-    let states: Vec<_> = (0..adapter_count).flat_map(|adapter_id| plan_states(port, adapter_id)).collect();
+    let states: Vec<_> = (0..adapter_count).flat_map(|adapter_id| plan_states(port, adapter_id)).chain([(NIGHT.0, Step::State(NIGHT.1))]).collect();
     job.pending.splice(0..0, states.into_iter().rev());
     job
 }
@@ -91,6 +94,7 @@ fn plan_announcements(ports: &MqttWorkerPorts, adapter_count: u8, gate: Gate, wo
     for adapter_id in 0..adapter_count {
         plan_adapter(&mut pending, ports.read_port.as_ref(), adapter_id);
     }
+    pending.push((NIGHT.0, Step::Announce(NIGHT.1)));
     pending.reverse();
     DiscoveryJob { pending, gate, published: 0, failed: 0, workflow }
 }
@@ -155,6 +159,9 @@ fn advance_discovery(out: &mut HaOut<'_>, job: &mut DiscoveryJob) -> bool {
         match step {
             Step::Announce(entity) => {
                 let announced = announce(out, adapter_id, entity, job.gate);
+                if entity == Entity::Night && announced == Announced::Refused {
+                    out.session.owe_the_night_later();
+                }
                 tally(out.ports, job, announced);
             }
             Step::State(entity) => republish_state(out, adapter_id, entity, state_gate(job.gate)),
@@ -215,7 +222,8 @@ fn terminal_signal(
 #[inline(never)]
 pub(super) fn announce(out: &mut HaOut<'_>, adapter_id: u8, entity: Entity, gate: Gate) -> Announced {
     let key = (adapter_id, entity);
-    let placement = out.ports.read_port.ha_placement(adapter_id, placed(entity));
+    let of_the_registry = |placed| out.ports.read_port.ha_placement(adapter_id, placed);
+    let placement = placed(entity).map_or_else(|| placement_of_the_night(out.ports), of_the_registry);
     if placement.held {
         return Announced::Skipped;
     }
@@ -318,7 +326,21 @@ pub(super) fn build_discovery(
             build_key_switch(out, (adapter_id, short_address, instance_number), cluster)
         }
         Entity::SceneSelect => Some(build_scene_select(out, adapter_id, cluster)),
+        Entity::Night => Some(build_night(out)),
     }
+}
+
+fn placement_of_the_night(ports: &MqttWorkerPorts) -> HaPlacementView {
+    HaPlacementView { held: ports.has_not_read_the_rooms(), ..HaPlacementView::on_controller() }
+}
+
+#[inline(never)]
+fn build_night(out: &HaOut<'_>) -> Announcement {
+    let topic = out.topics.discovery_topic(SWITCH, NIGHT_OBJECT_ID);
+    if !out.ports.has_rooms() {
+        return Announcement::retraction(topic);
+    }
+    Announcement::config(topic, night_switch_discovery_json(out.topics, &out.device(None)))
 }
 
 fn group_topic(topics: &HaTopics, adapter_id: u8, group_id: u8) -> String {

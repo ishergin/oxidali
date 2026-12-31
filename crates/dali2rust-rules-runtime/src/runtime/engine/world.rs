@@ -5,6 +5,7 @@ use dali2rust_domain::registry::LevelLimits;
 use dali2rust_rules_model::{LampRef, LightTarget, ReadScope};
 
 use super::group_read::channel_read;
+use super::night::NightHere;
 
 use crate::runtime::cluster_port::{ClusterReader, LinkedGroups, RulesClusterPort};
 use crate::runtime::world_port::RulesWorldPort;
@@ -100,6 +101,7 @@ pub struct WorldSnapshot {
     pub controller_active: bool,
     pub cluster: Option<ClusterReader>,
     pub linked: LinkedCache,
+    pub night: NightHere,
     pub view: ViewCache,
 }
 

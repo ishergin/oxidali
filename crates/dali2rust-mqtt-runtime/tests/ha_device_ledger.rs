@@ -1,7 +1,9 @@
+mod registry_bridge;
+
 use std::sync::Arc;
 use std::time::Duration;
 
-use dali2rust_bus::{BusChannel, BusConfig, BusFrame, BusHost, BusId, BusPublisher, CorrelationIdAllocator};
+use dali2rust_bus::{BusChannel, BusConfig, BusFrame, BusHost, BusId, BusPublisher};
 use dali2rust_contracts::bus::command_envelope;
 use dali2rust_contracts::msg::{
     fixed_text_32, fixed_text_64, BusCommandPayload, ClusterPlacementEntity as Placed, ClusterPlacementSetting,
@@ -9,19 +11,17 @@ use dali2rust_contracts::msg::{
     ClusterTextField, ClusterTextUpdateCommand, HaHome, RegistrySliceReloadCommand,
 };
 use dali2rust_domain::registry::{cluster_tag, HaPlacementReadPort, HaPublishReadPort, HomeAssistantSettingsReadPort};
-use dali2rust_mqtt_runtime::{
-    spawn_mqtt_worker, MockMqttClient, MockKeyLights, MockRuleTopics, MqttCounters, MqttWorkerPorts,
-    MQTT_WORKER_HANDLED_COMMANDS, MQTT_WORKER_HANDLED_EVENTS,
-};
+use dali2rust_mqtt_runtime::{MockMqttClient, MQTT_WORKER_HANDLED_COMMANDS, MQTT_WORKER_HANDLED_EVENTS};
 use dali2rust_platform::liveness::LivenessBeat;
 use dali2rust_platform::slice_store::{SliceKey, SliceStore};
 use dali2rust_registry_runtime::{
     encode_persistence_blob, spawn_registry_worker, PersistableHomeAssistantSettingsSlice,
-    PersistableRedundancySettingsSlice, PersistenceEnvelope, RegistryApplyWatch, RegistryStore,
+    PersistableRedundancySettingsSlice, PersistenceEnvelope, RegistryStore,
     RegistryWorkerCounters, SlicePersistence, StagedSlice, HOME_ASSISTANT_SETTINGS_SLICE_VERSION,
     REDUNDANCY_SETTINGS_SLICE_VERSION, REGISTRY_EVENTS_HANDLED_EVENTS, REGISTRY_WORKER_HANDLED_COMMANDS,
 };
 use dali2rust_test_support::{publish_queued, temp_slice_store, wait_until, write_slice};
+use registry_bridge::bridge_over;
 
 const ADAPTERS: u8 = 1;
 const WAIT: Duration = Duration::from_secs(6);
@@ -65,30 +65,7 @@ fn start(slices: &Arc<dyn SliceStore>, bridge: bool) -> Stack {
     if !bridge {
         return Stack { mock: None, publisher, store, _host: host };
     }
-    let (mock, bundle) = MockMqttClient::bundle();
-    let link = bundle.client.link();
-    spawn_mqtt_worker(
-        bridge_rx,
-        bundle.client,
-        bundle.incoming,
-        link,
-        MqttWorkerPorts {
-            publisher: publisher.clone(),
-            bus_id: BusId::default(),
-            correlation: Arc::new(CorrelationIdAllocator::new()),
-            read_port: Arc::clone(&store) as _,
-            settings: Arc::clone(&store) as _,
-            settings_watch: Arc::new(RegistryApplyWatch::new(counters)),
-            secret: Arc::clone(&store) as _,
-            counters: Arc::new(MqttCounters::default()),
-            version: "test",
-            adapter_count: ADAPTERS,
-            role: Arc::clone(&store) as _,
-            rule_topics: Arc::new(MockRuleTopics::default()),
-            key_lights: Arc::new(MockKeyLights::default()),
-            cluster: dali2rust_mqtt_runtime::runtime::ClusterHaPorts::detached(),
-        },
-    );
+    let mock = bridge_over(bridge_rx, &publisher, &store, counters);
     Stack { mock: Some(mock), publisher, store, _host: host }
 }
 

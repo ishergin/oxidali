@@ -834,7 +834,7 @@ mod tests {
                 adapter_id: 0,
                 scene_id: 4,
             }),
-            envelope(NightChangedEvent { rooms: 0b101, everywhere: false }),
+            envelope(NightChangedEvent { rooms: 0b101, everywhere: false, awake: 0b010, found: 0b001 }),
             envelope(dali2rust_contracts::msg::RulesChangedEvent {
                 revision: 1,
                 rule_count: 1,
@@ -949,7 +949,7 @@ mod tests {
 
     #[test]
     fn a_change_of_the_night_names_the_rooms_it_is_night_in() {
-        let (channel, frame) = project_event(&envelope(NightChangedEvent { rooms: 0b101, everywhere: false }), EVENT_TS_MS).remove(0);
+        let (channel, frame) = project_event(&envelope(NightChangedEvent { rooms: 0b101, everywhere: false, awake: 0b010, found: 0b001 }), EVENT_TS_MS).remove(0);
         let frame: Value = serde_json::from_str(&frame).expect("one JSON frame");
         assert_eq!((channel, &frame["type"]), (Channel::Rooms, &json!("NightChangedEvent")));
         assert_eq!(frame["payload"], json!({ "everywhere": false, "rooms": [1, 3] }));

@@ -51,6 +51,10 @@ const TRIGGER_SNIPPETS: &[&str] = &[
     "http trigger",
     "mqtt \"home/mode\"",
     "mqtt \"home/mode\" is \"night\"",
+    "night starts",
+    "night ends",
+    "night starts in room(\"спальня\")",
+    "night ends in room(2)",
 ];
 
 #[test]
@@ -89,6 +93,10 @@ const CONDITION_SNIPPETS: &[&str] = &[
     "var(\"счётчик\") >= 3",
     "first_known(lamp(\"X\"), group(\"кухня\"), broadcast, cluster.channel(3)) is on",
     "first_known(cluster.lamp(2, 6)) is off",
+    "night is on",
+    "night is off",
+    "night is on in room(\"спальня\")",
+    "night is off in room(2)",
 ];
 
 #[test]

@@ -11,6 +11,7 @@ use dali2rust_bus::{BusFrame, BusId, BusPublisher, BusSubscriberRx, CorrelationI
 use dali2rust_contracts::msg::{BusEventPayload, EventEnvelope};
 use dali2rust_domain::key_actions::choice::HushedKeys;
 use dali2rust_domain::key_actions::KeyActionsReadPort;
+use dali2rust_domain::rooms::night::NightReadPort;
 use dali2rust_domain::rooms::RoomsReadPort;
 use dali2rust_platform::liveness::{monotonic_ms, LivenessBeat};
 use dali2rust_platform::slice_store::SliceStore;
@@ -54,6 +55,7 @@ pub const RULES_WORKER_HANDLED_EVENTS: &[&str] = &[
     "ButtonPresenceChangedEvent",
     "Dali103ButtonStatusReadEvent",
     "KeyActionsChangedEvent",
+    "NightChangedEvent",
 ];
 
 #[derive(Debug, Default)]
@@ -90,6 +92,7 @@ struct RulesWorker {
     engine_revision: u32,
     keys: Arc<dyn KeyActionsReadPort>,
     rooms: Arc<dyn RoomsReadPort>,
+    night: Arc<dyn NightReadPort>,
     keys_loaded: Option<keys::KeysLoaded>,
     clock_is_set: bool,
     funnel: FunnelState,
@@ -132,6 +135,7 @@ pub struct RulesWorkerSeams {
     pub world: Arc<dyn RulesWorldPort>,
     pub keys: Arc<dyn KeyActionsReadPort>,
     pub rooms: Arc<dyn RoomsReadPort>,
+    pub night: Arc<dyn NightReadPort>,
     pub correlation: Arc<CorrelationIdAllocator>,
     pub cluster: Option<ClusterReader>,
     pub confirmations: Option<BusSubscriberRx>,
@@ -196,6 +200,7 @@ impl RulesWorker {
             engine_revision: u32::MAX,
             keys: seams.keys,
             rooms: seams.rooms,
+            night: seams.night,
             keys_loaded: None,
             clock_is_set: false,
             funnel: FunnelState::default(),
@@ -268,7 +273,7 @@ impl RulesWorker {
         if names_may_have_moved(&ev.payload) {
             self.names_dirty = true;
         }
-        let inputs = self.funnel.map(&ev.payload, ev.meta.correlation_id, self.world.as_ref());
+        let inputs = self.inputs_of(ev);
         self.left_to_others = is_a_press_left_to_others(&ev.payload);
         self.feed_batch(inputs);
         self.left_to_others = false;
@@ -279,6 +284,14 @@ impl RulesWorker {
             self.feed_cluster_edges();
         }
         self.follow_the_lights(&ev.payload);
+    }
+
+    fn inputs_of<'a>(&mut self, ev: &'a EventEnvelope) -> Vec<EngineInput<'a>> {
+        if let BusEventPayload::NightChangedEvent(news) = &ev.payload {
+            let turned = self.funnel.night.turned(news, (ev.meta.origin, ev.meta.correlation_id));
+            return turned.into_iter().collect();
+        }
+        self.funnel.map(&ev.payload, ev.meta.correlation_id, self.world.as_ref())
     }
 
     fn is_hushed(&mut self, payload: &BusEventPayload) -> bool {
