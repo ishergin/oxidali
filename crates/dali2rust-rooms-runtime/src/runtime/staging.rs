@@ -38,6 +38,7 @@ mod tests {
             usual: Some(254),
             night: Some(254),
             pause_ms: Some(MAX_ROOM_PAUSE_MS),
+            is_nightlight: true,
         };
         Room { name: "n".repeat(MAX_ROOM_NAME_BYTES), rows: (0..MAX_ROOM_ROWS).map(row).collect(), ..Room::default() }
     }

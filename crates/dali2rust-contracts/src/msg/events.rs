@@ -1336,6 +1336,15 @@ declare_bus_payloads! {
         instance_number: 31,
         lit: Some(true),
     };
+
+    pub struct NightChangedEvent {
+        pub rooms: u32,
+        pub everywhere: bool,
+    }
+    budget = NightChangedEvent {
+        rooms: u32::MAX,
+        everywhere: true,
+    };
 }
 
 impl DaliInputEventObservedEvent {

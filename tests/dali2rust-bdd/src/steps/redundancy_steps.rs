@@ -90,7 +90,7 @@ async fn json_pointer_eventually_grows(world: &mut DaliWorld, pointer: String, p
     assert!(found.is_some_and(|n| n > noted), "{path}{pointer}: {found:?}, noted {noted}");
 }
 
-// CFG-009 CFG-010 CFG-011 ROOM-020 ROOM-021 ROOM-022
+// CFG-009 CFG-010 CFG-011 ROOM-020 ROOM-021 ROOM-022 NIGHT-074
 #[when(regex = r#"^I export "([^"]+)" and keep the body$"#)]
 async fn export_and_keep(world: &mut DaliWorld, path: String) {
     world.send_http_request("GET", &path, None, "");
@@ -100,7 +100,7 @@ async fn export_and_keep(world: &mut DaliWorld, path: String) {
     assert!(!world.kept_body.is_empty(), "export of {path} was empty");
 }
 
-// CFG-012 CFG-013 RED-033 RED-032 CLU-014 CLU-056 CLU-395 CLU-397 RED-043 RED-050 RED-051 RED-052 KEYPAD-057 KEYPAD-069 KEYPAD-135 KEYPAD-142 ROOM-046 ROOM-049 ROOM-092
+// CFG-012 CFG-013 RED-033 RED-032 CLU-014 CLU-056 CLU-395 CLU-397 RED-043 RED-050 RED-051 RED-052 KEYPAD-057 KEYPAD-069 KEYPAD-135 KEYPAD-142 ROOM-046 ROOM-049 ROOM-092 NIGHT-078
 #[when(regex = r#"^I export "([^"]+)" once it is stored and keep the body$"#)]
 async fn export_once_stored_and_keep(world: &mut DaliWorld, path: String) {
     let stored = |world: &mut DaliWorld| {
@@ -120,7 +120,7 @@ async fn export_is_kept_body(world: &mut DaliWorld, path: String) {
     assert!(response.body == world.kept_body, "the stored slice moved under a refused import");
 }
 
-// CFG-009 CFG-010 CFG-011 CFG-013 CLU-014 CLU-056 CLU-397 KEYPAD-069 KEYPAD-135 KEYPAD-142 ROOM-020 ROOM-021 ROOM-022
+// CFG-009 CFG-010 CFG-011 CFG-013 CLU-014 CLU-056 CLU-397 KEYPAD-069 KEYPAD-135 KEYPAD-142 ROOM-020 ROOM-021 ROOM-022 NIGHT-074 NIGHT-078
 #[when(regex = r#"^I PUT the kept body to "([^"]+)"$"#)]
 async fn put_kept_body(world: &mut DaliWorld, path: String) {
     let body = world.kept_body.clone();

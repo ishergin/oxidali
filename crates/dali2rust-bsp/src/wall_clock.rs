@@ -1,6 +1,7 @@
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
+use dali2rust_platform::clock::Clock;
 use dali2rust_platform::wall_clock::{LocalCivilTime, TimeError, TimeSource, WallClock};
 
 const MIN_PLAUSIBLE_UNIX_MS: u64 = 1_704_067_200_000;
@@ -11,7 +12,18 @@ const MAX_TZ_BYTES: usize = 64;
 
 pub struct SystemWallClock {
     state: Mutex<ClockState>,
-    system_ms: fn() -> u64,
+    monotonic: Arc<dyn Clock>,
+    system_ms: SystemMs,
+}
+
+type SystemMs = Box<dyn Fn() -> u64 + Send + Sync>;
+
+struct SinceStart(Instant);
+
+impl Clock for SinceStart {
+    fn monotonic_ms(&self) -> u64 {
+        u64::try_from(self.0.elapsed().as_millis()).unwrap_or(u64::MAX)
+    }
 }
 
 struct ClockState {
@@ -23,13 +35,12 @@ struct ClockState {
 #[derive(Clone, Copy)]
 struct ManualAnchor {
     unix_ms: u64,
-    at: Instant,
+    at_ms: u64,
 }
 
 impl ManualAnchor {
-    fn now_ms(self) -> u64 {
-        let elapsed = u64::try_from(self.at.elapsed().as_millis()).unwrap_or(u64::MAX);
-        self.unix_ms.saturating_add(elapsed)
+    const fn read_at(self, monotonic_ms: u64) -> u64 {
+        self.unix_ms.saturating_add(monotonic_ms.saturating_sub(self.at_ms))
     }
 }
 
@@ -41,16 +52,17 @@ impl Default for SystemWallClock {
 
 impl SystemWallClock {
     pub fn new() -> Self {
-        Self::reading(Self::raw_now_ms)
+        Self::over(Arc::new(SinceStart(Instant::now())), Box::new(Self::raw_now_ms))
     }
 
-    fn reading(system_ms: fn() -> u64) -> Self {
+    pub fn over(monotonic: Arc<dyn Clock>, system_ms: SystemMs) -> Self {
         let clock = Self {
             state: Mutex::new(ClockState {
                 manual: None,
                 source: TimeSource::Unset,
                 timezone: DEFAULT_TZ.to_string(),
             }),
+            monotonic,
             system_ms,
         };
         install_tz(DEFAULT_TZ);
@@ -79,7 +91,7 @@ impl SystemWallClock {
     }
 
     fn anchored_ms(&self, state: &ClockState) -> Option<u64> {
-        let now = state.manual.map_or_else(self.system_ms, ManualAnchor::now_ms);
+        let now = state.manual.map_or_else(&self.system_ms, |anchor| anchor.read_at(self.monotonic.monotonic_ms()));
         (now >= MIN_PLAUSIBLE_UNIX_MS).then_some(now)
     }
 }
@@ -102,7 +114,7 @@ impl WallClock for SystemWallClock {
             return Err(TimeError::NotPlausible);
         }
         let mut state = self.lock();
-        state.manual = Some(ManualAnchor { unix_ms, at: Instant::now() });
+        state.manual = Some(ManualAnchor { unix_ms, at_ms: self.monotonic.monotonic_ms() });
         state.source = TimeSource::Manual;
         Ok(())
     }
@@ -199,9 +211,13 @@ mod tests {
         SYSTEM_MS.load(std::sync::atomic::Ordering::Relaxed)
     }
 
+    fn reading(system_ms: fn() -> u64) -> SystemWallClock {
+        SystemWallClock::over(Arc::new(SinceStart(Instant::now())), Box::new(system_ms))
+    }
+
     #[test]
     fn an_unanchored_clock_reports_no_time() {
-        let clock = SystemWallClock::reading(|| 0);
+        let clock = reading(|| 0);
         assert_eq!(clock.now_ms(), None);
         assert!(clock.local().is_none());
     }
@@ -209,7 +225,7 @@ mod tests {
     #[test]
     fn a_manual_time_does_not_follow_a_step_of_the_system_clock() {
         SYSTEM_MS.store(0, std::sync::atomic::Ordering::Relaxed);
-        let clock = SystemWallClock::reading(fake_system_ms);
+        let clock = reading(fake_system_ms);
         clock.set_manual_ms(SUNDAY_NOON_UTC_MS).expect("plausible");
         SYSTEM_MS.store(SUNDAY_NOON_UTC_MS, std::sync::atomic::Ordering::Relaxed);
         let now = clock.now_ms().expect("anchored");

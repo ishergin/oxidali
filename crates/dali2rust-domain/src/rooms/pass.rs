@@ -12,6 +12,7 @@ pub enum Column {
 pub struct Sight {
     pub lit: LampSet,
     pub unknown: LampSet,
+    pub silent: LampSet,
     pub lit_channels: Vec<u8>,
     pub unknown_channels: Vec<u8>,
 }
@@ -42,6 +43,7 @@ struct Row {
     usual: Option<u8>,
     night: Option<u8>,
     pause_ms: u16,
+    is_nightlight: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -70,12 +72,19 @@ impl RoomLight {
             usual: row.usual,
             night: row.night,
             pause_ms: row.pause_ms.unwrap_or(room.pause_ms),
+            is_nightlight: row.is_nightlight,
         });
         Self { rows: rows.collect(), off_order: room.off_order }
     }
 
-    pub(super) fn usual_levels(room: &Room, held: LampSet, lamps: &RoomLamps) -> Vec<(RoomLamp, u8)> {
-        let level_of_each = |row: &Row| match (row.light, row.usual) {
+    #[must_use]
+    pub fn of_every_room(rooms: &Rooms, lamps: &RoomLamps) -> Vec<(u8, Self)> {
+        let placement = Placement::of(rooms, lamps);
+        rooms.iter().map(|one| (one.id, Self::placed(&one.room, placement.lamps_of(one.id), lamps))).collect()
+    }
+
+    pub(super) fn levels_in(column: Column, room: &Room, held: LampSet, lamps: &RoomLamps) -> Vec<(RoomLamp, u8)> {
+        let level_of_each = |row: &Row| match (row.light, row.level(column).or(row.usual)) {
             (Light::Lamps { lamps, .. }, Some(level)) => lamps.iter().map(|lamp| (lamp, level)).collect(),
             _ => Vec::new(),
         };
@@ -89,6 +98,40 @@ impl RoomLight {
             Light::Lamps { .. } => None,
         };
         self.rows.iter().filter_map(number).collect()
+    }
+
+    #[must_use]
+    pub fn column_in_force(&self, is_at_night: bool) -> Column {
+        let has_a_night = self.rows.iter().any(|row| row.night.is_some());
+        if is_at_night && has_a_night { Column::Night } else { Column::Usual }
+    }
+
+    fn rows_of_the_night(&self) -> impl Iterator<Item = &Row> {
+        self.rows.iter().filter(|row| !row.is_nightlight)
+    }
+
+    #[must_use]
+    pub fn puts_the_night_off(&self, sight: &Sight) -> bool {
+        let answering = Sight { lit: sight.lit.without(&sight.silent), lit_channels: sight.lit_channels.clone(), ..Sight::default() };
+        self.rows_of_the_night().any(|row| row.light.is_lit(&answering))
+    }
+
+    #[must_use]
+    pub fn lamps_of_the_night(&self) -> LampSet {
+        self.rows_of_the_night().fold(LampSet::default(), |all, row| match row.light {
+            Light::Lamps { lamps, .. } => all.or(&lamps),
+            Light::Channel(_) => all,
+        })
+    }
+
+    #[must_use]
+    pub fn turned_off_for_the_night(&self, sight: &Sight) -> Vec<TimedCommand> {
+        let mut series = Series::default();
+        for may_be_lit in [true, false] {
+            let wanted = move |row: &Row| !row.is_nightlight && row.light.may_be_lit(sight) == may_be_lit;
+            self.in_off_order(wanted).for_each(|(_, row)| series.now(row.light, None));
+        }
+        series.commands
     }
 
     #[must_use]

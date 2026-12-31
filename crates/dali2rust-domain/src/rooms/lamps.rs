@@ -63,7 +63,8 @@ impl LampSet {
         self.joined(other, |one, two| one | two)
     }
 
-    pub(super) fn and(self, other: &Self) -> Self {
+    #[must_use]
+    pub fn and(self, other: &Self) -> Self {
         self.joined(other, |one, two| one & two)
     }
 

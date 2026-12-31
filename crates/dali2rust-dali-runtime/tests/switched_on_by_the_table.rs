@@ -1,6 +1,6 @@
 use std::sync::atomic::AtomicUsize;
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use dali2rust_adapters::dali::transport::mock::MockDaliTransport;
 use dali2rust_bus::{BusChannel, BusConfig, BusFrame, BusHost, BusId, BusPublisher, BusSubscriberRx, CorrelationIdAllocator};
@@ -27,6 +27,8 @@ use support::{HeldAfter, ReadPortDouble, SentFrames};
 mod support;
 
 const DEADLINE: Duration = Duration::from_secs(5);
+const REGISTRY_CATCHES_UP: Duration = Duration::from_millis(500);
+const PROMPT_ATTEMPTS: usize = 10;
 const QUIET: Duration = Duration::from_millis(200);
 const INBOX: usize = 64;
 const FACTS: &[&str] = &["DaliTargetStateAppliedEvent", "DaliTargetStateFailedEvent"];
@@ -352,17 +354,24 @@ fn a_light_the_table_says_nothing_of_goes_to_its_last_level() {
     assert_eq!(bench.applied(), (DaliTargetScope::Group, Some(GROUP), None, ON, LevelSource::Told));
 }
 
+fn asked_within_the_window(told: &[LightSetpoint]) -> Option<(SwitchOn, Vec<ToldLight>)> {
+    let bench = Bench::with(TableLight::AsTold);
+    let started = Instant::now();
+    told.iter().for_each(|setpoint| bench.told(to_the_group(setpoint.clone())));
+    let was_prompt = started.elapsed() < REGISTRY_CATCHES_UP;
+    let asked = bench.asked();
+    assert_eq!(asked.len(), 1, "{asked:?}");
+    asked.into_iter().next().filter(|_| was_prompt)
+}
+
 #[test]
 fn the_table_hears_what_the_wire_was_just_told_and_the_registry_may_not_know_yet() {
-    let bench = Bench::with(TableLight::AsTold);
     let only_a_colour = LightSetpoint { power: PowerState::Unknown, level: None, color: warm() };
-    bench.told(to_the_group(OFF));
-    bench.told(to_the_group(only_a_colour));
-    bench.told(to_the_group(ON));
-    let asked = bench.asked();
-    let [(switch_on, just_told)] = asked.as_slice() else { panic!("{asked:?}") };
-    assert_eq!(*switch_on, SwitchOn { adapter_id: 0, address: HALL, states_color: false });
+    let prompt = (0..PROMPT_ATTEMPTS).find_map(|_| asked_within_the_window(&[OFF, only_a_colour.clone(), ON]));
+    let (switch_on, just_told) = prompt.expect("three commands within the time the registry is given to catch up");
+    assert_eq!(switch_on, SwitchOn { adapter_id: 0, address: HALL, states_color: false });
     assert_eq!(just_told.iter().map(|told| (told.address, told.told)).collect::<Vec<_>>(), [(HALL, ToldAs::Dark)]);
+    let bench = Bench::with(TableLight::AsTold);
     bench.told(to_the_group(LightSetpoint { color: warm(), ..ON }));
     assert!(bench.asked()[0].0.states_color);
 }

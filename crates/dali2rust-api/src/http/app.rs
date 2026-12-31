@@ -73,6 +73,10 @@ pub enum RouteKey {
     RoomDelete,
     RoomKeyChoicePut,
     RoomKeyChoiceDelete,
+    NightGet,
+    NightPut,
+    NightBegin,
+    NightEnd,
     SettingsPollerGet,
     SettingsPollerPatch,
     SettingsDisplayGet,
@@ -123,6 +127,7 @@ pub enum RouteKey {
     SettingsRedundancyPatch,
     Redundancy,
     RedundancyHclHolds,
+    RedundancyNight,
     RedundancySwitchover,
     RedundancyConfigChanged,
     PoliciesGet,
@@ -425,6 +430,10 @@ const ROUTE_TABLE: &[(RouteKey, HttpMethod, &str)] = &[
     (RouteKey::RoomDelete, HttpMethod::Delete, "/api/v1/rooms/{room_id}"),
     (RouteKey::RoomKeyChoicePut, HttpMethod::Put, "/api/v1/rooms/key-choice"),
     (RouteKey::RoomKeyChoiceDelete, HttpMethod::Delete, "/api/v1/rooms/key-choice"),
+    (RouteKey::NightGet, HttpMethod::Get, "/api/v1/night"),
+    (RouteKey::NightPut, HttpMethod::Put, "/api/v1/night"),
+    (RouteKey::NightBegin, HttpMethod::Post, "/api/v1/night/begin"),
+    (RouteKey::NightEnd, HttpMethod::Post, "/api/v1/night/end"),
     (
         RouteKey::SettingsPollerGet,
         HttpMethod::Get,
@@ -563,6 +572,7 @@ const ROUTE_TABLE: &[(RouteKey, HttpMethod, &str)] = &[
     ),
     (RouteKey::Redundancy, HttpMethod::Get, "/api/v1/redundancy"),
     (RouteKey::RedundancyHclHolds, HttpMethod::Get, "/api/v1/redundancy/hcl-holds"),
+    (RouteKey::RedundancyNight, HttpMethod::Get, "/api/v1/redundancy/night"),
     (
         RouteKey::RedundancySwitchover,
         HttpMethod::Post,
@@ -844,6 +854,7 @@ const PAIR_CONFIG_ROUTES: &[RouteKey] = &[
     RouteKey::HclScheduleDelete,
     RouteKey::RoomCreate,
     RouteKey::RoomPut,
+    RouteKey::NightPut,
     RouteKey::RoomDelete,
     RouteKey::SettingsPollerPatch,
     RouteKey::PoliciesPatch,
@@ -889,7 +900,7 @@ mod route_table_tests {
 
     #[test]
     fn route_table_is_complete_and_unique() {
-        assert_eq!(ROUTE_TABLE.len(), 169, "route table row count");
+        assert_eq!(ROUTE_TABLE.len(), 174, "route table row count");
         let mut keys = HashSet::new();
         let mut routes = HashSet::new();
         for (key, method, path) in ROUTE_TABLE {
@@ -1018,7 +1029,7 @@ mod pair_gate_tests {
             }
             K::ScenePatch | K::SceneMatrixPatch | K::SceneMatrixPut => ThePairs(&[SCENE]),
             K::HclScheduleCreate | K::HclSchedulePatch | K::HclScheduleDelete => ThePairs(&[SliceKey::HclSchedules]),
-            K::RoomCreate | K::RoomPut | K::RoomDelete => ThePairs(&[SliceKey::Rooms]),
+            K::RoomCreate | K::RoomPut | K::RoomDelete | K::NightPut => ThePairs(&[SliceKey::Rooms]),
             K::SettingsPollerPatch => ThePairs(&[SliceKey::PollerSettings]),
             K::PoliciesPatch => ThePairs(&[SliceKey::Policies]),
             K::ConfigSlicePut => ThePairs(&[DEVICES, LAMPS, GROUPS, SCENE, INPUTS]),
@@ -1102,7 +1113,7 @@ mod pair_gate_tests {
         let left = ROUTE_TABLE.iter().filter(|(_, method, _)| *method != HttpMethod::Get);
         for (_, _, path) in left.filter(|(key, _, _)| written_by(*key) == Written::ByTheWireOrTheCluster) {
             let of_the_wire = ["/api/v1/dali/", "/api/v1/adapters/", "/api/v1/input-devices", "/api/v1/policies/", "/api/v1/button-firmware/updates"];
-            let other = ["/api/v1/cluster", "/api/v1/settings/home-assistant/", "/api/v1/rules/"];
+            let other = ["/api/v1/cluster", "/api/v1/settings/home-assistant/", "/api/v1/rules/", "/api/v1/night/"];
             assert!(of_the_wire.iter().chain(&other).any(|prefix| path.starts_with(prefix)), "{path} needs a class");
         }
     }

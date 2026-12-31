@@ -164,7 +164,7 @@ fn pair_with(active: bool, persisted: Arc<PersistedConfigMark>) -> Pair {
             counters: Arc::clone(&counters),
             persisted: Arc::clone(&persisted),
             ledger: dali2rust_redundancy_runtime::ReplicationLedger::default(),
-            hand_set: Arc::new(support::hand_set::Scheduler::default()).ports(),
+            hand_set: Arc::new(support::hand_set::Scheduler::default()).ports(Arc::new(support::peer_night::NightHere::default())),
         },
     );
     Pair {

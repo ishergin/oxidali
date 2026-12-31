@@ -75,7 +75,7 @@ fn a_lamp_whose_command_the_bus_did_not_take_is_not_believed_to_be_lit() {
     let light = support::light_of(Arc::default(), Arc::default(), Arc::new(SettableClock::at(0)));
     let seams = RoomsWorkerSeams { store: Arc::clone(&store), lamps: Arc::new(Lamps), slices: Some(Arc::clone(&slices) as _), light };
     let _worker = spawn_rooms_worker(rx, publisher.clone(), seams);
-    let lamp = |id| RoomRow { target: RoomTarget::Lamp { adapter_id: 0, id }, usual: Some(100), night: None, pause_ms: None };
+    let lamp = |id| RoomRow { target: RoomTarget::Lamp { adapter_id: 0, id }, usual: Some(100), night: None, pause_ms: None, is_nightlight: false };
     let asks = |verb| publisher.try_publish(BusChannel::Commands, frame(RoomLightCommand { room_id: HALL, verb })) == PublishResult::Queued;
 
     slices.hold_next_write_of(SliceKey::Rooms);

@@ -36,7 +36,9 @@ use dali2rust_domain::registry::{
     ClusterLampReadPort, ColorTemperatureRangeView, HaPlacementReadPort, LastDapcSourceView, PhysicalDeviceStateView, RuntimeErrorView,
     VirtualLampReadPort, VirtualLampView,
 };
+use dali2rust_domain::rooms::night::NightReadPort;
 use dali2rust_domain::rooms::{
+    NoOrdinaryAction,
     LampSet, RoomLampsReadPort, RoomSightReadPort, RoomsReadPort, RoomsTrouble, Sight, SwitchOn, TableLight,
     TableLightReadPort, ToldLight,
 };
@@ -1583,8 +1585,10 @@ impl KeyActionsHttpState for KeyActionsBridge {
         if table.trouble == Some(RoomsTrouble::Unreadable) {
             return Err(NoRoomAction::Unreadable);
         }
-        let room = table.rooms.room(led.room_id).ok_or(NoRoomAction::Unknown)?;
-        room.ordinary_action(led.verb).ok_or(NoRoomAction::NothingToDo)
+        table.rooms.ordinary_action(led).map_err(|none| match none {
+            NoOrdinaryAction::NoSuchRoom => NoRoomAction::Unknown,
+            NoOrdinaryAction::NothingToDo => NoRoomAction::NothingToDo,
+        })
     }
 
     fn own_node(&self) -> u8 {
@@ -2745,6 +2749,7 @@ fn channel_reading(view: &ClusterView<'_>, number: u8, reads: ReadScope) -> Clus
 pub(crate) struct TableLightBridge {
     pub rooms: Arc<dyn RoomsReadPort>,
     pub registry: Arc<RegistryStore>,
+    pub night: Arc<dyn NightReadPort>,
 }
 
 impl TableLightReadPort for TableLightBridge {
@@ -2754,7 +2759,7 @@ impl TableLightReadPort for TableLightBridge {
             return TableLight::AsTold;
         }
         let reached = self.registry.gear_reached_by((switch_on.adapter_id, switch_on.address), just_told);
-        table.rooms.light_of(&self.registry.room_lamps(), switch_on, &reached)
+        table.rooms.light_of((&self.registry.room_lamps(), self.night.night().rooms), switch_on, &reached)
     }
 }
 

@@ -121,6 +121,9 @@ impl RegistryStore {
                 PowerState::Unknown => sight.unknown = sight.unknown.or(&lamps),
                 PowerState::Off => {}
             }
+            if device.runtime.error.is_some() {
+                sight.silent = sight.silent.or(&lamps);
+            }
         }
         sight
     }

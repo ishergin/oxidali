@@ -1,0 +1,286 @@
+use std::sync::atomic::Ordering;
+use std::sync::mpsc::RecvTimeoutError;
+use std::sync::Arc;
+use std::time::Duration;
+
+use dali2rust_bsp::slice_store_files::InMemorySliceStore;
+use dali2rust_bus::{BusChannel, BusConfig, BusFrame, BusHost, BusPublisher, BusSubscriberRx};
+use dali2rust_contracts::bus::{command_envelope, event_envelope};
+use dali2rust_contracts::msg::{
+    BusCommandPayload, BusEventPayload, ClusterAction, ClusterLightVerb, ClusterTarget, CompactErrorPayload,
+    DaliInputEventObservedEvent, DaliTargetScope, DaliTargetStateFailedEvent, DimDirection, ErrorCode, IdSet, InputEventKind,
+    KeyAddress, KeyRoom, LevelTransition, LightSetpoint, Origin, PowerState, RoomCommitCommand, RoomStageCommand, RoomVerb,
+    RuntimeObservation, RuntimeSource, RuntimeStateChangedEvent, SetpointDimensions,
+};
+use dali2rust_contracts::{CORRELATION_NONE, SOURCE_ID_UNSPECIFIED};
+use dali2rust_domain::dali::dev103::ButtonEvent;
+use dali2rust_domain::key_actions::KeyGesture;
+use dali2rust_domain::rooms::{room_bytes, room_chunks, AdapterLamps, LampSet, Room, RoomLamps, RoomLampsReadPort, RoomRow, RoomTarget, RoomsReadPort, Sight};
+use dali2rust_platform::wall_clock::WallClock;
+use dali2rust_rooms_runtime::{spawn_rooms_worker, RoomsStore, RoomsWorkerSeams, ROOMS_WORKER_HANDLED_COMMANDS, ROOMS_WORKER_HANDLED_EVENTS};
+use dali2rust_test_support::{publish_queued, recv_confirmation_for, try_wait_until, SettableClock};
+
+use crate::support::{self, RoomKeys, SeenLight};
+
+pub const DEADLINE: Duration = Duration::from_secs(5);
+pub const QUIET: Duration = Duration::from_millis(250);
+pub const INBOX: usize = 256;
+pub const HALL: u8 = 1;
+pub const BATH: u8 = 2;
+pub const PAUSE: u16 = 1_000;
+pub const START: u64 = 10_000;
+pub const LEVEL: u8 = 200;
+pub const GROUP: u8 = 3;
+pub const CHANNEL: u8 = 7;
+pub const IDLE_LAMP: u8 = 63;
+pub const LIGHT_COMMANDS: &[&str] = &["DaliSetTargetStateCommand", "DaliDimCommand", "ClusterCommandCommand", "DaliLampPowerReadCommand"];
+
+pub const TOGGLE: u8 = 1;
+pub const ONLY_ON: u8 = 2;
+pub const ONLY_OFF: u8 = 3;
+pub const HOLD: u8 = 4;
+const NO_KEY: u8 = 31;
+
+struct Lamps;
+
+impl RoomLampsReadPort for Lamps {
+    fn room_lamps(&self) -> RoomLamps {
+        let mut lamps = AdapterLamps { known: u64::MAX, ..AdapterLamps::default() };
+        lamps.groups[usize::from(GROUP)] = 0b1111 << 20;
+        lamps.in_effect = lamps.groups;
+        RoomLamps { adapters: vec![lamps; 2] }
+    }
+}
+
+pub struct Bench {
+    _host: BusHost,
+    pub publisher: BusPublisher,
+    pub store: Arc<RoomsStore>,
+    pub seen: Arc<SeenLight>,
+    keys: Arc<RoomKeys>,
+    clock: Arc<SettableClock>,
+    pub wall: Arc<dyn WallClock>,
+    pub slices: Arc<InMemorySliceStore>,
+    pub commands: BusSubscriberRx,
+    confirmations: BusSubscriberRx,
+    pub news: BusSubscriberRx,
+    next: u64,
+}
+
+pub const fn lamp(id: u8) -> RoomTarget {
+    RoomTarget::Lamp { adapter_id: 0, id }
+}
+
+pub fn row(target: RoomTarget) -> RoomRow {
+    RoomRow { target, usual: Some(LEVEL), night: None, pause_ms: None, is_nightlight: false }
+}
+
+pub fn room_of(name: &str, pause_ms: u16, targets: &[RoomTarget]) -> Room {
+    Room { pause_ms, rows: targets.iter().copied().map(row).collect(), ..Room::named(name) }
+}
+
+pub fn lamps(ids: &[u8]) -> LampSet {
+    LampSet::of_adapter(0, ids.iter().fold(0, |mask, id| mask | 1 << id))
+}
+
+pub fn told(command: &BusCommandPayload) -> String {
+    let at = |adapter_id: u8, scope, lamp: u8, group: u8| {
+        let light = if scope == DaliTargetScope::Group { format!("group {group}") } else { lamp.to_string() };
+        if adapter_id == 0 { light } else { format!("{light} of adapter {adapter_id}") }
+    };
+    let level = |setpoint: &LightSetpoint| match (setpoint.power, setpoint.level) {
+        (PowerState::On, Some(level)) => format!("on {level}"),
+        (PowerState::Off, None) => "off".to_owned(),
+        other => panic!("a room says how bright it lights: {other:?}"),
+    };
+    match command {
+        BusCommandPayload::DaliSetTargetStateCommand(set) => {
+            assert!(set.hold_hcl, "a schedule does not take the brightness back");
+            format!("{} {}", at(set.registry_adapter_id, set.scope, set.virtual_lamp_id, set.group_id), level(&set.setpoint))
+        }
+        BusCommandPayload::DaliDimCommand(dim) => {
+            assert!(dim.hold_hcl, "a schedule does not take the brightness back");
+            let way = if dim.direction == DimDirection::Up { "up" } else { "down" };
+            format!("{} {way}", at(dim.registry_adapter_id, dim.scope, dim.virtual_lamp_id, dim.group_id))
+        }
+        BusCommandPayload::ClusterCommandCommand(sent) => {
+            assert!(sent.hold_hcl, "a schedule does not take the brightness back");
+            let ClusterAction::Light { target: ClusterTarget::Channel(channel), verb } = &sent.action else { panic!("{sent:?}") };
+            let verb = match verb {
+                ClusterLightVerb::Setpoint(setpoint) => level(setpoint),
+                ClusterLightVerb::Transition(LevelTransition::Up) => "up".to_owned(),
+                ClusterLightVerb::Transition(LevelTransition::Down) => "down".to_owned(),
+                other => panic!("{other:?}"),
+            };
+            format!("channel {} {verb}", channel.number)
+        }
+        BusCommandPayload::DaliLampPowerReadCommand(read) => {
+            format!("{} read", at(read.registry_adapter_id, read.scope, read.virtual_lamp_id, read.group_id))
+        }
+        other => panic!("not a light command: {other:?}"),
+    }
+}
+
+impl Bench {
+    pub fn with(rooms: &[(u8, Room)]) -> Self {
+        Self::on(RoomsStore::new(), rooms)
+    }
+
+    pub fn on(store: RoomsStore, rooms: &[(u8, Room)]) -> Self {
+        let (host, publisher, (rx, commands, confirmations, news)) = BusHost::spawn(BusConfig::default(), |reg| {
+            let worker = reg.subscribe_commands_and_events(INBOX, ROOMS_WORKER_HANDLED_COMMANDS, ROOMS_WORKER_HANDLED_EVENTS);
+            (worker, reg.subscribe_commands(INBOX, LIGHT_COMMANDS), reg.subscribe_confirmations(INBOX), reg.subscribe_events(INBOX, &["NightChangedEvent"]))
+        });
+        let (store, seen, clock) = (Arc::new(store), Arc::new(SeenLight::default()), Arc::new(SettableClock::at(START)));
+        let keys = Arc::new(RoomKeys::default());
+        let light = support::light_of(Arc::clone(&keys), Arc::clone(&seen), Arc::clone(&clock) as _);
+        let slices = Arc::new(InMemorySliceStore::new());
+        let wall = Arc::clone(&light.wall);
+        let seams = RoomsWorkerSeams { store: Arc::clone(&store), lamps: Arc::new(Lamps), slices: Some(Arc::clone(&slices) as _), light };
+        let _worker = spawn_rooms_worker(rx, publisher.clone(), seams);
+        let mut bench = Self { _host: host, publisher, store, seen, keys, clock, wall, slices, commands, confirmations, news, next: 1 };
+        for (id, room) in rooms {
+            bench.save(*id, room);
+        }
+        for (instance, verb) in [(TOGGLE, RoomVerb::Toggle), (ONLY_ON, RoomVerb::On), (ONLY_OFF, RoomVerb::Off), (HOLD, RoomVerb::DimAlternate)] {
+            bench.bind(instance, HALL, verb);
+        }
+        bench
+    }
+
+    pub fn hall(pause_ms: u16, targets: &[RoomTarget]) -> Self {
+        Self::with(&[(HALL, room_of("Hall", pause_ms, targets))])
+    }
+
+    pub fn send(&self, command: impl Into<BusCommandPayload>) {
+        let envelope = command_envelope(SOURCE_ID_UNSPECIFIED, self.next, 0, None, command);
+        publish_queued(&self.publisher, BusChannel::Commands, BusFrame::command(envelope));
+    }
+
+    pub fn done(&mut self) {
+        let answer = recv_confirmation_for(&self.confirmations, self.next, DEADLINE);
+        assert_eq!(answer.confirmation.error, None);
+        self.next += 1;
+    }
+
+    pub fn save(&mut self, room_id: u8, room: &Room) {
+        let bytes = room_bytes(room);
+        for (chunk_index, bytes) in room_chunks(&bytes) {
+            self.send(RoomStageCommand { chunk_index, bytes });
+        }
+        let seen_revision = self.store.rooms_table().rooms.room(room_id).map(Room::revision);
+        let total_len = u16::try_from(bytes.len()).expect("a room within its limit");
+        self.send(RoomCommitCommand { room_id, total_len, revision: room.revision(), seen_revision });
+        self.done();
+    }
+
+    pub fn bind(&self, instance_number: u8, room_id: u8, verb: RoomVerb) {
+        let event = if verb == RoomVerb::DimAlternate { ButtonEvent::LongPressStart } else { ButtonEvent::ShortPress };
+        let gesture = KeyGesture::Button(event).code();
+        let key = KeyAddress { registry_adapter_id: 0, short_address: 5, instance_number, gesture };
+        let mut keys = self.keys.held.lock().expect("keys lock");
+        keys.retain(|(held, _)| *held != key);
+        keys.push((key, KeyRoom { room_id, verb }));
+    }
+
+    pub fn event(&self, event: impl Into<BusEventPayload>) {
+        let envelope = event_envelope(SOURCE_ID_UNSPECIFIED, CORRELATION_NONE, 0, None, event);
+        publish_queued(&self.publisher, BusChannel::Events, BusFrame::event(envelope));
+    }
+
+    pub fn heard(&self, instance_number: u8, event: ButtonEvent, heard_passive: bool) {
+        self.event(DaliInputEventObservedEvent {
+            registry_adapter_id: 0,
+            scheme: 1,
+            short_address: Some(5),
+            device_group: None,
+            instance_group: None,
+            instance_number: Some(instance_number),
+            instance_type: Some(1),
+            event_info: event.code(),
+            typed: InputEventKind::Button,
+            typed_value: event.code(),
+            observed_at_ms: 0,
+            observed_at_mono_ms: 0,
+            heard_passive,
+        });
+    }
+
+    pub fn press(&self, instance_number: u8) {
+        self.heard(instance_number, ButtonEvent::ShortPress, false);
+    }
+
+    pub fn hold(&self, event: ButtonEvent) {
+        self.heard(HOLD, event, false);
+    }
+
+    pub fn at(&self, after_ms: u64) {
+        self.clock.set(START + after_ms);
+        self.changed(IDLE_LAMP, RuntimeSource::Rooms, SetpointDimensions::default());
+    }
+
+    fn has_heard_everything(&self) {
+        let before = self.keys.reads.load(Ordering::Relaxed);
+        self.press(NO_KEY);
+        assert!(try_wait_until(|| self.keys.reads.load(Ordering::Relaxed) > before, DEADLINE), "the worker hears no more");
+    }
+
+    pub fn looks_at(&self, after_ms: u64) {
+        self.has_heard_everything();
+        let before = self.seen.looks.load(Ordering::Relaxed);
+        self.at(after_ms);
+        assert!(try_wait_until(|| self.seen.looks.load(Ordering::Relaxed) > before, DEADLINE), "nobody looked at the lamps");
+    }
+
+    pub fn holds_the_wire(&self, is_ours: bool) {
+        self.seen.is_passive.store(!is_ours, Ordering::Relaxed);
+    }
+
+    pub fn failed(&self, scope: DaliTargetScope, number: u8) {
+        self.event(DaliTargetStateFailedEvent {
+            adapter_id: 0,
+            short_address: 0,
+            error: CompactErrorPayload::new(ErrorCode::ExecutionFailed, "execution_failed"),
+            scope,
+            group_id: (scope == DaliTargetScope::Group).then_some(number),
+            virtual_lamp_id: (scope == DaliTargetScope::VirtualLamp).then_some(number),
+        });
+    }
+
+    pub fn sees(&self, lit: &[u8], unknown: &[u8]) {
+        *self.seen.sight.lock().expect("sight lock") = Sight { lit: lamps(lit), unknown: lamps(unknown), ..Sight::default() };
+    }
+
+    pub fn changed(&self, lamp: u8, commit_source: RuntimeSource, commit_dimensions: SetpointDimensions) {
+        self.event(RuntimeStateChangedEvent {
+            adapter_id: 0,
+            virtual_lamps: IdSet::one(lamp),
+            short_addresses: IdSet::one(lamp),
+            state_setpoint: LightSetpoint::default(),
+            state_observation: RuntimeObservation::default(),
+            commit_source,
+            commit_dimensions,
+            commit_holds_hcl: false,
+        });
+    }
+
+    pub fn next(&self) -> Option<String> {
+        match self.commands.recv_timeout(DEADLINE) {
+            Ok(BusFrame::Command(command)) => {
+                assert_eq!(command.meta.origin, Origin::Rooms);
+                Some(told(&command.payload))
+            }
+            _ => None,
+        }
+    }
+
+    pub fn sent(&self, expected: &[&str]) {
+        let sent: Vec<String> = expected.iter().map_while(|_| self.next()).collect();
+        assert_eq!(sent, expected);
+    }
+
+    pub fn sent_no_more(&self) {
+        let next = self.commands.recv_timeout(QUIET);
+        assert!(matches!(next, Err(RecvTimeoutError::Timeout)), "one command more: {next:?}");
+    }
+}

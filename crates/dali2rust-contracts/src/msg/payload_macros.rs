@@ -151,9 +151,9 @@ macro_rules! declare_bus_payloads {
             fn postcard_discriminant_matches_declaration_order() {
                 for (i, (name, payload, _)) in samples().enumerate() {
                     let bytes = ::postcard::to_allocvec(&payload).expect(name);
-                    assert!(i < 128, "{name}: index {i} breaks 1-byte varint assumption");
+                    let (discriminant, _) = ::postcard::take_from_bytes::<u32>(&bytes).expect(name);
                     assert_eq!(
-                        bytes[0] as usize, i,
+                        discriminant as usize, i,
                         "{name}: postcard wire discriminant moved (declaration order is a wire contract)"
                     );
                 }

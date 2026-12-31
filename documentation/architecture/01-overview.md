@@ -45,7 +45,7 @@ Scope: crate responsibilities and cross-crate rules; each subsystem has its own 
 | `dali2rust-rules-model` | Typed rule graph, limits, `RuleCompiler` / `NameResolver` traits |
 | `dali2rust-rules-lang` | The rule-language compiler (`LANG_RULES_V1`): source text → model |
 | `dali2rust-rules-runtime` | Rules document store and worker, its persistence, the engine |
-| `dali2rust-rooms-runtime` | The table of the rooms: its store, its slice and the worker that alone writes them and lights and puts out the rooms ([ADR-040](decisions/ADR-040-one-table-of-brightness-for-rooms.md)) |
+| `dali2rust-rooms-runtime` | The table of the rooms: its store, its slice and the worker that alone writes them, lights and puts out the rooms and keeps the night ([ADR-040](decisions/ADR-040-one-table-of-brightness-for-rooms.md)) |
 | `dali2rust-redundancy-runtime` | Controller redundancy: arbitration lease, supervisor, arbitration and replication workers ([ADR-018](decisions/ADR-018-controller-redundancy.md)) |
 | `dali2rust-ota-runtime` | Firmware update over the network ([ADR-024](decisions/ADR-024-ota-over-ethernet.md)) |
 | `dali2rust-button-update-runtime` | Firmware of the DB4B buttons: the package in its region of `storage`, the journal of an update and the worker that carries it over DALI ([resource](../product-design/rest-api/resources/button-firmware.md)) |

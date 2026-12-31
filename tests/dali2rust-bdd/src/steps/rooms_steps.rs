@@ -18,6 +18,7 @@ const LIGHTS: [(&str, &str); 3] = [("lamp", "virtual_lamp"), ("group", "group"),
 const CHANNEL: &str = "cluster_channel";
 const NUMBERS: [(&str, &str); 3] = [("usual", "usual"), ("night", "night"), ("pause", "pause_ms")];
 const LIGHT: &str = "light";
+const NIGHTLIGHT: &str = "nightlight";
 const NOTHING: &str = "-";
 const CHANGE_DEADLINE: Duration = Duration::from_secs(4);
 
@@ -41,6 +42,7 @@ fn rows(step: &Step) -> Vec<Value> {
         for (column, field) in NUMBERS {
             row[field] = cell(line, column).map_or(Value::Null, |told| number(&told));
         }
+        row[NIGHTLIGHT] = (cell(line, NIGHTLIGHT).as_deref() == Some("yes")).into();
         row
     };
     lines.iter().map(row).collect()
@@ -54,13 +56,13 @@ fn send(world: &mut DaliWorld, method: &str, path: &str, body: &Value) {
     world.send_http_request(method, path, Some(body.to_string().as_bytes()), "application/json");
 }
 
-fn read(world: &DaliWorld, path: &str) -> Value {
+pub(super) fn read(world: &DaliWorld, path: &str) -> Value {
     let response = DaliWorld::send_http_request_raw(world.server_port(), "GET", path, None, "");
     assert_eq!(response.status, 200, "GET {path}: {}", String::from_utf8_lossy(&response.body));
     serde_json::from_slice(&response.body).expect("a JSON body")
 }
 
-fn changed(mut room: Value, fields: &str) -> Value {
+pub(super) fn changed(mut room: Value, fields: &str) -> Value {
     let fields: Map<String, Value> = serde_json::from_str(fields).expect("the changed fields of the room");
     room.as_object_mut().expect("a room").extend(fields);
     room
@@ -84,8 +86,16 @@ fn save(world: &mut DaliWorld, mut room: Value) {
     send(world, "PUT", &format!("{ROOMS}/{id}"), &room);
 }
 
+pub(super) fn save_changed(world: &mut DaliWorld, room: u8, fields: &str) {
+    let told = read(world, &path(room));
+    save(world, changed(told, fields));
+}
+
 fn as_saved(told: &Value) -> Value {
-    let row = |row: &Value| json!({ "target": row["target"], "usual": row["usual"], "night": row["night"], "pause_ms": row["pause_ms"] });
+    let row = |row: &Value| {
+        let fields = ["target", "usual", "night", "pause_ms", NIGHTLIGHT];
+        fields.into_iter().map(|field| (field.to_owned(), row[field].clone())).collect::<Map<String, Value>>()
+    };
     told["rows"].as_array().expect("the rows of a room").iter().map(row).collect()
 }
 
@@ -99,7 +109,7 @@ async fn lamps_exist(world: &mut DaliWorld, first: u8, last: u8) {
 }
 
 // ROOM-002 ROOM-003 ROOM-004 ROOM-005 ROOM-009 ROOM-010 ROOM-011 ROOM-012 ROOM-013 ROOM-014 ROOM-015 ROOM-020 ROOM-021 ROOM-022 ROOM-023 ROOM-024
-// ROOM-025 ROOM-027 ROOM-016 ROOM-017 ROOM-026 ROOM-030 ROOM-031 ROOM-032 ROOM-033 ROOM-034 ROOM-035 ROOM-036 ROOM-037 ROOM-038 ROOM-039 ROOM-040 ROOM-041 ROOM-042 ROOM-043 ROOM-044 ROOM-045 ROOM-046 ROOM-047 ROOM-048 ROOM-049 ROOM-060 ROOM-061 ROOM-062 ROOM-063 ROOM-064 ROOM-065 ROOM-067 ROOM-068 ROOM-080 ROOM-081 ROOM-082 ROOM-083 ROOM-084 ROOM-085 ROOM-090 ROOM-091 ROOM-055 ROOM-050 ROOM-051 ROOM-052 ROOM-053 ROOM-054 ROOM-069 ROOM-070 ROOM-086 ROOM-087 ROOM-088 ROOM-089 ROOM-092 ROOM-093 ROOM-094 ROOM-056 ROOM-095
+// ROOM-025 ROOM-027 ROOM-016 ROOM-017 ROOM-026 ROOM-030 ROOM-031 ROOM-032 ROOM-033 ROOM-034 ROOM-035 ROOM-036 ROOM-037 ROOM-038 ROOM-039 ROOM-040 ROOM-041 ROOM-042 ROOM-043 ROOM-044 ROOM-045 ROOM-046 ROOM-047 ROOM-048 ROOM-049 ROOM-060 ROOM-061 ROOM-062 ROOM-063 ROOM-064 ROOM-065 ROOM-067 ROOM-068 ROOM-080 ROOM-081 ROOM-082 ROOM-083 ROOM-084 ROOM-085 ROOM-090 ROOM-091 ROOM-055 ROOM-050 ROOM-051 ROOM-052 ROOM-053 ROOM-054 ROOM-069 ROOM-070 ROOM-086 ROOM-087 ROOM-088 ROOM-089 ROOM-092 ROOM-093 ROOM-094 ROOM-056 ROOM-095 NIGHT-080 NIGHT-081 NIGHT-082 NIGHT-083 NIGHT-001 NIGHT-002 NIGHT-003 NIGHT-004 NIGHT-005 NIGHT-006 NIGHT-007 NIGHT-008 NIGHT-009 NIGHT-010 NIGHT-011 NIGHT-012 NIGHT-013 NIGHT-014 NIGHT-015 NIGHT-016 NIGHT-017 NIGHT-018 NIGHT-019 NIGHT-020 NIGHT-021 NIGHT-022 NIGHT-030 NIGHT-031 NIGHT-032 NIGHT-033 NIGHT-034 NIGHT-035 NIGHT-036 NIGHT-037 NIGHT-038 NIGHT-039 NIGHT-040 NIGHT-041 NIGHT-050 NIGHT-051 NIGHT-052 NIGHT-053 NIGHT-054 NIGHT-055 NIGHT-056 NIGHT-057 NIGHT-058 NIGHT-059 NIGHT-060 NIGHT-070 NIGHT-071 NIGHT-072 NIGHT-073 NIGHT-074 NIGHT-075 NIGHT-084 NIGHT-085 NIGHT-023 NIGHT-024 NIGHT-025 NIGHT-026 NIGHT-027 NIGHT-028 NIGHT-029 NIGHT-043 NIGHT-061 NIGHT-062 NIGHT-063 NIGHT-076 NIGHT-077 NIGHT-078
 #[given(regex = r#"^room (\d+) "([^"]+)" is lit by$"#)]
 #[when(regex = r#"^room (\d+) "([^"]+)" is lit by$"#)]
 async fn a_room_is_saved(world: &mut DaliWorld, room: u8, name: String, step: &Step) {
@@ -133,7 +143,7 @@ async fn rooms_are_added(world: &mut DaliWorld, count: u8) {
 async fn a_room_is_full(world: &mut DaliWorld, room: u8, channels: u8, groups: u8, lamps: u8) {
     let kinds = [("channel", 0..=channels), ("group", 0..=groups), ("lamp", 1..=lamps)];
     let lights = kinds.into_iter().flat_map(|(kind, ids)| ids.map(move |id| target(&format!("{kind} {id}"))));
-    let rows = lights.map(|target| json!({ "target": target, "usual": 1, "night": null, "pause_ms": null }));
+    let rows = lights.map(|target| json!({ "target": target, "usual": 1, "night": null, "pause_ms": null, "nightlight": false }));
     let mut told = read(world, &path(room));
     told["rows"] = rows.collect();
     save(world, told);
@@ -153,7 +163,7 @@ async fn the_stored_rooms_are_spoilt(world: &mut DaliWorld, how: String) {
     write_slice(slices, SliceKey::Rooms, &stored);
 }
 
-// ROOM-024
+// ROOM-024 NIGHT-076
 #[given("writes of the stored rooms fail")]
 async fn writes_of_rooms_fail(world: &mut DaliWorld) {
     world.persistence_slices().fail_writes_of(SliceKey::Rooms);
@@ -165,11 +175,10 @@ async fn i_add_a_room(world: &mut DaliWorld, name: String) {
     send(world, "POST", ROOMS, &json!({ "name": name }));
 }
 
-// ROOM-001 ROOM-004 ROOM-005 ROOM-006 ROOM-009 ROOM-013 ROOM-015 ROOM-022 ROOM-024 ROOM-025 ROOM-020 ROOM-027 ROOM-031 ROOM-033
+// ROOM-001 ROOM-004 ROOM-005 ROOM-006 ROOM-009 ROOM-013 ROOM-015 ROOM-022 ROOM-024 ROOM-025 ROOM-020 ROOM-027 ROOM-031 ROOM-033 NIGHT-056 NIGHT-057 NIGHT-060
 #[when(regex = r"^I change room (\d+) to (\{.*\})$")]
 async fn i_change_a_room(world: &mut DaliWorld, room: u8, fields: String) {
-    let told = read(world, &path(room));
-    save(world, changed(told, &fields));
+    save_changed(world, room, &fields);
 }
 
 // ROOM-001 ROOM-002 ROOM-003 ROOM-008 ROOM-010 ROOM-011 ROOM-012 ROOM-015
@@ -200,14 +209,14 @@ async fn another_screen_deletes(world: &mut DaliWorld) {
     send(world, "DELETE", &format!("{ROOMS}/{}", seen["id"]), &json!({ "revision": seen["revision"] }));
 }
 
-// ROOM-003 ROOM-004 ROOM-007 ROOM-009 ROOM-020 ROOM-021 ROOM-024 ROOM-025 ROOM-067 ROOM-068 ROOM-091
+// ROOM-003 ROOM-004 ROOM-007 ROOM-009 ROOM-020 ROOM-021 ROOM-024 ROOM-025 ROOM-067 ROOM-068 ROOM-091 NIGHT-058 NIGHT-074
 #[when(regex = r"^I delete room (\d+)$")]
 async fn i_delete_a_room(world: &mut DaliWorld, room: u8) {
     let told = read(world, &path(room));
     send(world, "DELETE", &path(room), &json!({ "revision": told["revision"] }));
 }
 
-fn keys(step: &Step) -> Value {
+pub(super) fn keys(step: &Step) -> Value {
     let table = &step.table.as_ref().expect("the step carries the keys").rows;
     let key = |line: &Vec<String>| {
         let number: u8 = line[0].parse().expect("the number of a key");
@@ -216,10 +225,11 @@ fn keys(step: &Step) -> Value {
     table.iter().skip(1).map(key).collect()
 }
 
-// ROOM-060
-#[then(regex = r"^room (\d+) should be led by$")]
+// ROOM-060 NIGHT-039 NIGHT-074 NIGHT-078
+#[then(regex = r"^room (\d+) should (?:eventually )?be led by$")]
 async fn the_room_is_led_by(world: &mut DaliWorld, room: u8, step: &Step) {
-    assert_eq!(read(world, &path(room))["keys"], keys(step));
+    let (told, wanted) = (|| read(world, &path(room))["keys"].clone(), keys(step));
+    assert!(try_wait_until(|| told() == wanted, CHANGE_DEADLINE), "{}", told());
 }
 
 // ROOM-067
@@ -247,7 +257,7 @@ async fn the_room_is_lit_by(world: &mut DaliWorld, room: u8, step: &Step) {
     assert_eq!(as_saved(&told), Value::from(rows(step)), "{told}");
 }
 
-// ROOM-001 ROOM-004 ROOM-009 ROOM-011 ROOM-012 ROOM-020
+// ROOM-001 ROOM-004 ROOM-009 ROOM-011 ROOM-012 ROOM-020 NIGHT-058 NIGHT-059 NIGHT-074
 #[then(regex = r"^room (\d+) should say (\{.*\})$")]
 async fn the_room_says(world: &mut DaliWorld, room: u8, fields: String) {
     let told = read(world, &path(room));
@@ -260,7 +270,7 @@ async fn the_rooms_are(world: &mut DaliWorld, expected: String) {
     assert_eq!(named_rooms(&read(world, ROOMS)), expected);
 }
 
-// ROOM-020 ROOM-021 ROOM-023 ROOM-025 ROOM-027 ROOM-049
+// ROOM-020 ROOM-021 ROOM-023 ROOM-025 ROOM-027 ROOM-049 NIGHT-074 NIGHT-077
 #[then(regex = r#"^the rooms should eventually be "([^"]*)"$"#)]
 async fn the_rooms_become(world: &mut DaliWorld, expected: String) {
     let port = world.server_port();
@@ -282,7 +292,7 @@ async fn nothing_more_is_sent(world: &mut DaliWorld, window_ms: u64) {
     assert!(silent, "{} frames after {noted}", frames_sent(world));
 }
 
-// ROOM-001 ROOM-005 ROOM-006 ROOM-007 ROOM-008 ROOM-009 ROOM-010 ROOM-011 ROOM-012 ROOM-013 ROOM-015 ROOM-016
+// ROOM-001 ROOM-005 ROOM-006 ROOM-007 ROOM-008 ROOM-009 ROOM-010 ROOM-011 ROOM-012 ROOM-013 ROOM-015 ROOM-016 NIGHT-019 NIGHT-020 NIGHT-021 NIGHT-041 NIGHT-056 NIGHT-057 NIGHT-060 NIGHT-027 NIGHT-040
 #[then(regex = r"^the answer should say (\{.*\})$")]
 async fn the_answer_says(world: &mut DaliWorld, fields: String) {
     let told = last_json(world);

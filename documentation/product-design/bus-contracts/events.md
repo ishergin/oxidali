@@ -48,7 +48,8 @@
 | Лампы канала | `ClusterLampsCommittedEvent` | registry worker | apply orchestrator | **required** |
 | Ход ламп канала | `ClusterLampsProgressEvent` | apply orchestrator | operation tracker | **required** |
 | Опрос группы | `DaliGroupPresenceProbedEvent` | `DaliWorker` | apply orchestrator | best-effort: потеря кончается сроком пакета как «неизвестно» |
-| Горят ли лампы | `DaliLampPowerReadEvent` (`lit`: горит хоть одна, не горит ни одна, неизвестно) | `DaliWorker` | правила | best-effort: потеря кончается сроком вопроса |
+| Горят ли лампы | `DaliLampPowerReadEvent` (`lit`: горит хоть одна, не горит ни одна, неизвестно) | `DaliWorker` | правила, rooms worker | best-effort: потеря кончается сроком вопроса |
+| Ночь комнат | `NightChangedEvent` | rooms worker | WS, воркер репликации | **required** |
 | Загрузка и сервис | `IpAddressAssignedEvent`, `PersistenceLoadResultEvent`, `StatsReportedEvent`, `DaliEventPayload` | композиция; `DaliWorker` | дисплей и кластер; остальные observed-only | best-effort |
 
 ## Изменения реестра
@@ -88,7 +89,6 @@
 - Лампа названа и для коммита по short address: реестр делает обратный поиск привязки,
   потому что потребитель разрешить её сам не может. Устройство без привязки есть только в
   `short_addresses`.
-- `correlation_id` в payload'е нет — он в конверте.
 
 ## Операции
 
@@ -194,8 +194,7 @@
   оставшееся, более старый номер отвергается.
 - `BusUnitIdentificationObservedEvent` — другой контроллер запустил процедуру
   идентификации этого (остаток срока в мс) или прервал её (`null`), под своим номером
-  отчёта. Срок и подтверждение живут так же, как у quiescent mode; экран —
-  [`../runtime-modules/display/README.md`](../runtime-modules/display/README.md).
+  отчёта. Срок и подтверждение живут так же, как у quiescent mode.
 
 Результаты команд Part 103 (`Dali103Scan*`, `Dali103InstanceConfiguredEvent`,
 `Dali103DeviceConfiguredEvent`, `Dali103ManualConfigReadEvent`, `Dali103ButtonReadEvent`)

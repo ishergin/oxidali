@@ -5,6 +5,7 @@ use dali2rust_domain::key_actions::indicator::KeyPlace;
 use dali2rust_domain::key_actions::save::KeyNow;
 use dali2rust_domain::key_actions::standin::Standin;
 use dali2rust_domain::key_actions::{KeyAction, KeyCommands, KeyEffect, KeyGesture, KeyStep, KeyTarget, KeyVerb};
+use dali2rust_domain::rooms::WHOLE_HOUSE;
 use serde::{Serialize, Serializer};
 
 use super::button_settings::ButtonStandinDto;
@@ -12,7 +13,7 @@ use super::key_indicators::KeyIndicatorDto;
 
 mod parse;
 
-pub(super) use parse::target as key_target;
+pub(super) use parse::{minute, target as key_target};
 pub use parse::{parse_key_save, KeySave, WithoutController};
 
 const MINUTES_PER_HOUR: u16 = 60;
@@ -46,7 +47,7 @@ pub struct KeyDto {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 pub struct KeyRoomDto {
-    pub room_id: u8,
+    pub room_id: Option<u8>,
     #[serde(serialize_with = "verb_by_its_name")]
     pub verb: RoomVerb,
 }
@@ -113,12 +114,14 @@ pub struct KeyStepDto {
     pub pause_ms: Option<u16>,
 }
 
-const ROOM_VERBS: [(&str, RoomVerb); 5] = [
+const ROOM_VERBS: [(&str, RoomVerb); 7] = [
     ("toggle", RoomVerb::Toggle),
     ("on", RoomVerb::On),
     ("off", RoomVerb::Off),
     ("usual_on", RoomVerb::UsualOn),
     ("dim", RoomVerb::DimAlternate),
+    ("good_night", RoomVerb::GoodNight),
+    ("good_morning", RoomVerb::GoodMorning),
 ];
 
 const PLAIN_VERBS: [(&str, KeyVerb); 11] = [
@@ -149,7 +152,7 @@ impl KeyDto {
             instance: key.instance_number,
             gesture: gesture.name(),
             action: now.action.as_ref().map(KeyActionDto::from),
-            room: now.room.map(|KeyRoom { room_id, verb }| KeyRoomDto { room_id, verb }),
+            room: now.room.map(Into::into),
             events_ready: now.events_are_ready(gesture),
             without_controller,
             rules,
@@ -161,6 +164,12 @@ impl KeyDto {
     fn says_something(&self) -> bool {
         let stands_in = self.without_controller.as_ref().is_some_and(|without| without.action.is_some());
         self.action.is_some() || stands_in || !self.rules.is_empty()
+    }
+}
+
+impl From<KeyRoom> for KeyRoomDto {
+    fn from(KeyRoom { room_id, verb }: KeyRoom) -> Self {
+        Self { room_id: Some(room_id).filter(|id| *id != WHOLE_HOUSE), verb }
     }
 }
 
@@ -235,7 +244,7 @@ pub(super) fn verb_by_its_name<S: Serializer>(verb: &RoomVerb, serializer: S) ->
     serializer.serialize_str(ROOM_VERBS.iter().find(|(_, named)| named == verb).map_or("", |(name, _)| name))
 }
 
-fn clock(minute: u16) -> String {
+pub(super) fn clock(minute: u16) -> String {
     format!("{:02}:{:02}", minute / MINUTES_PER_HOUR, minute % MINUTES_PER_HOUR)
 }
 

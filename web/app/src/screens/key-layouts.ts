@@ -83,7 +83,7 @@ function lights(instance: number, gesture: string, spot: Spot, act: (targets: Ke
   return spot.scope === 'room' ? unwritten(instance, gesture, { action, room: null }) : planned(instance, gesture, action, spot)
 }
 
-type Way = Exclude<RoomVerb, 'usual_on'>
+type Way = Exclude<RoomVerb, 'usual_on' | 'good_night' | 'good_morning'>
 
 function wayAction(way: Way, targets: KeyTarget[]): KeyAction {
   if (way === 'toggle') return { kind: way, targets, level: null }

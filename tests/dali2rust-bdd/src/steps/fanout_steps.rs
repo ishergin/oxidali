@@ -334,7 +334,7 @@ async fn then_vl_runtime_level_eventually(world: &mut DaliWorld, lamp: u8, level
     );
 }
 
-// SYS-215 SYS-260 SYS-261 SYS-262 SYS-264 SYS-265 SYS-266
+// SYS-215 SYS-260 SYS-261 SYS-262 SYS-264 SYS-265 SYS-266 NIGHT-075
 #[then(regex = r"^the virtual lamp (\d+) runtime color temperature should eventually be (\d+)K$")]
 async fn then_vl_runtime_cct_eventually(world: &mut DaliWorld, lamp: u8, kelvin: u16) {
     wait_until(

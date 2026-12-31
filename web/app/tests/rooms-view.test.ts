@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import type { Room, RoomRowRead } from '../src/api/types.js'
+import type { Room, NightBegins, RoomRowRead } from '../src/api/types.js'
 import {
   NO_EDITS,
   bodyOf,
@@ -28,8 +28,8 @@ import {
 const lamp = (id: number) => ({ scope: 'virtual_lamp' as const, adapter_id: 0, id })
 const group = (id: number) => ({ scope: 'group' as const, adapter_id: 0, id })
 const channel = (id: number) => ({ scope: 'cluster_channel' as const, id })
-const row = (target: RoomRowRead['target'], more: Partial<RoomRowRead> = {}): RoomRowRead => ({ target, usual: 200, night: null, pause_ms: null, missing: false, elsewhere: [], ...more })
-const room = (id: number, name: string, rows: RoomRowRead[] = []): Room => ({ id, revision: id * 10, name, off_order: 'reversed', pause_ms: 0, rows, keys: [] })
+const row = (target: RoomRowRead['target'], more: Partial<RoomRowRead> = {}): RoomRowRead => ({ target, usual: 200, night: null, pause_ms: null, nightlight: false, missing: false, elsewhere: [], ...more })
+const room = (id: number, name: string, rows: RoomRowRead[] = []): Room => ({ id, revision: id * 10, name, off_order: 'reversed', pause_ms: 0, night: { begins: 'with_the_house' }, rows, keys: [] })
 
 const names = {
   lamps: new Map([[1, 'Chandelier'], [2, 'Table']]),
@@ -51,13 +51,15 @@ test('a pause is typed in seconds, with a point or a comma, and an empty one is 
 })
 
 test('a room is sent whole, with the revision it was read at and without what is only read', () => {
-  const hall = room(1, ' Hall ', [row(lamp(1), { missing: true, elsewhere: [{ adapter_id: 0, id: 2, room_id: 3 }] })])
+  const night: NightBegins = { begins: 'by_itself', key: null, hours: null, dark_minutes: 5, takes_along: [2] }
+  const hall = { ...room(1, ' Hall ', [row(lamp(1), { nightlight: true, missing: true, elsewhere: [{ adapter_id: 0, id: 2, room_id: 3 }] })]), night }
   assert.deepEqual(bodyOf(hall, 10), {
     revision: 10,
     name: 'Hall',
     off_order: 'reversed',
     pause_ms: 0,
-    rows: [{ target: lamp(1), usual: 200, night: null, pause_ms: null }],
+    night,
+    rows: [{ target: lamp(1), usual: 200, night: null, pause_ms: null, nightlight: true }],
   })
 })
 
@@ -72,7 +74,7 @@ test('an edit keeps the room it started from, and one that returns to it is no e
 })
 
 test('rows are added at the end, moved by one and taken out', () => {
-  const hall = withRow(room(1, 'Hall', [row(lamp(1)), row(group(6))]), { target: channel(2), usual: null, night: 80, pause_ms: null })
+  const hall = withRow(room(1, 'Hall', [row(lamp(1)), row(group(6))]), { target: channel(2), usual: null, night: 80, pause_ms: null, nightlight: false })
   const order = (one: Room) => one.rows.map(({ target }) => rowKey(target))
   assert.deepEqual(order(moved(hall, 2, -1)), [lamp(1), channel(2), group(6)].map(rowKey))
   assert.deepEqual(order(moved(hall, 0, 1)), [group(6), lamp(1), channel(2)].map(rowKey))

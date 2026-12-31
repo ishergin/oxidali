@@ -1,0 +1,92 @@
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
+use dali2rust_contracts::msg::{KeyAddress, NightAdoptCommand, Origin};
+
+mod hours;
+mod plan;
+mod set;
+mod state;
+mod told;
+mod view;
+
+pub use hours::{NightClock, NightRefusal, NightSettings, DARK_MINUTES, QUIET_MINUTES};
+pub use plan::{NightBegins, NightPlan, OwnNight};
+pub use set::RoomSet;
+pub use view::{NightView, ScopeView};
+
+use plan::Scope;
+use state::Watch;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Now {
+    pub mono_ms: u64,
+    pub local_minute: Option<u32>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NightCause {
+    Dark,
+    Late,
+    Restart,
+    OtherController,
+    Key(KeyAddress),
+    HomeAssistant,
+    Rule,
+    Screen,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Turned {
+    pub at: Option<u32>,
+    pub by: NightCause,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct Night {
+    plan: NightPlan,
+    begun: BTreeMap<u8, Turned>,
+    house: Option<Turned>,
+    house_ended: Option<Turned>,
+    usual_till_evening: RoomSet,
+    watches: BTreeMap<Scope, Watch>,
+    lit: RoomSet,
+    put_out_by_its_key: RoomSet,
+    is_past_a_restart: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NightReport {
+    pub rooms: RoomSet,
+    pub view: NightView,
+    pub told: NightAdoptCommand,
+    pub is_known: bool,
+}
+
+pub trait NightReadPort: Send + Sync {
+    fn night(&self) -> Arc<NightReport>;
+
+    fn waits_for_the_peer(&self) -> bool;
+
+    fn peer_was_asked(&self);
+}
+
+impl From<Origin> for NightCause {
+    fn from(origin: Origin) -> Self {
+        match origin {
+            Origin::Mqtt => Self::HomeAssistant,
+            Origin::Rules => Self::Rule,
+            _ => Self::Screen,
+        }
+    }
+}
+
+impl Night {
+    #[must_use]
+    pub fn report(&self, now: Now) -> NightReport {
+        NightReport { rooms: self.rooms(), view: self.view(now), told: self.told(), is_known: self.is_past_a_restart }
+    }
+}
+
+#[cfg(test)]
+mod tests;

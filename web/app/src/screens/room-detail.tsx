@@ -109,7 +109,7 @@ function AddLight({ room, rooms, lights, locked, add, close }: { room: Room; roo
         disabled={target === undefined}
         onClick={() => {
           if (target === undefined) return
-          add({ target, usual: levels.usual || null, night: levels.night || null, pause_ms: null })
+          add({ target, usual: levels.usual || null, night: levels.night || null, pause_ms: null, nightlight: false })
           pick('')
         }}
       >
@@ -351,7 +351,7 @@ export function RoomScreen({ id }: { id: number }) {
         </Strip>
       )}
       <LightsCard room={room} held={held} list={data} lights={lights} locked={locked} change={change} />
-      <p class="hint">The order and the pauses are for a key. A rule changes the room in one step. The night does not begin yet, so a key lights the usual column.</p>
+      <p class="hint">The order and the pauses are for a key. A rule and “Good night” change the room in one step.</p>
       <KeysCard room={polled ?? held} wall={wall} lights={lights} locked={locked} changed={() => void Promise.all([reload(), wall.reload()])} />
       {leaveBar}
     </div>

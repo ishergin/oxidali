@@ -227,6 +227,7 @@ fn room_light_seams(booted: &BootedStack, rest: &PostBootOptions, sight: Arc<dyn
         keys: Arc::clone(&booted.diagnostics_store) as _,
         sight,
         clock: Arc::clone(&rest.clock),
+        wall: Arc::clone(&booted.scheduling.wall_clock),
         correlation: Arc::clone(&booted.dispatch.correlation),
         bus_id: booted.bus_id,
     }
@@ -244,7 +245,14 @@ fn spawn_rooms(booted: &BootedStack, rx: BusSubscriberRx, light: RoomLightSeams)
 
 fn rooms_http_state(booted: &BootedStack) -> RoomsHttpState {
     let store = &booted.diagnostics_store;
-    RoomsHttpState { rooms: Arc::clone(&booted.rooms_store) as _, lamps: Arc::clone(store) as _, keys: Arc::clone(store) as _ }
+    let rooms = &booted.rooms_store;
+    RoomsHttpState {
+        rooms: Arc::clone(rooms) as _,
+        lamps: Arc::clone(store) as _,
+        keys: Arc::clone(store) as _,
+        night: Arc::clone(rooms) as _,
+        wall: Arc::clone(&booted.scheduling.wall_clock),
+    }
 }
 
 fn spawn_cluster_slice(
@@ -377,6 +385,7 @@ fn rules_worker_deps(booted: &BootedStack, cluster: &ClusterSeams) -> workers::R
         slices: booted.registry.deps.persistence_slices(),
         registry: Arc::clone(&booted.diagnostics_store),
         rooms: Arc::clone(&booted.rooms_store) as _,
+        night: Arc::clone(&booted.rooms_store) as _,
         wall: Arc::clone(&booted.scheduling.wall_clock),
         correlation: Arc::clone(&booted.dispatch.correlation),
         cluster: rules_cluster_reader(&booted.diagnostics_store, cluster),
@@ -555,6 +564,11 @@ fn boot_mqtt(
     )
 }
 
+fn open_rooms(registry: &registry_init::RegistrySlice) -> Arc<RoomsStore> {
+    let store = registry.deps.store.as_ref();
+    Arc::new(RoomsStore::that_waits_for_the_peer(workers::leads_a_pair(store, store)))
+}
+
 fn boot_stack(args: BootArgs) -> Box<BootedStack> {
     registry_init::log_internal_free("composition start");
     let interactive = Arc::new(dali2rust_platform::dali::WireActivity::new());
@@ -575,6 +589,7 @@ fn boot_stack(args: BootArgs) -> Box<BootedStack> {
         args.poller_config,
         (&ota.hold, button_updates.hold()),
     );
+    let rooms_store = open_rooms(&registry);
     Box::new(BootedStack {
         bus_id: args.bus_id,
         adapter_count: args.adapter_count,
@@ -585,7 +600,7 @@ fn boot_stack(args: BootArgs) -> Box<BootedStack> {
         registry,
         scheduling,
         rules_store,
-        rooms_store: Arc::new(RoomsStore::new()),
+        rooms_store,
         interactive,
         ws: wire_websocket(),
         mqtt: Mutex::new(mqtt),
@@ -912,6 +927,7 @@ pub struct HttpTestPorts {
     pub display_panel: Option<Arc<Mutex<dyn dali2rust_display_runtime::DisplayPanel>>>,
     pub button_flash: Option<Arc<dyn dali2rust_bsp::slice_store_core::RawFlash>>,
     pub clock: Option<Arc<dyn dali2rust_platform::clock::Clock>>,
+    pub wall_clock: Option<Arc<dali2rust_bsp::wall_clock::SystemWallClock>>,
     pub cluster: Option<ClusterComposition>,
 }
 
@@ -945,6 +961,7 @@ pub fn build_http_test_stack<T: DaliTransport + Send + 'static>(
             firmware_update: Some(crate::ota::FirmwareUpdatePorts::host()),
             button_flash: ports.button_flash,
             clock: ports.clock,
+            wall_clock: ports.wall_clock,
             cluster: ports.cluster.unwrap_or_default(),
             ..StackOptions::default()
         },

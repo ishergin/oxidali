@@ -140,6 +140,7 @@ const REQUIRED_EVENT_PUBLISHERS: &[(&str, &[&str])] = &[
         dali2rust_cluster_runtime::relay::CLUSTER_RELAY_REQUIRED_EVENTS,
     ),
     ("poller", dali2rust_poller_runtime::POLLER_REQUIRED_EVENTS),
+    ("rooms", dali2rust_rooms_runtime::ROOMS_WORKER_REQUIRED_EVENTS),
     ("button_update", dali2rust_button_update_runtime::worker::BUTTON_UPDATE_REQUIRED_EVENTS),
 ];
 

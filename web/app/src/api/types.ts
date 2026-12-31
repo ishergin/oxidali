@@ -1940,6 +1940,7 @@ export interface RoomRow {
   usual: number | null
   night: number | null
   pause_ms: number | null
+  nightlight: boolean
 }
 
 export interface RoomLampElsewhere {
@@ -1950,17 +1951,37 @@ export interface RoomLampElsewhere {
 
 export type RoomRowRead = RoomRow & { missing: boolean; elsewhere: RoomLampElsewhere[] }
 
+export interface NightHours {
+  not_before: string
+  at_latest: string
+  until_weekday: string
+  until_weekend: string
+}
+
+export interface NightKey {
+  adapter_id: number
+  short_address: number
+  instance: number
+  gesture: string
+  missing: boolean
+}
+
+export type NightBegins =
+  | { begins: 'with_the_house' }
+  | { begins: 'by_itself'; key: NightKey | null; hours: NightHours | null; dark_minutes: number | null; takes_along: number[] }
+
 export interface Room {
   id: number
   revision: number
   name: string
   off_order: 'reversed' | 'same'
   pause_ms: number
+  night: NightBegins
   rows: RoomRowRead[]
   keys: RoomKey[]
 }
 
-export type RoomVerb = 'toggle' | 'on' | 'off' | 'usual_on' | 'dim'
+export type RoomVerb = 'toggle' | 'on' | 'off' | 'usual_on' | 'dim' | 'good_night' | 'good_morning'
 
 export interface RoomKey {
   adapter_id: number
@@ -2011,7 +2032,7 @@ export type WithoutController = {
   action: ButtonDeed | null
 }
 
-export type KeyRoom = { room_id: number; verb: RoomVerb }
+export type KeyRoom = { room_id: number | null; verb: RoomVerb }
 
 export type KeyRow = {
   instance: number

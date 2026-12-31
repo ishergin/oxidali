@@ -1,6 +1,7 @@
 use crate::dali::types::DaliAddress;
 
-use super::{Placement, RoomLamp, RoomLamps, RoomLight, Rooms};
+use super::night::RoomSet;
+use super::{Column, Placement, RoomLamp, RoomLamps, RoomLight, Rooms};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SwitchOn {
@@ -59,10 +60,11 @@ impl TableLightReadPort for NoTable {
 
 impl Rooms {
     #[must_use]
-    pub fn light_of(&self, lamps: &RoomLamps, switch_on: SwitchOn, reached: &[ReachedGear]) -> TableLight {
+    pub fn light_of(&self, (lamps, at_night): (&RoomLamps, RoomSet), switch_on: SwitchOn, reached: &[ReachedGear]) -> TableLight {
         let SwitchOn { adapter_id, states_color, .. } = switch_on;
         let placement = Placement::of(self, lamps);
-        let of_a_room = self.iter().flat_map(|one| RoomLight::usual_levels(&one.room, placement.lamps_of(one.id), lamps));
+        let column = |room| if at_night.contains(room) { Column::Night } else { Column::Usual };
+        let of_a_room = self.iter().flat_map(|one| RoomLight::levels_in(column(one.id), &one.room, placement.lamps_of(one.id), lamps));
         let levels: Vec<(RoomLamp, u8)> = of_a_room.collect();
         let of_the_table = |id| levels.iter().find(|(lamp, _)| *lamp == RoomLamp { adapter_id, id }).map(|(_, level)| *level);
         let own = |gear: &ReachedGear| OwnLight {
@@ -82,6 +84,7 @@ impl Rooms {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::rooms::night::NightSettings;
     use crate::rooms::{AdapterLamps, HeldRoom, LampSet, Room, RoomRow, RoomTarget, FIRST_ROOM_ID};
 
     const HALL_GROUP: u8 = 3;
@@ -89,7 +92,7 @@ mod tests {
     const NO_LAMP_HERE: u8 = 60;
 
     fn row(target: RoomTarget, usual: Option<u8>) -> RoomRow {
-        RoomRow { target, usual, night: Some(1), pause_ms: None }
+        RoomRow { target, usual, night: Some(1), pause_ms: None, is_nightlight: false }
     }
 
     const fn lamp(id: u8) -> RoomTarget {
@@ -117,11 +120,15 @@ mod tests {
     }
 
     fn light_on(told: SwitchOn, rows: Vec<RoomRow>, reached: &[ReachedGear]) -> TableLight {
+        light_in((told, RoomSet::default()), rows, reached)
+    }
+
+    fn light_in((told, at_night): (SwitchOn, RoomSet), rows: Vec<RoomRow>, reached: &[ReachedGear]) -> TableLight {
         let mut lamps = AdapterLamps { known: u64::MAX, ..AdapterLamps::default() };
         lamps.groups[usize::from(HALL_GROUP)] = 0b1110;
         let hall = HeldRoom { id: FIRST_ROOM_ID, room: Room { rows, ..Room::named("Hall") }, lamps: LampSet::default() };
-        let rooms = Rooms::from_held(vec![hall]).expect("a room");
-        rooms.light_of(&RoomLamps { adapters: vec![lamps, lamps] }, told, reached)
+        let rooms = Rooms::from_held(vec![hall], NightSettings::default()).expect("a room");
+        rooms.light_of((&RoomLamps { adapters: vec![lamps, lamps] }, at_night), told, reached)
     }
 
     fn light(rows: Vec<RoomRow>, reached: &[ReachedGear]) -> TableLight {
@@ -152,6 +159,15 @@ mod tests {
         assert_eq!(with_a_colour(&[dark(1)]), TableLight::Whole(100));
         assert_eq!(with_a_colour(&[unknown(1)]), TableLight::AsTold, "at that level already it would keep its old colour");
         assert_eq!(with_a_colour(&[unknown(1), dark(2)]), each(&[(1, None), (2, Some(100))]));
+    }
+
+    #[test]
+    fn at_night_a_lamp_takes_its_night_cell_and_without_one_its_usual() {
+        let night_cell = |night| RoomRow { night, ..row(lamp(1), Some(100)) };
+        let at_night = |night, rooms: &[u8]| light_in((switch_on(0), rooms.iter().copied().collect()), vec![night_cell(night)], &[dark(1)]);
+        assert_eq!(at_night(Some(3), &[FIRST_ROOM_ID]), TableLight::Whole(3));
+        assert_eq!(at_night(None, &[FIRST_ROOM_ID]), TableLight::Whole(100));
+        assert_eq!(at_night(Some(3), &[FIRST_ROOM_ID + 1]), TableLight::Whole(100), "the night of another room");
     }
 
     #[test]

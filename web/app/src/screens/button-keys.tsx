@@ -116,7 +116,7 @@ function WithController({ label, named, row, lights }: { label: string; named: b
       <span class="t">
         {named && title && <span>{label}</span>}
         {onlyAlone(row) && <span>only without the controller</span>}
-        {room && <Lit name={roomCalled(room.room_id, lights.names)} lit={lights.isRoomLit(room.room_id)} />}
+        {room && <Lit name={roomCalled(room.room_id, lights.names)} lit={room.room_id === null ? null : lights.isRoomLit(room.room_id)} />}
         {plain?.map((target) => <LampName key={JSON.stringify(target)} target={target} lights={lights} />)}
         {action && plain === null && targetsText(action, lights.names).map((name) => <span key={name}>{name}</span>)}
         {hasWork(row) && rules.map((rule) => <span key={rule}>«{rule}»</span>)}

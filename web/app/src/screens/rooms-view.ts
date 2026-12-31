@@ -48,7 +48,8 @@ export function bodyOf(room: RoomBody, revision: number): RoomBody {
     name: room.name.trim(),
     off_order: room.off_order,
     pause_ms: room.pause_ms,
-    rows: room.rows.map(({ target, usual, night, pause_ms }) => ({ target, usual, night, pause_ms })),
+    night: room.night,
+    rows: room.rows.map(({ target, usual, night, pause_ms, nightlight }) => ({ target, usual, night, pause_ms, nightlight })),
   }
 }
 

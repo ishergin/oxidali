@@ -6,17 +6,21 @@ use serde::{Deserialize, Serialize};
 use crate::key_actions::{named, KeyTarget, MAX_LEVEL};
 
 mod lamps;
+pub mod night;
 mod ordinary;
 mod pass;
 mod placement;
 mod switched_on;
 mod table;
 
+use night::NightBegins;
+
 pub use lamps::{AdapterLamps, LampSet, RoomLamp, RoomLamps, RoomLampsReadPort};
+pub use ordinary::NoOrdinaryAction;
 pub use pass::{Column, RoomLight, RoomSightReadPort, Sight, TimedCommand};
 pub use placement::{Placement, RowMarks};
 pub use switched_on::{NoTable, OwnLight, ReachedGear, SwitchOn, TableLight, TableLightReadPort, ToldAs, ToldLight};
-pub use table::{is_a_room_id, HeldRoom, RoomRefusal, Rooms, FIRST_ROOM_ID, LAST_ROOM_ID};
+pub use table::{is_a_room_id, HeldRoom, RoomRefusal, Rooms, FIRST_ROOM_ID, LAST_ROOM_ID, WHOLE_HOUSE};
 
 pub const MAX_ROOMS: usize = 32;
 pub const MAX_ROOM_ROWS: usize = 128;
@@ -44,6 +48,7 @@ pub struct RoomRow {
     pub usual: Option<u8>,
     pub night: Option<u8>,
     pub pause_ms: Option<u16>,
+    pub is_nightlight: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -52,6 +57,7 @@ pub struct Room {
     pub off_order: OffOrder,
     pub pause_ms: u16,
     pub rows: Vec<RoomRow>,
+    pub night: NightBegins,
 }
 
 impl RoomTarget {
@@ -90,7 +96,7 @@ impl Room {
             named(KeyTarget::from(row.target).is_valid() && once, &row_field(index, "target"))?;
             row.check().map_err(|field| row_field(index, field))?;
         }
-        Ok(())
+        self.night.check()
     }
 
     #[must_use]

@@ -40,10 +40,13 @@ Forces:
   the wire fills the cell in, so no producer has to know the table.
 - **Night is a state of a room, not a time.** It begins when the last lamp of the house has
   gone off and it has stayed dark for some minutes, inside a window of hours; a room may
-  begin its own and take others along. A key, a rule, Home Assistant and the screen begin
-  and end it at once. The beginning and the end move no lamp.
+  begin its own and take others along: it goes dark by the key at the bed, because a room put
+  out from the door is not a room somebody sleeps in. A key, a rule, Home Assistant and the
+  screen begin and end it at once. The beginning and the end move no lamp; only the key "good
+  night" also puts the rooms out, since it is pressed where the light is.
 - **Night is volatile and belongs to the pair.** It is not written to flash; the active
-  controller hands it to the passive one the way it hands over HCL holds. A lone controller
+  controller hands it to the passive one the way it hands over HCL holds
+  ([ADR-018](ADR-018-controller-redundancy.md)). A lone controller
   that restarts takes it from the clock, and without a clock the light is usual.
 - **One executor owns the light of rooms.** It is a runtime of its own that owns and persists
   its own slice, as the rule documents have their owner. It keeps the pass that is running,

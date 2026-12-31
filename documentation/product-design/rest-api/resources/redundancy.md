@@ -14,6 +14,7 @@ BDD — [`redundancy`](../../../../tests/dali2rust-bdd/features/redundancy/).
 |---|---|---|
 | `GET` | `/api/v1/redundancy` | `200` — состояние |
 | `GET` | `/api/v1/redundancy/hcl-holds` | `200` — что держат руками поверх расписаний |
+| `GET` | `/api/v1/redundancy/night` | `200` — в каких комнатах ночь |
 | `POST` | `/api/v1/redundancy/switchover` | `200` — состояние после передачи |
 | `POST` | `/api/v1/redundancy/config-changed` | `204` — проход репликации начат, не дожидаясь периода |
 
@@ -145,6 +146,23 @@ APPLICATION CONTROLLER`), плановое переключение и ручн�
   известна, или узел сам ещё ждёт список от пира. Пир берёт список только своего сегодняшнего дня.
 - `held` — причины приостановки, а не цели расписания: лампы, группы и broadcast, которых
   касался человек или правило.
+
+## `GET /redundancy/night`
+
+Ночь для пира ([модуль redundancy](../../runtime-modules/redundancy/README.md) §Ночь); для экрана есть
+[`/night`](night.md). Отвечает в обеих ролях.
+
+```json
+{ "night": { "begun": { "house": false, "rooms": [2] }, "usual_until_evening": [],
+             "waits_for_dark": { "house": false, "rooms": [2] },
+             "is_over": { "house": false, "rooms": [] } } }
+```
+
+- `night: null` — узел ночи не знает: ждёт её от пира или с включения ещё ни разу не узнал. Это не
+  «ночи нет»: пир спросит снова.
+- `begun` — где ночь; `usual_until_evening` — комнаты, в которых её сняли до вечера.
+- `waits_for_dark`, `is_over` — у дома и у комнат с ночью «сама»: ночь придёт только с гашением
+  последней лампы; до вечера не придёт.
 
 ## `POST /redundancy/config-changed`
 

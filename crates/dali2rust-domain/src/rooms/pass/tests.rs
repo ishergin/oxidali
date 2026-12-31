@@ -12,7 +12,7 @@ const fn group(id: u8) -> RoomTarget {
 }
 
 fn row(target: RoomTarget, usual: Option<u8>) -> RoomRow {
-    RoomRow { target, usual, night: Some(1), pause_ms: None }
+    RoomRow { target, usual, night: Some(1), pause_ms: None, is_nightlight: false }
 }
 
 fn world(groups: &[(u8, &[u8])]) -> RoomLamps {
@@ -181,4 +181,47 @@ fn a_lamp_held_by_another_room_is_not_moved() {
     let hall = RoomLight::of(&rooms, 1, &moved_later).expect("the room is there");
     assert_eq!(on(&hall, &[]), [(0, lamp(4), Some(50))]);
     assert_eq!(set(&[5]).iter().collect::<Vec<_>>(), [RoomLamp { adapter_id: 0, id: 5 }]);
+}
+
+fn with_a_nightlight() -> Room {
+    let rows = vec![row(lamp(1), Some(10)), RoomRow { is_nightlight: true, ..row(lamp(2), None) }, row(lamp(3), Some(30))];
+    room_of(rows)
+}
+
+#[test]
+fn an_empty_night_column_leaves_the_usual_one_in_force() {
+    let mut room = three_lamps();
+    assert_eq!([true, false].map(|night| light(room.clone(), &world(&[])).column_in_force(night)), [Column::Night, Column::Usual]);
+    room.rows.iter_mut().for_each(|row| row.night = None);
+    assert_eq!(light(room, &world(&[])).column_in_force(true), Column::Usual);
+}
+
+#[test]
+fn a_nightlight_and_a_lamp_that_does_not_answer_do_not_put_the_night_off() {
+    let hall = light(with_a_nightlight(), &world(&[]));
+    assert!(hall.puts_the_night_off(&seen(&[1])));
+    assert!(!hall.puts_the_night_off(&seen(&[2])), "the nightlight");
+    assert!(!hall.puts_the_night_off(&seen(&[9])), "a lamp of no room");
+    assert!(!hall.puts_the_night_off(&Sight { unknown: set(&[1, 3]), ..Sight::default() }), "nobody knows whether it is lit");
+    assert!(!hall.puts_the_night_off(&Sight { silent: set(&[1]), ..seen(&[1]) }), "it was lit when it stopped answering");
+    assert!(hall.puts_the_night_off(&Sight { silent: set(&[1]), ..seen(&[1, 3]) }));
+    assert_eq!(hall.lamps_of_the_night(), set(&[1, 3]));
+    let channel = light(room_of(vec![row(RoomTarget::Channel(4), Some(10))]), &world(&[]));
+    assert!(channel.puts_the_night_off(&Sight { lit_channels: vec![4], ..Sight::default() }));
+}
+
+#[test]
+fn a_good_night_puts_the_whole_room_out_at_once_and_leaves_its_nightlight() {
+    let hall = light(with_a_nightlight(), &world(&[]));
+    assert_eq!(told(&hall.turned_off_for_the_night(&seen(&[1, 2, 3]))), [(0, lamp(3), None), (0, lamp(1), None)]);
+    assert_eq!(told(&hall.turned_off_for_the_night(&seen(&[1]))), [(0, lamp(1), None), (0, lamp(3), None)], "the lit ones go first");
+}
+
+#[test]
+fn every_room_is_placed_as_it_is_alone() {
+    let lamps = world(&[(3, &[1, 2])]);
+    let rooms = Rooms::default().with(1, room_of(vec![row(group(3), Some(5))]), &lamps).expect("a room");
+    let rooms = rooms.with(2, Room { name: "Bath".to_owned(), ..room_of(vec![row(lamp(4), Some(5))]) }, &lamps).expect("another");
+    let alone = [1, 2].map(|id| (id, RoomLight::of(&rooms, id, &lamps).expect("the room")));
+    assert_eq!(RoomLight::of_every_room(&rooms, &lamps), alone);
 }

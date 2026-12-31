@@ -1,10 +1,10 @@
 use dali2rust_contracts::msg::KeyRoom;
-use dali2rust_domain::key_actions::room::takes_a_room;
+use dali2rust_domain::key_actions::room::{names_a_place, takes_a_room};
 use dali2rust_domain::key_actions::standin::Standin;
 use dali2rust_domain::key_actions::{
     KeyAction, KeyCommands, KeyEffect, KeyGesture, KeyStep, KeyTarget, KeyVerb, MINUTES_PER_DAY,
 };
-use dali2rust_domain::rooms::is_a_room_id;
+use dali2rust_domain::rooms::WHOLE_HOUSE;
 use serde_json::{Map, Value};
 
 use super::super::button_settings::parse_standin;
@@ -65,9 +65,14 @@ fn room(node: &Node<'_>, gesture: KeyGesture) -> Result<KeyRoom, String> {
         let given = value.as_str()?;
         ROOM_VERBS.iter().find(|(name, _)| *name == given).map(|(_, verb)| *verb)
     };
-    let room = KeyRoom { room_id: node.number("room_id")?, verb: node.read("verb", verb)? };
-    let field = if is_a_room_id(room.room_id) { "verb" } else { "room_id" };
+    let room = KeyRoom { room_id: place(node)?, verb: node.read("verb", verb)? };
+    let field = if names_a_place(&room) { "verb" } else { "room_id" };
     if takes_a_room(gesture, &room) { Ok(room) } else { Err(node.at(field)) }
+}
+
+fn place(node: &Node<'_>) -> Result<u8, String> {
+    let told = node.number_or_told_null("room_id")?;
+    if told == Some(WHOLE_HOUSE) { Err(node.at("room_id")) } else { Ok(told.unwrap_or(WHOLE_HOUSE)) }
 }
 
 fn without_controller(node: &Node<'_>, gesture: KeyGesture) -> Result<WithoutController, String> {
@@ -198,7 +203,7 @@ fn scenes(value: &Value) -> Option<Vec<u8>> {
     value.as_array()?.iter().map(|scene| u8::try_from(scene.as_u64()?).ok()).collect()
 }
 
-fn minute(value: &Value) -> Option<u16> {
+pub(in crate::http) fn minute(value: &Value) -> Option<u16> {
     let (hour, minute) = value.as_str()?.split_once(':')?;
     let digits = |part: &str| part.len() == CLOCK_DIGITS && part.bytes().all(|digit| digit.is_ascii_digit());
     let number = |part: &str| part.parse::<u16>().ok().filter(|_| digits(part));

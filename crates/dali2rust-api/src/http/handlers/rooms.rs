@@ -84,7 +84,7 @@ impl RoomsHandler {
     }
 
     fn create(&self, body: &[u8]) -> Answer {
-        let body = parse_body_object(body, &["name"], &["id", "revision", "off_order", "pause_ms", "rows", "keys"])?;
+        let body = parse_body_object(body, &["name"], &["id", "revision", "off_order", "pause_ms", "rows", "night", "keys"])?;
         let room = parse_new_room(&body).map_err(wrong_field)?;
         let table = self.read_table()?;
         let id = table.rooms.free_id(|id| self.state.is_led_to(id)).map_err(|refusal| refused(&refusal))?;
@@ -92,7 +92,7 @@ impl RoomsHandler {
     }
 
     fn put(&self, id: u8, body: &[u8]) -> Answer {
-        let body = parse_body_object(body, &["revision", "name", "off_order", "pause_ms", "rows"], &["id", "keys"])?;
+        let body = parse_body_object(body, &["revision", "name", "off_order", "pause_ms", "rows", "night"], &["id", "keys"])?;
         let save = parse_room_save(&body).map_err(wrong_field)?;
         let table = self.read_table()?;
         table.rooms.check_seen(id, Some(save.revision)).map_err(|refusal| refused(&refusal))?;
@@ -176,6 +176,7 @@ fn refused(refusal: &RoomRefusal) -> HttpResponse {
 fn name_what_is_in_the_way(refusal: &RoomRefusal, body: &mut Value) {
     match refusal {
         RoomRefusal::NameTaken { room } | RoomRefusal::LightTaken { room, .. } => body["room_id"] = json!(room),
+        RoomRefusal::CannotTakeAlong { room } | RoomRefusal::IsTakenAlong { by: room } => body["room_id"] = json!(room),
         RoomRefusal::LampTaken { lamp, room, .. } => {
             body["lamp"] = json!({ "adapter_id": lamp.adapter_id, "id": lamp.id });
             body["room_id"] = json!(room);
