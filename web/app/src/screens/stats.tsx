@@ -1,15 +1,12 @@
 import { api } from '../api/client'
 import type { StatsReportPayload, StatsRuleCount, StatsRules } from '../api/types'
-import { busLoadPercent } from '../components/bus-load'
 import { Badge, Card, Chip } from '../components/ui'
 import { CounterRows, type Flat, useDeltas } from '../counters'
-import { uptime } from '../format'
+import { internalIsTight, kib, percentOf, uptime } from '../format'
 import { useLive, useSnapshotFrames } from '../hooks'
 import { deltaView, isFault } from './stats-view'
 
 const STATS_POLL_MS = 5000
-
-const INTERNAL_PRESSURE_ALERT_BYTES = 12 * 1024
 
 const OPERATION_GAUGES = ['running'] as const
 
@@ -60,15 +57,9 @@ function RuleStatRows({ stats, deltas }: { stats: StatsRuleCount[]; deltas: Flat
   )
 }
 
-function kib(bytes: number): string {
-  return `${(bytes / 1024).toFixed(1)}`
-}
-
 function MemoryCard({ c }: { c: StatsReportPayload['controller'] }) {
   if (c.internal_free_bytes === null) return null
-  const tight =
-    c.internal_min_free_bytes !== null &&
-    c.internal_min_free_bytes < INTERNAL_PRESSURE_ALERT_BYTES
+  const tight = c.internal_min_free_bytes !== null && internalIsTight(c.internal_min_free_bytes)
   return (
     <Card title="Memory" span2>
       <div class="attr">
@@ -116,7 +107,7 @@ function PercentRow({ label, permille, sub }: { label: string; permille: number;
     <div class={`attr${sub ? ' sub' : ''}`}>
       <span class="k">{label}</span>
       <span class="v">
-        {Math.round(permille / 10)} <span class="unit">%</span>
+        {percentOf(permille)} <span class="unit">%</span>
       </span>
       <span class="delta" />
     </div>
@@ -208,7 +199,7 @@ export function StatsScreen() {
             value={kib(c.internal_free_bytes)}
             unit="KiB"
             foot={memoryFoot}
-            warn={c.internal_free_bytes < INTERNAL_PRESSURE_ALERT_BYTES}
+            warn={internalIsTight(c.internal_free_bytes)}
           />
         ) : (
           <Tile label="Internal SRAM free" value="—" foot="not measured on this build" />
@@ -220,9 +211,9 @@ export function StatsScreen() {
         />
         <Tile
           label="DALI bus load"
-          value={busLoadPercent(data.dali.wire_load_permille).toLocaleString()}
+          value={percentOf(data.dali.wire_load_permille).toLocaleString()}
           unit="%"
-          foot={`own ${busLoadPercent(data.dali.wire_load_own_permille)}% · ${data.dali.foreign_frames_total.toLocaleString()} foreign frames`}
+          foot={`own ${percentOf(data.dali.wire_load_own_permille)}% · ${data.dali.foreign_frames_total.toLocaleString()} foreign frames`}
         />
       </div>
 
