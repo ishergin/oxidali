@@ -172,7 +172,7 @@ pub(super) fn close_target_state_failure(reply: &Reply<'_>, target: FailedTarget
     answer.ended_by(publisher, counters, *error);
 }
 
-fn publish_target_state_failed(
+pub(super) fn publish_target_state_failed(
     publisher: &BusPublisher,
     adapter_id: BusId,
     correlation_id: u64,

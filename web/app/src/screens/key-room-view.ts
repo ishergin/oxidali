@@ -4,7 +4,7 @@ const MOST_LIGHTS = 8
 const MOST_NAMED = 3
 
 export function leftOut({ rows }: Pick<Room, 'rows'>): RoomRow[] {
-  const takesAll = rows.length <= MOST_LIGHTS
+  const takesAll = rows.length <= MOST_LIGHTS || rows.every((row) => row.usual === null)
   const held = rows.filter((row) => takesAll || row.usual !== null).slice(0, MOST_LIGHTS)
   return rows.filter((row) => row.target.scope === 'cluster_channel' || !held.includes(row))
 }

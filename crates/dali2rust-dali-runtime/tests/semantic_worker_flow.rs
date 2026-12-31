@@ -733,6 +733,31 @@ fn a_lamp_or_an_address_the_wire_refuses_publishes_its_failure_with_the_cause() 
 }
 
 #[test]
+fn a_step_that_never_reached_the_lamp_publishes_its_failure_with_the_cause() {
+    let mut read_port = TestReadPort { enabled: true, ..Default::default() };
+    read_port.bindings.insert((0, 4), 12);
+    let read_port: Arc<dyn RegistryReadPort> = Arc::new(read_port);
+    let step = |scope, virtual_lamp_id| m::DaliStepCommand { registry_adapter_id: 0, scope, virtual_lamp_id, short_address: 0, group_id: 3, step: m::StepKind::OnAndUp, hold_hcl: true };
+    let cases = [
+        (95u64, step(DaliTargetScope::VirtualLamp, 4), (Some(4), None, 12), None),
+        (96u64, step(DaliTargetScope::Group, 0), (None, Some(3), 0), None),
+        (97u64, step(DaliTargetScope::VirtualLamp, 5), (Some(5), None, 0), Some(ErrorCode::VlUnbound)),
+    ];
+    for (corr, command, named, cause) in cases {
+        let harness = WorkerHarness::new(Arc::clone(&read_port), ControllerMode::Error);
+        harness.publish(envelope_on_adapter_0(corr, command.into()));
+        let failed = harness.recv_event_matching(corr, |payload| matches!(payload, BusEventPayload::DaliTargetStateFailedEvent(_)));
+        let BusEventPayload::DaliTargetStateFailedEvent(body) = &failed.payload else { panic!("expected the failed event") };
+        assert_eq!((body.virtual_lamp_id, body.group_id, body.short_address), named);
+        let conf = harness.recv_confirmation_for(corr);
+        let error = conf.confirmation.error.as_ref().expect("the answer names the cause");
+        assert_eq!(error.code, body.error.code, "the answer and the event agree");
+        assert!(cause.is_none_or(|cause| cause == error.code), "{:?}", error.code);
+        assert_eq!(harness.counters.execution_failed.load(Ordering::Relaxed), 1);
+    }
+}
+
+#[test]
 fn virtual_lamp_bound_target_state_publishes_expanded_applied_event_without_runtime_update() {
     let mut read_port = TestReadPort {
         enabled: true,

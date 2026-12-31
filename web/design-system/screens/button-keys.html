@@ -340,7 +340,7 @@ td { padding: 8px 14px; border-bottom: 1px solid var(--border-soft); height: 40p
 <div class="attr kf"><span class="k">Action</span><span class="v"><select class="sel" aria-label="Action"><option value="none">Nothing</option><optgroup label="Room"><option value="room">Room light</option><option value="dimup" selected="">Dim up</option><option value="dimdown">Dim down</option><option value="dim">Dim, other way each time</option><option value="goodnight">Good night</option><option value="goodmorning">Good morning</option></optgroup><optgroup label="Actions"><option value="toggle">On / off</option><option value="level">On at a level</option><option value="off">Off</option><option value="scene">Scene</option><option value="cct">Colour temperature</option><option value="colour">Colour</option><option value="lamps-dimup">Dim up</option><option value="lamps-dimdown">Dim down</option><option value="lamps-dim">Dim, other way each time</option><option value="command">Commands…</option><option value="timer">On, then off by itself</option><option value="cycle">Next scene</option><option value="away">All off, leaving home</option></optgroup><optgroup label="Rules"><option value="own">Rule as text…</option></optgroup></select></span></div>
 <div class="attr kf"><span class="k">Room<span class="rowhint">Its lit lamps. In the dark, those of the column in force, from the minimum.</span></span><span class="v"><select class="sel" aria-label="Room"><option selected="">зал</option><option>кухня</option><option>коридор</option><option>спальня</option></select></span></div>
 <div class="attr kf"><span class="k">How fast<span class="rowhint">The fade rate its lamps hold.</span></span><span class="v"><span class="lamp">5.7 s from dim to full</span><a href="#room">зал</a></span></div>
-<div class="attr kf"><span class="k">Without the controller<span class="rowhint">What the button does itself then.</span></span><span class="v"><button class="btn sm ghost">The same</button></span></div>
+<div class="attr kf"><span class="k">Without the controller<span class="rowhint">What the button does itself then.</span></span><span class="v"><button class="btn sm ghost">The same, usual light</button></span></div>
 <div class="foot"><span class="spacer"></span><button class="btn ghost">Cancel</button>
 <button class="btn primary" disabled="">Save</button>
 </div>
@@ -363,6 +363,33 @@ td { padding: 8px 14px; border-bottom: 1px solid var(--border-soft); height: 40p
 </div>
 </aside>
 </div>
+</div>
+
+  <div class="state-label"><span>Lamps dimmed one way, without a room</span><span class="ln"></span></div>
+  <!-- Offered for a hold only. A lit lamp changes while the key is held; «Dim up»
+       lights a dark one from its minimum, «Dim down» puts nothing out. Whether it is
+       lit is asked of the first lamp for all of them. Under «Commands…» the same two
+       are plain lists that repeat, and a list that differs from them stays there. -->
+<div class="stack"><aside class="card"><header><h3 tabindex="-1">K1 · hold</h3><span class="spacer"></span><span class="g" aria-hidden="true"><i class="long"></i></span></header>
+<div class="attr kf"><span class="k">Action</span><span class="v"><select class="sel" aria-label="Action"><option value="none">Nothing</option><optgroup label="Room"><option value="room">Room light</option><option value="dimup">Dim up</option><option value="dimdown">Dim down</option><option value="dim">Dim, other way each time</option><option value="goodnight">Good night</option><option value="goodmorning">Good morning</option></optgroup><optgroup label="Actions"><option value="toggle">On / off</option><option value="level">On at a level</option><option value="off">Off</option><option value="scene">Scene</option><option value="cct">Colour temperature</option><option value="colour">Colour</option><option value="lamps-dimup" selected="">Dim up</option><option value="lamps-dimdown">Dim down</option><option value="lamps-dim">Dim, other way each time</option><option value="command">Commands…</option><option value="timer">On, then off by itself</option><option value="cycle">Next scene</option><option value="away">All off, leaving home</option></optgroup><optgroup label="Rules"><option value="own">Rule as text…</option></optgroup></select></span></div>
+<div class="attr kf"><span class="k">Lamps</span><span class="v"><span class="tg">торшер<button aria-label="Remove торшер">×</button>
+</span><select class="sel" aria-label="Add lamps"><option value="" selected="">+ add</option><optgroup label="Groups"><option value="g3">кухня</option><option value="g4">коридор</option><option value="g5">спальня</option></optgroup><optgroup label="Lamps"><option value="s1">люстра</option><option value="s8">стол</option><option value="s9">бра</option><option value="s3">ночник</option></optgroup><optgroup label="Everything"><option value="all">all lamps</option></optgroup></select></span></div>
+<div class="attr kf"><span class="k">Without the controller<span class="rowhint">What the button does itself then.</span></span><span class="v"><button class="btn sm ghost">The same</button></span></div>
+<div class="foot"><span class="spacer"></span><button class="btn ghost">Cancel</button>
+<button class="btn primary" disabled="">Save</button>
+</div>
+</aside>
+<aside class="card"><header><h3 tabindex="-1">K2 · hold · without the controller</h3><span class="spacer"></span><span class="g" aria-hidden="true"><i class="long"></i></span></header>
+<div class="attr kf"><span class="k">Same as with the controller<span class="rowhint">Set here, so it no longer follows the action.</span></span><span class="v"><button class="selchip" aria-pressed="false">yes</button><button class="selchip" aria-pressed="true">no</button></span></div>
+<div class="attr kf"><span class="k">Action<span class="rowhint">The button does it itself, only when the controller does not answer.</span></span><span class="v"><select class="sel" aria-label="Action"><option value="none">Nothing</option><optgroup label="Actions"><option value="toggle">On / off</option><option value="level">On</option><option value="off">Off</option><option value="scene">Scene</option><option value="cct">Colour temperature</option><option value="colour">Colour</option><option value="lamps-dimup">Dim up</option><option value="lamps-dimdown" selected="">Dim down</option><option value="lamps-dim">Dim, other way each time</option><option value="command">Commands…</option></optgroup></select></span></div>
+<div class="attr kf"><span class="k">Lamps</span><span class="v"><span class="tg">торшер<button aria-label="Remove торшер">×</button>
+</span><select class="sel" aria-label="Add lamps"><option value="" selected="">+ add</option><optgroup label="Groups"><option value="g3">кухня</option><option value="g4">коридор</option><option value="g5">спальня</option></optgroup><optgroup label="Lamps"><option value="s1">люстра</option><option value="s8">стол</option><option value="s9">бра</option><option value="s3">ночник</option></optgroup><optgroup label="Everything"><option value="all">all lamps</option></optgroup></select></span></div>
+<div class="attr kf"><span class="k">DALI frames</span><span class="v"><button class="btn sm ghost" aria-expanded="false">Show</button>
+</span></div>
+<div class="foot"><span class="spacer"></span><button class="btn ghost">Cancel</button>
+<button class="btn primary" disabled="">Save</button>
+</div>
+</aside>
 </div>
 
   <div class="state-label"><span>A button that always acts itself: only what it sends</span><span class="ln"></span></div>

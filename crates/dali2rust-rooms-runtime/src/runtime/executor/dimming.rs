@@ -10,12 +10,11 @@ use crate::runtime::passes::Way;
 
 impl Executor {
     pub(super) fn hold(&mut self, key: KeyAddress, verb: RoomVerb, made: ButtonEvent, seen: &Seen) {
-        let repeat = if made == ButtonEvent::LongPressRepeat { self.holds.repeat(&key, seen.now_ms) } else { Repeat::NotHeld };
-        match (made, repeat) {
-            (ButtonEvent::LongPressStop, _) => self.holds.let_go(&key),
-            (_, Repeat::PutAside) => {}
-            (_, Repeat::Held) => self.keep_dimming(&key, seen),
-            (_, Repeat::NotHeld) => self.start_dimming(key, verb, seen),
+        let is_repeat = made == ButtonEvent::LongPressRepeat;
+        match if is_repeat { self.holds.repeat((&key, seen.room), verb, seen.now_ms) } else { Repeat::NotHeld } {
+            Repeat::PutAside => {}
+            Repeat::Held => self.keep_dimming(&key, seen),
+            Repeat::NotHeld => self.start_dimming(key, verb, seen),
         }
     }
 
@@ -29,12 +28,13 @@ impl Executor {
             return;
         }
         self.passes.stop(seen.room);
-        if verb == RoomVerb::DimUp && !seen.is_lit() {
+        if seen.is_lit() {
+            self.the_room_moved_otherwise(seen.room);
+            self.keep_dimming(&key, seen);
+        } else if verb == RoomVerb::DimUp {
             let column = self.column(&seen.light, seen.room, verb);
             self.holds.tell(&key, DimStep::OutOfTheDark, &seen.light.targets_of(column), seen.now_ms);
-            return;
         }
-        self.keep_dimming(&key, seen);
     }
 
     fn keep_dimming(&mut self, key: &KeyAddress, seen: &Seen) {
@@ -46,8 +46,8 @@ impl Executor {
         if matches!(dim.step, DimStep::By(_)) {
             publish_or_drop(&self.publisher, BusChannel::Commands, self.frame(None, command), "rooms-dim");
         } else if self.require(command) {
-            let (lights, fade_ms) = self.lights_of(dim.target);
-            self.asked.note(lights, true, now_ms + u64::from(fade_ms) + READ_LATER_MS);
+            let (lights, _) = self.lights_of(dim.target);
+            self.asked.note(lights, true, now_ms + READ_LATER_MS);
         }
     }
 

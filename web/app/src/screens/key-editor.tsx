@@ -271,12 +271,13 @@ const listed = <T extends Does>(choices: readonly (readonly [T, string])[]) => c
 interface ActionPickProps {
   gesture: string
   draft: KeyDraft
+  stored: KeyAction | null
   asList: boolean
   lights: Lights
   pick: (does: Does) => void
 }
 
-function ActionPick({ gesture, draft, asList, lights, pick }: ActionPickProps) {
+function ActionPick({ gesture, draft, stored, asList, lights, pick }: ActionPickProps) {
   const held = asList ? 'commands' : choiceOf(draft.action)
   const does = draft.room ? roomChoice(draft.room) : held
   if (isTurn(gesture)) {
@@ -290,7 +291,7 @@ function ActionPick({ gesture, draft, asList, lights, pick }: ActionPickProps) {
   const rooms = isThereARoom || draft.room ? roomChoicesFor(gesture, isThereARoom) : []
   const groups = [
     { label: 'Room', options: listed(rooms) },
-    { label: 'Actions', options: listed(choicesFor(gesture, held)) },
+    { label: 'Actions', options: listed(choicesFor(gesture, [held, choiceOf(stored)])) },
     { label: 'Rules', options: listed([['rule', 'Rule as text…']]) },
   ]
   return (
@@ -414,18 +415,19 @@ function ActionForm({
 }) {
   const { room } = draft
   const action = room ? null : draft.action
-  const [chosenAsList, setAsList] = useState(false)
+  const stored = row?.action ?? null
+  const [chosenAsList, setAsList] = useState(() => choiceOf(draft.action) === 'commands')
   const asList = chosenAsList && action?.kind === 'commands'
   const act = (next: KeyAction | null) => change({ ...draft, room: null, action: next })
   const pick = (does: Does) => {
     if (does === 'rule') return leave(() => writeRule(place, name))
     if (ROOM_CHOICES.has(does)) return change({ ...draft, action: null, room: roomFor(does as RoomChoice, room, lights.rooms[0]?.id) })
     setAsList(does === 'commands')
-    act(actionOf(does as Choice, action))
+    act(does === 'night' && stored?.kind === does ? stored : actionOf(does as Choice, action))
   }
   return (
     <>
-      <ActionPick gesture={place.gesture} draft={draft} asList={asList} lights={lights} pick={pick} />
+      <ActionPick gesture={place.gesture} draft={draft} stored={stored} asList={asList} lights={lights} pick={pick} />
       {room && <RoomForm room={room} lights={lights} change={(next) => change({ ...draft, room: next })} />}
       {action && <LampsField action={action} asList={asList} change={act} lights={lights} />}
       {action && (asList || oneWayOf(action) === null) && <Operands gesture={place.gesture} action={action} change={act} lights={lights} />}
@@ -581,7 +583,7 @@ function OwnForm(props: Omit<AloneProps, 'row'> & { hint: string }) {
 }
 
 function PressForm({ gesture, draft, hint, change, lights }: Omit<AloneProps, 'row'> & { hint: string }) {
-  const [asList, setAsList] = useState(false)
+  const [asList, setAsList] = useState(() => deedChoice(draft.deed) === 'commands')
   const put = (deed: ButtonDeed | null) => change({ ...draft, same: false, deed })
   const choose = (choice: DeedChoice) => {
     setAsList(choice === 'commands')
@@ -767,8 +769,10 @@ export function KeyEditor({
     card.current?.scrollIntoView({ block: 'nearest' })
     heading.current?.focus({ preventScroll: true })
   }, [picked])
+  const [formAge, renew] = useState(0)
   const done = () => {
     setDraft(null)
+    renew((age) => age + 1)
     document.querySelector<HTMLElement>('.krow[aria-current="true"]')?.focus()
   }
   const draft = kept ?? draftOf(row)
@@ -792,7 +796,7 @@ export function KeyEditor({
         <span class="spacer" />
         <Shape shape={shape} />
       </header>
-      <fieldset disabled={busy || locked}>
+      <fieldset key={formAge} disabled={busy || locked}>
         {itself && (
           <OwnForm
             gesture={place.gesture}
