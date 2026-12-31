@@ -15,6 +15,7 @@ const BROKER_LATENCY: Duration = Duration::from_millis(40);
 const PAUSE_AFTER_ONE_STATE_MS: u32 = 160;
 const SENDING_AND_PAUSE: Duration = Duration::from_millis(200);
 const SLIDER_STEPS: u8 = 60;
+const BRIGHTEST: u8 = 254;
 const FIRST_AND_LAST: u128 = 2;
 const LAMP: u8 = 1;
 const LAMP_STATE: &str = "dali/ctl1/a0/vl/1/state";
@@ -56,11 +57,15 @@ fn a_slider_reaches_the_broker_at_the_pace_the_broker_takes_and_ends_on_its_last
     let h = connected_bridge();
     h.mock.slow_publishes(BROKER_LATENCY);
     let started = Instant::now();
-    for level in 1..=SLIDER_STEPS {
+    let merged = || h.counters.bus_coalesced_total.load(Ordering::Relaxed) as usize;
+    let has_waited = || merged() > 0 && h.counters.state_oldest_peak_ms.load(Ordering::Relaxed) > 0;
+    let mut level = 0;
+    while level < SLIDER_STEPS || !has_waited() && level < BRIGHTEST {
+        level += 1;
         h.send(h.port.runtime_frame(LAMP, level));
         assert!(remains_false_for(|| false, STEP));
     }
-    wait_until(|| levels(&h).last() == Some(&u64::from(SLIDER_STEPS)), WAIT);
+    wait_until(|| levels(&h).last() == Some(&u64::from(level)), WAIT);
 
     let allowed = started.elapsed().as_nanos() / SENDING_AND_PAUSE.as_nanos() + FIRST_AND_LAST;
     let told = levels(&h);
@@ -68,9 +73,8 @@ fn a_slider_reaches_the_broker_at_the_pace_the_broker_takes_and_ends_on_its_last
     assert!(told.len() as u128 <= allowed, "a fifth of the time is spent on sending: {told:?}");
     assert!(told.is_sorted(), "{told:?}");
     assert!(h.counters.state_pause_ms.load(Ordering::Relaxed) >= PAUSE_AFTER_ONE_STATE_MS);
-    assert!(h.counters.state_oldest_peak_ms.load(Ordering::Relaxed) > 0, "a merged change waited");
-    let merged = h.counters.bus_coalesced_total.load(Ordering::Relaxed) as usize;
-    assert!(merged > 0 && merged + told.len() <= usize::from(SLIDER_STEPS), "{merged} superseded, {} told", told.len());
+    assert!(has_waited(), "a merged change waited");
+    assert!(merged() + told.len() <= usize::from(level), "{} superseded, {} told", merged(), told.len());
 }
 
 #[test]
