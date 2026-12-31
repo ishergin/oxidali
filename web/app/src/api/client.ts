@@ -1,5 +1,6 @@
 import { signal } from '@preact/signals'
 
+import { isOver } from '../format'
 import { subscribe as subscribeWs } from './ws'
 import type {
   ButtonCandidate,
@@ -105,6 +106,8 @@ import type {
   ConfigSliceRow,
   Room,
   RoomBody,
+  RoomFade,
+  RoomFadeRequest,
   RoomKey,
   RoomList,
 } from './types'
@@ -185,8 +188,6 @@ const partsPath = (kind: ClusterRecordKind) => (kind === 'channel' ? 'channel-pa
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
-const TERMINAL = new Set(['succeeded', 'failed', 'timed_out', 'cancelled'])
-
 export async function awaitOperation(
   accepted: OperationAccepted,
   onUpdate?: (op: Operation) => void,
@@ -237,7 +238,7 @@ async function pollOperation(
   let recordSeen = false
   for (;;) {
     const seen = pushed.latest()
-    if (seen && TERMINAL.has(seen.status)) {
+    if (seen && isOver(seen)) {
       const full = await fetchOperation(accepted.operation_id)
       if (!full) return seen
       onUpdate?.(full)
@@ -256,7 +257,7 @@ async function pollOperation(
       throw e
     }
     onUpdate?.(op)
-    if (TERMINAL.has(op.status)) return op
+    if (isOver(op)) return op
     if (Date.now() > deadline) return op
   }
 }
@@ -374,6 +375,8 @@ export const api = {
   addRoom: (name: string) => post<Room>('/rooms', { name }),
   saveRoom: (id: number, body: RoomBody) => put<Room>(`/rooms/${id}`, body),
   deleteRoom: (id: number, revision: number) => delWith<{ keys: RoomKey[] }>(`/rooms/${id}`, { revision }),
+  roomFade: (id: number) => get<RoomFade>(`/rooms/${id}/fade`),
+  writeRoomFade: (id: number, body: RoomFadeRequest) => post<OperationAccepted>(`/rooms/${id}/fade`, body),
   night: () => get<Night>('/night'),
   saveNight: (settings: NightSettings) => put<Night>('/night', settings),
   turnNight: (way: 'begin' | 'end', where: NightWhere) => post<Night>(`/night/${way}`, where),

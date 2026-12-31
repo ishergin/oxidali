@@ -4,6 +4,7 @@ use dali2rust_api::confirmation_bridge::PendingConfirmationSlots;
 use dali2rust_api::http::app::{AppBuilder, RouteKey};
 use dali2rust_api::http::dispatcher::{ApiBusContext, CorrelationIdAllocator};
 use dali2rust_api::http::handlers::night::{NightHandler, NightRoute};
+use dali2rust_api::http::handlers::room_fade::{RoomFadeHandler, RoomFadeRoute};
 use dali2rust_api::http::handlers::rooms::{RoomsHandler, RoomsRoute};
 use dali2rust_api::http::handler::ApiHandler;
 use dali2rust_api::http::handlers::adapters::{
@@ -105,6 +106,7 @@ use dali2rust_api::http::router::Router;
 use dali2rust_views::http::stats_state::StatsHttpState;
 use dali2rust_bus::{BusConfig, BusId, BusPublisher};
 use dali2rust_domain::registry::{HclHoldsPort, HclOverrideReadPort, OperationReadPort};
+use dali2rust_domain::rooms::RoomFadeReadPort;
 use dali2rust_operations_runtime::OperationTrackerHttpRead;
 use dali2rust_platform::clock::Uptime;
 
@@ -319,6 +321,7 @@ pub(super) struct RouterParts {
         Arc<dyn dali2rust_api::http::handlers::controller::ControllerSummarySource>,
     pub(super) rules: RulesHttpDeps,
     pub(super) rooms: RoomsHttpState,
+    pub(super) room_fade: Arc<dyn RoomFadeReadPort>,
 }
 
 pub(super) fn build_app_router(
@@ -350,6 +353,7 @@ pub(super) fn build_app_router(
     let builder = wire_input_device_keys(builder, bus, registry, &parts.rules.keys);
     let builder = wire_rules(builder, bus, &parts.rules);
     let builder = wire_night(wire_rooms(builder, bus, &parts.rooms), bus, &parts.rooms);
+    let builder = wire_room_fade(builder, bus, (&parts.rooms, &parts.room_fade), &op_read);
     let builder = wire_settings_and_lamps(builder, bus, registry, (&redundancy_read, &presence));
     let builder = wire_cluster_records(builder, bus, &registry.cluster, (&cluster_info, &relay, &cluster_lamps));
     let builder = wire_cluster_lamp_commands(builder, bus, registry, (&cluster_info, &cluster_lamps));
@@ -782,6 +786,22 @@ fn wire_night(builder: AppBuilder, bus: &HttpBusDispatch, state: &RoomsHttpState
 fn wire_rooms(builder: AppBuilder, bus: &HttpBusDispatch, state: &RoomsHttpState) -> AppBuilder {
     let handler = |route| Box::new(RoomsHandler::new(api_bus_context(bus), state.clone(), route));
     ROOMS_ROUTES.iter().fold(builder, |builder, (key, route)| builder.with_handler(*key, handler(*route)))
+}
+
+#[inline(never)]
+fn wire_room_fade(
+    builder: AppBuilder,
+    bus: &HttpBusDispatch,
+    (state, fade): (&RoomsHttpState, &Arc<dyn RoomFadeReadPort>),
+    operations: &Arc<dyn OperationReadPort>,
+) -> AppBuilder {
+    let handler = |route| {
+        let (state, fade, operations) = (state.clone(), Arc::clone(fade), Arc::clone(operations));
+        Box::new(RoomFadeHandler { bus: api_bus_context(bus), state, fade, operations, route })
+    };
+    builder
+        .with_handler(RouteKey::RoomFadeGet, handler(RoomFadeRoute::Get))
+        .with_handler(RouteKey::RoomFadeWrite, handler(RoomFadeRoute::Write))
 }
 
 #[inline(never)]

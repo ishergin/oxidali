@@ -18,7 +18,7 @@ use dali2rust_domain::registry::{
 use super::apply_orchestrator_worker::ApplyWorker;
 use super::apply_pacing::{
     pace_cells, publish_terminal_signal, publish_with_backoff, pump_events_until, AbortCause, CellWait, Failure,
-    RunState, WaitStep, CELL_OUTCOME_TIMEOUT_MS,
+    RunState, WaitStep, CELL_OUTCOME_TIMEOUT_MS, PREEMPT_RETRIES,
 };
 
 pub const CLUSTER_GROUP_UNKNOWN: &str = "cluster_group_unknown";
@@ -28,7 +28,6 @@ pub const CLUSTER_LAMPS_NO_MATRIX: &str = "cluster_lamps_no_matrix";
 
 const ALL_GROUPS: u16 = u16::MAX;
 
-pub const PROBE_PREEMPT_RETRIES: u8 = 16;
 
 pub(crate) struct LampsPorts<'a> {
     pub(crate) parts: &'a dyn ClusterLampsApplyReadPort,
@@ -208,7 +207,7 @@ fn choose_group(ports: &LampsPorts<'_>, run: &RunState<'_>, request: &ClusterLam
 
 fn probe(run: &RunState<'_>, adapter: u8, group: u8) -> Result<GroupPresence, Stop> {
     let mut presence = probe_once(run, adapter, group)?;
-    for _ in 0..PROBE_PREEMPT_RETRIES {
+    for _ in 0..PREEMPT_RETRIES {
         if presence != GroupPresence::Preempted {
             break;
         }

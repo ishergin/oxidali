@@ -51,6 +51,7 @@ import type { Lights } from './key-names'
 import { leftOut, leftOutText } from './key-room-view'
 import { SentFrames } from './key-sent-row'
 import { aloneSentence, aloneText, deedOf, followsOnceSaved, hasWork, isTurn, placeName, roomCalled, rulesText, simpleOf, targetName, turnDeed, turnOf } from './key-view'
+import { HowFast } from './room-fade'
 
 const DEFAULT_LEVEL = 200
 const MAX_SECONDS = 86_400
@@ -366,7 +367,7 @@ function NightForm({ verb, ...props }: RoomFormProps & { verb: NightVerb }) {
 }
 
 function RoomForm(props: RoomFormProps) {
-  const { room, change } = props
+  const { room, lights, change } = props
   if (turnsTheNight(room.verb)) return <NightForm {...props} verb={room.verb} />
   const dims = dimsTheRoom(room.verb) ? DIM_HINTS[room.verb] : null
   const usual = room.verb === 'usual_on'
@@ -376,6 +377,7 @@ function RoomForm(props: RoomFormProps) {
       <Field k="Room" hint={dims ?? undefined}>
         <RoomSelect {...props} />
       </Field>
+      {dims !== null && room.room_id !== null && <HowFast key={room.room_id} roomId={room.room_id} name={roomCalled(room.room_id, lights.names)} />}
       {dims === null && (
         <Field k="The key" hint={way === 'on' ? 'Only on, in a lit room: every lamp goes back to its level in the table.' : undefined}>
           <Chips

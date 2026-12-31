@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::key_actions::{named, KeyTarget, MAX_LEVEL};
 
+mod fade;
 mod lamps;
 pub mod night;
 mod ordinary;
@@ -15,6 +16,7 @@ mod table;
 
 use night::NightBegins;
 
+pub use fade::{FadeOfRooms, LampFade, LampFadesReadPort, RoomFade, RoomFadeReadPort};
 pub use lamps::{AdapterLamps, LampSet, RoomLamp, RoomLamps, RoomLampsReadPort};
 pub use ordinary::NoOrdinaryAction;
 pub use pass::{Column, RoomLight, RoomSightReadPort, Sight, TimedCommand};

@@ -66,6 +66,8 @@ import { useLive } from '../hooks'
 import { nav } from '../router'
 import { errorMessage, mutate, notify, opCommitted, runOp } from '../toast'
 import { productGtin } from './device-product'
+import { ExtendedFade } from './fade-fields'
+import { FADE_RATES, FADE_TIMES, timeText } from './fade-view'
 import {
   hasEditableLeaf,
   LUMINAIRE_NUMBER_ROWS,
@@ -73,6 +75,7 @@ import {
   LuminaireEditor,
   type LuminaireNumberRowSpec,
 } from './luminaire-editor'
+import { RoomOfTheLamp } from './room-fade'
 
 const ALL_ATTRIBUTE_GROUPS: AttributeGroup[] = [
   'runtime_status',
@@ -203,26 +206,16 @@ interface WritableField {
   tcOnly?: boolean
   dt6Only?: boolean
   options?: { value: number; label: string }[]
+  extendedFade?: boolean
 }
 
 const FADE_TIME_OPTIONS: { value: number; label: string }[] = [
   { value: 0, label: '0 — extended fade time' },
-  { value: 700, label: '0.7 s' },
-  { value: 1000, label: '1.0 s' },
-  { value: 1400, label: '1.4 s' },
-  { value: 2000, label: '2.0 s' },
-  { value: 2800, label: '2.8 s' },
-  { value: 4000, label: '4.0 s' },
-  { value: 5700, label: '5.7 s' },
-  { value: 8000, label: '8.0 s' },
-  { value: 11300, label: '11.3 s' },
-  { value: 16000, label: '16.0 s' },
-  { value: 22600, label: '22.6 s' },
-  { value: 32000, label: '32.0 s' },
-  { value: 45300, label: '45.3 s' },
-  { value: 64000, label: '64.0 s' },
-  { value: 90500, label: '90.5 s' },
+  ...FADE_TIMES.map(([value, label]) => ({ value, label })),
 ]
+const FADE_RATE_OPTIONS = FADE_RATES.map(([value, text]) => ({ value, label: `${value} — ${text}, dim to full` }))
+const EXTENDED_LOOK = { number: 'n', by: 'by', unit: 'sel attr-enum' }
+const EXTENDED_DIRTY_LOOK = { number: 'n dirty', by: 'by', unit: 'sel attr-enum dirty' }
 const DIMMING_CURVE_OPTIONS: { value: number; label: string }[] = [
   { value: 0, label: '0 — standard logarithmic' },
   { value: 1, label: '1 — linear' },
@@ -233,16 +226,16 @@ const WRITABLE_FIELDS: WritableField[] = [
   { field: 'power_on_level', label: 'Power-on level' },
   { field: 'system_failure_level', label: 'System failure level' },
   { field: 'fade_time_ms', label: 'Fade time', options: FADE_TIME_OPTIONS },
-  { field: 'fade_rate', label: 'Fade rate' },
-  { field: 'min_level', label: 'Min arc level' },
-  { field: 'max_level', label: 'Max arc level' },
   {
     field: 'extended_fade_time_ms',
     label: 'Extended fade time',
-    unit: 'ms',
     section: 'extended',
     attrKey: 'fade_time_ms',
+    extendedFade: true,
   },
+  { field: 'fade_rate', label: 'Fade rate', options: FADE_RATE_OPTIONS },
+  { field: 'min_level', label: 'Min arc level' },
+  { field: 'max_level', label: 'Max arc level' },
   {
     field: 'dimming_curve',
     label: 'Dimming curve',
@@ -995,7 +988,14 @@ export function DeviceDetail({ short, tab: rawTab }: { short: number; tab?: stri
               <div class="attr" key={field}>
                 <span class="k">{label}</span>
                 <span class="v">
-                  {wf.options ? (
+                  {wf.extendedFade ? (
+                    <ExtendedFade
+                      ms={shown === '' ? null : Number(shown)}
+                      untold={server === '' ? '— not read' : null}
+                      look={dirty ? EXTENDED_DIRTY_LOOK : EXTENDED_LOOK}
+                      change={(ms) => setEdits({ ...edits, [field]: ms === null ? server : String(ms) })}
+                    />
+                  ) : wf.options ? (
                     <select
                       class={`sel attr-enum${dirty ? ' dirty' : ''}`}
                       value={shown}
@@ -1032,9 +1032,10 @@ export function DeviceDetail({ short, tab: rawTab }: { short: number; tab?: stri
                     class="note"
                     title="IEC 62386-102: extended fade time applies only while fade time = 0"
                   >
-                    dormant while fade time ≠ 0
+                    {Number(shown) > 0 && `${timeText(Number(shown))} · `}dormant while fade time ≠ 0
                   </span>
                 )}
+                {wf.extendedFade && !dormant && Number(shown) > 0 && <span class="note">{timeText(Number(shown))}</span>}
                 {field === 'tc_warmest_mirek' && (
                   <span
                     class="note"
@@ -1054,6 +1055,7 @@ export function DeviceDetail({ short, tab: rawTab }: { short: number; tab?: stri
               </div>
             )
           })}
+          <RoomOfTheLamp short={short} />
           <ObservedRow
             k={
               <>

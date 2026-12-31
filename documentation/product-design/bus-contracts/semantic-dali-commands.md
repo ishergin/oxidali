@@ -127,7 +127,7 @@ target-state, а непривязанная даёт `vl_unbound`. Recall-фак
 [`physical-devices.md`](../rest-api/resources/physical-devices.md) §write-attributes),
 каждый — отдельной записью с readback'ом; `DaliAttributesWrittenEvent` несёт
 подтверждённые значения и ошибку исполнения и публикуется на каждую исполненную запись,
-даже когда ничего не подтвердилось. `refusal_fails` (его ставит ячейка политики)
+даже когда ничего не подтвердилось. `refusal_fails` (его ставят ячейки политики и плавности)
 делает ошибкой `verify_failed` отказ поля, которое подтверждается точным совпадением
 read-back'а: уровни power-on и system-failure, fade time, fade rate и extended fade, а
 min/max — только когда ответы так и не устоялись. Устойчивый кламп min/max — это

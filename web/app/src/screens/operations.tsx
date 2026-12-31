@@ -45,8 +45,14 @@ function buckets(op: Operation): Bucket[] {
 
 type OutcomeRow = ApplyOutcome & { bucket: string }
 
+function lampCell(o: OutcomeRow): string {
+  if ('virtual_lamp_id' in o) return `VL ${pad2(o.virtual_lamp_id)}`
+  if (!('scope' in o)) return '—'
+  return o.scope === 'virtual_lamp' ? `VL ${pad2(o.id)}` : `channel ${o.id}`
+}
+
 function shortAddressCell(o: OutcomeRow): string {
-  const sa = 'short_address' in o ? o.short_address : o.physical_short_address
+  const sa = 'physical_short_address' in o ? o.physical_short_address : 'short_address' in o ? o.short_address : null
   return sa != null ? `SA ${pad2(sa)}` : '—'
 }
 
@@ -141,9 +147,7 @@ function OpDetail({ op }: { op: Operation }) {
           <tbody>
             {rows.map((o, i) => (
               <tr key={i}>
-                <td class="mono">
-                  {'virtual_lamp_id' in o ? `VL ${pad2(o.virtual_lamp_id)}` : '—'}
-                </td>
+                <td class="mono">{lampCell(o)}</td>
                 <td class="mono">{'group_id' in o ? `G${o.group_id}` : '—'}</td>
                 {'action' in o ? (
                   <td class={o.action === 'remove' ? 'act-rm' : 'act-add'}>{o.action}</td>

@@ -14,11 +14,12 @@ use dali2rust_contracts::msg::{
 use dali2rust_contracts::msg::{
     BusCommandPayload, BusEventPayload, CompactErrorPayload, DaliAttributeReadOutcomesEvent,
     DaliAttributesWrittenEvent, DaliGroupMembershipProgrammedEvent, DaliSceneProgrammedEvent, ErrorCode, OperationStatus,
-    OperationType, OperationWorkerSignal, SceneProgramAction,
+    OperationType, OperationWorkerSignal, NO_EXTENDED_FADE_TIME, RoomFadeExtended, RoomFadeLight, RoomFadeOutcomeEvent, SceneProgramAction,
 };
 use dali2rust_contracts::SOURCE_ID_UNSPECIFIED;
 use dali2rust_domain::registry::{
-    OperationPolicyApplyOutcomeView, OperationPolicyApplyResultView, MAX_SHORT_ADDRESSES,
+    OperationPolicyApplyOutcomeView, OperationPolicyApplyResultView, OperationRoomFadeOutcomeView,
+    OperationRoomFadeResultView, MAX_SHORT_ADDRESSES,
     VIRTUAL_LAMP_COUNT,
 };
 use dali2rust_domain::registry::{
@@ -74,6 +75,9 @@ pub enum FailCause {
     Undelivered,
     Reported,
 }
+
+const LAMP_SCOPE: &str = "virtual_lamp";
+const CHANNEL_SCOPE: &str = "cluster_channel";
 
 const MAX_APPLY_DETAIL_ROWS: usize = 128;
 
@@ -262,6 +266,9 @@ struct PolicyApplyAccumulator {
     seen_shorts: u64,
 }
 
+#[derive(Clone, Default)]
+struct RoomFadeAccumulator(OperationRoomFadeResultView);
+
 fn push_capped<T>(list: &mut Vec<T>, outcome: T) {
     if list.len() < MAX_APPLY_DETAIL_ROWS {
         list.push(outcome);
@@ -281,6 +288,7 @@ enum OperationDetailState {
     HaDiscovery(dali2rust_domain::registry::OperationHaDiscoveryResultView),
     ClusterRelay(OperationClusterRelayResultView),
     ClusterLamps(ClusterLampsAccumulator),
+    RoomFade(RoomFadeAccumulator),
 }
 
 #[derive(Clone, Default)]
@@ -353,6 +361,7 @@ pub struct OperationTrackerInner {
     pending_group_apply: PendingMap<Vec<DaliGroupMembershipProgrammedEvent>>,
     pending_scene_apply: PendingMap<Vec<DaliSceneProgrammedEvent>>,
     pending_policy_apply: PendingMap<Vec<DaliAttributesWrittenEvent>>,
+    pending_room_fade: PendingMap<Vec<RoomFadeOutcomeEvent>>,
     pending_attribute_read: PendingMap<OperationAttributeReadOutcomesView>,
     pending_identify: PendingMap<OperationIdentifyResultView>,
     pending_address_change: PendingMap<OperationAddressChangeResultView>,
@@ -378,6 +387,7 @@ impl OperationTrackerInner {
             pending_group_apply: HashMap::new(),
             pending_scene_apply: HashMap::new(),
             pending_policy_apply: HashMap::new(),
+            pending_room_fade: HashMap::new(),
             pending_attribute_read: HashMap::new(),
             pending_identify: HashMap::new(),
             pending_address_change: HashMap::new(),
@@ -405,6 +415,7 @@ impl OperationTrackerInner {
             pending_group_apply,
             pending_scene_apply,
             pending_policy_apply,
+            pending_room_fade,
             pending_attribute_read,
             pending_identify,
             pending_address_change,
@@ -417,6 +428,7 @@ impl OperationTrackerInner {
         f(pending_group_apply);
         f(pending_scene_apply);
         f(pending_policy_apply);
+        f(pending_room_fade);
         f(pending_attribute_read);
         f(pending_identify);
         f(pending_address_change);
@@ -509,6 +521,7 @@ impl OperationDetailState {
             OperationType::ClusterLamps => Self::ClusterLamps(ClusterLampsAccumulator::begun()),
             OperationType::SceneApply => Self::SceneApply(SceneApplyAccumulator::default()),
             OperationType::PolicyApply => Self::PolicyApply(PolicyApplyAccumulator::default()),
+            OperationType::RoomFade => Self::RoomFade(RoomFadeAccumulator::default()),
             _ => Self::None,
         }
     }
@@ -527,6 +540,7 @@ impl OperationDetailState {
             OperationDetailState::PolicyApply(result) => {
                 Some(OperationApplyResultView::PolicyApply(result.result_view()))
             }
+            OperationDetailState::RoomFade(result) => Some(OperationApplyResultView::RoomFade(result.0.clone())),
             OperationDetailState::Identify(result) => {
                 Some(OperationApplyResultView::Identify(result.clone()))
             }
@@ -932,6 +946,9 @@ fn flush_begin_backlog(
     }
     if matches!(op_type, OperationType::PolicyApply) {
         flush_pending_apply_outcomes::<PolicyApplyAccumulator>(out, guard, corr);
+    }
+    if matches!(op_type, OperationType::RoomFade) {
+        flush_pending_apply_outcomes::<RoomFadeAccumulator>(out, guard, corr);
     }
     if matches!(op_type, OperationType::AttributeRead) {
         if let Some(entry) = guard.pending_attribute_read.remove(&corr) {
@@ -1389,6 +1406,58 @@ impl ApplyFamily for PolicyApplyAccumulator {
     }
 }
 
+impl ApplyFamily for RoomFadeAccumulator {
+    type Body = RoomFadeOutcomeEvent;
+    type Outcome = OperationRoomFadeOutcomeView;
+    const SKIP: ErrorCode = ErrorCode::UnsupportedCapability;
+
+    fn from_detail(detail: &mut OperationDetailState) -> Option<&mut Self> {
+        match detail {
+            OperationDetailState::RoomFade(result) => Some(result),
+            _ => None,
+        }
+    }
+
+    fn pending(inner: &mut OperationTrackerInner) -> &mut PendingMap<Vec<Self::Body>> {
+        &mut inner.pending_room_fade
+    }
+
+    fn already_counted(&mut self, _body: &Self::Body) -> bool {
+        false
+    }
+
+    fn outcome_view(body: &Self::Body) -> Self::Outcome {
+        let (scope, adapter_id, id, short_address) = match body.light {
+            RoomFadeLight::Lamp { registry_adapter_id, virtual_lamp_id, short_address } => {
+                (LAMP_SCOPE, Some(registry_adapter_id), virtual_lamp_id, short_address)
+            }
+            RoomFadeLight::Channel(number) => (CHANNEL_SCOPE, None, number, None),
+        };
+        let absent = (body.extended == RoomFadeExtended::Absent).then_some(NO_EXTENDED_FADE_TIME);
+        OperationRoomFadeOutcomeView {
+            scope: scope.to_string(),
+            adapter_id,
+            id,
+            short_address,
+            reason: body.error.as_ref().map(|error| error.message.as_str()).or(absent).map(str::to_string),
+            extended_waits: body.extended == RoomFadeExtended::Waits,
+        }
+    }
+
+    fn error(body: &Self::Body) -> Option<&CompactErrorPayload> {
+        body.error.as_ref()
+    }
+
+    fn bucket_mut(&mut self, _body: &Self::Body, bucket: OutcomeBucket) -> Bucket<'_, Self::Outcome> {
+        let result = &mut self.0;
+        match bucket {
+            OutcomeBucket::Success => (&mut result.written, &mut result.written_total),
+            OutcomeBucket::Skipped => (&mut result.skipped, &mut result.skipped_total),
+            OutcomeBucket::Failed => (&mut result.failed, &mut result.failed_total),
+        }
+    }
+}
+
 fn awaits_policy_outcomes(guard: &OperationTrackerInner, workflow_c: u64) -> bool {
     let policy_apply = |op: &TrackedOp| op.op_type == OperationType::PolicyApply;
     guard.active.get(&workflow_c).is_none_or(policy_apply)
@@ -1502,6 +1571,10 @@ dali2rust_contracts::dispatch_bus_events! {
         if awaits_policy_outcomes(&guard, workflow_c) {
             apply_apply_outcome::<PolicyApplyAccumulator>(out, &mut guard, workflow_c, body);
         }
+    },
+    RoomFadeOutcomeEvent(body) => {
+        let mut guard = lock_tracker(state);
+        apply_apply_outcome::<RoomFadeAccumulator>(out, &mut guard, workflow_c, body);
     },
     DaliAttributeReadOutcomesEvent(body) => {
         let mut guard = lock_tracker(state);
@@ -1830,6 +1903,7 @@ const fn adapter_scoped_key_families(
         OperationType::ClusterLamps => Some(&["cl-lamps"]),
         OperationType::SceneApply => Some(&["scn-apply"]),
         OperationType::PolicyApply => Some(&["policy-apply"]),
+        OperationType::RoomFade => Some(&["room-fade"]),
         OperationType::ButtonFirmwareUpdate => Some(&["btn-fw"]),
         OperationType::CommissioningIdentify => Some(&["comm-ident", "inp-id"]),
         OperationType::CommissioningAddressChange => Some(&["comm-addr", "inp-comm"]),

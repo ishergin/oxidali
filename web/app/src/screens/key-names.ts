@@ -23,7 +23,7 @@ export interface Lights {
   isRoomLit: (id: number) => boolean | null
 }
 
-function shortOf(lamp: VirtualLamp): number | null {
+export function shortOf(lamp: VirtualLamp): number | null {
   return lamp.binding?.physical_short_address ?? null
 }
 

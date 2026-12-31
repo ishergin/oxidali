@@ -1121,7 +1121,16 @@ export interface PolicyApplyOutcome {
   reason?: string
 }
 
-export type ApplyOutcome = GroupApplyOutcome | SceneApplyOutcome | PolicyApplyOutcome
+export interface RoomFadeOutcome {
+  scope: 'virtual_lamp' | 'cluster_channel'
+  adapter_id?: number
+  id: number
+  short_address?: number
+  reason?: string
+  extended_waits?: boolean
+}
+
+export type ApplyOutcome = GroupApplyOutcome | SceneApplyOutcome | PolicyApplyOutcome | RoomFadeOutcome
 
 export interface Operation {
   operation_id: string
@@ -1135,7 +1144,7 @@ export interface Operation {
     programmed_total?: number
     skipped_total?: number
     failed_total?: number
-    written?: (SceneApplyOutcome | PolicyApplyOutcome)[]
+    written?: (SceneApplyOutcome | PolicyApplyOutcome | RoomFadeOutcome)[]
     updated?: SceneApplyOutcome[]
     cleared?: SceneApplyOutcome[]
     written_total?: number
@@ -2026,6 +2035,23 @@ export type RoomVerb = 'toggle' | 'on' | 'off' | 'usual_on' | 'dim' | 'dim_up' |
 export type RoomKey = KeyAddress & { verb: RoomVerb }
 
 export type RoomBody = Omit<Room, 'id' | 'rows' | 'keys'> & { rows: RoomRow[] }
+
+export interface LampFade {
+  adapter_id: number
+  id: number
+  short_address: number | null
+  fade_time_ms: number | null
+  extended_fade_time_ms: number | null
+  has_extended_fade_time: boolean | null
+  fade_rate: number | null
+}
+
+export interface RoomFade {
+  lamps: LampFade[]
+  channels: number[]
+}
+
+export type RoomFadeRequest = Pick<WriteAttributesRequest, 'fade_time_ms' | 'extended_fade_time_ms' | 'fade_rate'>
 
 export interface RoomList {
   limits: { rooms: number; rows: number }

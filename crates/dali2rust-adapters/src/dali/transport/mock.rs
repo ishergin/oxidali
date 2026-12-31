@@ -11,6 +11,8 @@ use dali2rust_platform::dali::{
 use dali2rust_gear_model::device_memory::ButtonMemory;
 
 use super::control_device_banks::{BankLocations, ControlDeviceBanks};
+pub use super::gear_fades::GearFade;
+use super::gear_fades::GearFades;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum ScriptedOutcome {
@@ -51,6 +53,7 @@ struct MockInner {
     frame24_answers: std::collections::HashMap<[u8; 3], u8>,
     banks24: ControlDeviceBanks,
     frame_answers: std::collections::HashMap<u16, Option<u8>>,
+    fades: GearFades,
     frame24_outcomes: std::collections::VecDeque<TransferOutcome>,
     sent_frame_min_idle_us: Vec<u32>,
     sent_frame24_min_idle_us: Vec<u32>,
@@ -85,6 +88,7 @@ impl Default for MockInner {
             frame24_answers: std::collections::HashMap::new(),
             banks24: ControlDeviceBanks::default(),
             frame_answers: std::collections::HashMap::new(),
+            fades: GearFades::default(),
             frame24_outcomes: std::collections::VecDeque::new(),
             sent_frame_min_idle_us: Vec::new(),
             sent_frame24_min_idle_us: Vec::new(),
@@ -275,6 +279,14 @@ impl MockDaliTransport {
 
     pub fn clear_frame24_answers(&self) {
         self.inner.lock().unwrap().frame24_answers.clear();
+    }
+
+    pub fn hold_fade(&self, short_address: u8, fade: GearFade) {
+        self.inner.lock().unwrap().fades.hold(short_address, fade);
+    }
+
+    pub fn held_fade(&self, short_address: u8) -> Option<GearFade> {
+        self.inner.lock().unwrap().fades.of(short_address)
     }
 
     pub fn answer_frame(&self, frame: u16, answer: Option<u8>) {
@@ -696,6 +708,10 @@ impl DaliTransport for MockDaliTransport {
         }
         record_forward_send(&mut g, frame, min_idle_us);
         g.wire.report_own_forward16(frame);
+        let dtr0 = g.dtr[0];
+        if let Some(outcome) = g.fades.hear(frame, dtr0) {
+            return Ok(outcome);
+        }
         if !expects_backward {
             return Ok(TransferOutcome::NoAnswer);
         }

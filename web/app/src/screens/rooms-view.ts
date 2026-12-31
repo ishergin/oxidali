@@ -117,6 +117,9 @@ export const withRooms = (list: RoomList, saved: readonly Room[]): RoomList => (
   rooms: list.rooms.map((one) => saved.find(({ id }) => id === one.id) ?? one),
 })
 
+export const changesLights = (held: Room, now: Room) =>
+  held.rows.length !== now.rows.length || now.rows.some(({ target }) => !held.rows.some((row) => sameLight(row.target, target)))
+
 const asNew = (row: RoomRow): RoomRowRead => ({ ...row, missing: false, elsewhere: [] })
 
 export const withRow = (room: Room, row: RoomRow): Room => ({ ...room, rows: [...room.rows, asNew(row)] })
