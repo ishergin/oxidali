@@ -107,8 +107,8 @@ fn a_primary_that_returns_takes_the_night_before_it_keeps_its_own() {
 fn a_night_the_bus_did_not_take_is_asked_for_again() {
     let mut primary = Board::boot(false, true, Arc::new(InMemorySliceStore::new()));
     let standby = Board::boot(true, false, Arc::new(InMemorySliceStore::new()));
-    let deaf = BusConfig { commands_ingress: 0, ..BusConfig::default() };
-    let (_host, publisher, ()) = BusHost::spawn(deaf, |_| ());
+    let (stopped, publisher, ()) = BusHost::spawn(BusConfig::default(), |_| ());
+    drop(stopped);
     Arc::get_mut(&mut primary).expect("nobody else has it yet").deps.publisher = publisher;
     join(&primary, &standby);
     primary.night.waits();
