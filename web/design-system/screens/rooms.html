@@ -74,7 +74,10 @@
    light» is asked as often as «what lights this lamp»; a key that belongs to no
    room is listed last, with what it does instead. A light that comes on with
    another room too says so under its name; the rest say nothing, because coming on
-   with the room it stands in is what everybody expects. */
+   with the room it stands in is what everybody expects.
+
+   The lists that switch several rooms are the second tab: they are made of these
+   rooms and light them by this table, so both live under one item of the menu. */
 * { box-sizing: border-box; min-width: 0; } [hidden] { display: none !important; }
 body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 var(--font); -webkit-font-smoothing: antialiased; }
 button, select, input { font: inherit; color: inherit; }
@@ -124,6 +127,11 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 16p
 .empty { padding: 26px 18px; font-size: 13px; color: var(--text-muted); text-align: center; } .empty b { display: block; margin-bottom: 4px; font-size: 14px; font-weight: 600; color: var(--text); } .empty .btn { margin-top: 12px; }
 .g { display: inline-flex; gap: 3px; justify-content: center; color: var(--text-muted); vertical-align: middle; }
 .g i { width: 7px; height: 7px; border-radius: 50%; background: currentColor; } .g i.long { width: 19px; border-radius: 4px; }
+.ptabs { display: flex; gap: 2px; margin: 16px 0 0; }
+.ptab { text-decoration: none; padding: 7px 14px 8px; border: 1px solid transparent; border-bottom: none; border-radius: var(--radius-sm) var(--radius-sm) 0 0; background: none; color: var(--text-muted); font-size: 13px; font-weight: 550; }
+.ptab:hover { color: var(--text); background: var(--raised); }
+.ptab[aria-current="page"] { color: var(--text); background: var(--surface); border-color: var(--border); }
+.ptabline { height: 1px; background: var(--border); margin-bottom: 14px; }
 .state-label { display: flex; align-items: center; gap: 10px; margin: 30px 0 12px; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--text-faint); }
 .state-label .ln { flex: 1; height: 1px; background: var(--border); }
 .rtw { overflow-x: auto; }
@@ -166,6 +174,8 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 16p
 <body>
 <div class="page rooms">
 <div class="head"><h1>Rooms</h1><span class="spacer"></span><button class="btn">Add room</button><button class="btn ghost" disabled>Cancel</button><button class="btn primary" disabled>Save</button></div>
+<div class="ptabs"><a class="ptab" href="#rooms" aria-current="page">Rooms</a><a class="ptab" href="#masters">Master switches</a></div>
+<div class="ptabline"></div>
 <div class="cols nightly"><section class="card"><div class="nowbox"><b>Usual light</b><span>The night waits for the last lamp to go off after 21:30. Lit: зал, 2 lights.</span><button class="btn sm">Begin the night now</button></div></section>
 <div class="lights"><div class="card rtw"><table class="rt"><colgroup><col style="width:32%"><col style="width:34%"><col style="width:34%"></colgroup><thead><tr><th scope="col">Light</th><th scope="col">Usual <span class="now">now</span></th><th scope="col">Night</th></tr></thead>
 <tbody><tr class="rr"><th scope="rowgroup"><a href="#room">зал</a></th><td></td><td><span class="edit"><span class="spacer"></span><a class="btn sm" href="#room" aria-label="Edit зал">Edit</a></span></td></tr>
@@ -272,7 +282,7 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 16p
        as it is typed, and the row says what the lamp will really do. -->
 <div class="roomstrip"><b>2 buttons hold older levels</b><span>зал, у двери and кухня. This matters only while no controller answers.</span><span class="spacer"></span><button class="btn sm">Write to the buttons</button></div>
 <div class="roomstrip"><b>2 buttons hold older levels</b><span>зал, у двери and кухня. This matters only while no controller answers.<span class="rowhint lost">кухня, K2, press: the button did not confirm it</span></span><span class="spacer"></span><button class="btn sm" disabled>Key 2 of 5…</button></div>
-<div class="roomstrip"><b>1 button still switches a deleted room</b><span>вход. Only while no controller answers, or always if the button works by itself.</span><span class="spacer"></span><button class="btn sm">Clear the button</button></div>
+<div class="roomstrip"><b>1 button still switches what was deleted</b><span>вход. Only while no controller answers, or always if the button works by itself.</span><span class="spacer"></span><button class="btn sm">Clear the button</button></div>
 <div class="roomstrip"><b>Schedule «morning» also sets the brightness</b><span>in кухня, at night too. Leave it the colour, and the table holds.</span><span class="spacer"></span><a class="btn sm" href="#hcl">Open the schedule</a></div>
 <div class="card rtw"><table class="rt"><colgroup><col style="width:32%"><col style="width:34%"><col style="width:34%"></colgroup><thead><tr><th scope="col">Light</th><th scope="col">Usual <span class="now">now</span></th><th scope="col">Night</th></tr></thead>
 <tbody><tr class="rr"><th scope="rowgroup"><a href="#room">кухня</a></th><td></td><td><span class="edit"><span class="spacer"></span><a class="btn sm" href="#room" aria-label="Edit кухня">Edit</a></span></td></tr>

@@ -5,7 +5,8 @@
 
 Границы: таблица яркостей, ночь и клавиши комнат — [`README.md`](README.md); REST —
 [`../../rest-api/resources/master-switches.md`](../../rest-api/resources/master-switches.md); случаи и
-чем они доказаны — [`cases-masters.md`](cases-masters.md).
+чем они доказаны — [`cases-masters.md`](cases-masters.md); вид экранов — карточки
+`master-switches.html` и `master-switch-detail.html` в `web/design-system/screens/`.
 
 ## Список
 

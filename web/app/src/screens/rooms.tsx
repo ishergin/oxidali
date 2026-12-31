@@ -5,6 +5,7 @@ import type { Night, Room } from '../api/types'
 import { usePoll } from '../hooks'
 import { nav } from '../router'
 import { ButtonsToClear, ButtonsToWrite } from './button-copies'
+import { copiesOfRooms } from './button-copies-view'
 import { type Lights, useLights } from './key-names'
 import { companyText, isOrdinary } from './company-view'
 import { type KeyNames, targetName } from './key-view'
@@ -13,7 +14,7 @@ import { NightPanel, NightSettingsCard, useNight } from './night-parts'
 import { type SettingsEdit, columnInForce, columnOf, nightNote, settingsToSave, withSettings } from './night-view'
 import { KeysRow, useRoomKeys } from './room-keys'
 import { type DeviceLink, devicesInRoom, linksInNoRoom, linksInRoom } from './room-keys-view'
-import { InForce, LevelCell, LightName, ShowHeld, Strip, TableNotes, useStandby, whyRefused } from './room-parts'
+import { InForce, LevelCell, LightName, RoomTabs, ShowHeld, Strip, TableNotes, useStandby, whyRefused } from './room-parts'
 import { SensorsRow } from './room-sensors'
 import {
   COLUMNS,
@@ -321,8 +322,9 @@ export function RoomsScreen() {
           Save
         </button>
       </div>
+      <RoomTabs active="rooms" />
       <TableNotes list={data} standby={standby} />
-      <ButtonsToWrite place="every room" rooms={rooms} wall={wall} locked={locked} changed={reread} />
+      <ButtonsToWrite place="every room" copies={copiesOfRooms(rooms)} wall={wall} locked={locked} changed={reread} />
       <ButtonsToClear wall={wall} locked={locked} changed={reread} />
       {adding && data && rooms.length >= data.limits.rooms && <NoMoreRooms most={data.limits.rooms} close={() => setAdding(false)} />}
       {adding && data && rooms.length < data.limits.rooms && <NewRoom rooms={rooms} names={lights.names} added={added} close={() => setAdding(false)} />}

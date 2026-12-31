@@ -8,6 +8,8 @@ export interface Route {
     | 'lamps'
     | 'rooms'
     | 'room'
+    | 'master-switches'
+    | 'master-switch'
     | 'groups'
     | 'scenes'
     | 'scene'
@@ -45,6 +47,8 @@ const ROUTES: { re: RegExp; name: Route['name']; keys: string[] }[] = [
   { re: /^\/lamps$/, name: 'lamps', keys: [] },
   { re: /^\/rooms$/, name: 'rooms', keys: [] },
   { re: /^\/rooms\/(\d+)$/, name: 'room', keys: ['id'] },
+  { re: /^\/master-switches$/, name: 'master-switches', keys: [] },
+  { re: /^\/master-switches\/(new|\d+)$/, name: 'master-switch', keys: ['id'] },
   { re: /^\/groups$/, name: 'groups', keys: [] },
   { re: /^\/scenes$/, name: 'scenes', keys: [] },
   { re: /^\/scenes\/(\d+)$/, name: 'scene', keys: ['id'] },

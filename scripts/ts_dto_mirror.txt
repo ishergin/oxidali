@@ -116,6 +116,8 @@ LevelRequest DaliLevelRequest
 LinkDto RoomLink
 LuminaireMaintenanceDto LuminaireMaintenance
 LuminaireValue LuminaireValue
+MasterRowDto MasterRow
+MasterSwitchDto MasterSwitch
 MemoryBankRangeDto MemoryBankRange
 MemoryBankSummaryDto MemoryBankSummary
 MemoryBusUnitAttributesDto MemoryBusUnit

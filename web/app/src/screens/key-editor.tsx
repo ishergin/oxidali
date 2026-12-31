@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 
 import { api } from '../api/client'
-import type { ButtonCondition, ButtonDeed, ButtonStep, KeyAction, KeyDetail, KeyIndicator, KeyRoom, KeyRow, KeySaveBody, KeyStep, OperationAccepted, Room } from '../api/types'
+import type { ButtonCondition, ButtonDeed, ButtonStep, KeyAction, KeyDetail, KeyIndicator, KeyMaster, KeyRoom, KeyRow, KeySaveBody, KeyStep, OperationAccepted, Room } from '../api/types'
 import { ADAPTER, SCENE_COUNT } from '../format'
 import { type AskToLeave, nav } from '../router'
 import { handOffRule, keyRuleSkeleton } from '../rule-handoff'
@@ -16,6 +16,7 @@ import {
   type NightVerb,
   type RoomChoice,
   type TurnChoice,
+  type Way,
   HOLD,
   TURN_CHOICES,
   KELVIN,
@@ -32,6 +33,7 @@ import {
   draftOf,
   draftProblem,
   isUnsaved,
+  masterFor,
   newStep,
   owed,
   ownBody,
@@ -50,7 +52,7 @@ import {
 import type { Lights } from './key-names'
 import { leftOut, leftOutText } from './key-room-view'
 import { SentFrames } from './key-sent-row'
-import { aloneSentence, aloneText, deedOf, followsOnceSaved, hasWork, isTurn, placeName, roomCalled, rulesText, simpleOf, targetName, turnDeed, turnOf } from './key-view'
+import { aloneSentence, aloneText, deedOf, followsOnceSaved, hasWork, isTurn, masterCalled, masterText, placeName, roomCalled, rulesText, simpleOf, targetName, turnDeed, turnOf } from './key-view'
 import { HowFast } from './room-fade'
 
 const DEFAULT_LEVEL = 200
@@ -264,7 +266,7 @@ function RulesNote({ place, row, acts }: { place: KeyPlace; row: KeyRow; acts: b
   )
 }
 
-type Does = Choice | RoomChoice | 'rule'
+type Does = Choice | RoomChoice | 'master' | 'rule'
 
 const ROOM_CHOICES: ReadonlySet<Does> = new Set(['room', 'room_dim_up', 'room_dim_down', 'room_dim', 'good_night', 'good_morning'])
 const listed = <T extends Does>(choices: readonly (readonly [T, string])[]) => choices.map(([value, label]) => ({ value: value as Does, label }))
@@ -280,7 +282,7 @@ interface ActionPickProps {
 
 function ActionPick({ gesture, draft, stored, asList, lights, pick }: ActionPickProps) {
   const held = asList ? 'commands' : choiceOf(draft.action)
-  const does = draft.room ? roomChoice(draft.room) : held
+  const does = draft.room ? roomChoice(draft.room) : draft.master ? 'master' : held
   if (isTurn(gesture)) {
     return (
       <Field k="Changes">
@@ -290,8 +292,10 @@ function ActionPick({ gesture, draft, stored, asList, lights, pick }: ActionPick
   }
   const isThereARoom = lights.rooms.length > 0 || (draft.room?.room_id ?? null) !== null
   const rooms = isThereARoom || draft.room ? roomChoicesFor(gesture, isThereARoom) : []
+  const isThereAMaster = lights.masters.length > 0 || draft.master !== null
   const groups = [
     { label: 'Room', options: listed(rooms) },
+    { label: 'Several rooms', options: listed(isThereAMaster ? [['master', masterText('toggle')]] : []) },
     { label: 'Actions', options: listed(choicesFor(gesture, [held, choiceOf(stored)])) },
     { label: 'Rules', options: listed([['rule', 'Rule as text…']]) },
   ]
@@ -331,6 +335,29 @@ const DIM_HINTS: Record<Dims, string> = {
   dim_up: 'Its lit lamps. In the dark, those of the column in force, from the minimum.',
   dim_down: 'Its lit lamps, no lower than their minimum. Nothing goes out, and a dark room stays dark.',
   dim: 'Its lit lamps. In the dark the whole room comes on first.',
+}
+
+const MASTER_HINTS: Record<Way, string> = {
+  toggle: 'Puts its list out in order, or lights it in the reverse order. Pressed again on the way, it turns back.',
+  on: 'Lights its list. Pressed again on the way, it changes nothing.',
+  off: 'Puts its list out. Pressed again on the way, it changes nothing.',
+}
+
+function MasterForm({ master, lights, change }: { master: KeyMaster; lights: Lights; change: (master: KeyMaster) => void }) {
+  const known = lights.masters.map(({ id, name }) => [String(id), name] as const)
+  const held = String(master.master_id)
+  const choices = known.some(([id]) => id === held) ? known : [[held, masterCalled(master.master_id, lights.names)] as const, ...known]
+  const way = wayOf(master.verb)
+  return (
+    <>
+      <Field k="Master switch">
+        <Select label="Master switch" value={held} choices={choices} pick={(id) => change({ ...master, master_id: Number(id) })} />
+      </Field>
+      <Field k="The key" hint={MASTER_HINTS[way]}>
+        <Chips label="The key" choices={WAYS} on={way} pick={(verb) => change({ ...master, verb })} />
+      </Field>
+    </>
+  )
 }
 
 const NO_ROOM_YET = 'There is no room yet'
@@ -415,15 +442,16 @@ function ActionForm({
   lights: Lights
   leave: AskToLeave
 }) {
-  const { room } = draft
-  const action = room ? null : draft.action
+  const { room, master } = draft
+  const action = room || master ? null : draft.action
   const stored = row?.action ?? null
   const [chosenAsList, setAsList] = useState(() => choiceOf(draft.action) === 'commands')
   const asList = chosenAsList && action?.kind === 'commands'
-  const act = (next: KeyAction | null) => change({ ...draft, room: null, action: next })
+  const act = (next: KeyAction | null) => change({ ...draft, room: null, master: null, action: next })
   const pick = (does: Does) => {
     if (does === 'rule') return leave(() => writeRule(place, name))
-    if (ROOM_CHOICES.has(does)) return change({ ...draft, action: null, room: roomFor(does as RoomChoice, room, lights.rooms[0]?.id) })
+    if (does === 'master') return change({ ...draft, action: null, room: null, master: masterFor(draft, lights.masters[0]?.id) })
+    if (ROOM_CHOICES.has(does)) return change({ ...draft, action: null, master: null, room: roomFor(does as RoomChoice, room, lights.rooms[0]?.id) })
     setAsList(does === 'commands')
     act(does === 'night' && stored?.kind === does ? stored : actionOf(does as Choice, action))
   }
@@ -431,6 +459,7 @@ function ActionForm({
     <>
       <ActionPick gesture={place.gesture} draft={draft} stored={stored} asList={asList} lights={lights} pick={pick} />
       {room && <RoomForm room={room} lights={lights} change={(next) => change({ ...draft, room: next })} />}
+      {master && <MasterForm master={master} lights={lights} change={(next) => change({ ...draft, master: next })} />}
       {action && <LampsField action={action} asList={asList} change={act} lights={lights} />}
       {action && (asList || oneWayOf(action) === null) && <Operands gesture={place.gesture} action={action} change={act} lights={lights} />}
       {hasWork(draft) && place.gesture === 'double_press' && (
@@ -715,7 +744,10 @@ function LastCommandHint({ short }: { short: number }) {
   )
 }
 
-function aloneHint(led: KeyRoom | null, { rooms, names }: Lights): string {
+const ALONE_FOR_A_MASTER = 'What the button does itself then: the first eight lights in one step, without pauses. It reaches no cluster channel.'
+
+function aloneHint({ room: led, master }: KeyDraft, { rooms, names }: Lights): string {
+  if (master) return ALONE_FOR_A_MASTER
   if (led?.verb === 'good_night' && led.room_id === null) return 'What the button does itself then, nightlights and lamps in no room too.'
   const room: Room | undefined = led ? rooms.find(({ id }) => id === led.room_id) : undefined
   const rows = led?.verb === 'good_morning' ? [] : (room?.rows.filter((row) => led?.verb !== 'good_night' || !row.nightlight) ?? [])
@@ -818,14 +850,14 @@ export function KeyEditor({
       {(alone || itself) && !silent && draft.deed && problem === null && !followsOnceSaved(draft, row) && <SentFrames deed={draft.deed} group={group} />}
       {itself?.last && <LastCommandHint short={place.short} />}
       {!alone && ownPart && (
-        <Field k="Without the controller" hint={aloneHint(draft.room, lights)}>
+        <Field k="Without the controller" hint={aloneHint(draft, lights)}>
           <button class="btn sm ghost" onClick={() => showAlone(true)}>
             {aloneText(draft, row, lights.names)}
           </button>
         </Field>
       )}
       <div class="foot">
-        {!alone && !unsaved && row?.action && row.room === null && <RuleTurn place={place} row={row} busy={busy || locked} run={run} />}
+        {!alone && !unsaved && row?.action && row.room === null && row.master === null && <RuleTurn place={place} row={row} busy={busy || locked} run={run} />}
         {unsaved && <span class="lost">{problem ?? 'Not saved'}</span>}
         {debt && <span class="lost">{debt}</span>}
         <span class="footacts">

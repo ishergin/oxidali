@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import type { KeyRow, RoomKey, RoomRowRead } from '../src/api/types.js'
+import type { KeyRow, MasterSwitch, RoomKey, RoomRowRead } from '../src/api/types.js'
 import { leftOut, leftOutText } from '../src/screens/key-room-view.js'
-import { type KeyNames, keyCells } from '../src/screens/key-view.js'
-import { choiceToOffer, devicesInRoom, emptyText, linksInNoRoom, linksInRoom, roomBody, silentKeys, takenText, verbToOffer, waysOf } from '../src/screens/room-keys-view.js'
+import { type KeyNames, keyCells, masterText } from '../src/screens/key-view.js'
+import { choiceToOffer, devicesInRoom, emptyText, ledBody, ledMaster, ledRoom, linksInNoRoom, linksInRoom, silentKeys, takenText, verbToOffer, waysOf } from '../src/screens/room-keys-view.js'
 import { ALONE } from './room-fixtures.js'
 
 const names: KeyNames = {
@@ -14,6 +14,7 @@ const names: KeyNames = {
   scenes: new Map([[4, 'evening']]),
   channels: new Map(),
   rooms: new Map([[1, 'hall'], [2, 'bedroom']]),
+  masters: new Map([[2, 'ground floor']]),
 }
 const row = (instance: number, gesture: string, part: Partial<KeyRow>): KeyRow => ({
   instance,
@@ -90,11 +91,11 @@ test('a chosen key is offered what it does now, or else the light and for a hold
 })
 
 test('a key is taken by another action or another room, not by its own', () => {
-  assert.equal(takenText(undefined, 1, names), null)
-  assert.equal(takenText(row(0, 'short_press', { rules: ['fan'] }), 1, names), null)
-  assert.equal(takenText(row(0, 'short_press', inHall), 1, names), null)
-  assert.equal(takenText(row(0, 'short_press', inHall), 2, names), 'Room light, hall')
-  assert.equal(takenText(row(0, 'short_press', { action: { kind: 'all_off' } }), 1, names), 'All off, leaving home')
+  assert.equal(takenText(undefined, false, names), null)
+  assert.equal(takenText(row(0, 'short_press', { rules: ['fan'] }), false, names), null)
+  assert.equal(takenText(row(0, 'short_press', inHall), true, names), null)
+  assert.equal(takenText(row(0, 'short_press', inHall), false, names), 'Room light, hall')
+  assert.equal(takenText(row(0, 'short_press', { action: { kind: 'all_off' } }), false, names), 'All off, leaving home')
 })
 
 const alone: Partial<KeyRow> = {
@@ -102,23 +103,58 @@ const alone: Partial<KeyRow> = {
 }
 
 test('what the button does alone is taken too, and a key that takes the room does the same alone', () => {
-  assert.equal(takenText(row(0, 'short_press', alone), 1, names), 'Off, all lamps when the controller is silent')
-  const room = { room_id: 1, verb: 'toggle' } as const
-  assert.deepEqual(roomBody(room, undefined, false), { room })
-  assert.deepEqual(roomBody(room, row(0, 'short_press', alone), false), { room }, 'nothing is replaced unasked')
-  assert.deepEqual(roomBody(room, row(0, 'short_press', alone), true), { room, replace: true, without_controller: { same: true } })
-  assert.deepEqual(roomBody(room, row(0, 'short_press', scene), true), { room, replace: true })
+  assert.equal(takenText(row(0, 'short_press', alone), false, names), 'Off, all lamps when the controller is silent')
+  const room = { room: { room_id: 1, verb: 'toggle' } } as const
+  assert.deepEqual(ledBody(room, undefined, false), { ...room })
+  assert.deepEqual(ledBody(room, row(0, 'short_press', alone), false), { ...room }, 'nothing is replaced unasked')
+  assert.deepEqual(ledBody(room, row(0, 'short_press', alone), true), { ...room, replace: true, without_controller: { same: true } })
+  assert.deepEqual(ledBody(room, row(0, 'short_press', scene), true), { ...room, replace: true })
 })
 
 test('a room without keys says why', () => {
   const wall = { all: [1], read: true, error: null }
-  const hall = { rows: [light(lamp(1), 200)] }
-  assert.match(emptyText({ rows: [] }, wall), /once the room holds a light/)
+  const roomOf = (rows: RoomRowRead[]) => ledRoom({ id: 1, rows, keys: [] })
+  const hall = roomOf([light(lamp(1), 200)])
+  assert.match(emptyText(roomOf([]), wall), /once the room holds a light/)
   assert.equal(emptyText(hall, wall), 'No key switches this room yet.')
-  assert.match(emptyText({ rows: [light(lamp(1), null)] }, wall), /only put it out or dim it/)
+  assert.match(emptyText(roomOf([light(lamp(1), null)]), wall), /only put it out or dim it/)
   assert.equal(emptyText(hall, { ...wall, read: false }), 'Reading the buttons…')
   assert.equal(emptyText(hall, { all: [], read: false, error: 'no answer' }), 'The buttons could not be read: no answer')
   assert.match(emptyText(hall, { ...wall, all: [] }), /No button is known yet/)
+})
+
+test('a key of a master switch is offered the ways its list has, and is not one of no room', () => {
+  const floor: MasterSwitch = {
+    id: 2,
+    revision: 7,
+    name: 'ground floor',
+    pause_ms: 0,
+    night: 'nowhere',
+    rows: [{ target: { scope: 'room', id: 1 }, off: { kind: 'off' }, on: { kind: 'by_the_table' }, pause_ms: null, missing: false }],
+    part_of: [],
+    keys: [key(5, 0, 'short_press', 'off')],
+  }
+  const led = ledMaster(floor, [floor])
+  const pressed = row(0, 'short_press', { action: { kind: 'all_off' }, master: { master_id: 2, verb: 'off' } })
+  assert.deepEqual([led.verbOf(pressed), led.verbOf({ ...pressed, master: { master_id: 3, verb: 'off' } }), led.verbOf(undefined)], ['off', null, null])
+  assert.deepEqual([led.offer(null), led.offer('off')], ['toggle', 'off'])
+  assert.deepEqual(led.body('on'), { master: { master_id: 2, verb: 'on' } })
+  const dark: MasterSwitch = { ...floor, rows: [{ ...floor.rows[0], on: { kind: 'leave_alone' } }] }
+  assert.deepEqual([ledMaster(dark, [dark]).offer(null), ledMaster(dark, [dark]).ways.map(([way]) => way)], ['off', ['off']])
+  const wall = { all: [1], read: true, error: null }
+  assert.equal(emptyText(led, wall), 'No key turns this master switch yet.')
+  assert.match(emptyText(ledMaster({ ...floor, rows: [] }, []), wall), /once the list holds a row/)
+  const [door] = devicesInRoom(floor.keys, [device(5, 'by the door', [pressed])], unknown, masterText)
+  assert.deepEqual(door.keys.map(({ lines }) => lines.map(({ does }) => does)), [['Master switch, only off']])
+  assert.deepEqual(silentKeys([{ ...door, others: [] }], 'master switch'), { title: '1 key will do nothing', text: 'by the door, K1' })
+  assert.deepEqual(linksInNoRoom([device(5, 'by the door', [pressed])], names), [], 'it is listed with the master switches')
+  assert.equal(takenText(pressed, false, names), 'Master switch, only off, ground floor')
+})
+
+test('a room tells a key of its own from the key of another one', () => {
+  const led = ledRoom({ id: 1, rows: [light(lamp(1), 200)], keys: [] })
+  assert.deepEqual([led.verbOf(row(0, 'short_press', inHall)), led.verbOf(row(0, 'short_press', { room: { room_id: 2, verb: 'on' } }))], ['toggle', null])
+  assert.deepEqual([led.body('off'), led.isARoom], [{ room: { room_id: 1, verb: 'off' } }, true])
 })
 
 const light = (target: RoomRowRead['target'], usual: number | null): RoomRowRead => ({ target, usual, night: null, pause_ms: null, nightlight: false, ...ALONE, missing: false, elsewhere: [] })

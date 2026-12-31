@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 
 import { ApiError, api } from '../api/client'
-import type { InputDeviceSummary, KeyRow, Room } from '../api/types'
+import type { InputDeviceSummary, KeyRow } from '../api/types'
 import { connection, subscribe } from '../api/ws'
 import { ADAPTER, pad2 } from '../format'
 import { RECONCILE_MS, usePoll, useTick } from '../hooks'
@@ -12,8 +12,8 @@ import { stored } from './key-editor'
 import { Select } from './key-fields'
 import { type RoomChoice, type Way, roomChoicesFor, verbFor, wayOf } from './key-form'
 import type { Lights } from './key-names'
-import { ROOM_TEXT, gestureOf, rulesText } from './key-view'
-import { type DeviceLink, busy, calledBy, choiceToOffer, devicesInRoom, emptyText, lowerFirst, roomBody, takenText, verbToOffer, waysOf } from './room-keys-view'
+import { gestureOf, rulesText } from './key-view'
+import { type DeviceLink, type Led, busy, calledBy, choiceToOffer, devicesInRoom, emptyText, ledBody, lowerFirst, takenText } from './room-keys-view'
 import { readCells, unreadText } from './set-on-keys'
 import { keyReads, useWallKeys } from './wall-keys'
 
@@ -179,7 +179,7 @@ function heldBy(error: unknown): KeyRow | null {
 }
 
 interface Adding {
-  room: Room
+  leads: Led
   wall: WallKeys
   lights: Lights
   changed: () => void
@@ -187,7 +187,7 @@ interface Adding {
   close: () => void
 }
 
-function ChosenKey({ room, place, wall, lights, changed, done, close }: Adding & { place: Place }) {
+function ChosenKey({ leads, place, wall, lights, changed, done, close }: Adding & { place: Place }) {
   const { short, instance, gesture } = place
   const device = wall.devices.find((one) => one.short === short)
   const cells = useCells(wall.all.find((row) => row.short_address === short))
@@ -198,16 +198,16 @@ function ChosenKey({ room, place, wall, lights, changed, done, close }: Adding &
   const [why, setWhy] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const row = found ?? device?.rows.find((one) => one.instance === instance && one.gesture === gesture)
-  const taken = takenText(row, room.id, lights.names) ?? (found ? 'something else' : null)
-  const led = row?.room?.room_id === room.id ? row.room.verb : null
-  const choice = picked ?? choiceToOffer(gesture, led)
-  const verb = choice === 'room' ? (asked ?? verbToOffer(room, led)) : verbFor(choice, undefined)
+  const led = leads.verbOf(row)
+  const taken = takenText(row, led !== null, lights.names) ?? (found ? 'something else' : null)
+  const choice = leads.isARoom ? (picked ?? choiceToOffer(gesture, led)) : 'room'
+  const verb = choice === 'room' ? (asked ?? leads.offer(led)) : verbFor(choice, undefined)
   const title = cells?.find((cell) => cell.instance === instance)?.title ?? `Button ${instance}`
   const save = async () => {
     setSaving(true)
     setWhy(null)
     try {
-      const body = roomBody({ room_id: room.id, verb }, row, taken !== null)
+      const body = ledBody(leads.body(verb), row, taken !== null)
       if (await stored(api.saveKey(ADAPTER, short, instance, gesture, body))) return done()
       setWhy('The button did not confirm it.')
     } catch (e) {
@@ -224,15 +224,15 @@ function ChosenKey({ room, place, wall, lights, changed, done, close }: Adding &
         {calledBy(short, wall.nameOf(short))}, {title}, {gestureOf(gesture)[1]}
       </b>
       <fieldset class="addrow wide" disabled={saving}>
-        <Select label="Action" value={choice} choices={choices} pick={choose} />
-        {choice === 'room' && <Select label="Direction" value={wayOf(verb)} choices={waysOf(room)} pick={(verb) => setWay(wayOf(verb))} />}
+        {leads.isARoom && <Select label="Action" value={choice} choices={choices} pick={choose} />}
+        {choice === 'room' && <Select label="Direction" value={wayOf(verb)} choices={leads.ways} pick={(verb) => setWay(wayOf(verb))} />}
       </fieldset>
       {taken !== null && (
         <span class="wide" role="status">
-          It now does <span class="lost">{taken}</span>. The room takes its place.
+          It now does <span class="lost">{taken}</span>. The {leads.what} takes its place.
         </span>
       )}
-      {led !== null && <span class="wide">It leads this room already: {lowerFirst(ROOM_TEXT[led])}.</span>}
+      {led !== null && <span class="wide">It leads this {leads.what} already: {lowerFirst(leads.says(led))}.</span>}
       {row !== undefined && row.rules.length > 0 && (
         <span class="wide lost">
           {rulesText(row.rules)} in the rules start{row.rules.length === 1 ? 's' : ''} from it too: both will run.
@@ -260,9 +260,9 @@ function AddKey(adding: Adding) {
   return <ChosenKey key={JSON.stringify(place)} place={place} {...adding} />
 }
 
-export function KeysCard({ room, wall, lights, locked, changed }: { room: Room; wall: WallKeys; lights: Lights; locked: boolean; changed: () => void }) {
+export function KeysCard({ leads, wall, lights, locked, changed }: { leads: Led; wall: WallKeys; lights: Lights; locked: boolean; changed: () => void }) {
   const [adding, setAdding] = useState(false)
-  const devices = devicesInRoom(room.keys, wall.devices, wall.nameOf)
+  const devices = devicesInRoom(leads.keys, wall.devices, wall.nameOf, leads.says)
   const opener = useRef<HTMLButtonElement>(null)
   const close = () => {
     setAdding(false)
@@ -274,12 +274,12 @@ export function KeysCard({ room, wall, lights, locked, changed }: { room: Room; 
         <h3>Keys</h3>
         <span class="spacer" />
         <span class="rowhint">saved at once</span>
-        <button ref={opener} class="btn sm" aria-expanded={adding} disabled={locked || room.rows.length === 0 || wall.all.length === 0} onClick={() => setAdding(!adding)}>
+        <button ref={opener} class="btn sm" aria-expanded={adding} disabled={locked || leads.notYet !== null || wall.all.length === 0} onClick={() => setAdding(!adding)}>
           Add key
         </button>
       </header>
       {devices.length === 0 && !adding && (
-        <div class="empty">{emptyText(room, wall)}</div>
+        <div class="empty">{emptyText(leads, wall)}</div>
       )}
       {devices.map(({ short, name, keys, others }) => (
         <div class="kdev" key={short}>
@@ -313,7 +313,7 @@ export function KeysCard({ room, wall, lights, locked, changed }: { room: Room; 
       {wall.unread.length > 0 && <div class="empty">{unreadText(wall.unread)}</div>}
       {adding && (
         <AddKey
-          room={room}
+          leads={leads}
           wall={wall}
           lights={lights}
           close={close}
@@ -328,6 +328,18 @@ export function KeysCard({ room, wall, lights, locked, changed }: { room: Room; 
   )
 }
 
+export function DeviceLinks({ links }: { links: readonly DeviceLink[] }) {
+  return (
+    <span class="devs">
+      {links.map(({ short, name, text }) => (
+        <a class="dev" key={`${short} ${text}`} href={`#/input-devices/${short}/keys`}>
+          {name} <span>{text}</span>
+        </a>
+      ))}
+    </span>
+  )
+}
+
 export function KeysRow({ links }: { links: readonly DeviceLink[] }) {
   return (
     <tr class="keysrow">
@@ -335,13 +347,7 @@ export function KeysRow({ links }: { links: readonly DeviceLink[] }) {
         Keys
       </th>
       <td colSpan={2}>
-        <span class="devs">
-          {links.map(({ short, name, text }) => (
-            <a class="dev" key={`${short} ${text}`} href={`#/input-devices/${short}/keys`}>
-              {name} <span>{text}</span>
-            </a>
-          ))}
-        </span>
+        <DeviceLinks links={links} />
       </td>
     </tr>
   )

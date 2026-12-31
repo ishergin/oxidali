@@ -1,4 +1,4 @@
-import type { KeyRow, KeySaveBody, Room, RoomKey } from '../api/types.js'
+import type { KeyRow, KeySaveBody, MasterSwitch, Room, RoomKey } from '../api/types.js'
 import { gestureOf, hasWork, keyTitle, rowOf } from './key-view.js'
 import { calledBy, listText } from './room-keys-view.js'
 import type { KeysOfADevice } from './set-on-keys.js'
@@ -21,10 +21,16 @@ const CLEARED: KeySaveBody = { action: null, without_controller: { same: true } 
 
 const waits = ({ button_copy }: RoomKey) => button_copy === 'older' || button_copy === 'missing'
 
-const writes = (id: number, key: RoomKey): ButtonCopy => ({
+const writesARoom = (id: number, key: RoomKey): ButtonCopy => ({
   key,
   body: { room: { room_id: id, verb: key.verb } },
   isDue: ({ room }) => room?.room_id === id && room.verb === key.verb,
+})
+
+const writesAMaster = (id: number, key: RoomKey): ButtonCopy => ({
+  key,
+  body: { master: { master_id: id, verb: key.verb } },
+  isDue: ({ master }) => master?.master_id === id && master.verb === key.verb,
 })
 
 const clears = (key: RoomKey): ButtonCopy => ({
@@ -33,8 +39,11 @@ const clears = (key: RoomKey): ButtonCopy => ({
   isDue: (held) => !hasWork(held) && Boolean(held.without_controller?.action),
 })
 
-export const copiesToWrite = (rooms: readonly Pick<Room, 'id' | 'keys'>[]): ButtonCopy[] =>
-  rooms.flatMap(({ id, keys }) => keys.filter(waits).map((key) => writes(id, key)))
+export const copiesOfRooms = (rooms: readonly Pick<Room, 'id' | 'keys'>[]): ButtonCopy[] =>
+  rooms.flatMap(({ id, keys }) => keys.filter(waits).map((key) => writesARoom(id, key)))
+
+export const copiesOfMasters = (masters: readonly Pick<MasterSwitch, 'id' | 'keys'>[]): ButtonCopy[] =>
+  masters.flatMap(({ id, keys }) => keys.filter(waits).map((key) => writesAMaster(id, key)))
 
 export function copiesToClear(keys: readonly RoomKey[], devices: readonly KeysOfADevice[], present: readonly number[] | null): ButtonCopy[] {
   const isGone = ({ short_address: short }: RoomKey) => present !== null && !present.includes(short)
@@ -63,11 +72,14 @@ function counted(copies: readonly ButtonCopy[], one: string, more: string): stri
 
 export function waitingTitle(copies: readonly ButtonCopy[]): string {
   const kinds = new Set(copies.map(({ key }) => key.button_copy))
-  if (!kinds.has('older')) return counted(copies, 'does not know its room', 'do not know their room')
+  if (!kinds.has('older')) {
+    const isOfRooms = copies.every(({ body }) => body.room !== undefined)
+    return isOfRooms ? counted(copies, 'does not know its room', 'do not know their room') : counted(copies, 'does not know what it switches', 'do not know what they switch')
+  }
   return kinds.has('missing') ? counted(copies, 'holds older levels or none', 'hold older levels or none') : counted(copies, 'holds older levels', 'hold older levels')
 }
 
-export const leftTitle = (copies: readonly ButtonCopy[]) => counted(copies, 'still switches a deleted room', 'still switch a deleted room')
+export const leftTitle = (copies: readonly ButtonCopy[]) => counted(copies, 'still switches what was deleted', 'still switch what was deleted')
 
 export const writeText = (copies: readonly ButtonCopy[], word: 'Write to' | 'Clear') =>
   shortsOf(copies).length === 1 ? `${word} the button` : `${word} the buttons`

@@ -7,8 +7,9 @@ import { LEVEL_MAX } from '../format'
 import { usePoll } from '../hooks'
 import { holdRoute, nav } from '../router'
 import { ButtonsToWrite, leaveInTheButtons } from './button-copies'
+import { copiesOfRooms } from './button-copies-view'
 import { ON_ITS_OWN } from './company-view'
-import { Num, Select, useTyped } from './key-fields'
+import { Num, Select } from './key-fields'
 import { type Lights, useLights } from './key-names'
 import { targetName } from './key-view'
 import { useLeaveGuard } from './leave-guard'
@@ -17,8 +18,8 @@ import { columnOf, litRows } from './night-view'
 import { AlsoWithThisRoom, CompanyButton, CompanyRow } from './room-company'
 import { FadeCard } from './room-fade'
 import { KeysCard, useRoomKeys } from './room-keys'
-import { devicesInRoom, silentKeys } from './room-keys-view'
-import { InForce, LevelCell, LightName, ShowHeld, Strip, TableNotes, useStandby, whyRefused } from './room-parts'
+import { devicesInRoom, ledRoom, silentKeys } from './room-keys-view'
+import { InForce, LevelCell, LightName, Pause, ShowHeld, Strip, TableNotes, useStandby, whyRefused } from './room-parts'
 import { SensorsCard } from './room-sensors'
 import {
   COLUMNS,
@@ -29,7 +30,6 @@ import {
   changesLights,
   moved,
   nameProblem,
-  pauseOf,
   pauseText,
   rowKey,
   sentence,
@@ -50,23 +50,6 @@ const OFF_ORDERS = [
 const DELETE_CONFIRM_MS = 10_000
 
 const LIGHT_WIDTHS = ['92px', 'auto', '24%', '24%', '136px', '54px']
-
-function Pause({ label, value, placeholder, disabled, change }: { label: string; value: number | null; placeholder?: string; disabled?: boolean; change: (ms: number | null) => void }) {
-  const typed = useTyped(pauseText(value), (raw) => {
-    const ms = pauseOf(raw)
-    if (ms !== undefined) change(ms)
-  })
-  return (
-    <input
-      class="num"
-      inputMode="decimal"
-      aria-label={label}
-      placeholder={placeholder}
-      disabled={disabled}
-      {...typed}
-    />
-  )
-}
 
 function AddLight({ room, rooms, lights, locked, add, close }: { room: Room; rooms: readonly Room[]; lights: Lights; locked: boolean; add: (row: RoomRow) => void; close: () => void }) {
   const [picked, pick] = useState('')
@@ -361,7 +344,7 @@ export function RoomScreen({ id }: { id: number }) {
         </button>
       </div>
       <TableNotes list={data} standby={standby} />
-      <ButtonsToWrite place={`room ${id}`} rooms={[polled ?? held]} wall={wall} locked={locked} changed={reread} />
+      <ButtonsToWrite place={`room ${id}`} copies={copiesOfRooms([polled ?? held])} wall={wall} locked={locked} changed={reread} />
       {silent && (
         <Strip title={silent.title}>
           <span>
@@ -380,7 +363,7 @@ export function RoomScreen({ id }: { id: number }) {
       <p class="hint">The order and the pauses are for a key. A sensor, a rule and “Good night” change the room in one step.</p>
       <div class="cols even">
         <div class="stack">
-          <KeysCard room={polled ?? held} wall={wall} lights={lights} locked={locked} changed={() => void reread()} />
+          <KeysCard leads={ledRoom(polled ?? held)} wall={wall} lights={lights} locked={locked} changed={() => void reread()} />
           <SensorsCard room={room} held={held} heard={(polled ?? held).sensors} wall={wall} locked={locked} isLeft={night.data?.everybody_left ?? false} change={change} />
         </div>
         <div class="stack">

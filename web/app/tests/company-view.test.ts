@@ -17,6 +17,7 @@ const names = {
   scenes: new Map<number, string>(),
   channels: new Map([[2, 'Terrace']]),
   rooms: new Map([[1, 'Hall'], [2, 'Balcony']]),
+  masters: new Map<number, string>(),
 }
 
 const row = (target: RoomTarget, comes_on_with: ComesOnWith, more: Partial<RoomRowRead> = {}): RoomRowRead => ({ target, usual: 200, night: null, pause_ms: null, nightlight: false, comes_on_with, missing: false, elsewhere: [], ...more })

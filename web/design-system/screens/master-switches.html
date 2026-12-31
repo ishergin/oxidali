@@ -1,0 +1,244 @@
+<!-- @dsCard group="Screens" name="Master switches" subtitle="The lists that put a floor or the whole house out in order and light it in the reverse one: places with their pauses from left to right, keys, the night they begin, and what the page says about a missing lamp, an empty list and older buttons" -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Master switches — dali2rust</title>
+<style>
+:root {
+  /* Surfaces */
+  --bg: #0e1116;
+  --surface: #161b22;
+  --raised: #1d242e;
+  --overlay: #232c38;
+  --border: #2a3340;
+  --border-strong: #3a4656;
+
+  /* Text */
+  --text: #e7edf4;
+  --text-muted: #93a1b0;
+  --text-faint: #5c6773;
+
+  /* Lamp accent — warm amber, the "light is on" color */
+  --accent: #f0b429;
+  --accent-strong: #ffc84d;
+  --accent-soft: rgba(240, 180, 41, 0.14);
+  --accent-glow: rgba(240, 180, 41, 0.35);
+
+  /* Status */
+  --ok: #46c26a;
+  --ok-soft: rgba(70, 194, 106, 0.14);
+  --warn: #e3a008;
+  --warn-soft: rgba(227, 160, 8, 0.15);
+  --err: #f2555a;
+  --err-soft: rgba(242, 85, 90, 0.13);
+  --info: #4da3ff;
+  --info-soft: rgba(77, 163, 255, 0.13);
+  /* Desired ≠ applied ("dirty") shares the warn hue */
+  --dirty: #e3a008;
+  --dirty-soft: rgba(227, 160, 8, 0.12);
+
+  /* Derived surfaces: row hover wash, soft row separators, floating shadow,
+   * text on solid accent fills (readable on amber in both themes). */
+  --hover: rgba(35, 44, 56, 0.5);
+  --border-soft: rgba(42, 51, 64, 0.5);
+  --shadow: 0 8px 28px rgba(0, 0, 0, 0.45);
+  --accent-contrast: #14161a;
+
+  /* Shape & type */
+  --radius: 10px;
+  --radius-sm: 6px;
+  --font: "Inter", -apple-system, "Segoe UI", system-ui, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+
+  /* Spacing scale (px): 4 8 12 16 24 32 */
+}
+
+/* A master switch is a list of places that one press puts out in order and the next one
+   lights in the reverse order. The page answers "what will this press do" without
+   opening anything: the places stand from left to right as they go out, the pause at
+   the arrow between them. Lists are long and few, eight at most, so a list takes a
+   whole row and is not a tile among tiles: in a tile the order would break into lines.
+
+   What is common stays quiet: a row says how it comes on, and how it goes out only when it
+   does not simply go out. A pause of one gap is yellow, the common pause is grey.
+
+   They are a tab of Rooms and not a page of the menu: a master switch is made of rooms,
+   takes its levels from their table, and its night waits for the hours set there. The
+   button switches the way a key would and says which way before it is pressed. */
+* { box-sizing: border-box; min-width: 0; } [hidden] { display: none !important; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 var(--font); -webkit-font-smoothing: antialiased; }
+button, select, input { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--info); outline-offset: 1px; }
+.page { max-width: 1132px; margin: 0 auto; padding: 22px 24px 60px; }
+.rooms fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+.crumbs { font-size: 12px; color: var(--text-faint); margin-bottom: 10px; }
+.crumbs a { color: var(--text-muted); text-decoration: none; }
+.head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 14px; }
+.head h1 { font-size: 20px; font-weight: 650; letter-spacing: -.01em; margin: 0; }
+.spacer { flex: 1; }
+.badge { display: inline-flex; align-items: center; padding: 2px 7px; border-radius: var(--radius-sm); border: 1px solid var(--border); background: var(--raised); font-family: var(--mono); font-size: 11px; color: var(--text-muted); white-space: nowrap; }
+.badge.addr { color: var(--text); }
+.btn { display: inline-flex; flex: none; align-items: center; padding: 6px 12px; border-radius: var(--radius-sm); border: 1px solid var(--border-strong); background: var(--raised); color: var(--text); font: 500 12px/1.45 var(--font); white-space: nowrap; text-decoration: none; }
+.btn:hover { background: var(--overlay); } .btn:disabled { opacity: .45; cursor: default; }
+.btn.primary { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 40%, transparent); color: var(--accent-strong); }
+.btn.ghost { background: transparent; border-color: var(--border); color: var(--text-muted); }
+.btn.sm { padding: 4px 9px; font-size: 11px; }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
+.card > header { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 9px 14px; min-height: 44px; border-bottom: 1px solid var(--border); }
+.card h3 { margin: 0; font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--text-faint); }
+.stack { display: grid; gap: 14px; }
+.vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.lamp { display: inline-flex; align-items: center; gap: 7px; } .lamp.on::before, .lamp.off::before { content: ""; box-sizing: border-box; flex: none; width: 8px; height: 8px; border-radius: 50%; border: 1px solid var(--text-faint); }
+.lamp.on::before { background: var(--accent); border-color: var(--accent); }
+.hint { font-size: 11.5px; color: var(--text-muted); margin: 10px 0 0; max-width: 78ch; } .hint.w { color: var(--warn); }
+.hint a, .foot a, .v > a:not([class]), .roomstrip a:not([class]), .rt a.away { color: inherit; text-decoration: underline; }
+.attr { display: grid; grid-template-columns: minmax(84px, 1fr) minmax(0, auto); column-gap: 14px; align-items: center; padding: 9px 14px; border-bottom: 1px solid var(--border); min-height: 42px; }
+.attr:last-child { border-bottom: none; }
+.attr .k { color: var(--text-muted); font-size: 13px; } .rowhint { display: block; font-size: 11px; color: var(--text-muted); }
+.attr .v { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; font-size: 13px; }
+.selchip { font: 11px var(--font); padding: 3px 9px; border-radius: 999px; border: 1px solid var(--border); background: var(--raised); color: var(--text-muted); }
+.selchip:hover { color: var(--text); }
+.selchip[aria-pressed="true"] { background: var(--info-soft); border-color: color-mix(in srgb, var(--info) 40%, transparent); color: var(--info); }
+/* The drop-down list of components/select.html, verbatim. */
+.sel { --arrow-inset: 10px; appearance: none; box-sizing: border-box; max-width: 100%; margin: 0;
+  padding: 5px calc(var(--arrow-inset) + 18px) 5px 10px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm);
+  color: var(--text); font: 12.5px/16px var(--font); text-overflow: ellipsis; cursor: pointer; background-color: var(--raised);
+  background-image:
+    linear-gradient(45deg, transparent calc(50% - 1.1px), currentColor calc(50% - .6px) calc(50% + .6px), transparent calc(50% + 1.1px)),
+    linear-gradient(-45deg, transparent calc(50% - 1.1px), currentColor calc(50% - .6px) calc(50% + .6px), transparent calc(50% + 1.1px));
+  background-position: right calc(var(--arrow-inset) + 5px) center, right var(--arrow-inset) center;
+  background-size: 5px 5px; background-repeat: no-repeat; }
+.sel.sm { --arrow-inset: 8px; padding: 2px calc(var(--arrow-inset) + 16px) 2px 8px; font-size: 11px; line-height: 15px; }
+.sel:hover { background-color: var(--overlay); }
+.sel:disabled { border-color: var(--border); color: var(--text-faint); background-color: transparent; opacity: 1; cursor: default; }
+.sel.dirty { border-color: var(--dirty); background-color: var(--dirty-soft); }
+.sel.err, .sel[aria-invalid="true"] { border-color: color-mix(in srgb, var(--err) 55%, transparent); background-color: var(--err-soft); }
+.sel option { background: var(--raised); color: var(--text); }
+.num { padding: 5px 8px; background: var(--raised); border: 1px solid var(--border-strong); border-radius: var(--radius-sm); font: 12px var(--mono); max-width: 100%; }
+.num { width: 54px; text-align: right; } .num.time { width: 66px; text-align: center; } .num.name { width: 230px; text-align: left; font-family: var(--font); }
+.unit { font: 11px var(--mono); color: var(--text-muted); white-space: nowrap; }
+input[type="range"] { width: 100%; height: 16px; margin: 0; background: none; appearance: none; -webkit-appearance: none; }
+input[type="range"]::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: linear-gradient(90deg, var(--accent) var(--p, 50%), var(--raised) var(--p, 50%)); }
+input[type="range"]::-moz-range-track { height: 6px; border-radius: 3px; background: linear-gradient(90deg, var(--accent) var(--p, 50%), var(--raised) var(--p, 50%)); }
+input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; margin-top: -5px; border-radius: 50%; background: var(--accent-strong); border: 2px solid var(--bg); box-shadow: 0 0 0 1px var(--accent); }
+.tg { display: inline-flex; align-items: center; gap: 5px; padding: 1px 2px 1px 9px; border-radius: 999px; border: 1px solid var(--border-strong); background: var(--raised); font: 12px var(--font); }
+.tg button { width: 24px; height: 24px; border: 0; background: none; padding: 0; color: var(--text-muted); font-size: 14px; line-height: 1; } .tg button:hover { color: var(--text); }
+.foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--border); font-size: 11.5px; color: var(--text-muted); } .attr + .foot { border-top: 0; }
+.lost { color: var(--warn); }
+.empty { padding: 26px 18px; font-size: 13px; color: var(--text-muted); text-align: center; } .empty b { display: block; margin-bottom: 4px; font-size: 14px; font-weight: 600; color: var(--text); } .empty .btn { margin-top: 12px; }
+.g { display: inline-flex; gap: 3px; justify-content: center; color: var(--text-muted); vertical-align: middle; }
+.g i { width: 7px; height: 7px; border-radius: 50%; background: currentColor; } .g i.long { width: 19px; border-radius: 4px; }
+.state-label { display: flex; align-items: center; gap: 10px; margin: 30px 0 12px; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--text-faint); }
+.state-label .ln { flex: 1; height: 1px; background: var(--border); }
+.rtw { overflow-x: auto; }
+.rt { border-collapse: collapse; width: 100%; table-layout: fixed; }
+.rt th { text-align: left; font-weight: 400; }
+.rt thead th { padding: 9px 14px; background: var(--raised); border-bottom: 1px solid var(--border); font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .07em; color: var(--text-muted); }
+.rt tbody th, .rt td { padding: 5px 14px; height: 40px; border-bottom: 1px solid var(--border-soft); font-size: 13px; vertical-align: middle; }
+.rt tbody:last-child tr:last-child > * { border-bottom: 0; }
+.rt .away { font-size: 11px; color: var(--text-muted); }
+.now { display: inline-block; margin-left: 6px; padding: 0 7px; border-radius: 999px; font: 11px/1.6 var(--font); letter-spacing: 0; text-transform: none; color: var(--info); background: var(--info-soft); }
+.roomlvl { display: grid; grid-template-columns: minmax(40px, 1fr) 54px 46px; gap: 8px; align-items: center; }
+.off0 { padding: 4px 0; border: 0; background: none; font-size: 12.5px; color: var(--text-muted); } .off0:hover { color: var(--text); text-decoration: underline; }
+.num.draft { border-color: color-mix(in srgb, var(--warn) 55%, transparent); }
+.roomstrip { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-bottom: 14px; padding: 9px 14px; border-radius: var(--radius-sm); font-size: 12.5px; color: var(--text-muted); background: var(--surface); border: 1px solid var(--border-strong); }
+.roomstrip b { font-weight: 600; color: var(--text); }
+.roomstrip.err { background: var(--err-soft); border-color: color-mix(in srgb, var(--err) 35%, transparent); } .roomstrip.err b { color: var(--err); }
+.roomstrip.info { background: var(--info-soft); border-color: color-mix(in srgb, var(--info) 30%, transparent); } .roomstrip.info b { color: var(--info); }
+.h1-edit { font-size: 20px; font-weight: 650; letter-spacing: -.01em; color: var(--text); padding: 2px 8px; margin-left: -9px; width: 160px; max-width: 100%; border: 1px solid transparent; border-radius: var(--radius-sm); background: transparent; font-family: var(--font); }
+.h1-edit:hover, .h1-edit:focus { border-color: var(--border-strong); background: var(--raised); outline: none; }
+.h1-edit::placeholder { color: var(--text-faint); font-style: italic; font-weight: 400; }
+.cols { display: grid; gap: 14px; align-items: start; margin-top: 14px; } .cols.even { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); }
+.card > header .lab { display: inline-flex; align-items: center; gap: 7px; font-size: 12.5px; color: var(--text-muted); }
+.ord { display: flex; gap: 4px; } .ord .btn { padding: 3px 7px; } .rt .last { text-align: right; } .x { width: 26px; height: 26px; border: 0; background: none; color: var(--text-muted); font-size: 15px; line-height: 1; } .x:hover { color: var(--text); }
+.pz { display: flex; align-items: center; gap: 6px; } .pz .num { width: 48px; }
+.kdev + .kdev { border-top: 1px solid var(--border); } .kdev { padding: 9px 0 7px; }
+.kdev .kh { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 0 14px 4px; font-size: 13px; } .kh a { font-weight: 600; color: var(--text); text-decoration: none; } .kh a:hover { text-decoration: underline; } .kh .also { font-size: 11px; color: var(--text-muted); }
+.kn { padding: 4px 14px 1px; font: 600 11px var(--mono); color: var(--text-muted); }
+.kline { display: grid; grid-template-columns: 24px 78px minmax(0, 1fr) auto; gap: 10px; align-items: center; min-height: 32px; padding: 3px 14px; font-size: 13px; } .kline .how { font-size: 12px; color: var(--text-muted); }
+.sline { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; min-height: 34px; padding: 4px 8px 4px 14px; border-bottom: 1px solid var(--border-soft); font-size: 13px; }
+.sline .swho { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; } .sline .sname { font-weight: 600; overflow-wrap: anywhere; } .sline a { color: inherit; } .sline .sname a { color: var(--text); text-decoration: none; } .sline .sname a:hover { text-decoration: underline; }
+.sline .how, .sline .lost { font-size: 12px; overflow-wrap: anywhere; } .sline .how { color: var(--text-muted); }
+.num.topic { width: 230px; text-align: left; } .num.word { width: 104px; text-align: left; } .panel .lab { display: inline-flex; align-items: center; gap: 7px; }
+.panel { display: flex; flex-wrap: wrap; align-items: center; gap: 9px 12px; padding: 12px 14px; background: var(--overlay); border-top: 1px solid var(--border); font-size: 12.5px; color: var(--text-muted); } .panel b { font-weight: 600; font-size: 13px; color: var(--text); }
+.off0.co { display: block; padding: 1px 0; font-size: 11px; text-align: left; } .panel .sname { font-weight: 600; color: var(--text); overflow-wrap: anywhere; } .panel .how { font-size: 11.5px; } .panel .lost { font-size: 12px; } .panel input[type="checkbox"] { flex: none; margin: 0; accent-color: var(--info); } .rt .corow > td { height: auto; padding: 0; } .rt .corow .panel { border-top: 0; }
+.panel .wide { flex: 1 1 100%; } .panel .addrow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 14px; align-items: start; }
+.foot .btn { margin-left: auto; } .btn.sure { background: var(--err-soft); border-color: color-mix(in srgb, var(--err) 45%, transparent); color: var(--err); }
+.attr.top { align-items: start; } .attr .v.ln1 { font-size: 13px; color: var(--text); }
+.ptabs { display: flex; gap: 2px; margin: 16px 0 0; }
+.ptab { text-decoration: none; padding: 7px 14px 8px; border: 1px solid transparent; border-bottom: none; border-radius: var(--radius-sm) var(--radius-sm) 0 0; background: none; color: var(--text-muted); font-size: 13px; font-weight: 550; }
+.ptab:hover { color: var(--text); background: var(--raised); }
+.ptab[aria-current="page"] { color: var(--text); background: var(--surface); border-color: var(--border); }
+.ptabline { height: 1px; background: var(--border); margin-bottom: 14px; }
+.mlist, .steps { list-style: none; margin: 0; padding: 0; }
+.mitem { display: grid; gap: 10px; padding: 12px 14px 13px; }
+.mitem + .mitem { border-top: 1px solid var(--border); }
+.mhead, .mfoot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.mhead .sub { font-size: 13px; color: var(--text-muted); }
+.acts { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; }
+.mfoot { font-size: 12.5px; color: var(--text-muted); }
+.mfoot .away { margin-left: 0; font-size: 12.5px; }
+.mname { font-size: 15px; font-weight: 600; color: var(--text); text-decoration: none; overflow-wrap: anywhere; }
+.mname:hover { text-decoration: underline; }
+.steps { display: flex; flex-wrap: wrap; gap: 8px 7px; }
+.steps li { display: inline-flex; align-items: center; gap: 7px; max-width: 100%; }
+.step { padding: 5px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--raised); font-size: 13px; line-height: 1.4; overflow-wrap: anywhere; }
+.step a, .step b { font-weight: 550; color: var(--text); text-decoration: none; }
+.step a:hover { text-decoration: underline; }
+.arrow { font: 11px var(--mono); color: var(--text-muted); white-space: nowrap; }
+.arrow.own { color: var(--accent); }
+.sub { font-size: 13px; color: var(--text-muted); }
+.devs { display: flex; flex-wrap: wrap; gap: 5px; }
+.dev { display: inline-flex; gap: 6px; padding: 1px 9px; border-radius: 999px; border: 1px solid var(--border); background: var(--raised); font-size: 12px; color: var(--text); text-decoration: none; } .dev span { color: var(--text-muted); } .dev:hover { border-color: var(--border-strong); }
+@media (max-width: 900px) { .cols.even, .pair { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 640px) { .page { padding-left: 12px; padding-right: 12px; } .rt, .rt tbody { display: block; } .rt thead, .rt colgroup { display: none; }
+  .rt tr { display: grid; grid-template-columns: 1fr 1fr; border-bottom: 1px solid var(--border-soft); padding: 4px 0; } .rt tbody th, .rt td { height: auto; padding: 6px 12px; border-bottom: 0; }
+  .rt td.o { grid-column: 2; grid-row: 1; justify-self: end; } .rt tbody th { grid-column: 1; grid-row: 1; } .rt td[data-c]::before { content: attr(data-c); display: block; font-size: 11px; color: var(--text-faint); }
+  .roomlvl { grid-template-columns: 54px 1fr; } .roomlvl input[type="range"] { grid-column: 1 / -1; } .attr { grid-template-columns: minmax(0, 1fr); row-gap: 6px; } .attr .v { justify-content: flex-start; } .kline { grid-template-columns: 24px minmax(0, 1fr) auto; } .kline .how { display: none; } }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<div class="page rooms">
+<div class="head"><h1>Rooms</h1><span class="spacer"></span><button class="btn">Add master switch</button></div>
+<div class="ptabs"><a class="ptab" href="#rooms">Rooms</a><a class="ptab" href="#masters" aria-current="page">Master switches</a></div>
+<div class="ptabline"></div>
+<section class="card"><ul class="mlist">
+<li class="mitem"><div class="mhead"><a class="mname" href="#master">1 этаж</a><span class="sub lamp on">lit</span><span class="spacer"></span><span class="acts"><button class="btn sm">Switch off now</button><a class="btn sm" href="#master" aria-label="Edit 1 этаж">Edit</a></span></div>
+<ol class="steps"><li><span class="step"><span><a href="#room">кухня</a></span><span class="rowhint">on from the table</span></span><span class="arrow"><span class="vh">pause </span>1.5 s <span aria-hidden="true">&rarr;</span></span></li><li><span class="step"><span><a href="#room">зал</a></span><span class="rowhint">on from the table</span></span><span class="arrow own"><span class="vh">pause </span>4 s <span aria-hidden="true">&rarr;</span></span></li><li><span class="step"><span><b>крыльцо</b> <span class="badge">lamp</span></span><span class="rowhint">on at its last level</span></span><span class="arrow"><span class="vh">pause </span>1.5 s <span aria-hidden="true">&rarr;</span></span></li><li><span class="step"><span><a href="#room">коридор</a></span><span class="rowhint">night light for 20 s, then off, on from the table</span></span></li></ol>
+<div class="mfoot"><span class="devs"><a class="dev" href="#keys">лестница, 1 этаж <span>K1</span></a></span><span>Also part of весь дом</span></div></li>
+<li class="mitem"><div class="mhead"><a class="mname" href="#master">2 этаж</a><span class="sub lamp on">partly lit</span><span class="spacer"></span><span class="acts"><button class="btn sm">Switch off now</button><a class="btn sm" href="#master" aria-label="Edit 2 этаж">Edit</a></span></div>
+<ol class="steps"><li><span class="step"><span><a href="#room">спальня</a></span><span class="rowhint">on from the table</span></span><span class="arrow"><span class="vh">pause </span>2 s <span aria-hidden="true">&rarr;</span></span></li><li><span class="step"><span><a href="#room">детская</a></span><span class="rowhint">not switched on</span></span><span class="arrow"><span class="vh">pause </span>2 s <span aria-hidden="true">&rarr;</span></span></li><li><span class="step"><span><b>подсветка лестницы</b> <span class="badge">channel 2</span></span><span class="rowhint">on at 5.8 %</span></span></li></ol>
+<div class="mfoot"><span class="devs"><a class="dev" href="#keys">лестница, 2 этаж <span>K1</span></a></span><span>Also part of весь дом</span></div></li>
+<li class="mitem"><div class="mhead"><a class="mname" href="#master">весь дом</a><span class="sub lamp on">partly lit</span><span class="spacer"></span><span class="acts"><button class="btn sm">Switch off now</button><a class="btn sm" href="#master" aria-label="Edit весь дом">Edit</a></span></div>
+<ol class="steps"><li><span class="step"><span><a href="#master">2 этаж</a> <span class="badge">master switch</span></span><span class="rowhint">as in its own list</span></span><span class="arrow"><span class="vh">pause </span>1 s <span aria-hidden="true">&rarr;</span></span></li><li><span class="step"><span><a href="#master">1 этаж</a> <span class="badge">master switch</span></span><span class="rowhint">as in its own list</span></span></li></ol>
+<div class="mfoot"><span class="devs"><a class="dev" href="#keys">прихожая, у двери <span>K4</span></a><a class="dev" href="#keys">спальня, у кровати <span>K2</span></a></span><span>Begins the night in the whole house</span></div></li>
+</ul></section>
+<p class="hint">Switching off goes from left to right, switching on comes back. A yellow pause is set in that step. A key that switches both ways turns the master switch back when it is pressed again on the way. A light somebody touches with its own key meanwhile is left alone.</p>
+  <div class="state-label"><span>What a list says when something is missing</span><span class="ln"></span></div>
+  <!-- A forgotten lamp stays in the list and is named, because taking it out is a decision
+       about the order. A list whose rooms were all deleted stays too: its keys and its name
+       are worth more than its rows. -->
+<section class="card"><ul class="mlist">
+<li class="mitem"><div class="mhead"><a class="mname" href="#master">терраса</a><span class="sub lamp off">dark</span><span class="spacer"></span><span class="acts"><button class="btn sm">Switch on now</button><a class="btn sm" href="#master" aria-label="Edit терраса">Edit</a></span></div>
+<ol class="steps"><li><span class="step"><span><b>гирлянда</b> <span class="badge">lamp</span></span><span class="rowhint lost">not there any more</span></span><span class="arrow"><span class="vh">pause </span>1 s <span aria-hidden="true">&rarr;</span></span></li><li><span class="step"><span><a href="#room">терраса</a></span><span class="rowhint">on from the table</span></span></li></ol>
+<div class="mfoot"><span>no key yet</span></div></li>
+<li class="mitem"><div class="mhead"><a class="mname" href="#master">гостевой</a><span class="sub lamp">nothing to switch</span><span class="spacer"></span><span class="acts"><button class="btn sm" disabled>Switch off now</button><a class="btn sm" href="#master" aria-label="Edit гостевой">Edit</a></span></div>
+<span class="lost">the list is empty, its rooms were deleted</span>
+<div class="mfoot"><span>no key yet</span></div></li>
+</ul></section>
+  <div class="state-label"><span>Buttons that switch by themselves</span><span class="ln"></span></div>
+<div class="roomstrip"><b>2 buttons hold older levels</b><span>лестница, 1 этаж and прихожая, у двери. This matters only while no controller answers.</span><span class="spacer"></span><button class="btn sm">Write to the buttons</button></div>
+<div class="roomstrip"><b>1 button still switches what was deleted</b><span>спальня, у кровати. Only while no controller answers, or always if the button works by itself.</span><span class="spacer"></span><button class="btn sm">Clear the button</button></div>
+  <div class="state-label"><span>Eight are all</span><span class="ln"></span></div>
+<div class="head"><h1>Rooms</h1><span class="spacer"></span><span class="rowhint">8 master switches is all the controller keeps</span><button class="btn" disabled>Add master switch</button></div>
+<div class="ptabs"><a class="ptab" href="#rooms">Rooms</a><a class="ptab" href="#masters" aria-current="page">Master switches</a></div>
+<div class="ptabline"></div>
+  <div class="state-label"><span>None yet</span><span class="ln"></span></div>
+<div class="card empty"><b>No master switches yet</b>One key for a floor or for the whole house: a list of rooms and lights that go out one after another and come on in the reverse order.<br><button class="btn primary">Add master switch</button></div>
+</div>
+</body>
+</html>
