@@ -79,7 +79,7 @@ Feature: Rooms — whose lamp it is
       | group 2 | 50    | 5     |
     When adapter 0 desired membership includes virtual lamp 1 in group 2
     And I send a GET request to "/api/v1/rooms/2"
-    Then the answer should say {"rows":[{"target":{"scope":"group","adapter_id":0,"id":2},"usual":50,"night":5,"pause_ms":null,"nightlight":false,"comes_on_with":{"own":true,"others":[]},"missing":false,"elsewhere":[{"adapter_id":0,"id":1,"room_id":1}]}]}
+    Then the answer should say {"rows":[{"target":{"scope":"group","adapter_id":0,"id":2},"usual":50,"night":5,"pause_ms":null,"nightlight":false,"usual_by_hcl":false,"hcl_says":[],"hcl_leads_all":false,"comes_on_with":{"own":true,"others":[]},"missing":false,"elsewhere":[{"adapter_id":0,"id":1,"room_id":1}]}]}
     When I change room 2 to {"pause_ms":200}
     Then the response status should be 200
     And the JSON pointer "/rows/0/elsewhere/0/room_id" should be 1
