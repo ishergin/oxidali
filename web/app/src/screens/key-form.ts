@@ -48,22 +48,41 @@ export function choicesFor(gesture: string): readonly (readonly [KeyKind, string
   return ACTION_CHOICES.filter(([kind]) => kind !== 'dim' || gesture === HOLD)
 }
 
-export type RoomChoice = 'room' | 'room_dim'
+export type NightVerb = Extract<RoomVerb, 'good_night' | 'good_morning'>
 
-export function roomChoicesFor(gesture: string): readonly (readonly [RoomChoice, string])[] {
+export type RoomChoice = 'room' | 'room_dim' | NightVerb
+
+const NIGHT_VERBS: readonly NightVerb[] = ['good_night', 'good_morning']
+
+export function roomChoicesFor(gesture: string, isThereARoom: boolean): readonly (readonly [RoomChoice, string])[] {
   if (isTurn(gesture)) return []
+  const nights = NIGHT_VERBS.map((verb) => [verb, ROOM_TEXT[verb]] as const)
+  if (!isThereARoom) return nights
   const light = ['room', ROOM_TEXT.toggle] as const
-  return gesture === HOLD ? [light, ['room_dim', ROOM_TEXT.dim]] : [light]
+  const dims = gesture === HOLD ? [['room_dim', ROOM_TEXT.dim] as const] : []
+  return [light, ...dims, ...nights]
 }
 
-export const roomChoice = ({ verb }: KeyRoom): RoomChoice => (verb === 'dim' ? 'room_dim' : 'room')
+export const turnsTheNight = (verb: RoomVerb): verb is NightVerb => NIGHT_VERBS.includes(verb as NightVerb)
+
+export function roomChoice({ verb }: KeyRoom): RoomChoice {
+  if (turnsTheNight(verb)) return verb
+  return verb === 'dim' ? 'room_dim' : 'room'
+}
+
+function verbFor(choice: RoomChoice, before: RoomVerb | undefined): RoomVerb {
+  if (choice === 'room_dim') return 'dim'
+  if (choice !== 'room') return choice
+  return before === undefined || before === 'dim' || turnsTheNight(before) ? 'toggle' : before
+}
 
 export function roomFor(choice: RoomChoice, before: KeyRoom | null, first: number): KeyRoom {
-  const verb = choice === 'room_dim' ? 'dim' : before === null || before.verb === 'dim' ? 'toggle' : before.verb
+  const verb = verbFor(choice, before?.verb)
+  if (turnsTheNight(verb)) return { room_id: before !== null && turnsTheNight(before.verb) ? before.room_id : null, verb }
   return { room_id: before?.room_id ?? first, verb }
 }
 
-export type Way = Exclude<RoomVerb, 'usual_on' | 'dim'>
+export type Way = Exclude<RoomVerb, 'usual_on' | 'dim' | NightVerb>
 
 export const WAYS: readonly (readonly [Way, string])[] = [
   ['toggle', 'off if lit, on if dark'],
@@ -71,7 +90,10 @@ export const WAYS: readonly (readonly [Way, string])[] = [
   ['off', 'only off'],
 ]
 
-export const wayOf = (verb: RoomVerb): Way => (verb === 'usual_on' || verb === 'dim' ? 'on' : verb)
+export function wayOf(verb: RoomVerb): Way {
+  if (turnsTheNight(verb)) return 'toggle'
+  return verb === 'usual_on' || verb === 'dim' ? 'on' : verb
+}
 
 const scenic = (target: KeyTarget) => target.scope !== 'cluster_channel'
 const targetsOf = (action: KeyAction | null): KeyTarget[] => (action && 'targets' in action ? action.targets : [])

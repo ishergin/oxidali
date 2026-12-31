@@ -1,5 +1,5 @@
 import type { KeyRoom, KeyRow, KeySaveBody, Room, RoomKey, RoomVerb } from '../api/types.js'
-import { WAYS, wayOf } from './key-form.js'
+import { HOLD, type RoomChoice, WAYS, roomChoice, turnsTheNight, wayOf } from './key-form.js'
 import { type Gesture, type KeyNames, ROOM_TEXT, deedTargets, deedText, gestureOf, hasWork, keyTitle, rulesText, workSentence, workText } from './key-view.js'
 import type { KeysOfADevice } from './set-on-keys.js'
 
@@ -85,6 +85,7 @@ export const linksInRoom = (devices: readonly DeviceInRoom[]): DeviceLink[] =>
 function doesOnKey(rows: readonly KeyRow[], names: KeyNames): string {
   const [first, ...more] = rows
   if (more.length > 0) return 'other actions'
+  if (first.room) return lowerFirst(workSentence(first, names))
   return hasWork(first) ? lowerFirst(workText(first, names)) : `${first.rules.length === 1 ? 'rule' : 'rules'} ${rulesText(first.rules)}`
 }
 
@@ -92,7 +93,7 @@ export function linksInNoRoom(devices: readonly KeysOfADevice[], names: KeyNames
   return devices.flatMap((device) => {
     const free = device.cells.flatMap(({ instance, title }) => {
       const rows = device.rows.filter((row) => row.instance === instance && busy(row))
-      return rows.length > 0 && rows.every((row) => row.room === null) ? [{ title, rows }] : []
+      return rows.length > 0 && rows.every((row) => (row.room?.room_id ?? null) === null) ? [{ title, rows }] : []
     })
     const link = (text: string) => ({ short: device.short, name: calledBy(device.short, device.name), text })
     if (free.length <= FEW_KEYS) return free.map(({ title, rows }) => link(`${title}, ${doesOnKey(rows, names)}`))
@@ -119,9 +120,14 @@ export function comesOn(room: Pick<Room, 'rows'>): boolean {
 
 export const waysOf = (room: Pick<Room, 'rows'>) => (comesOn(room) ? WAYS : WAYS.filter(([way]) => way === 'off'))
 
+export function choiceToOffer(gesture: string, led: RoomVerb | null): RoomChoice {
+  if (led !== null) return roomChoice({ room_id: null, verb: led })
+  return gesture === HOLD ? 'room_dim' : 'room'
+}
+
 export function verbToOffer(room: Pick<Room, 'rows'>, led: RoomVerb | null): RoomVerb {
   const ways = waysOf(room)
-  const stands = led !== null && led !== 'dim' && ways.some(([way]) => way === wayOf(led))
+  const stands = led !== null && led !== 'dim' && !turnsTheNight(led) && ways.some(([way]) => way === wayOf(led))
   return stands ? led : (ways[0]?.[0] ?? 'off')
 }
 

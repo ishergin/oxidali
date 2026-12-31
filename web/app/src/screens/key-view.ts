@@ -120,6 +120,8 @@ export interface LightNow {
   members: ReadonlyMap<number, readonly number[]>
 }
 
+export const powerForTheNight = ({ power, error }: Pick<RuntimeState, 'power' | 'error'>): RuntimeState['power'] => (error ? 'off' : power)
+
 function litBy(power: RuntimeState['power'] | undefined): boolean | null {
   return power === 'on' ? true : power === 'off' ? false : null
 }
@@ -356,7 +358,7 @@ const halves = (deed: ButtonDeed) =>
 const stepsOf = (deed: ButtonDeed): ButtonStep[] => [...deed.lit, ...deed.dark, ...(deed.back ? stepsOf(deed.back) : [])]
 
 export function deedText(deed: ButtonDeed | null, names: KeyNames): string {
-  if (deed === null) return 'Nothing'
+  if (deed === null || stepsOf(deed).every(({ command }) => command === 'pause')) return 'Nothing'
   if (deed.back) {
     const turn = turnOf(deed)
     return turn ? TURN_TEXT[turn.kind] : countText(stepsOf(deed).length)
@@ -414,11 +416,13 @@ const THE_SAME_FOR_A_ROOM: Record<RoomVerb, string> = {
   good_morning: 'Nothing',
 }
 
+const sameForARoom = ({ room_id, verb }: KeyRoom) => (verb === 'good_night' && room_id === null ? 'Off, all lamps' : THE_SAME_FOR_A_ROOM[verb])
+
 export function aloneText(draft: KeyDraft, row: KeyRow | undefined, names: KeyNames): string {
   if (followsOnceSaved(draft, row)) return FOLLOWS_ONCE_SAVED
   const whole = draft.room !== null || !row?.without_controller?.simpler
   if (draft.same && hasWork(draft) && draft.deed !== null && whole)
-    return draft.room === null ? THE_SAME : THE_SAME_FOR_A_ROOM[draft.room.verb]
+    return draft.room === null ? THE_SAME : sameForARoom(draft.room)
   const deed = draft.same && !hasWork(draft) ? null : draft.deed
   const instead = !hasWork(draft) && row?.rules.length ? `, instead of ${rulesText(row.rules)}` : ''
   return `${deedText(deed, names)}${instead}`

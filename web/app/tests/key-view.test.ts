@@ -24,6 +24,7 @@ import {
   onlyAlone,
   isLastCommand,
   ownRows,
+  powerForTheNight,
   simpleOf,
   targetsText,
   turnDeed,
@@ -104,6 +105,7 @@ test('what the button does alone is read back into the form it was written from'
   assert.equal(deedText(toggle, names), 'On / off')
   assert.deepEqual(deedTargets(toggle, names), ['kitchen'])
   assert.equal(deedText(null, names), 'Nothing')
+  assert.equal(deedText({ repeats: false, condition: { kind: 'always' }, lit: [{ command: 'pause', pause_ms: 1 }], dark: [] }, names), 'Nothing', 'what a good morning is without the controller')
 })
 
 test('a colour with a level is two commands to each lamp, the colour first', () => {
@@ -268,6 +270,10 @@ test('without the controller a key of a room lights the usual column at once', (
   assert.equal(aloneText(draftFrom(less), less, names), 'The same, usual light, in one step')
   const dims = led('dim', { without_controller: alone })
   assert.equal(aloneText(draftFrom(dims), dims, names), 'The same')
+  const nights = (['good_night', 'good_morning'] as const).map((verb) => led(verb, { without_controller: alone }))
+  assert.deepEqual(nights.map((one) => aloneText(draftFrom(one), one, names)), ['Off, the night does not begin', 'Nothing'])
+  const house = { ...nights[0], room: { room_id: null, verb: 'good_night' as const } }
+  assert.equal(aloneText(draftFrom(house), house, names), 'Off, all lamps')
   const another = { ...draftFrom(held), room: { room_id: 2, verb: 'toggle' as const } }
   assert.equal(aloneText(another, held, names), 'The same, once it is saved')
   assert.equal(aloneText({ ...draftFrom(held), action: null }, held, names), 'The same, usual light, in one step')
@@ -278,4 +284,9 @@ test('a key asked for a room and not saved yet has work of its own', () => {
   assert.equal(onlyAlone(asked), false)
   assert.equal(onlyAlone({ ...asked, room: null }), true)
   assert.deepEqual(linePlight({ ...asked, rules: ['guests'] }, false), ['both run'])
+})
+
+test('a lamp that does not answer holds up no night, whatever it was seen doing', () => {
+  assert.equal(powerForTheNight({ power: 'on', error: null }), 'on')
+  assert.equal(powerForTheNight({ power: 'on', error: { code: 'no_answer' } }), 'off')
 })

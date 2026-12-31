@@ -1958,12 +1958,52 @@ export interface NightHours {
   until_weekend: string
 }
 
-export interface NightKey {
+export interface KeyAddress {
   adapter_id: number
   short_address: number
   instance: number
   gesture: string
-  missing: boolean
+}
+
+export type NightKey = KeyAddress & { missing?: boolean }
+
+export interface NightSettings extends NightHours {
+  revision: number
+  dark_minutes: number
+  quiet_minutes: number
+  asks_lamps: boolean
+}
+
+export type NightCause = 'dark' | 'late' | 'restart' | 'key' | 'screen' | 'rule' | 'home_assistant' | 'other_controller'
+
+export interface NightTurned {
+  at: string | null
+  by: NightCause
+  key?: KeyAddress
+}
+
+export interface NightScope {
+  begun: NightTurned | null
+  until: string | null
+  dark_since: string | null
+  comes_at: string | null
+  latest_at: string | null
+  usual_until_evening: boolean
+}
+
+export type RoomNight = NightScope & { room_id: number }
+
+export type NightWhere = { scope: 'house' } | { scope: 'rooms'; room_ids: number[] }
+
+export interface Night {
+  clock_is_set: boolean
+  everywhere: boolean
+  rooms: number[]
+  settings: NightSettings
+  house: NightScope
+  house_ended: NightTurned | null
+  by_room: RoomNight[]
+  keys: RoomKey[]
 }
 
 export type NightBegins =
@@ -1983,13 +2023,7 @@ export interface Room {
 
 export type RoomVerb = 'toggle' | 'on' | 'off' | 'usual_on' | 'dim' | 'good_night' | 'good_morning'
 
-export interface RoomKey {
-  adapter_id: number
-  short_address: number
-  instance: number
-  gesture: string
-  verb: RoomVerb
-}
+export type RoomKey = KeyAddress & { verb: RoomVerb }
 
 export type RoomBody = Omit<Room, 'id' | 'rows' | 'keys'> & { rows: RoomRow[] }
 
