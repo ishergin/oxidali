@@ -1,4 +1,5 @@
-import type { ButtonDeed, ButtonStep, InputDeviceSummary, KeyAction, KeyRow, KeyStep, KeyTarget, Room } from '../api/types.js'
+import type { ButtonDeed, ButtonStep, InputDeviceSummary, KeyAction, KeyRow, KeyTarget, Room } from '../api/types.js'
+import { type Dims, oneWayAction, oneWayOf } from './key-dims.js'
 import type { Way } from './key-form.js'
 import { DEFAULT_MIREK, type SimpleDeed, WHITE, deedOf, hasWork } from './key-view.js'
 
@@ -44,8 +45,8 @@ function aloneOf(action: KeyAction, place: Place): ButtonDeed | null {
     case 'scene':
       return simple('scene', place, null, action.scene)
     case 'commands': {
-      const lit = action.lit.map(({ command }) => ({ command, target: place }) as ButtonStep)
-      return { repeats: action.repeats, condition: { kind: 'always' }, lit, dark: [] }
+      const held = oneWayOf(action)
+      return held && simple(held.way, place)
     }
     default:
       return null
@@ -71,23 +72,17 @@ const unwritten = (instance: number, gesture: string, work: Pick<KeyRow, 'action
 })
 
 const lightsOf = (spot: Spot) => (spot.scope === 'room' ? spot.lights.slice(0, MAX_LIGHTS) : [spot])
-const repeated = (command: KeyStep['command'], lights: readonly KeyTarget[]): KeyAction => ({
-  kind: 'commands',
-  depends_on: null,
-  lit: lights.map((target) => ({ command, target })),
-  dark: [],
-  repeats: true,
-})
 
 function lights(instance: number, gesture: string, spot: Spot, act: (targets: KeyTarget[]) => KeyAction): Planned {
   const action = act(lightsOf(spot))
   return spot.scope === 'room' ? unwritten(instance, gesture, { action, room: null }) : planned(instance, gesture, action, spot)
 }
 
-type LightVerb = Way | 'dim'
+type LightVerb = Way | Dims
 
 function wayAction(way: LightVerb, targets: KeyTarget[]): KeyAction {
   if (way === 'toggle') return { kind: way, targets, level: null }
+  if (way === 'dim_up' || way === 'dim_down') return oneWayAction(way, targets)
   return way === 'on' ? { kind: way, targets, level: DEFAULT_LEVEL } : { kind: way, targets }
 }
 
@@ -129,10 +124,10 @@ export function planOf(layout: Layout, rooms: readonly Spot[], room: Spot, every
     case 'up_and_down':
       return [
         leads(0, PRESS, room, 'on'),
-        lights(0, HOLD, room, (targets) => repeated('on_and_step_up', targets)),
+        leads(0, HOLD, room, 'dim_up'),
         ...scenesOf(room, scenes.slice(0, 1), 1),
         leads(2, PRESS, room, 'off'),
-        lights(2, HOLD, room, (targets) => repeated('step_down', targets)),
+        leads(2, HOLD, room, 'dim_down'),
         allOff(3, PRESS),
       ]
   }

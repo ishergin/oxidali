@@ -1,4 +1,5 @@
 import type { ButtonDeed, ButtonPortMode, ButtonStep, InputInstance, KeyAction, KeyRoom, KeyRow, KeyStep, KeyTarget, RoomVerb, RuntimeState } from '../api/types.js'
+import { type Dims, LIT_AT, ONE_WAY_TEXT, lampsOf, oneWayOf } from './key-dims.js'
 
 export type KeyKind = KeyAction['kind']
 export type Gesture = readonly [gesture: string, label: string, shape: readonly ('tap' | 'long')[]]
@@ -189,8 +190,10 @@ export function actionText(action: KeyAction, names: KeyNames): string {
       return 'Next scene'
     case 'all_off':
       return 'All off, leaving home'
-    case 'commands':
-      return countText(action.lit.length + action.dark.length)
+    case 'commands': {
+      const held = oneWayOf(action)
+      return held ? ONE_WAY_TEXT[held.way] : countText(action.lit.length + action.dark.length)
+    }
     case 'turn_brightness':
     case 'turn_temperature':
     case 'turn_colour':
@@ -204,6 +207,7 @@ export const ROOM_TEXT: Readonly<Record<RoomVerb, string>> = {
   off: 'Room light, only off',
   usual_on: 'Room light, usual even at night',
   dim: 'Dim, other way each time',
+  ...ONE_WAY_TEXT,
   good_night: 'Good night',
   good_morning: 'Good morning',
 }
@@ -233,7 +237,7 @@ export function targetsText(action: KeyAction, names: KeyNames): string[] {
 }
 
 export interface SimpleDeed {
-  kind: 'toggle' | 'on' | 'off' | 'scene' | 'dim' | 'temperature' | 'colour'
+  kind: 'toggle' | 'on' | 'off' | 'scene' | Dims | 'temperature' | 'colour'
   targets: PlaceOnTheBus[]
   ask: PlaceOnTheBus | null
   level: number | null
@@ -255,8 +259,6 @@ const same = (one: unknown, other: unknown) => JSON.stringify(one) === JSON.stri
 const everyIs = (steps: readonly ButtonStep[], command: string) =>
   steps.length > 0 && steps.every((step) => step.command === command)
 const placesOf = (steps: readonly ButtonStep[]) => steps.flatMap((step) => (step.target ? [step.target] : []))
-const places = (steps: readonly ButtonStep[]) =>
-  placesOf(steps).filter((place, index, all) => all.findIndex((one) => same(one, place)) === index)
 
 export function deedOf({ kind, targets, ask, level, scene, mirek, rgb }: SimpleDeed): ButtonDeed {
   const each = (...steps: Omit<ButtonStep, 'target'>[]): ButtonStep[] =>
@@ -282,6 +284,10 @@ export function deedOf({ kind, targets, ask, level, scene, mirek, rgb }: SimpleD
       const steps = each({ command: 'dim_alternate' })
       return { repeats: true, condition: asked, lit: steps, dark: steps }
     }
+    case 'dim_up':
+      return { repeats: true, condition: asked, lit: each({ command: LIT_AT[kind] }), dark: each({ command: 'on_and_step_up' }) }
+    case 'dim_down':
+      return { ...always, repeats: true, lit: each({ command: LIT_AT[kind] }) }
   }
 }
 
@@ -290,13 +296,14 @@ function guessed(deed: ButtonDeed): SimpleDeed | null {
   const first = lit[0]
   if (!first) return null
   const { level = null, scene = 0, mirek = DEFAULT_MIREK, rgb = WHITE } = { ...lit[1], ...first } as Partial<ButtonStep>
-  const plain = { targets: places(lit), ask: null, level: null, scene, mirek, rgb }
+  const plain = { targets: lampsOf(lit), ask: null, level: null, scene, mirek, rgb }
   if (condition.kind !== 'always') {
     const ask = condition.kind === 'lamp' ? condition.target : null
-    const kind = everyIs(lit, 'dim_alternate') ? 'dim' : 'toggle'
+    const kind = everyIs(lit, 'dim_alternate') ? 'dim' : everyIs(lit, LIT_AT.dim_up) ? 'dim_up' : 'toggle'
     return { ...plain, kind, ask, level: dark[0]?.level ?? null }
   }
   if (everyIs(lit, 'off')) return { ...plain, kind: 'off' }
+  if (everyIs(lit, LIT_AT.dim_down)) return { ...plain, kind: 'dim_down' }
   if (everyIs(lit, 'scene')) return { ...plain, kind: 'scene' }
   if (first.command === 'temperature' || first.command === 'colour') return { ...plain, kind: first.command, level }
   const switchesOn = everyIs(lit, 'level') || everyIs(lit, 'last_active')
@@ -346,7 +353,7 @@ const TURN_STARTS: Record<string, TurnKind> = { up: 'turn_brightness', cooler: '
 export function turnOf(deed: ButtonDeed): TurnDeed | null {
   const command = deed.lit[0]?.command ?? ''
   const kind = TURN_STARTS[command]
-  const targets = places(deed.lit)
+  const targets = lampsOf(deed.lit)
   if (kind === undefined || targets.length === 0) return null
   const turn = { kind, targets, warms: command === 'warmer' }
   return same(halves(turnDeed(turn)), halves(deed)) ? turn : null
@@ -380,8 +387,16 @@ export function deedText(deed: ButtonDeed | null, names: KeyNames): string {
     case 'colour':
       return `Colour${atLevel(simple.level)}`
     case 'dim':
-      return 'Dim, other way each time'
+    case 'dim_up':
+    case 'dim_down':
+      return ROOM_TEXT[simple.kind]
   }
+}
+
+export function standInText({ room, without_controller: alone }: KeyRow, names: KeyNames): string {
+  const deed = alone?.action ?? null
+  const follows = alone?.same === true && deed !== null && room !== null && room.verb !== 'good_morning'
+  return follows && simpleOf(deed) === null ? ROOM_TEXT[room.verb] : deedText(deed, names)
 }
 
 export function deedTargets(deed: ButtonDeed | null, names: KeyNames): string[] {
@@ -412,6 +427,8 @@ const THE_SAME_FOR_A_ROOM: Record<RoomVerb, string> = {
   usual_on: 'The same, usual light, in one step',
   off: 'The same, in one step',
   dim: THE_SAME,
+  dim_up: 'The same, usual light',
+  dim_down: THE_SAME,
   good_night: 'Off, the night does not begin',
   good_morning: 'Nothing',
 }

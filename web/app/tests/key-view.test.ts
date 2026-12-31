@@ -2,7 +2,8 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
 
-import type { ButtonDeed, KeyAction, KeyRow } from '../src/api/types.js'
+import type { ButtonDeed, ButtonStep, KeyAction, KeyRow, KeyTarget } from '../src/api/types.js'
+import { oneWayAction } from '../src/screens/key-dims.js'
 import {
   DEFAULT_MIREK,
   type KeyNames,
@@ -26,6 +27,7 @@ import {
   ownRows,
   powerForTheNight,
   simpleOf,
+  standInText,
   targetsText,
   turnDeed,
   turnOf,
@@ -93,9 +95,9 @@ const toggle: ButtonDeed = {
 
 test('what the button does alone is read back into the form it was written from', () => {
   const targets = [group3, { scope: 'short', address: 20 } as const]
-  for (const kind of ['toggle', 'on', 'off', 'scene', 'dim', 'temperature', 'colour'] as const) {
-    const ask = kind === 'toggle' || kind === 'dim' ? group3 : null
-    for (const level of ['off', 'scene', 'dim'].includes(kind) ? [null] : [null, 90]) {
+  for (const kind of ['toggle', 'on', 'off', 'scene', 'dim', 'dim_up', 'dim_down', 'temperature', 'colour'] as const) {
+    const ask = ['toggle', 'dim', 'dim_up'].includes(kind) ? group3 : null
+    for (const level of ['off', 'scene', 'dim', 'dim_up', 'dim_down'].includes(kind) ? [null] : [null, 90]) {
       const mirek = kind === 'temperature' ? 250 : DEFAULT_MIREK
       const rgb: [number, number, number] = kind === 'colour' ? [254, 0, 9] : WHITE
       const simple = { kind, targets, ask, level, scene: kind === 'scene' ? 4 : 0, mirek, rgb }
@@ -254,8 +256,8 @@ const led = (verb: NonNullable<KeyRow['room']>['verb'], part: Partial<KeyRow> = 
   row({ action: { kind: 'commands', depends_on: null, lit: [], dark: [], repeats: false }, room: { room_id: 1, verb }, ...part })
 
 test('a key of a room is called by the room and the way it works, not by the commands behind it', () => {
-  const texts = (['toggle', 'on', 'off', 'usual_on', 'dim'] as const).map((verb) => workText(led(verb), names))
-  assert.deepEqual(texts, ['Room light', 'Room light, only on', 'Room light, only off', 'Room light, usual even at night', 'Dim, other way each time'])
+  const texts = (['toggle', 'on', 'off', 'usual_on', 'dim', 'dim_up', 'dim_down'] as const).map((verb) => workText(led(verb), names))
+  assert.deepEqual(texts, ['Room light', 'Room light, only on', 'Room light, only off', 'Room light, usual even at night', 'Dim, other way each time', 'Dim up', 'Dim down'])
   assert.equal(workSentence(led('on'), names), 'Room light, only on, bedroom')
   assert.equal(workSentence({ action: null, room: { room_id: 7, verb: 'off' } }, names), 'Room light, only off, room 7')
   assert.equal(workSentence(row({}), names), 'All off, leaving home')
@@ -268,8 +270,8 @@ test('without the controller a key of a room lights the usual column at once', (
   assert.equal(aloneText(draftFrom(held), held, names), 'The same, usual light, in one step')
   const less = led('toggle', { without_controller: { ...alone, simpler: true } })
   assert.equal(aloneText(draftFrom(less), less, names), 'The same, usual light, in one step')
-  const dims = led('dim', { without_controller: alone })
-  assert.equal(aloneText(draftFrom(dims), dims, names), 'The same')
+  const dims = (['dim', 'dim_up', 'dim_down'] as const).map((verb) => led(verb, { without_controller: alone }))
+  assert.deepEqual(dims.map((one) => aloneText(draftFrom(one), one, names)), ['The same', 'The same, usual light', 'The same'])
   const nights = (['good_night', 'good_morning'] as const).map((verb) => led(verb, { without_controller: alone }))
   assert.deepEqual(nights.map((one) => aloneText(draftFrom(one), one, names)), ['Off, the night does not begin', 'Nothing'])
   const house = { ...nights[0], room: { room_id: null, verb: 'good_night' as const } }
@@ -277,6 +279,24 @@ test('without the controller a key of a room lights the usual column at once', (
   const another = { ...draftFrom(held), room: { room_id: 2, verb: 'toggle' as const } }
   assert.equal(aloneText(another, held, names), 'The same, once it is saved')
   assert.equal(aloneText({ ...draftFrom(held), action: null }, held, names), 'The same, usual light, in one step')
+})
+
+test('a list the form has no word for is called by the room it stands in for', () => {
+  const step = (command: string, address: number): ButtonStep => ({ command, target: { scope: 'group', address } })
+  const uneven: ButtonDeed = { repeats: true, condition: { kind: 'lamp', target: { scope: 'group', address: 3 } }, lit: [step('up', 3), step('up', 4)], dark: [step('on_and_step_up', 3)] }
+  const alone = { same: true, simpler: false, outdated: false, unknown_lamp: false, action: uneven }
+  assert.equal(standInText(led('dim_up', { without_controller: alone }), names), 'Dim up')
+  assert.equal(standInText(led('dim_up', { without_controller: { ...alone, same: false } }), names), '3 commands')
+  assert.equal(standInText(led('toggle', { without_controller: { ...alone, action: toggle } }), names), 'On / off')
+  const waits: ButtonDeed = { repeats: false, condition: { kind: 'always' }, lit: [{ command: 'pause', pause_ms: 100 }], dark: [] }
+  assert.equal(standInText(led('good_morning', { without_controller: { ...alone, action: waits } }), names), 'Nothing')
+})
+
+test('lamps dimmed one way are named by the action, another list by its length', () => {
+  const lamp: KeyTarget = { scope: 'group', adapter_id: 0, id: 3 }
+  const texts = (['dim_up', 'dim_down'] as const).map((way) => actionText(oneWayAction(way, [lamp]), names))
+  assert.deepEqual(texts, ['Dim up', 'Dim down'])
+  assert.equal(actionText({ kind: 'commands', depends_on: null, lit: [{ command: 'up', target: lamp }], dark: [], repeats: false }, names), '1 command')
 })
 
 test('a key asked for a room and not saved yet has work of its own', () => {

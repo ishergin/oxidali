@@ -24,7 +24,6 @@ import {
   MAY_NOT_ACT,
   aloneSummary,
   deedTargets,
-  deedText,
   followsOnceSaved,
   hasWork,
   isLastCommand,
@@ -34,6 +33,7 @@ import {
   ownRows,
   roomCalled,
   rowOf,
+  standInText,
   rulesText,
   targetName,
   targetsText,
@@ -135,7 +135,7 @@ function WithoutIt({ label, row, follows, lights }: { label: string | null; row:
   const instead = hasWork(row) ? workText(row, lights.names) : rulesText(row.rules)
   return (
     <>
-      <span class="n">{deedText(alone?.action ?? null, lights.names)}</span>
+      <span class="n">{standInText(row, lights.names)}</span>
       <span class="t">
         {label && <span>{label}</span>}
         {deedTargets(alone?.action ?? null, lights.names).map((name) => (

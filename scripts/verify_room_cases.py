@@ -6,7 +6,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 ROOMS = ROOT / "documentation" / "product-design" / "runtime-modules" / "rooms"
 CASES = (ROOMS / "cases.md", ROOMS / "cases-house.md")
-FEWEST_CASES = 291
+FEWEST_CASES = 300
 STATUS = ROOT / "documentation" / "product-design" / "status.md"
 FEATURES = ROOT / "tests" / "dali2rust-bdd" / "features"
 CRATES = ROOT / "crates"

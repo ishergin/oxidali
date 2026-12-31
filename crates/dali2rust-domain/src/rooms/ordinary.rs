@@ -50,6 +50,8 @@ impl Room {
             RoomVerb::GoodNight | RoomVerb::GoodMorning => None,
             RoomVerb::Off => (!goes_out.is_empty()).then(|| commands(None, goes_out, Vec::new())),
             RoomVerb::DimAlternate => (!rows.is_empty()).then(|| dims(&rows)),
+            RoomVerb::DimDown => (!rows.is_empty()).then(|| while_held(None, every(&rows, KeyVerb::Down), Vec::new())),
+            RoomVerb::DimUp => (!rows.is_empty()).then(|| dims_up(&rows)),
             RoomVerb::On | RoomVerb::UsualOn => first.map(|_| commands(None, lights, Vec::new())),
             RoomVerb::Toggle => first.map(|first| commands(Some(first), goes_out, lights)),
         }
@@ -77,6 +79,20 @@ fn does_nothing() -> KeyAction {
     commands(None, vec![KeyStep::Wait(SHORTEST_WAIT_MS)], Vec::new())
 }
 
+fn every(rows: &[&RoomRow], verb: KeyVerb) -> Vec<KeyStep> {
+    rows.iter().map(|row| step(row, verb)).collect()
+}
+
+const fn while_held(depends_on: Option<KeyTarget>, lit: Vec<KeyStep>, dark: Vec<KeyStep>) -> KeyAction {
+    KeyAction { targets: Vec::new(), effect: KeyEffect::Commands(KeyCommands { depends_on, lit, dark, repeats: true }) }
+}
+
+fn dims_up(rows: &[&RoomRow]) -> KeyAction {
+    let lights: Vec<&RoomRow> = rows.iter().copied().filter(|row| row.usual.is_some()).collect();
+    let asked = lights.first().map(|row| row.target.into());
+    while_held(asked, every(rows, KeyVerb::Up), every(&lights, KeyVerb::OnAndStepUp))
+}
+
 fn dims(rows: &[&RoomRow]) -> KeyAction {
     KeyAction { targets: rows.iter().map(|row| row.target.into()).collect(), effect: KeyEffect::Dim }
 }
@@ -88,7 +104,9 @@ mod tests {
     use crate::key_actions::standin::standin_of;
     use crate::rooms::RoomTarget;
 
-    const VERBS: [RoomVerb; 5] = [RoomVerb::Toggle, RoomVerb::On, RoomVerb::Off, RoomVerb::UsualOn, RoomVerb::DimAlternate];
+    const VERBS: [RoomVerb; 7] = [
+        RoomVerb::Toggle, RoomVerb::On, RoomVerb::Off, RoomVerb::UsualOn, RoomVerb::DimAlternate, RoomVerb::DimUp, RoomVerb::DimDown,
+    ];
 
     fn room(rows: &[(u8, Option<u8>)]) -> Room {
         let row = |(id, usual): &(u8, Option<u8>)| RoomRow {
@@ -123,13 +141,28 @@ mod tests {
     }
 
     #[test]
+    fn a_hold_of_one_way_asks_the_first_light_and_lights_the_usual_column_from_its_minimum() {
+        let hall = room(&[(1, None), (2, Some(200)), (3, Some(40))]);
+        let all = |verb| [1, 2, 3].map(|id| told(id, verb)).to_vec();
+        let lights = vec![told(2, KeyVerb::OnAndStepUp), told(3, KeyVerb::OnAndStepUp)];
+        assert_eq!(hall.ordinary_action(RoomVerb::DimUp), Some(while_held(Some(lamp(2)), all(KeyVerb::Up), lights)));
+        assert_eq!(hall.ordinary_action(RoomVerb::DimDown), Some(while_held(None, all(KeyVerb::Down), Vec::new())));
+        for verb in [RoomVerb::DimUp, RoomVerb::DimDown] {
+            let held = hall.ordinary_action(verb).expect("an action");
+            assert!(matches!(held.effect, KeyEffect::Commands(KeyCommands { repeats: true, .. })), "{held:?}");
+        }
+        let dark = room(&[(1, None)]);
+        assert_eq!(dark.ordinary_action(RoomVerb::DimUp), Some(while_held(None, vec![told(1, KeyVerb::Up)], Vec::new())));
+    }
+
+    #[test]
     fn a_large_room_gives_the_rows_it_lights_and_a_key_can_hold_them() {
         let rows: Vec<(u8, Option<u8>)> = (0..20).map(|id| (id, (id >= 10).then_some(100))).collect();
         let hall = room(&rows);
         for verb in VERBS {
             let action = hall.ordinary_action(verb).expect("an action");
             assert!(action.every_target().all(|target| matches!(target, KeyTarget::Lamp { id: 10..=17, .. })), "{action:?}");
-            let gesture = if verb == RoomVerb::DimAlternate { ButtonEvent::LongPressStart } else { ButtonEvent::ShortPress };
+            let gesture = if verb.dims() { ButtonEvent::LongPressStart } else { ButtonEvent::ShortPress };
             assert_eq!(action.check(gesture.into()), Ok(()));
         }
     }

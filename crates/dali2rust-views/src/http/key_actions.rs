@@ -114,12 +114,14 @@ pub struct KeyStepDto {
     pub pause_ms: Option<u16>,
 }
 
-const ROOM_VERBS: [(&str, RoomVerb); 7] = [
+const ROOM_VERBS: [(&str, RoomVerb); 9] = [
     ("toggle", RoomVerb::Toggle),
     ("on", RoomVerb::On),
     ("off", RoomVerb::Off),
     ("usual_on", RoomVerb::UsualOn),
     ("dim", RoomVerb::DimAlternate),
+    ("dim_up", RoomVerb::DimUp),
+    ("dim_down", RoomVerb::DimDown),
     ("good_night", RoomVerb::GoodNight),
     ("good_morning", RoomVerb::GoodMorning),
 ];

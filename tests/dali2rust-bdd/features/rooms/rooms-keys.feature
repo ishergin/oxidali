@@ -70,6 +70,8 @@ Feature: Rooms — which key leads which room
       | save                                                             | gesture          | field        |
       | {"room":{"room_id":2,"verb":"toggle"}}                           | short_press      | room.room_id |
       | {"room":{"room_id":1,"verb":"dim"}}                              | short_press      | room.verb    |
+      | {"room":{"room_id":1,"verb":"dim_up"}}                           | short_press      | room.verb    |
+      | {"room":{"room_id":1,"verb":"dim_down"}}                         | double_press     | room.verb    |
       | {"room":{"room_id":1,"verb":"blink"}}                            | short_press      | room.verb    |
       | {"room":{"room_id":1,"verb":"toggle"},"action":{"kind":"off","targets":[{"scope":"virtual_lamp","adapter_id":0,"id":2}]}} | short_press | action |
 

@@ -84,6 +84,7 @@ test('a key of the whole house leads no room and is named with what it does', ()
 test('a chosen key is offered what it does now, or else the light and for a hold dimming', () => {
   assert.deepEqual([choiceToOffer('short_press', null), choiceToOffer('long_press_start', null)], ['room', 'room_dim'])
   assert.deepEqual([choiceToOffer('long_press_start', 'toggle'), choiceToOffer('short_press', 'good_night')], ['room', 'good_night'])
+  assert.deepEqual([choiceToOffer('long_press_start', 'dim_up'), choiceToOffer('long_press_start', 'dim_down')], ['room_dim_up', 'room_dim_down'])
 })
 
 test('a key is taken by another action or another room, not by its own', () => {
@@ -126,6 +127,8 @@ test('a button holds eight lights of a room, those that come on first, and no ch
   assert.deepEqual(leftOut({ rows: [light(lamp(1), 200), channel, light(lamp(2), null)] }), [channel])
   const rows = Array.from({ length: 10 }, (_, id) => light(lamp(id), id === 0 ? null : 200))
   assert.deepEqual(leftOut({ rows }), [rows[0], rows[9]])
+  const dark = rows.map((row) => ({ ...row, usual: null }))
+  assert.deepEqual(leftOut({ rows: dark }), dark.slice(8), 'where nothing comes on, the first ones are taken')
 })
 
 test('what a button leaves out is named, and counted when it is much', () => {
@@ -140,6 +143,6 @@ test('a key of a room where nothing comes on any more is offered only what is le
   assert.deepEqual(waysOf(light(100)).map(([way]) => way), ['toggle', 'on', 'off'])
   assert.deepEqual(waysOf(light(null)).map(([way]) => way), ['off'])
   assert.deepEqual([verbToOffer(light(100), 'on'), verbToOffer(light(100), 'usual_on'), verbToOffer(light(100), 'dim'), verbToOffer(light(100), null)], ['on', 'usual_on', 'toggle', 'toggle'])
-  assert.equal(verbToOffer(light(100), 'good_night'), 'toggle')
+  assert.deepEqual((['good_night', 'dim_up', 'dim_down'] as const).map((verb) => verbToOffer(light(100), verb)), ['toggle', 'toggle', 'toggle'])
   assert.deepEqual([verbToOffer(light(null), 'toggle'), verbToOffer(light(null), 'off'), verbToOffer(light(null), null)], ['off', 'off', 'off'])
 })

@@ -5,6 +5,8 @@ use dali2rust_contracts::msg::{
 };
 use dali2rust_domain::rooms::{ToldAs, ToldLight};
 
+use super::target_state::{publish_target_state_failed, FailedTarget};
+
 pub(super) struct LevelTransitionRequest {
     registry_adapter_id: u8,
     scope: DaliTargetScope,
@@ -92,17 +94,41 @@ pub(super) fn handle_level_transition(
                 publish_confirmation_ok(publisher, correlation_id, counters);
             }
         }
-        Err(error) => {
-            count_failure(counters, error);
-            emit_execution_failed_with_product_error(
-                publisher,
-                correlation_id,
-                counters,
-                error.code(),
-                error.message(),
-            );
-        }
+        Err(error) => close_level_transition_failure(env, correlation_id, command, &error),
     }
+}
+
+fn close_level_transition_failure(
+    env: &WorkerEnv<'_>,
+    correlation_id: u64,
+    command: &LevelTransitionRequest,
+    error: &SemanticDaliError,
+) {
+    let WorkerEnv { publisher, adapter_id, counters, .. } = *env;
+    let short_address = match address_of(env, command) {
+        Ok(DaliAddress::Short(short)) => Some(short),
+        _ => None,
+    };
+    let target = FailedTarget {
+        short_address,
+        group_id: (command.scope == DaliTargetScope::Group).then_some(command.group_id),
+        virtual_lamp_id: (command.scope == DaliTargetScope::VirtualLamp).then_some(command.virtual_lamp_id),
+        ..FailedTarget::new(command.registry_adapter_id, command.scope)
+    };
+    publish_target_state_failed(publisher, adapter_id, correlation_id, target, error);
+    count_failure(counters, *error);
+    emit_execution_failed_with_product_error(publisher, correlation_id, counters, error.code(), error.message());
+}
+
+fn address_of(env: &WorkerEnv<'_>, command: &LevelTransitionRequest) -> Result<DaliAddress, SemanticDaliError> {
+    super::target_address::scoped_address(
+        env.read_port,
+        command.registry_adapter_id,
+        command.scope,
+        command.virtual_lamp_id,
+        command.short_address,
+        command.group_id,
+    )
 }
 
 // IEC 62386-102 §11.3.7, §11.3.8, §11.3.10
@@ -116,14 +142,7 @@ fn execute_level_transition(
     command: &LevelTransitionRequest,
 ) -> Result<DaliAddress, SemanticDaliError> {
     let at_mono_ms = dali2rust_bsp::monotonic_clock::observation_stamp_ms();
-    let address = super::target_address::scoped_address(
-        env.read_port,
-        command.registry_adapter_id,
-        command.scope,
-        command.virtual_lamp_id,
-        command.short_address,
-        command.group_id,
-    )?;
+    let address = address_of(env, command)?;
     send_standard(controller, address, command.command)?;
     if lights_whatever_was(command.command) {
         env.just_told.note(ToldLight { adapter_id: command.registry_adapter_id, address, told: ToldAs::Lit, at_mono_ms });
