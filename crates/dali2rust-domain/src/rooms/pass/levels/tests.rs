@@ -1,5 +1,6 @@
 use super::super::{Room, RoomLamps, RoomRow, RoomTarget, Rooms};
 use super::*;
+use crate::rooms::together::ComesOnWith;
 use crate::rooms::{AdapterLamps, FIRST_ROOM_ID};
 
 const GROUP: RoomTarget = RoomTarget::Group { adapter_id: 0, id: 3 };
@@ -15,7 +16,7 @@ const fn target(id: u8) -> RoomTarget {
 }
 
 fn row(target: RoomTarget, (usual, night): (Option<u8>, Option<u8>)) -> RoomRow {
-    RoomRow { target, usual, night, pause_ms: None, is_nightlight: target == self::target(NIGHTLIGHT) }
+    RoomRow { target, usual, night, pause_ms: None, is_nightlight: target == self::target(NIGHTLIGHT), with: ComesOnWith::default() }
 }
 
 fn hall() -> RoomLight {

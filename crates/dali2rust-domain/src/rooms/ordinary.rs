@@ -1,5 +1,6 @@
 use dali2rust_contracts::msg::{KeyRoom, RoomVerb};
 
+use super::together::ComesOnWith;
 use super::{OffOrder, Room, RoomRow, Rooms, WHOLE_HOUSE};
 use crate::key_actions::{KeyAction, KeyCommands, KeyEffect, KeyStep, KeyTarget, KeyVerb, MAX_KEY_STEPS, MAX_KEY_TARGETS};
 
@@ -37,13 +38,14 @@ impl Room {
         match verb {
             RoomVerb::GoodMorning => Some(does_nothing()),
             RoomVerb::GoodNight if self.rows.is_empty() => None,
-            RoomVerb::GoodNight => self.without_nightlights().ordinary_light(RoomVerb::Off).or_else(|| Some(does_nothing())),
+            RoomVerb::GoodNight => self.that_goes_dark_for_the_night().ordinary_light(RoomVerb::Off).or_else(|| Some(does_nothing())),
             light => self.ordinary_light(light),
         }
     }
 
-    fn without_nightlights(&self) -> Self {
-        let rows = self.rows.iter().filter(|row| !row.is_nightlight).cloned().collect();
+    fn that_goes_dark_for_the_night(&self) -> Self {
+        let its_own = |row: &RoomRow| RoomRow { with: ComesOnWith::default(), ..row.clone() };
+        let rows = self.rows.iter().filter(|row| !row.is_nightlight).map(its_own).collect();
         Self { rows, ..self.clone() }
     }
 
@@ -67,8 +69,9 @@ impl Room {
     }
 
     fn rows_a_key_takes(&self) -> Vec<&RoomRow> {
-        let takes_all = self.rows.len() <= TAKES || self.rows.iter().all(|row| row.usual.is_none());
-        self.rows.iter().filter(|row| takes_all || row.usual.is_some()).take(TAKES).collect()
+        let its_own: Vec<&RoomRow> = self.rows.iter().filter(|row| row.with.own).collect();
+        let takes_all = its_own.len() <= TAKES || its_own.iter().all(|row| row.usual.is_none());
+        its_own.into_iter().filter(|row| takes_all || row.usual.is_some()).take(TAKES).collect()
     }
 }
 
@@ -109,6 +112,7 @@ fn dims(rows: &[&RoomRow]) -> KeyAction {
 
 #[cfg(test)]
 mod tests {
+    use crate::rooms::together::ComesOnWith;
     use super::*;
     use crate::dali::dev103::ButtonEvent;
     use crate::key_actions::standin::standin_of;
@@ -125,6 +129,7 @@ mod tests {
             night: None,
             pause_ms: None,
             is_nightlight: false,
+            with: ComesOnWith::default(),
         };
         Room { rows: rows.iter().map(row).collect(), ..Room::named("Hall") }
     }
@@ -208,9 +213,12 @@ mod tests {
         let mut hall = room(&[(1, Some(9)), (2, None), (3, Some(40))]);
         hall.rows[1].is_nightlight = true;
         let goes_out = commands(None, vec![told(3, KeyVerb::Off), told(1, KeyVerb::Off)], Vec::new());
-        assert_eq!(hall.ordinary_action(RoomVerb::GoodNight), Some(goes_out));
+        assert_eq!(hall.ordinary_action(RoomVerb::GoodNight), Some(goes_out.clone()));
         let morning = hall.ordinary_action(RoomVerb::GoodMorning).expect("an action");
         assert_eq!((morning.check(ButtonEvent::ShortPress.into()), morning.every_target().count()), (Ok(()), 0));
+        hall.rows[2].with.own = false;
+        assert_eq!(hall.ordinary_action(RoomVerb::GoodNight), Some(goes_out), "the night takes what no key of the room does");
+        assert_eq!(hall.ordinary_action(RoomVerb::Off), Some(commands(None, vec![told(2, KeyVerb::Off), told(1, KeyVerb::Off)], Vec::new())));
         assert_eq!(room(&[]).ordinary_action(RoomVerb::GoodNight), None);
         hall.rows.retain(|row| row.is_nightlight);
         assert_eq!(hall.ordinary_action(RoomVerb::GoodNight), Some(does_nothing()));

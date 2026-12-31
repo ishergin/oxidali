@@ -1,6 +1,7 @@
 use dali2rust_contracts::msg::KeyAddress;
 
 use super::fade::{lights_of, LampFade};
+use super::together::ComesOnWith;
 use super::night::{NightClock, NightSettings, OwnNight, RoomSet};
 use super::*;
 
@@ -15,8 +16,8 @@ const fn group(id: u8) -> RoomTarget {
     RoomTarget::Group { adapter_id: 0, id }
 }
 
-const fn lit(target: RoomTarget) -> RoomRow {
-    RoomRow { target, usual: Some(100), night: Some(1), pause_ms: None, is_nightlight: false }
+fn lit(target: RoomTarget) -> RoomRow {
+    RoomRow { target, usual: Some(100), night: Some(1), pause_ms: None, is_nightlight: false, with: ComesOnWith::default() }
 }
 
 fn room(name: &str, targets: &[RoomTarget]) -> Room {
@@ -72,8 +73,8 @@ fn a_room_is_refused_by_the_field_that_is_wrong() {
 fn the_edges_of_every_range_are_taken() {
     let mut edge = room(&"x".repeat(MAX_ROOM_NAME_BYTES), &[LAMP, GROUP]);
     edge.pause_ms = MAX_ROOM_PAUSE_MS;
-    edge.rows[0] = RoomRow { target: lamp(63), usual: Some(1), night: Some(MAX_LEVEL), pause_ms: Some(0), is_nightlight: false };
-    edge.rows[1] = RoomRow { target: group(15), usual: None, night: None, pause_ms: Some(MAX_ROOM_PAUSE_MS), is_nightlight: false };
+    edge.rows[0] = RoomRow { target: lamp(63), usual: Some(1), night: Some(MAX_LEVEL), pause_ms: Some(0), is_nightlight: false, with: ComesOnWith::default() };
+    edge.rows[1] = RoomRow { target: group(15), usual: None, night: None, pause_ms: Some(MAX_ROOM_PAUSE_MS), is_nightlight: false, with: ComesOnWith::default() };
     assert_eq!(edge.check(), Ok(()));
 }
 

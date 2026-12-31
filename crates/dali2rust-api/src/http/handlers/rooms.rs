@@ -6,6 +6,7 @@ use dali2rust_contracts::msg::{
     BusCommandPayload, ErrorCode, RoomCommitCommand, RoomDeleteCommand, RoomKeyChoiceCommand, RoomStageCommand,
 };
 use dali2rust_domain::rooms::sensors::MAX_MQTT_SENSORS;
+use dali2rust_domain::rooms::together::MAX_LINKS;
 use dali2rust_domain::rooms::{
     is_a_room_id, room_bytes, room_chunks, Room, RoomRefusal, Rooms, RoomsTable, RoomsTrouble, LAST_ROOM_ID, MAX_ROOMS, MAX_ROOM_ROWS,
 };
@@ -191,7 +192,10 @@ fn name_what_is_in_the_way(refusal: &RoomRefusal, body: &mut Value) {
         RoomRefusal::TooManyRows => body["limit"] = json!(MAX_ROOM_ROWS),
         RoomRefusal::TooManySensors => body["limit"] = json!(MAX_MQTT_SENSORS),
         RoomRefusal::Field(_) | RoomRefusal::Unknown | RoomRefusal::Stale => {}
-        RoomRefusal::LightUnknown { .. } | RoomRefusal::HomeUnknown => {}
+        RoomRefusal::LightUnknown { .. } | RoomRefusal::HomeUnknown { .. } => {}
+        RoomRefusal::SourceUnknown { .. } | RoomRefusal::SourceCannotLead { .. } => {}
+        RoomRefusal::LeadsAnother { room, .. } => body["room_id"] = json!(room),
+        RoomRefusal::TooManyLinks => body["limit"] = json!(MAX_LINKS),
         RoomRefusal::SensorUnknown { .. } | RoomRefusal::TopicOfTheBridge { .. } => {}
     }
 }

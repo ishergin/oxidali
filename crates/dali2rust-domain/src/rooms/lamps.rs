@@ -137,7 +137,7 @@ impl RoomLamps {
     }
 }
 
-fn own_lamp(target: RoomTarget) -> LampSet {
+pub(super) fn own_lamp(target: RoomTarget) -> LampSet {
     match target {
         RoomTarget::Lamp { adapter_id, id } => LampSet::one(RoomLamp { adapter_id, id }),
         RoomTarget::Group { .. } | RoomTarget::Channel(_) => LampSet::default(),

@@ -46,14 +46,14 @@ impl Levels {
 impl RoomLight {
     #[must_use]
     pub fn known_levels(&self, sight: &Sight, known: &[(RoomLamp, u8)], with_nightlights: bool) -> Levels {
-        let lit = lit_lamps(self.rows_a_sensor_minds(with_nightlights), sight);
+        let lit = lit_lamps(self.rows_a_sensor_moves(with_nightlights), sight);
         Levels { lamps: known.iter().filter(|(lamp, _)| lit.contains(*lamp)).copied().collect(), channels: Vec::new() }
     }
 
     #[must_use]
     pub fn levels_by_the_table(&self, sight: &Sight, column: Column, with_nightlights: bool) -> Levels {
         let mut levels = Levels::default();
-        for row in self.rows_a_sensor_minds(with_nightlights).filter(|row| row.light.is_lit(sight)) {
+        for row in self.rows_a_sensor_moves(with_nightlights).filter(|row| row.light.is_lit(sight)) {
             let Some(level) = row.level(column).or(row.usual) else { continue };
             match row.light {
                 Light::Lamps { lamps, .. } => levels.lamps.extend(lamps.and(&sight.lit).iter().map(|lamp| (lamp, level))),

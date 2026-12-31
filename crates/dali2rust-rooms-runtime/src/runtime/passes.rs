@@ -24,6 +24,7 @@ struct Pass {
     cause: Option<u64>,
     began_ms: u64,
     left: VecDeque<TimedCommand>,
+    lost_a_step: bool,
 }
 
 #[derive(Debug, Default)]
@@ -33,7 +34,7 @@ impl Passes {
     pub(crate) fn begin(&mut self, room: u8, (way, cause): (Way, Option<u64>), commands: Vec<TimedCommand>, now_ms: u64) {
         self.stop(room);
         if !commands.is_empty() {
-            self.0.push(Pass { room, way, cause, began_ms: now_ms, left: commands.into() });
+            self.0.push(Pass { room, way, cause, began_ms: now_ms, left: commands.into(), lost_a_step: false });
         }
     }
 
@@ -47,6 +48,19 @@ impl Passes {
 
     pub(crate) fn stop_all(&mut self) {
         self.0.clear();
+    }
+
+    pub(crate) fn leave_lit(&mut self, room: u8, targets: &[RoomTarget]) {
+        for pass in self.0.iter_mut().filter(|pass| pass.room == room) {
+            let steps = pass.left.len();
+            pass.left.retain(|command| command.level.is_some() || !targets.contains(&command.target));
+            pass.lost_a_step |= pass.left.len() < steps;
+        }
+        self.0.retain(|pass| !pass.left.is_empty());
+    }
+
+    pub(crate) fn lost_a_step(&self, room: u8) -> bool {
+        self.0.iter().any(|pass| pass.room == room && pass.lost_a_step)
     }
 
     pub(crate) fn keep(&mut self, is_as_before: impl Fn(u8) -> bool) {
@@ -145,6 +159,18 @@ mod tests {
         passes.begin(BATH, OFF, lit(&[(0, 9)]), START);
         passes.stop_lighting();
         assert_eq!(drained(&mut passes, START), [(BATH, lamp(9))]);
+    }
+
+    #[test]
+    fn a_pass_that_puts_out_leaves_a_light_asked_for_anew_and_says_so() {
+        let mut passes = Passes::default();
+        let out = |id| TimedCommand { after_ms: 0, target: lamp(id), level: None };
+        passes.begin(HALL, OFF, vec![out(1), out(2)], START);
+        passes.leave_lit(HALL, &[lamp(9)]);
+        assert!(!passes.lost_a_step(HALL), "a light of another pass");
+        passes.leave_lit(HALL, &[lamp(1)]);
+        assert!(passes.lost_a_step(HALL));
+        assert_eq!(drained(&mut passes, START), [(HALL, lamp(2))]);
     }
 
     #[test]

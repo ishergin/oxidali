@@ -52,6 +52,7 @@ ClusterSettingsDto ClusterSettings
 ClusterWireFaultDto ClusterWireFault
 ClusterWireOwnerDto ClusterWireOwner
 ColorTemperatureRangeDto ColorTemperatureRange
+ComesOnWithDto ComesOnWith
 CommissioningAddressChangeRequest CommissioningAddressChangeRequest
 CommissioningIdentifyRequest CommissioningIdentifyRequest
 CommissioningReplacementRequest CommissioningReplacementRequest
@@ -111,6 +112,7 @@ LampElsewhereDto RoomLampElsewhere
 LampFadeDto LampFade
 LampMarkDto ClusterPartLampMark
 LevelRequest DaliLevelRequest
+LinkDto RoomLink
 LuminaireMaintenanceDto LuminaireMaintenance
 LuminaireValue LuminaireValue
 MemoryBankRangeDto MemoryBankRange
