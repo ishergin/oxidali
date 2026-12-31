@@ -18,7 +18,7 @@ use night::NightBegins;
 
 pub use fade::{FadeOfRooms, LampFade, LampFadesReadPort, RoomFade, RoomFadeReadPort};
 pub use lamps::{AdapterLamps, LampSet, RoomLamp, RoomLamps, RoomLampsReadPort};
-pub use ordinary::NoOrdinaryAction;
+pub use ordinary::{does_nothing, NoOrdinaryAction};
 pub use pass::{Column, RoomLight, RoomSightReadPort, Sight, TimedCommand};
 pub use placement::{Placement, RowMarks};
 pub use switched_on::{NoTable, OwnLight, ReachedGear, SwitchOn, TableLight, TableLightReadPort, ToldAs, ToldLight};

@@ -2,6 +2,7 @@ use std::io::{self, Write};
 use std::sync::Arc;
 
 use dali2rust_contracts::msg::{KeyAddress, KeyRoom, RoomVerb};
+use dali2rust_domain::key_actions::save::ButtonCopy;
 use dali2rust_domain::key_actions::{KeyGesture, KeyRoomsReadPort, KeyTarget};
 use dali2rust_domain::rooms::night::NightReadPort;
 use dali2rust_domain::rooms::{
@@ -17,6 +18,8 @@ use super::key_actions::{key_target, verb_by_its_name, KeyTargetDto};
 use super::night_state::{night_begins, NightBeginsDto};
 
 const OFF_ORDERS: [(&str, OffOrder); 2] = [("reversed", OffOrder::Reversed), ("same", OffOrder::Same)];
+const BUTTON_COPIES: [(&str, ButtonCopy); 3] =
+    [("current", ButtonCopy::Current), ("older", ButtonCopy::Older), ("missing", ButtonCopy::Missing)];
 const SECONDS: &str = "seconds";
 const KEY_CHOICE_SECONDS: core::ops::RangeInclusive<u8> = 1..=120;
 const ROW_FIELDS: &[&str] = &["target", "usual", "night", "pause_ms", "nightlight", "missing", "elsewhere"];
@@ -26,8 +29,14 @@ pub struct RoomsHttpState {
     pub rooms: Arc<dyn RoomsReadPort>,
     pub lamps: Arc<dyn RoomLampsReadPort>,
     pub keys: Arc<dyn KeyRoomsReadPort>,
+    pub copies: Arc<dyn ButtonCopiesHttpState>,
     pub night: Arc<dyn NightReadPort>,
     pub wall: Arc<dyn WallClock>,
+}
+
+pub trait ButtonCopiesHttpState: Send + Sync {
+    fn copy_in_the_button(&self, key: &KeyAddress) -> Option<ButtonCopy>;
+    fn is_left_in_the_button(&self, key: &KeyAddress) -> bool;
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -38,6 +47,7 @@ pub struct RoomKeyDto {
     pub gesture: &'static str,
     #[serde(serialize_with = "verb_by_its_name")]
     pub verb: RoomVerb,
+    pub button_copy: Option<&'static str>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -102,12 +112,18 @@ impl RoomsHttpState {
     pub fn room(&self, id: u8) -> Option<RoomDto> {
         let (table, lamps) = (self.table(), self.lamps());
         let held = table.rooms.iter().find(|one| one.id == id)?;
-        Some(RoomDto::of(held, &Placement::of(&table.rooms, &lamps), &self.keys.key_rooms()))
+        Some(self.shown(held, &Placement::of(&table.rooms, &lamps), &self.keys.key_rooms()))
     }
 
     #[must_use]
     pub fn keys_of(&self, id: u8) -> Vec<RoomKeyDto> {
-        keys_among(&self.keys.key_rooms(), id)
+        self.copies_among(&self.keys.key_rooms(), id)
+    }
+
+    #[must_use]
+    pub fn keys_without_their_room(&self, id: u8) -> Vec<RoomKeyDto> {
+        let left = |key: &KeyAddress| self.copies.is_left_in_the_button(key).then_some(ButtonCopy::Older);
+        keys_among(&self.keys.key_rooms(), id, left)
     }
 
     #[must_use]
@@ -128,16 +144,15 @@ impl RoomsHttpState {
             if at > 0 {
                 out.write_all(b",")?;
             }
-            serde_json::to_writer(&mut *out, &RoomDto::of(held, &placement, &keys))?;
+            serde_json::to_writer(&mut *out, &self.shown(held, &placement, &keys))?;
         }
         out.write_all(b"]}")
     }
-}
 
-impl RoomDto {
-    fn of(held: &HeldRoom, placement: &Placement<'_>, keys: &[(KeyAddress, KeyRoom)]) -> Self {
+    #[inline(never)]
+    fn shown(&self, held: &HeldRoom, placement: &Placement<'_>, keys: &[(KeyAddress, KeyRoom)]) -> RoomDto {
         let room = &held.room;
-        Self {
+        RoomDto {
             id: held.id,
             revision: room.revision(),
             name: room.name.clone(),
@@ -145,12 +160,16 @@ impl RoomDto {
             pause_ms: room.pause_ms,
             rows: room.rows.iter().map(|row| RoomRowDto::of(held.id, row, placement)).collect(),
             night: NightBeginsDto::of(held.id, &room.night, keys),
-            keys: keys_among(keys, held.id),
+            keys: self.copies_among(keys, held.id),
         }
+    }
+
+    fn copies_among(&self, keys: &[(KeyAddress, KeyRoom)], room_id: u8) -> Vec<RoomKeyDto> {
+        keys_among(keys, room_id, |key| self.copies.copy_in_the_button(key))
     }
 }
 
-pub(super) fn keys_among(keys: &[(KeyAddress, KeyRoom)], room_id: u8) -> Vec<RoomKeyDto> {
+fn keys_among(keys: &[(KeyAddress, KeyRoom)], room_id: u8, copy: impl Fn(&KeyAddress) -> Option<ButtonCopy>) -> Vec<RoomKeyDto> {
     let leads = |(key, room): &(KeyAddress, KeyRoom)| {
         (room.room_id == room_id).then(|| RoomKeyDto {
             adapter_id: key.registry_adapter_id,
@@ -158,9 +177,14 @@ pub(super) fn keys_among(keys: &[(KeyAddress, KeyRoom)], room_id: u8) -> Vec<Roo
             instance: key.instance_number,
             gesture: KeyGesture::from_code(key.gesture).map_or("", KeyGesture::name),
             verb: room.verb,
+            button_copy: copy(key).map(copy_name),
         })
     };
     keys.iter().filter_map(leads).collect()
+}
+
+fn copy_name(copy: ButtonCopy) -> &'static str {
+    BUTTON_COPIES.iter().find(|(_, named)| *named == copy).map_or("", |(name, _)| name)
 }
 
 impl RoomRowDto {
@@ -279,6 +303,16 @@ mod tests {
         }
     }
 
+    impl ButtonCopiesHttpState for Held {
+        fn copy_in_the_button(&self, _key: &KeyAddress) -> Option<ButtonCopy> {
+            Some(ButtonCopy::Missing)
+        }
+
+        fn is_left_in_the_button(&self, _key: &KeyAddress) -> bool {
+            true
+        }
+    }
+
     impl RoomLampsReadPort for Held {
         fn room_lamps(&self) -> RoomLamps {
             self.1.clone()
@@ -309,7 +343,7 @@ mod tests {
 
     fn state(rooms: Rooms, lamps: RoomLamps, trouble: Option<RoomsTrouble>) -> RoomsHttpState {
         let held = Arc::new(Held(Arc::new(RoomsTable { rooms, trouble }), lamps));
-        RoomsHttpState { rooms: Arc::clone(&held) as _, lamps: Arc::clone(&held) as _, keys: Arc::clone(&held) as _, night: held, wall: Arc::new(WallFollowing::of(Arc::new(SettableClock::at(0)))) }
+        RoomsHttpState { rooms: Arc::clone(&held) as _, lamps: Arc::clone(&held) as _, keys: Arc::clone(&held) as _, copies: Arc::clone(&held) as _, night: held, wall: Arc::new(WallFollowing::of(Arc::new(SettableClock::at(0)))) }
     }
 
     fn lamps(known: u64, group_4: u64) -> RoomLamps {
@@ -332,7 +366,7 @@ mod tests {
                 assert_eq!(told["rows"][at][field], row[field], "row {at}, {field}");
             }
         }
-        let key = json!({ "adapter_id": 0, "short_address": 5, "instance": 2, "gesture": "double_press", "verb": "usual_on" });
+        let key = json!({ "adapter_id": 0, "short_address": 5, "instance": 2, "gesture": "double_press", "verb": "usual_on", "button_copy": "missing" });
         assert_eq!(told["keys"], json!([key]));
         let mut again = told;
         again.as_object_mut().expect("an object").remove("id");
@@ -412,6 +446,16 @@ mod tests {
         assert_eq!(told["rooms"][0]["rows"][1]["elsewhere"], json!([{ "adapter_id": 1, "id": 1, "room_id": KITCHEN }]));
         assert_eq!(told["rooms"][1]["id"], json!(KITCHEN));
         assert_eq!(told["rooms"][1]["rows"][0]["elsewhere"], json!([]));
+    }
+
+    #[test]
+    fn a_key_says_what_its_button_holds_and_a_room_taken_away_leaves_it_there() {
+        let rooms = Rooms::default().with(HALL, hall(), &lamps(0b110, 0b100)).expect("saved");
+        let held = state(rooms, lamps(0b110, 0b100), None);
+        assert_eq!(held.room(HALL).expect("the hall").keys[0].button_copy, Some("missing"));
+        assert!(BUTTON_COPIES.iter().all(|(name, copy)| copy_name(*copy) == *name));
+        assert_eq!(held.keys_without_their_room(HALL)[0].button_copy, Some("older"));
+        assert!(held.keys_without_their_room(KITCHEN).is_empty());
     }
 
     #[test]

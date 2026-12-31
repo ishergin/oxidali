@@ -9,13 +9,14 @@ use dali2rust_bus::{BusChannel, BusConfig, BusFrame, BusHost, BusId, BusPublishe
 use dali2rust_contracts::bus::build_confirmation_envelope_with_product_error;
 use dali2rust_contracts::msg::{BusCommandPayload, DeliveryStatus, ErrorCode, KeyAddress, KeyRoom};
 use dali2rust_contracts::SOURCE_ID_UNSPECIFIED;
+use dali2rust_domain::key_actions::save::ButtonCopy;
 use dali2rust_domain::key_actions::KeyRoomsReadPort;
 use dali2rust_domain::rooms::night::{Night, NightPlan, NightReadPort, NightReport, Now};
 use dali2rust_domain::rooms::{
     AdapterLamps, Room, RoomLamps, RoomLampsReadPort, RoomRow, RoomTarget, Rooms, RoomsReadPort, RoomsTable,
 };
 use dali2rust_test_support::{publish_queued, SettableClock, WallFollowing};
-use dali2rust_views::http::rooms_state::RoomsHttpState;
+use dali2rust_views::http::rooms_state::{ButtonCopiesHttpState, RoomsHttpState};
 use serde_json::{json, Value};
 
 const SLOTS: usize = 2;
@@ -58,6 +59,16 @@ impl NightReadPort for World {
 impl KeyRoomsReadPort for World {
     fn key_rooms(&self) -> Vec<(KeyAddress, KeyRoom)> {
         Vec::new()
+    }
+}
+
+impl ButtonCopiesHttpState for World {
+    fn copy_in_the_button(&self, _key: &KeyAddress) -> Option<ButtonCopy> {
+        None
+    }
+
+    fn is_left_in_the_button(&self, _key: &KeyAddress) -> bool {
+        false
     }
 }
 
@@ -120,7 +131,7 @@ fn a_lamp_saved_into_the_hall(finds: impl FnOnce(&World) + Send, answers: Option
         slots,
         timeout_ms: if answers.is_some() { ANSWERED_WITHIN_MS } else { NOBODY_CONFIRMS_MS },
     };
-    let state = RoomsHttpState { rooms: Arc::clone(&world) as _, lamps: Arc::clone(&world) as _, keys: Arc::clone(&world) as _, night: Arc::clone(&world) as _, wall: Arc::new(WallFollowing::of(Arc::new(SettableClock::at(0)))) };
+    let state = RoomsHttpState { rooms: Arc::clone(&world) as _, lamps: Arc::clone(&world) as _, keys: Arc::clone(&world) as _, copies: Arc::clone(&world) as _, night: Arc::clone(&world) as _, wall: Arc::new(WallFollowing::of(Arc::new(SettableClock::at(0)))) };
     let revision = world.rooms_table().rooms.room(HALL).expect("the hall").revision();
     let row = json!({ "target": { "scope": "virtual_lamp", "adapter_id": 0, "id": 0 }, "usual": 200, "night": null, "pause_ms": null, "nightlight": false });
     let (night, rows) = (json!({ "begins": "with_the_house" }), [row]);

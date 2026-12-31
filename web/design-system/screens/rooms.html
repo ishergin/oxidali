@@ -260,9 +260,14 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 16p
   <!-- A row is never dropped behind the operator's back: a lamp the registry forgot
        keeps its place until somebody takes it out, and the other rows work. The
        buttons hold a copy of the usual column for the time no controller answers, and
-       it is written only when asked for. A level below the minimum of the gear is kept
+       it is written only when asked for: the strip counts the keys while they are
+       written, and names each one that was not, with why. A room that is deleted stays in
+       its buttons too until they are cleared, and the same strip says so; a key that has got
+       new work since is left alone. A level below the minimum of the gear is kept
        as it is typed, and the row says what the lamp will really do. -->
-<div class="roomstrip"><b>2 buttons hold older levels</b><span>зал, у двери and кухня. They matter only while no controller answers.</span><span class="spacer"></span><button class="btn sm">Write to the buttons</button></div>
+<div class="roomstrip"><b>2 buttons hold older levels</b><span>зал, у двери and кухня. This matters only while no controller answers.</span><span class="spacer"></span><button class="btn sm">Write to the buttons</button></div>
+<div class="roomstrip"><b>2 buttons hold older levels</b><span>зал, у двери and кухня. This matters only while no controller answers.<span class="rowhint lost">кухня, K2, press: the button did not confirm it</span></span><span class="spacer"></span><button class="btn sm" disabled>Key 2 of 5…</button></div>
+<div class="roomstrip"><b>1 button still switches a deleted room</b><span>вход. Only while no controller answers, or always if the button works by itself.</span><span class="spacer"></span><button class="btn sm">Clear the button</button></div>
 <div class="roomstrip"><b>Schedule «morning» also sets the brightness</b><span>in кухня, at night too. Leave it the colour, and the table holds.</span><span class="spacer"></span><a class="btn sm" href="#hcl">Open the schedule</a></div>
 <div class="card rtw"><table class="rt"><colgroup><col style="width:32%"><col style="width:34%"><col style="width:34%"></colgroup><thead><tr><th scope="col">Light</th><th scope="col">Usual <span class="now">now</span></th><th scope="col">Night</th></tr></thead>
 <tbody><tr class="rr"><th scope="rowgroup"><a href="#room">кухня</a></th><td></td><td><span class="edit"><span class="spacer"></span><a class="btn sm" href="#room" aria-label="Edit кухня">Edit</a></span></td></tr>

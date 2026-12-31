@@ -81,7 +81,7 @@ async fn few_levels(world: &mut DaliWorld, address: String, last: u32) {
     assert_eq!(levels.last().map(|(data, _)| data & 0xFF), Some(last));
 }
 
-// KEYPAD-126
+// KEYPAD-126 ROOM-147 ROOM-146 ROOM-150
 #[then("the buttons sent no lamp command")]
 async fn no_lamp_command(world: &mut DaliWorld) {
     let mut sent = wire(world).rig.take_button_frames();

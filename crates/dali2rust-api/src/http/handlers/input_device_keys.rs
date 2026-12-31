@@ -11,6 +11,7 @@ use dali2rust_domain::dali::db4b::settings_chunks;
 use dali2rust_domain::key_actions::save::{KeyPlan, NoPlan};
 use dali2rust_domain::key_actions::standin::Standin;
 use dali2rust_domain::key_actions::{action_bytes, action_chunks, KeyAction, KeyGesture};
+use dali2rust_domain::rooms::does_nothing;
 use dali2rust_views::http::input_device_state::{InputDeviceDto, InputDeviceHttpState};
 use dali2rust_views::http::key_actions::{parse_key_save, write_keys, KeyActionsHttpState, KeySave, NoRoomAction, WithoutController};
 use dali2rust_views::http::types::HttpResponse;
@@ -111,7 +112,11 @@ impl InputDeviceKeysHandler {
         let Some(room) = save.room else { return Ok(save) };
         let now = self.keys.now(key, gesture);
         let kept = now.action.clone().filter(|_| now.acts_itself() && now.room == Some(room));
-        let action = kept.map_or_else(|| self.keys.room_action(&room).map_err(no_action), Ok)?;
+        let ordinary = || match self.keys.room_action(&room) {
+            Err(NoRoomAction::NothingToDo) if now.room == Some(room) => Ok(does_nothing()),
+            given => given.map_err(no_action),
+        };
+        let action = kept.map_or_else(ordinary, Ok)?;
         let told_back = |told: &KeyAction| *told == action || now.action.as_ref() == Some(told);
         if !save.action.as_ref().is_none_or(told_back) {
             return Err(invalid("action"));

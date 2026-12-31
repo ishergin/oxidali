@@ -301,9 +301,17 @@ fn a_button_that_acts_itself_keeps_the_action_of_its_room_and_takes_no_other_one
     assert_eq!(led_by(HALL, None), 504, "the table moved on since, and the button was not asked to follow it");
     assert_eq!(led_by(HALL, Some(NoRoomAction::NothingToDo)), 504, "nor to follow a table that lights nothing now");
     assert_eq!(led_by(KeyRoom { verb: RoomVerb::Off, ..HALL }, None), 409, "another verb is another action");
-    let ordinary = KeyNow { action: Some(toggle(4)), room: Some(HALL), ..KeyNow::default() };
-    let button = Button { now: ordinary, no_room_action: Some(NoRoomAction::NothingToDo), ..Button::default() };
-    assert_eq!(a_save_to(button, LED_BY_THE_HALL, 0).status, 422, "any other key follows the table each time it is saved");
+}
+
+#[test]
+fn a_room_that_lights_nothing_any_more_takes_back_the_action_of_the_keys_it_leads_and_gets_no_new_one() {
+    let led_by = |room: Option<KeyRoom>| {
+        let now = KeyNow { action: Some(toggle(4)), room, ..KeyNow::default() };
+        a_save_to(Button { now, no_room_action: Some(NoRoomAction::NothingToDo), ..Button::default() }, LED_BY_THE_HALL, 0).status
+    };
+    assert_eq!(led_by(Some(HALL)), 504, "the save is taken, and nobody here confirms it");
+    assert_eq!(led_by(Some(KeyRoom { verb: RoomVerb::On, ..HALL })), 422, "another verb is a new key of the room");
+    assert_eq!(led_by(Some(KeyRoom { room_id: 2, ..HALL })), 422);
 }
 
 #[test]
