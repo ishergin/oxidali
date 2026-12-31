@@ -11,6 +11,8 @@
     "src/latest-request.ts",
     "src/api/ws-backoff.ts",
     "src/components/bus-load-history.ts",
+    "src/components/controller-load-history.ts",
+    "src/components/strip-history.ts",
     "src/components/cct-view.ts",
     "src/components/confirm-tap.ts",
     "src/screens/cluster-view.ts",
