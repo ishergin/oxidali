@@ -133,7 +133,7 @@ tr:hover td { background: rgba(35,44,56,.5); }
 .hint { font-size: 11px; color: var(--text-faint); margin-top: 6px; }
 .inp.wide { width: 96px; margin-right: 6px; }
 .panel-foot { padding: 12px 15px; border-top: 1px solid var(--border); }
-.panel-foot .hint { margin: 8px 0 0; }
+.panel-foot .hint { margin: 8px 0 0; } .hint a { color: inherit; }
 /* Location is optional until an astronomical point needs it — then the form
    says why, instead of failing at save time. */
 .req { background: var(--warn-soft); border: 1px solid rgba(227,160,8,.35); border-radius: var(--radius-sm);
@@ -172,7 +172,8 @@ tr:hover td { background: rgba(35,44,56,.5); }
     <span class="ico">&#8214;</span>
     <span class="txt">
       Standing down since <b>14:21</b> — <span class="g">G1 on A0</span> was set by hand, so
-      this schedule stops driving it until midnight.
+      this schedule stops driving it until midnight. A lamp a room lights &ldquo;by HCL&rdquo;
+      goes on following it until its own brightness is set by hand.
     </span>
     <span class="spacer"></span>
     <button class="btn ghost">Resume now</button>
@@ -281,6 +282,10 @@ tr:hover td { background: rgba(35,44,56,.5); }
       <div class="panel-foot">
         <button class="btn sm">Add target</button>
         <div class="hint">Groups and broadcast only &mdash; a schedule never addresses a single lamp.</div>
+        <!-- A lamp of a room takes its brightness from the table of the rooms. A schedule may have
+             served as a timer, so the page says that it no longer switches those lamps. With no
+             colour in its points it says they take nothing from it. A disabled one says it too. -->
+        <div class="hint">The lamps of <a href="#">зал</a> and <a href="#">кухня</a> take only the colour from this schedule: it neither lights them nor puts them out. Their brightness is in the room, where a light can be set &ldquo;by HCL&rdquo;.</div>
       </div>
     </div>
 

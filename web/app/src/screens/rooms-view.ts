@@ -61,9 +61,10 @@ export function bodyOf(room: RoomBody, revision: number): RoomBody {
     night: nightBody(room.night),
     sensors: room.sensors.map(asked),
     ...(room.sensors.length > 0 && { by_sensor: room.by_sensor }),
-    rows: room.rows.map(({ target, usual, night, pause_ms, nightlight, comes_on_with }) => ({
+    rows: room.rows.map(({ target, usual, usual_by_hcl, night, pause_ms, nightlight, comes_on_with }) => ({
       target,
       usual,
+      usual_by_hcl: usual_by_hcl && usual !== null,
       night,
       pause_ms,
       nightlight,
@@ -131,7 +132,7 @@ export const withRooms = (list: RoomList, saved: readonly Room[]): RoomList => (
 export const changesLights = (held: Room, now: Room) =>
   held.rows.length !== now.rows.length || now.rows.some(({ target }) => !held.rows.some((row) => sameLight(row.target, target)))
 
-const asNew = (row: RoomRow): RoomRowRead => ({ ...row, missing: false, elsewhere: [] })
+const asNew = (row: RoomRow): RoomRowRead => ({ ...row, missing: false, elsewhere: [], hcl_says: [], hcl_leads_all: false })
 
 export const withRow = (room: Room, row: RoomRow): Room => ({ ...room, rows: [...room.rows, asNew(row)] })
 

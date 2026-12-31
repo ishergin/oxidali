@@ -1,4 +1,4 @@
-import type { ComponentChildren } from 'preact'
+import type { ComponentChildren, Ref } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 
 import { ApiError, controllerRole } from '../api/client'
@@ -23,6 +23,40 @@ export const InForce = ({ title }: { title: string }) => (
     now
   </span>
 )
+
+export function LevelField({
+  label,
+  level,
+  least,
+  set,
+  slider,
+  unit = lightShare(level),
+}: {
+  label: string
+  level: number
+  least: number
+  set: (level: number) => void
+  slider?: Ref<HTMLInputElement>
+  unit?: string
+}) {
+  return (
+    <>
+      <input
+        type="range"
+        class="slider mini"
+        min={least}
+        max={LEVEL_MAX}
+        value={level}
+        ref={slider}
+        aria-label={label}
+        style={`--pct:${(level / LEVEL_MAX) * 100}%`}
+        onInput={(e) => set(Number(e.currentTarget.value))}
+      />
+      <Num label={`${label}, ${least} to ${LEVEL_MAX}`} value={level} min={least} max={LEVEL_MAX} change={set} />
+      <span class="unit">{unit}</span>
+    </>
+  )
+}
 
 export function LevelCell({
   light,
@@ -71,19 +105,7 @@ export function LevelCell({
         if (!e.currentTarget.contains(e.relatedTarget as Node | null)) take(false)
       }}
     >
-      <input
-        type="range"
-        class="slider mini"
-        min={0}
-        max={LEVEL_MAX}
-        value={level}
-        ref={slider}
-        aria-label={label}
-        style={`--pct:${(level / LEVEL_MAX) * 100}%`}
-        onInput={(e) => set(Number(e.currentTarget.value))}
-      />
-      <Num label={`${label}, 0 to ${LEVEL_MAX}`} value={level} min={0} max={LEVEL_MAX} change={set} />
-      <span class="unit">{value === null ? 'off' : lightShare(value)}</span>
+      <LevelField label={label} level={level} least={0} set={set} slider={slider} unit={value === null ? 'off' : undefined} />
     </fieldset>
   )
 }
