@@ -1360,6 +1360,31 @@ declare_bus_payloads! {
         extended: RoomFadeExtended::Absent,
         error: Some(crate::msg::payload_test_samples::worst_compact_error_payload()),
     };
+
+    pub struct RoomSensorHeardEvent {
+        pub sensor: u64,
+        pub heard: SensorHeard,
+        pub retained: bool,
+        pub said: FixedText32,
+    }
+    budget = RoomSensorHeardEvent {
+        sensor: u64::MAX,
+        heard: SensorHeard::NeitherWord,
+        retained: true,
+        said: crate::msg::payload_test_samples::worst_text32(),
+    };
+
+    pub struct RoomSensorsLostEvent {}
+    budget = RoomSensorsLostEvent {};
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum SensorHeard {
+    Somebody,
+    Nobody,
+    NeitherWord,
+    NoSuchKey,
+    TooLong,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

@@ -54,6 +54,10 @@ export function timesOf(ms: number): { times: number; unit: number } {
 const isBound = (lamp: LampFade) => lamp.short_address !== null
 const mayHaveExtended = (lamp: LampFade) => lamp.has_extended_fade_time !== false
 
+const shiningIn = (lamp: LampFade, { time, extended }: FadeChoice) => (time ?? lamp.fade_time_ms ?? 0) || (extended ?? lamp.extended_fade_time_ms ?? 0)
+
+export const slowestOf = (fade: RoomFade, chosen: FadeChoice): number => Math.max(0, ...fade.lamps.filter(isBound).map((lamp) => shiningIn(lamp, chosen)))
+
 function same(values: readonly (number | null)[]): number | null {
   const [first = null, ...rest] = values
   return rest.every((value) => value === first) ? first : null

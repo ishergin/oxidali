@@ -1,10 +1,13 @@
-use dali2rust_views::ha::face::FaceTopics;
+use dali2rust_views::ha::face::{cluster_tag_in, FaceTopics};
 use dali2rust_views::ha::HaTopics;
 use dali2rust_contracts::msg::{
     fixed_text_48, FixedItems, MqttRuleMessageEvent, MQTT_RULE_PAYLOAD_BYTES,
 };
+use dali2rust_domain::registry::HomeAssistantSettingsView;
 use dali2rust_platform::mqtt::{MqttClient, MqttIncoming, MqttQos};
 
+use crate::runtime::dial::face_topics;
+use crate::runtime::session::topics_of;
 use crate::runtime::subscriptions::Subscriptions;
 
 pub(crate) const RULE_MESSAGE_INTERVAL_MS: u32 = 100;
@@ -142,6 +145,19 @@ impl BridgeFilters {
     fn owns(&self, topic: &str) -> bool {
         self.own.iter().any(|filter| topic_filter_matches(filter, topic))
     }
+
+    pub(crate) fn touches(&self, topic: &str) -> bool {
+        self.owns(topic) || self.covers(topic)
+    }
+}
+
+#[must_use]
+pub fn is_a_topic_of_the_bridge(settings: &HomeAssistantSettingsView, topic: &str) -> bool {
+    let mut filters = BridgeFilters::of(&topics_of(settings));
+    if let Some(tag) = cluster_tag_in(topic) {
+        filters.add_face(&face_topics(settings, tag));
+    }
+    filters.touches(topic)
 }
 
 #[derive(Debug, Default)]
@@ -474,7 +490,7 @@ mod tests {
     }
 
     fn message(topic: &str, payload: &str) -> MqttIncoming {
-        MqttIncoming { topic: topic.to_string(), payload: payload.as_bytes().to_vec(), retained: false, session: 0 }
+        MqttIncoming { topic: topic.to_string(), payload: payload.as_bytes().to_vec(), ..MqttIncoming::default() }
     }
 
     fn payload_of(paced: &Paced) -> Option<&[u8]> {
@@ -529,8 +545,7 @@ mod tests {
         let fits = MqttIncoming {
             topic: "home/scene".to_string(),
             payload: vec![b'a'; MQTT_RULE_PAYLOAD_BYTES],
-            retained: false,
-            session: 0,
+            ..MqttIncoming::default()
         };
         let event = message_event(&fits);
         assert_eq!(event.topic.as_str(), "home/scene");

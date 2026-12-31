@@ -67,6 +67,11 @@ impl Holds {
         self.set_aside(room);
     }
 
+    pub(crate) fn put_all_aside(&mut self) {
+        self.left.clear();
+        self.keys.iter_mut().for_each(|hold| hold.is_put_aside = true);
+    }
+
     fn set_aside(&mut self, room: u8) {
         for hold in self.keys.iter_mut().filter(|hold| hold.room == room) {
             hold.is_put_aside = true;
@@ -244,6 +249,16 @@ mod tests {
         assert_eq!(repeat(NOW + REPEAT), Repeat::Held);
         assert_eq!(repeat(NOW + 2 * REPEAT), Repeat::Held, "each repeat goes on holding");
         assert_eq!(repeat(NOW + 3 * REPEAT + 1), Repeat::NotHeld);
+    }
+
+    #[test]
+    fn all_the_holds_put_aside_say_nothing_until_they_are_let_go() {
+        let mut holds = Holds::default();
+        begun(&mut holds, 1, RoomVerb::DimUp, true);
+        holds.dim(&key(1), &TARGETS, NOW);
+        holds.put_all_aside();
+        assert!(holds.is_idle());
+        assert_eq!(holds.repeat((&key(1), HALL), RoomVerb::DimUp, NOW + 1), Repeat::PutAside);
     }
 
     #[test]

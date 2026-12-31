@@ -69,7 +69,8 @@
    The column in force carries «now» in the head while the whole house is in one
    column; when rooms differ, each room says it itself. The dot before a lamp is
    its state: full is on, empty is off, and a lamp nobody has heard of gets no
-   dot. Keys stand under the lamps of their room, because «what does this key
+   dot. Keys stand under the lamps of their room, and the sensors under
+   the keys with what they say now, because «what does this key
    light» is asked as often as «what lights this lamp»; a key that belongs to no
    room is listed last, with what it does instead. */
 * { box-sizing: border-box; min-width: 0; } [hidden] { display: none !important; }
@@ -171,6 +172,7 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 16p
 <tr><th scope="row" class="in"><span class="lamp off">бра<span class="vh">, off</span></span></th><td data-c="Usual"><span class="roomlvl"><input type="range" min="0" max="254" value="150" style="--p:59.1%" aria-label="зал, бра, usual"><input class="num" type="number" min="0" max="254" value="150" aria-label="зал, бра, usual, 0 to 254"><span class="unit">5.8 %</span></span></td><td data-c="Night"><button class="off0" aria-label="зал, бра, night: stays off, change">stays off</button></td></tr>
 <tr><th scope="row" class="in"><span class="lamp off">подсветка<span class="vh">, off</span></span> <span class="badge">channel 2</span></th><td data-c="Usual"><button class="off0" aria-label="зал, подсветка, usual: stays off, change">stays off</button></td><td data-c="Night"><span class="roomlvl"><input type="range" min="0" max="254" value="80" style="--p:31.5%" aria-label="зал, подсветка, night"><input class="num" type="number" min="0" max="254" value="80" aria-label="зал, подсветка, night, 0 to 254"><span class="unit">0.9 %</span></span></td></tr>
 <tr class="keysrow"><th scope="row" class="in away">Keys</th><td colspan="2"><span class="devs"><a class="dev" href="#keys">зал, у двери <span>K1</span></a><a class="dev" href="#keys">зал, у дивана <span>K1, K2</span></a></span></td></tr>
+<tr class="keysrow"><th scope="row" class="in away">Sensors</th><td colspan="2"><span class="devs"><a class="dev" href="#room">зал, у окна <span>somebody</span></a><a class="dev" href="#room">zigbee2mqtt/hall, occupancy <span>nobody</span></a></span></td></tr>
 </tbody>
 <tbody><tr class="rr"><th scope="rowgroup"><a href="#room">кухня</a></th><td></td><td><span class="edit"><span class="spacer"></span><a class="btn sm" href="#room" aria-label="Edit кухня">Edit</a></span></td></tr>
 <tr><th scope="row" class="in"><span class="lamp off">кухня<span class="vh">, off</span></span> <span class="badge">group 3</span></th><td data-c="Usual"><span class="roomlvl"><input type="range" min="0" max="254" value="230" style="--p:90.6%" aria-label="кухня, кухня, usual"><input class="num" type="number" min="0" max="254" value="230" aria-label="кухня, кухня, usual, 0 to 254"><span class="unit">52 %</span></span></td><td data-c="Night"><button class="off0" aria-label="кухня, кухня, night: stays off, change">stays off</button></td></tr>
@@ -190,7 +192,7 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 16p
 <tbody><tr class="rr"><th scope="rowgroup">In no room</th><td colspan="2" class="away">keys that do something else</td></tr>
 <tr class="keysrow"><th scope="row" class="in away">Keys</th><td colspan="2"><span class="devs"><a class="dev" href="#keys">зал, у двери <span>K2 to K4, other actions</span></a><a class="dev" href="#keys">вход <span>K1, all off, leaving home</span></a><a class="dev" href="#keys">вход <span>K2, scene «вечер»</span></a><a class="dev" href="#keys">кухня <span>K2, rule «вытяжка»</span></a></span></td></tr></tbody>
 </table></div>
-<p class="hint">A light is a lamp, a DALI group or a cluster channel, and it stands in one room. Colour comes from <a href="#hcl">HCL schedules</a>. A key, a rule and a lamp switched on without a level take the «night» column while it is night in the room, and the «usual» one otherwise.</p></div>
+<p class="hint">A light is a lamp, a DALI group or a cluster channel, and it stands in one room. Colour comes from <a href="#hcl">HCL schedules</a>. A key, a sensor, a rule and a lamp switched on without a level take the «night» column while it is night in the room, and the «usual» one otherwise.</p></div>
 <section class="card"><header><h3>When it is night</h3></header>
 <div class="nset"><span class="rowhint">By itself, when the last lamp has gone off</span><span class="ln1"><span class="pz">not before <input class="num time" value="22:30" aria-label="Night begins not before"></span><span class="pz">dark for <input class="num" value="3" aria-label="Minutes dark"> min</span></span><span class="rowhint">Counts from 21:30 on: a house left at noon is empty, not asleep.</span></div>
 <div class="nset"><span class="rowhint">At the latest</span><span class="ln1"><input class="num time" value="01:00" aria-label="Night begins at the latest"><span class="pz">if no key was pressed for <input class="num" value="60" aria-label="Minutes without a key"> min</span></span></div>
@@ -212,6 +214,7 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 16p
 <section class="card"><div class="nowbox"><b>Night since 23:40, begun by hand</b><span>Key спальня, у кровати, K2. Ends at 07:00.</span><button class="btn sm">End the night now</button></div></section>
 <section class="card"><div class="nowbox"><b>Usual light, the clock is not set</b><span>Without the time the night does not begin by itself. A key, Home Assistant, a rule and this button still begin it, and only they end it.</span><span class="ln1"><button class="btn sm">Begin the night now</button> <a class="btn sm ghost" href="#time">Set the time</a></span></div></section>
 <section class="card"><div class="nowbox"><b>Usual light until the next evening</b><span>The night was ended by hand at 05:40 on this page.</span><button class="btn sm">Begin the night now</button></div></section>
+<section class="card"><div class="nowbox"><b>Usual light</b><span>No lamp is on. The night comes once one has been on and gone off after 21:30, or at 01:00 if no key is pressed. Everybody has left: a sensor lights nothing until a key is pressed.</span><button class="btn sm">Begin the night now</button></div></section>
 <section class="card"><div class="nowbox"><b>Usual light</b><span>The night was ended by hand at 05:40 on this page. Спальня can still fall asleep by itself.</span><button class="btn sm">Begin the night now</button></div></section>
 </div>
 

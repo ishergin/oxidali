@@ -1843,12 +1843,14 @@ declare_bus_payloads! {
         pub usual_till_evening: u32,
         pub waits_for_dark: NightMarks,
         pub is_over: NightMarks,
+        pub is_left: bool,
     }
     budget = NightAdoptCommand {
         begun: NightMarks { house: true, rooms: u32::MAX },
         usual_till_evening: u32::MAX,
         waits_for_dark: NightMarks { house: true, rooms: u32::MAX },
         is_over: NightMarks { house: true, rooms: u32::MAX },
+        is_left: true,
     };
 
     pub struct RoomFadeExecuteCommand {

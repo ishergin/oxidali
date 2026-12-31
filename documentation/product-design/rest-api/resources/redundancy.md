@@ -155,7 +155,7 @@ APPLICATION CONTROLLER`), плановое переключение и ручн�
 ```json
 { "night": { "begun": { "house": false, "rooms": [2] }, "usual_until_evening": [],
              "waits_for_dark": { "house": false, "rooms": [2] },
-             "is_over": { "house": false, "rooms": [] } } }
+             "is_over": { "house": false, "rooms": [] }, "everybody_left": false } }
 ```
 
 - `night: null` — узел ночи не знает: ждёт её от пира или с включения ещё ни разу не узнал. Это не
@@ -163,6 +163,7 @@ APPLICATION CONTROLLER`), плановое переключение и ручн�
 - `begun` — где ночь; `usual_until_evening` — комнаты, в которых её сняли до вечера.
 - `waits_for_dark`, `is_over` — у дома и у комнат с ночью «сама»: ночь придёт только с гашением
   последней лампы; до вечера не придёт.
+- `everybody_left` — датчики молчат до первого нажатия; нет в ответе — `false`.
 
 ## `POST /redundancy/config-changed`
 

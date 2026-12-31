@@ -24,12 +24,13 @@ import {
   withRow,
   withoutRow,
 } from '../src/screens/rooms-view.js'
+import { UNSENSED } from './room-fixtures.js'
 
 const lamp = (id: number) => ({ scope: 'virtual_lamp' as const, adapter_id: 0, id })
 const group = (id: number) => ({ scope: 'group' as const, adapter_id: 0, id })
 const channel = (id: number) => ({ scope: 'cluster_channel' as const, id })
 const row = (target: RoomRowRead['target'], more: Partial<RoomRowRead> = {}): RoomRowRead => ({ target, usual: 200, night: null, pause_ms: null, nightlight: false, missing: false, elsewhere: [], ...more })
-const room = (id: number, name: string, rows: RoomRowRead[] = []): Room => ({ id, revision: id * 10, name, off_order: 'reversed', pause_ms: 0, night: { begins: 'with_the_house' }, rows, keys: [] })
+const room = (id: number, name: string, rows: RoomRowRead[] = []): Room => ({ id, revision: id * 10, name, off_order: 'reversed', pause_ms: 0, night: { begins: 'with_the_house' }, ...UNSENSED, rows, keys: [] })
 
 const names = {
   lamps: new Map([[1, 'Chandelier'], [2, 'Table']]),
@@ -60,6 +61,7 @@ test('a room is sent whole, with the revision it was read at and without what is
     off_order: 'reversed',
     pause_ms: 0,
     night: { ...night, key },
+    sensors: [],
     rows: [{ target: lamp(1), usual: 200, night: null, pause_ms: null, nightlight: true }],
   })
 })

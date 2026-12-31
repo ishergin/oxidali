@@ -12,7 +12,7 @@ use dali2rust_domain::key_actions::indicator::{KeyIndicator, KeyPlace, MAX_KEY_I
 use dali2rust_domain::key_actions::room::takes_a_room;
 use dali2rust_domain::key_actions::save::{ask, opened_at, opens, KeyEvents, ListeningKey};
 use dali2rust_domain::key_actions::standin::{adopted, gesture_of, standin_in, standin_of, Standin};
-use dali2rust_domain::key_actions::{action_from, KeyAction, KeyActionsReadPort, KeyGesture, KeyRoomsReadPort, KeyTarget, MAX_KEY_ACTIONS};
+use dali2rust_domain::key_actions::{action_from, KeyAction, KeyActionsReadPort, KeyEffect, KeyGesture, KeyRoomsReadPort, KeyTarget, MAX_KEY_ACTIONS};
 use dali2rust_domain::registry::MAX_ADAPTERS;
 use dali2rust_platform::slice_store::StoreError;
 
@@ -539,6 +539,12 @@ impl RegistryStore {
 impl KeyRoomsReadPort for RegistryStore {
     fn key_rooms(&self) -> Vec<(KeyAddress, KeyRoom)> {
         rooms_of(&self.read_inner().key_actions.held.rows).collect()
+    }
+
+    fn all_off_keys(&self) -> Vec<KeyAddress> {
+        let inner = self.read_inner();
+        let leaving = inner.key_actions.held.rows.iter().filter(|(_, row)| row.room.is_none() && row.action.effect == KeyEffect::AllOff);
+        leaving.map(|(key, _)| *key).collect()
     }
 }
 

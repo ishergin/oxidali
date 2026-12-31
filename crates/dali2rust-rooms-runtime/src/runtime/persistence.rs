@@ -1,8 +1,9 @@
 use dali2rust_domain::rooms::{Rooms, RoomsTable, RoomsTrouble};
 use dali2rust_platform::slice_store::{SliceKey, SliceStore, StoreError};
+use serde::de::DeserializeOwned;
 use serde::Serialize;
 
-use stored::{StoredNight, StoredRoom};
+use stored::{StoredNight, StoredRoom, StoredSensors};
 
 mod stored;
 
@@ -21,7 +22,9 @@ pub(crate) fn encode(rooms: &Rooms) -> Result<Vec<u8>, StoreError> {
         rooms: rooms.iter().map(StoredRoom::from).collect(),
         night: StoredNight::of(rooms),
     };
-    postcard::to_allocvec(&slice).map_err(|error| StoreError::Backend(error.to_string()))
+    let sensors = StoredSensors::of(rooms).map(|sensors| postcard::to_allocvec(&sensors)).transpose();
+    let bytes = postcard::to_allocvec(&slice).and_then(|slice| Ok([slice, sensors?.unwrap_or_default()].concat()));
+    bytes.map_err(|error| StoreError::Backend(error.to_string()))
 }
 
 fn decode(bytes: &[u8]) -> Result<Rooms, (RoomsTrouble, String)> {
@@ -31,9 +34,21 @@ fn decode(bytes: &[u8]) -> Result<Rooms, (RoomsTrouble, String)> {
         let trouble = if version > ROOMS_SLICE_VERSION { RoomsTrouble::NewerVersion } else { RoomsTrouble::Damaged };
         return Err((trouble, format!("version {version}, this build writes {ROOMS_SLICE_VERSION}")));
     }
-    let (rooms, rest) = postcard::take_from_bytes::<Vec<StoredRoom>>(body).map_err(|error| damaged(error.to_string()))?;
-    let night = if rest.is_empty() { Ok(StoredNight::default()) } else { postcard::from_bytes(rest) };
-    night.map_err(|error| damaged(error.to_string()))?.with(rooms).map_err(damaged)
+    table(body).map_err(damaged)
+}
+
+fn table(body: &[u8]) -> Result<Rooms, String> {
+    let (rooms, tail) = postcard::take_from_bytes::<Vec<StoredRoom>>(body).map_err(|error| error.to_string())?;
+    let (night, tail) = next_of_the_tail::<StoredNight>(tail)?;
+    let (sensors, _) = next_of_the_tail::<StoredSensors>(tail)?;
+    night.with(rooms, sensors)
+}
+
+fn next_of_the_tail<T: Default + DeserializeOwned>(tail: &[u8]) -> Result<(T, &[u8]), String> {
+    if tail.is_empty() {
+        return Ok((T::default(), tail));
+    }
+    postcard::take_from_bytes(tail).map_err(|error| error.to_string())
 }
 
 pub fn validate_rooms_slice(bytes: &[u8]) -> Result<(), String> {
@@ -65,6 +80,10 @@ mod tests {
     };
 
     use dali2rust_domain::rooms::night::{NightBegins, NightClock, NightSettings, OwnNight, RoomSet};
+    use dali2rust_domain::rooms::sensors::{
+        DaliSensor, MqttSensor, RoomSensor, MAX_MQTT_SENSORS, MAX_ROOM_SENSORS, MAX_SENSOR_KEY_BYTES, MAX_SENSOR_TOPIC_BYTES,
+        MAX_SENSOR_WORD_BYTES,
+    };
 
     use super::*;
 
@@ -83,6 +102,24 @@ mod tests {
         RoomRow { target, usual: Some(254), night: Some(254), pause_ms: Some(MAX_ROOM_PAUSE_MS), is_nightlight: true }
     }
 
+    fn sensor(at: usize) -> RoomSensor {
+        if at >= MAX_MQTT_SENSORS {
+            return RoomSensor::Dali(DaliSensor { adapter_id: MAX_ADAPTERS - 1, short_address: (at % 64) as u8, instance: 31 });
+        }
+        let word = |letter: char, bytes: usize| format!("{at:0>2}{}", letter.to_string().repeat(bytes - 2));
+        RoomSensor::Mqtt(MqttSensor {
+            topic: word('t', MAX_SENSOR_TOPIC_BYTES),
+            key: Some(word('k', MAX_SENSOR_KEY_BYTES)),
+            somebody: word('s', MAX_SENSOR_WORD_BYTES),
+            nobody: Some(word('n', MAX_SENSOR_WORD_BYTES)),
+        })
+    }
+
+    fn sensors_of(id: u8) -> Vec<RoomSensor> {
+        let first = usize::from(id - FIRST_ROOM_ID) * MAX_ROOM_SENSORS;
+        (first..first + MAX_ROOM_SENSORS).map(sensor).collect()
+    }
+
     fn fullest_table() -> Rooms {
         let per_room = MAX_ROOM_ROWS / MAX_ROOMS;
         (FIRST_ROOM_ID..=LAST_ROOM_ID).fold(Rooms::default(), |rooms, id| {
@@ -90,7 +127,7 @@ mod tests {
             let name = format!("{id:0>MAX_ROOM_NAME_BYTES$}");
             let rows = (first..first + per_room).map(row).collect();
             let room = Room { name, pause_ms: MAX_ROOM_PAUSE_MS, rows, night: NightBegins::ByItself(OWN), ..Room::default() };
-            rooms.with(id, room, &every_lamp()).expect("a room within the limits")
+            rooms.with(id, room.sensed_by(sensors_of(id), None), &every_lamp()).expect("a room within the limits")
         })
     }
 
@@ -143,11 +180,27 @@ mod tests {
     }
 
     #[test]
+    fn a_table_without_sensors_is_the_one_written_before_them_and_a_torn_tail_is_damaged() {
+        let hall = one_room(NightBegins::default());
+        let before = encode(&hall).expect("encoded");
+        let room = hall.room(1).expect("the hall").clone().sensed_by(sensors_of(FIRST_ROOM_ID), None);
+        let sensed = hall.with(1, room, &every_lamp()).expect("a room with sensors");
+        let bytes = encode(&sensed).expect("encoded");
+        assert_eq!(bytes[..before.len()], before);
+        assert_eq!(decode(&bytes).expect("decoded"), sensed);
+        assert_eq!(decode(&bytes[..before.len()]).expect("the older table"), hall);
+        assert_eq!(decode(&bytes[..bytes.len() - 1]).expect_err("a torn tail").0, RoomsTrouble::Damaged);
+        let mut of_another = bytes;
+        of_another[before.len() + 1] = 2;
+        assert_eq!(decode(&of_another).expect_err("sensors without their room").0, RoomsTrouble::Damaged);
+    }
+
+    #[test]
     fn a_night_that_breaks_the_rules_of_the_table_is_damaged() {
         let itself = NightBegins::ByItself(OwnNight { takes_along: RoomSet::one(1), ..OwnNight::default() });
         let held = one_room(NightBegins::default()).held().to_vec();
         let of = |night: NightBegins| StoredNight::of(&one_room(night));
-        let taken = |night: StoredNight| night.with(held.iter().map(StoredRoom::from).collect());
+        let taken = |night: StoredNight| night.with(held.iter().map(StoredRoom::from).collect(), StoredSensors::default());
         assert_eq!(taken(of(NightBegins::ByItself(OWN))).expect("its own night"), one_room(NightBegins::ByItself(OWN)));
         let mut leads_itself = of(NightBegins::ByItself(OwnNight::default()));
         leads_itself.rooms[0].own = itself.own().copied();

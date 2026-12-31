@@ -19,10 +19,11 @@ import {
   settingsToSave,
   withSettings,
 } from '../src/screens/night-view.js'
+import { UNSENSED } from './room-fixtures.js'
 
 const lamp = (id: number) => ({ scope: 'virtual_lamp' as const, adapter_id: 0, id })
 const row = (id: number, more: Partial<RoomRowRead> = {}): RoomRowRead => ({ target: lamp(id), usual: 200, night: null, pause_ms: null, nightlight: false, missing: false, elsewhere: [], ...more })
-const room = (id: number, name: string, more: Partial<Room> = {}): Room => ({ id, revision: id, name, off_order: 'reversed', pause_ms: 0, night: { begins: 'with_the_house' }, rows: [row(id)], keys: [], ...more })
+const room = (id: number, name: string, more: Partial<Room> = {}): Room => ({ id, revision: id, name, off_order: 'reversed', pause_ms: 0, night: { begins: 'with_the_house' }, ...UNSENSED, rows: [row(id)], keys: [], ...more })
 const own = (part: Partial<typeof BY_ITSELF> = {}): NightBegins => ({ ...BY_ITSELF, ...part })
 
 const HALL = room(1, 'Hall')
@@ -39,7 +40,7 @@ const settings = { revision: 5, not_before: '22:30', at_latest: '01:00', until_w
 
 function night(more: Partial<Night> = {}, scopes: Record<number, Partial<NightScope>> = {}): Night {
   const by_room = HOUSE.map(({ id }) => ({ room_id: id, ...scope(scopes[id]) }))
-  return { clock_is_set: true, everywhere: false, rooms: [], settings, house: scope(), house_ended: null, by_room, keys: [], ...more }
+  return { clock_is_set: true, everywhere: false, everybody_left: false, rooms: [], settings, house: scope(), house_ended: null, by_room, keys: [], ...more }
 }
 
 const everywhere = (begun: NightTurned, more: Partial<Night> = {}, scopes: Record<number, Partial<NightScope>> = {}) =>
@@ -66,6 +67,14 @@ test('the lit lights are counted by rooms, and nightlights and lamps of unknown 
   assert.equal(litText(rooms, () => null), null)
   const many = [1, 2, 3, 4].map((id) => room(id, `Room ${id}`))
   assert.equal(litText(many, lit(1, 2, 3, 4)), '4 lights in 4 rooms')
+})
+
+test('a house everybody has left says that its sensors light nothing', () => {
+  const left = night({ everybody_left: true })
+  const sensed = room(1, 'Hall', { sensors: [{ source: 'dali', adapter_id: 0, short_address: 9, instance: 0, state: 'nobody' }] })
+  assert.match(said(left, lit(), [sensed, KITCHEN]), /a sensor lights nothing until a key is pressed\.$/)
+  assert.doesNotMatch(said(left), /Everybody/)
+  assert.doesNotMatch(said(night(), lit(), [sensed]), /Everybody/)
 })
 
 test('without the time the page says that only a hand turns the night', () => {

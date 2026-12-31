@@ -11,7 +11,12 @@ use crate::runtime::passes::Way;
 impl Executor {
     pub(super) fn hold(&mut self, key: KeyAddress, verb: RoomVerb, made: ButtonEvent, seen: &Seen) {
         let is_repeat = made == ButtonEvent::LongPressRepeat;
-        match if is_repeat { self.holds.repeat((&key, seen.room), verb, seen.now_ms) } else { Repeat::NotHeld } {
+        let repeat = if is_repeat { self.holds.repeat((&key, seen.room), verb, seen.now_ms) } else { Repeat::NotHeld };
+        let is_the_light_moved = if seen.is_lit() { self.is_lit_beyond_the_nightlights(seen) } else { verb != RoomVerb::DimDown };
+        if repeat != Repeat::PutAside && is_the_light_moved {
+            self.a_hand_moved(seen.room, Way::On, seen.now_ms);
+        }
+        match repeat {
             Repeat::PutAside => {}
             Repeat::Held => self.keep_dimming(&key, seen),
             Repeat::NotHeld => self.start_dimming(key, verb, seen),

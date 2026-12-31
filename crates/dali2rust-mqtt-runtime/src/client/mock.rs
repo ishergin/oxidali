@@ -4,12 +4,13 @@ use std::time::Duration;
 
 use dali2rust_platform::mqtt::{
     MqttClient, MqttConnectionState, MqttError, MqttIncoming, MqttLastWill, MqttLink, MqttQos,
-    MqttSessionConfig, MqttSubAck,
+    MqttSessionConfig, MqttSubAck, INCOMING_PACKET_BYTES,
 };
 
 use crate::runtime::rule_topics::{topic_filter_matches, KeyLightsReadPort, RuleTopicsReadPort};
 
 const REFUSAL_REPORT_LATENCY: Duration = Duration::from_millis(20);
+const PUBLISH_HEADER_BYTES: usize = 5;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PublishedMessage {
@@ -40,6 +41,7 @@ struct MockInner {
     fail_connects: u32,
     stall_connects: u32,
     connected: bool,
+    kept: Vec<(String, Vec<u8>)>,
 }
 
 impl MockInner {
@@ -63,6 +65,13 @@ impl MockInner {
 pub struct MockMqttClient {
     inner: Mutex<MockInner>,
     link: Arc<MqttLink>,
+}
+
+fn received((topic, payload): (&str, &[u8]), retained: bool) -> MqttIncoming {
+    let fits = INCOMING_PACKET_BYTES.saturating_sub(PUBLISH_HEADER_BYTES + topic.len());
+    let is_cut = payload.len() > fits;
+    let payload = payload[..payload.len().min(fits)].to_vec();
+    MqttIncoming { topic: topic.to_owned(), payload, is_cut, retained, ..MqttIncoming::default() }
 }
 
 impl MockMqttClient {
@@ -134,6 +143,12 @@ impl MockMqttClient {
         self.matching_subscriptions(topic) > 0
     }
 
+    pub fn broker_keeps(&self, topic: &str, payload: &[u8]) {
+        let mut g = self.lock();
+        g.kept.retain(|(kept, _)| kept != topic);
+        g.kept.push((topic.to_string(), payload.to_vec()));
+    }
+
     pub fn broker_publish(&self, topic: &str, payload: &[u8]) {
         for _ in 0..self.matching_subscriptions(topic) {
             self.deliver(topic, payload);
@@ -170,7 +185,7 @@ impl MockMqttClient {
     }
 
     fn deliver_flagged(&self, topic: &str, payload: &[u8], retained: bool) {
-        self.link.deliver(topic.to_string(), payload.to_vec(), retained);
+        self.link.deliver(received((topic, payload), retained));
     }
 
     pub fn set_connected(&self, up: bool) {
@@ -328,6 +343,9 @@ impl MqttClient for MockMqttHandle {
         }
         if !g.active.iter().any(|t| t == topic_filter) {
             g.active.push(topic_filter.to_string());
+        }
+        for (topic, payload) in g.kept.iter().filter(|(topic, _)| topic_filter_matches(topic_filter, topic)) {
+            self.0.link.deliver(received((topic, payload), true));
         }
         if g.hold_subacks {
             g.held_subacks.push(message_id);
