@@ -137,6 +137,37 @@ fn a_follower_of_an_older_binding_is_outdated_and_an_own_one_never_is() {
     assert!(!nothing_to_follow.standin_follows() && !nothing_to_follow.standin_is_outdated());
 }
 
+#[test]
+fn a_copy_in_the_button_is_told_only_of_a_key_that_follows_its_action() {
+    let (here, before) = (standin(Step::Off(Target::Short(5)), false), standin(Step::Off(Target::Short(3)), false));
+    let copy = |held: &Option<Standin>, follower: &Option<Standin>| button(held.clone(), follower.clone()).copy_in_the_button();
+    let (here, before) = (Some(here), Some(before));
+    assert_eq!(copy(&here, &here), Some(ButtonCopy::Current));
+    assert_eq!(copy(&before, &here), Some(ButtonCopy::Older));
+    assert_eq!(copy(&before, &None), Some(ButtonCopy::Older));
+    assert_eq!(copy(&None, &here), Some(ButtonCopy::Missing));
+    assert_eq!(copy(&None, &None), None);
+    let older = button(before, here);
+    assert_eq!(KeyNow { own_standin: true, ..older.clone() }.copy_in_the_button(), None);
+    assert_eq!(KeyNow { action: None, ..older.clone() }.copy_in_the_button(), None);
+    assert_eq!(KeyNow { button: None, ..older.clone() }.copy_in_the_button(), None);
+    let (alone, _) = autonomous(Some(toggle()));
+    assert!(alone.acts_itself());
+    assert_eq!(alone.copy_in_the_button(), None);
+}
+
+#[test]
+fn an_action_that_goes_away_stays_in_a_button_that_took_it_from_the_controller() {
+    let off = Some(standin(Step::Off(Target::Short(3)), false));
+    let held = button(off, None);
+    assert!(held.is_left_in_the_button());
+    assert!(autonomous(Some(toggle())).0.is_left_in_the_button(), "also in one that acts itself");
+    assert!(!button(None, None).is_left_in_the_button());
+    assert!(!KeyNow { own_standin: true, ..held.clone() }.is_left_in_the_button());
+    assert!(!KeyNow { action: None, ..held.clone() }.is_left_in_the_button());
+    assert!(!KeyNow { button: None, ..held }.is_left_in_the_button());
+}
+
 fn with_the_record(now: KeyNow, record: Settings, controllers_group: Option<u8>) -> KeyNow {
     let button = now.button.map(|button| ButtonNow { settings: record, controllers_group, ..button });
     KeyNow { button, ..now }

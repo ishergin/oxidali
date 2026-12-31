@@ -20,6 +20,15 @@ impl Rooms {
         let room = self.room(led.room_id).ok_or(NoOrdinaryAction::NoSuchRoom)?;
         room.ordinary_action(led.verb).ok_or(NoOrdinaryAction::NothingToDo)
     }
+
+    #[must_use]
+    pub fn renewed_action(&self, led: &KeyRoom) -> Option<KeyAction> {
+        match self.ordinary_action(led) {
+            Ok(action) => Some(action),
+            Err(NoOrdinaryAction::NothingToDo) => Some(does_nothing()),
+            Err(NoOrdinaryAction::NoSuchRoom) => None,
+        }
+    }
 }
 
 impl Room {
@@ -75,7 +84,8 @@ const fn everything_goes_out() -> KeyAction {
     KeyAction { targets: Vec::new(), effect: KeyEffect::AllOff }
 }
 
-fn does_nothing() -> KeyAction {
+#[must_use]
+pub fn does_nothing() -> KeyAction {
     commands(None, vec![KeyStep::Wait(SHORTEST_WAIT_MS)], Vec::new())
 }
 
@@ -102,7 +112,7 @@ mod tests {
     use super::*;
     use crate::dali::dev103::ButtonEvent;
     use crate::key_actions::standin::standin_of;
-    use crate::rooms::RoomTarget;
+    use crate::rooms::{AdapterLamps, RoomLamps, RoomTarget};
 
     const VERBS: [RoomVerb; 7] = [
         RoomVerb::Toggle, RoomVerb::On, RoomVerb::Off, RoomVerb::UsualOn, RoomVerb::DimAlternate, RoomVerb::DimUp, RoomVerb::DimDown,
@@ -153,6 +163,19 @@ mod tests {
         }
         let dark = room(&[(1, None)]);
         assert_eq!(dark.ordinary_action(RoomVerb::DimUp), Some(while_held(None, vec![told(1, KeyVerb::Up)], Vec::new())));
+    }
+
+    #[test]
+    fn a_key_of_a_room_that_lights_nothing_any_more_is_renewed_to_do_nothing() {
+        let led = |room_id, verb| KeyRoom { room_id, verb };
+        let lamps = RoomLamps { adapters: vec![AdapterLamps { known: u64::MAX, ..AdapterLamps::default() }] };
+        let rooms = |hall: Room| Rooms::default().with(1, hall, &lamps).expect("a table");
+        let (lights, dark) = (rooms(room(&[(1, Some(200))])), rooms(room(&[(1, None)])));
+        assert_eq!(lights.renewed_action(&led(1, RoomVerb::On)), lights.ordinary_action(&led(1, RoomVerb::On)).ok());
+        assert_eq!(dark.renewed_action(&led(1, RoomVerb::On)), Some(does_nothing()));
+        assert_eq!(dark.renewed_action(&led(1, RoomVerb::Off)), dark.ordinary_action(&led(1, RoomVerb::Off)).ok());
+        assert_eq!(dark.renewed_action(&led(2, RoomVerb::On)), None);
+        assert_eq!(dark.renewed_action(&led(WHOLE_HOUSE, RoomVerb::GoodNight)), Some(everything_goes_out()));
     }
 
     #[test]

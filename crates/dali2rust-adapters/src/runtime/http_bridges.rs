@@ -1461,7 +1461,8 @@ fn instance_dto(view: &dali2rust_registry_runtime::InstanceView) -> InstanceDto 
 
 use dali2rust_contracts::msg::{KeyAddress, KeyRoom};
 use dali2rust_domain::key_actions::indicator::{KeyIndicator, KeyPlace};
-use dali2rust_domain::key_actions::save::{push_of, ButtonNow, KeyEvents, KeyNow};
+use dali2rust_domain::key_actions::mode::may_act_itself;
+use dali2rust_domain::key_actions::save::{push_of, ButtonCopy, ButtonNow, KeyEvents, KeyNow};
 use dali2rust_domain::key_actions::standin::{standin_in, standin_of, Standin};
 use dali2rust_domain::key_actions::{KeyAction, KeyGesture};
 use dali2rust_registry_runtime::{InstanceView, KeyRow};
@@ -1469,6 +1470,7 @@ use dali2rust_rules_model::{key_rules, rule_text, KeyOrigin};
 use dali2rust_rules_runtime::{KeySource, RulesStore};
 use dali2rust_views::http::key_actions::{KeyActionsHttpState, KeyDetailDto, KeyDto, NoRoomAction};
 use dali2rust_views::http::key_indicators::KeyIndicatorDto;
+use dali2rust_views::http::rooms_state::ButtonCopiesHttpState;
 
 const PRIMARY_ADAPTER: u8 = 0;
 const DOUBLE_TIMER_SLOT: usize = 1;
@@ -1487,13 +1489,21 @@ impl KeyActionsBridge {
         instances.into_iter().filter(|instance| instance.instance_type.is_some_and(KeyGesture::is_made_at)).collect()
     }
 
-    fn button(&self, key: &KeyAddress, gesture: KeyGesture, action: Option<&KeyAction>) -> Option<ButtonNow> {
+    fn followed(&self, row: &KeyRow, acts_itself: bool) -> KeyAction {
+        let led = row.room.filter(|_| !acts_itself);
+        let renewed = led.and_then(|room| self.rooms.rooms_table().rooms.renewed_action(&room));
+        renewed.unwrap_or_else(|| row.action.clone())
+    }
+
+    fn button(&self, key: &KeyAddress, gesture: KeyGesture, row: Option<&KeyRow>) -> Option<ButtonNow> {
         let (adapter_id, short_address) = key.device();
         let copy = self.store.input_device_button_settings(adapter_id, short_address)?;
         let presence = self.store.button_presence(adapter_id, short_address)?;
         let standin = standin_in(&copy.settings, key.instance_number, gesture);
         let lost = |target| self.store.wire_target(adapter_id, target).is_none();
         let unknown = |target| !self.store.has_a_lamp_for(adapter_id, target);
+        let acts_itself = may_act_itself(presence.fallback_armed, &copy.settings);
+        let action = row.map(|row| self.followed(row, acts_itself));
         Some(ButtonNow {
             generation: copy.generation,
             settings: copy.settings,
@@ -1501,7 +1511,7 @@ impl KeyActionsBridge {
             names_an_unknown_lamp: standin.as_ref().is_some_and(|standin| standin.targets().any(unknown)),
             application_controller: presence.fallback_armed,
             standin,
-            follower: action.and_then(|action| self.standin_of(adapter_id, action)),
+            follower: action.as_ref().and_then(|action| self.standin_of(adapter_id, action)),
             loses_targets: action.is_some_and(|action| action.every_target().any(lost)),
         })
     }
@@ -1509,9 +1519,9 @@ impl KeyActionsBridge {
     fn now_of(&self, key: &KeyAddress, gesture: KeyGesture, instances: &[InstanceView]) -> KeyNow {
         let events_at = |number: u8| instances.iter().find(|at| at.instance_number == number).map(events_of).unwrap_or_default();
         let row = self.store.key_row(key);
+        let button = self.button(key, gesture, row.as_ref());
         let own_standin = row.as_ref().is_some_and(|row| row.own_standin);
         let (action, room) = row.map(|row| (row.action, row.room)).unzip();
-        let button = self.button(key, gesture, action.as_ref());
         let push_events = if gesture.is_a_turn() { events_at(push_of(key.instance_number)) } else { KeyEvents::default() };
         KeyNow { events: events_at(key.instance_number), push_events, button, own_standin, action, room: room.flatten() }
     }
@@ -1601,6 +1611,26 @@ impl KeyActionsHttpState for KeyActionsBridge {
             KeyIndicatorDto::new(place.instance_number, &indicator, self.rules.indicator_lit(&key, &indicator))
         };
         self.store.key_indicators_of((adapter_id, short_address)).into_iter().map(shown).collect()
+    }
+}
+
+impl KeyActionsBridge {
+    fn held_by_the_button(&self, key: &KeyAddress) -> Option<KeyNow> {
+        let gesture = KeyGesture::from_code(key.gesture)?;
+        let row = self.store.key_row(key)?;
+        let button = self.button(key, gesture, Some(&row))?;
+        let KeyRow { action, own_standin, room } = row;
+        Some(KeyNow { action: Some(action), own_standin, room, button: Some(button), ..KeyNow::default() })
+    }
+}
+
+impl ButtonCopiesHttpState for KeyActionsBridge {
+    fn copy_in_the_button(&self, key: &KeyAddress) -> Option<ButtonCopy> {
+        self.held_by_the_button(key)?.copy_in_the_button()
+    }
+
+    fn is_left_in_the_button(&self, key: &KeyAddress) -> bool {
+        self.held_by_the_button(key).is_some_and(|now| now.is_left_in_the_button())
     }
 }
 
