@@ -61,6 +61,7 @@ export function NewButton({
   const room = spots.find(({ value }) => codeOf(value) === roomCode) ?? spots[0]
   const lay = (layout: Layout, spot: Spot) => {
     choose(layout)
+    setRoomCode(codeOf(spot))
     const peers = spot.scope === 'room' ? inRooms : inGroups.length > 0 ? inGroups : [all]
     propose(planOf(layout, peers.map(({ value }) => value), spot, EVERYTHING, twoScenes(lights.names.scenes)))
   }

@@ -41,7 +41,7 @@ export function useLights(): Lights {
   const scenes = usePoll(() => api.scenes(ADAPTER), RECONCILE_MS).data?.scenes
   const matrix = usePoll(() => api.groupMatrix(ADAPTER), RECONCILE_MS).data?.rows ?? []
   const channels = usePoll(() => api.clusterRecords('channel').catch(() => []), RECONCILE_MS).data ?? []
-  const rooms = usePoll(() => api.rooms().catch(() => null), RECONCILE_MS).data?.rooms ?? []
+  const rooms = usePoll(() => api.rooms(), RECONCILE_MS).data?.rooms ?? []
   const names: KeyNames = {
     lamps: byId(everyLamp, (lamp) => lamp.virtual_lamp_id, (lamp) => lamp.name),
     shorts: byId(lamps, (lamp) => shortOf(lamp) ?? -1, (lamp) => lamp.name),

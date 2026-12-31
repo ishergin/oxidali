@@ -4,6 +4,7 @@ import { lexLine, NEWLINE, QUOTE, type LineLexis, type StringSpan } from './rule
 export type NameKind = 'lamp' | 'group' | 'room' | 'input' | 'schedule'
 
 export const MAX_NAME_BYTES = 48
+export const MAX_ROOM_NAME_BYTES = 64
 
 export const SUGGEST_WIDTH_PX = 300
 export const SUGGEST_MAX_HEIGHT_PX = 240
@@ -252,15 +253,15 @@ export function byIdHint(kind: NameKind, id: number): string {
   return kind === 'input' ? `input(${id}, …)` : `${kind}(${id})`
 }
 
-export function unwritable(name: string): Unwritable | null {
+export function unwritable(name: string, most = MAX_NAME_BYTES): Unwritable | null {
   if (name.includes(QUOTE)) return 'quote'
   if (LINE_BREAK.test(name)) return 'line_break'
-  if (UTF8.encode(name).length > MAX_NAME_BYTES) return 'too_long'
+  if (UTF8.encode(name).length > most) return 'too_long'
   return null
 }
 
-function suggestionFor({ name, id }: NameCandidate, shared: boolean): Suggestion | null {
-  const why = unwritable(name) ?? (shared ? 'ambiguous' : null)
+function suggestionFor({ name, id }: NameCandidate, shared: boolean, most: number): Suggestion | null {
+  const why = unwritable(name, most) ?? (shared ? 'ambiguous' : null)
   if (why === null) return { key: `name:${name}`, name, id, text: `${QUOTE}${name}${QUOTE}`, why }
   return id === null ? null : { key: `id:${id}`, name, id, text: String(id), why }
 }
@@ -295,7 +296,7 @@ function byTierThenName(a: Ranked, b: Ranked): number {
   )
 }
 
-export function rankSuggestions(prefix: string, candidates: readonly NameCandidate[]): Suggestion[] {
+export function rankSuggestions(prefix: string, candidates: readonly NameCandidate[], most = MAX_NAME_BYTES): Suggestion[] {
   const query = fold(prefix)
   const counts = nameCounts(candidates)
   const ranked: Ranked[] = []
@@ -304,7 +305,7 @@ export function rankSuggestions(prefix: string, candidates: readonly NameCandida
     const key = fold(candidate.name)
     const at = key.indexOf(query)
     const shared = (counts.get(candidate.name) ?? 0) > 1
-    const suggestion = at < 0 ? null : suggestionFor(candidate, shared)
+    const suggestion = at < 0 ? null : suggestionFor(candidate, shared, most)
     if (suggestion !== null) {
       ranked.push({ tier: at === 0 ? PREFIX_TIER : SUBSTRING_TIER, key, suggestion })
     }

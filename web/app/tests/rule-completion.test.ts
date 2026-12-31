@@ -17,6 +17,7 @@ import {
   listAfterInput,
   sameArgument,
   MAX_NAME_BYTES,
+  MAX_ROOM_NAME_BYTES,
   placeList,
   rankSuggestions,
   registryNames,
@@ -511,6 +512,13 @@ test('a list that is not on screen takes no keys', () => {
 
 test('the Enter that ends an IME composition in Safari passes through', () => {
   assert.equal(keyAction(key('Enter', { keyCode: 229 }), { active: 0, count: 3 }), null)
+})
+
+test('a room keeps a longer name than a lamp, and the rule can write it', () => {
+  const [fits, over] = [MAX_ROOM_NAME_BYTES, MAX_ROOM_NAME_BYTES + 1].map((bytes) => [{ name: 'r'.repeat(bytes), id: 3 }])
+  assert.equal(rankSuggestions('r', fits, MAX_ROOM_NAME_BYTES)[0].why, null)
+  assert.equal(rankSuggestions('r', fits)[0].why, 'too_long')
+  assert.equal(rankSuggestions('r', over, MAX_ROOM_NAME_BYTES)[0].text, '3')
 })
 
 test('a row names its id the way the other screens do', () => {

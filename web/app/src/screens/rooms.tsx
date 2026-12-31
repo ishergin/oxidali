@@ -156,9 +156,10 @@ function InNoRoom({ links }: { links: readonly DeviceLink[] }) {
   return (
     <tbody>
       <tr class="rr">
-        <th scope="rowgroup" colSpan={3}>
-          In no room
-        </th>
+        <th scope="rowgroup">In no room</th>
+        <td colSpan={2} class="away">
+          keys that do something else
+        </td>
       </tr>
       <KeysRow links={links} />
     </tbody>

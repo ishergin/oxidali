@@ -167,3 +167,10 @@ test('why a reading gave nothing is said in words, whatever ended it', () => {
   assert.equal(failed('internal'), 'internal')
   assert.equal(opNotDone({ status: 'timed_out' }), 'timed out')
 })
+
+test('a refusal of a key is told in words, by its code or by its message', () => {
+  assert.match(refusalText(422, 'invalid_value', 'room.room_id'), /no such room any more/)
+  assert.match(refusalText(409, 'conflict', 'button_acts_itself'), /acts by itself/)
+  assert.match(refusalText(422, 'room_has_no_light', 'room_has_no_light'), /no light that comes on/)
+  assert.equal(refusalText(409, 'conflict', 'something_new'), '409 conflict — something_new')
+})

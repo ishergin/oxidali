@@ -1505,9 +1505,11 @@ tr.lastheard td .nm { color: var(--text-faint); font-weight: 400; }
 .rooms .panel .wide { flex: 1 1 100%; }
 .rooms .panel .addrow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; padding: 0; border: 0; }
 .rooms .panel b { font-weight: 600; font-size: 13px; color: var(--text); }
+.rooms .panel b:focus { outline: none; }
+.rooms .panel .sel { max-width: 100%; }
 .rooms .rt .keysrow > * { height: auto; padding-top: 6px; padding-bottom: 6px; }
 .rooms .devs { display: flex; flex-wrap: wrap; gap: 5px; }
-.rooms .dev { display: inline-flex; gap: 6px; padding: 1px 9px; border-radius: 999px; border: 1px solid var(--border); background: var(--raised); font-size: 12px;
+.rooms .dev { display: inline-flex; gap: 6px; max-width: 100%; box-sizing: border-box; overflow-wrap: anywhere; padding: 1px 9px; border-radius: 999px; border: 1px solid var(--border); background: var(--raised); font-size: 12px;
   color: var(--text); text-decoration: none; }
 .rooms .dev span { color: var(--text-muted); }
 .rooms .dev:hover { border-color: var(--border-strong); }
@@ -1537,6 +1539,6 @@ tr.lastheard td .nm { color: var(--text-faint); font-weight: 400; }
   .rooms .roomlvl { grid-template-columns: 54px 1fr; }
   .rooms .rt .keysrow { grid-template-columns: 1fr; }
   .rooms .kline { grid-template-columns: 24px minmax(0, 1fr) auto; }
-  .rooms .kline .how { display: none; }
+  .rooms .kline .how { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .rooms .roomlvl .slider { grid-column: 1 / -1; }
 }

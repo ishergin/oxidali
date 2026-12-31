@@ -1,5 +1,6 @@
-import type { KeyRow, RoomKey } from '../api/types.js'
-import { type Gesture, type KeyNames, ROOM_TEXT, gestureOf, hasWork, keyTitle, rulesText, workSentence, workText } from './key-view.js'
+import type { KeyRoom, KeyRow, KeySaveBody, Room, RoomKey, RoomVerb } from '../api/types.js'
+import { WAYS, wayOf } from './key-form.js'
+import { type Gesture, type KeyNames, ROOM_TEXT, deedTargets, deedText, gestureOf, hasWork, keyTitle, rulesText, workSentence, workText } from './key-view.js'
 import type { KeysOfADevice } from './set-on-keys.js'
 
 const FEW_KEYS = 2
@@ -8,6 +9,7 @@ export interface KeyInRoom {
   instance: number
   title: string
   lines: { gesture: Gesture; does: string }[]
+  doesMore: boolean
 }
 
 export interface DeviceInRoom {
@@ -26,11 +28,16 @@ const unique = <T>(values: readonly T[]) => [...new Set(values)]
 function keysOn(device: KeysOfADevice | undefined, keys: readonly RoomKey[]): KeyInRoom[] {
   const order = device?.cells.map(({ instance }) => instance) ?? []
   const placed = unique(keys.map(({ instance }) => instance)).sort((a, b) => order.indexOf(a) - order.indexOf(b) || a - b)
-  return placed.map((instance) => ({
-    instance,
-    title: device?.cells.find((cell) => cell.instance === instance)?.title ?? keyTitle(instance, undefined),
-    lines: keys.filter((key) => key.instance === instance).map((key) => ({ gesture: gestureOf(key.gesture), does: ROOM_TEXT[key.verb] })),
-  }))
+  return placed.map((instance) => {
+    const here = keys.filter((key) => key.instance === instance)
+    const isHere = (row: KeyRow) => here.some((key) => key.gesture === row.gesture)
+    return {
+      instance,
+      title: device?.cells.find((cell) => cell.instance === instance)?.title ?? keyTitle(instance, undefined),
+      lines: here.map((key) => ({ gesture: gestureOf(key.gesture), does: ROOM_TEXT[key.verb] })),
+      doesMore: device?.rows.some((row) => row.instance === instance && (isHere(row) ? row.rules.length > 0 : busy(row))) ?? false,
+    }
+  })
 }
 
 function othersOn(device: KeysOfADevice | undefined, here: readonly KeyInRoom[]): string[] {
@@ -49,11 +56,21 @@ export function devicesInRoom(keys: readonly RoomKey[], devices: readonly KeysOf
 export const listText = (titles: readonly string[]) =>
   titles.length < 2 ? titles.join() : `${titles.slice(0, -1).join(', ')} and ${titles[titles.length - 1]}`
 
+const counted = (count: number) => `${count} ${count === 1 ? 'key' : 'keys'}`
+
+function named(devices: readonly DeviceInRoom[], wanted: (key: KeyInRoom) => boolean): { count: number; text: string } {
+  const held = devices.map(({ name, keys }) => ({ name, titles: keys.filter(wanted).map(({ title }) => title) })).filter(({ titles }) => titles.length > 0)
+  return { count: held.reduce((sum, { titles }) => sum + titles.length, 0), text: held.map(({ name, titles }) => `${name}, ${listText(titles)}`).join('; ') }
+}
+
 export function silentKeys(devices: readonly DeviceInRoom[]): { title: string; text: string } | null {
-  const count = devices.reduce((sum, { keys }) => sum + keys.length, 0)
-  if (count === 0) return null
-  const text = devices.map(({ name, keys }) => `${name}, ${listText(keys.map(({ title }) => title))}`).join('; ')
-  return { title: `${count} ${count === 1 ? 'key' : 'keys'} will do nothing`, text }
+  const silent = named(devices, (key) => !key.doesMore)
+  const partly = named(devices, (key) => key.doesMore)
+  if (silent.count === 0 && partly.count === 0) return null
+  const lose = partly.count === 1 ? 'loses' : 'lose'
+  if (silent.count === 0) return { title: `${counted(partly.count)} ${lose} this room`, text: `${partly.text}; the other actions stay` }
+  const rest = partly.count === 0 ? '' : `; ${partly.text} ${lose} only this room`
+  return { title: `${counted(silent.count)} will do nothing`, text: silent.text + rest }
 }
 
 export interface DeviceLink {
@@ -83,7 +100,35 @@ export function linksInNoRoom(devices: readonly KeysOfADevice[], names: KeyNames
   })
 }
 
-export function takenText(row: Pick<KeyRow, 'action' | 'room' | 'rules'> | undefined, room: number, names: KeyNames): string | null {
-  if (!row || !hasWork(row)) return null
-  return row.room?.room_id === room ? null : workSentence(row, names)
+export function takenText(row: KeyRow | undefined, room: number, names: KeyNames): string | null {
+  if (!row || row.room?.room_id === room) return null
+  if (hasWork(row)) return workSentence(row, names)
+  const own = row.without_controller?.action ?? null
+  return own === null ? null : `${[deedText(own, names), ...deedTargets(own, names)].join(', ')} when the controller is silent`
+}
+
+export function roomBody(room: KeyRoom, held: KeyRow | undefined, replace: boolean): KeySaveBody {
+  if (!replace) return { room }
+  const stands = held?.without_controller ? { without_controller: { same: true } as const } : {}
+  return { room, replace, ...stands }
+}
+
+export function comesOn(room: Pick<Room, 'rows'>): boolean {
+  return room.rows.some((row) => row.usual !== null)
+}
+
+export const waysOf = (room: Pick<Room, 'rows'>) => (comesOn(room) ? WAYS : WAYS.filter(([way]) => way === 'off'))
+
+export function verbToOffer(room: Pick<Room, 'rows'>, led: RoomVerb | null): RoomVerb {
+  const ways = waysOf(room)
+  const stands = led !== null && led !== 'dim' && ways.some(([way]) => way === wayOf(led))
+  return stands ? led : (ways[0]?.[0] ?? 'off')
+}
+
+export function emptyText(room: Pick<Room, 'rows'>, wall: { all: readonly unknown[]; read: boolean; error: string | null }): string {
+  if (room.rows.length === 0) return 'A key can be added once the room holds a light.'
+  if (wall.error !== null) return `The buttons could not be read: ${wall.error}`
+  if (!wall.read) return 'Reading the buttons…'
+  if (wall.all.length === 0) return 'No button is known yet. Find them on the page Input devices.'
+  return comesOn(room) ? 'No key switches this room yet.' : 'No key switches this room yet. Nothing here comes on, so a key can only put it out or dim it.'
 }

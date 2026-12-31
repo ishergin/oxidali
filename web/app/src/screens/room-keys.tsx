@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 
 import { ApiError, api } from '../api/client'
 import type { InputDeviceSummary, KeyRow, Room } from '../api/types'
-import { subscribe } from '../api/ws'
+import { connection, subscribe } from '../api/ws'
 import { ADAPTER, pad2 } from '../format'
 import { RECONCILE_MS, usePoll, useTick } from '../hooks'
 import type { InputFeedPayload } from '../rule-feed'
@@ -10,11 +10,11 @@ import { errorMessage } from '../toast'
 import { Shape } from './button-keys'
 import { stored } from './key-editor'
 import { Select } from './key-fields'
-import { type RoomChoice, WAYS, type Way, roomChoicesFor, wayOf } from './key-form'
+import { type RoomChoice, type Way, roomChoice, roomChoicesFor, wayOf } from './key-form'
 import type { Lights } from './key-names'
 import { ROOM_TEXT, gestureOf, rulesText } from './key-view'
-import { type DeviceLink, busy, calledBy, devicesInRoom, lowerFirst, takenText } from './room-keys-view'
-import { readCells } from './set-on-keys'
+import { type DeviceLink, busy, calledBy, devicesInRoom, emptyText, lowerFirst, roomBody, takenText, verbToOffer, waysOf } from './room-keys-view'
+import { readCells, unreadText } from './set-on-keys'
 import { keyReads, useWallKeys } from './wall-keys'
 
 const WAIT_S = 30
@@ -25,10 +25,10 @@ const CHOOSING: ReadonlySet<string> = new Set(['short_press', 'double_press', 'l
 export type WallKeys = ReturnType<typeof useRoomKeys>
 
 export function useRoomKeys() {
-  const { data, reload } = useWallKeys(['input', 'rules'], busy)
+  const { data, error, reload } = useWallKeys(['input', 'rules'], busy)
   const all = data?.all ?? []
   const nameOf = (short: number) => all.find((row) => row.short_address === short)?.name
-  return { all, devices: data?.devices ?? [], nameOf, reload }
+  return { all, devices: data?.devices ?? [], read: data !== null, error: data === null ? error : null, unread: data?.unread ?? [], nameOf, reload }
 }
 
 interface Place {
@@ -37,17 +37,40 @@ interface Place {
   gesture: string
 }
 
-function usePressOnTheWall(heard: (place: Place) => void): { left: number; again: () => void; failed: string | null } {
+let lastAsked: Promise<unknown> = Promise.resolve()
+
+function inTurn<T>(ask: () => Promise<T>): Promise<T> {
+  const answer = lastAsked.then(ask)
+  lastAsked = answer.catch(() => undefined)
+  return answer
+}
+
+type Waiting = { state: 'offline' | 'asking' | 'over' } | { state: 'failed'; why: string } | { state: 'waiting'; left: number }
+
+function usePressOnTheWall(heard: (place: Place) => void): { waiting: Waiting; again: () => void } {
   const [round, setRound] = useState(0)
-  const [until, setUntil] = useState(() => Date.now() + WAIT_S * MS_PER_SECOND)
+  const [until, setUntil] = useState<number | null>(null)
   const [failed, setFailed] = useState<string | null>(null)
   const now = useTick(HALF_SECOND_MS)
-  const told = useRef(heard)
-  told.current = heard
+  const isLive = connection.value === 'live'
+  const told = useRef<(place: Place) => void>(heard)
+  told.current = (place) => {
+    if (until !== null && Date.now() < until) heard(place)
+  }
   useEffect(() => {
+    if (!isLive) return
+    let wanted = true
     setFailed(null)
-    setUntil(Date.now() + WAIT_S * MS_PER_SECOND)
-    api.waitForAKey(WAIT_S).catch((e) => setFailed(errorMessage(e)))
+    inTurn(() => api.waitForAKey(WAIT_S)).then(
+      () => wanted && setUntil(Date.now() + WAIT_S * MS_PER_SECOND),
+      (e) => wanted && setFailed(errorMessage(e)),
+    )
+    return () => {
+      wanted = false
+      setUntil(null)
+    }
+  }, [round, isLive])
+  useEffect(() => {
     const dispose = subscribe(['input'], (event) => {
       const { short_address: short, instance_number: instance, event: gesture } = (event.payload ?? {}) as InputFeedPayload
       if (event.type !== 'DaliInputEventObservedEvent' || short == null || instance == null) return
@@ -55,10 +78,47 @@ function usePressOnTheWall(heard: (place: Place) => void): { left: number; again
     })
     return () => {
       dispose()
-      api.stopWaitingForAKey().catch(() => undefined)
+      inTurn(api.stopWaitingForAKey).catch(() => undefined)
     }
-  }, [round])
-  return { left: Math.max(Math.ceil((until - now) / MS_PER_SECOND), 0), again: () => setRound(round + 1), failed }
+  }, [])
+  const again = () => setRound(round + 1)
+  if (!isLive) return { waiting: { state: 'offline' }, again }
+  if (failed !== null) return { waiting: { state: 'failed', why: failed }, again }
+  if (until === null) return { waiting: { state: 'asking' }, again }
+  const left = Math.ceil((until - now) / MS_PER_SECOND)
+  return { waiting: left > 0 ? { state: 'waiting', left } : { state: 'over' }, again }
+}
+
+const HEADINGS: Record<Waiting['state'], string> = {
+  offline: 'Choose the key',
+  asking: 'Press the key on the wall now',
+  waiting: 'Press the key on the wall now',
+  failed: 'Choose the key',
+  over: 'No key was pressed',
+}
+
+const focused = (node: HTMLElement | null) => node?.focus()
+
+function WaitingText({ waiting, again }: { waiting: Waiting; again: () => void }) {
+  switch (waiting.state) {
+    case 'offline':
+      return <span class="lost">This page has no live connection and would not hear a press. </span>
+    case 'asking':
+      return <>Asking the controller to wait… </>
+    case 'failed':
+      return <span class="lost">The controller does not wait for a press: {waiting.why} </span>
+    case 'waiting':
+      return <>This controller does not act on it while this page waits, {waiting.left} s more. </>
+    case 'over':
+      return (
+        <>
+          The keys on the wall switch again.{' '}
+          <button class="btn sm ghost" onClick={again}>
+            Wait again
+          </button>{' '}
+        </>
+      )
+  }
 }
 
 function useCells(row: InputDeviceSummary | undefined) {
@@ -67,7 +127,7 @@ function useCells(row: InputDeviceSummary | undefined) {
 }
 
 function PressOrChoose({ wall, chosen, close }: { wall: WallKeys; chosen: (place: Place) => void; close: () => void }) {
-  const { left, again, failed } = usePressOnTheWall(chosen)
+  const { waiting, again } = usePressOnTheWall(chosen)
   const [short, setShort] = useState<number | null>(null)
   const [key, setKey] = useState<string | null>(null)
   const [gesture, setGesture] = useState('short_press')
@@ -78,20 +138,14 @@ function PressOrChoose({ wall, chosen, close }: { wall: WallKeys; chosen: (place
   const held = gestures.find(([one]) => one === gesture)?.[0] ?? gestures[0]?.[0]
   return (
     <div class="panel">
-      <b>{left > 0 ? 'Press the key on the wall now' : 'No key was pressed'}</b>
+      <b tabIndex={-1} ref={focused}>
+        {HEADINGS[waiting.state]}
+      </b>
+      <span class="vh" role="status">
+        {HEADINGS[waiting.state]}
+      </span>
       <span class="wide">
-        {failed ? (
-          <span class="lost">The controller does not wait for a press: {failed}. </span>
-        ) : left > 0 ? (
-          `It switches nothing while this page waits, ${left} s more. `
-        ) : (
-          <>
-            The keys on the wall switch again.{' '}
-            <button class="btn sm ghost" onClick={again}>
-              Wait again
-            </button>{' '}
-          </>
-        )}
+        <WaitingText waiting={waiting} again={again} />
         Or choose it:
       </span>
       <span class="addrow">
@@ -124,46 +178,57 @@ function heldBy(error: unknown): KeyRow | null {
   return message === 'key_taken' && key ? key : null
 }
 
-function ChosenKey({ room, place, wall, lights, done, close }: { room: Room; place: Place; wall: WallKeys; lights: Lights; done: () => void; close: () => void }) {
+interface Adding {
+  room: Room
+  wall: WallKeys
+  lights: Lights
+  changed: () => void
+  done: () => void
+  close: () => void
+}
+
+function ChosenKey({ room, place, wall, lights, changed, done, close }: Adding & { place: Place }) {
   const { short, instance, gesture } = place
   const device = wall.devices.find((one) => one.short === short)
   const cells = useCells(wall.all.find((row) => row.short_address === short))
   const choices = roomChoicesFor(gesture)
-  const [choice, choose] = useState<RoomChoice>(choices[choices.length - 1]?.[0] ?? 'room')
+  const [picked, choose] = useState<RoomChoice | null>(null)
   const [asked, setWay] = useState<Way | null>(null)
   const [found, setFound] = useState<KeyRow | null>(null)
   const [why, setWhy] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const row = found ?? device?.rows.find((one) => one.instance === instance && one.gesture === gesture)
-  const taken = takenText(row, room.id, lights.names)
+  const taken = takenText(row, room.id, lights.names) ?? (found ? 'something else' : null)
   const led = row?.room?.room_id === room.id ? row.room.verb : null
-  const way = asked ?? (led === null || led === 'dim' ? 'toggle' : wayOf(led))
+  const choice = picked ?? (led === null ? (choices[choices.length - 1]?.[0] ?? 'room') : roomChoice({ room_id: room.id, verb: led }))
+  const verb = choice === 'room_dim' ? 'dim' : (asked ?? verbToOffer(room, led))
   const title = cells?.find((cell) => cell.instance === instance)?.title ?? `Button ${instance}`
   const save = async () => {
     setSaving(true)
     setWhy(null)
-    const verb = choice === 'room_dim' ? 'dim' : way
     try {
-      const kept = await stored(api.saveKey(ADAPTER, short, instance, gesture, { room: { room_id: room.id, verb }, ...(taken !== null && { replace: true }) }))
-      if (kept) return done()
+      const body = roomBody({ room_id: room.id, verb }, row, taken !== null)
+      if (await stored(api.saveKey(ADAPTER, short, instance, gesture, body))) return done()
+      setWhy('The button did not confirm it.')
     } catch (e) {
       const holder = heldBy(e)
       setFound(holder)
       setWhy(holder ? null : errorMessage(e))
     }
     setSaving(false)
+    changed()
   }
   return (
     <div class="panel">
-      <b>
+      <b tabIndex={-1} ref={focused}>
         {calledBy(short, wall.nameOf(short))}, {title}, {gestureOf(gesture)[1]}
       </b>
       <fieldset class="addrow wide" disabled={saving}>
         <Select label="Action" value={choice} choices={choices} pick={choose} />
-        {choice === 'room' && <Select label="Direction" value={way} choices={WAYS} pick={(verb) => setWay(wayOf(verb))} />}
+        {choice === 'room' && <Select label="Direction" value={wayOf(verb)} choices={waysOf(room)} pick={(verb) => setWay(wayOf(verb))} />}
       </fieldset>
       {taken !== null && (
-        <span class="wide">
+        <span class="wide" role="status">
           It now does <span class="lost">{taken}</span>. The room takes its place.
         </span>
       )}
@@ -173,7 +238,11 @@ function ChosenKey({ room, place, wall, lights, done, close }: { room: Room; pla
           {rulesText(row.rules)} in the rules start{row.rules.length === 1 ? 's' : ''} from it too: both will run.
         </span>
       )}
-      {why && <span class="wide lost">Not saved: {why}</span>}
+      {why && (
+        <span class="wide lost" role="alert">
+          Not saved: {why}
+        </span>
+      )}
       <span class="spacer" />
       <button class="btn sm ghost" disabled={saving} onClick={close}>
         Cancel
@@ -185,28 +254,32 @@ function ChosenKey({ room, place, wall, lights, done, close }: { room: Room; pla
   )
 }
 
-function AddKey({ close, done, ...on }: { room: Room; wall: WallKeys; lights: Lights; done: () => void; close: () => void }) {
+function AddKey(adding: Adding) {
   const [place, choose] = useState<Place | null>(null)
-  if (place === null) return <PressOrChoose wall={on.wall} chosen={choose} close={close} />
-  return <ChosenKey key={JSON.stringify(place)} place={place} close={close} done={done} {...on} />
+  if (place === null) return <PressOrChoose wall={adding.wall} chosen={choose} close={adding.close} />
+  return <ChosenKey key={JSON.stringify(place)} place={place} {...adding} />
 }
 
 export function KeysCard({ room, wall, lights, locked, changed }: { room: Room; wall: WallKeys; lights: Lights; locked: boolean; changed: () => void }) {
   const [adding, setAdding] = useState(false)
   const devices = devicesInRoom(room.keys, wall.devices, wall.nameOf)
-  const dark = room.rows.every((row) => row.usual === null)
+  const opener = useRef<HTMLButtonElement>(null)
+  const close = () => {
+    setAdding(false)
+    opener.current?.focus()
+  }
   return (
     <section class="card">
       <header>
         <h3>Keys</h3>
         <span class="spacer" />
         <span class="rowhint">saved at once</span>
-        <button class="btn sm" aria-expanded={adding} disabled={locked || dark || wall.all.length === 0} onClick={() => setAdding(!adding)}>
+        <button ref={opener} class="btn sm" aria-expanded={adding} disabled={locked || room.rows.length === 0 || wall.all.length === 0} onClick={() => setAdding(!adding)}>
           Add key
         </button>
       </header>
       {devices.length === 0 && !adding && (
-        <div class="empty">{dark ? 'A key can be added once the room holds a light that comes on.' : 'No key switches this room yet.'}</div>
+        <div class="empty">{emptyText(room, wall)}</div>
       )}
       {devices.map(({ short, name, keys, others }) => (
         <div class="kdev" key={short}>
@@ -237,14 +310,16 @@ export function KeysCard({ room, wall, lights, locked, changed }: { room: Room; 
           ))}
         </div>
       ))}
+      {wall.unread.length > 0 && <div class="empty">{unreadText(wall.unread)}</div>}
       {adding && (
         <AddKey
           room={room}
           wall={wall}
           lights={lights}
-          close={() => setAdding(false)}
+          close={close}
+          changed={changed}
           done={() => {
-            setAdding(false)
+            close()
             changed()
           }}
         />

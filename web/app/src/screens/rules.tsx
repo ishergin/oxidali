@@ -26,6 +26,7 @@ import {
   listAfterCaret,
   listAfterInput,
   MAX_NAME_BYTES,
+  MAX_ROOM_NAME_BYTES,
   NAMES_FRESH_MS,
   placeList,
   rankSuggestions,
@@ -378,7 +379,7 @@ function useNameCompletion(
   const [list, setList] = useState<CompletionList | null>(null)
   const items =
     list !== null && names !== null
-      ? rankSuggestions(list.context.prefix, names[list.context.kind])
+      ? rankSuggestions(list.context.prefix, names[list.context.kind], list.context.kind === 'room' ? MAX_ROOM_NAME_BYTES : MAX_NAME_BYTES)
       : []
   const active = list === null ? 0 : clampActive(list.active, items.length)
 

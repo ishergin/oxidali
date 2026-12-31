@@ -601,10 +601,19 @@ const REFUSAL_TEXTS: Record<string, string> = {
   controller_standby:
     'This controller is the standby and copies its settings from the other one, so the change would be lost. Make it on the controller that is driving the bus.',
   room_has_no_light: 'This room has no light that comes on yet. Add one on the page of the room first.',
+  'room.room_id': 'There is no such room any more.',
+  button_acts_itself: 'This button always acts by itself and takes no commands of the controller. Its settings can change that.',
+  settings_not_read: 'The settings of this button were not read yet. Open its page and wait for them.',
+  redundancy_peer: 'This is the other controller of the pair, not a button.',
+  key_of_another_node: 'This key belongs to another controller of the cluster.',
+  key_save_in_progress: 'The previous save of this gesture is still going. Try again in a moment.',
+  key_saves_busy: 'Other keys are being saved. Try again in a moment.',
+  key_actions_full: 'The controller holds no more key actions. Remove one first.',
 }
 
 export function refusalText(status: number, code: string, message: string): string {
-  if (code in REFUSAL_TEXTS) return REFUSAL_TEXTS[code]
+  const known = REFUSAL_TEXTS[code] ?? REFUSAL_TEXTS[message]
+  if (known) return known
   return message && message !== code ? `${status} ${code} — ${message}` : `${status} ${code}`
 }
 

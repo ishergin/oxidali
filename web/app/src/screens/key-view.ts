@@ -402,13 +402,19 @@ export function followsOnceSaved(draft: KeyDraft, row: KeyRow | undefined): bool
 }
 
 const THE_SAME = 'The same'
-const THE_SAME_FOR_A_ROOM = 'The same, usual light, in one step'
+const THE_SAME_FOR_A_ROOM: Record<RoomVerb, string> = {
+  toggle: 'The same, usual light, in one step',
+  on: 'The same, usual light, in one step',
+  usual_on: 'The same, usual light, in one step',
+  off: 'The same, in one step',
+  dim: THE_SAME,
+}
 
 export function aloneText(draft: KeyDraft, row: KeyRow | undefined, names: KeyNames): string {
   if (followsOnceSaved(draft, row)) return FOLLOWS_ONCE_SAVED
   const whole = draft.room !== null || !row?.without_controller?.simpler
   if (draft.same && hasWork(draft) && draft.deed !== null && whole)
-    return draft.room === null || draft.room.verb === 'dim' ? THE_SAME : THE_SAME_FOR_A_ROOM
+    return draft.room === null ? THE_SAME : THE_SAME_FOR_A_ROOM[draft.room.verb]
   const deed = draft.same && !hasWork(draft) ? null : draft.deed
   const instead = !hasWork(draft) && row?.rules.length ? `, instead of ${rulesText(row.rules)}` : ''
   return `${deedText(deed, names)}${instead}`
