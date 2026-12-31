@@ -10,7 +10,7 @@ use dali2rust_contracts::msg::{
     BusCommandPayload, BusEventPayload, ClusterAction, ClusterLightVerb, ClusterTarget, CompactErrorPayload,
     DaliInputEventObservedEvent, DaliTargetScope, DaliTargetStateFailedEvent, DimDirection, ErrorCode, IdSet, InputEventKind,
     KeyAddress, KeyRoom, LevelTransition, LightSetpoint, Origin, PowerState, RoomCommitCommand, RoomStageCommand, RoomVerb,
-    RuntimeObservation, RuntimeSource, RuntimeStateChangedEvent, SetpointDimensions,
+    RuntimeObservation, RuntimeSource, RuntimeStateChangedEvent, SetpointDimensions, StepKind,
 };
 use dali2rust_contracts::{CORRELATION_NONE, SOURCE_ID_UNSPECIFIED};
 use dali2rust_domain::dali::dev103::ButtonEvent;
@@ -33,12 +33,22 @@ pub const LEVEL: u8 = 200;
 pub const GROUP: u8 = 3;
 pub const CHANNEL: u8 = 7;
 pub const IDLE_LAMP: u8 = 63;
-pub const LIGHT_COMMANDS: &[&str] = &["DaliSetTargetStateCommand", "DaliDimCommand", "ClusterCommandCommand", "DaliLampPowerReadCommand"];
+pub const LIGHT_COMMANDS: &[&str] = &["DaliSetTargetStateCommand", "DaliDimCommand", "DaliStepCommand", "ClusterCommandCommand", "DaliLampPowerReadCommand"];
 
 pub const TOGGLE: u8 = 1;
 pub const ONLY_ON: u8 = 2;
 pub const ONLY_OFF: u8 = 3;
 pub const HOLD: u8 = 4;
+pub const BRIGHTER: u8 = 5;
+pub const DIMMER: u8 = 6;
+const KEYS_OF_THE_HALL: [(u8, RoomVerb); 6] = [
+    (TOGGLE, RoomVerb::Toggle),
+    (ONLY_ON, RoomVerb::On),
+    (ONLY_OFF, RoomVerb::Off),
+    (HOLD, RoomVerb::DimAlternate),
+    (BRIGHTER, RoomVerb::DimUp),
+    (DIMMER, RoomVerb::DimDown),
+];
 const NO_KEY: u8 = 31;
 
 struct Lamps;
@@ -103,6 +113,11 @@ pub fn told(command: &BusCommandPayload) -> String {
             let way = if dim.direction == DimDirection::Up { "up" } else { "down" };
             format!("{} {way}", at(dim.registry_adapter_id, dim.scope, dim.virtual_lamp_id, dim.group_id))
         }
+        BusCommandPayload::DaliStepCommand(step) => {
+            assert!(step.hold_hcl, "a schedule does not take the brightness back");
+            assert_eq!(step.step, StepKind::OnAndUp);
+            format!("{} at its minimum", at(step.registry_adapter_id, step.scope, step.virtual_lamp_id, step.group_id))
+        }
         BusCommandPayload::ClusterCommandCommand(sent) => {
             assert!(sent.hold_hcl, "a schedule does not take the brightness back");
             let ClusterAction::Light { target: ClusterTarget::Channel(channel), verb } = &sent.action else { panic!("{sent:?}") };
@@ -110,6 +125,7 @@ pub fn told(command: &BusCommandPayload) -> String {
                 ClusterLightVerb::Setpoint(setpoint) => level(setpoint),
                 ClusterLightVerb::Transition(LevelTransition::Up) => "up".to_owned(),
                 ClusterLightVerb::Transition(LevelTransition::Down) => "down".to_owned(),
+                ClusterLightVerb::Transition(LevelTransition::OnAndStepUp) => "at its minimum".to_owned(),
                 other => panic!("{other:?}"),
             };
             format!("channel {} {verb}", channel.number)
@@ -142,7 +158,7 @@ impl Bench {
         for (id, room) in rooms {
             bench.save(*id, room);
         }
-        for (instance, verb) in [(TOGGLE, RoomVerb::Toggle), (ONLY_ON, RoomVerb::On), (ONLY_OFF, RoomVerb::Off), (HOLD, RoomVerb::DimAlternate)] {
+        for (instance, verb) in KEYS_OF_THE_HALL {
             bench.bind(instance, HALL, verb);
         }
         bench
@@ -175,7 +191,7 @@ impl Bench {
     }
 
     pub fn bind(&self, instance_number: u8, room_id: u8, verb: RoomVerb) {
-        let event = if verb == RoomVerb::DimAlternate { ButtonEvent::LongPressStart } else { ButtonEvent::ShortPress };
+        let event = if verb.dims() { ButtonEvent::LongPressStart } else { ButtonEvent::ShortPress };
         let gesture = KeyGesture::Button(event).code();
         let key = KeyAddress { registry_adapter_id: 0, short_address: 5, instance_number, gesture };
         let mut keys = self.keys.held.lock().expect("keys lock");

@@ -6,8 +6,8 @@ use dali2rust_bus::REQUIRED_PUBLISH_BACKOFF_MS;
 use dali2rust_contracts::bus::{command_envelope, event_envelope};
 use dali2rust_contracts::msg::{
     BusCommandPayload, BusEventPayload, ClusterAction, ClusterCommandCommand, ClusterLightVerb, ClusterSourceClass, ClusterTarget,
-    DaliDimCommand, DaliInputEventObservedEvent, DaliSetTargetStateCommand, DaliTargetScope, DaliTargetStateFailedEvent,
-    DimDirection, InputEventKind, KeyAddress, KeyRoom, LevelTransition, LightSetpoint, Origin, PowerState, RoomLightCommand,
+    DaliInputEventObservedEvent, DaliSetTargetStateCommand, DaliTargetScope, DaliTargetStateFailedEvent,
+    InputEventKind, KeyAddress, KeyRoom, LightSetpoint, Origin, PowerState, RoomLightCommand,
     RoomVerb, RuntimeSource, RuntimeStateChangedEvent, CHAIN_ROOT_DEPTH,
 };
 use dali2rust_contracts::{rules_chain_depth, CORRELATION_NONE, SOURCE_ID_UNSPECIFIED};
@@ -23,12 +23,13 @@ use dali2rust_platform::clock::Clock;
 use dali2rust_platform::wall_clock::WallClock;
 
 use super::asked::{Asked, Lights};
-use super::holds::{Dim, Holds};
+use super::holds::Holds;
 use super::passes::{Passes, Step, Way};
 use super::store::RoomsStore;
 use night::Keeper;
 pub(crate) use night::ByHand;
 
+mod dimming;
 mod night;
 
 const READ_LATER_MS: u64 = 2_000;
@@ -198,7 +199,7 @@ impl Executor {
         if let Some(step) = self.passes.due(now_ms) {
             self.send_step(&step, now_ms);
         } else if let Some(dim) = self.holds.next() {
-            self.send_dim(&dim);
+            self.send_dim(&dim, now_ms);
         } else if let Some(read) = self.ask_the_next_lamp(now_ms) {
             publish_or_drop(&self.publisher, BusChannel::Commands, self.frame(None, read), "rooms-ask");
         } else {
@@ -222,15 +223,11 @@ impl Executor {
             return self.turn_the_night_by((NightCause::Key(key), CORRELATION_NONE), room);
         }
         let Some(seen) = self.look(room.room_id) else { return };
-        match (room.verb, made) {
-            (RoomVerb::DimAlternate, ButtonEvent::LongPressStop) => self.holds.let_go(&key),
-            (RoomVerb::DimAlternate, ButtonEvent::LongPressRepeat) if self.holds.is_held(&key, seen.now_ms) => self.keep_dimming(&key, &seen),
-            (RoomVerb::DimAlternate, _) => self.start_dimming(key, &seen),
-            (verb, _) => {
-                let way = self.switch(verb, &seen, None);
-                self.a_key_moved_the_room(&key, &seen, way);
-            }
+        if room.verb.dims() {
+            return self.hold(key, room.verb, made, &seen);
         }
+        let way = self.switch(room.verb, &seen, None);
+        self.a_key_moved_the_room(&key, &seen, way);
     }
 
     fn switch(&mut self, verb: RoomVerb, seen: &Seen, cause: Option<u64>) -> Way {
@@ -255,28 +252,6 @@ impl Executor {
 
     fn lit_up(&self, verb: RoomVerb, seen: &Seen) -> Vec<TimedCommand> {
         seen.light.turned_on(self.column(&seen.light, seen.room, verb), &seen.sight)
-    }
-
-    fn start_dimming(&mut self, key: KeyAddress, seen: &Seen) {
-        self.holds.begin(key, seen.is_lit(), seen.now_ms);
-        if !seen.is_lit() {
-            self.passes.begin(seen.room, (Way::On, None), self.lit_up(RoomVerb::DimAlternate, seen), seen.now_ms);
-        }
-        if self.passes.running(seen.room) == Some(Way::On) {
-            self.passes.hurry(seen.room);
-            return;
-        }
-        self.passes.stop(seen.room);
-        self.keep_dimming(&key, seen);
-    }
-
-    fn keep_dimming(&mut self, key: &KeyAddress, seen: &Seen) {
-        self.holds.dim(key, seen.room, &seen.light.lit_targets(&seen.sight), seen.now_ms);
-    }
-
-    fn send_dim(&self, dim: &Dim) {
-        let Some(command) = self.dimmed(dim.target, dim.direction) else { return };
-        publish_or_drop(&self.publisher, BusChannel::Commands, self.frame(None, command), "rooms-dim");
     }
 
     fn send_step(&mut self, step: &Step, now_ms: u64) {
@@ -332,23 +307,6 @@ impl Executor {
             short_address: 0,
             group_id,
             setpoint,
-            hold_hcl: true,
-        };
-        Some(command.into())
-    }
-
-    fn dimmed(&self, target: RoomTarget, direction: DimDirection) -> Option<BusCommandPayload> {
-        let Some((registry_adapter_id, scope, virtual_lamp_id, group_id)) = scope_of(target) else {
-            let transition = if direction == DimDirection::Up { LevelTransition::Up } else { LevelTransition::Down };
-            return self.told_to_a_channel(target, ClusterLightVerb::Transition(transition), None);
-        };
-        let command = DaliDimCommand {
-            registry_adapter_id,
-            scope,
-            virtual_lamp_id,
-            short_address: 0,
-            group_id,
-            direction,
             hold_hcl: true,
         };
         Some(command.into())

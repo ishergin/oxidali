@@ -127,7 +127,7 @@ fn a_save_without_an_action_field_is_refused_and_a_silent_button_side_stays() {
 fn a_room_and_what_the_save_says_about_it_are_read() {
     let of = |body: Value, gesture| parse_key_save(body.as_object().expect("an object"), gesture);
     for (name, verb) in ROOM_VERBS {
-        let gesture = if verb == RoomVerb::DimAlternate { HOLD } else { SHORT };
+        let gesture = if verb.dims() { HOLD } else { SHORT };
         let room = KeyRoom { room_id: 2, verb };
         let led = KeySave { room: Some(room), replace: true, node: Some(3), without_controller: WithoutController::AsItWas, action: None };
         let body = json!({ "room": { "room_id": 2, "verb": name }, "replace": true, "node": 3 });

@@ -146,6 +146,11 @@ impl RoomLight {
     }
 
     #[must_use]
+    pub fn targets_of(&self, column: Column) -> Vec<RoomTarget> {
+        self.rows.iter().filter(|row| row.level(column).is_some()).flat_map(|row| row.light.targets()).collect()
+    }
+
+    #[must_use]
     pub fn turned_on(&self, column: Column, sight: &Sight) -> Vec<TimedCommand> {
         let mut series = Series::default();
         for row in self.rows.iter().filter(|row| row.level(column).is_none() && row.light.may_be_lit(sight)) {

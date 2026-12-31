@@ -97,7 +97,7 @@ HTTP, запись, которая попала в кнопку, исполня�
 | Случай | Что происходит | Доказывает |
 |---|---|---|
 | Переключатель на группе, где горит часть ламп | группа считается горящей и гаснет | Свет-1; `a_whole_line_asked_first_is_lit_when_any_of_its_lamps_is`; `BTN-022` |
-| Пара клавиш «ярче» и «темнее» | готовая раскладка: удержание повторяет шаг вверх или вниз | Свет-1; `every key of every layout can be saved as it is, and the button repeats it without the controller` |
+| Пара клавиш «ярче» и «темнее» | готовая раскладка: удержание ведёт горящее вверх или вниз, в темноте «ярче» зажигает с минимума | Свет-1; `ROOM-109`; `every key of every layout can be saved as it is, and the button repeats it without the controller` |
 | Одна лампа в списке дважды, а между ними её группа | действует последняя команда | Свет-4; `a_light_is_not_moved_before_another_that_drives_the_same_lamps` |
 | Две клавиши сразу | исполняются оба действия, по порядку клавиш | Свет-3; `KEYPAD-056` |
 | Второе нажатие, пока контроллер ещё спрашивает лампу | первое не пропадает: оно доходит до своей паузы, а остаток списка снят | `a_second_press_while_the_lamp_is_asked_takes_nothing_from_the_first`, `a_list_overtaken_while_it_asks_acts_up_to_its_pause_and_leaves_none` |
