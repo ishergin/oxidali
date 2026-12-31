@@ -276,6 +276,7 @@ pub enum OperationType {
     ClusterRelay = 13,
     ClusterLamps = 14,
     ButtonFirmwareUpdate = 15,
+    RoomFade = 16,
 }
 
 impl OperationType {
@@ -297,6 +298,7 @@ impl OperationType {
             Self::ClusterRelay => "cluster_relay",
             Self::ClusterLamps => "cluster_lamps",
             Self::ButtonFirmwareUpdate => "button_firmware_update",
+            Self::RoomFade => "room_fade",
         }
     }
 
@@ -312,6 +314,7 @@ impl OperationType {
                 | Self::ClusterRelay
                 | Self::ClusterLamps
                 | Self::ButtonFirmwareUpdate
+                | Self::RoomFade
                 | Self::CommissioningIdentify
                 | Self::CommissioningAddressChange
                 | Self::CommissioningReplaceDevice

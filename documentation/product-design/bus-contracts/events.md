@@ -46,7 +46,7 @@
 | Входы кластера | `ClusterInputEventObservedEvent` | приёмник кластера | WS, правила | **required** |
 | Передача кластера | `ClusterRelayOutcomeEvent` | поток `cluster_relay` | operation tracker | **required** |
 | Лампы канала | `ClusterLampsCommittedEvent` | registry worker | apply orchestrator | **required** |
-| Ход ламп канала | `ClusterLampsProgressEvent` | apply orchestrator | operation tracker | **required** |
+| Ход ламп канала, плавность комнаты | `ClusterLampsProgressEvent`, `RoomFadeOutcomeEvent` | apply orchestrator | operation tracker | **required** |
 | Опрос группы | `DaliGroupPresenceProbedEvent` | `DaliWorker` | apply orchestrator | best-effort: потеря кончается сроком пакета как «неизвестно» |
 | Горят ли лампы | `DaliLampPowerReadEvent` (`lit`: горит хоть одна, не горит ни одна, неизвестно) | `DaliWorker` | правила, rooms worker | best-effort: потеря кончается сроком вопроса |
 | Ночь комнат | `NightChangedEvent` | rooms worker | WS, репликация, правила, MQTT | **required** |
@@ -117,7 +117,7 @@
 | `DaliDiscoveryProgressEvent` | реестр, дисплей | required | Одно устройство скана, по мере обхода |
 | `DaliDiscoveryScanReconciledEvent` | реестр | required | Итог чистого скана известных адресов: маска подтверждённых |
 | `DaliDiscoveryCompletedEvent` / `...FailedEvent` | — | best-effort | Observed-only: исход операции несут сигналы |
-| `DaliDeviceIdentifiedEvent`, `DaliAddressingCompletedEvent`, `DaliDeviceReplacedEvent` | трекер; реестр (адресация, замена) | required | Терминальные результаты коммиссионинга, провал — тем же событием |
+| `DaliDeviceIdentifiedEvent`, `DaliAddressingCompletedEvent`, `DaliDeviceReplacedEvent` | трекер; реестр (адресация, замена) | required | Результаты коммиссионинга, провал — тем же событием |
 | `DaliBusHealthProbedEvent` | поллер, дисплей | best-effort | Итог широковещательного health-probe: контроль ответил, вердикт `Clear` / `One` / `Several` и ответ на `QUERY POWER FAILURE`, если о нём спрашивали |
 
 Правила, которые потребитель вправе предполагать:

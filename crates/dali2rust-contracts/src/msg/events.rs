@@ -1349,6 +1349,36 @@ declare_bus_payloads! {
         awake: u32::MAX,
         found: u32::MAX,
     };
+
+    pub struct RoomFadeOutcomeEvent {
+        pub light: RoomFadeLight,
+        pub extended: RoomFadeExtended,
+        pub error: Option<CompactErrorPayload>,
+    }
+    budget = RoomFadeOutcomeEvent {
+        light: RoomFadeLight::WORST,
+        extended: RoomFadeExtended::Absent,
+        error: Some(crate::msg::payload_test_samples::worst_compact_error_payload()),
+    };
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum RoomFadeLight {
+    Lamp { registry_adapter_id: u8, virtual_lamp_id: u8, short_address: Option<u8> },
+    Channel(u8),
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum RoomFadeExtended {
+    #[default]
+    Settled,
+    Waits,
+    Absent,
+}
+
+impl RoomFadeLight {
+    pub const WORST: Self =
+        Self::Lamp { registry_adapter_id: u8::MAX, virtual_lamp_id: u8::MAX, short_address: Some(u8::MAX) };
 }
 
 impl DaliInputEventObservedEvent {

@@ -12,6 +12,7 @@ import { targetName } from './key-view'
 import { useLeaveGuard } from './leave-guard'
 import { NightHere, useNight } from './night-parts'
 import { columnOf, litRows } from './night-view'
+import { FadeCard } from './room-fade'
 import { KeysCard, useRoomKeys } from './room-keys'
 import { devicesInRoom, silentKeys } from './room-keys-view'
 import { InForce, LevelCell, LightName, ShowHeld, Strip, TableNotes, useStandby, whyRefused } from './room-parts'
@@ -21,6 +22,7 @@ import {
   NO_EDITS,
   START_LEVEL,
   bodyOf,
+  changesLights,
   moved,
   nameProblem,
   pauseOf,
@@ -365,10 +367,13 @@ export function RoomScreen({ id }: { id: number }) {
       <p class="hint">The order and the pauses are for a key. A rule and “Good night” change the room in one step.</p>
       <div class="cols even">
         <KeysCard room={polled ?? held} wall={wall} lights={lights} locked={locked} changed={() => void Promise.all([reload(), wall.reload()])} />
-        {night.data && (
-          <NightHere room={room} held={held} keys={(polled ?? held).keys} rooms={data.rooms} night={night.data} lights={lights} wall={wall} locked={locked} change={change} turned={night.publish} />
-        )}
-        {!night.data && night.error && <div class="card empty">The night could not be read: {night.error}</div>}
+        <div class="stack">
+          <FadeCard key={id} room={polled ?? held} lights={lights} locked={locked} unsaved={changesLights(held, room)} />
+          {night.data && (
+            <NightHere room={room} held={held} keys={(polled ?? held).keys} rooms={data.rooms} night={night.data} lights={lights} wall={wall} locked={locked} change={change} turned={night.publish} />
+          )}
+          {!night.data && night.error && <div class="card empty">The night could not be read: {night.error}</div>}
+        </div>
       </div>
       {leaveBar}
     </div>

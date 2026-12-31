@@ -92,6 +92,30 @@ pub struct OperationPolicyApplyResultView {
     pub failed_total: u16,
 }
 
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OperationRoomFadeOutcomeView {
+    pub scope: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub adapter_id: Option<u8>,
+    pub id: u8,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub short_address: Option<u8>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+    #[serde(default, skip_serializing_if = "core::ops::Not::not")]
+    pub extended_waits: bool,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OperationRoomFadeResultView {
+    pub written: Vec<OperationRoomFadeOutcomeView>,
+    pub skipped: Vec<OperationRoomFadeOutcomeView>,
+    pub failed: Vec<OperationRoomFadeOutcomeView>,
+    pub written_total: u16,
+    pub skipped_total: u16,
+    pub failed_total: u16,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum OperationApplyResultView {
@@ -104,6 +128,7 @@ pub enum OperationApplyResultView {
     PolicyApply(OperationPolicyApplyResultView),
     ClusterRelay(OperationClusterRelayResultView),
     ClusterLamps(OperationClusterLampsResultView),
+    RoomFade(OperationRoomFadeResultView),
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -198,6 +223,14 @@ impl OperationApplyResultView {
     pub fn as_cluster_lamps(&self) -> Option<&OperationClusterLampsResultView> {
         match self {
             Self::ClusterLamps(result) => Some(result),
+            _ => None,
+        }
+    }
+
+    #[must_use]
+    pub const fn as_room_fade(&self) -> Option<&OperationRoomFadeResultView> {
+        match self {
+            Self::RoomFade(result) => Some(result),
             _ => None,
         }
     }

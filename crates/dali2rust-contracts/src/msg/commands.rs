@@ -1850,6 +1850,43 @@ declare_bus_payloads! {
         waits_for_dark: NightMarks { house: true, rooms: u32::MAX },
         is_over: NightMarks { house: true, rooms: u32::MAX },
     };
+
+    pub struct RoomFadeExecuteCommand {
+        pub room_id: u8,
+        pub fade: FadeWrite,
+        pub operation_key: FixedText32,
+    }
+    budget = RoomFadeExecuteCommand {
+        room_id: u8::MAX,
+        fade: FadeWrite::WORST,
+        operation_key: crate::msg::payload_test_samples::worst_text32(),
+    };
+}
+
+pub const NO_EXTENDED_FADE_TIME: &str = "no_extended_fade_time";
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FadeWrite {
+    pub fade_time_ms: Option<u32>,
+    pub extended_fade_time_ms: Option<u32>,
+    pub fade_rate: Option<u8>,
+}
+
+impl FadeWrite {
+    // IEC 62386-102 Table 4
+    pub const LONGEST_MS: u32 = 90_500;
+    // IEC 62386-102 §9.5.4
+    pub const LONGEST_EXTENDED_MS: u32 = 960_000;
+    // IEC 62386-102 Table 5
+    pub const RATES: core::ops::RangeInclusive<u8> = 1..=15;
+
+    pub const WORST: Self =
+        Self { fade_time_ms: Some(u32::MAX), extended_fade_time_ms: Some(u32::MAX), fade_rate: Some(u8::MAX) };
+
+    #[must_use]
+    pub const fn is_empty(&self) -> bool {
+        self.fade_time_ms.is_none() && self.extended_fade_time_ms.is_none() && self.fade_rate.is_none()
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]

@@ -243,6 +243,15 @@ a.btn { text-decoration: none; display: inline-block; }
 .attr ~ .hintbox { margin-top: 12px; }
 .attr:has(.attr-enum) { grid-template-columns: minmax(84px, 1fr) minmax(116px, auto) 104px; }
 .attr .v:has(> .attr-enum) { min-width: 0; }
+.attr .v:has(> .attr-enum) .unit:empty { display: none; }
+@media (max-width: 560px) {
+  .attr:has(.attr-enum) { grid-template-columns: minmax(0, 1fr) 104px; }
+  .attr:has(.attr-enum) .v { grid-area: 2 / 1 / auto / -1; }
+  .attr:has(.attr-enum) .note { grid-column: 1 / -1; }
+}
+.attr .v input.n { width: 44px; }
+.attr .by { color: var(--text-faint); font-size: 11px; }
+.attr .v.plain .roomlink { color: inherit; font-family: var(--font); }
 .attr .v.fault { color: var(--err); }
 .attr .v.warn { color: var(--warn); }
 .attr.sub .k, .attr.sub .v { color: var(--text-faint); font-size: 12px; }
@@ -1021,7 +1030,8 @@ table.hcl-points tr:hover td { background: rgba(35,44,56,.5); }
 .input-devices .led { width: 14px; height: 5px; border-radius: 3px; background: var(--raised); border: 1px solid var(--border-strong); }
 .input-devices .led.lit { background: var(--accent-strong); border-color: var(--accent-strong); box-shadow: 0 0 8px 1px var(--accent-glow); }
 .input-devices .foot a { color: inherit; text-decoration: underline; }
-.input-devices .attr.kf .v > .lamp, .input-devices .attr.kf .v > span:not([class]) { font: 13px var(--font); }
+.input-devices .attr.kf .v > .lamp, .input-devices .attr.kf .v > span:not([class]), .input-devices .attr.kf .v > a { font: 13px var(--font); }
+.input-devices .attr.kf .v > a { color: inherit; }
 .input-devices fieldset ~ .hintbox { margin-top: 12px; }
 .input-devices .lvlnum { min-width: 6ch; white-space: nowrap; }
 .input-devices .kcell .hint { margin: 0; padding: 0 13px 8px; }
@@ -1466,7 +1476,8 @@ tr.lastheard td .nm { color: var(--text-faint); font-weight: 400; }
 .rooms .rtw { overflow-x: auto; min-width: 0; }
 .rooms > .rtw { margin-bottom: 14px; }
 .rooms .cols { display: grid; gap: 14px; align-items: start; margin-top: 14px; }
-.rooms .cols > .card { margin-bottom: 0; }
+.rooms .cols > .card, .rooms .stack > .card { margin-bottom: 0; }
+.rooms .stack { display: grid; gap: 14px; }
 .rooms .cols.nightly { grid-template: auto 1fr / minmax(0, 1fr) 308px; }
 .rooms .cols.nightly > .card { grid-column: 2; }
 .rooms .cols.nightly > .lights { grid-area: 1 / 1 / span 2 / auto; }
@@ -1485,7 +1496,9 @@ tr.lastheard td .nm { color: var(--text-faint); font-weight: 400; }
 .rooms .num.time::-webkit-calendar-picker-indicator { display: none; }
 .rooms .nset label { display: flex; gap: 9px; align-items: flex-start; }
 .rooms .nset input[type="checkbox"] { flex: none; margin-top: 3px; accent-color: var(--info); }
-.rooms .foot { padding: 10px 14px; font-size: 11.5px; color: var(--text-muted); }
+.rooms .foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 14px; font-size: 11.5px; color: var(--text-muted); }
+.rooms .foot > span:first-child { flex: 1 1 200px; min-width: 0; }
+.rooms .foot a { color: inherit; }
 .rooms fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
 .rooms .card > header { flex-wrap: wrap; justify-content: flex-start; }
 .rooms .lab { display: inline-flex; align-items: center; gap: 7px; font-size: 12.5px; color: var(--text-muted); }

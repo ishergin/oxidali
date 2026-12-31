@@ -279,6 +279,7 @@ fn operation_tag(kind: OperationType) -> &'static str {
         OperationType::AttributeWrite => "WRITE",
         OperationType::ConfigWrite => "CFG",
         OperationType::PolicyApply => "POLCY",
+        OperationType::RoomFade => "FADE",
         OperationType::FirmwareUpdate => "FW",
         OperationType::ClusterRelay => "RELAY",
         OperationType::ClusterLamps => "LAMPS",

@@ -1,5 +1,6 @@
 use dali2rust_contracts::msg::KeyAddress;
 
+use super::fade::{lights_of, LampFade};
 use super::night::{NightClock, NightSettings, OwnNight, RoomSet};
 use super::*;
 
@@ -288,4 +289,25 @@ fn the_night_of_a_room_is_refused_by_the_field_that_is_wrong() {
     for minutes in [0, 31] {
         assert_eq!(wrong(OwnNight { dark_minutes: Some(minutes), ..OwnNight::default() }), Err("night.dark_minutes".to_owned()));
     }
+}
+
+#[test]
+fn the_fade_of_a_room_goes_to_its_own_lamps_once_and_in_the_order_of_its_rows() {
+    let table = rooms(&world(&[]), &[("зал", &[lamp(2)]), ("кухня", &[RoomTarget::Channel(4), lamp(7), GROUP, RoomTarget::Channel(1)])]);
+    let lamps = world(&[(3, 1 << 7 | 1 << 5 | 1 << 2)]);
+    let lights = |id| lights_of(&table, &lamps, id);
+    assert_eq!(lights(FIRST_ROOM_ID), Some((vec![at(2)], vec![])));
+    assert_eq!(lights(FIRST_ROOM_ID + 1), Some((vec![at(7), at(5)], vec![4, 1])), "lamp 2 is held by the other room");
+    assert_eq!(lights(FIRST_ROOM_ID + 2), None);
+}
+
+#[test]
+fn a_gear_has_an_extended_fade_time_by_its_answer_or_by_its_version() {
+    let of = |version, extended_fade_time_ms| {
+        LampFade { lamp: at(1), short_address: Some(1), fade_time_ms: None, extended_fade_time_ms, version, fade_rate: None }
+            .has_extended_fade_time()
+    };
+    let (edition_one, edition_two) = (Some(1), Some(2 << 2));
+    assert_eq!([of(None, None), of(edition_one, None), of(edition_two, None)], [None, Some(false), Some(true)]);
+    assert_eq!([of(None, Some(0)), of(edition_one, Some(0))], [Some(true); 2]);
 }

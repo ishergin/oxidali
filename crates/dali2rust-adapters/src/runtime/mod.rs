@@ -174,6 +174,7 @@ pub fn build_router_with_bus_and_transport<T: DaliTransport + Send + 'static>(
             controller_summary,
             rules,
             rooms,
+            room_fade: workers::fade_of_rooms(&(Arc::clone(&booted.rooms_store) as _), &booted.diagnostics_store),
         },
         &workers,
     );

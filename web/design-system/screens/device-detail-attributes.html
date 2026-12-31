@@ -125,6 +125,12 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
    does, and the list ends its text with an ellipsis. */
 .attr:has(.attr-enum) { grid-template-columns: minmax(84px, 1fr) minmax(116px, auto) 104px; }
 .attr .v:has(> .attr-enum) { min-width: 0; }
+.attr .v:has(> .attr-enum) .unit:empty { display: none; }
+@media (max-width: 560px) {
+  .attr:has(.attr-enum) { grid-template-columns: minmax(0, 1fr) 104px; }
+  .attr:has(.attr-enum) .v { grid-area: 2 / 1 / auto / -1; }
+  .attr:has(.attr-enum) .note { grid-column: 1 / -1; }
+}
 .attr .v input.n { width: 44px; } .attr .by { color: var(--text-faint); font-size: 11px; }
 .roomlink { color: inherit; font-family: var(--font); }
 .attr .note { grid-column: 2 / -1; font-size: 11px; color: var(--text-faint); text-align: right; }

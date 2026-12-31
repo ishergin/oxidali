@@ -12,6 +12,7 @@ pub mod nor_flash;
 pub mod peer;
 pub mod relay;
 pub mod role;
+pub mod room_fade;
 pub mod slices;
 pub mod sync;
 pub mod wire;
@@ -26,6 +27,7 @@ pub use bus::{
 };
 pub use button_watch::{RunningOperation, WatchedButtons};
 pub use channel_lamps::{NoChannelParts, NoWireNeighbours};
+pub use room_fade::HeldRoomFade;
 pub use clock::{AdvancingClock, SettableClock, SkippingClock, StoppedClock, WallFollowing};
 pub use cluster::{ClusterHub, ClusterHubBinder, HeldSend, HubDatagram, HubEnd};
 pub use fs::{temp_fs, InMemoryFileSystemHal, temp_slice_store, write_slice};

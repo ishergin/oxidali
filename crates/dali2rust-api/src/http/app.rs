@@ -71,6 +71,8 @@ pub enum RouteKey {
     RoomGet,
     RoomPut,
     RoomDelete,
+    RoomFadeGet,
+    RoomFadeWrite,
     RoomKeyChoicePut,
     RoomKeyChoiceDelete,
     NightGet,
@@ -428,6 +430,8 @@ const ROUTE_TABLE: &[(RouteKey, HttpMethod, &str)] = &[
     (RouteKey::RoomGet, HttpMethod::Get, "/api/v1/rooms/{room_id}"),
     (RouteKey::RoomPut, HttpMethod::Put, "/api/v1/rooms/{room_id}"),
     (RouteKey::RoomDelete, HttpMethod::Delete, "/api/v1/rooms/{room_id}"),
+    (RouteKey::RoomFadeGet, HttpMethod::Get, "/api/v1/rooms/{room_id}/fade"),
+    (RouteKey::RoomFadeWrite, HttpMethod::Post, "/api/v1/rooms/{room_id}/fade"),
     (RouteKey::RoomKeyChoicePut, HttpMethod::Put, "/api/v1/rooms/key-choice"),
     (RouteKey::RoomKeyChoiceDelete, HttpMethod::Delete, "/api/v1/rooms/key-choice"),
     (RouteKey::NightGet, HttpMethod::Get, "/api/v1/night"),
@@ -900,7 +904,7 @@ mod route_table_tests {
 
     #[test]
     fn route_table_is_complete_and_unique() {
-        assert_eq!(ROUTE_TABLE.len(), 174, "route table row count");
+        assert_eq!(ROUTE_TABLE.len(), 176, "route table row count");
         let mut keys = HashSet::new();
         let mut routes = HashSet::new();
         for (key, method, path) in ROUTE_TABLE {
@@ -1112,7 +1116,7 @@ mod pair_gate_tests {
     fn the_routes_left_to_their_own_worker_are_the_wires_and_the_clusters() {
         let left = ROUTE_TABLE.iter().filter(|(_, method, _)| *method != HttpMethod::Get);
         for (_, _, path) in left.filter(|(key, _, _)| written_by(*key) == Written::ByTheWireOrTheCluster) {
-            let of_the_wire = ["/api/v1/dali/", "/api/v1/adapters/", "/api/v1/input-devices", "/api/v1/policies/", "/api/v1/button-firmware/updates"];
+            let of_the_wire = ["/api/v1/dali/", "/api/v1/adapters/", "/api/v1/input-devices", "/api/v1/policies/", "/api/v1/button-firmware/updates", "/api/v1/rooms/{room_id}/fade"];
             let other = ["/api/v1/cluster", "/api/v1/settings/home-assistant/", "/api/v1/rules/", "/api/v1/night/"];
             assert!(of_the_wire.iter().chain(&other).any(|prefix| path.starts_with(prefix)), "{path} needs a class");
         }

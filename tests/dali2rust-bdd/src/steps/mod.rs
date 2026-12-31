@@ -30,6 +30,7 @@ pub mod hcl_steps;
 pub mod input_devices_steps;
 pub mod key_action_steps;
 pub mod keypad_steps;
+pub mod room_fade_steps;
 pub mod room_light_steps;
 pub mod rooms_steps;
 pub mod rule_chain_steps;

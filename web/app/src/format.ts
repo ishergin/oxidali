@@ -430,6 +430,8 @@ export function opTitle(op: Pick<Operation, 'operation_id' | 'type'>): string {
       return 'Memory bank read'
     case 'policy_apply':
       return 'Policy apply'
+    case 'room_fade':
+      return 'Fade of a room'
     default:
       return op.type || op.operation_id
   }
@@ -448,10 +450,16 @@ const SUBJECT_SENTENCES: Record<string, string> = {
   button_events_not_set_up: 'the settings are in force on the button, but not every key got event scheme 2 — set up events',
   button_settings_result_unknown: 'the button did not say whether it took the settings — save again',
   button_still_answers: 'the button at this address still answers — nothing was changed on the new one',
+  adapter_disabled: 'the adapter is off',
+  controller_passive: 'this controller is passive, another one has the line',
+  controller_quiescent: 'another controller has asked for silence on the line — try again later',
+  no_extended_fade_time: 'the device has no extended fade time — choose a fade time instead',
   no_free_short_address: 'every short address is taken, so a device stayed without one — forget the devices that are gone, then try again',
   no_controllers_group: 'the button is in no group of controllers yet, so it would act together with this one — the controller picks one when the button answers its next check, then save again',
   unaddressed_device_not_reached: 'a device without an address is on the line, but the search did not reach it — try again',
   unaddressed_gear_not_reached: 'a gear without an address is on the line, but the search did not reach it — try again',
+  outcome_timeout: 'a device did not finish in time — look at its values, then try again',
+  room_unknown: 'the room was deleted meanwhile, so nothing was written',
   replacement_not_a_button: 'the new device does not say it is a DB4B button',
   replacement_not_stored: 'the controller could not write down what goes where, so nothing was changed — try again',
   replacement_not_recorded: 'the replacement was called off before the new button moved — start it again',
@@ -492,6 +500,10 @@ export function opFailure(op: Pick<Operation, 'status' | 'error'>): string | nul
   if (detail && !serverMessage(error)) return detail
   return detail ? `${error.code} — ${detail}` : error.code
 }
+
+const OVER = new Set(['succeeded', 'failed', 'timed_out', 'cancelled'])
+
+export const isOver = ({ status }: Pick<Operation, 'status'>) => OVER.has(status)
 
 export type OpEnd = 'succeeded' | 'failed' | 'not_known'
 
@@ -610,6 +622,7 @@ export const rgbwafChannelNames = (linked: number): string =>
 const REFUSAL_TEXTS: Record<string, string> = {
   controller_standby:
     'This controller is the standby and copies its settings from the other one, so the change would be lost. Make it on the controller that is driving the bus.',
+  room_fade_running: 'The fade of this room is already being written. Wait for it to end.',
   room_has_no_light: 'This room has no light that comes on yet. Add one on the page of the room first.',
   'room.room_id': 'There is no such room any more.',
   button_acts_itself: 'This button always acts by itself and takes no commands of the controller. Its settings can change that.',

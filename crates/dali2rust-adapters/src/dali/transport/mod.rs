@@ -1,5 +1,6 @@
 #[cfg(not(target_os = "espidf"))]
 pub mod control_device_banks;
+mod gear_fades;
 #[cfg(not(target_os = "espidf"))]
 pub mod mock;
 

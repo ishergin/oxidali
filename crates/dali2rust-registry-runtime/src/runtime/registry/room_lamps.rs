@@ -1,7 +1,9 @@
 use dali2rust_contracts::msg::{observation_supersedes, PowerState};
 use dali2rust_domain::dali::types::DaliAddress;
 use dali2rust_domain::registry::MAX_SHORT_ADDRESSES;
-use dali2rust_domain::rooms::{AdapterLamps, LampSet, ReachedGear, RoomLamp, RoomLamps, RoomLampsReadPort, Sight, ToldAs, ToldLight};
+use dali2rust_domain::rooms::{
+    AdapterLamps, LampFade, LampFadesReadPort, LampSet, ReachedGear, RoomLamp, RoomLamps, RoomLampsReadPort, Sight, ToldAs, ToldLight,
+};
 
 use super::groups::{group_row, mask_has_group, membership, GROUP_COUNT};
 use super::physical_devices::PhysicalDeviceRecord;
@@ -158,13 +160,37 @@ impl RoomLampsReadPort for RegistryStore {
     }
 }
 
+fn lamp_fade(inner: &Inner, lamp: RoomLamp) -> LampFade {
+    let short_address = inner.lamps.get(&(lamp.adapter_id, lamp.id)).and_then(|lamp| lamp.binding_short);
+    let device = short_address.and_then(|short| inner.physical_devices.get(&(lamp.adapter_id, short)));
+    let common = device.map(|device| device.attributes.common102).unwrap_or_default();
+    let extended = device.and_then(|device| device.attributes.extended.fade_time_ms);
+    LampFade {
+        lamp,
+        short_address,
+        fade_time_ms: common.fade_time_ms.map(|held| held.value),
+        extended_fade_time_ms: extended.map(|held| held.value),
+        version: common.version.map(|held| held.value),
+        fade_rate: common.fade_rate.map(|held| held.value),
+    }
+}
+
+impl LampFadesReadPort for RegistryStore {
+    fn lamp_fades(&self, lamps: &[RoomLamp]) -> Vec<LampFade> {
+        let inner = self.read_inner();
+        lamps.iter().map(|lamp| lamp_fade(&inner, *lamp)).collect()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use dali2rust_contracts::msg::{Dt7SwitchingWrite, GroupMatrixDesiredRow, PowerState};
     use dali2rust_bsp::psram::PsramBox;
     use dali2rust_domain::dali::types::DaliAddress;
     use dali2rust_domain::registry::{AttributeSource, ObservedValue};
-    use dali2rust_domain::rooms::{LampSet, ReachedGear, RoomLampsReadPort, RoomTarget, ToldAs, ToldLight};
+    use dali2rust_domain::rooms::{
+        LampFade, LampFadesReadPort, LampSet, ReachedGear, RoomLamp, RoomLampsReadPort, RoomTarget, ToldAs, ToldLight,
+    };
 
     use super::super::physical_devices::{write_groups_membership_read, PhysicalDeviceRecord};
     use super::RegistryStore;
@@ -280,6 +306,27 @@ mod tests {
         let of = |lamps: u64| store.slowest_fade_ms(&LampSet::of_adapter(1, lamps));
         assert_eq!((of(1 << 2), of(1 << 5)), (700, 2_000), "the extended time acts only when the ordinary one is none");
         assert_eq!((of(1 << 2 | 1 << 5), of(1 << 7), of(1 << 9)), (2_000, 0, 0));
+    }
+
+    #[test]
+    fn a_room_is_told_what_each_of_its_lamps_holds_of_its_fade() {
+        let store = a_line();
+        let mut inner = store.write_inner();
+        let device = inner.physical_devices.get_mut(&(1, 20)).expect("the gear");
+        let read = |value| Some(ObservedValue { value, source: AttributeSource::Readback, last_read_ms: Some(0), last_write_confirmed_ms: None });
+        device.attributes.common102.version = read(8);
+        device.attributes.common102.fade_rate = read(7);
+        device.attributes.common102.fade_time_ms = Some(ObservedValue { value: 700, source: AttributeSource::Readback, last_read_ms: Some(0), last_write_confirmed_ms: None });
+        drop(inner);
+        let lamp = |id| RoomLamp { adapter_id: 1, id };
+        let unknown = LampFade {
+            lamp: lamp(9), short_address: None, fade_time_ms: None, extended_fade_time_ms: None, version: None, fade_rate: None,
+        };
+        let read_one = LampFade {
+            lamp: lamp(2), short_address: Some(20), fade_time_ms: Some(700), version: Some(8), fade_rate: Some(7), ..unknown
+        };
+        let unread = LampFade { lamp: lamp(5), short_address: Some(21), ..unknown };
+        assert_eq!(store.lamp_fades(&[lamp(9), lamp(2), lamp(5)]), [unknown, read_one, unread]);
     }
 
     #[test]

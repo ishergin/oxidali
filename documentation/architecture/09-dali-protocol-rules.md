@@ -173,8 +173,8 @@ implement → [conformance gaps](../reference/iec62386-conformance-gaps.md).
   19), so a capture held dominant through the window (`is_line_held`) is still a §8.2.5
   backward frame, logged as a hold; §9.5.2 itself makes 1,3–2 ms of active state a shared
   interface's sign of differing answers. Two control devices at one short address answering
-  half a bit apart produce the same capture, so only repetition across probes tells them
-  apart — which is why the Part 103 scan re-asks a violating address. Past 45 ms the active
+  half a bit apart produce the same capture, so the Part 103 scan re-asks a violating
+  address: only repetition tells them apart. Past 45 ms the active
   state is bus power down (footnote b), not a frame: the exchange ends `BusBusy`, and a
   reception still active when the window closes is waited out until it releases or crosses
   that bound.
@@ -194,8 +194,7 @@ implement → [conformance gaps](../reference/iec62386-conformance-gaps.md).
   to the power-failure frame, a violation included, means some gear has `powerCycleSeen`
   set (§11.5.15). The frames are one reading but independent exchanges, so the probe
   yields at a frame boundary: a probe cut short has no verdict, ends `Preempted` and is
-  asked again by the next one. The probe adds to the poller's reads rather than
-  replacing them: boolean frames cannot read levels, colour or attributes (schedule,
+  asked again by the next one. The probe adds to the poller's reads (schedule,
   power-cycle sweep and budget: [poller](../product-design/runtime-modules/poller/README.md)).
 - Arm, prove, act once: an operand staged in a DTR is proved by read-back before the
   command that consumes it, and a read-back tells a wrong answer, silence and a contended
@@ -205,7 +204,9 @@ implement → [conformance gaps](../reference/iec62386-conformance-gaps.md).
   nothing when that read-back or its operand proof went unanswered or held a violation:
   the fields that answered still land, and the operation fails `verify_unanswered`, or
   `verify_contended` when any of them held a violation. A Tc-limit store fails
-  `dt8_tc_limit_unconfirmed` instead. A DT8 colour
+  `dt8_tc_limit_unconfirmed` instead. The zero fade time follows the
+  extended one it brings into force; a gear without one gets neither
+  (`no_extended_fade_time`). A DT8 colour
   staging whose `DTR` echo never proves fails `dt8_staging_unconfirmed` when a register
   answered another value, else `dt8_staging_contended` when an echo held a violation,
   else `dt8_staging_unanswered`.
@@ -217,7 +218,7 @@ implement → [conformance gaps](../reference/iec62386-conformance-gaps.md).
   transaction that opens by proving the pointer, `DTR1` and `DTR0`, and reads at most four locations: proof and reads together stay
   under 101 §9.2's 400 ms guidance on real gear. A bank 1 write unit (§Device types and
   memory banks) is never exempt: proof and writes together stay under the same 400 ms,
-  so it writes at most three bytes, and a fourth would cross it. The basis is the wire
+  so it writes at most three bytes. The basis is the wire
   at the slow edges: from the unit's first frame to its last, no settle before the first
   frame, each settle counted from the previous frame's last edge with the stop condition
   inside it (101 §3.42) and at the top of its Table 22 band, each backward frame starting
