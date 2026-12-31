@@ -85,7 +85,10 @@ impl Stage {
 impl Stages {
     #[must_use]
     pub fn goes_dark(&self, now: &[StageNow]) -> bool {
-        !self.0.iter().any(Stage::is_lit_by_its_master) || self.burns(now)
+        let is_any = |asked: fn(&Stage, bool) -> bool| self.0.iter().zip(now).any(|(stage, now)| asked(stage, now.glow == Glow::Lit));
+        let is_one_to_put_out = is_any(|stage, is_lit| is_lit && stage.is_lit_by_its_master() && stage.is_put_out_by_its_master());
+        let is_one_to_light = is_any(|stage, is_lit| !is_lit && stage.is_lit_by_its_master());
+        is_one_to_put_out || (!is_one_to_light && is_any(|stage, _| stage.is_put_out_by_its_master()))
     }
 
     #[must_use]

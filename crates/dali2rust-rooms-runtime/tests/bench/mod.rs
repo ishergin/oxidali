@@ -1,4 +1,4 @@
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::RecvTimeoutError;
 use std::sync::Arc;
 use std::time::Duration;
@@ -81,6 +81,7 @@ pub struct Bench {
     confirmations: BusSubscriberRx,
     pub news: BusSubscriberRx,
     next: u64,
+    told: AtomicUsize,
 }
 
 pub const fn lamp(id: u8) -> RoomTarget {
@@ -161,7 +162,7 @@ impl Bench {
         let wall = Arc::clone(&light.wall);
         let seams = RoomsWorkerSeams { store: Arc::clone(&store), lamps: Arc::new(Lamps), slices: Some(Arc::clone(&slices) as _), light };
         let _worker = spawn_rooms_worker(rx, publisher.clone(), seams);
-        let mut bench = Self { _host: host, publisher, store, seen, keys, sun, clock, wall, slices, commands, confirmations, news, next: 1 };
+        let mut bench = Self { _host: host, publisher, store, seen, keys, sun, clock, wall, slices, commands, confirmations, news, next: 1, told: AtomicUsize::default() };
         for (id, room) in rooms {
             bench.save(*id, room);
         }
@@ -234,6 +235,10 @@ impl Bench {
     }
 
     pub fn event(&self, event: impl Into<BusEventPayload>) {
+        let event = event.into();
+        if matches!(&event, BusEventPayload::DaliInputEventObservedEvent(told) if told.typed == InputEventKind::Button) {
+            self.told.fetch_add(1, Ordering::Relaxed);
+        }
         let envelope = event_envelope(SOURCE_ID_UNSPECIFIED, CORRELATION_NONE, 0, None, event);
         publish_queued(&self.publisher, BusChannel::Events, BusFrame::event(envelope));
     }
@@ -278,9 +283,9 @@ impl Bench {
     }
 
     pub fn has_heard_everything(&self) {
-        let before = self.keys.reads.load(Ordering::Relaxed);
         self.press(NO_KEY);
-        assert!(try_wait_until(|| self.keys.reads.load(Ordering::Relaxed) > before, DEADLINE), "the worker hears no more");
+        let told = self.told.load(Ordering::Relaxed);
+        assert!(try_wait_until(|| self.keys.heard.load(Ordering::Acquire) >= told, DEADLINE), "the worker hears no more");
     }
 
     pub fn looks_at(&self, after_ms: u64) {

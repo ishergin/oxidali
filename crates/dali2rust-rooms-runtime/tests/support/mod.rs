@@ -63,16 +63,16 @@ impl SunReadPort for Sun {
 pub struct RoomKeys {
     pub held: Mutex<Vec<(KeyAddress, KeyRoom)>>,
     pub leaving: Mutex<Vec<KeyAddress>>,
-    pub reads: AtomicUsize,
+    pub heard: AtomicUsize,
 }
 
 impl KeyRoomsReadPort for RoomKeys {
     fn key_rooms(&self) -> Vec<(KeyAddress, KeyRoom)> {
-        self.reads.fetch_add(1, Ordering::Relaxed);
         self.held.lock().expect("keys lock").clone()
     }
 
     fn all_off_keys(&self) -> Vec<KeyAddress> {
+        self.heard.fetch_add(1, Ordering::Release);
         self.leaving.lock().expect("keys lock").clone()
     }
 }

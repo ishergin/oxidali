@@ -335,6 +335,21 @@ fn the_way_is_decided_by_what_the_master_can_light() {
 }
 
 #[test]
+fn a_lit_row_the_master_never_puts_out_leaves_it_the_way_to_the_others() {
+    let kept = MasterRow { off: MasterOff::LeaveAlone, ..room(HALL) };
+    let left_dark = MasterRow { on: MasterOn::LeaveAlone, ..room(BATH) };
+    let goes_dark = |rows: &[MasterRow], now: &[StageNow]| {
+        let stages = saved(&house(), FLOOR, "Floor", rows).expect("a master").stages_of(FLOOR, &world()).expect("its stages");
+        stages.goes_dark(now)
+    };
+    let with_another = [[LIT, DARK], [LIT, UNKNOWN], [DARK, LIT], [LIT, LIT]].map(|now| goes_dark(&[kept, room(BATH)], &now));
+    assert_eq!(with_another, [false, false, true, true]);
+    let with_one_it_never_lights = [[LIT, LIT], [DARK, LIT], [DARK, DARK]].map(|now| goes_dark(&[kept, left_dark], &now));
+    assert_eq!(with_one_it_never_lights, [true, false, false], "nothing is left to light, so the other goes out");
+    assert_eq!([LIT, DARK].map(|now| goes_dark(&[kept], &[now])), [false; 2], "a master that puts nothing out only lights");
+}
+
+#[test]
 fn a_night_light_for_the_way_is_lit_even_from_the_dark_and_goes_out_later() {
     let rows = [MasterRow { off: MasterOff::NightLightFirst { seconds: 20 }, ..room(HALL) }, room(BATH), MasterRow { off: MasterOff::LeaveAlone, ..room(KITCHEN) }];
     let stages = saved(&house(), FLOOR, "Floor", &rows).expect("a master").stages_of(FLOOR, &world()).expect("its stages");

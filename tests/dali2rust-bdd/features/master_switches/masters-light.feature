@@ -151,6 +151,20 @@ Feature: Master switches — a list that goes out and comes on in its order
     When key 1 is pressed
     Then the lamps should be told "0250" and nothing more
 
+  @id:MASTER-076
+  Scenario: A lit row that is never put out does not hold the master from lighting the others
+    Given another master has set lamp 1 to level 200
+    And another master has set lamp 2 to level 0
+    And master 1 "Floor" is
+      | row    | off        |
+      | room 1 | left alone |
+      | room 2 | off        |
+    And key 1 leads master 1: toggle
+    When key 1 is pressed
+    Then the lamps should be told "0250" and nothing more
+    When key 1 is pressed
+    Then the lamps should be told "0250, 0200" and nothing more
+
   @id:MASTER-028
   Scenario: A room that its own key moves on the way is left to that key
     Given another master has set lamps 1, 2, 3 to level 200
