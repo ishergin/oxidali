@@ -303,6 +303,7 @@ fn report_inbox_overflow(hub: &WsHub, inbox: &EventInboxProbe, last: &mut u32) {
     hub.note_inbox_overflow(delta);
 }
 
+#[inline(never)]
 fn drain_events(
     hub: &WsHub,
     ev_rx: &BusSubscriberRx,
@@ -392,6 +393,7 @@ fn fan_out_envelope(hub: &WsHub, envelope: &dali2rust_contracts::msg::EventEnvel
     clippy::too_many_arguments,
     reason = "one periodic sweep over independent timers; splitting the argument list would only move the same state behind a struct that exists for the argument count"
 )]
+#[inline(never)]
 fn tick(
     hub: &WsHub,
     tap: &SnifferTap,

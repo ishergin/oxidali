@@ -84,9 +84,7 @@ pub fn try_spawn_named_stack_in<F>(
 where
     F: FnOnce() + Send + 'static,
 {
-    with_named_builder_on(name, stack_bytes, home, core, TaskPriority::Pool, |b| {
-        b.spawn(registered(name, f))
-    })
+    spawn_boxed((name, stack_bytes, home), core, TaskPriority::Pool, Box::new(f))
 }
 
 pub fn run_on_named_stack_in<R, F>(
@@ -122,9 +120,7 @@ pub fn try_spawn_named_stack<F>(
 where
     F: FnOnce() + Send + 'static,
 {
-    with_named_builder(name, stack_bytes, StackHome::Internal, |b| {
-        b.spawn(registered(name, f))
-    })
+    spawn_boxed((name, stack_bytes, StackHome::Internal), None, TaskPriority::Pool, Box::new(f))
 }
 
 pub fn try_spawn_named_stack_above_workers<F>(
@@ -135,9 +131,7 @@ pub fn try_spawn_named_stack_above_workers<F>(
 where
     F: FnOnce() + Send + 'static,
 {
-    with_named_builder_on(name, stack_bytes, StackHome::Internal, None, TaskPriority::AboveWorkers, |b| {
-        b.spawn(registered(name, f))
-    })
+    spawn_boxed((name, stack_bytes, StackHome::Internal), None, TaskPriority::AboveWorkers, Box::new(f))
 }
 
 pub fn try_spawn_named_stack_on_core<F>(
@@ -149,9 +143,7 @@ pub fn try_spawn_named_stack_on_core<F>(
 where
     F: FnOnce() + Send + 'static,
 {
-    with_named_builder_on(name, stack_bytes, StackHome::Internal, Some(core), TaskPriority::Pool, |b| {
-        b.spawn(registered(name, f))
-    })
+    spawn_boxed((name, stack_bytes, StackHome::Internal), Some(core), TaskPriority::Pool, Box::new(f))
 }
 
 pub fn try_spawn_named_external_stack_on_core<F>(
@@ -163,12 +155,17 @@ pub fn try_spawn_named_external_stack_on_core<F>(
 where
     F: FnOnce() + Send + 'static,
 {
-    with_named_builder_on(name, stack_bytes, StackHome::External, Some(core), TaskPriority::Pool, |b| {
-        b.spawn(registered(name, f))
-    })
+    spawn_boxed((name, stack_bytes, StackHome::External), Some(core), TaskPriority::Pool, Box::new(f))
 }
 
-
+fn spawn_boxed(
+    (name, stack_bytes, home): (&'static CStr, usize, StackHome),
+    core: Option<u8>,
+    priority: TaskPriority,
+    f: Box<dyn FnOnce() + Send>,
+) -> std::io::Result<std::thread::JoinHandle<()>> {
+    with_named_builder_on(name, stack_bytes, home, core, priority, |b| b.spawn(registered(name, f)))
+}
 
 fn registered<R, F>(name: &'static CStr, f: F) -> impl FnOnce() -> R + Send
 where
@@ -201,7 +198,7 @@ where
     #[cfg(target_os = "espidf")]
     {
         std::thread::scope(|scope| {
-            let handle = with_named_builder(name, stack_bytes, home, |b| {
+            let handle = with_named_builder_on(name, stack_bytes, home, None, TaskPriority::Pool, |b| {
                 b.spawn_scoped(scope, registered(name, f))
             })?;
             Ok(handle
@@ -214,15 +211,6 @@ where
         let _ = (name, stack_bytes, home);
         Ok(f())
     }
-}
-
-fn with_named_builder<T>(
-    name: &'static CStr,
-    stack_bytes: usize,
-    home: StackHome,
-    spawn: impl FnOnce(std::thread::Builder) -> std::io::Result<T>,
-) -> std::io::Result<T> {
-    with_named_builder_on(name, stack_bytes, home, None, TaskPriority::Pool, spawn)
 }
 
 fn with_named_builder_on<T>(

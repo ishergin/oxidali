@@ -102,6 +102,10 @@ flash, XIP and cache discipline → [08](08-dali-phy-and-transport.md); threadin
   `main`, the diagnostics and stats DTOs for the WebSocket worker) is `#[inline(never)]`:
   inlined, its frame is added to the caller's for the caller's whole body. The two DTOs
   are filled in place in a `Box` (`*_dto_into`), never returned by value.
+- What a value weighs, it weighs in every frame that hands it on. The inputs of the workers
+  therefore go down the composition in a `Box`, `esp_thread` boxes the body of a thread it
+  does not join before the spawn's own layers, and the WebSocket worker boxes the state of
+  a lamp before it serializes it.
 - The standard slice sorts keep their scratch in their own frame: 4 KiB for `sort*`
   (driftsort), up to 48 elements for `sort_unstable*`. Firmware code calls no stable std
   sort: it orders its lists, which product limits bound, with the in-place, stable

@@ -423,12 +423,13 @@ fn runtime_state_payload(adapter_id: u8, group: &RuntimeStateGroup) -> Value {
     })
 }
 
+#[inline(never)]
 fn runtime_state_contract(
     setpoint: &LightSetpoint,
     obs: &RuntimeObservation,
-) -> PhysicalDeviceStateDto {
+) -> Box<PhysicalDeviceStateDto> {
     let color = setpoint.color.as_ref();
-    PhysicalDeviceStateDto {
+    Box::new(PhysicalDeviceStateDto {
         power: setpoint.power.rest_name().to_string(),
         level: setpoint.level,
         color_mode: color.map_or("unknown", |c| c.mode.rest_name()).to_string(),
@@ -450,7 +451,7 @@ fn runtime_state_contract(
         error: obs.error.map(|code| RuntimeErrorDto {
             code: product_error_code_snake(code),
         }),
-    }
+    })
 }
 
 fn status_dto(flags: &StatusFlags) -> StatusFlagsDto {

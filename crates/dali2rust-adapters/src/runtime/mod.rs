@@ -331,14 +331,15 @@ fn controller_summary_source(
     ))
 }
 
+#[inline(never)]
 fn worker_inputs(
     rest: &PostBootOptions,
     booted: &BootedStack,
     hardware_display: HardwareDisplay,
     (pipeline_channels, service_channels): (workers::PipelineChannels, workers::ServiceChannels),
     cluster: &ClusterSeams,
-) -> WorkerSpawnInputs {
-    WorkerSpawnInputs {
+) -> Box<WorkerSpawnInputs> {
+    Box::new(WorkerSpawnInputs {
         runtime_config: rest.runtime_config,
         wiring: bus_wiring(booted.bus_id, &booted.bus.publisher, &booted.dispatch.slots),
         registry: booted.registry.deps.clone(),
@@ -360,7 +361,7 @@ fn worker_inputs(
         bus_unit_identity: booted.bus_unit_identity,
         cluster_presence: Arc::clone(&cluster.presence) as _,
         cluster_wire: Arc::new(ClusterWireGroups::new(Arc::clone(&cluster.presence) as _, Arc::clone(&cluster.info) as _)),
-    }
+    })
 }
 
 fn rules_cluster_reader(store: &Arc<RegistryStore>, seams: &ClusterSeams) -> dali2rust_rules_runtime::ClusterReader {
