@@ -102,6 +102,7 @@ pub enum LevelSource {
     Told = 0,
     Table = 1,
     EachLampItsOwn = 2,
+    OutsideTheRooms = 3,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]

@@ -59,6 +59,7 @@ fn recorded(setpoint: LightSetpoint) -> Vec<(u16, u32)> {
         group_id: GROUP,
         setpoint,
         hold_hcl: true,
+        over_level: None,
     };
     let frame = BusFrame::command(command_envelope(0, 1, BusId::default().0, Some(Origin::Rules), command));
     assert_eq!(publisher.try_publish(BusChannel::Commands, frame), PublishResult::Queued);

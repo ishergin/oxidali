@@ -1,5 +1,5 @@
 use super::lit_light::{as_one_or_each, LitLight};
-use crate::rooms::{Column, LampSet, Levels, RoomLamp, RoomLight, RoomTarget, Sight};
+use crate::rooms::{Brightness, Column, LampSet, Levels, RoomLamp, RoomLight, RoomTarget, Sight};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Was {
@@ -32,9 +32,9 @@ impl Unsure {
 }
 
 impl AsItWas {
-    pub fn keeps(&mut self, lamps: &LampSet, sight: &Sight, levels: &[(RoomLamp, u8)]) {
+    pub fn keeps(&mut self, lamps: &LampSet, sight: &Sight, levels: &[(RoomLamp, Brightness)]) {
         let new = lamps.without(&self.lamp_set()).without(&sight.unknown);
-        let level_of = |lamp: RoomLamp| levels.iter().find(|(one, _)| *one == lamp).map(|(_, level)| *level);
+        let level_of = |lamp: RoomLamp| levels.iter().find(|(one, _)| *one == lamp).and_then(|(_, level)| level.known());
         let was = |lamp: RoomLamp| if sight.lit.contains(lamp) { Was::Lit(level_of(lamp)) } else { Was::Dark };
         self.lamps.extend(new.iter().map(|lamp| (lamp, was(lamp))));
     }
@@ -134,7 +134,7 @@ impl AsItWas {
             Was::Lit(Some(level)) if lamps.contains(*lamp) => Some((*lamp, *level)),
             Was::Lit(_) | Was::Dark => None,
         };
-        Levels { lamps: self.lamps.iter().filter_map(level).collect(), channels: Vec::new() }
+        Levels::known(self.lamps.iter().filter_map(level))
     }
 
     #[must_use]
@@ -153,7 +153,7 @@ impl AsItWas {
         if target.channel().is_some() {
             return was_lit.lit_channels.iter().map(|_| (target, None)).collect();
         }
-        let level = |lamp| if let Some(Was::Lit(level)) = self.lamp(lamp) { level } else { None };
+        let level = |lamp| if let Some(Was::Lit(level)) = self.lamp(lamp) { level.map(Brightness::Level) } else { None };
         as_one_or_each(target, lamps, |lamp| was_lit.lit.contains(lamp).then(|| level(lamp)))
     }
 }

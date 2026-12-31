@@ -1,4 +1,4 @@
-use std::sync::atomic::AtomicUsize;
+use std::sync::atomic::{AtomicU8, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -18,13 +18,16 @@ use dali2rust_dali_runtime::{
 };
 use dali2rust_domain::dali::dev105::NoFirmwareBlocks;
 use dali2rust_domain::dali::types::DaliAddress;
-use dali2rust_domain::rooms::{OwnLight, SwitchOn, TableLight, TableLightReadPort, ToldAs, ToldLight};
+use dali2rust_domain::rooms::{OwnLight, ReachedGear, SwitchOn, TableLight, TableLightReadPort, ToldAs, ToldLight};
 use dali2rust_platform::clock::Clock;
 use dali2rust_platform::dali::WireActivity;
 use dali2rust_test_support::{publish_queued, recv_confirmation_for, recv_event_matching};
 use support::{HeldAfter, ReadPortDouble, SentFrames};
 
 mod support;
+mod switched_on_by_the_table {
+    mod of_a_schedule;
+}
 
 const DEADLINE: Duration = Duration::from_secs(5);
 const REGISTRY_CATCHES_UP: Duration = Duration::from_millis(500);
@@ -55,6 +58,8 @@ const STAGED: usize = 4;
 
 struct Table {
     light: TableLight,
+    outside: Mutex<Option<Vec<ReachedGear>>>,
+    stands_at: AtomicU8,
     asked: Mutex<Vec<(SwitchOn, Vec<ToldLight>)>>,
 }
 
@@ -62,6 +67,14 @@ impl TableLightReadPort for Table {
     fn light_of(&self, switch_on: SwitchOn, just_told: &[ToldLight]) -> TableLight {
         self.asked.lock().expect("asked lock").push((switch_on, just_told.to_vec()));
         self.light.clone()
+    }
+
+    fn outside_the_rooms(&self, _adapter_id: u8, _address: DaliAddress) -> Option<Vec<ReachedGear>> {
+        self.outside.lock().expect("outside lock").clone()
+    }
+
+    fn is_left_at(&self, level: u8, _gear: (u8, DaliAddress), just_told: &[ToldLight]) -> bool {
+        self.stands_at.load(Ordering::Relaxed) == level && just_told.is_empty()
     }
 }
 
@@ -104,6 +117,7 @@ fn to(scope: DaliTargetScope, setpoint: LightSetpoint) -> DaliSetTargetStateComm
         group_id: GROUP,
         setpoint,
         hold_hcl: true,
+        over_level: None,
     }
 }
 
@@ -146,7 +160,7 @@ impl Bench {
             (worker, reg.subscribe_events(INBOX, FACTS), reg.subscribe_confirmations(INBOX))
         });
         let wire = Arc::new(Mutex::new(MockDaliTransport::new()));
-        let table = Arc::new(Table { light, asked: Mutex::default() });
+        let table = Arc::new(Table { light, outside: Mutex::default(), stands_at: AtomicU8::default(), asked: Mutex::default() });
         let registry = ReadPortDouble { bound: vec![(1, 10), (2, 11), (3, 12)], ..registry(&wire) };
         let _worker = spawn_dali_worker_with_sources(
             rx,
@@ -392,8 +406,8 @@ fn every_command_that_lights_whatever_was_is_told_to_the_table() {
     assert_eq!(bench().lit_by(preset(LevelPreset::MaxLevel)), hall_lit);
     assert_eq!(bench().lit_by(preset(LevelPreset::MinLevel)), hall_lit);
     assert_eq!(bench().lit_by(step(StepKind::OnAndUp)), hall_lit);
-    assert_eq!(bench().lit_by(step(StepKind::Up)), [], "a dark lamp stays dark");
-    assert_eq!(bench().lit_by(step(StepKind::DownAndOff)), []);
+    assert_eq!(bench().lit_by(step(StepKind::Up)), [(HALL, ToldAs::Moved)], "a dark lamp stays dark");
+    assert_eq!(bench().lit_by(step(StepKind::DownAndOff)), [(HALL, ToldAs::Moved)]);
     let scene = DaliRecallSceneCommand {
         registry_adapter_id: 0,
         scope: DaliTargetScope::Group,

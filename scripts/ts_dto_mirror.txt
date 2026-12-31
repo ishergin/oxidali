@@ -89,6 +89,7 @@ GroupsListBody GroupList
 HclLocationDto HclLocation
 HclOverrideDto HclOverride
 HclOverrideTargetDto HclOverrideTarget
+HclSaysDto HclSays
 HclScheduleDto HclSchedule
 HclSchedulePointDto HclSchedulePoint
 HclSchedulerDto HclSchedulerCounters

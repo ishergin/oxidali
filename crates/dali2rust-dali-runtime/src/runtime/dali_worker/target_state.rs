@@ -1,6 +1,7 @@
 use dali2rust_contracts::msg::{DaliSetTargetStateCommand, LevelSource};
 use dali2rust_domain::rooms::{TableLight, ToldAs, ToldLight};
 
+use super::of_a_schedule::{answer_with_nothing_sent, light_of_a_schedule, light_outside_the_rooms, LightOfASchedule};
 use super::table_light::{address_told, light_of_the_table, switch_on_each};
 use super::*;
 
@@ -21,7 +22,7 @@ pub(super) struct Reply<'a> {
 }
 
 impl<'a> Reply<'a> {
-    fn of(env: &WorkerEnv<'a>, answer: Answer<'a>, origin: Origin, hold_hcl: bool) -> Self {
+    pub(super) fn of(env: &WorkerEnv<'a>, answer: Answer<'a>, origin: Origin, hold_hcl: bool) -> Self {
         let source = RuntimeSource::from_origin(origin).unwrap_or(RuntimeSource::Api);
         Self {
             publisher: env.publisher,
@@ -68,15 +69,28 @@ pub(super) fn handle_set_target_state(
     origin: Origin,
     ts: &DaliSetTargetStateCommand,
 ) {
-    let at_mono_ms = dali2rust_bsp::monotonic_clock::observation_stamp_ms();
     let reply = Reply::of(env, answer, origin, ts.hold_hcl);
+    match light_of_a_schedule(env, origin, ts) {
+        LightOfASchedule::AsTold => light_as_told(controller, env, &reply, ts),
+        LightOfASchedule::Nothing => drop(answer_with_nothing_sent(&reply)),
+        LightOfASchedule::Apart(outside) => drop(light_outside_the_rooms(controller, env, &reply, ts, &outside)),
+    }
+}
+
+fn light_as_told(
+    controller: &mut impl DaliApplicationController,
+    env: &WorkerEnv<'_>,
+    reply: &Reply<'_>,
+    ts: &DaliSetTargetStateCommand,
+) {
+    let at_mono_ms = dali2rust_bsp::monotonic_clock::observation_stamp_ms();
     let is_applied = match light_of_the_table(env, ts) {
-        TableLight::AsTold => apply_to_the_target(controller, env, &reply, ts),
+        TableLight::AsTold => apply_to_the_target(controller, env, reply, ts),
         TableLight::Whole(level) => {
             let of_the_table = reply.with_level_of(LevelSource::Table);
             apply_to_the_target(controller, env, &of_the_table, &at_level(ts, level))
         }
-        TableLight::Each(lamps) => switch_on_each(controller, env, &reply, ts, &lamps),
+        TableLight::Each(lamps) => switch_on_each(controller, env, reply, ts, &lamps),
     };
     let told = address_told(env.read_port, ts).zip(ts.setpoint.commanded_power());
     if let Some((address, is_lit)) = told.filter(|_| is_applied) {
@@ -90,7 +104,7 @@ fn at_level(ts: &DaliSetTargetStateCommand, level: u8) -> DaliSetTargetStateComm
     DaliSetTargetStateCommand { setpoint, ..ts.clone() }
 }
 
-fn apply_to_the_target(
+pub(super) fn apply_to_the_target(
     controller: &mut impl DaliApplicationController,
     env: &WorkerEnv<'_>,
     reply: &Reply<'_>,

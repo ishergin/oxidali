@@ -5,7 +5,7 @@ use dali2rust_contracts::msg::{
     HclLevelMode, HclOverrideTarget, HclSchedulePointRow, HclTargetScope, IdSet, RuntimeSource,
     SetpointDimensions,
 };
-use dali2rust_domain::registry::{GroupApplyRowView, GroupReadPort, HclHoldsRow, HclHoldsView};
+use dali2rust_domain::registry::{GroupReadPort, HclHoldsRow, HclHoldsView};
 use dali2rust_platform::small_sort::insertion_sort_by;
 
 use super::plan::TargetKey;
@@ -32,6 +32,7 @@ pub struct RuntimeCommit {
     pub value_source: Option<RuntimeSource>,
     pub states: SetpointDimensions,
     pub holds_hcl: bool,
+    pub in_rooms: IdSet,
 }
 
 impl RuntimeCommit {
@@ -44,6 +45,13 @@ impl RuntimeCommit {
 
     pub(crate) fn overrides(&self) -> bool {
         self.holds_hcl && self.is_foreign()
+    }
+
+    fn lamps_that_suspend(&self, driven: SetpointDimensions) -> IdSet {
+        if self.states.color && driven.color {
+            return self.virtual_lamps;
+        }
+        IdSet::from_mask(self.virtual_lamps.mask() & !self.in_rooms.mask())
     }
 }
 
@@ -96,6 +104,14 @@ impl Causes {
         }
     }
 
+    pub(crate) fn lamps_covered(self, read_port: &dyn GroupReadPort, adapter_id: u8) -> u64 {
+        if self.broadcast {
+            return u64::MAX;
+        }
+        let of_groups = set_bits(u64::from(self.groups)).into_iter().map(|group| member_lamps(read_port, adapter_id, group));
+        of_groups.fold(self.lamps, |all, members| all | members)
+    }
+
     fn is_empty(self) -> bool {
         self.lamps == 0 && self.groups == 0 && !self.broadcast
     }
@@ -122,6 +138,7 @@ fn lamp_bit(virtual_lamp_id: u8) -> u64 {
 struct Flag {
     since: u16,
     causes: Causes,
+    by_word: Causes,
 }
 
 #[derive(Default)]
@@ -193,9 +210,22 @@ impl OverrideLedger {
     pub fn suspend(&mut self, schedule: &str, target: TargetKey, at_minutes: u16, cause: Causes) -> bool {
         let targets = self.suspended.entry(schedule.to_string()).or_default();
         let started = !targets.contains_key(&target);
-        let fresh = Flag { since: at_minutes, causes: Causes::default() };
+        let fresh = Flag { since: at_minutes, causes: Causes::default(), by_word: Causes::default() };
         targets.entry(target).or_insert(fresh).causes.join(cause);
         started
+    }
+
+    pub fn hold_by_word(&mut self, schedule: &str, target: TargetKey, at_minutes: u16, word: Causes) -> bool {
+        let started = self.suspend(schedule, target, at_minutes, word);
+        if let Some(flag) = self.suspended.get_mut(schedule).and_then(|targets| targets.get_mut(&target)) {
+            flag.by_word.join(word);
+        }
+        started
+    }
+
+    pub(crate) fn held_by_word(&self, schedule: &str) -> Vec<(u8, Causes)> {
+        let targets = self.suspended.get(schedule).into_iter().flatten();
+        targets.map(|(target, flag)| (target.adapter_id, flag.by_word)).collect()
     }
 
     pub fn clear_schedule(&mut self, schedule: &str) -> usize {
@@ -212,6 +242,7 @@ impl OverrideLedger {
                     return true;
                 }
                 flag.causes = flag.causes.without(removal);
+                flag.by_word = flag.by_word.without(removal);
                 let holds = !flag.causes.is_empty();
                 lifted += usize::from(!holds);
                 holds
@@ -265,7 +296,7 @@ pub fn commit_causes(
     if commit.virtual_lamps.is_empty() {
         return (target.scope == HclTargetScope::Broadcast).then(Causes::broadcast);
     }
-    let hit = lamps_in_target(read_port, commit.virtual_lamps, target);
+    let hit = lamps_in_target(read_port, commit.lamps_that_suspend(driven), target);
     (!hit.is_empty()).then(|| Causes::of_lamps(hit))
 }
 
@@ -307,16 +338,8 @@ pub fn resume_removal(
     }
 }
 
-fn member_lamps(read_port: &dyn GroupReadPort, adapter_id: u8, group_id: u8) -> u64 {
-    let Some(snapshot) = read_port.group_apply_snapshot(adapter_id) else {
-        return 0;
-    };
-    let members = snapshot.rows.iter().filter(|row| in_group(row, group_id));
-    members.fold(0, |lamps, row| lamps | lamp_bit(row.virtual_lamp_id))
-}
-
-fn in_group(row: &GroupApplyRowView, group_id: u8) -> bool {
-    group_id < GROUP_COUNT && row.applied_groups_mask & (1u16 << group_id) != 0
+pub(crate) fn member_lamps(read_port: &dyn GroupReadPort, adapter_id: u8, group_id: u8) -> u64 {
+    read_port.applied_group_member_mask(adapter_id, group_id).unwrap_or(0)
 }
 
 fn group_covers_target(
@@ -444,6 +467,7 @@ mod tests {
                 color: false,
             },
             holds_hcl: true,
+            in_rooms: IdSet::default(),
         }
     }
 
@@ -461,6 +485,7 @@ mod tests {
             value_source: Some(RuntimeSource::Api),
             states: setpoint.dimensions(),
             holds_hcl: true,
+            in_rooms: IdSet::default(),
         }
     }
 

@@ -52,6 +52,7 @@ struct Addressed {
     virtual_lamp: Option<u8>,
     groups: u16,
     power: PowerState,
+    level: Option<u8>,
     observed_at_mono_ms: Option<u32>,
 }
 
@@ -66,6 +67,7 @@ impl Addressed {
                 virtual_lamp,
                 groups: device.map_or(0, |device| membership(device)),
                 power: device.map_or(PowerState::Unknown, |device| device.runtime.power),
+                level: device.and_then(|device| device.runtime_level),
                 observed_at_mono_ms: device.and_then(|device| device.runtime.observed_at_mono_ms),
             })
         };
@@ -85,6 +87,7 @@ impl Addressed {
         match told {
             ToldAs::Lit => Some(true),
             ToldAs::Dark => Some(false),
+            ToldAs::Moved => None,
             ToldAs::Scene(scene_id) => {
                 let level = scene_level_evidence(inner, self.adapter_id, scene_id, self.virtual_lamp?).flatten();
                 level.map(|level| PowerState::for_level(level) == PowerState::On)
@@ -140,6 +143,14 @@ impl RegistryStore {
             is_lit: gear.is_lit(&inner, just_told),
         };
         reached.map(of_the_room).collect()
+    }
+
+    pub fn is_left_at(&self, level: u8, (adapter_id, address): (u8, DaliAddress), just_told: &[ToldLight]) -> bool {
+        let inner = self.read_inner();
+        let gear = Addressed::all_of(&inner, adapter_id);
+        let is_told = |gear: &Addressed| just_told.iter().any(|told| told.adapter_id == adapter_id && gear.answers_to(told.address));
+        let mut reached = gear.iter().filter(|gear| gear.answers_to(address));
+        reached.any(|gear| gear.power == PowerState::On && gear.level == Some(level) && !is_told(gear))
     }
 
     pub fn slowest_fade_ms(&self, lamps: &LampSet) -> u32 {
@@ -207,6 +218,7 @@ mod tests {
     const IN_THE_GROUP: u16 = 1 << GROUP;
     const TOLD_AT: u32 = 1_000;
     const SCENE: u8 = 1;
+    const AT: u8 = 150;
 
     fn gear(store: &RegistryStore, at: (u8, u8), lamp: Option<u8>, groups: u16, power: PowerState) {
         let mut inner = store.write_inner();
@@ -256,6 +268,27 @@ mod tests {
     }
 
     #[test]
+    fn a_lamp_is_left_at_its_level_when_it_burns_there_and_the_wire_told_it_nothing_since() {
+        let store = a_line();
+        for short in 20..=23 {
+            store.write_inner().physical_devices.get_mut(&(1, short)).expect("the gear").runtime_level = Some(AT);
+        }
+        let is_left = |lamp: u8, lately: &[ToldLight]| store.is_left_at(AT, (1, DaliAddress::Short(lamp)), lately);
+        assert!(is_left(21, &[]));
+        assert!(!store.is_left_at(AT + 1, (1, DaliAddress::Short(21)), &[]), "somebody moved it");
+        assert!(!is_left(20, &[]), "it is dark");
+        assert!(!is_left(22, &[]), "nobody knows");
+        assert!(!is_left(30, &[]), "nobody has it");
+        for address in [DaliAddress::Short(21), DaliAddress::Group(GROUP), DaliAddress::Broadcast] {
+            assert!(!is_left(21, &[told(address, ToldAs::Dark)]), "{address:?}");
+            assert!(!is_left(21, &[told(address, ToldAs::Lit)]), "a brightness of another is not run over: {address:?}");
+            assert!(!is_left(21, &[told(address, ToldAs::Moved)]), "nor a dim: {address:?}");
+        }
+        assert!(is_left(21, &[told(DaliAddress::Short(20), ToldAs::Dark), told(DaliAddress::Group(7), ToldAs::Dark)]));
+        assert!(is_left(21, &[ToldLight { adapter_id: 0, ..told(DaliAddress::Broadcast, ToldAs::Dark) }]));
+    }
+
+    #[test]
     fn what_the_wire_was_just_told_stands_over_what_the_registry_still_holds() {
         let store = a_line();
         let after = |lately: &[ToldLight]| lit_in_the_group(&store, lately);
@@ -265,6 +298,7 @@ mod tests {
         assert_eq!(after(&[all_off]), [Some(false); 3]);
         assert_eq!(after(&[all_off, one_on]), [Some(true), Some(false), Some(false)], "the last word counts");
         assert_eq!(after(&[one_on, all_off]), [Some(false); 3]);
+        assert_eq!(after(&[one_on, told(DaliAddress::Broadcast, ToldAs::Moved)]), [Some(true), Some(true), None], "a dim lights nobody");
         assert_eq!(after(&[elsewhere]), [Some(false), Some(true), None], "another adapter's lamp of the same number");
     }
 

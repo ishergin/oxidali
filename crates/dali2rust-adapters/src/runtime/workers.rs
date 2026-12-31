@@ -183,6 +183,9 @@ pub(crate) struct HclSchedulerDeps {
     pub config: dali2rust_hcl_runtime::HclConfig,
     pub hold: Arc<dali2rust_platform::firmware::MaintenanceHold>,
     pub role: Arc<dyn dali2rust_domain::registry::DaliSettingsReadPort>,
+    pub overrides: dali2rust_hcl_runtime::SharedOverrideLedger,
+    pub rooms: Arc<dyn dali2rust_domain::rooms::LampsInRoomsReadPort>,
+    pub says: Arc<dyn dali2rust_domain::rooms::SchedulesSayReadPort>,
 }
 
 pub(crate) struct DisplaySeams {
@@ -417,11 +420,8 @@ fn spawn_hcl_worker(
     bus_id: BusId,
     hcl: HclSchedulerDeps,
     beats: &RedundancyBeats,
-    leads_a_pair: bool,
 ) -> HclWorker {
     let counters = Arc::new(dali2rust_hcl_runtime::HclSchedulerCounters::default());
-    let ledger = dali2rust_hcl_runtime::OverrideLedger::that_waits_for_the_peer(leads_a_pair);
-    let overrides: dali2rust_hcl_runtime::SharedOverrideLedger = Arc::new(std::sync::Mutex::new(ledger));
     let handle = dali2rust_hcl_runtime::spawn_hcl_scheduler_worker(
         rx,
         conf_rx,
@@ -432,15 +432,16 @@ fn spawn_hcl_worker(
         hcl.correlation,
         hcl.config,
         Arc::clone(&counters),
-        Arc::clone(&overrides),
+        Arc::clone(&hcl.overrides),
         Arc::clone(&beats.hcl),
         Arc::clone(&hcl.role),
         hcl.hold,
+        hcl.rooms,
     );
     HclWorker {
         handle,
         counters,
-        overrides,
+        overrides: hcl.overrides,
     }
 }
 
@@ -560,12 +561,6 @@ pub(crate) struct ReplicationDepsIn {
     pub dali: Arc<dyn dali2rust_domain::registry::DaliSettingsReadPort>,
     pub persisted: Arc<dali2rust_redundancy_runtime::PersistedConfigMark>,
     pub schedules: Arc<dyn dali2rust_domain::registry::HclScheduleReadPort>,
-}
-
-impl ReplicationDepsIn {
-    fn leads_a_pair(&self) -> bool {
-        leads_a_pair(self.redundancy.as_ref(), self.dali.as_ref())
-    }
 }
 
 pub(crate) fn leads_a_pair(
@@ -771,8 +766,7 @@ fn spawn_periodic_workers(
         beats,
     } = inputs;
     let (clock, night) = (Arc::clone(&hcl.clock), Arc::clone(&rules_deps.night));
-    let leads_a_pair = redundancy.replication.leads_a_pair();
-    let hcl = spawn_hcl_worker(channels.hcl_rx, channels.hcl_conf, publisher, bus_id, hcl, beats, leads_a_pair);
+    let hcl = spawn_hcl_worker(channels.hcl_rx, channels.hcl_conf, publisher, bus_id, hcl, beats);
     let (poller, poller_counters) = spawn_poller_worker_thread(
         channels.poller_ev,
         channels.poller_conf,
@@ -993,9 +987,15 @@ struct ServiceInputs {
     cluster_wire: Arc<dyn dali2rust_domain::registry::ClusterWireGroupsReadPort>,
 }
 
-fn wire_sources(registry: &Arc<RegistryStore>, rules: &RulesWorkerDeps, update: &ButtonUpdateSeams) -> WorkerSources {
-    let table = TableLightBridge { rooms: Arc::clone(&rules.rooms), registry: Arc::clone(registry), night: Arc::clone(&rules.night) };
-    WorkerSources { firmware: Arc::clone(&update.shared) as _, table: Arc::new(table) }
+fn wire_sources(inputs: &WorkerSpawnInputs) -> WorkerSources {
+    let rules = &inputs.rules;
+    let table = TableLightBridge {
+        rooms: Arc::clone(&rules.rooms),
+        registry: Arc::clone(&inputs.registry.store),
+        night: Arc::clone(&rules.night),
+        says: Arc::clone(&inputs.hcl.says),
+    };
+    WorkerSources { firmware: Arc::clone(&inputs.button_update.shared) as _, table: Arc::new(table) }
 }
 
 impl WorkerSpawnInputs {
@@ -1003,6 +1003,7 @@ impl WorkerSpawnInputs {
     fn split(self: Box<Self>) -> (PipelineInputs, Box<ServiceInputs>) {
         let registry_store = Arc::clone(&self.registry.store);
         let adapter_count = self.registry.adapter_count;
+        let sources = wire_sources(&self);
         let transfer = TransferSeams {
             slices: self.registry.persistence_slices(),
             adapter_count,
@@ -1014,7 +1015,7 @@ impl WorkerSpawnInputs {
                 registry: self.registry,
                 channels: self.pipeline_channels,
                 correlation: self.correlation,
-                sources: wire_sources(&registry_store, &self.rules, &self.button_update),
+                sources,
             },
             Box::new(ServiceInputs {
                 bus_id: self.wiring.bus_id,

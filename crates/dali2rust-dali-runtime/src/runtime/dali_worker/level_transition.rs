@@ -144,9 +144,8 @@ fn execute_level_transition(
     let at_mono_ms = dali2rust_bsp::monotonic_clock::observation_stamp_ms();
     let address = address_of(env, command)?;
     send_standard(controller, address, command.command)?;
-    if lights_whatever_was(command.command) {
-        env.just_told.note(ToldLight { adapter_id: command.registry_adapter_id, address, told: ToldAs::Lit, at_mono_ms });
-    }
+    let told = if lights_whatever_was(command.command) { ToldAs::Lit } else { ToldAs::Moved };
+    env.just_told.note(ToldLight { adapter_id: command.registry_adapter_id, address, told, at_mono_ms });
     Ok(address)
 }
 

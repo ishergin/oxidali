@@ -28,6 +28,34 @@ Feature: Rooms — what the button holds for the time no controller answers
     When a person holds key 1 of button 5 for 200 ms
     Then the bus heard from the buttons exactly "0A 80 02, BF FE 3D, BF FE 3D, 29 A0, 2B 00, 29 00"
 
+  @id:ROOM-290
+  Scenario: Without a controller a light that goes by HCL comes on at the number of its own row
+    Given a DALI bus with buttons at addresses "5"
+    And lamps 20 and 21 in group 3
+    And it is 18:05 on a Wednesday
+    And the controller under test runs on this bus
+    When lamps 20 and 21 become virtual lamps 1 and 2 in group 3
+    And button 5 is found and its settings are read
+    And room 1 "Hall" is lit by
+      | light  | usual | night | hcl |
+      | lamp 1 | 100   | 3     | yes |
+      | lamp 2 | 80    | 3     | -   |
+    And schedule "evening" leads group 3 by
+      | at    | level |
+      | 18:00 | 150   |
+    And key 1 leads room 1: toggle
+    Then room 1 should be led by
+      | key | gesture     | verb   | button  |
+      | 1   | short_press | toggle | current |
+    And the lights of room 1 should hear from the schedules
+      | light  | hears       |
+      | lamp 1 | evening 150 |
+      | lamp 2 | evening 150 |
+    When the controller under test hangs
+    And its promise to answer runs out
+    And a person holds key 1 of button 5 for 200 ms
+    Then the bus heard from the buttons exactly "0A 80 02, BF FE 3D, BF FE 3D, 29 A0, 28 64, 2A 50"
+
   @id:ROOM-141
   Scenario: Without a controller a key that only lights and a key that only puts out do just that
     Given a DALI bus with buttons at addresses "5"

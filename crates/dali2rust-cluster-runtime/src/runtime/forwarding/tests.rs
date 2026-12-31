@@ -293,6 +293,7 @@ fn a_level_this_node_s_own_table_gave_never_leaves_for_its_neighbours() {
     assert_eq!(forwarded(LevelSource::Table, level(200)), on, "each node lights by its own table");
     assert_eq!(forwarded(LevelSource::EachLampItsOwn, on.clone()), on);
     assert_eq!(forwarded(LevelSource::Told, level(200)), level(200));
+    assert_eq!(forwarded(LevelSource::OutsideTheRooms, level(200)), level(200), "the neighbour asks its own rooms");
 }
 
 #[test]

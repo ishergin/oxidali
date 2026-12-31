@@ -427,6 +427,11 @@ fn handle_target_state_applied(
             publish_applied_direct(publisher, bus_id, counters, corr, (body, setpoint), now);
         }
         DaliTargetScope::Group | DaliTargetScope::Broadcast if body.level_source == LevelSource::EachLampItsOwn => {}
+        DaliTargetScope::Group | DaliTargetScope::Broadcast if body.level_source == LevelSource::OutsideTheRooms => {
+            if let Some(of_all) = colour_alone(body) {
+                expand_mass(publisher, bus_id, read_port, counters, told_to_all(corr, &of_all, now));
+            }
+        }
         DaliTargetScope::Group | DaliTargetScope::Broadcast => {
             expand_mass(publisher, bus_id, read_port, counters, told_to_all(corr, body, now));
         }
@@ -434,6 +439,12 @@ fn handle_target_state_applied(
             counters.note_ignored(IgnoredCause::Unresolved);
         }
     }
+}
+
+fn colour_alone(body: &DaliTargetStateAppliedEvent) -> Option<DaliTargetStateAppliedEvent> {
+    let color = body.setpoint.color.filter(|_| body.setpoint.states_color())?;
+    let setpoint = LightSetpoint { color: Some(color), ..LightSetpoint::default() };
+    Some(DaliTargetStateAppliedEvent { setpoint, dapc_applied: false, ..body.clone() })
 }
 
 fn told_to_the_lamp(read_port: &dyn ProjectorReadPort, body: &DaliTargetStateAppliedEvent) -> LightSetpoint {

@@ -1,6 +1,6 @@
 use std::collections::VecDeque;
 
-use dali2rust_domain::rooms::{RoomTarget, TimedCommand};
+use dali2rust_domain::rooms::{Brightness, RoomTarget, TimedCommand};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Way {
@@ -13,7 +13,7 @@ pub(crate) enum Way {
 pub(crate) struct Step {
     pub(crate) room: u8,
     pub(crate) target: RoomTarget,
-    pub(crate) level: Option<u8>,
+    pub(crate) level: Option<Brightness>,
     pub(crate) cause: Option<u64>,
 }
 
@@ -112,7 +112,7 @@ mod tests {
     }
 
     fn lit(steps: &[(u32, u8)]) -> Vec<TimedCommand> {
-        steps.iter().map(|(after_ms, id)| TimedCommand { after_ms: *after_ms, target: lamp(*id), level: Some(100) }).collect()
+        steps.iter().map(|(after_ms, id)| TimedCommand { after_ms: *after_ms, target: lamp(*id), level: Some(Brightness::Level(100)) }).collect()
     }
 
     fn drained(passes: &mut Passes, now_ms: u64) -> Vec<(u8, RoomTarget)> {

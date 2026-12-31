@@ -1,6 +1,7 @@
 use super::{Column, LampSet, RoomLight, RoomTarget, Row, Series, Sight, TimedCommand};
 use crate::rooms::lamps::own_lamp;
 use crate::rooms::presence::Glow;
+use crate::rooms::Brightness;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum HeldBy {
@@ -99,7 +100,7 @@ impl RoomLight {
         self.told_alone(target, |_| Some(None))
     }
 
-    fn told_alone(&self, target: RoomTarget, level: impl Fn(&Row) -> Option<Option<u8>>) -> Vec<TimedCommand> {
+    fn told_alone(&self, target: RoomTarget, level: impl Fn(&Row) -> Option<Option<Brightness>>) -> Vec<TimedCommand> {
         let mut series = Series::default();
         for row in self.rows.iter().filter(|row| row.target == target) {
             if let Some(level) = level(row) {

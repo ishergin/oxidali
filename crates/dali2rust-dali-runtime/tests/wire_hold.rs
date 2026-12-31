@@ -320,6 +320,7 @@ fn a_held_target_state_is_refused_with_its_cause_and_is_not_an_execution_failure
         setpoint: LightSetpoint { power: PowerState::On, level: Some(TARGET_LEVEL), color: None },
         registry_adapter_id: 0,
         hold_hcl: false,
+        over_level: None,
     };
     let held = SentFrames::AfterQueries(GATE_QUERIES);
     let (transport, cause, counters) = held_after(target.into(), Answer::Confirmation, held, false);
