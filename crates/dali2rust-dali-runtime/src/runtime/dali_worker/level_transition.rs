@@ -3,6 +3,7 @@ use dali2rust_contracts::msg::{
     BusEventPayload, DaliDimCommand, DaliLevelTransitionAppliedEvent, DaliRecallLevelPresetCommand, DaliStepCommand, DimDirection,
     LevelPreset, LevelTransition, StepKind,
 };
+use dali2rust_domain::rooms::{ToldAs, ToldLight};
 
 pub(super) struct LevelTransitionRequest {
     registry_adapter_id: u8,
@@ -81,8 +82,8 @@ pub(super) fn handle_level_transition(
     origin: Origin,
     command: &LevelTransitionRequest,
 ) {
-    let WorkerEnv { read_port, publisher, adapter_id, counters, .. } = *env;
-    match execute_level_transition(controller, read_port, command) {
+    let WorkerEnv { publisher, adapter_id, counters, .. } = *env;
+    match execute_level_transition(controller, env, command) {
         Ok(address) => {
             let applied = level_transition_applied_event(adapter_id, correlation_id, origin, command, address);
             if publish_closing_fact_or_fail(publisher, applied, counters, PublishKind::Singleton, "level-transition-applied")
@@ -104,13 +105,19 @@ pub(super) fn handle_level_transition(
     }
 }
 
+// IEC 62386-102 §11.3.7, §11.3.8, §11.3.10
+const fn lights_whatever_was(command: StandardCommand) -> bool {
+    matches!(command, StandardCommand::RecallMaxLevel | StandardCommand::RecallMinLevel | StandardCommand::OnAndStepUp)
+}
+
 fn execute_level_transition(
     controller: &mut impl DaliApplicationController,
-    read_port: &dyn RegistryReadPort,
+    env: &WorkerEnv<'_>,
     command: &LevelTransitionRequest,
 ) -> Result<DaliAddress, SemanticDaliError> {
+    let at_mono_ms = dali2rust_bsp::monotonic_clock::observation_stamp_ms();
     let address = super::target_address::scoped_address(
-        read_port,
+        env.read_port,
         command.registry_adapter_id,
         command.scope,
         command.virtual_lamp_id,
@@ -118,6 +125,9 @@ fn execute_level_transition(
         command.group_id,
     )?;
     send_standard(controller, address, command.command)?;
+    if lights_whatever_was(command.command) {
+        env.just_told.note(ToldLight { adapter_id: command.registry_adapter_id, address, told: ToldAs::Lit, at_mono_ms });
+    }
     Ok(address)
 }
 

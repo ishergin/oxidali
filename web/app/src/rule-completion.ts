@@ -1,9 +1,10 @@
 import { pad2 } from './format.js'
 import { lexLine, NEWLINE, QUOTE, type LineLexis, type StringSpan } from './rule-lexis.js'
 
-export type NameKind = 'lamp' | 'group' | 'input' | 'schedule'
+export type NameKind = 'lamp' | 'group' | 'room' | 'input' | 'schedule'
 
 export const MAX_NAME_BYTES = 48
+export const MAX_ROOM_NAME_BYTES = 64
 
 export const SUGGEST_WIDTH_PX = 300
 export const SUGGEST_MAX_HEIGHT_PX = 240
@@ -20,6 +21,7 @@ export type RegistryNames = Record<NameKind, NameCandidate[]>
 export interface RegistrySources {
   lamps: readonly { virtual_lamp_id: number; name: string }[] | null
   groups: readonly { group_id: number; name: string }[] | null
+  rooms: readonly { id: number; name: string }[] | null
   inputs: readonly { short_address: number; name: string | null }[] | null
   schedules: readonly { schedule_id: string }[] | null
 }
@@ -101,6 +103,7 @@ const IME_PROCESS_KEY_CODE = 229
 const CALLS: ReadonlyMap<string, NameKind> = new Map([
   ['lamp', 'lamp'],
   ['group', 'group'],
+  ['room', 'room'],
   ['input', 'input'],
 ])
 
@@ -237,6 +240,8 @@ export function idTag(kind: NameKind, id: number | null): string | null {
       return `VL ${pad2(id)}`
     case 'group':
       return `G${id}`
+    case 'room':
+      return `R${id}`
     case 'input':
       return `SA ${pad2(id)}`
     case 'schedule':
@@ -248,15 +253,15 @@ export function byIdHint(kind: NameKind, id: number): string {
   return kind === 'input' ? `input(${id}, …)` : `${kind}(${id})`
 }
 
-export function unwritable(name: string): Unwritable | null {
+export function unwritable(name: string, most = MAX_NAME_BYTES): Unwritable | null {
   if (name.includes(QUOTE)) return 'quote'
   if (LINE_BREAK.test(name)) return 'line_break'
-  if (UTF8.encode(name).length > MAX_NAME_BYTES) return 'too_long'
+  if (UTF8.encode(name).length > most) return 'too_long'
   return null
 }
 
-function suggestionFor({ name, id }: NameCandidate, shared: boolean): Suggestion | null {
-  const why = unwritable(name) ?? (shared ? 'ambiguous' : null)
+function suggestionFor({ name, id }: NameCandidate, shared: boolean, most: number): Suggestion | null {
+  const why = unwritable(name, most) ?? (shared ? 'ambiguous' : null)
   if (why === null) return { key: `name:${name}`, name, id, text: `${QUOTE}${name}${QUOTE}`, why }
   return id === null ? null : { key: `id:${id}`, name, id, text: String(id), why }
 }
@@ -291,7 +296,7 @@ function byTierThenName(a: Ranked, b: Ranked): number {
   )
 }
 
-export function rankSuggestions(prefix: string, candidates: readonly NameCandidate[]): Suggestion[] {
+export function rankSuggestions(prefix: string, candidates: readonly NameCandidate[], most = MAX_NAME_BYTES): Suggestion[] {
   const query = fold(prefix)
   const counts = nameCounts(candidates)
   const ranked: Ranked[] = []
@@ -300,7 +305,7 @@ export function rankSuggestions(prefix: string, candidates: readonly NameCandida
     const key = fold(candidate.name)
     const at = key.indexOf(query)
     const shared = (counts.get(candidate.name) ?? 0) > 1
-    const suggestion = at < 0 ? null : suggestionFor(candidate, shared)
+    const suggestion = at < 0 ? null : suggestionFor(candidate, shared, most)
     if (suggestion !== null) {
       ranked.push({ tier: at === 0 ? PREFIX_TIER : SUBSTRING_TIER, key, suggestion })
     }
@@ -376,10 +381,11 @@ export function registryNames(
   sources: RegistrySources,
   previous: RegistryNames | null,
 ): RegistryNames {
-  const { lamps, groups, inputs, schedules } = sources
+  const { lamps, groups, rooms, inputs, schedules } = sources
   return {
     lamp: lamps?.map((l) => ({ name: l.name, id: l.virtual_lamp_id })) ?? previous?.lamp ?? [],
     group: groups?.map((g) => ({ name: g.name, id: g.group_id })) ?? previous?.group ?? [],
+    room: rooms?.map((r) => ({ name: r.name, id: r.id })) ?? previous?.room ?? [],
     input:
       inputs?.flatMap((d) => (d.name ? [{ name: d.name, id: d.short_address }] : [])) ??
       previous?.input ??

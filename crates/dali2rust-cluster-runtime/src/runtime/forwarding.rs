@@ -1,6 +1,6 @@
 use dali2rust_contracts::msg::{
     BusEventPayload, ClusterCommandCommand, ColorMode, ClusterForwarding, ClusterRecordKind, DaliObservedFrameEvent,
-    DaliTargetScope, LevelTransition, LightSetpoint, ObservedKind, PowerState, RuntimeSource, CHAIN_ROOT_DEPTH,
+    DaliTargetScope, DaliTargetStateAppliedEvent, LevelSource, LevelTransition, LightSetpoint, ObservedKind, PowerState, RuntimeSource, CHAIN_ROOT_DEPTH,
 };
 use dali2rust_contracts::rules_chain_depth;
 use dali2rust_domain::registry::{ClusterPartReadPort, ClusterSettingsView};
@@ -54,7 +54,7 @@ impl Fact {
         let mut kept = false;
         let (adapter, reach, deed, source, hold_hcl) = match payload {
             BusEventPayload::DaliTargetStateAppliedEvent(applied) => {
-                let setpoint = Deed::Light(setpoint_verb(&applied.setpoint)?);
+                let setpoint = Deed::Light(setpoint_verb(&as_told(applied))?);
                 let reach = Reach::of(applied.scope, applied.group_id)?;
                 (applied.registry_adapter_id, reach, setpoint, applied.source, applied.hold_hcl)
             }
@@ -119,6 +119,11 @@ impl Fact {
     }
 }
 
+fn as_told(applied: &DaliTargetStateAppliedEvent) -> LightSetpoint {
+    let level = applied.setpoint.level.filter(|_| applied.level_source != LevelSource::Table);
+    LightSetpoint { level, ..applied.setpoint.clone() }
+}
+
 fn setpoint_verb(setpoint: &LightSetpoint) -> Option<LightVerb> {
     let known = setpoint.color.as_ref().filter(|color| color.mode != ColorMode::Unknown);
     let forwarded = LightSetpoint { color: known.cloned(), ..setpoint.clone() };
@@ -174,7 +179,7 @@ fn source_class(source: RuntimeSource, allowed: &ClusterForwarding) -> Result<So
         RuntimeSource::Mqtt => (SourceClass::HomeAssistant, allowed.home_assistant),
         RuntimeSource::Hcl => (SourceClass::Hcl, allowed.hcl),
         RuntimeSource::Sniffer => (SourceClass::ForeignMaster, allowed.foreign_master),
-        RuntimeSource::Rules => (SourceClass::Rules, allowed.rules),
+        RuntimeSource::Rules | RuntimeSource::Rooms => (SourceClass::Rules, allowed.rules),
         RuntimeSource::Cluster | RuntimeSource::ClusterHcl => return Err(Skip::ClusterOrigin),
         RuntimeSource::Poller
         | RuntimeSource::Readback

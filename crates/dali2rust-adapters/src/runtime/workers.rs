@@ -19,7 +19,7 @@ use dali2rust_registry_runtime::{
     spawn_registry_worker, RegistryStore, RegistryWorkerCounters, SlicePersistence,
 };
 
-use super::http_bridges::TransferSeams;
+use super::http_bridges::{TableLightBridge, TransferSeams};
 
 const SNIFFER_CHANNEL_CAPACITY: usize = 32;
 
@@ -28,7 +28,7 @@ pub(crate) const SNIFFER_WINDOW_CAPACITY: usize = 256;
 pub(super) const SNIFFER_REGISTRY_ADAPTER_ID: u8 = 0;
 
 use dali2rust_dali_runtime::{
-    spawn_dali_worker_with_firmware_blocks, DaliController, DaliRuntimeConfig, DaliWorkerCounters, StdClock,
+    spawn_dali_worker_with_sources, DaliController, DaliRuntimeConfig, DaliWorkerCounters, StdClock, WorkerSources,
 };
 
 pub(crate) struct SpawnedWorkers {
@@ -210,6 +210,7 @@ pub(crate) struct RulesWorkerDeps {
     pub resolver: Arc<dyn dali2rust_rules_model::NameResolver>,
     pub slices: Option<Arc<dyn SliceStore>>,
     pub registry: Arc<RegistryStore>,
+    pub rooms: Arc<dyn dali2rust_domain::rooms::RoomsReadPort>,
     pub wall: Arc<dyn dali2rust_platform::wall_clock::WallClock>,
     pub correlation: Arc<dali2rust_bus::CorrelationIdAllocator>,
     pub cluster: dali2rust_rules_runtime::ClusterReader,
@@ -258,13 +259,13 @@ fn spawn_pipeline_workers<T: DaliTransport + Send + 'static>(
     bus_id: BusId,
     beats: &RedundancyBeats,
 ) -> PipelineWorkers {
-    let PipelineInputs { runtime_config, registry, channels, correlation, firmware_blocks } = inputs;
+    let PipelineInputs { runtime_config, registry, channels, correlation, sources } = inputs;
     let clock = Box::new(StdClock::new());
     let mut controller = DaliController::with_retry_policy(transport, clock, runtime_config.retry);
     controller.set_sniffer_tap(wire.sniffer_tap, SNIFFER_REGISTRY_ADAPTER_ID);
     controller.set_wire_counters(wire.counters);
     let dali_counters = Arc::new(DaliWorkerCounters::default());
-    let dali = spawn_dali_worker_with_firmware_blocks(
+    let dali = spawn_dali_worker_with_sources(
         channels.dali_cmd,
         controller,
         runtime_config,
@@ -274,7 +275,7 @@ fn spawn_pipeline_workers<T: DaliTransport + Send + 'static>(
         Arc::clone(&dali_counters),
         wire.interactive,
         correlation,
-        firmware_blocks,
+        sources,
     );
     let registry_counters_handle = Arc::clone(&registry.counters);
     let registry = spawn_registry_worker(
@@ -701,6 +702,7 @@ fn spawn_rules(
             slices: rules_deps.slices,
             world,
             keys: rules_deps.registry,
+            rooms: rules_deps.rooms,
             correlation: rules_deps.correlation,
             cluster: Some(rules_deps.cluster),
             confirmations: Some(rules_conf),
@@ -926,7 +928,7 @@ struct PipelineInputs {
     registry: RegistryDeps,
     channels: PipelineChannels,
     correlation: Arc<dali2rust_bus::CorrelationIdAllocator>,
-    firmware_blocks: Arc<dyn dali2rust_domain::dali::dev105::FirmwareBlockReadPort>,
+    sources: WorkerSources,
 }
 
 struct ServiceInputs {
@@ -953,6 +955,11 @@ struct ServiceInputs {
     cluster_wire: Arc<dyn dali2rust_domain::registry::ClusterWireGroupsReadPort>,
 }
 
+fn wire_sources(registry: &Arc<RegistryStore>, rules: &RulesWorkerDeps, update: &ButtonUpdateSeams) -> WorkerSources {
+    let table = TableLightBridge { rooms: Arc::clone(&rules.rooms), registry: Arc::clone(registry) };
+    WorkerSources { firmware: Arc::clone(&update.shared) as _, table: Arc::new(table) }
+}
+
 impl WorkerSpawnInputs {
     fn split(self) -> (PipelineInputs, ServiceInputs) {
         let registry_store = Arc::clone(&self.registry.store);
@@ -968,7 +975,7 @@ impl WorkerSpawnInputs {
                 registry: self.registry,
                 channels: self.pipeline_channels,
                 correlation: self.correlation,
-                firmware_blocks: Arc::clone(&self.button_update.shared) as _,
+                sources: wire_sources(&registry_store, &self.rules, &self.button_update),
             },
             ServiceInputs {
                 bus_id: self.wiring.bus_id,

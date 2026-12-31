@@ -88,6 +88,20 @@ scene.cycle(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1)
     5:66: scene.cycle lists more than 16 scenes
 scene.shuffle(1)
     5:12: expected `cycle`
+room("Hall")
+    6:1: expected `.on()`, `.off()` or `.toggle()`
+room("Hall").dim_up()
+    5:19: unknown room action "dim_up"
+room("Hall").on(level=5)
+    5:22: expected `)`
+room(0).on()
+    5:11: room must be 1..=32, got 0
+room(33).on()
+    5:11: room must be 1..=32, got 33
+room("").on()
+    5:11: room name must not be empty
+room(lamp).on()
+    5:11: expected quoted room name
 hcl.pause(lamp(1))
     5:10: unknown hcl action "pause"
 hcl.enable(5)

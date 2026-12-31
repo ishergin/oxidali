@@ -13,7 +13,7 @@ use dali2rust_contracts::msg::{
     DaliAttributeReadChunk,
     DaliAttributeReadOutcomesEvent, DaliAttributesReadEvent,
     DaliObservedFrameEvent, DaliSceneRecalledEvent, DaliSceneTargetState, DaliTargetScope,
-    DaliTargetStateAppliedEvent, DecodeStatus, IdSet, LastDapcSource, LightSetpoint,
+    DaliTargetStateAppliedEvent, DecodeStatus, IdSet, LastDapcSource, LevelSource, LightSetpoint,
     ObservedFrameWidth, ObservedKind, Origin, PowerState, RegistryRuntimeUpdateCommand,
     RuntimeObservation, RuntimeSource, StatusFlags,
 };
@@ -286,6 +286,7 @@ fn applied_from(
         source,
         applied_at_mono_ms: PRODUCER_MONO_MS,
         hold_hcl: true,
+        level_source: LevelSource::Told,
     }
 }
 
@@ -2332,4 +2333,38 @@ fn a_lamp_known_to_have_no_colour_part_keeps_out_of_the_groups_colour() {
         .collect();
     heard.sort_unstable();
     assert_eq!(heard, [(lamps(&[1]).mask(), Some(200), true), (lamps(&[2]).mask(), Some(200), false)]);
+}
+
+#[test]
+fn lamps_told_one_by_one_take_the_colour_they_have_and_their_group_adds_nothing() {
+    let h = spawn_harness(FakeReadPort {
+        group_rows: vec![group_row(1, 2), group_row(2, 3)],
+        lamps: vec![lamp_with_caps(1, 2, caps(true, false, false)), lamp_with_caps(2, 3, caps(false, true, false))],
+        ..FakeReadPort::default()
+    });
+    let warm = LightSetpoint { color: Some(cct_color(4000)), ..setpoint(200) };
+    let own = |virtual_lamp_id, short_address, scope| DaliTargetStateAppliedEvent {
+        virtual_lamp_id,
+        short_address: Some(short_address),
+        level_source: LevelSource::EachLampItsOwn,
+        ..applied(scope, warm.clone(), true)
+    };
+    publish_event(&h.publisher, 98, own(Some(1), 2, DaliTargetScope::VirtualLamp));
+    publish_event(&h.publisher, 98, own(Some(2), 3, DaliTargetScope::VirtualLamp));
+    publish_event(&h.publisher, 98, own(None, 4, DaliTargetScope::Short));
+    let of_the_group = DaliTargetStateAppliedEvent {
+        group_id: Some(7),
+        level_source: LevelSource::EachLampItsOwn,
+        ..applied(DaliTargetScope::Group, LightSetpoint { level: None, ..warm.clone() }, false)
+    };
+    publish_event(&h.publisher, 99, of_the_group);
+    let alone = DaliTargetStateAppliedEvent { virtual_lamp_id: Some(2), short_address: Some(3), ..applied(DaliTargetScope::VirtualLamp, warm.clone(), true) };
+    publish_event(&h.publisher, 100, alone);
+    let heard = [(); 4].map(|()| recv_runtime_update(&h.tap).1.update);
+    let without_a_colour = LightSetpoint { color: None, ..warm.clone() };
+    let set = heard.each_ref().map(|update| update.setpoint.clone().expect("a setpoint"));
+    let of_unbound_gear = without_a_colour.clone();
+    assert_eq!(set, [warm.clone(), without_a_colour, of_unbound_gear, warm], "a command to one lamp is told as it was given");
+    assert_eq!(heard.map(|update| update.short_address), [Some(2), Some(3), Some(4), Some(3)]);
+    assert_no_more_updates(&h.tap);
 }

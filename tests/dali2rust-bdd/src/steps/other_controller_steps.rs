@@ -108,7 +108,7 @@ async fn a_pair(world: &mut DaliWorld, mac: String, address: String) {
     world.restart_server();
     world.pinned_port = Some(world.server_port());
     let board = (!mac.is_empty()).then(|| Board { mac: hardware_address(&mac), address: ipv4(&address) });
-    let mut standby = OtherController::new(line, seat, board);
+    let mut standby = OtherController::new(line, seat, board, Arc::clone(&world.clock));
     standby.switch_on(world.cluster.as_ref());
     world.others.insert(STANDBY.to_owned(), standby);
     make_a_pair(world);
@@ -303,7 +303,7 @@ async fn a_neighbour(world: &mut DaliWorld, mac: String, address: String, one: u
 
 pub(super) fn start_the_neighbour(world: &mut DaliWorld, (mac, address): (&str, &str), rig: ButtonRig) {
     let board = Board { mac: hardware_address(mac), address: ipv4(address) };
-    let mut neighbour = OtherController::new(ButtonWire::start(rig), FIRST_SEAT, Some(board));
+    let mut neighbour = OtherController::new(ButtonWire::start(rig), FIRST_SEAT, Some(board), Arc::clone(&world.clock));
     neighbour.switch_on(world.cluster.as_ref());
     world.others.insert(NEIGHBOUR.to_owned(), neighbour);
 }

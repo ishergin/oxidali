@@ -1,21 +1,35 @@
+use dali2rust_contracts::msg::KeyRoom;
+use dali2rust_domain::key_actions::room::takes_a_room;
 use dali2rust_domain::key_actions::standin::Standin;
 use dali2rust_domain::key_actions::{
     KeyAction, KeyCommands, KeyEffect, KeyGesture, KeyStep, KeyTarget, KeyVerb, MINUTES_PER_DAY,
 };
+use dali2rust_domain::rooms::is_a_room_id;
 use serde_json::{Map, Value};
 
 use super::super::button_settings::parse_standin;
 use super::super::json_node::{channels, Node};
-use super::{MINUTES_PER_HOUR, PLAIN_VERBS};
+use super::{MINUTES_PER_HOUR, PLAIN_VERBS, ROOM_VERBS};
 
 const ACTION: &str = "action";
+const ROOM: &str = "room";
+const REPLACE: &str = "replace";
+const NODE: &str = "node";
 const WITHOUT_CONTROLLER: &str = "without_controller";
 const CLOCK_DIGITS: usize = 2;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct KeySave {
     pub action: Option<KeyAction>,
+    pub room: Option<KeyRoom>,
+    pub replace: bool,
+    pub node: Option<u8>,
     pub without_controller: WithoutController,
+}
+
+impl KeySave {
+    pub const NOTHING: Self =
+        Self { action: None, room: None, replace: true, node: None, without_controller: WithoutController::Same };
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -26,15 +40,34 @@ pub enum WithoutController {
 }
 
 pub fn parse_key_save(body: &Map<String, Value>, gesture: KeyGesture) -> Result<KeySave, String> {
-    let action = match body.get(ACTION).ok_or(ACTION)? {
-        Value::Null => None,
-        value => Some(action(&Node::of(ACTION.to_owned(), value)?, gesture)?),
+    let room = match body.get(ROOM) {
+        None | Some(Value::Null) => None,
+        Some(value) => Some(room(&Node::of(ROOM.to_owned(), value)?, gesture)?),
+    };
+    let action = match body.get(ACTION) {
+        None if room.is_none() => return Err(ACTION.to_owned()),
+        None | Some(Value::Null) => None,
+        Some(value) => Some(action(&Node::of(ACTION.to_owned(), value)?, gesture)?),
     };
     let without_controller = match body.get(WITHOUT_CONTROLLER) {
         None | Some(Value::Null) => WithoutController::AsItWas,
         Some(value) => without_controller(&Node::of(WITHOUT_CONTROLLER.to_owned(), value)?, gesture)?,
     };
-    Ok(KeySave { action, without_controller })
+    let whole = Node::body(body);
+    let replace = body.contains_key(REPLACE) && whole.flag(REPLACE)?;
+    let node = if body.contains_key(NODE) { whole.number_or_null(NODE)? } else { None };
+    Ok(KeySave { action, room, replace, node, without_controller })
+}
+
+fn room(node: &Node<'_>, gesture: KeyGesture) -> Result<KeyRoom, String> {
+    node.only(&["room_id", "verb"])?;
+    let verb = |value: &Value| {
+        let given = value.as_str()?;
+        ROOM_VERBS.iter().find(|(name, _)| *name == given).map(|(_, verb)| *verb)
+    };
+    let room = KeyRoom { room_id: node.number("room_id")?, verb: node.read("verb", verb)? };
+    let field = if is_a_room_id(room.room_id) { "verb" } else { "room_id" };
+    if takes_a_room(gesture, &room) { Ok(room) } else { Err(node.at(field)) }
 }
 
 fn without_controller(node: &Node<'_>, gesture: KeyGesture) -> Result<WithoutController, String> {

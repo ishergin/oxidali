@@ -63,6 +63,37 @@ export function YesNo({ label, value, change }: { label: string; value: boolean;
   )
 }
 
+export function Chips<T extends string>({
+  label,
+  choices,
+  on,
+  blocked = () => null,
+  pick,
+}: {
+  label: string
+  choices: readonly (readonly [T, string])[]
+  on: T
+  blocked?: (choice: T) => string | null
+  pick: (choice: T) => void
+}) {
+  return (
+    <span class="picks" role="group" aria-label={label}>
+      {choices.map(([choice, text]) => (
+        <button
+          key={choice}
+          class={`selchip${choice === on ? ' on' : ''}`}
+          aria-pressed={choice === on}
+          disabled={blocked(choice) !== null}
+          title={blocked(choice) ?? undefined}
+          onClick={() => choice !== on && pick(choice)}
+        >
+          {text}
+        </button>
+      ))}
+    </span>
+  )
+}
+
 export function useTyped(value: string, read: (raw: string) => void) {
   const [typed, type] = useState<string | null>(null)
   return {

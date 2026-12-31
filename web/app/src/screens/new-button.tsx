@@ -1,18 +1,20 @@
 import { useState } from 'preact/hooks'
 
 import { api } from '../api/client'
-import type { InputDeviceSummary, KeyTarget } from '../api/types'
+import type { InputDeviceSummary } from '../api/types'
 import { ADAPTER, pad2 } from '../format'
 import { useLive } from '../hooks'
 import { nav } from '../router'
 import { errorMessage, notify } from '../toast'
-import { Field, Select } from './key-fields'
+import { Field, OnePlace } from './key-fields'
 import { EVERYTHING } from './key-form'
-import { LAYOUTS, type Layout, type Planned, otherButtons, planOf, sameKeys, twoScenes } from './key-layouts'
+import { LAYOUTS, type Layout, type Planned, type Spot, otherButtons, planOf, roomSpots, sameKeys, twoScenes } from './key-layouts'
 import type { Lights } from './key-names'
 import { useButtons } from './use-buttons'
 
 const NO_ROWS: InputDeviceSummary[] = []
+
+const codeOf = (spot: Spot) => `${spot.scope}/${'id' in spot ? spot.id : ''}`
 
 const calledBy = (row: InputDeviceSummary) => row.name || `SA ${pad2(row.short_address)}`
 
@@ -46,13 +48,22 @@ export function NewButton({
   const alike = otherButtons(rows, short).filter((row) => !burnt.includes(row) && buttons.get(row.short_address)?.port_mode === 'four_keys')
   const [chosen, choose] = useState<Layout | number | null>(null)
   const [unread, setUnread] = useState(false)
-  const groups = lights.forActions[0].options
-  const rooms = groups.length > 0 ? groups : [{ value: EVERYTHING, label: 'all lamps' }]
+  const inRooms = roomSpots(lights.rooms).map(({ spot, name }) => ({ value: spot as Spot, label: name }))
+  const inGroups = lights.forActions[0].options.map(({ value, label }) => ({ value: value as Spot, label }))
+  const all = { value: EVERYTHING as Spot, label: 'all lamps' }
+  const offered = [
+    { label: 'Rooms', options: inRooms },
+    { label: 'Groups', options: inGroups },
+    { label: 'Everything', options: inRooms.length + inGroups.length === 0 ? [all] : [] },
+  ]
+  const spots = offered.flatMap(({ options }) => options)
   const [roomCode, setRoomCode] = useState<string | null>(null)
-  const room = rooms.find(({ value }) => JSON.stringify(value) === roomCode) ?? rooms[0]
-  const lay = (layout: Layout, target: KeyTarget) => {
+  const room = spots.find(({ value }) => codeOf(value) === roomCode) ?? spots[0]
+  const lay = (layout: Layout, spot: Spot) => {
     choose(layout)
-    propose(planOf(layout, rooms.map(({ value }) => value), target, EVERYTHING, twoScenes(lights.names.scenes)))
+    setRoomCode(codeOf(spot))
+    const peers = spot.scope === 'room' ? inRooms : inGroups.length > 0 ? inGroups : [all]
+    propose(planOf(layout, peers.map(({ value }) => value), spot, EVERYTHING, twoScenes(lights.names.scenes)))
   }
   const copy = async (from: number) => {
     try {
@@ -64,10 +75,10 @@ export function NewButton({
       notify('Same keys', 'failed', errorMessage(error))
     }
   }
-  const moveTo = (code: string) => {
+  const moveTo = (code: string | null) => {
     setRoomCode(code)
-    const target = rooms.find(({ value }) => JSON.stringify(value) === code)
-    if (target && typeof chosen === 'string') lay(chosen, target.value)
+    const spot = spots.find(({ value }) => codeOf(value) === code)
+    if (spot && typeof chosen === 'string') lay(chosen, spot.value)
   }
   return (
     <aside class="card">
@@ -76,10 +87,11 @@ export function NewButton({
       </header>
       <fieldset disabled={busy}>
         <Field k="Room">
-          <Select
+          <OnePlace
             label="Room"
-            value={JSON.stringify(room.value)}
-            choices={rooms.map(({ value, label }) => [JSON.stringify(value), label] as const)}
+            value={codeOf(room.value)}
+            text={String}
+            groups={offered.map(({ label, options }) => ({ label, options: options.map((one) => ({ value: codeOf(one.value), label: one.label })) }))}
             pick={moveTo}
           />
         </Field>

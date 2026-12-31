@@ -1,13 +1,14 @@
 use crate::cursor::Cursor;
 use crate::lexer::{Pos, TokenKind};
 use dali2rust_domain::dali::dev103::instance_type;
+use dali2rust_domain::rooms::{FIRST_ROOM_ID, LAST_ROOM_ID, MAX_ROOM_NAME_BYTES};
 use dali2rust_rules_model::limits::{
     MAX_GROUP_ID, MAX_INSTANCE_GROUP, MAX_INSTANCE_NUMBER, MAX_INSTANCE_TYPE, MAX_LAMP_ID, MAX_NAME_BYTES,
     MAX_SHORT_ADDRESS,
 };
 use dali2rust_rules_model::{
     CompileError, DeviceRef, GroupRef, InputDeviceRef, InputGroupSelector, InputRef,
-    InputSelector, LampRef, LightTarget, ReadScope,
+    InputSelector, LampRef, LightTarget, ReadScope, RoomRef,
 };
 
 pub enum NameOrId {
@@ -16,14 +17,30 @@ pub enum NameOrId {
 }
 
 pub fn checked_name(c: &mut Cursor<'_>, what: &str) -> Result<(String, Pos), CompileError> {
+    name_within(c, what, MAX_NAME_BYTES)
+}
+
+fn name_within(c: &mut Cursor<'_>, what: &str, max_bytes: usize) -> Result<(String, Pos), CompileError> {
     let (name, pos) = c.expect_string(what)?;
     if name.is_empty() {
         return Err(pos.err(format!("{what} must not be empty")));
     }
-    if name.len() > MAX_NAME_BYTES {
-        return Err(pos.err(format!("{what} exceeds {MAX_NAME_BYTES} bytes")));
+    if name.len() > max_bytes {
+        return Err(pos.err(format!("{what} exceeds {max_bytes} bytes")));
     }
     Ok((name, pos))
+}
+
+pub fn room_ref(c: &mut Cursor<'_>) -> Result<RoomRef, CompileError> {
+    c.expect(&TokenKind::LParen, "`(` after room")?;
+    let room = if matches!(c.peek().map(|t| &t.kind), Some(TokenKind::Int(_))) {
+        let (number, _) = c.expect_int_in("room", i64::from(FIRST_ROOM_ID), i64::from(LAST_ROOM_ID))?;
+        RoomRef::Number(number as u8)
+    } else {
+        RoomRef::Name(name_within(c, "room name", MAX_ROOM_NAME_BYTES)?.0)
+    };
+    c.expect(&TokenKind::RParen, "`)`")?;
+    Ok(room)
 }
 
 fn name_or_id(c: &mut Cursor<'_>, what: &str) -> Result<NameOrId, CompileError> {

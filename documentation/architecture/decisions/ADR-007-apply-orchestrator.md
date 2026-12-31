@@ -58,6 +58,7 @@ events, bounded batches, or consumer-side coalescing.
 | Chunked config writes | a series of fixed maximum length, committed by a closing bracket ([ADR-012](ADR-012-async-chunked-config-writes.md)) |
 | Discovery | each device published as the wire describes it ([ADR-021](ADR-021-required-event-delivery.md)) |
 | Cluster | the sender paces each target's datagrams with a ceiling and a bounded waiting line ([ADR-035](ADR-035-cluster-of-installations-over-udp.md) §Loops); a receiver publishes one command per accepting part of a frame it executes |
+| Rooms | the steps of a pass wait in its list, at most eight leave in a tenth of a second for all the rooms together, and a key held down dims again only when the frames of the last round have had time to go |
 | Adapter proxy (not built) | per-adapter pacing and loop prevention |
 
 ### Rejected alternatives

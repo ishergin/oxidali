@@ -64,7 +64,7 @@ Feature: Rooms — the one table of brightness
     Then the virtual lamp 1 runtime level should eventually be 100
     When I note what the lamps were sent
     And I delete room 1
-    Then the response status should be 204
+    Then the response status should be 200
     And the rooms should be "2 Kitchen"
     When I send a GET request to "/api/v1/rooms/1"
     Then the response status should be 404

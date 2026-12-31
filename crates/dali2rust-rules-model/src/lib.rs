@@ -17,7 +17,7 @@ pub mod value;
 
 pub use action::{
     Action, ActionKind, CctSpec, DimDirection, FlowAction, HclAction, InputAction, LevelSpec,
-    LightAction, LightOp, SceneAction, StateAction,
+    LightAction, LightOp, RoomAction, RoomSwitch, SceneAction, StateAction,
 };
 pub use cluster::{
     ClusterChannelRef, ClusterInputRef, ClusterInputSelector, ClusterLampRef, ClusterLightAction,
@@ -30,7 +30,7 @@ pub use keys::{are_of_one_key, is_reserved_name, key_rules, lights_of, place_of,
 pub use limits::{expanded_action_count, stat_names, validate, var_names};
 pub use refs::{
     DeviceRef, GroupRef, InputDeviceRef, InputGroupSelector, InputRef, InputSelector, LampRef,
-    LightTarget, ReadScope, SceneRef,
+    LightTarget, ReadScope, RoomRef, SceneRef,
 };
 pub use rule::{DefBlock, Rule, RuleSet};
 pub use time::{DaySet, DurationMs, SolarEvent, TimeBound, TimeOfDay, Weekday};

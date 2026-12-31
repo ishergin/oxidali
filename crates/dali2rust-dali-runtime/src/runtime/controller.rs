@@ -298,6 +298,10 @@ impl<T: DaliTransport + Send> DaliApplicationController for DaliController<T> {
         result
     }
 
+    fn restart_line_wait(&mut self) {
+        self.reopen_line_wait();
+    }
+
     fn may_repeat(&self) -> bool {
         !self.past_the_deadline_of_the_command()
     }

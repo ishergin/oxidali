@@ -22,6 +22,7 @@ pub use runtime::registry::{
     POLLER_SETTINGS_SLICE_VERSION, REDUNDANCY_SETTINGS_SLICE_VERSION, SCENES_SLICE_VERSION,
     VIRTUAL_LAMPS_SLICE_VERSION,
 };
+pub use runtime::registry::key_actions::KeyRow;
 pub use runtime::registry::input_devices::{InputDeviceDetail, InputDeviceSummary, InstanceView, ManualConfigRead, ReadValue};
 pub use runtime::registry::import_stage::{CopyRefusal, ImportStageRefusal, RefusedCopy, StagedSlice, StoredVersion};
 pub use runtime::registry::rules_world::{

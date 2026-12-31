@@ -2,7 +2,8 @@ use dali2rust_button_record::{PortMode, SettingsWriter, Step, Target};
 
 use super::super::{KeyCommands, KeyEffect, KeyTarget};
 use super::*;
-use dali2rust_contracts::msg::KeyIndicatorShows;
+use crate::dali::dev103::ButtonEvent;
+use dali2rust_contracts::msg::{KeyIndicatorShows, RoomVerb};
 
 const KEY: (u8, KeyGesture) = (1, KeyGesture::Button(ButtonEvent::ShortPress));
 const HOLD: (u8, KeyGesture) = (1, KeyGesture::Button(ButtonEvent::LongPressStart));
@@ -35,6 +36,21 @@ fn button(standin: Option<Standin>, follower: Option<Standin>) -> KeyNow {
         names_an_unknown_lamp: false,
     };
     KeyNow { action: Some(toggle()), events: events(2, SHORT_ONLY, 0), button: Some(button), ..KeyNow::default() }
+}
+
+#[test]
+fn a_room_takes_over_a_key_with_work_of_its_own_or_of_another_room() {
+    const HALL: KeyRoom = KeyRoom { room_id: 1, verb: RoomVerb::Toggle };
+    const BATH: KeyRoom = KeyRoom { room_id: 2, verb: RoomVerb::Toggle };
+    let held = |action, room| KeyNow { action, room, ..KeyNow::default() };
+    assert!(!held(None, None).is_taken_from(&HALL));
+    assert!(held(Some(toggle()), None).is_taken_from(&HALL));
+    assert!(held(Some(toggle()), Some(BATH)).is_taken_from(&HALL));
+    let only_on = KeyRoom { verb: RoomVerb::On, ..HALL };
+    assert!(!held(Some(toggle()), Some(only_on)).is_taken_from(&HALL), "the room changes a key of its own");
+    let by_itself = |standin| KeyNow { action: None, ..button(standin, None) };
+    assert!(by_itself(Some(standin(Step::Off(Target::Short(3)), false))).is_taken_from(&HALL));
+    assert!(!by_itself(None).is_taken_from(&HALL));
 }
 
 #[test]

@@ -333,8 +333,22 @@ pub struct PersistableKeyIndicator {
     pub shows: dali2rust_contracts::msg::KeyIndicatorShows,
 }
 
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PersistableKeyRoom {
+    pub key: dali2rust_contracts::msg::KeyAddress,
+    pub room_id: u8,
+    pub verb: u8,
+}
+
 #[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq, Eq)]
 pub struct PersistableKeyActionsSlice {
+    pub keys: Vec<PersistableKeyAction>,
+    pub indicators: Vec<PersistableKeyIndicator>,
+    pub rooms: Vec<PersistableKeyRoom>,
+}
+
+#[derive(Deserialize)]
+pub struct KeyActionsBeforeRoomsSlice {
     pub keys: Vec<PersistableKeyAction>,
     pub indicators: Vec<PersistableKeyIndicator>,
 }

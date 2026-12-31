@@ -1,10 +1,9 @@
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 
-use dali2rust_adapters::ButtonFirmwareOptions;
 use dali2rust_bsp::slice_store_core::RawFlash;
 use dali2rust_domain::dali::dev105::BLOCK_BYTES_MAX;
 use dali2rust_platform::slice_store::StoreError;
-use dali2rust_test_support::{NorFlash, SkippingClock};
+use dali2rust_test_support::NorFlash;
 
 const CUT: &str = "the controller is gone";
 const SOMEWHERE_IN_THE_PACKAGE: u32 = 5_000;
@@ -69,7 +68,6 @@ impl RawFlash for HeldFlash {
 #[derive(Default)]
 pub struct ButtonStorage {
     held: Arc<HeldFlash>,
-    pub clock: Arc<SkippingClock>,
 }
 
 impl std::fmt::Debug for ButtonStorage {
@@ -79,8 +77,8 @@ impl std::fmt::Debug for ButtonStorage {
 }
 
 impl ButtonStorage {
-    pub fn options(&self) -> ButtonFirmwareOptions {
-        ButtonFirmwareOptions { flash: Some(Arc::clone(&self.held) as _), clock: Some(Arc::clone(&self.clock) as _) }
+    pub fn flash(&self) -> Arc<dyn RawFlash> {
+        Arc::clone(&self.held) as _
     }
 
     pub fn hold_at_page(&self, page: u32) {

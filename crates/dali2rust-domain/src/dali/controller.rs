@@ -230,6 +230,8 @@ pub trait DaliApplicationController: DaliProductController {
         run(self)
     }
 
+    fn restart_line_wait(&mut self) {}
+
     fn may_repeat(&self) -> bool {
         true
     }

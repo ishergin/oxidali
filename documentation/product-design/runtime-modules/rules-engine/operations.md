@@ -5,7 +5,8 @@
 [`../../rest-api/resources/rules.md`](../../rest-api/resources/rules.md), решения —
 в [`ADR-016`](../../../architecture/decisions/ADR-016-input-devices-and-rule-engine.md).
 
-Грамматика ниже — `LANG_RULES_V1 = 1` (крейт `dali2rust-rules-lang`).
+Грамматика ниже — `LANG_RULES_V1 = 1` (крейт `dali2rust-rules-lang`). Разобранные примеры —
+[`examples.md`](examples.md).
 
 **Расширяемость словаря:** один глагол = одна декларация в реестре видов
 (`TriggerKind` / `ConditionKind` / `ValueKind` / `ActionKind`).
@@ -352,7 +353,7 @@ rule "сценные кнопки панели" {
 
 | Операция | Смысл |
 |---|---|
-| `.on(level?)` | Включить; без `level` — last-active level |
+| `.on(level?)` | Включить; без `level` тёмная лампа получает яркость из [таблицы своей комнаты](../rooms/README.md), лампа вне комнат — last-active level, горящая свою яркость сохраняет |
 | `.off()` | Выключить |
 | `.toggle(level?)` | По состоянию, см. [`README.md`](README.md) |
 | `.level(N)` | Абсолютный DAPC `0..254` (принимает `event.value`) |
@@ -362,7 +363,7 @@ rule "сценные кнопки панели" {
 | `.cct(K)` / `.cct(+K)` / `.cct(-K)` | Цветовая температура; шаг `±K` — только `lamp` |
 | `.xy(x, y)` | Координаты CIE 1931 |
 | `.rgb(r, g, b)` | RGB (sRGB, `ADR-022`) |
-| `.last_active()` | `GO TO LAST ACTIVE LEVEL` (уставка «включить» без уровня) |
+| `.last_active()` | То же, что `.on()` без уровня |
 | `.stop_fade()` | Остановить текущий переход на лампе, группе или broadcast — [`DaliStopFadeCommand`](../../bus-contracts/semantic-dali-commands.md) |
 | `.recall_max()` / `.recall_min()` | `RECALL MAX LEVEL` / `RECALL MIN LEVEL`: цель идёт к своей границе — [`DaliRecallLevelPresetCommand`](../../bus-contracts/semantic-dali-commands.md) |
 | `.step_up()` / `.step_down()` | `STEP UP` / `STEP DOWN`: один шаг яркости без перехода, лампу не включает и не гасит — [`DaliStepCommand`](../../bus-contracts/semantic-dali-commands.md) |
@@ -475,6 +476,20 @@ def "ночной контур" {
 владельцем брокерского клиента, со своим ограничителем
 ([`../mqtt-home-assistant/README.md`](../mqtt-home-assistant/README.md)). За топик не из «Лексики» брокер рвёт сессию.
 
+### 4.8 Комнаты
+
+| Операция | Смысл |
+|---|---|
+| `room("Hall").on()` | Привести комнату к её столбцу [таблицы яркостей](../rooms/README.md): тёмное зажечь, горящее поправить |
+| `room("Hall").off()` | Погасить все лампы комнаты, и те, о которых реестр не знает |
+| `room("Hall").toggle()` | Горит хоть одна лампа комнаты — погасить, иначе зажечь |
+
+Комната меняется одним шагом: порядок и паузы таблицы — для клавиши. Комнату называют именем (до
+64 байт) или номером `1..32`; номер вне диапазона — ошибка компиляции на нём. Имя ищется при
+исполнении, как id расписания: удалённая или переименованная комната — отказ одной этой команды, а
+документ и остальные правила работают. Модификатора `hold_hcl` у глаголов нет: свет комнаты всегда
+приостанавливает расписание, как свет от клавиши.
+
 ---
 
 ## 5. Скоуп ссылок: мульти-адаптер и кластер
@@ -513,94 +528,3 @@ do   lamp("коридор", adapter=0).toggle()
 | Вложенные `if` глубже 1, `or` между условиями | Выражается вторым правилом или `def`-блоком |
 | Полная арифметика и работа со строками | Сценариям не нужна; добавляется append-only, если появится случай |
 | Функции с параметрами | `def`-блоки без параметров закрывают переиспользование; параметризация — кандидат `v1.1` |
-
----
-
-## 7. Разобранные примеры
-
-**Одна кнопка на всё** — короткое нажатие переключает, удержание диммирует, двойное
-включает на полную:
-
-```
-rule "коридор: вкл/выкл" {
-  when input(dev=3, inst=0) is short_press
-  do   lamp("коридор").toggle()
-}
-
-rule "коридор: диммирование" {
-  when input(dev=3, inst=0) is long_press_repeat
-  do   lamp("коридор").dim_up()           # UP на каждом повторе
-}
-
-rule "коридор: полный свет" {
-  when input(dev=3, inst=0) is double_press
-  do   lamp("коридор").on(level=254)
-}
-```
-
-**Ночной свет по датчику или кнопке, с предупреждением перед выключением:**
-
-```
-def "ночной контур" {
-  scene(13).recall(group("ночь"))         # 30/254 и 2200 K одним кадром
-  timer("ночь-выкл").cancel()
-}
-
-rule "ночь: вход" {
-  when input(dev=5, inst=0) becomes occupied
-  when input(dev=3, inst=0) is short_press
-  if   time in 23:00 .. sunrise
-  do   call("ночной контур")
-}
-
-rule "ночь: погашение" {
-  when input(dev=5, inst=0) becomes vacant
-  if   time in 23:00 .. sunrise
-  do   group("ночь").level(10)   # притухли: «сейчас выключусь»
-       timer("ночь-выкл").start(30s)
-}
-
-rule "ночь: выключение" {
-  when timer("ночь-выкл") fires
-  do   group("ночь").off()
-       hcl.resume(group("ночь"))
-}
-```
-
-**Сценная панель с индикацией** (радиокнопки, `instanceGroup1 = 4` у набора):
-
-```
-rule "зал: сцены с панели" {
-  when input(group=4, type=button) is short_press
-  do   scene(event.option).recall(group("зал"))
-       panel_select(group=4, selected=event.option)
-}
-
-rule "зал: вернуть индикацию" {
-  when input device(dev=3) power cycled
-  do   panel_select(group=4, selected=var("зал-сцена"))
-}
-```
-
-**«Ушёл»** — гасим всё, через 5 минут отдаём управление расписанию:
-
-```
-rule "ушёл" {
-  when input(dev=3, inst=2) is long_press_start
-  do   broadcast.off()
-       var("режим").set("нет дома")
-       mqtt.publish("dali2rust/mode", "away", retain=true)
-       after 5m do { hcl.resume(broadcast) }
-}
-```
-
-**Восстановление режима после перезагрузки:**
-
-```
-rule "boot: режим по умолчанию" {
-  when controller starts
-  when controller becomes active
-  do   var("режим").set("обычный")
-       panel_select(group=4, selected=1)
-}
-```

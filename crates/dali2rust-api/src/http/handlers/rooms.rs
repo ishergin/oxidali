@@ -2,11 +2,15 @@ use std::collections::HashMap;
 use std::io::Write;
 use std::sync::Arc;
 
-use dali2rust_contracts::msg::{ErrorCode, RoomCommitCommand, RoomDeleteCommand, RoomStageCommand};
+use dali2rust_contracts::msg::{
+    BusCommandPayload, ErrorCode, RoomCommitCommand, RoomDeleteCommand, RoomKeyChoiceCommand, RoomStageCommand,
+};
 use dali2rust_domain::rooms::{
     is_a_room_id, room_bytes, room_chunks, Room, RoomRefusal, Rooms, RoomsTable, RoomsTrouble, LAST_ROOM_ID, MAX_ROOMS, MAX_ROOM_ROWS,
 };
-use dali2rust_views::http::rooms_state::{parse_new_room, parse_room_save, parse_seen_revision, RoomsHttpState};
+use dali2rust_views::http::rooms_state::{
+    parse_key_choice, parse_new_room, parse_room_save, parse_seen_revision, RoomDeletedDto, RoomsHttpState,
+};
 use dali2rust_views::http::types::HttpResponse;
 use serde_json::{json, Value};
 
@@ -25,6 +29,8 @@ pub enum RoomsRoute {
     Get,
     Put,
     Delete,
+    KeyChoiceBegin,
+    KeyChoiceEnd,
 }
 
 pub struct RoomsHandler {
@@ -51,6 +57,8 @@ impl RoomsHandler {
             RoomsRoute::Get => self.shown(room_id(params)?),
             RoomsRoute::Put => self.put(room_id(params)?, body),
             RoomsRoute::Delete => self.delete(room_id(params)?, body),
+            RoomsRoute::KeyChoiceBegin => self.choose_a_key(key_choice_seconds(body)?),
+            RoomsRoute::KeyChoiceEnd => self.choose_a_key(0),
         }
     }
 
@@ -76,15 +84,15 @@ impl RoomsHandler {
     }
 
     fn create(&self, body: &[u8]) -> Answer {
-        let body = parse_body_object(body, &["name"], &["id", "revision", "off_order", "pause_ms", "rows"])?;
+        let body = parse_body_object(body, &["name"], &["id", "revision", "off_order", "pause_ms", "rows", "keys"])?;
         let room = parse_new_room(&body).map_err(wrong_field)?;
         let table = self.read_table()?;
-        let id = table.rooms.free_id().map_err(|refusal| refused(&refusal))?;
+        let id = table.rooms.free_id(|id| self.state.is_led_to(id)).map_err(|refusal| refused(&refusal))?;
         self.write(&table.rooms, id, room, None)
     }
 
     fn put(&self, id: u8, body: &[u8]) -> Answer {
-        let body = parse_body_object(body, &["revision", "name", "off_order", "pause_ms", "rows"], &["id"])?;
+        let body = parse_body_object(body, &["revision", "name", "off_order", "pause_ms", "rows"], &["id", "keys"])?;
         let save = parse_room_save(&body).map_err(wrong_field)?;
         let table = self.read_table()?;
         table.rooms.check_seen(id, Some(save.revision)).map_err(|refusal| refused(&refusal))?;
@@ -119,16 +127,30 @@ impl RoomsHandler {
         let seen_revision = parse_seen_revision(&body).map_err(wrong_field)?;
         let table = self.read_table()?;
         table.rooms.check_seen(room_id, Some(seen_revision)).map_err(|refusal| refused(&refusal))?;
+        let keys = self.state.keys_of(room_id);
+        self.told(RoomDeleteCommand { room_id, seen_revision })?;
+        Ok(json_stream_dto(RoomDeletedDto { keys }))
+    }
+
+    fn choose_a_key(&self, seconds: u8) -> Answer {
+        self.told(RoomKeyChoiceCommand { seconds }).map(|()| HttpResponse::no_content())
+    }
+
+    fn told(&self, command: impl Into<BusCommandPayload>) -> Result<(), HttpResponse> {
         let corr = self.bus.correlation.next_id();
-        let delete = self.bus.frame(corr, RoomDeleteCommand { room_id, seen_revision });
-        dispatch_and_wait_for_success(&self.bus.publisher, &self.bus.slots, corr, self.bus.timeout_ms, delete)?;
-        Ok(HttpResponse::no_content())
+        let frame = self.bus.frame(corr, command.into());
+        dispatch_and_wait_for_success(&self.bus.publisher, &self.bus.slots, corr, self.bus.timeout_ms, frame)
     }
 }
 
 fn room_id(params: &HashMap<String, String>) -> Result<u8, HttpResponse> {
     let id = parse_resource_id_param(params, "room_id", u16::from(LAST_ROOM_ID))?;
     is_a_room_id(id).then_some(id).ok_or_else(|| json_err(400, ErrorCode::InvalidResourceId.rest_name()))
+}
+
+fn key_choice_seconds(body: &[u8]) -> Result<u8, HttpResponse> {
+    let body = parse_body_object(body, &["seconds"], &[])?;
+    parse_key_choice(&body).map_err(wrong_field)
 }
 
 fn wrong_field(field: String) -> HttpResponse {

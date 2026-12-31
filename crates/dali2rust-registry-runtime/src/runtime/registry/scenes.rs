@@ -93,7 +93,7 @@ fn binding_short(inner: &Inner, adapter_id: u8, virtual_lamp_id: u8) -> Option<u
         .and_then(|lamp| lamp.binding_short)
 }
 
-fn scene_level_evidence(
+pub(super) fn scene_level_evidence(
     inner: &Inner,
     adapter_id: u8,
     scene_id: u8,

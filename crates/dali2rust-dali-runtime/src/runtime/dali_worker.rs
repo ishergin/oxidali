@@ -24,6 +24,7 @@ use dali2rust_domain::dali::frame::{ForwardFrame, HoldCause};
 use dali2rust_domain::dali::pres::standard::StandardCommand;
 use dali2rust_domain::dali::types::DaliAddress;
 use dali2rust_domain::registry::RegistryReadPort;
+use dali2rust_domain::rooms::{NoTable, TableLightReadPort};
 use dali2rust_platform::dali::WirePriority;
 
 use crate::runtime::config::DaliRuntimeConfig;
@@ -39,7 +40,8 @@ use crate::runtime::executor::bus_health::probe_bus_health;
 use crate::runtime::executor::group_presence::probe_group_presence;
 use crate::runtime::executor::{
     apply_broadcast_target_state, apply_group_target_state, apply_short_target_state,
-    apply_with_sequence_retry, AssertRgbwafControl, ColorWritePolicy, RepairAutoActivation,
+    apply_with_sequence_retry, ready_for_color, stage_color_on_all, switch_on_staged, unfinished, AssertRgbwafControl,
+    ColorWritePolicy, RepairAutoActivation, AUTO_ACTIVATION_UNRESTORED,
     commission_next_unaddressed_with_retry_budget, detect_device,
     change_short_address, discover_known_control_gear_with_retry_budget, identify_device,
     program_group_membership, replace_device, run_commissioning_step,
@@ -75,6 +77,7 @@ mod publish;
 mod scene;
 mod scheduling;
 mod stop_fade;
+mod table_light;
 mod target_address;
 mod target_state;
 mod wire;
@@ -114,9 +117,15 @@ use scheduling::run_command_loop;
 use lamp_power::handle_lamp_power_read;
 use stop_fade::handle_stop_fade;
 use level_transition::{handle_level_transition, LevelTransitionRequest};
+use table_light::JustTold;
 use target_state::handle_set_target_state;
 use wire::process_wire_payload;
 use write_attributes::handle_write_attributes;
+
+pub struct WorkerSources {
+    pub firmware: Arc<dyn FirmwareBlockReadPort>,
+    pub table: Arc<dyn TableLightReadPort>,
+}
 
 struct WorkerInputs<C> {
     cmd_rx: BusSubscriberRx,
@@ -128,7 +137,7 @@ struct WorkerInputs<C> {
     counters: Arc<DaliWorkerCounters>,
     interactive: Arc<dali2rust_platform::dali::WireActivity>,
     correlation: Arc<dali2rust_bus::CorrelationIdAllocator>,
-    firmware: Arc<dyn FirmwareBlockReadPort>,
+    sources: WorkerSources,
     settings_stage: button_settings::SettingsStage,
     identifications: button_status::Identifications,
 }
@@ -148,7 +157,7 @@ pub fn spawn_dali_worker<C: DaliApplicationController + Send + 'static>(
     interactive: Arc<dali2rust_platform::dali::WireActivity>,
     correlation: Arc<dali2rust_bus::CorrelationIdAllocator>,
 ) -> std::thread::JoinHandle<()> {
-    spawn_dali_worker_with_firmware_blocks(
+    spawn_dali_worker_with_sources(
         cmd_rx,
         controller,
         runtime_config,
@@ -158,15 +167,15 @@ pub fn spawn_dali_worker<C: DaliApplicationController + Send + 'static>(
         counters,
         interactive,
         correlation,
-        Arc::new(NoFirmwareBlocks),
+        WorkerSources { firmware: Arc::new(NoFirmwareBlocks), table: Arc::new(NoTable) },
     )
 }
 
 #[allow(
     clippy::too_many_arguments,
-    reason = "the entry point above plus the read port over the stored firmware package"
+    reason = "the entry point above plus the read ports over what other workers keep"
 )]
-pub fn spawn_dali_worker_with_firmware_blocks<C: DaliApplicationController + Send + 'static>(
+pub fn spawn_dali_worker_with_sources<C: DaliApplicationController + Send + 'static>(
     cmd_rx: BusSubscriberRx,
     controller: C,
     runtime_config: DaliRuntimeConfig,
@@ -176,7 +185,7 @@ pub fn spawn_dali_worker_with_firmware_blocks<C: DaliApplicationController + Sen
     counters: Arc<DaliWorkerCounters>,
     interactive: Arc<dali2rust_platform::dali::WireActivity>,
     correlation: Arc<dali2rust_bus::CorrelationIdAllocator>,
-    firmware: Arc<dyn FirmwareBlockReadPort>,
+    sources: WorkerSources,
 ) -> std::thread::JoinHandle<()> {
     let mut inputs = Box::new(WorkerInputs {
         cmd_rx,
@@ -188,7 +197,7 @@ pub fn spawn_dali_worker_with_firmware_blocks<C: DaliApplicationController + Sen
         counters,
         interactive,
         correlation,
-        firmware,
+        sources,
         settings_stage: button_settings::SettingsStage::default(),
         identifications: button_status::Identifications::default(),
     });
@@ -209,6 +218,8 @@ struct WorkerEnv<'a> {
     counters: &'a DaliWorkerCounters,
     correlation: &'a dali2rust_bus::CorrelationIdAllocator,
     firmware: &'a dyn FirmwareBlockReadPort,
+    table: &'a dyn TableLightReadPort,
+    just_told: &'a JustTold,
     settings_stage: &'a button_settings::SettingsStage,
     identifications: &'a button_status::Identifications,
 }
@@ -314,7 +325,7 @@ dali2rust_contracts::dispatch_bus_commands! {
     DaliProgramSceneCommand(command) => handle_program_scene(controller, env, correlation_id, command),
     DaliRecallSceneCommand(command) => handle_recall_scene(
         controller,
-        read_port,
+        env,
         &scene::RecallOutcome {
             publisher,
             adapter_id,
@@ -324,15 +335,8 @@ dali2rust_contracts::dispatch_bus_commands! {
         },
         command,
     ),
-    DaliRecallLastActiveLevelCommand(command) => handle_recall_last_active_level(
-        controller,
-        publisher,
-        adapter_id,
-        correlation_id,
-        origin,
-        command,
-        counters,
-    ),
+    DaliRecallLastActiveLevelCommand(command) =>
+        handle_recall_last_active_level(controller, env, correlation_id, origin, command),
     DaliRecallLevelPresetCommand(command) =>
         handle_level_transition(controller, env, correlation_id, origin, &LevelTransitionRequest::from(command)),
     DaliDimCommand(command) =>

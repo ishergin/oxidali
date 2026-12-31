@@ -63,7 +63,8 @@
   переключателя, горят ли лампы; `DaliRecallSceneCommand` и `SceneApplyExecuteCommand` —
   сцены, перед вторым — `OperationBeginCommand` его операции; `HclOverrideHoldCommand` — `hcl.hold`; `HclOverrideResumeCommand` — `hcl.resume`;
   `HclScheduleEnableCommand` —
-  `hcl.enable` / `hcl.disable` (исполняет реестр); `Dali103FeedbackDriveCommand` —
+  `hcl.enable` / `hcl.disable` (исполняет реестр); `RoomLightCommand` — `room(…)` (исполняет воркер
+  комнат, глубина цепочки переходит на команды лампам); `Dali103FeedbackDriveCommand` —
   индикация; `Dali103InstanceActionCommand` — `cancel_hold` / `catch_movement` датчика
   присутствия; `MqttPublishCommand` — `mqtt.publish` (исполняет мост, со своим
   ограничителем); `RulesActivationEvent` на каждую активацию. С `Origin::Api` —
@@ -89,6 +90,10 @@
 - Имя такого правила стоит в кавычках (`"a0/s5/i0 short_press"`), а язык имени с кавычкой не
   допускает: с документом оно не совпадёт. С ним же активация видна в `RulesActivationEvent`;
   блока `runtime` у неё нет.
+- Клавишу, которая ведёт комнату из таблицы, движок не исполняет: её слышит воркер комнат
+  ([`../rooms/README.md`](../rooms/README.md) §Клавиши комнаты). Пока такой комнаты нет, действует
+  обычное действие клавиши.
+- Пока экран выбирает клавишу нажатием, её событие не запускает ни действия, ни правила документа.
 - Документ, который не компилируется, клавиши не гасит. Загрузка документа не трогает
   континуации и таймеры клавиш, загрузка клавиш — документа; у клавиши, чьё действие не
   изменилось, они тоже остаются.
@@ -265,7 +270,7 @@
 
 Какой тест доказывает каждый вид, предел и случай — [`coverage.md`](coverage.md).
 
-- Unit (`rules-model`, `rules-lang`): грамматика на примерах `operations.md`,
+- Unit (`rules-model`, `rules-lang`): грамматика на примерах `operations.md` и `examples.md`,
   координаты ошибок, разворот и лимиты, тотальность реестра видов
   ([`operations.md`](operations.md), «Расширяемость словаря»), случайные тексты.
 - Крейт (`rules-runtime`): активация, cooldown, цепочки, континуации, `partial`,

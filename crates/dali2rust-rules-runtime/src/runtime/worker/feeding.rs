@@ -131,6 +131,7 @@ impl RulesWorker {
             sequence: &self.chain_sequence,
             issued: RefCell::new(Vec::new()),
             ingress_full: Cell::new(false),
+            rooms: self.rooms.as_ref(),
         }
     }
 

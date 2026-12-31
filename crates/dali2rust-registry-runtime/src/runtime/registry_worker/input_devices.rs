@@ -1,6 +1,6 @@
 use dali2rust_contracts::msg::{
     ButtonReplacementIntentCommand,
-    InputDeviceMetadataUpdateCommand, InputDeviceNotesUpdateCommand, KeyActionCommitCommand, KeyIndicatorCommitCommand,
+    InputDeviceMetadataUpdateCommand, InputDeviceNotesUpdateCommand, KeyActionCommitCommand, KeyIndicatorCommitCommand, RoomKeysForgetCommand,
 };
 
 use super::command_ctx::{CommandCtx, ReloadPorts};
@@ -66,6 +66,13 @@ pub(super) fn handle_key_indicator_commit(ctx: &CommandCtx<'_>, body: &KeyIndica
         Ok(()) => confirm_held(ctx, body.awaits_the_button),
         Err((code, message)) => ctx.reject_with(code, message),
     }
+}
+
+pub(super) fn handle_room_keys_forget(ctx: &CommandCtx<'_>, body: &RoomKeysForgetCommand) {
+    for device in ctx.store.forget_room_keys(body.room_id) {
+        crate::runtime::registry::publish::publish_key_actions_changed(ctx.publisher, ctx.corr, device);
+    }
+    ctx.confirm_ok();
 }
 
 fn confirm_held(ctx: &CommandCtx<'_>, awaits_the_button: bool) {

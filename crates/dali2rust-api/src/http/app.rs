@@ -71,6 +71,8 @@ pub enum RouteKey {
     RoomGet,
     RoomPut,
     RoomDelete,
+    RoomKeyChoicePut,
+    RoomKeyChoiceDelete,
     SettingsPollerGet,
     SettingsPollerPatch,
     SettingsDisplayGet,
@@ -421,6 +423,8 @@ const ROUTE_TABLE: &[(RouteKey, HttpMethod, &str)] = &[
     (RouteKey::RoomGet, HttpMethod::Get, "/api/v1/rooms/{room_id}"),
     (RouteKey::RoomPut, HttpMethod::Put, "/api/v1/rooms/{room_id}"),
     (RouteKey::RoomDelete, HttpMethod::Delete, "/api/v1/rooms/{room_id}"),
+    (RouteKey::RoomKeyChoicePut, HttpMethod::Put, "/api/v1/rooms/key-choice"),
+    (RouteKey::RoomKeyChoiceDelete, HttpMethod::Delete, "/api/v1/rooms/key-choice"),
     (
         RouteKey::SettingsPollerGet,
         HttpMethod::Get,
@@ -885,7 +889,7 @@ mod route_table_tests {
 
     #[test]
     fn route_table_is_complete_and_unique() {
-        assert_eq!(ROUTE_TABLE.len(), 167, "route table row count");
+        assert_eq!(ROUTE_TABLE.len(), 169, "route table row count");
         let mut keys = HashSet::new();
         let mut routes = HashSet::new();
         for (key, method, path) in ROUTE_TABLE {
@@ -1030,7 +1034,7 @@ mod pair_gate_tests {
             K::SettingsDaliPatch => OwnOrNothing(&[SliceKey::DaliSettings]),
             K::SettingsRedundancyPatch => OwnOrNothing(&[SliceKey::RedundancySettings]),
             K::RedundancySwitchover | K::RedundancyConfigChanged | K::OperationCancel | K::FirmwareUpdates
-            | K::RulesParse | K::ButtonFirmwarePartPut | K::ButtonFirmwarePackagePost
+            | K::RulesParse | K::RoomKeyChoicePut | K::RoomKeyChoiceDelete | K::ButtonFirmwarePartPut | K::ButtonFirmwarePackagePost
             | K::ButtonFirmwarePackageDelete | K::HclOverrideDelete => OwnOrNothing(&[]),
             _ => ByTheWireOrTheCluster,
         }

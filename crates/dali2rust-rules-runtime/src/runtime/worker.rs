@@ -8,8 +8,10 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Arc;
 
 use dali2rust_bus::{BusFrame, BusId, BusPublisher, BusSubscriberRx, CorrelationIdAllocator};
-use dali2rust_contracts::msg::BusEventPayload;
+use dali2rust_contracts::msg::{BusEventPayload, EventEnvelope};
+use dali2rust_domain::key_actions::choice::HushedKeys;
 use dali2rust_domain::key_actions::KeyActionsReadPort;
+use dali2rust_domain::rooms::RoomsReadPort;
 use dali2rust_platform::liveness::{monotonic_ms, LivenessBeat};
 use dali2rust_platform::slice_store::SliceStore;
 use dali2rust_rules_model::{InputDeviceRef, NameResolver, RuleCompiler};
@@ -87,7 +89,8 @@ struct RulesWorker {
     engine_cells: Arc<RulesEngineCells>,
     engine_revision: u32,
     keys: Arc<dyn KeyActionsReadPort>,
-    keys_loaded: Option<(u32, bool)>,
+    rooms: Arc<dyn RoomsReadPort>,
+    keys_loaded: Option<keys::KeysLoaded>,
     clock_is_set: bool,
     funnel: FunnelState,
     latency: LatencyWindow,
@@ -100,6 +103,7 @@ struct RulesWorker {
     indicators: Indicators,
     chain_sequence: std::cell::Cell<u32>,
     left_to_others: bool,
+    hushed: HushedKeys,
 }
 
 const TICK_CAP_MS: u64 = 1_000;
@@ -127,6 +131,7 @@ pub struct RulesWorkerSeams {
     pub slices: Option<Arc<dyn SliceStore>>,
     pub world: Arc<dyn RulesWorldPort>,
     pub keys: Arc<dyn KeyActionsReadPort>,
+    pub rooms: Arc<dyn RoomsReadPort>,
     pub correlation: Arc<CorrelationIdAllocator>,
     pub cluster: Option<ClusterReader>,
     pub confirmations: Option<BusSubscriberRx>,
@@ -190,6 +195,7 @@ impl RulesWorker {
             engine_cells,
             engine_revision: u32::MAX,
             keys: seams.keys,
+            rooms: seams.rooms,
             keys_loaded: None,
             clock_is_set: false,
             funnel: FunnelState::default(),
@@ -203,6 +209,7 @@ impl RulesWorker {
             indicators: Indicators::default(),
             chain_sequence: std::cell::Cell::new(0),
             left_to_others: false,
+            hushed: HushedKeys::default(),
         }
     }
 
@@ -243,33 +250,40 @@ impl RulesWorker {
                 let correlation_id = ce.meta.correlation_id;
                 dispatch_rules_command(&ce.payload, self, correlation_id);
             }
-            BusFrame::Event(ev) => {
-                if matches!(
-                    ev.payload,
-                    BusEventPayload::RegistrySliceReloadedEvent(_)
-                ) {
-                    self.rehydrate_from_slices();
-                }
-                if let BusEventPayload::ButtonPortModeChangedEvent(button) = &ev.payload {
-                    self.switch_off_rules_of(button);
-                }
-                if names_may_have_moved(&ev.payload) {
-                    self.names_dirty = true;
-                }
-                let inputs = self.funnel.map(&ev.payload, ev.meta.correlation_id, self.world.as_ref());
-                self.left_to_others = is_a_press_left_to_others(&ev.payload);
-                self.feed_batch(inputs);
-                self.left_to_others = false;
-                for news in news_for_a_question(&ev.payload) {
-                    self.feed(news, None);
-                }
-                if moves_cluster_state(&ev.payload) {
-                    self.feed_cluster_edges();
-                }
-                self.follow_the_lights(&ev.payload);
-            }
+            BusFrame::Event(event) => self.on_event(&event),
             BusFrame::Confirmation(_) => {}
         }
+    }
+
+    fn on_event(&mut self, ev: &EventEnvelope) {
+        if self.is_hushed(&ev.payload) {
+            return;
+        }
+        if matches!(ev.payload, BusEventPayload::RegistrySliceReloadedEvent(_)) {
+            self.rehydrate_from_slices();
+        }
+        if let BusEventPayload::ButtonPortModeChangedEvent(button) = &ev.payload {
+            self.switch_off_rules_of(button);
+        }
+        if names_may_have_moved(&ev.payload) {
+            self.names_dirty = true;
+        }
+        let inputs = self.funnel.map(&ev.payload, ev.meta.correlation_id, self.world.as_ref());
+        self.left_to_others = is_a_press_left_to_others(&ev.payload);
+        self.feed_batch(inputs);
+        self.left_to_others = false;
+        for news in news_for_a_question(&ev.payload) {
+            self.feed(news, None);
+        }
+        if moves_cluster_state(&ev.payload) {
+            self.feed_cluster_edges();
+        }
+        self.follow_the_lights(&ev.payload);
+    }
+
+    fn is_hushed(&mut self, payload: &BusEventPayload) -> bool {
+        let BusEventPayload::DaliInputEventObservedEvent(event) = payload else { return false };
+        self.hushed.takes(self.rooms.is_choosing_a_key(), event, self.world.now_ms())
     }
 
     fn on_tick(&mut self) {

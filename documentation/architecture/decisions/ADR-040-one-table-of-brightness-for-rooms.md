@@ -35,7 +35,9 @@ Forces:
 - **The table switches nothing on.** A key, a sensor or a rule asks for a room, and the table
   answers with what. Home Assistant and the screens switch lamps, not rooms: a command that
   names a level gets that level, and one that names none gets the cell of the column in
-  force instead of the last level the gear remembers.
+  force instead of the last level the gear remembers. A lamp that is lit already keeps its
+  level: to switch a group on is not to undo what somebody has dimmed. The worker that owns
+  the wire fills the cell in, so no producer has to know the table.
 - **Night is a state of a room, not a time.** It begins when the last lamp of the house has
   gone off and it has stayed dark for some minutes, inside a window of hours; a room may
   begin its own and take others along. A key, a rule, Home Assistant and the screen begin
@@ -91,9 +93,13 @@ Forces:
   that copy old until it is written again.
 - The action of a key that dims by the clock keeps working and is no longer offered: the
   night column replaces it.
-- An old image that meets the new slice leaves it alone and runs the keys without rooms: the
-  binding of a key lives in the slice of rooms, and beside it the key keeps an ordinary action
-  the old image can read. No new kind of action is added to the stored key actions, because an
+- The room of a key lives in the row of the key, in the registry: a replaced button brings it
+  along, and the room and the ordinary action beside it are saved in one write. The rooms
+  worker and the rule engine read it there, and the engine runs the ordinary action only
+  while the table has no such room.
+- An old image leaves the slice of rooms alone and runs the keys without rooms: the room of a
+  key is at the tail of the slice of key actions, which it does not read, and the ordinary
+  action is one it knows. No new kind of action is added to the stored key actions, because an
   image that cannot decode one of them starts over with none.
 - A schedule that carries a level keeps driving the lamps it names until the usual column can
   say "by HCL". The page of rooms names such a schedule.

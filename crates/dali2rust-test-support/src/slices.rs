@@ -71,6 +71,10 @@ impl HeldSliceWrite {
         self.writes.lock().expect("writes lock").clone()
     }
 
+    pub fn is_holding(&self) -> bool {
+        matches!(*self.hold.lock().expect("hold lock"), Hold::Holding(_))
+    }
+
     pub fn hold_next_write_of(&self, key: SliceKey) {
         *self.hold.lock().expect("hold lock") = Hold::Armed(key);
     }

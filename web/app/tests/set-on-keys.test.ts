@@ -3,7 +3,7 @@ import test from 'node:test'
 
 import type { ButtonMode, KeyRow } from '../src/api/types.js'
 import type { KeyNames } from '../src/screens/key-view.js'
-import { type KeyReads, readSetOnKeys, setOnKeys, unreadText } from '../src/screens/set-on-keys.js'
+import { type KeyReads, readCells, readSetOnKeys, setOnKeys, unreadText } from '../src/screens/set-on-keys.js'
 
 const names: KeyNames = {
   lamps: new Map(),
@@ -11,12 +11,14 @@ const names: KeyNames = {
   groups: new Map([[3, 'hall']]),
   scenes: new Map(),
   channels: new Map(),
+  rooms: new Map([[1, 'bedroom']]),
 }
 const hall = { scope: 'group', adapter_id: 0, id: 3 } as const
 const set = (instance: number, gesture: string, action: KeyRow['action']): KeyRow => ({
   instance,
   gesture,
   action,
+  room: null,
   events_ready: true,
   without_controller: null,
   rules: [],
@@ -68,4 +70,16 @@ test('a button that cannot be read is named, and the others are listed', async (
   assert.deepEqual(found.devices.map(({ short }) => short), [4])
   assert.equal(unreadText(found.unread), 'The keys of SA 2 could not be read.')
   assert.equal(unreadText([]), null)
+})
+
+test('a key of a room is listed by the room', async () => {
+  const rows = [{ ...set(1, 'short_press', { kind: 'all_off' }), room: { room_id: 1, verb: 'toggle' as const } }]
+  assert.deepEqual(setOnKeys((await readSetOnKeys([button(2)], world('spare', rows))).devices, names).map(({ does }) => does), ['Room light, bedroom'])
+})
+
+test('only the asked rows are read, and the keys of a device are named without them', async () => {
+  const ruled = { ...set(1, 'short_press', null), rules: ['guests'] }
+  assert.deepEqual((await readSetOnKeys([button(2)], world('spare', [ruled]))).devices, [])
+  assert.equal((await readSetOnKeys([button(2)], world('spare', [ruled]), (row) => row.rules.length > 0)).devices.length, 1)
+  assert.deepEqual((await readCells(button(2), world('spare', []))).map(({ title }) => title), ['Knob', 'Push', 'K4'])
 })

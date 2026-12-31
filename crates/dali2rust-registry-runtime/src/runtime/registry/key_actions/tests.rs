@@ -5,7 +5,8 @@ use dali2rust_domain::dali::dev103::{button_filter, instance_type, magnitude_fil
 use dali2rust_domain::key_actions::standin::{standin_of, with_standin};
 use dali2rust_domain::key_actions::{action_bytes, action_chunks, KeyCommands, KeyEffect, KeyStep, KeyVerb, MAX_KEY_STEPS, MAX_KEY_TARGETS};
 use dali2rust_domain::registry::HaPublishReadPort;
-use dali2rust_platform::slice_store::SliceKey;
+use dali2rust_platform::slice_store::{SliceKey, SliceStore};
+use dali2rust_test_support::write_slice;
 
 use super::super::buttons::Relisted;
 use super::super::buttons::tests::{booted, button, scanned, store_with, store_with_a_button, NEW, OLD};
@@ -20,6 +21,8 @@ const PRESS: u8 = ButtonEvent::ShortPress.code() as u8;
 const HOLD: u8 = ButtonEvent::LongPressStart.code() as u8;
 const SHORT: KeyGesture = KeyGesture::Button(ButtonEvent::ShortPress);
 const SAVE: u64 = 71;
+const IN_THE_HALL: KeyRoom = KeyRoom { room_id: 7, verb: RoomVerb::Toggle };
+const IN_THE_BATH: KeyRoom = KeyRoom { room_id: 8, verb: RoomVerb::Toggle };
 
 fn at((registry_adapter_id, short_address): DeviceKey, instance_number: u8, gesture: u8) -> KeyAddress {
     KeyAddress { registry_adapter_id, short_address, instance_number, gesture }
@@ -33,12 +36,25 @@ fn toggle(group: u8) -> KeyAction {
 }
 
 fn hold(store: &RegistryStore, corr: u64, key: KeyAddress, action: Option<&KeyAction>) -> Result<(), Refusal> {
+    hold_for(store, corr, key, action, None)
+}
+
+fn hold_for(store: &RegistryStore, corr: u64, key: KeyAddress, action: Option<&KeyAction>, room: Option<KeyRoom>) -> Result<(), Refusal> {
     let bytes = action.map(action_bytes).unwrap_or_default();
     for (index, chunk) in action_chunks(&bytes) {
         store.stage_key_action(corr, index, &chunk);
     }
     let total_len = u16::try_from(bytes.len()).expect("fits");
-    store.hold_key_action(corr, &KeyActionCommitCommand { key, total_len, awaits_the_button: true, own_standin: false })
+    store.hold_key_action(corr, &KeyActionCommitCommand { key, total_len, awaits_the_button: true, own_standin: false, room })
+}
+
+fn save_for(store: &RegistryStore, key: KeyAddress, room: KeyRoom) {
+    hold_for(store, SAVE, key, Some(&toggle(2)), Some(room)).expect("held");
+    store.settle_key_action(SAVE).expect("the save is there");
+}
+
+const fn stored_room(key: KeyAddress, room: KeyRoom) -> PersistableKeyRoom {
+    PersistableKeyRoom { key, room_id: room.room_id, verb: room.verb.code() }
 }
 
 fn save(store: &RegistryStore, key: KeyAddress, action: Option<&KeyAction>) -> Option<DeviceKey> {
@@ -95,7 +111,7 @@ fn a_save_that_came_incomplete_or_for_an_unknown_device_is_refused() {
     store.stage_key_action(SAVE, 2, &chunks[2]);
     store.stage_key_action(SAVE, 1, &chunks[1]);
     let total_len = u16::try_from(bytes.len()).expect("fits");
-    let commit = KeyActionCommitCommand { key: hold_key, total_len, awaits_the_button: true, own_standin: false };
+    let commit = KeyActionCommitCommand { key: hold_key, total_len, awaits_the_button: true, own_standin: false, room: None };
     assert_eq!(store.hold_key_action(SAVE, &commit), Err((ErrorCode::Conflict, SAVE_INCOMPLETE)));
     assert_eq!(hold(&store, SAVE, hold_key, Some(&widest())), Ok(()));
     assert_eq!(hold(&store, SAVE + 1, at(NEW, 0, PRESS), Some(&toggle(1))).map_err(|refusal| refusal.0), Err(ErrorCode::NotFound));
@@ -451,7 +467,11 @@ fn encoded(version: u32, keys: Vec<PersistableKeyAction>) -> Vec<u8> {
 }
 
 fn encoded_with(version: u32, keys: Vec<PersistableKeyAction>, indicators: Vec<PersistableKeyIndicator>) -> Vec<u8> {
-    encode_persistence_blob(&PersistenceEnvelope { version, data: PersistableKeyActionsSlice { keys, indicators } }).expect("encode")
+    encoded_whole(version, PersistableKeyActionsSlice { keys, indicators, rooms: Vec::new() })
+}
+
+fn encoded_whole(version: u32, data: PersistableKeyActionsSlice) -> Vec<u8> {
+    encode_persistence_blob(&PersistenceEnvelope { version, data }).expect("encode")
 }
 
 fn row(key: KeyAddress, action: KeyAction) -> PersistableKeyAction {
@@ -467,7 +487,8 @@ fn the_fullest_slice_fits_its_slot_and_every_save_fits_its_stage() {
     let full = vec![row(KeyAddress::WORST, widest()); MAX_KEY_ACTIONS];
     let shows = KeyIndicatorShows::Own { channel: Some(u8::MAX) };
     let indicators = vec![PersistableKeyIndicator { key: KeyAddress::WORST, shows }; MAX_KEY_INDICATORS];
-    let bytes = encoded_with(KEY_ACTIONS_SLICE_VERSION, full, indicators).len();
+    let rooms = vec![PersistableKeyRoom { key: KeyAddress::WORST, room_id: u8::MAX, verb: u8::MAX }; MAX_KEY_ACTIONS];
+    let bytes = encoded_whole(KEY_ACTIONS_SLICE_VERSION, PersistableKeyActionsSlice { keys: full, indicators, rooms }).len();
     assert!(bytes <= dali2rust_bsp::slice_layout::KEY_ACTIONS_SLOT_PAYLOAD_BYTES as usize, "{bytes} B");
 }
 
@@ -479,9 +500,11 @@ fn the_stored_shape_is_pinned_to_its_version() {
         row(at(OLD, 1, PRESS), KeyAction { targets: vec![KeyTarget::Channel(3)], effect: night }),
     ];
     let shared = PersistableKeyIndicator { key: at(OLD, 1, PRESS), shows: KeyIndicatorShows::Own { channel: Some(4) } };
-    let bytes = encoded_with(KEY_ACTIONS_SLICE_VERSION, rows, vec![shared]);
+    let rooms = vec![stored_room(at(OLD, 1, PRESS), IN_THE_HALL)];
+    let bytes = encoded_whole(KEY_ACTIONS_SLICE_VERSION, PersistableKeyActionsSlice { keys: rows, indicators: vec![shared], rooms });
     let expected = [
-        1, 2, 0, 5, 0, 2, 1, 1, 0, 2, 0, 0, 1, 0, 5, 1, 2, 1, 3, 3, 8, 0, 9, 0xE4, 10, 0xA4, 3, 1, 1, 0, 5, 1, 2, 1, 1, 4,
+        1, 2, 0, 5, 0, 2, 1, 1, 0, 2, 0, 0, 1, 0, 5, 1, 2, 1, 3, 3, 8, 0, 9, 0xE4, 10, 0xA4, 3, 1, 1, 0, 5, 1, 2, 1, 1, 4, 1, 0, 5,
+        1, 2, 7, 0,
     ];
     assert_eq!((KEY_ACTIONS_SLICE_VERSION, bytes.as_slice()), (1, &expected[..]), "a new shape needs a new version");
 }
@@ -628,4 +651,108 @@ fn a_slice_with_an_impossible_or_doubled_indicator_is_refused() {
     assert!(read(vec![good]));
     assert!(!read(vec![by_a_turn]));
     assert!(!read(vec![good, other_gesture]), "one key, one indicator");
+}
+
+#[test]
+fn a_key_leads_its_room_until_it_is_saved_without_one() {
+    let store = store_with_a_button(OLD);
+    let key = at(OLD, 1, PRESS);
+    save_for(&store, key, IN_THE_HALL);
+    assert_eq!(store.key_rooms(), [(key, IN_THE_HALL)]);
+    assert_eq!(store.key_action(&key), Some(toggle(2)), "the button and an older build act by it");
+    save_for(&store, key, IN_THE_BATH);
+    assert_eq!(store.key_rooms(), [(key, IN_THE_BATH)]);
+    save(&store, key, Some(&toggle(2)));
+    assert_eq!((store.key_rooms(), store.key_action(&key)), (Vec::new(), Some(toggle(2))));
+    let dims = KeyRoom { verb: RoomVerb::DimAlternate, ..IN_THE_HALL };
+    let refused = Err((ErrorCode::InvalidValue, KEY_ACTION_REFUSED));
+    assert_eq!(hold_for(&store, SAVE, key, Some(&toggle(2)), Some(dims)), refused);
+}
+
+#[test]
+fn a_button_that_moved_brings_its_rooms_with_it() {
+    let store = store_with_a_button(OLD);
+    save_for(&store, at(OLD, 1, PRESS), IN_THE_HALL);
+    scanned(&store, NEW);
+    store.apply_button_read(NEW, Some(button(8)));
+    assert_eq!(store.key_rooms(), [(at(NEW, 1, PRESS), IN_THE_HALL)]);
+    store.apply_button_read(NEW, Some(other_button()));
+    assert_eq!(store.key_rooms(), [], "another button at its address leads no room");
+}
+
+#[test]
+fn a_room_that_goes_takes_its_keys_and_the_saves_on_their_way() {
+    let store = store_with_a_button(OLD);
+    save_for(&store, at(OLD, 1, PRESS), IN_THE_HALL);
+    save_for(&store, at(OLD, 2, PRESS), IN_THE_BATH);
+    save(&store, at(OLD, 3, PRESS), Some(&toggle(3)));
+    hold_for(&store, SAVE, at(OLD, 4, PRESS), Some(&toggle(2)), Some(IN_THE_HALL)).expect("held");
+    store.dirty.take_key_actions_dirty();
+    assert_eq!(Vec::from_iter(store.forget_room_keys(IN_THE_HALL.room_id)), [OLD]);
+    assert!(store.dirty.take_key_actions_dirty(), "a restart would bring the keys back");
+    let left: Vec<u8> = store.key_actions().iter().map(|(key, _)| key.instance_number).collect();
+    assert_eq!((left, store.key_rooms()), (vec![2, 3], vec![(at(OLD, 2, PRESS), IN_THE_BATH)]));
+    assert_eq!(store.settle_key_action(SAVE), Err(Dropped));
+    let revision = store.key_actions_revision();
+    assert!(store.forget_room_keys(IN_THE_HALL.room_id).is_empty());
+    assert_eq!(store.key_actions_revision(), revision, "nothing is left to forget");
+}
+
+#[test]
+fn a_button_that_was_away_when_its_room_went_comes_back_without_that_key() {
+    let store = store_with_a_button(OLD);
+    save_for(&store, at(OLD, 1, PRESS), IN_THE_HALL);
+    save_for(&store, at(OLD, 2, PRESS), IN_THE_BATH);
+    store.apply_button_read(OLD, Some(other_button()));
+    assert_eq!(store.key_rooms(), []);
+    assert!(store.forget_room_keys(IN_THE_HALL.room_id).is_empty(), "no key of a button on the line has moved");
+    store.apply_button_read(OLD, Some(button(8)));
+    assert_eq!(store.key_rooms(), [(at(OLD, 2, PRESS), IN_THE_BATH)]);
+    assert_eq!(store.key_action(&at(OLD, 1, PRESS)), None);
+}
+
+#[test]
+fn a_slice_written_before_the_rooms_is_read_and_a_strange_room_is_refused() {
+    let keys = vec![row(at(OLD, 1, PRESS), toggle(2)), row(at(OLD, 2, PRESS), toggle(3))];
+    let shared = PersistableKeyIndicator { key: at(OLD, 1, PRESS), shows: KeyIndicatorShows::Light };
+    let whole = |rooms| encoded_whole(
+        KEY_ACTIONS_SLICE_VERSION,
+        PersistableKeyActionsSlice { keys: keys.clone(), indicators: vec![shared], rooms },
+    );
+    let mut before = whole(Vec::new());
+    assert_eq!(before.pop(), Some(0), "an empty list of rooms");
+    let read = decode_key_actions(&before).expect("the older slice");
+    assert_eq!((read.keys.len(), read.indicators.len(), read.rooms.len()), (2, 1, 0));
+    let of = |instance, room| stored_room(at(OLD, instance, PRESS), room);
+    assert_eq!(decode_key_actions(&whole(vec![of(1, IN_THE_HALL), of(2, IN_THE_HALL)])).expect("read").rooms.len(), 2);
+    let nowhere = KeyRoom { room_id: 0, ..IN_THE_HALL };
+    for strange in [vec![of(3, IN_THE_HALL)], vec![of(1, nowhere)], vec![of(1, IN_THE_HALL), of(1, IN_THE_BATH)]] {
+        assert!(decode_key_actions(&whole(strange.clone())).is_err(), "{strange:?}");
+    }
+}
+
+#[test]
+fn a_verb_of_a_newer_build_leaves_its_key_the_ordinary_action_and_the_others_their_rooms() {
+    assert_eq!(RoomVerb::ALL.map(RoomVerb::code), [0, 1, 2, 3, 4], "the verbs of the stored keys");
+    let keys = vec![row(at(OLD, 1, PRESS), toggle(2)), row(at(OLD, 2, PRESS), toggle(3))];
+    let later = PersistableKeyRoom { verb: u8::MAX, ..stored_room(at(OLD, 1, PRESS), IN_THE_HALL) };
+    let rooms = vec![later, stored_room(at(OLD, 2, PRESS), IN_THE_BATH)];
+    let slices = ProbeStore::default();
+    let bytes = encoded_whole(KEY_ACTIONS_SLICE_VERSION, PersistableKeyActionsSlice { keys, indicators: Vec::new(), rooms });
+    write_slice(&slices, SliceKey::KeyActions, &bytes);
+    let store = booted(&slices);
+    assert_eq!(store.key_rooms(), [(at(OLD, 2, PRESS), IN_THE_BATH)]);
+    assert_eq!(store.key_action(&at(OLD, 1, PRESS)), Some(toggle(2)));
+}
+
+#[test]
+fn an_older_firmware_reads_the_keys_of_a_room_as_ordinary_ones() {
+    let slices = ProbeStore::default();
+    let store = store_with_a_button(OLD);
+    save_for(&store, at(OLD, 1, PRESS), IN_THE_HALL);
+    store.flush_dirty_slices(&slices);
+    let bytes = slices.load(SliceKey::KeyActions).expect("written");
+    let older: KeyActionsBeforeRoomsSlice = decode_versioned_slice(&bytes, KEY_ACTIONS_SLICE_VERSION).expect("read by an older build");
+    let actions: Vec<_> = older.keys.into_iter().map(|row| (row.key, row.action)).collect();
+    assert_eq!(actions, [(at(OLD, 1, PRESS), toggle(2))]);
 }

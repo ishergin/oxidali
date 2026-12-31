@@ -130,4 +130,5 @@ pub const DOCUMENTED_ACTION_KINDS: &[&str] = &[
     "log",
     "stat_count",
     "cluster_scene_recall",
+    "room_light",
 ];

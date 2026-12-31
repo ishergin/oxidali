@@ -23,6 +23,7 @@ fn world(groups: &[(u8, u64)]) -> RoomLamps {
     let mut adapter = AdapterLamps { known: u64::MAX, ..AdapterLamps::default() };
     for (group, members) in groups {
         adapter.groups[usize::from(*group)] = *members;
+        adapter.in_effect[usize::from(*group)] = *members;
     }
     RoomLamps { adapters: vec![adapter] }
 }
@@ -196,12 +197,13 @@ fn the_table_ends_at_its_limits() {
     let lamps = world(&[]);
     let mut full = Rooms::default();
     for id in FIRST_ROOM_ID..=LAST_ROOM_ID {
-        assert_eq!(full.free_id(), Ok(id));
+        assert_eq!(full.free_id(|_| false), Ok(id));
         full = full.with(id, room(&format!("room {id}"), &[]), &lamps).expect("fits");
     }
-    assert_eq!(full.free_id(), Err(RoomRefusal::TooManyRooms));
+    assert_eq!(full.free_id(|_| false), Err(RoomRefusal::TooManyRooms));
     assert_eq!(full.with(LAST_ROOM_ID + 1, room("one more", &[]), &lamps).expect_err("refused"), RoomRefusal::TooManyRooms);
-    assert_eq!(full.without(7, &lamps).free_id(), Ok(7));
+    assert_eq!(full.without(7, &lamps).free_id(|_| false), Ok(7));
+    assert_eq!(full.without(7, &lamps).free_id(|id| id == 7), Err(RoomRefusal::TooManyRooms), "a key still leads there");
 
     let two = RoomLamps { adapters: vec![AdapterLamps { known: u64::MAX, ..AdapterLamps::default() }; 3] };
     let of = |adapter_id: u8, count: u8| -> Vec<RoomTarget> { (0..count).map(|id| RoomTarget::Lamp { adapter_id, id }).collect() };

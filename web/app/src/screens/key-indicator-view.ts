@@ -61,10 +61,11 @@ export function shownText(lit: boolean | null): string {
   return lit ? 'lit now' : 'dark now'
 }
 
-const TURNS_IT_OFF: ReadonlySet<KeyAction['kind'] | undefined> = new Set(['toggle', 'night', 'off', 'all_off'] as const)
+const TURNS_IT_OFF: ReadonlySet<string | undefined> = new Set(['toggle', 'night', 'off', 'all_off'])
 
-export function lightHint(action: KeyAction | null | undefined): string {
-  const means = TURNS_IT_OFF.has(action?.kind) ? 'Lit means that the next press turns the light off.' : 'Lit means that the light is on.'
+export function lightHint(row: Pick<KeyRow, 'action' | 'room'> | undefined): string {
+  const { action = null, room = null } = row ?? {}
+  const means = TURNS_IT_OFF.has(room?.verb ?? action?.kind) ? 'Lit means that the next press turns the light off.' : 'Lit means that the light is on.'
   return followed(action).length > 1 ? `${means} The first one whose state is known decides.` : means
 }
 

@@ -5,7 +5,7 @@ mod scene;
 mod state;
 
 use dali2rust_rules_model::limits::MAX_INSTANCE_GROUP;
-use dali2rust_rules_model::{Action, HclAction, InputAction, InputRef};
+use dali2rust_rules_model::{Action, HclAction, InputAction, InputRef, RoomAction};
 
 use super::eval::Unevaluable;
 use super::exec::{ExecEnv, Job};
@@ -38,6 +38,7 @@ pub(crate) fn act(env: &mut ExecEnv<'_>, job: &mut Job, action: &Action) -> Acte
         Action::Scene(scene) => scene::act(env, job, scene),
         Action::ClusterScene(scene) => cluster::scene(env, job, scene),
         Action::Hcl(hcl) => Ok(Some(hcl_effect(hcl))),
+        Action::Room(RoomAction::Light { room, verb }) => Ok(Some(Effect::RoomLight { room: room.clone(), verb: *verb })),
         Action::Input(input) => input_effect(env, job, input),
         Action::Flow(flow) => state::timer(env, job, flow),
         Action::State(state) => state::act(env, job, state),

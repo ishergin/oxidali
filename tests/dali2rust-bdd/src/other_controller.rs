@@ -4,7 +4,7 @@ use dali2rust_adapters::{HttpTestPorts, PollerConfig};
 use dali2rust_mqtt_runtime::MockMqttClient;
 use dali2rust_platform::net::{node_name, NetworkLink};
 use dali2rust_platform::slice_store::SliceStore;
-use dali2rust_test_support::{MockNetworkLink, UnreadableSlices};
+use dali2rust_test_support::{MockNetworkLink, SkippingClock, UnreadableSlices};
 
 use crate::button_wire::{ButtonWire, ControllerSeat};
 use crate::served_stack::ServedStack;
@@ -28,14 +28,15 @@ pub struct OtherController {
     line: Arc<Mutex<ButtonWire>>,
     seat: usize,
     board: Option<Board>,
+    clock: Arc<SkippingClock>,
     slices: Arc<UnreadableSlices>,
     face: Option<Face>,
     stack: Option<ServedStack>,
 }
 
 impl OtherController {
-    pub(crate) fn new(line: Arc<Mutex<ButtonWire>>, seat: usize, board: Option<Board>) -> Self {
-        Self { line, seat, board, slices: Arc::default(), face: None, stack: None }
+    pub(crate) fn new(line: Arc<Mutex<ButtonWire>>, seat: usize, board: Option<Board>, clock: Arc<SkippingClock>) -> Self {
+        Self { line, seat, board, clock, slices: Arc::default(), face: None, stack: None }
     }
 
     pub(crate) fn line(&self) -> MutexGuard<'_, ButtonWire> {
@@ -64,6 +65,7 @@ impl OtherController {
             mqtt_client: Some(bundle),
             network_link: self.board.map(link),
             poller_config: PollerConfig::default(),
+            clock: Some(Arc::clone(&self.clock) as _),
             cluster: self.board.zip(cluster).map(|(board, rig)| rig.next_boot_at(board.address)),
             ..HttpTestPorts::default()
         };

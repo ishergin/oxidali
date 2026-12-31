@@ -677,7 +677,7 @@ mod answer_riders {
 
 mod lost_fact_riders {
     use dali2rust_bus::{BusConfig, BusHost, BusId};
-    use dali2rust_contracts::msg::{DaliTargetScope, LightSetpoint, PowerState, RuntimeSource};
+    use dali2rust_contracts::msg::{DaliTargetScope, LevelSource, LightSetpoint, PowerState, RuntimeSource};
     use dali2rust_test_support::hold_the_events_ingress_full;
 
     use super::super::publish::Answer;
@@ -695,7 +695,7 @@ mod lost_fact_riders {
         let (_host, publisher, ()) = BusHost::spawn(config, |_| {});
         let counters = DaliWorkerCounters::default();
         let setpoint = LightSetpoint { power: PowerState::On, level: Some(1), color: None };
-        let provenance = Provenance { source: RuntimeSource::Api, hold_hcl: true };
+        let provenance = Provenance { source: RuntimeSource::Api, hold_hcl: true, level_source: LevelSource::Told };
         let applied = target_state_applied_event(0, DaliTargetScope::Short, None, Some(SHORT), None, &setpoint, provenance);
         let _ingress = hold_the_events_ingress_full(&publisher);
         let answer = Answer { correlation_id: CARRIER, riders: &RIDERS };

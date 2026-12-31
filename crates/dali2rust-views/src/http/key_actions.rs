@@ -1,11 +1,11 @@
 use std::io::{self, Write};
 
-use dali2rust_contracts::msg::KeyAddress;
+use dali2rust_contracts::msg::{KeyAddress, KeyRoom, RoomVerb};
 use dali2rust_domain::key_actions::indicator::KeyPlace;
 use dali2rust_domain::key_actions::save::KeyNow;
 use dali2rust_domain::key_actions::standin::Standin;
 use dali2rust_domain::key_actions::{KeyAction, KeyCommands, KeyEffect, KeyGesture, KeyStep, KeyTarget, KeyVerb};
-use serde::Serialize;
+use serde::{Serialize, Serializer};
 
 use super::button_settings::ButtonStandinDto;
 use super::key_indicators::KeyIndicatorDto;
@@ -38,9 +38,17 @@ pub struct KeyDto {
     pub instance: u8,
     pub gesture: &'static str,
     pub action: Option<KeyActionDto>,
+    pub room: Option<KeyRoomDto>,
     pub events_ready: bool,
     pub without_controller: Option<WithoutControllerDto>,
     pub rules: Vec<String>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+pub struct KeyRoomDto {
+    pub room_id: u8,
+    #[serde(serialize_with = "verb_by_its_name")]
+    pub verb: RoomVerb,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -105,6 +113,14 @@ pub struct KeyStepDto {
     pub pause_ms: Option<u16>,
 }
 
+const ROOM_VERBS: [(&str, RoomVerb); 5] = [
+    ("toggle", RoomVerb::Toggle),
+    ("on", RoomVerb::On),
+    ("off", RoomVerb::Off),
+    ("usual_on", RoomVerb::UsualOn),
+    ("dim", RoomVerb::DimAlternate),
+];
+
 const PLAIN_VERBS: [(&str, KeyVerb); 11] = [
     ("off", KeyVerb::Off),
     ("last_active", KeyVerb::LastActive),
@@ -133,6 +149,7 @@ impl KeyDto {
             instance: key.instance_number,
             gesture: gesture.name(),
             action: now.action.as_ref().map(KeyActionDto::from),
+            room: now.room.map(|KeyRoom { room_id, verb }| KeyRoomDto { room_id, verb }),
             events_ready: now.events_are_ready(gesture),
             without_controller,
             rules,
@@ -214,8 +231,19 @@ impl From<KeyStep> for KeyStepDto {
     }
 }
 
+pub(super) fn verb_by_its_name<S: Serializer>(verb: &RoomVerb, serializer: S) -> Result<S::Ok, S::Error> {
+    serializer.serialize_str(ROOM_VERBS.iter().find(|(_, named)| named == verb).map_or("", |(name, _)| name))
+}
+
 fn clock(minute: u16) -> String {
     format!("{:02}:{:02}", minute / MINUTES_PER_HOUR, minute % MINUTES_PER_HOUR)
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NoRoomAction {
+    Unknown,
+    NothingToDo,
+    Unreadable,
 }
 
 pub trait KeyActionsHttpState: Send + Sync {
@@ -223,6 +251,8 @@ pub trait KeyActionsHttpState: Send + Sync {
     fn key(&self, key: &KeyAddress, gesture: KeyGesture) -> Option<KeyDetailDto>;
     fn now(&self, key: &KeyAddress, gesture: KeyGesture) -> KeyNow;
     fn standin_of(&self, adapter_id: u8, action: &KeyAction) -> Option<Standin>;
+    fn room_action(&self, room: &KeyRoom) -> Result<KeyAction, NoRoomAction>;
+    fn own_node(&self) -> u8;
     fn indicators(&self, adapter_id: u8, short_address: u8) -> Vec<KeyIndicatorDto>;
 
     fn indicator(&self, key: &KeyPlace) -> KeyIndicatorDto {

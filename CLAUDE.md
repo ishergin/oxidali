@@ -77,7 +77,8 @@ Detail: [01](documentation/architecture/01-overview.md).
 - `dali2rust-rules-lang` — the one rule compiler, source text → model; no printer.
 - `dali2rust-rules-runtime` — rules store, worker and engine; stores and persists the
   source text and hands it to `dyn RuleCompiler`, never parses it.
-- `dali2rust-rooms-runtime` — the table of the rooms: store, slice and its only writer (ADR-040).
+- `dali2rust-rooms-runtime` — the table of the rooms: store, slice, its only writer, and the
+  executor that lights and puts out the rooms by it (ADR-040).
 - `dali2rust-redundancy-runtime` — active/standby arbitration, config pull (ADR-018).
 - `dali2rust-ota-runtime` — firmware update over the network (ADR-024).
 - `dali2rust-button-update-runtime` — the package of the buttons' firmware, its place in
@@ -376,7 +377,7 @@ cargo run --target aarch64-apple-darwin -p dali2rust-adapters --example host_dev
   firmware's `build.rs` and reported by `/api/v1/health`, `/api/v1/controller`, Home
   Assistant and the boot log.
 - The host dev server runs the composed stack on `SimDaliTransport`; its stdin console
-  (`press`, `release`, `foreign`, `occupancy`, `unplug`, `plug`) plays the wire's other
+  (`press`, `release`, `event`, `foreign`, `occupancy`, `unplug`, `plug`) plays the wire's other
   side (ADR-014); two of them form a cluster over loopback (10 §Host dev server).
 - A change to `sdkconfig.p4.defaults` is proven only by a flash; only a wired flash
   changes `partitions-p4.csv`. Everything executable or selectable stays below 16 MB, and

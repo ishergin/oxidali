@@ -7,14 +7,14 @@ use dali2rust_api::http::handler::ApiHandler;
 use dali2rust_api::http::handlers::input_device_keys::{InputDeviceKeysHandler, InputDeviceKeysRoute};
 use dali2rust_api::http::handlers::input_devices::{InputDeviceAction, InputDeviceActionHandler, InputDeviceBus};
 use dali2rust_bus::{BusConfig, BusFrame, BusHost, BusId, BusPublisher, CorrelationIdAllocator};
-use dali2rust_contracts::msg::{BusCommandPayload, ButtonIdentity, ButtonPresence, ButtonReadout, KeyAddress, COMMAND_VARIANT_NAMES};
+use dali2rust_contracts::msg::{BusCommandPayload, ButtonIdentity, ButtonPresence, ButtonReadout, KeyAddress, KeyRoom, RoomVerb, COMMAND_VARIANT_NAMES};
 use dali2rust_domain::dali::dev103::ButtonEvent;
 use dali2rust_domain::dali::db4b::SettingsAssembly;
 use dali2rust_domain::dali::db4b::record::{Condition, PortMode, SettingsWriter, Step, Target};
 use dali2rust_domain::dali::db4b::Settings;
 use dali2rust_domain::key_actions::save::{ButtonNow, KeyNow};
 use dali2rust_domain::key_actions::standin::{with_standin, Standin};
-use dali2rust_domain::key_actions::{KeyAction, KeyGesture};
+use dali2rust_domain::key_actions::{KeyAction, KeyEffect, KeyGesture, KeyTarget};
 use dali2rust_domain::registry::ButtonSettingsCopy;
 use dali2rust_platform::clock::UnixTimeMs;
 use dali2rust_test_support::button_watch::RunningOperation;
@@ -24,13 +24,15 @@ use dali2rust_views::http::input_device_state::{
     DeviceManualConfigDto, FeedbackDto, InputButtonDto, InputDeviceDto, InputDeviceHttpState, InputDeviceSummaryDto,
     InstanceDto, InstanceManualConfigDto, InstanceRuntimeDto, ReadValueDto,
 };
-use dali2rust_views::http::key_actions::{KeyActionsHttpState, KeyDetailDto, KeyDto};
+use dali2rust_views::http::key_actions::{KeyActionsHttpState, KeyDetailDto, KeyDto, NoRoomAction};
 use dali2rust_views::http::key_indicators::KeyIndicatorDto;
 
 const SLOTS: usize = 2;
 const PUSH_BUTTON: u8 = 1;
 const NOBODY_CONFIRMS_MS: u64 = 20;
 const WAIT: Duration = Duration::from_secs(5);
+const HALL: KeyRoom = KeyRoom { room_id: 1, verb: RoomVerb::Toggle };
+const LED_BY_THE_HALL: &str = r#"{"room":{"room_id":1,"verb":"toggle"}}"#;
 const TOGGLE: &str = r#"{"action":{"kind":"toggle","targets":[{"scope":"group","adapter_id":0,"id":3}],"level":null}}"#;
 
 struct Clock;
@@ -48,6 +50,7 @@ struct Button {
     held: Option<ButtonSettingsCopy>,
     controllers_group: Option<u8>,
     fallback_armed: Option<bool>,
+    no_room_action: Option<NoRoomAction>,
 }
 
 fn unread<T>() -> ReadValueDto<T> {
@@ -168,6 +171,14 @@ impl KeyActionsHttpState for Button {
         self.alone.clone()
     }
 
+    fn room_action(&self, _room: &KeyRoom) -> Result<KeyAction, NoRoomAction> {
+        self.no_room_action.map_or_else(|| Ok(toggle(3)), Err)
+    }
+
+    fn own_node(&self) -> u8 {
+        1
+    }
+
     fn indicators(&self, _adapter_id: u8, _short_address: u8) -> Vec<KeyIndicatorDto> {
         Vec::new()
     }
@@ -202,11 +213,15 @@ fn bus_of(publisher: BusPublisher, slots: Arc<PendingConfirmationSlots>) -> Inpu
     }
 }
 
-fn a_save_nobody_confirms(taken_slots: u64) -> Refused {
-    a_save_to(Button::default(), taken_slots)
+fn toggle(group: u8) -> KeyAction {
+    KeyAction { targets: vec![KeyTarget::Group { adapter_id: 0, id: group }], effect: KeyEffect::Toggle { level: None } }
 }
 
-fn a_save_to(button: Button, taken_slots: u64) -> Refused {
+fn a_save_nobody_confirms(taken_slots: u64) -> Refused {
+    a_save_to(Button::default(), TOGGLE, taken_slots)
+}
+
+fn a_save_to(button: Button, body: &str, taken_slots: u64) -> Refused {
     let (_host, publisher, (commands, confirmations)) = BusHost::spawn(BusConfig::default(), |reg| {
         (reg.subscribe_commands(16, COMMAND_VARIANT_NAMES), reg.subscribe_confirmations(4))
     });
@@ -220,9 +235,9 @@ fn a_save_to(button: Button, taken_slots: u64) -> Refused {
     let handler = InputDeviceKeysHandler::new(bus, Arc::clone(&button) as _, button, InputDeviceKeysRoute::Put);
     let path = [("adapter_id", "0"), ("short_address", "5"), ("instance_number", "0"), ("gesture", "short_press")];
     let path = path.into_iter().map(|(name, value)| (name.to_owned(), value.to_owned())).collect();
-    let answer = handler.handle_request("PUT", "", TOGGLE.as_bytes(), &path);
+    let answer = handler.handle_request("PUT", "", body.as_bytes(), &path);
     let mut seen = Vec::new();
-    let refused_before_the_bus = answer.status == 409;
+    let refused_before_the_bus = matches!(answer.status, 409 | 422) || answer.status == 503 && taken_slots == 0;
     while !refused_before_the_bus && seen.last().is_none_or(|(_, name)| *name != "release") {
         seen.push(next_command(&commands, WAIT).expect("the save is released"));
     }
@@ -248,8 +263,8 @@ fn off() -> Standin {
     Standin { repeats: false, condition: Condition::Always, lit: vec![Step::Off(Target::Group(3))], dark: Vec::new(), back: None }
 }
 
-fn refused_on(settings: Settings) -> Refused {
-    let alone = ButtonNow {
+fn button_with(settings: Settings) -> ButtonNow {
+    ButtonNow {
         generation: 1,
         settings,
         controllers_group: None,
@@ -258,9 +273,13 @@ fn refused_on(settings: Settings) -> Refused {
         follower: None,
         loses_targets: false,
         names_an_unknown_lamp: false,
-    };
+    }
+}
+
+fn refused_on(settings: Settings) -> Refused {
+    let alone = button_with(settings);
     let button = Button { now: KeyNow { button: Some(alone), ..KeyNow::default() }, alone: Some(off()), ..Button::default() };
-    a_save_to(button, 0)
+    a_save_to(button, TOGGLE, 0)
 }
 
 #[test]
@@ -270,6 +289,30 @@ fn an_action_the_button_would_run_beside_the_controller_is_refused_and_names_the
     for (refused, cause) in [(factory, "no_controllers_group"), (autonomous, "button_acts_itself")] {
         assert_eq!((refused.status, refused.commands.len()), (409, 0));
         assert!(refused.body.contains(cause), "{}", refused.body);
+    }
+}
+
+#[test]
+fn a_button_that_acts_itself_keeps_the_action_of_its_room_and_takes_no_other_one() {
+    let led_by = |room: KeyRoom, no_room_action| {
+        let now = KeyNow { action: Some(toggle(4)), room: Some(room), button: Some(button_with(off_on(&[1], None))), ..KeyNow::default() };
+        a_save_to(Button { now, no_room_action, ..Button::default() }, LED_BY_THE_HALL, 0).status
+    };
+    assert_eq!(led_by(HALL, None), 504, "the table moved on since, and the button was not asked to follow it");
+    assert_eq!(led_by(HALL, Some(NoRoomAction::NothingToDo)), 504, "nor to follow a table that lights nothing now");
+    assert_eq!(led_by(KeyRoom { verb: RoomVerb::Off, ..HALL }, None), 409, "another verb is another action");
+    let ordinary = KeyNow { action: Some(toggle(4)), room: Some(HALL), ..KeyNow::default() };
+    let button = Button { now: ordinary, no_room_action: Some(NoRoomAction::NothingToDo), ..Button::default() };
+    assert_eq!(a_save_to(button, LED_BY_THE_HALL, 0).status, 422, "any other key follows the table each time it is saved");
+}
+
+#[test]
+fn a_room_that_gives_a_key_no_action_is_named_by_its_cause() {
+    let causes = [(NoRoomAction::Unknown, 422, "room.room_id"), (NoRoomAction::NothingToDo, 422, "room_has_no_light"), (NoRoomAction::Unreadable, 503, "store_failed")];
+    for (cause, status, named) in causes {
+        let refused = a_save_to(Button { no_room_action: Some(cause), ..Button::default() }, LED_BY_THE_HALL, 0);
+        assert_eq!((refused.status, refused.commands.len()), (status, 0), "{cause:?}");
+        assert!(refused.body.contains(named), "{}", refused.body);
     }
 }
 

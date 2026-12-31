@@ -57,6 +57,7 @@ fn applied(scope: DaliTargetScope, source: RuntimeSource) -> BusEventPayload {
         source,
         applied_at_mono_ms: 0,
         hold_hcl: true,
+        level_source: LevelSource::Told,
     }
     .into()
 }
@@ -274,6 +275,24 @@ fn a_colour_nobody_can_know_never_crosses_the_cluster() {
         panic!("an executed level still goes");
     };
     assert_eq!(verb, LightVerb::Setpoint(level(120)));
+}
+
+#[test]
+fn a_level_this_node_s_own_table_gave_never_leaves_for_its_neighbours() {
+    let forwarded = |level_source, setpoint| {
+        let BusEventPayload::DaliTargetStateAppliedEvent(event) = applied(DaliTargetScope::Group, RuntimeSource::Api) else {
+            unreachable!("applied builds an applied event")
+        };
+        let told = DaliTargetStateAppliedEvent { setpoint, level_source, ..event };
+        match decide(&told.into(), &settings(), &linked(true)) {
+            Some(Ok(ClusterCommandCommand { action: Action::Light { verb: LightVerb::Setpoint(sent), .. }, .. })) => sent,
+            other => panic!("{other:?}"),
+        }
+    };
+    let on = LightSetpoint { level: None, ..level(200) };
+    assert_eq!(forwarded(LevelSource::Table, level(200)), on, "each node lights by its own table");
+    assert_eq!(forwarded(LevelSource::EachLampItsOwn, on.clone()), on);
+    assert_eq!(forwarded(LevelSource::Told, level(200)), level(200));
 }
 
 #[test]

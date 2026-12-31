@@ -1,3 +1,7 @@
+use dali2rust_bsp::monotonic_clock::observation_stamp_ms;
+use dali2rust_contracts::msg::LevelSource;
+use dali2rust_domain::rooms::{ToldAs, ToldLight};
+
 use super::*;
 
 const SCENE_RECALLED: &str = "scene-recalled";
@@ -116,11 +120,11 @@ impl RecallTarget {
 
 pub(super) fn handle_recall_scene(
     controller: &mut impl DaliApplicationController,
-    read_port: &dyn RegistryReadPort,
+    env: &WorkerEnv<'_>,
     outcome: &RecallOutcome<'_>,
     command: &dali2rust_contracts::msg::DaliRecallSceneCommand,
 ) {
-    match execute_recall_scene(controller, read_port, command) {
+    match execute_recall_scene(controller, env, command) {
         Ok(target) => {
             let recalled = scene_recalled_event(outcome, command, target, None);
             if publish_closing_fact_or_fail(outcome.publisher, recalled, outcome.counters, PublishKind::Singleton, SCENE_RECALLED) {
@@ -155,10 +159,11 @@ fn fail_recall_scene(
 
 fn execute_recall_scene(
     controller: &mut impl DaliApplicationController,
-    read_port: &dyn RegistryReadPort,
+    env: &WorkerEnv<'_>,
     command: &dali2rust_contracts::msg::DaliRecallSceneCommand,
 ) -> Result<RecallTarget, SemanticDaliError> {
-    let (address, target) = recall_address(read_port, command)?;
+    let at_mono_ms = observation_stamp_ms();
+    let (address, target) = recall_address(env.read_port, command)?;
     if command.scene_id > 15 {
         return Err(SemanticDaliError::Conflict("invalid_scene_id"));
     }
@@ -169,6 +174,7 @@ fn execute_recall_scene(
             scene: command.scene_id,
         },
     )?;
+    env.just_told.note(ToldLight { adapter_id: command.registry_adapter_id, address, told: ToldAs::Scene(command.scene_id), at_mono_ms });
     Ok(target)
 }
 
@@ -198,14 +204,13 @@ fn short_recall(short_address: u8) -> Result<(DaliAddress, RecallTarget), Semant
 
 pub(super) fn handle_recall_last_active_level(
     controller: &mut impl DaliApplicationController,
-    publisher: &BusPublisher,
-    adapter_id: BusId,
+    env: &WorkerEnv<'_>,
     correlation_id: u64,
     origin: Origin,
     command: &DaliRecallLastActiveLevelCommand,
-    counters: &DaliWorkerCounters,
 ) {
-    match execute_recall_last_active_level(controller, command) {
+    let WorkerEnv { publisher, adapter_id, counters, .. } = *env;
+    match execute_recall_last_active_level(controller, env, command) {
         Ok(()) => {
             let applied = recall_last_active_applied_event(adapter_id, correlation_id, origin, command);
             if publish_closing_fact_or_fail(publisher, applied, counters, PublishKind::Singleton, "recall-last-active-applied") {
@@ -214,13 +219,7 @@ pub(super) fn handle_recall_last_active_level(
         }
         Err(error) => {
             count_failure(counters, error);
-            emit_execution_failed_with_product_error(
-                publisher,
-                correlation_id,
-                counters,
-                error.code(),
-                error.message(),
-            );
+            emit_execution_failed_with_product_error(publisher, correlation_id, counters, error.code(), error.message());
         }
     }
     counters
@@ -252,6 +251,7 @@ fn recall_last_active_applied_event(
         super::target_state::Provenance {
             source: RuntimeSource::from_origin(origin).unwrap_or(RuntimeSource::Api),
             hold_hcl: true,
+            level_source: LevelSource::Told,
         },
     );
     dali2rust_contracts::bus::event_envelope(
@@ -265,10 +265,13 @@ fn recall_last_active_applied_event(
 
 fn execute_recall_last_active_level(
     controller: &mut impl DaliApplicationController,
+    env: &WorkerEnv<'_>,
     command: &DaliRecallLastActiveLevelCommand,
 ) -> Result<(), SemanticDaliError> {
+    let at_mono_ms = observation_stamp_ms();
     let address = recall_last_active_address(command)?;
     send_standard(controller, address, StandardCommand::GoToLastActiveLevel)?;
+    env.just_told.note(ToldLight { adapter_id: command.registry_adapter_id, address, told: ToldAs::Lit, at_mono_ms });
     Ok(())
 }
 

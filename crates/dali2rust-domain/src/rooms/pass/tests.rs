@@ -1,0 +1,184 @@
+use super::super::{AdapterLamps, Room, RoomLamp, FIRST_ROOM_ID};
+use super::*;
+
+const SECOND: u16 = 1_000;
+
+const fn lamp(id: u8) -> RoomTarget {
+    RoomTarget::Lamp { adapter_id: 0, id }
+}
+
+const fn group(id: u8) -> RoomTarget {
+    RoomTarget::Group { adapter_id: 0, id }
+}
+
+fn row(target: RoomTarget, usual: Option<u8>) -> RoomRow {
+    RoomRow { target, usual, night: Some(1), pause_ms: None }
+}
+
+fn world(groups: &[(u8, &[u8])]) -> RoomLamps {
+    let mut adapter = AdapterLamps { known: u64::MAX, ..AdapterLamps::default() };
+    for (id, members) in groups {
+        adapter.groups[usize::from(*id)] = members.iter().fold(0, |all, lamp| all | 1 << lamp);
+    }
+    adapter.in_effect = adapter.groups;
+    RoomLamps { adapters: vec![adapter] }
+}
+
+fn set(lamps: &[u8]) -> LampSet {
+    lamps.iter().fold(LampSet::default(), |all, id| all.or(&world(&[]).lit_by(lamp(*id))))
+}
+
+fn seen(lit: &[u8]) -> Sight {
+    Sight { lit: set(lit), ..Sight::default() }
+}
+
+fn room_of(rows: Vec<RoomRow>) -> Room {
+    Room { pause_ms: SECOND, rows, ..Room::named("Hall") }
+}
+
+fn light(room: Room, lamps: &RoomLamps) -> RoomLight {
+    let rooms = Rooms::default().with(FIRST_ROOM_ID, room, lamps).expect("the room is taken");
+    RoomLight::of(&rooms, FIRST_ROOM_ID, lamps).expect("the room is there")
+}
+
+fn three_lamps() -> Room {
+    room_of(vec![row(lamp(1), Some(10)), row(lamp(2), Some(20)), row(lamp(3), Some(30))])
+}
+
+fn told(commands: &[TimedCommand]) -> Vec<(u32, RoomTarget, Option<u8>)> {
+    commands.iter().map(|one| (one.after_ms, one.target, one.level)).collect()
+}
+
+fn on(light: &RoomLight, lit: &[u8]) -> Vec<(u32, RoomTarget, Option<u8>)> {
+    told(&light.turned_on(Column::Usual, &seen(lit)))
+}
+
+fn off(light: &RoomLight, lit: &[u8]) -> Vec<(u32, RoomTarget, Option<u8>)> {
+    told(&light.turned_off(&seen(lit)))
+}
+
+#[test]
+fn a_dark_room_lights_down_the_list_and_goes_dark_up_it() {
+    let room = light(three_lamps(), &world(&[]));
+    assert_eq!(on(&room, &[]), [(0, lamp(1), Some(10)), (1_000, lamp(2), Some(20)), (2_000, lamp(3), Some(30))]);
+    assert_eq!(off(&room, &[1, 2, 3]), [(0, lamp(3), None), (1_000, lamp(2), None), (2_000, lamp(1), None)]);
+    let same = light(Room { off_order: OffOrder::Same, ..three_lamps() }, &world(&[]));
+    assert_eq!(off(&same, &[1, 2, 3]), [(0, lamp(1), None), (1_000, lamp(2), None), (2_000, lamp(3), None)]);
+}
+
+#[test]
+fn a_pause_of_a_row_belongs_to_the_gap_below_it_in_both_directions() {
+    for (own, expected) in [(Some(0), 0), (Some(5_000), 5_000), (None, 1_000)] {
+        let mut room = three_lamps();
+        room.rows[0].pause_ms = own;
+        let room = light(room, &world(&[]));
+        assert_eq!(on(&room, &[]).iter().map(|one| one.0).collect::<Vec<_>>(), [0, expected, expected + 1_000]);
+        assert_eq!(off(&room, &[1, 2, 3]).iter().map(|one| one.0).collect::<Vec<_>>(), [0, 1_000, 1_000 + expected]);
+    }
+}
+
+#[test]
+fn a_row_with_nothing_to_do_is_passed_over_with_its_pause() {
+    let mut room = three_lamps();
+    room.rows[0].pause_ms = Some(300);
+    room.rows[1] = RoomRow { usual: None, pause_ms: Some(7_000), ..room.rows[1].clone() };
+    let room = light(room, &world(&[]));
+    assert_eq!(on(&room, &[]), [(0, lamp(1), Some(10)), (300, lamp(3), Some(30))]);
+    assert_eq!(off(&room, &[1, 3]), [(0, lamp(3), None), (300, lamp(1), None)]);
+}
+
+#[test]
+fn a_lit_lamp_takes_its_level_at_once_and_one_that_stays_off_goes_first() {
+    let mut room = three_lamps();
+    room.rows[2].usual = None;
+    let room = light(room, &world(&[]));
+    assert_eq!(on(&room, &[2, 3]), [(0, lamp(3), None), (0, lamp(2), Some(20)), (0, lamp(1), Some(10))]);
+    assert_eq!(on(&room, &[1]), [(0, lamp(1), Some(10)), (0, lamp(2), Some(20))]);
+    let nobody_knows = Sight { unknown: set(&[3]), ..Sight::default() };
+    let lit = [(0, lamp(3), None), (0, lamp(1), Some(10)), (1_000, lamp(2), Some(20))];
+    assert_eq!(told(&room.turned_on(Column::Usual, &nobody_knows)), lit, "it may be lit, and the table wants it dark");
+}
+
+#[test]
+fn a_group_is_one_command_unless_a_lamp_of_it_has_a_row_of_its_own() {
+    let lamps = world(&[(3, &[4, 5, 6])]);
+    let whole = light(room_of(vec![row(lamp(1), Some(10)), row(group(3), Some(50))]), &lamps);
+    assert_eq!(on(&whole, &[]), [(0, lamp(1), Some(10)), (1_000, group(3), Some(50))]);
+    assert_eq!(off(&whole, &[5]), [(0, group(3), None)]);
+    let apart = light(room_of(vec![row(group(3), Some(50)), row(lamp(5), Some(90))]), &lamps);
+    assert_eq!(on(&apart, &[]), [(0, lamp(4), Some(50)), (0, lamp(6), Some(50)), (1_000, lamp(5), Some(90))]);
+}
+
+#[test]
+fn the_lit_lamps_of_a_group_do_not_wait_for_its_turn() {
+    let room = light(room_of(vec![row(lamp(1), Some(10)), row(group(3), Some(50))]), &world(&[(3, &[4, 5])]));
+    assert_eq!(on(&room, &[4]), [(0, lamp(4), Some(50)), (0, lamp(1), Some(10)), (1_000, group(3), Some(50))]);
+    let first = light(room_of(vec![row(group(3), Some(50)), row(lamp(1), Some(10))]), &world(&[(3, &[4, 5])]));
+    assert_eq!(on(&first, &[4]), [(0, group(3), Some(50)), (1_000, lamp(1), Some(10))]);
+}
+
+#[test]
+fn a_lamp_of_two_groups_of_the_room_is_moved_by_the_first() {
+    let room = light(room_of(vec![row(group(3), Some(50)), row(group(4), Some(60))]), &world(&[(3, &[4, 5]), (4, &[5, 6])]));
+    assert_eq!(on(&room, &[]), [(0, group(3), Some(50)), (1_000, lamp(6), Some(60))]);
+}
+
+#[test]
+fn a_group_the_gear_does_not_hold_yet_is_told_lamp_by_lamp_and_an_empty_one_not_at_all() {
+    let rows = || room_of(vec![row(lamp(1), Some(10)), row(group(3), Some(50))]);
+    let mut lamps = world(&[(3, &[4, 5])]);
+    for held in [0b01_0000u64, 0b111_0000, 0] {
+        lamps.adapters[0].in_effect[3] = held;
+        let room = light(rows(), &lamps);
+        assert_eq!(on(&room, &[]), [(0, lamp(1), Some(10)), (1_000, lamp(4), Some(50)), (1_000, lamp(5), Some(50))]);
+        assert_eq!(room.lit_targets(&seen(&[4])), [lamp(4)]);
+    }
+    let empty = light(rows(), &world(&[(3, &[])]));
+    assert_eq!(on(&empty, &[]), [(0, lamp(1), Some(10))]);
+    assert_eq!(told(&empty.turned_off_in_any_case(&seen(&[]))), [(0, lamp(1), None)]);
+}
+
+#[test]
+fn a_lamp_nobody_knows_the_state_of_is_dark_for_the_direction_and_lit_for_going_off() {
+    let room = light(three_lamps(), &world(&[]));
+    let sight = Sight { unknown: set(&[2]), ..Sight::default() };
+    assert!(!room.is_lit(&sight));
+    assert_eq!(told(&room.turned_off(&sight)), [(0, lamp(2), None)]);
+    assert!(room.is_lit(&seen(&[2])));
+    assert!(!room.is_lit(&seen(&[9])), "a lamp of no row says nothing about the room");
+}
+
+#[test]
+fn going_off_in_any_case_reaches_the_lamps_believed_dark_with_the_last_step() {
+    let room = light(three_lamps(), &world(&[]));
+    let told_off = |lit: &[u8]| told(&room.turned_off_in_any_case(&seen(lit)));
+    assert_eq!(told_off(&[]), [(0, lamp(3), None), (0, lamp(2), None), (0, lamp(1), None)]);
+    assert_eq!(told_off(&[1, 3]), [(0, lamp(3), None), (1_000, lamp(1), None), (1_000, lamp(2), None)]);
+}
+
+#[test]
+fn a_channel_is_one_light_and_a_lamp_that_is_gone_is_none() {
+    let channel = RoomTarget::Channel(2);
+    let mut lamps = world(&[]);
+    let rows = vec![row(channel, Some(70)), row(lamp(1), Some(10)), row(lamp(2), Some(20))];
+    let rooms = Rooms::default().with(FIRST_ROOM_ID, room_of(rows), &lamps).expect("the room is taken");
+    lamps.adapters[0].known = !(1 << 1);
+    let room = RoomLight::of(&rooms, FIRST_ROOM_ID, &lamps).expect("the room is there");
+    assert_eq!(on(&room, &[]), [(0, channel, Some(70)), (1_000, lamp(2), Some(20))]);
+    let sight = Sight { lit_channels: vec![2], ..Sight::default() };
+    assert!(room.is_lit(&sight));
+    assert_eq!(told(&room.turned_off(&sight)), [(0, channel, None)]);
+    assert_eq!(told(&room.turned_on(Column::Night, &sight)), [(0, channel, Some(1)), (0, lamp(2), Some(1))]);
+}
+
+#[test]
+fn a_lamp_held_by_another_room_is_not_moved() {
+    let lamps = world(&[(3, &[4])]);
+    let rooms = Rooms::default().with(1, room_of(vec![row(group(3), Some(50))]), &lamps).expect("the first room");
+    let bath = Room { name: "Bath".to_owned(), ..room_of(vec![row(lamp(5), Some(90))]) };
+    let rooms = rooms.with(2, bath, &lamps).expect("the second room");
+    let moved_later = world(&[(3, &[4, 5])]);
+    let hall = RoomLight::of(&rooms, 1, &moved_later).expect("the room is there");
+    assert_eq!(on(&hall, &[]), [(0, lamp(4), Some(50))]);
+    assert_eq!(set(&[5]).iter().collect::<Vec<_>>(), [RoomLamp { adapter_id: 0, id: 5 }]);
+}

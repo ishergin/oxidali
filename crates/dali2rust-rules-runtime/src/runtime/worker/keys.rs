@@ -1,9 +1,16 @@
-use dali2rust_contracts::msg::ButtonPortModeChangedEvent;
+use dali2rust_contracts::msg::{ButtonPortModeChangedEvent, KeyAddress, KeyRoom};
 use dali2rust_domain::registry::MAX_ADAPTERS;
 use dali2rust_rules_model::InputDeviceRef;
 
 use super::RulesWorker;
 use crate::runtime::keys::{indicators_of, knobs_of, rules_of};
+
+#[derive(PartialEq, Eq)]
+pub(super) struct KeysLoaded {
+    revision: u32,
+    clock_is_set: bool,
+    led_by_rooms: Vec<KeyAddress>,
+}
 
 impl RulesWorker {
     pub(super) fn reload_keys_on_a_tick(&mut self) {
@@ -12,19 +19,30 @@ impl RulesWorker {
     }
 
     pub(super) fn reload_keys_if_moved(&mut self) {
-        let wanted = (self.keys.key_actions_revision(), self.clock_is_set);
-        if self.keys_loaded == Some(wanted) {
+        let wanted = KeysLoaded {
+            revision: self.keys.key_actions_revision(),
+            clock_is_set: self.clock_is_set,
+            led_by_rooms: self.keys_led_by_rooms(),
+        };
+        if self.keys_loaded.as_ref() == Some(&wanted) {
             return;
         }
-        self.keys_loaded = Some(wanted);
         let adapters: Vec<u8> = (0..MAX_ADAPTERS).filter(|id| self.resolver.adapter_exists(*id)).collect();
         let actions = self.keys.key_actions();
-        let rules = rules_of(&actions, &adapters, self.clock_is_set);
+        let own = actions.iter().filter(|(key, _)| !wanted.led_by_rooms.contains(key));
+        let rules = rules_of(own, &adapters, self.clock_is_set);
         self.engine.set_key_rules(rules, self.world.now_ms());
         self.engine.set_knobs(knobs_of(&actions));
         let indicators = indicators_of(&self.keys.key_indicators(), &actions, &adapters);
         self.indicators.set(indicators, self.world.now_ms());
         self.store_engine_cells();
+        self.keys_loaded = Some(wanted);
+    }
+
+    fn keys_led_by_rooms(&self) -> Vec<KeyAddress> {
+        let table = self.rooms.rooms_table();
+        let stands = |(key, led): (KeyAddress, KeyRoom)| table.rooms.room(led.room_id).map(|_| key);
+        self.keys.key_rooms().into_iter().filter_map(stands).collect()
     }
 
     pub(super) fn switch_off_rules_of(&mut self, button: &ButtonPortModeChangedEvent) {

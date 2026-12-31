@@ -1,8 +1,8 @@
 use dali2rust_button_record::{PortMode, Settings};
 use dali2rust_domain::dali::db4b::{instance_type_of, port_mode_from};
 use dali2rust_domain::dali::dev103::{
-    feedback_capability, feedback_colour_capability, instance_type, Device103Address, ForwardFrame24,
-    InstanceAddress, MAX_SHORT_ADDRESS, SHORT_ADDRESS_MASK,
+    feedback_capability, feedback_colour_capability, instance_type, ButtonEvent, Device103Address,
+    ForwardFrame24, InstanceAddress, MAX_SHORT_ADDRESS, SHORT_ADDRESS_MASK,
 };
 use dali2rust_platform::dali::TransferOutcome;
 
@@ -411,6 +411,10 @@ impl DeviceFleet {
     }
 
     pub fn button_edge(&mut self, device: usize, instance: usize, pressed: bool) -> Vec<[u8; 3]> {
+        self.button_event(device, instance, if pressed { ButtonEvent::Press } else { ButtonEvent::Release })
+    }
+
+    pub fn button_event(&mut self, device: usize, instance: usize, event: ButtonEvent) -> Vec<[u8; 3]> {
         let quiescent = self.quiescent;
         let Some(dev) = self.devices.get_mut(device).filter(|dev| dev.on_the_line) else { return Vec::new() };
         let short = dev.short_address;
@@ -418,12 +422,10 @@ impl DeviceFleet {
         if quiescent || !inst.enabled || inst.instance_type != 1 {
             return Vec::new();
         }
-        let code: u16 = if pressed { 0x001 } else { 0x000 };
-        let bit = if pressed { 1 << 1 } else { 1 << 0 };
-        if inst.filter[0] & bit == 0 {
+        if inst.filter[0] & event.filter_bit() == 0 {
             return Vec::new();
         }
-        encode_event(inst, short, instance as u8, code)
+        encode_event(inst, short, instance as u8, event.code())
             .map(|f| vec![f])
             .unwrap_or_default()
     }

@@ -19,7 +19,7 @@ use dali2rust_platform::cpu_load::CpuLoadPort;
 use dali2rust_platform::dali::DaliTransport;
 use dali2rust_platform::net::NetworkLink;
 use dali2rust_platform::slice_store::SliceStore;
-use dali2rust_test_support::MockNetworkLink;
+use dali2rust_test_support::{MockNetworkLink, SkippingClock};
 
 pub mod button_wire;
 pub mod held_flash;
@@ -89,6 +89,7 @@ pub struct DaliWorld {
     pub peer: Option<dali2rust_test_support::FakePeerController>,
     pub cluster: Option<steps::cluster_steps::ClusterRig>,
     pub button_storage: held_flash::ButtonStorage,
+    pub clock: Arc<SkippingClock>,
     pub button: Option<steps::button_steps::ButtonRig>,
     pub button_wire: Option<Arc<Mutex<button_wire::ButtonWire>>>,
     pub others: BTreeMap<String, other_controller::OtherController>,
@@ -108,16 +109,15 @@ pub struct TestResponse {
 
 impl DaliWorld {
     fn new() -> Self {
-        let dali_mock = Arc::new(Mutex::new(MockDaliTransport::new()));
-        let mock_unblock_flag = dali_mock.lock().unwrap().get_unblock_flag();
-        let mock_held_send = dali_mock.lock().unwrap().held_send();
+        let dali_mock = MockDaliTransport::new();
+        let (mock_unblock_flag, mock_held_send) = (dali_mock.get_unblock_flag(), dali_mock.held_send());
         let mut world = Self {
             server_port: 0,
             pinned_port: None,
             stack: None,
             last_response: None,
             last_request_elapsed: None,
-            dali_mock,
+            dali_mock: Arc::new(Mutex::new(dali_mock)),
             mock_unblock_flag,
             mock_held_send,
             mqtt_mock: dali2rust_mqtt_runtime::MockMqttClient::bundle().0,
@@ -140,6 +140,7 @@ impl DaliWorld {
             peer: None,
             cluster: None,
             button_storage: held_flash::ButtonStorage::default(),
+            clock: Arc::default(),
             button: None,
             button_wire: None,
             others: BTreeMap::new(),
@@ -256,7 +257,8 @@ impl DaliWorld {
             cpu_load: self.cpu_load.clone().map(|load| load as Arc<dyn CpuLoadPort>),
             poller_config: self.poller_config,
             display_panel: Some(display_panel),
-            button_firmware: self.button_storage.options(),
+            button_flash: Some(self.button_storage.flash()),
+            clock: Some(Arc::clone(&self.clock) as _),
             cluster: self.cluster.as_ref().map(steps::cluster_steps::ClusterRig::composition),
         }
     }

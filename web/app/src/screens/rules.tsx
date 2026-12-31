@@ -26,6 +26,7 @@ import {
   listAfterCaret,
   listAfterInput,
   MAX_NAME_BYTES,
+  MAX_ROOM_NAME_BYTES,
   NAMES_FRESH_MS,
   placeList,
   rankSuggestions,
@@ -87,6 +88,7 @@ const SUGGEST_ID = 'rule-suggest'
 const KIND_LABEL: Record<NameKind, string> = {
   lamp: 'Virtual lamps',
   group: 'Groups',
+  room: 'Rooms',
   input: 'Input devices',
   schedule: 'HCL schedules',
 }
@@ -220,12 +222,14 @@ const PARTIAL_REASONS: Record<number, string> = {
 async function fetchRegistryNames(previous: RegistryNames | null): Promise<RegistryNames> {
   const lamps = await settle(() => api.virtualLamps(ADAPTER))
   const groups = await settle(() => api.groups(ADAPTER))
+  const rooms = await settle(() => api.rooms())
   const inputs = await settle(() => api.inputDevices(ADAPTER))
   const schedules = await settle(() => api.hclSchedules())
   return registryNames(
     {
       lamps: lamps?.virtual_lamps ?? null,
       groups: groups?.groups ?? null,
+      rooms: rooms?.rooms ?? null,
       inputs: inputs?.input_devices ?? null,
       schedules: schedules?.schedules ?? null,
     },
@@ -234,7 +238,7 @@ async function fetchRegistryNames(previous: RegistryNames | null): Promise<Regis
 }
 
 const REGISTRY_NAMES_KEY = 'registry'
-const REGISTRY_NAME_REQUESTS = 4
+const REGISTRY_NAME_REQUESTS = 5
 
 function queuedRegistryNames(queue: NameQueue): () => Promise<RegistryNames> {
   let latest: RegistryNames | null = null
@@ -375,7 +379,7 @@ function useNameCompletion(
   const [list, setList] = useState<CompletionList | null>(null)
   const items =
     list !== null && names !== null
-      ? rankSuggestions(list.context.prefix, names[list.context.kind])
+      ? rankSuggestions(list.context.prefix, names[list.context.kind], list.context.kind === 'room' ? MAX_ROOM_NAME_BYTES : MAX_NAME_BYTES)
       : []
   const active = list === null ? 0 : clampActive(list.active, items.length)
 

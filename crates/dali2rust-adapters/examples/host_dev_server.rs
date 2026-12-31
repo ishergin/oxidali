@@ -11,8 +11,9 @@ use dali2rust_adapters::host_node::{
 };
 use dali2rust_adapters::http::host::{run_blocking, HostServer};
 use dali2rust_adapters::{
-    build_router_with_bus_and_transport, ButtonFirmwareOptions, HardwareDisplay, StackOptions, StaticAsset,
+    build_router_with_bus_and_transport, HardwareDisplay, StackOptions, StaticAsset,
 };
+use dali2rust_domain::dali::dev103::ButtonEvent;
 use dali2rust_platform::net::{ipv4_text, mac_text};
 use dali2rust_test_support::NorFlash;
 
@@ -92,7 +93,7 @@ fn console_lines(transport: &Arc<Mutex<SimDaliTransport>>) {
 }
 
 const CONSOLE_HELP: &str =
-    "press D I | release D I | unplug D | plug D | controller D on/off | foreign HEX16 | occupancy D I VALUE INFO | frames | trace | line on/off | levels | help";
+    "press D I | release D I | event D I NAME | unplug D | plug D | controller D on/off | foreign HEX16 | occupancy D I VALUE INFO | frames | trace | line on/off | levels | help";
 
 fn print_new_frames(transport: &Arc<Mutex<SimDaliTransport>>, seen: usize) -> usize {
     let frames = transport.lock().expect("sim transport lock").sent_frames();
@@ -132,6 +133,7 @@ fn console_command(
             let sent = sim.press_button(device, instance, verb == "press");
             Ok(format!("{verb} dev={device} inst={instance}: {sent} event frame(s)"))
         }
+        "event" => tell_an_event(&mut sim, args),
         "unplug" | "plug" => plug_or_unplug(&mut sim, verb, args),
         "controller" => enable_the_controller(&mut sim, args),
         "line" => take_line_time(&mut sim, args),
@@ -149,6 +151,14 @@ fn console_command(
         "help" => Ok(CONSOLE_HELP.to_string()),
         other => Err(format!("unknown command {other:?} — {CONSOLE_HELP}")),
     }
+}
+
+fn tell_an_event(sim: &mut SimDaliTransport, args: &[&str]) -> Result<String, String> {
+    let (device, instance) = two_numbers(args)?;
+    let name = args.get(2).copied().unwrap_or_default();
+    let event = ButtonEvent::ALL.into_iter().find(|event| event.name() == name).ok_or("NAME is a button event, such as short_press")?;
+    let sent = sim.button_event(device, instance, event);
+    Ok(format!("{name} dev={device} inst={instance}: {sent} event frame(s)"))
 }
 
 fn report_occupancy(sim: &mut SimDaliTransport, args: &[&str]) -> Result<String, String> {
@@ -269,10 +279,6 @@ fn print_banner(addr: &str, bench_fleet: bool, web_assets: &[StaticAsset], host:
     println!("  console (stdin): {CONSOLE_HELP}");
 }
 
-fn button_firmware() -> ButtonFirmwareOptions {
-    ButtonFirmwareOptions { flash: Some(Arc::<NorFlash>::default()), clock: None }
-}
-
 fn main() {
     let addr = http_addr();
     let dist_gz =
@@ -282,7 +288,7 @@ fn main() {
     let host = host_options();
     let transport = Arc::new(Mutex::new(sim_transport(bench_fleet)));
     let console_transport = Arc::clone(&transport);
-    let options = host.apply(StackOptions { web_assets, button_firmware: button_firmware(), ..StackOptions::default() });
+    let options = host.apply(StackOptions { web_assets, button_flash: Some(Arc::<NorFlash>::default()), ..StackOptions::default() });
     let (router, ws_hub, runtime) =
         build_router_with_bus_and_transport(DEV_SERVER_VERSION, transport, HardwareDisplay::none(), options);
 

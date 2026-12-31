@@ -11,7 +11,7 @@ use dali2rust_rules_model::limits::{
 };
 use dali2rust_rules_model::{
     Action, ActionKind, CompileError, DurationMs, FlowAction, HclAction, InputAction, LightTarget,
-    SceneAction, StateAction, ValueExpr, VarValue,
+    RoomAction, RoomSwitch, SceneAction, StateAction, ValueExpr, VarValue,
 };
 
 pub const PARSED_ACTION_KINDS: &[ActionKind] = &[
@@ -60,6 +60,7 @@ pub const PARSED_ACTION_KINDS: &[ActionKind] = &[
     ActionKind::MqttPublish,
     ActionKind::Log,
     ActionKind::StatCount,
+    ActionKind::RoomLight,
 ];
 
 #[derive(Debug, Clone, Copy, Default)]
@@ -77,6 +78,7 @@ pub fn action(c: &mut Cursor<'_>, nest: Nesting) -> Result<Action, CompileError>
     match word.as_str() {
         "lamp" | "group" | "broadcast" => action_light::light_action(c),
         "scene" => skip_then(c, scene_action),
+        "room" => skip_then(c, room_action),
         "hcl" => skip_then(c, hcl_action),
         "input" => skip_then(c, input_action),
         "panel_select" => skip_then(c, panel_select),
@@ -219,6 +221,20 @@ fn scene_cycle(c: &mut Cursor<'_>) -> Result<Action, CompileError> {
     }
     c.expect(&TokenKind::RParen, "`)`")?;
     Ok(Action::Scene(SceneAction::Cycle { scenes, target }))
+}
+
+fn room_action(c: &mut Cursor<'_>) -> Result<Action, CompileError> {
+    let room = refs::room_ref(c)?;
+    c.expect(&TokenKind::Dot, "`.on()`, `.off()` or `.toggle()`")?;
+    let (verb, pos) = c.expect_ident("on, off or toggle")?;
+    let verb = match verb.as_str() {
+        "on" => RoomSwitch::On,
+        "off" => RoomSwitch::Off,
+        "toggle" => RoomSwitch::Toggle,
+        _ => return Err(pos.err(format!("unknown room action \"{verb}\""))),
+    };
+    empty_parens(c)?;
+    Ok(Action::Room(RoomAction::Light { room, verb }))
 }
 
 fn hcl_action(c: &mut Cursor<'_>) -> Result<Action, CompileError> {

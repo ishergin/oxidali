@@ -27,7 +27,8 @@ use dali2rust_platform::dali::DaliTransport;
 use dali2rust_platform::slice_store::SliceStore;
 use dali2rust_redundancy_runtime::{PersistedConfigMark, WakeOnPersistSliceStore};
 pub use dali2rust_registry_runtime::RegistryStore;
-use dali2rust_rooms_runtime::{spawn_rooms_worker, RoomsStore, RoomsWorkerSeams};
+use dali2rust_domain::rooms::RoomSightReadPort;
+use dali2rust_rooms_runtime::{spawn_rooms_worker, RoomLightSeams, RoomsStore, RoomsWorkerSeams};
 use dali2rust_views::http::rooms_state::RoomsHttpState;
 pub use dali2rust_ws_runtime::{
     spawn_ws_worker, RegisterRejected, WsCounters, WsHub, WsHubConfig, WsSink, WsSinkError,
@@ -63,14 +64,9 @@ pub struct StackOptions {
     pub poller_config: dali2rust_poller_runtime::PollerConfig,
     pub mqtt_client: Option<dali2rust_platform::mqtt::MqttClientBundle>,
     pub firmware_update: Option<crate::ota::FirmwareUpdatePorts>,
-    pub button_firmware: ButtonFirmwareOptions,
-    pub cluster: ClusterComposition,
-}
-
-#[derive(Clone, Default)]
-pub struct ButtonFirmwareOptions {
-    pub flash: Option<Arc<dyn dali2rust_bsp::slice_store_core::RawFlash>>,
+    pub button_flash: Option<Arc<dyn dali2rust_bsp::slice_store_core::RawFlash>>,
     pub clock: Option<Arc<dyn dali2rust_platform::clock::Clock>>,
+    pub cluster: ClusterComposition,
 }
 
 impl Default for StackOptions {
@@ -90,7 +86,8 @@ impl Default for StackOptions {
             poller_config: dali2rust_poller_runtime::PollerConfig::default(),
             mqtt_client: None,
             firmware_update: None,
-            button_firmware: ButtonFirmwareOptions::default(),
+            button_flash: None,
+            clock: None,
             cluster: ClusterComposition::default(),
         }
     }
@@ -101,7 +98,7 @@ struct PostBootOptions {
     gauges: http_bridges::PlatformGauges,
     web_assets: &'static [StaticAsset],
     firmware_update: Option<crate::ota::FirmwareUpdatePorts>,
-    button_clock: Arc<dyn dali2rust_platform::clock::Clock>,
+    clock: Arc<dyn dali2rust_platform::clock::Clock>,
     cluster: ClusterComposition,
 }
 
@@ -130,7 +127,8 @@ fn split_options(version: &'static str, options: StackOptions) -> (BootArgs, Pos
         poller_config,
         mqtt_client,
         firmware_update,
-        button_firmware,
+        button_flash,
+        clock,
         cluster,
     } = options;
     let args = BootArgs {
@@ -144,11 +142,11 @@ fn split_options(version: &'static str, options: StackOptions) -> (BootArgs, Pos
         poller_config,
         controller_hardware_id: network_link.as_ref().and_then(|l| l.hardware_address()),
         mqtt_client,
-        button_flash: button_firmware.flash,
+        button_flash,
     };
-    let button_clock = button_firmware.clock.unwrap_or_else(|| Arc::new(dali2rust_dali_runtime::StdClock::new()));
+    let clock = clock.unwrap_or_else(|| Arc::new(dali2rust_dali_runtime::StdClock::new()));
     let gauges = http_bridges::PlatformGauges { heap: heap_stats, cpu: cpu_load, link: network_link };
-    (args, PostBootOptions { runtime_config, gauges, web_assets, firmware_update, button_clock, cluster })
+    (args, PostBootOptions { runtime_config, gauges, web_assets, firmware_update, clock, cluster })
 }
 
 pub fn build_router_with_bus_and_transport<T: DaliTransport + Send + 'static>(
@@ -158,12 +156,10 @@ pub fn build_router_with_bus_and_transport<T: DaliTransport + Send + 'static>(
     options: StackOptions,
 ) -> (Router, Arc<WsHub>, Box<BusStackRuntime>) {
     let (mut booted, rest) = boot_from_options(version, options);
-    let clock: Arc<dyn dali2rust_platform::clock::Clock> =
-        Arc::new(dali2rust_dali_runtime::StdClock::new());
     let cluster_seams = ClusterSeams::new(&rest.cluster);
     let controller_summary = controller_summary_source(&booted, rest.gauges.link.clone(), &cluster_seams);
     let (workers, read_models) =
-        spawn_fleet((version, transport, hardware_display), &mut booted, &rest, &clock, cluster_seams);
+        spawn_fleet((version, transport, hardware_display), &mut booted, &rest, cluster_seams);
     let (rules, rooms) = (rules_http_deps(&booted), rooms_http_state(&booted));
     let router = assemble_router(
         RouterParts {
@@ -196,13 +192,14 @@ fn spawn_fleet<T: DaliTransport + Send + 'static>(
     (version, transport, hardware_display): (&'static str, Arc<Mutex<T>>, HardwareDisplay),
     booted: &mut BootedStack,
     rest: &PostBootOptions,
-    clock: &Arc<dyn dali2rust_platform::clock::Clock>,
     cluster_seams: ClusterSeams,
 ) -> (workers::SpawnedWorkers, ReadModelPorts) {
     let WorkerChannels { pipeline, services, ws_ev, cluster, rooms } =
         booted.bus.channels.take().expect("worker inboxes taken twice");
     let ws_ev = ws_ev.attach(&booted.bus.publisher);
     let inputs = worker_inputs(rest, booted, hardware_display, (pipeline, services), &cluster_seams);
+    let seams = room_light_seams(booted, rest, room_sight(&booted.diagnostics_store, &cluster_seams));
+    let rooms = spawn_rooms(booted, rooms, seams);
     let (mut workers, counter_handles) = spawn_bus_workers(transport, inputs);
     let cluster_threads = spawn_cluster_slice(booted, rest, &cluster_seams, cluster);
     registry_init::log_internal_free("after workers");
@@ -211,17 +208,33 @@ fn spawn_fleet<T: DaliTransport + Send + 'static>(
         booted,
         rest,
         (counter_handles, cluster_seams),
-        clock,
+        &rest.clock,
         Arc::clone(&workers.arbitration_transitions),
     );
     workers.ws_worker = Some(spawn_websocket_worker(&booted.ws, ws_ev, &read_models, &booted.registry.deps.store));
     workers.cluster = Some(cluster_threads);
-    workers.rooms = Some(spawn_rooms(booted, rooms));
+    workers.rooms = Some(rooms);
     (workers, read_models)
 }
 
-fn spawn_rooms(booted: &BootedStack, rx: BusSubscriberRx) -> std::thread::JoinHandle<()> {
+fn room_sight(store: &Arc<RegistryStore>, seams: &ClusterSeams) -> Arc<dyn RoomSightReadPort> {
+    let info = cluster_info_bridge(store, seams, cluster_lamps_bridge(store, seams));
+    Arc::new(http_bridges::RoomSightBridge { store: Arc::clone(store), info })
+}
+
+fn room_light_seams(booted: &BootedStack, rest: &PostBootOptions, sight: Arc<dyn RoomSightReadPort>) -> RoomLightSeams {
+    RoomLightSeams {
+        keys: Arc::clone(&booted.diagnostics_store) as _,
+        sight,
+        clock: Arc::clone(&rest.clock),
+        correlation: Arc::clone(&booted.dispatch.correlation),
+        bus_id: booted.bus_id,
+    }
+}
+
+fn spawn_rooms(booted: &BootedStack, rx: BusSubscriberRx, light: RoomLightSeams) -> std::thread::JoinHandle<()> {
     let seams = RoomsWorkerSeams {
+        light,
         store: Arc::clone(&booted.rooms_store),
         lamps: Arc::clone(&booted.diagnostics_store) as _,
         slices: booted.registry.deps.persistence_slices(),
@@ -230,7 +243,8 @@ fn spawn_rooms(booted: &BootedStack, rx: BusSubscriberRx) -> std::thread::JoinHa
 }
 
 fn rooms_http_state(booted: &BootedStack) -> RoomsHttpState {
-    RoomsHttpState { rooms: Arc::clone(&booted.rooms_store) as _, lamps: Arc::clone(&booted.diagnostics_store) as _ }
+    let store = &booted.diagnostics_store;
+    RoomsHttpState { rooms: Arc::clone(&booted.rooms_store) as _, lamps: Arc::clone(store) as _, keys: Arc::clone(store) as _ }
 }
 
 fn spawn_cluster_slice(
@@ -362,6 +376,7 @@ fn rules_worker_deps(booted: &BootedStack, cluster: &ClusterSeams) -> workers::R
         )),
         slices: booted.registry.deps.persistence_slices(),
         registry: Arc::clone(&booted.diagnostics_store),
+        rooms: Arc::clone(&booted.rooms_store) as _,
         wall: Arc::clone(&booted.scheduling.wall_clock),
         correlation: Arc::clone(&booted.dispatch.correlation),
         cluster: rules_cluster_reader(&booted.diagnostics_store, cluster),
@@ -386,10 +401,11 @@ fn rules_http_deps(booted: &BootedStack) -> app_router::RulesHttpDeps {
             Arc::clone(&booted.diagnostics_store),
             0,
         )),
-        keys: Arc::new(http_bridges::KeyActionsBridge::new(
-            Arc::clone(&booted.diagnostics_store),
-            Arc::clone(&booted.rules_store),
-        )),
+        keys: Arc::new(http_bridges::KeyActionsBridge {
+            store: Arc::clone(&booted.diagnostics_store),
+            rules: Arc::clone(&booted.rules_store),
+            rooms: Arc::clone(&booted.rooms_store) as _,
+        }),
     }
 }
 
@@ -433,7 +449,7 @@ fn button_update_seams(rest: &PostBootOptions, booted: &BootedStack) -> ButtonUp
     ButtonUpdateSeams {
         bus_id: booted.bus_id,
         correlation: Arc::clone(&booted.dispatch.correlation),
-        clock: Arc::clone(&rest.button_clock),
+        clock: Arc::clone(&rest.clock),
         role: Arc::clone(&booted.registry.deps.store) as _,
         shared: Arc::clone(&booted.button_updates),
     }
@@ -894,7 +910,8 @@ pub struct HttpTestPorts {
     pub cpu_load: Option<Arc<dyn dali2rust_platform::cpu_load::CpuLoadPort>>,
     pub poller_config: dali2rust_poller_runtime::PollerConfig,
     pub display_panel: Option<Arc<Mutex<dyn dali2rust_display_runtime::DisplayPanel>>>,
-    pub button_firmware: ButtonFirmwareOptions,
+    pub button_flash: Option<Arc<dyn dali2rust_bsp::slice_store_core::RawFlash>>,
+    pub clock: Option<Arc<dyn dali2rust_platform::clock::Clock>>,
     pub cluster: Option<ClusterComposition>,
 }
 
@@ -926,7 +943,8 @@ pub fn build_http_test_stack<T: DaliTransport + Send + 'static>(
             network_link: ports.network_link,
             cpu_load: ports.cpu_load,
             firmware_update: Some(crate::ota::FirmwareUpdatePorts::host()),
-            button_firmware: ports.button_firmware,
+            button_flash: ports.button_flash,
+            clock: ports.clock,
             cluster: ports.cluster.unwrap_or_default(),
             ..StackOptions::default()
         },

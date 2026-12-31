@@ -40,6 +40,7 @@ pub enum Origin {
     Internal = 8,
     Rules = 9,
     ClusterHcl = 10,
+    Rooms = 11,
 }
 
 impl Origin {
@@ -93,6 +94,14 @@ impl DaliTargetScope {
     pub const fn names_one_lamp(self) -> bool {
         matches!(self, Self::Short | Self::VirtualLamp)
     }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[repr(u8)]
+pub enum LevelSource {
+    Told = 0,
+    Table = 1,
+    EachLampItsOwn = 2,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -386,6 +395,7 @@ pub enum RuntimeSource {
     Rules = 7,
     Readback = 8,
     ClusterHcl = 9,
+    Rooms = 10,
 }
 
 impl RuntimeSource {
@@ -400,6 +410,7 @@ impl RuntimeSource {
             Origin::Poller => Some(Self::Poller),
             Origin::Rules => Some(Self::Rules),
             Origin::ClusterHcl => Some(Self::ClusterHcl),
+            Origin::Rooms => Some(Self::Rooms),
             Origin::Registry | Origin::Internal => None,
         }
     }
@@ -418,7 +429,8 @@ impl RuntimeSource {
             | Self::Cluster
             | Self::AdapterProxy
             | Self::Rules
-            | Self::Readback => false,
+            | Self::Readback
+            | Self::Rooms => false,
         }
     }
 
@@ -434,6 +446,7 @@ impl RuntimeSource {
             Self::Rules => "rules",
             Self::Readback => "api",
             Self::ClusterHcl => "cluster_hcl",
+            Self::Rooms => "rooms",
         }
     }
 }
@@ -821,6 +834,29 @@ impl InputEventKind {
     #[must_use]
     pub const fn is_reading(self) -> bool {
         matches!(self, Self::Occupancy | Self::Position | Self::Illuminance)
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum RoomVerb {
+    Toggle = 0,
+    On = 1,
+    Off = 2,
+    UsualOn = 3,
+    DimAlternate = 4,
+}
+
+impl RoomVerb {
+    pub const ALL: [Self; 5] = [Self::Toggle, Self::On, Self::Off, Self::UsualOn, Self::DimAlternate];
+
+    #[must_use]
+    pub const fn code(self) -> u8 {
+        self as u8
+    }
+
+    #[must_use]
+    pub fn from_code(code: u8) -> Option<Self> {
+        Self::ALL.into_iter().find(|verb| verb.code() == code)
     }
 }
 

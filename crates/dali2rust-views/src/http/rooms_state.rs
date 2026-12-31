@@ -1,7 +1,8 @@
 use std::io::{self, Write};
 use std::sync::Arc;
 
-use dali2rust_domain::key_actions::KeyTarget;
+use dali2rust_contracts::msg::{KeyAddress, KeyRoom, RoomVerb};
+use dali2rust_domain::key_actions::{KeyGesture, KeyRoomsReadPort, KeyTarget};
 use dali2rust_domain::rooms::{
     HeldRoom, OffOrder, Placement, Room, RoomLamps, RoomLampsReadPort, RoomRow, RoomTarget, RoomsReadPort, RoomsTable,
     MAX_ROOMS, MAX_ROOM_ROWS,
@@ -10,15 +11,33 @@ use serde::Serialize;
 use serde_json::{Map, Value};
 
 use super::json_node::Node;
-use super::key_actions::{key_target, KeyTargetDto};
+use super::key_actions::{key_target, verb_by_its_name, KeyTargetDto};
 
 const OFF_ORDERS: [(&str, OffOrder); 2] = [("reversed", OffOrder::Reversed), ("same", OffOrder::Same)];
+const SECONDS: &str = "seconds";
+const KEY_CHOICE_SECONDS: core::ops::RangeInclusive<u8> = 1..=120;
 const ROW_FIELDS: &[&str] = &["target", "usual", "night", "pause_ms", "missing", "elsewhere"];
 
 #[derive(Clone)]
 pub struct RoomsHttpState {
     pub rooms: Arc<dyn RoomsReadPort>,
     pub lamps: Arc<dyn RoomLampsReadPort>,
+    pub keys: Arc<dyn KeyRoomsReadPort>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct RoomKeyDto {
+    pub adapter_id: u8,
+    pub short_address: u8,
+    pub instance: u8,
+    pub gesture: &'static str,
+    #[serde(serialize_with = "verb_by_its_name")]
+    pub verb: RoomVerb,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct RoomDeletedDto {
+    pub keys: Vec<RoomKeyDto>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -29,6 +48,7 @@ pub struct RoomDto {
     pub off_order: &'static str,
     pub pause_ms: u16,
     pub rows: Vec<RoomRowDto>,
+    pub keys: Vec<RoomKeyDto>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -75,12 +95,22 @@ impl RoomsHttpState {
     pub fn room(&self, id: u8) -> Option<RoomDto> {
         let (table, lamps) = (self.table(), self.lamps());
         let held = table.rooms.iter().find(|one| one.id == id)?;
-        Some(RoomDto::of(held, &Placement::of(&table.rooms, &lamps)))
+        Some(RoomDto::of(held, &Placement::of(&table.rooms, &lamps), &self.keys.key_rooms()))
+    }
+
+    #[must_use]
+    pub fn keys_of(&self, id: u8) -> Vec<RoomKeyDto> {
+        keys_among(&self.keys.key_rooms(), id)
+    }
+
+    #[must_use]
+    pub fn is_led_to(&self, id: u8) -> bool {
+        self.keys.key_rooms().iter().any(|(_, room)| room.room_id == id)
     }
 
     pub fn write_all(&self, out: &mut dyn Write) -> io::Result<()> {
         let (table, lamps) = (self.table(), self.lamps());
-        let placement = Placement::of(&table.rooms, &lamps);
+        let (placement, keys) = (Placement::of(&table.rooms, &lamps), self.keys.key_rooms());
         let limits = RoomLimitsDto { rooms: MAX_ROOMS, rows: MAX_ROOM_ROWS };
         out.write_all(br#"{"limits":"#)?;
         serde_json::to_writer(&mut *out, &limits)?;
@@ -91,14 +121,14 @@ impl RoomsHttpState {
             if at > 0 {
                 out.write_all(b",")?;
             }
-            serde_json::to_writer(&mut *out, &RoomDto::of(held, &placement))?;
+            serde_json::to_writer(&mut *out, &RoomDto::of(held, &placement, &keys))?;
         }
         out.write_all(b"]}")
     }
 }
 
 impl RoomDto {
-    fn of(held: &HeldRoom, placement: &Placement<'_>) -> Self {
+    fn of(held: &HeldRoom, placement: &Placement<'_>, keys: &[(KeyAddress, KeyRoom)]) -> Self {
         let room = &held.room;
         Self {
             id: held.id,
@@ -107,8 +137,22 @@ impl RoomDto {
             off_order: off_order_name(room.off_order),
             pause_ms: room.pause_ms,
             rows: room.rows.iter().map(|row| RoomRowDto::of(held.id, row, placement)).collect(),
+            keys: keys_among(keys, held.id),
         }
     }
+}
+
+fn keys_among(keys: &[(KeyAddress, KeyRoom)], room_id: u8) -> Vec<RoomKeyDto> {
+    let leads = |(key, room): &(KeyAddress, KeyRoom)| {
+        (room.room_id == room_id).then(|| RoomKeyDto {
+            adapter_id: key.registry_adapter_id,
+            short_address: key.short_address,
+            instance: key.instance_number,
+            gesture: KeyGesture::from_code(key.gesture).map_or("", KeyGesture::name),
+            verb: room.verb,
+        })
+    };
+    keys.iter().filter_map(leads).collect()
 }
 
 impl RoomRowDto {
@@ -153,6 +197,11 @@ pub fn parse_seen_revision(body: &Map<String, Value>) -> Result<u32, String> {
     Node::body(body).number("revision")
 }
 
+pub fn parse_key_choice(body: &Map<String, Value>) -> Result<u8, String> {
+    let seconds = Node::body(body).number(SECONDS)?;
+    if KEY_CHOICE_SECONDS.contains(&seconds) { Ok(seconds) } else { Err(SECONDS.to_owned()) }
+}
+
 fn checked(room: Room) -> Result<Room, String> {
     room.check().map(|()| room)
 }
@@ -179,6 +228,7 @@ fn row(node: &Node<'_>) -> Result<RoomRow, String> {
 
 #[cfg(test)]
 mod tests {
+    use dali2rust_domain::dali::dev103::ButtonEvent;
     use dali2rust_domain::rooms::{AdapterLamps, Rooms, RoomsTrouble, FIRST_ROOM_ID};
     use serde_json::json;
 
@@ -189,6 +239,18 @@ mod tests {
     impl RoomsReadPort for Held {
         fn rooms_table(&self) -> Arc<RoomsTable> {
             Arc::clone(&self.0)
+        }
+
+        fn is_choosing_a_key(&self) -> bool {
+            false
+        }
+    }
+
+    impl KeyRoomsReadPort for Held {
+        fn key_rooms(&self) -> Vec<(KeyAddress, KeyRoom)> {
+            let gesture = KeyGesture::Button(ButtonEvent::DoublePress).code();
+            let key = KeyAddress { registry_adapter_id: 0, short_address: 5, instance_number: 2, gesture };
+            vec![(key, KeyRoom { room_id: HALL, verb: RoomVerb::UsualOn })]
         }
     }
 
@@ -222,7 +284,7 @@ mod tests {
 
     fn state(rooms: Rooms, lamps: RoomLamps, trouble: Option<RoomsTrouble>) -> RoomsHttpState {
         let held = Arc::new(Held(Arc::new(RoomsTable { rooms, trouble }), lamps));
-        RoomsHttpState { rooms: Arc::clone(&held) as _, lamps: held }
+        RoomsHttpState { rooms: Arc::clone(&held) as _, lamps: Arc::clone(&held) as _, keys: held }
     }
 
     fn lamps(known: u64, group_4: u64) -> RoomLamps {
@@ -245,6 +307,8 @@ mod tests {
                 assert_eq!(told["rows"][at][field], row[field], "row {at}, {field}");
             }
         }
+        let key = json!({ "adapter_id": 0, "short_address": 5, "instance": 2, "gesture": "double_press", "verb": "usual_on" });
+        assert_eq!(told["keys"], json!([key]));
         let mut again = told;
         again.as_object_mut().expect("an object").remove("id");
         assert_eq!(parse_room_save(&object(again)).expect("what was told").room, save.room);
@@ -288,6 +352,15 @@ mod tests {
         let mut body = body();
         body["rows"][0]["fade"] = json!(1);
         assert_eq!(parse_room_save(&object(body)), Err("rows[0].fade".to_owned()));
+    }
+
+    #[test]
+    fn a_choice_of_a_key_lasts_from_a_second_to_two_minutes() {
+        let read = |seconds: Value| parse_key_choice(&object(json!({ "seconds": seconds })));
+        assert_eq!((read(json!(1)), read(json!(120))), (Ok(1), Ok(120)));
+        for wrong in [json!(0), json!(121), json!(null), json!("30")] {
+            assert_eq!(read(wrong.clone()), Err("seconds".to_owned()), "{wrong}");
+        }
     }
 
     #[test]

@@ -87,7 +87,7 @@ const CLUSTER: EventInbox =
 const BUTTON_UPDATE: EventInbox =
     event_inbox("button_update", dali2rust_button_update_runtime::worker::BUTTON_UPDATE_HANDLED_EVENTS, 64);
 
-const ROOMS: EventInbox = event_inbox("rooms", dali2rust_rooms_runtime::ROOMS_WORKER_HANDLED_EVENTS, 64);
+const ROOMS: EventInbox = event_inbox("rooms", dali2rust_rooms_runtime::ROOMS_WORKER_HANDLED_EVENTS, 128);
 
 fn named_events<S: dali2rust_bus::Sender<dali2rust_bus::BusFrame> + Clone>(
     reg: &mut dali2rust_bus::BusRegistrar<S, dali2rust_bus::BusSubscriberRx>,
@@ -252,10 +252,12 @@ mod tests {
     }
 
     #[test]
-    fn a_broadcast_s_runtime_commits_leave_the_cluster_inbox_room_for_its_commands() {
+    fn a_broadcast_s_runtime_commits_leave_an_inbox_room_for_its_commands() {
         let commits = usize::from(dali2rust_domain::registry::VIRTUAL_LAMP_COUNT);
-        let room = CLUSTER.inbox / ANNOUNCEMENT_SHARE_OF_INBOX;
-        assert!(commits <= room, "a commit per lamp ({commits}) against {} slots", CLUSTER.inbox);
+        for EventInbox { name, inbox, .. } in [CLUSTER, ROOMS] {
+            let room = inbox / ANNOUNCEMENT_SHARE_OF_INBOX;
+            assert!(commits <= room, "{name}: a commit per lamp ({commits}) against {inbox} slots");
+        }
     }
 
     #[test]

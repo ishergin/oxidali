@@ -6,11 +6,16 @@ use serde::{Deserialize, Serialize};
 use crate::key_actions::{named, KeyTarget, MAX_LEVEL};
 
 mod lamps;
+mod ordinary;
+mod pass;
 mod placement;
+mod switched_on;
 mod table;
 
 pub use lamps::{AdapterLamps, LampSet, RoomLamp, RoomLamps, RoomLampsReadPort};
+pub use pass::{Column, RoomLight, RoomSightReadPort, Sight, TimedCommand};
 pub use placement::{Placement, RowMarks};
+pub use switched_on::{NoTable, OwnLight, ReachedGear, SwitchOn, TableLight, TableLightReadPort, ToldAs, ToldLight};
 pub use table::{is_a_room_id, HeldRoom, RoomRefusal, Rooms, FIRST_ROOM_ID, LAST_ROOM_ID};
 
 pub const MAX_ROOMS: usize = 32;
@@ -141,6 +146,7 @@ pub struct RoomsTable {
 
 pub trait RoomsReadPort: Send + Sync {
     fn rooms_table(&self) -> Arc<RoomsTable>;
+    fn is_choosing_a_key(&self) -> bool;
 }
 
 #[must_use]

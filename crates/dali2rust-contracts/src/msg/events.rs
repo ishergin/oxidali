@@ -11,7 +11,7 @@ use super::id_set::IdSet;
 use super::kinds::{
     AttributeGroupReadOutcome, BusUnitNvmRow, ButtonAnswer, ButtonPause, ColorFamily, ColorMode, DaliTargetScope, DecodeStatus,
     DeviceCommandScope, DeviceType, DeviceTypeSet,
-    IdentifyMechanism, InputDeviceLifecycleKind, InputEventKind, ManualConfigSource,
+    IdentifyMechanism, InputDeviceLifecycleKind, InputEventKind, LevelSource, ManualConfigSource,
     ObservedFrameWidth, ObservedKind, OperationStatus, OperationType, OperationWorkerSignal,
     RuntimeSource,
 };
@@ -234,6 +234,7 @@ declare_bus_payloads! {
         pub source: RuntimeSource,
         pub applied_at_mono_ms: u32,
         pub hold_hcl: bool,
+        pub level_source: LevelSource,
     }
     budget = DaliTargetStateAppliedEvent {
         registry_adapter_id: u8::MAX,
@@ -246,6 +247,7 @@ declare_bus_payloads! {
         source: RuntimeSource::Sniffer,
         applied_at_mono_ms: u32::MAX,
         hold_hcl: true,
+        level_source: LevelSource::EachLampItsOwn,
     };
 
     pub struct DaliTargetStateFailedEvent {

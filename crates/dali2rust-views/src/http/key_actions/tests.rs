@@ -118,9 +118,37 @@ fn what_the_button_does_by_itself_is_said_or_left_as_it_was() {
 fn a_save_without_an_action_field_is_refused_and_a_silent_button_side_stays() {
     let of = |body: Value| parse_key_save(body.as_object().expect("an object"), SHORT);
     assert_eq!(of(json!({})), Err("action".to_owned()));
-    let kept = KeySave { action: None, without_controller: WithoutController::AsItWas };
+    let kept = KeySave { replace: false, without_controller: WithoutController::AsItWas, ..KeySave::NOTHING };
     assert_eq!(of(json!({ "action": null })), Ok(kept.clone()));
     assert_eq!(of(json!({ "action": null, "without_controller": null })), Ok(kept), "as a standard button is read");
+}
+
+#[test]
+fn a_room_and_what_the_save_says_about_it_are_read() {
+    let of = |body: Value, gesture| parse_key_save(body.as_object().expect("an object"), gesture);
+    for (name, verb) in ROOM_VERBS {
+        let gesture = if verb == RoomVerb::DimAlternate { HOLD } else { SHORT };
+        let room = KeyRoom { room_id: 2, verb };
+        let led = KeySave { room: Some(room), replace: true, node: Some(3), without_controller: WithoutController::AsItWas, action: None };
+        let body = json!({ "room": { "room_id": 2, "verb": name }, "replace": true, "node": 3 });
+        assert_eq!(of(body, gesture), Ok(led), "{name}");
+        let shown = KeyRoomDto { room_id: 2, verb };
+        assert_eq!(serde_json::to_value(shown).expect("json"), json!({ "room_id": 2, "verb": name }));
+    }
+    let refused = [
+        (json!({ "room_id": 0, "verb": "toggle" }), "room.room_id"),
+        (json!({ "room_id": 33, "verb": "toggle" }), "room.room_id"),
+        (json!({ "room_id": 2, "verb": "dim" }), "room.verb"),
+        (json!({ "room_id": 2, "verb": "blink" }), "room.verb"),
+        (json!({ "room_id": 2 }), "room.verb"),
+        (json!({ "room_id": 2, "verb": "on", "level": 7 }), "room.level"),
+    ];
+    for (room, field) in refused {
+        assert_eq!(of(json!({ "room": room }), SHORT), Err(field.to_owned()), "{room}");
+    }
+    assert_eq!(of(json!({ "room": null }), SHORT), Err("action".to_owned()));
+    assert_eq!(of(json!({ "action": null, "replace": "yes" }), SHORT), Err("replace".to_owned()));
+    assert_eq!(of(json!({ "action": null, "node": 300 }), SHORT), Err("node".to_owned()));
 }
 
 #[test]
@@ -199,6 +227,7 @@ fn widest_row() -> KeyDto {
         instance: 31,
         gesture: KeyGesture::from(ButtonEvent::LongPressRepeat).name(),
         action: Some(action),
+        room: Some(KeyRoomDto { room_id: 32, verb: RoomVerb::UsualOn }),
         events_ready: false,
         without_controller: Some(WithoutControllerDto { same: false, simpler: false, outdated: false, unknown_lamp: false, action: Some(alone) }),
         rules: vec!["x".repeat(48); 2],
@@ -234,6 +263,14 @@ impl KeyActionsHttpState for Fullest {
 
     fn standin_of(&self, _adapter_id: u8, _action: &KeyAction) -> Option<Standin> {
         None
+    }
+
+    fn room_action(&self, _room: &KeyRoom) -> Result<KeyAction, NoRoomAction> {
+        Err(NoRoomAction::Unknown)
+    }
+
+    fn own_node(&self) -> u8 {
+        1
     }
 
     fn indicators(&self, _adapter_id: u8, _short_address: u8) -> Vec<KeyIndicatorDto> {

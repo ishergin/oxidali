@@ -102,6 +102,7 @@ import type {
   ConfigSliceRow,
   Room,
   RoomBody,
+  RoomKey,
   RoomList,
 } from './types'
 
@@ -369,7 +370,9 @@ export const api = {
   rooms: () => get<RoomList>('/rooms'),
   addRoom: (name: string) => post<Room>('/rooms', { name }),
   saveRoom: (id: number, body: RoomBody) => put<Room>(`/rooms/${id}`, body),
-  deleteRoom: (id: number, revision: number) => delWith<null>(`/rooms/${id}`, { revision }),
+  deleteRoom: (id: number, revision: number) => delWith<{ keys: RoomKey[] }>(`/rooms/${id}`, { revision }),
+  waitForAKey: (seconds: number) => put<null>('/rooms/key-choice', { seconds }),
+  stopWaitingForAKey: () => del<null>('/rooms/key-choice'),
   groups: (a: number) => get<GroupList>(`/adapters/${a}/groups`),
   patchGroup: (a: number, id: number, body: { name?: string | null; ha_entity_enabled?: boolean; ha_device?: HaDevice }) =>
     patch<Group>(`/adapters/${a}/groups/${id}`, body),

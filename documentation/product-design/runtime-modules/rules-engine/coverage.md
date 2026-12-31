@@ -96,6 +96,7 @@
 | `scene_recall` | воркер — `a_scene_recall_on_a_lamp_is_one_recall_scoped_to_that_lamp` | `RULE-031`, `RULE-122` |
 | `scene_apply` | воркер — `a_rule_scene_apply_opens_its_own_operation_before_the_run` | `RULE-124` |
 | `scene_cycle` | `scene_cycle_advances_per_wet_run_and_a_dry_run_peeks_without_moving`, `a_scene_cycle_recalls_on_the_target_it_names` | `RULE-122` |
+| `room_light` | воркер — `a_rule_asks_for_a_room_by_its_name_or_number_and_a_room_that_is_gone_refuses_that_command_alone`; воркер комнат — `a_rule_changes_the_room_in_one_step_and_every_command_carries_the_depth_of_its_chain` | `ROOM-090`, `ROOM-091` |
 | `hcl_resume`, `hcl_hold`, `hcl_enable`, `hcl_disable` | воркер — `a_schedule_switch_names_a_schedule_the_world_knows_whole_or_fails`, `a_hold_names_its_target_and_a_lamp_with_no_binding_holds_nothing`, `a_resume_names_its_target_and_a_lamp_with_no_binding_lifts_nothing` | `RULE-060`…`RULE-064` |
 | `input_feedback_on`, `input_feedback_off`, `panel_select` | `scene_panel_routes_event_option_to_recall_and_radio_buttons` | `RULE-125` |
 | `input_cancel_hold`, `input_catch_movement` | воркер — `an_instance_action_goes_to_an_occupancy_sensor_and_fails_on_any_other_instance` | `RULE-065`, `RULE-066` |

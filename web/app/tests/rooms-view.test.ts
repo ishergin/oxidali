@@ -29,7 +29,7 @@ const lamp = (id: number) => ({ scope: 'virtual_lamp' as const, adapter_id: 0, i
 const group = (id: number) => ({ scope: 'group' as const, adapter_id: 0, id })
 const channel = (id: number) => ({ scope: 'cluster_channel' as const, id })
 const row = (target: RoomRowRead['target'], more: Partial<RoomRowRead> = {}): RoomRowRead => ({ target, usual: 200, night: null, pause_ms: null, missing: false, elsewhere: [], ...more })
-const room = (id: number, name: string, rows: RoomRowRead[] = []): Room => ({ id, revision: id * 10, name, off_order: 'reversed', pause_ms: 0, rows })
+const room = (id: number, name: string, rows: RoomRowRead[] = []): Room => ({ id, revision: id * 10, name, off_order: 'reversed', pause_ms: 0, rows, keys: [] })
 
 const names = {
   lamps: new Map([[1, 'Chandelier'], [2, 'Table']]),
@@ -37,6 +37,7 @@ const names = {
   groups: new Map([[6, 'Window']]),
   scenes: new Map<number, string>(),
   channels: new Map([[2, 'Terrace']]),
+  rooms: new Map<number, string>(),
 }
 
 test('a level is told as the share of the light a person sees', () => {

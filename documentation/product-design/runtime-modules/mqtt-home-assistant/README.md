@@ -242,7 +242,8 @@ Home Assistant строится только в `dali2rust-views/src/ha/`, runti
 - **Уровень**: в реестре и на шине — сырой arc power `0..254`; шкала `brightness`
   Home Assistant существует только в MQTT-payload'е, перевод — на границе. Включённая
   лампа с неизвестным уровнем публикуется без `brightness`, а не с нулём; включение
-  без яркости — `GO TO LAST ACTIVE LEVEL` в гире.
+  без яркости берёт её из [таблицы комнат](../rooms/README.md), а лампе вне комнат уходит
+  `GO TO LAST ACTIVE LEVEL`.
 - **Цветовая температура**: JSON-схема Home Assistant несёт её ключом `color_temp`;
   discovery объявляет `color_temp_kelvin: true`, поэтому значение — в кельвинах. Ключ
   `color_temp_kelvin` в payload'е не читается и не пишется: это имя флага discovery.

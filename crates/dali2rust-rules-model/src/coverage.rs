@@ -52,7 +52,7 @@ impl KindCoverage {
                 Action::Input(input) => self.add_input_values(input),
                 Action::Flow(flow) => self.add_flow(flow),
                 Action::State(state) => self.add_state_values(state),
-                Action::Hcl(_) | Action::ClusterScene(_) => {}
+                Action::Hcl(_) | Action::ClusterScene(_) | Action::Room(_) => {}
             }
         }
     }

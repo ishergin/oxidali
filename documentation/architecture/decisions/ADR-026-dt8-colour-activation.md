@@ -39,6 +39,7 @@ tell the mechanisms apart.
   | a level, or OFF | `DAPC level` (OFF is `DAPC 0`, so it fades through the gear's `fadeTime`); the arc-power command is the activation, and no `ACTIVATE` is sent |
   | colour only (no power, no level) | `ACTIVATE` alone — no arc-power change, so a fixture the operator left dark stays dark |
   | ON without a level | `ACTIVATE`, then `GO TO LAST ACTIVE LEVEL` |
+  | ON without a level, to lamps the table of rooms gives different levels ([ADR-040](ADR-040-one-table-of-brightness-for-rooms.md)) | each lamp by its own address: `DAPC level` for one that comes on, `ACTIVATE` and `GO TO LAST ACTIVE LEVEL` for one that keeps its level |
   | nothing | no frames |
 
   These branches are the same for every address class — short, group and broadcast.
@@ -50,6 +51,9 @@ tell the mechanisms apart.
   a group has no level to re-assert with `DAPC`. `ACTIVATE` promotes the temporaries
   immediately; sent after, it would stop the level fade `GO TO LAST ACTIVE LEVEL` just
   started and freeze a dark member part-way up.
+- **No group frame follows levels told lamp by lamp.** `GO TO LAST ACTIVE LEVEL` to the group
+  after a `DAPC` to one of its lamps may stop the fade that `DAPC` started and leave the lamp
+  part-way up, so such a switch-on is told to each lamp and the group is not addressed.
 - **No `QUERY STATUS` gate in front of the activation.** §9.12.5 applies the temporaries
   on reception of the activating command, not over the course of a running fade, so
   waiting on `fadeRunning` leaves a colour staged during a fade unapplied. Every
@@ -66,7 +70,8 @@ tell the mechanisms apart.
   per-device exception permit it, the colour write first restores it — writing `0x01`
   (never echoing the queried byte, whose top bits are read-only) and accepting
   `answer & 0x01`. Table 8 makes the byte RAM with a power-up default of set, so this
-  restores the standard's default.
+  restores the standard's default. A switch-on told lamp by lamp does the same, before the
+  colour is staged, for each lamp it gives a level.
 - **One activation per address class, retried rather than stacked** (the general rule is
   in [09](../09-dali-protocol-rules.md)). On a short address, a colour-status read-back
   after staging that shows the wrong colour type or an out-of-range value re-stages once,

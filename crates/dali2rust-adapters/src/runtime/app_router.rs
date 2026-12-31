@@ -753,12 +753,14 @@ fn api_bus_context(bus: &HttpBusDispatch) -> ApiBusContext {
     }
 }
 
-const ROOMS_ROUTES: [(RouteKey, RoomsRoute); 5] = [
+const ROOMS_ROUTES: [(RouteKey, RoomsRoute); 7] = [
     (RouteKey::RoomsList, RoomsRoute::List),
     (RouteKey::RoomCreate, RoomsRoute::Create),
     (RouteKey::RoomGet, RoomsRoute::Get),
     (RouteKey::RoomPut, RoomsRoute::Put),
     (RouteKey::RoomDelete, RoomsRoute::Delete),
+    (RouteKey::RoomKeyChoicePut, RoomsRoute::KeyChoiceBegin),
+    (RouteKey::RoomKeyChoiceDelete, RoomsRoute::KeyChoiceEnd),
 ];
 
 #[inline(never)]

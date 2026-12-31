@@ -67,6 +67,12 @@ impl KeyGesture {
             Self::Turn | Self::PushAndTurn => None,
         }
     }
+
+    pub fn made_by(self, repeats: bool) -> impl Iterator<Item = ButtonEvent> {
+        let told_in_its_place = self.button().map_or(&[][..], ButtonEvent::told_in_its_place);
+        let repeated = repeats.then_some(ButtonEvent::LongPressRepeat);
+        self.button().into_iter().chain(told_in_its_place.iter().copied()).chain(repeated)
+    }
 }
 
 impl From<ButtonEvent> for KeyGesture {

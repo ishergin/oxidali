@@ -22,11 +22,13 @@ impl RoomLamp {
 pub struct LampSet([u64; ADAPTER_SLOTS]);
 
 impl LampSet {
-    fn one(lamp: RoomLamp) -> Self {
+    #[must_use]
+    pub fn one(lamp: RoomLamp) -> Self {
         Self::of_adapter(lamp.adapter_id, lamp.bit())
     }
 
-    fn of_adapter(adapter_id: u8, lamps: u64) -> Self {
+    #[must_use]
+    pub fn of_adapter(adapter_id: u8, lamps: u64) -> Self {
         let mut set = Self::default();
         if let Some(slot) = set.0.get_mut(usize::from(adapter_id)) {
             *slot = lamps;
@@ -44,6 +46,11 @@ impl LampSet {
         every.filter(|lamp| self.contains(*lamp))
     }
 
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.0.iter().all(|lamps| *lamps == 0)
+    }
+
     fn joined(mut self, other: &Self, join: impl Fn(u64, u64) -> u64) -> Self {
         for (slot, lamps) in self.0.iter_mut().zip(other.0) {
             *slot = join(*slot, lamps);
@@ -51,7 +58,8 @@ impl LampSet {
         self
     }
 
-    pub(super) fn or(self, other: &Self) -> Self {
+    #[must_use]
+    pub fn or(self, other: &Self) -> Self {
         self.joined(other, |one, two| one | two)
     }
 
@@ -59,8 +67,15 @@ impl LampSet {
         self.joined(other, |one, two| one & two)
     }
 
-    pub(super) fn without(self, other: &Self) -> Self {
+    #[must_use]
+    pub fn without(self, other: &Self) -> Self {
         self.joined(other, |one, two| one & !two)
+    }
+}
+
+impl FromIterator<RoomLamp> for LampSet {
+    fn from_iter<I: IntoIterator<Item = RoomLamp>>(lamps: I) -> Self {
+        lamps.into_iter().fold(Self::default(), |all, lamp| all.or(&Self::one(lamp)))
     }
 }
 
@@ -68,6 +83,7 @@ impl LampSet {
 pub struct AdapterLamps {
     pub known: u64,
     pub groups: [u64; GROUP_SLOTS],
+    pub in_effect: [u64; GROUP_SLOTS],
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -95,7 +111,8 @@ impl RoomLamps {
         }
     }
 
-    pub(super) fn lit_by(&self, target: RoomTarget) -> LampSet {
+    #[must_use]
+    pub fn lit_by(&self, target: RoomTarget) -> LampSet {
         match target {
             RoomTarget::Lamp { .. } => own_lamp(target),
             RoomTarget::Group { .. } => self.in_group(target),
@@ -104,8 +121,17 @@ impl RoomLamps {
     }
 
     pub(super) fn in_group(&self, target: RoomTarget) -> LampSet {
+        self.members(target, |lamps| &lamps.groups)
+    }
+
+    pub(super) fn is_one_on_the_wire(&self, group: RoomTarget) -> bool {
+        let wanted = self.in_group(group);
+        !wanted.is_empty() && wanted == self.members(group, |lamps| &lamps.in_effect)
+    }
+
+    fn members(&self, target: RoomTarget, of: impl Fn(&AdapterLamps) -> &[u64; GROUP_SLOTS]) -> LampSet {
         let RoomTarget::Group { adapter_id, id } = target else { return LampSet::default() };
-        let members = self.adapter(adapter_id).and_then(|lamps| lamps.groups.get(usize::from(id)));
+        let members = self.adapter(adapter_id).and_then(|lamps| of(lamps).get(usize::from(id)));
         LampSet::of_adapter(adapter_id, members.copied().unwrap_or_default())
     }
 }

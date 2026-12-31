@@ -1,0 +1,174 @@
+use crate::dali::types::DaliAddress;
+
+use super::{Placement, RoomLamp, RoomLamps, RoomLight, Rooms};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SwitchOn {
+    pub adapter_id: u8,
+    pub address: DaliAddress,
+    pub states_color: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ToldLight {
+    pub adapter_id: u8,
+    pub address: DaliAddress,
+    pub told: ToldAs,
+    pub at_mono_ms: u32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ToldAs {
+    Lit,
+    Dark,
+    Scene(u8),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ReachedGear {
+    pub short_address: u8,
+    pub virtual_lamp: Option<u8>,
+    pub is_lit: Option<bool>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct OwnLight {
+    pub short_address: u8,
+    pub virtual_lamp: Option<u8>,
+    pub level: Option<u8>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum TableLight {
+    AsTold,
+    Whole(u8),
+    Each(Vec<OwnLight>),
+}
+
+pub trait TableLightReadPort: Send + Sync {
+    fn light_of(&self, switch_on: SwitchOn, just_told: &[ToldLight]) -> TableLight;
+}
+
+pub struct NoTable;
+
+impl TableLightReadPort for NoTable {
+    fn light_of(&self, _switch_on: SwitchOn, _just_told: &[ToldLight]) -> TableLight {
+        TableLight::AsTold
+    }
+}
+
+impl Rooms {
+    #[must_use]
+    pub fn light_of(&self, lamps: &RoomLamps, switch_on: SwitchOn, reached: &[ReachedGear]) -> TableLight {
+        let SwitchOn { adapter_id, states_color, .. } = switch_on;
+        let placement = Placement::of(self, lamps);
+        let of_a_room = self.iter().flat_map(|one| RoomLight::usual_levels(&one.room, placement.lamps_of(one.id), lamps));
+        let levels: Vec<(RoomLamp, u8)> = of_a_room.collect();
+        let of_the_table = |id| levels.iter().find(|(lamp, _)| *lamp == RoomLamp { adapter_id, id }).map(|(_, level)| *level);
+        let own = |gear: &ReachedGear| OwnLight {
+            short_address: gear.short_address,
+            virtual_lamp: gear.virtual_lamp,
+            level: gear.virtual_lamp.filter(|_| !gear.is_lit.unwrap_or(states_color)).and_then(of_the_table),
+        };
+        let each: Vec<OwnLight> = reached.iter().map(own).collect();
+        let first = each.first().and_then(|one| one.level);
+        if each.iter().any(|one| one.level != first) {
+            return TableLight::Each(each);
+        }
+        first.map_or(TableLight::AsTold, TableLight::Whole)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::rooms::{AdapterLamps, HeldRoom, LampSet, Room, RoomRow, RoomTarget, FIRST_ROOM_ID};
+
+    const HALL_GROUP: u8 = 3;
+    const FIRST_SHORT: u8 = 20;
+    const NO_LAMP_HERE: u8 = 60;
+
+    fn row(target: RoomTarget, usual: Option<u8>) -> RoomRow {
+        RoomRow { target, usual, night: Some(1), pause_ms: None }
+    }
+
+    const fn lamp(id: u8) -> RoomTarget {
+        RoomTarget::Lamp { adapter_id: 0, id }
+    }
+
+    fn group(usual: u8) -> RoomRow {
+        row(RoomTarget::Group { adapter_id: 0, id: HALL_GROUP }, Some(usual))
+    }
+
+    const fn dark(id: u8) -> ReachedGear {
+        ReachedGear { short_address: FIRST_SHORT + id, virtual_lamp: Some(id), is_lit: Some(false) }
+    }
+
+    const fn lit(id: u8) -> ReachedGear {
+        ReachedGear { is_lit: Some(true), ..dark(id) }
+    }
+
+    const fn unknown(id: u8) -> ReachedGear {
+        ReachedGear { is_lit: None, ..dark(id) }
+    }
+
+    const fn switch_on(adapter_id: u8) -> SwitchOn {
+        SwitchOn { adapter_id, address: DaliAddress::Group(HALL_GROUP), states_color: false }
+    }
+
+    fn light_on(told: SwitchOn, rows: Vec<RoomRow>, reached: &[ReachedGear]) -> TableLight {
+        let mut lamps = AdapterLamps { known: u64::MAX, ..AdapterLamps::default() };
+        lamps.groups[usize::from(HALL_GROUP)] = 0b1110;
+        let hall = HeldRoom { id: FIRST_ROOM_ID, room: Room { rows, ..Room::named("Hall") }, lamps: LampSet::default() };
+        let rooms = Rooms::from_held(vec![hall]).expect("a room");
+        rooms.light_of(&RoomLamps { adapters: vec![lamps, lamps] }, told, reached)
+    }
+
+    fn light(rows: Vec<RoomRow>, reached: &[ReachedGear]) -> TableLight {
+        light_on(switch_on(0), rows, reached)
+    }
+
+    fn each(levels: &[(u8, Option<u8>)]) -> TableLight {
+        let own = |(id, level): &(u8, Option<u8>)| OwnLight { short_address: FIRST_SHORT + id, virtual_lamp: Some(*id), level: *level };
+        TableLight::Each(levels.iter().map(own).collect())
+    }
+
+    #[test]
+    fn a_dark_lamp_takes_its_usual_cell_and_a_lit_one_keeps_its_level() {
+        let hall = || vec![row(lamp(1), Some(100)), row(lamp(2), None)];
+        assert_eq!(light(hall(), &[dark(1)]), TableLight::Whole(100));
+        assert_eq!(light(hall(), &[lit(1)]), TableLight::AsTold);
+        assert_eq!(light(hall(), &[dark(2)]), TableLight::AsTold, "the room does not light it");
+        assert_eq!(light(hall(), &[dark(9)]), TableLight::AsTold, "no room has it");
+        assert_eq!(light(hall(), &[]), TableLight::AsTold, "nothing known is reached");
+        assert_eq!(light_on(switch_on(1), hall(), &[dark(1)]), TableLight::AsTold, "the lamp of another adapter is another lamp");
+    }
+
+    #[test]
+    fn a_lamp_of_unknown_state_is_dark_unless_the_command_states_a_colour() {
+        let hall = || vec![row(lamp(1), Some(100)), row(lamp(2), Some(100))];
+        let with_a_colour = |reached: &[ReachedGear]| light_on(SwitchOn { states_color: true, ..switch_on(0) }, hall(), reached);
+        assert_eq!(light(hall(), &[unknown(1)]), TableLight::Whole(100));
+        assert_eq!(with_a_colour(&[dark(1)]), TableLight::Whole(100));
+        assert_eq!(with_a_colour(&[unknown(1)]), TableLight::AsTold, "at that level already it would keep its old colour");
+        assert_eq!(with_a_colour(&[unknown(1), dark(2)]), each(&[(1, None), (2, Some(100))]));
+    }
+
+    #[test]
+    fn a_group_goes_whole_only_when_everything_it_reaches_takes_one_level() {
+        assert_eq!(light(vec![group(80)], &[dark(1), dark(2), dark(3)]), TableLight::Whole(80));
+        assert_eq!(light(vec![group(80)], &[dark(1), lit(2), dark(3)]), each(&[(1, Some(80)), (2, None), (3, Some(80))]));
+        assert_eq!(light(vec![group(80)], &[dark(1), dark(9)]), each(&[(1, Some(80)), (9, None)]));
+        let own = row(lamp(2), Some(40));
+        assert_eq!(light(vec![group(80), own], &[dark(1), dark(2)]), each(&[(1, Some(80)), (2, Some(40))]));
+    }
+
+    #[test]
+    fn gear_that_is_no_lamp_is_reached_and_takes_no_level() {
+        let nobody = ReachedGear { short_address: NO_LAMP_HERE, virtual_lamp: None, is_lit: Some(false) };
+        let unnamed = OwnLight { short_address: NO_LAMP_HERE, virtual_lamp: None, level: None };
+        let TableLight::Each(told) = light(vec![group(80)], &[dark(1), nobody]) else { panic!("one level does not fit both") };
+        assert_eq!(told[1], unnamed);
+        assert_eq!(light(vec![group(80)], &[nobody]), TableLight::AsTold);
+    }
+}

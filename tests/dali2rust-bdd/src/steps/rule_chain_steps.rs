@@ -22,13 +22,13 @@ const MORE_ROUNDS_THAN_ANYBODY_WAITS: usize = 60;
 const SETTLE: Duration = Duration::from_secs(5);
 const RULE_ANSWERS_WITHIN: Duration = Duration::from_millis(800);
 
-fn foreign_dapc(world: &mut DaliWorld, address: u8, level: u8) {
+pub(super) fn foreign_dapc(world: &DaliWorld, address: u8, level: u8) {
     let mock = world.dali_mock().lock().expect("mock lock");
     assert!(mock.inject_observed_frame([address, level, 0], ObservedRawFrameKind::Forward16), "the sniffer hears");
 }
 
-fn bind(world: &mut DaliWorld, lamp: u8) {
-    let body = json!({ "physical_short_address": lamp }).to_string();
+pub(super) fn bind_to(world: &mut DaliWorld, lamp: u8, short: u8) {
+    let body = json!({ "physical_short_address": short }).to_string();
     let path = format!("/api/v1/adapters/0/virtual-lamps/{lamp}/binding");
     world.send_http_request("PUT", &path, Some(body.as_bytes()), "application/json");
     assert_eq!(world.last_response().expect("binding response").status, 200, "lamp {lamp}");
@@ -43,7 +43,7 @@ async fn given_eight_lamps_in_a_group(world: &mut DaliWorld) {
     world.send_http_request("POST", "/api/v1/adapters/0/discovery-runs", scan, "application/json");
     wait_for_operation_status(world, "succeeded");
     for lamp in 0..LAMPS {
-        bind(world, lamp);
+        bind_to(world, lamp, lamp);
         read_groups_membership_from_gear(world, lamp, 1 << LIT_GROUP);
     }
 }
@@ -73,7 +73,7 @@ async fn when_another_master_darkens_the_line(world: &mut DaliWorld, first: u8, 
     wait_until(|| (first..=last).all(|lamp| is_dark(port, lamp)), SETTLE);
 }
 
-// RULE-136 WS-065 WS-066 MQTT-057 SYS-273 RULE-137
+// RULE-136 WS-065 WS-066 MQTT-057 SYS-273 RULE-137 ROOM-093
 #[when(regex = r"^another master sets the whole line to level (\d+)$")]
 async fn when_another_master_sets_the_line(world: &mut DaliWorld, level: u8) {
     foreign_dapc(world, BROADCAST_DAPC, level);

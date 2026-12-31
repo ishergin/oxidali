@@ -1,5 +1,5 @@
 use dali2rust_contracts::msg::{ClusterRecallScope, ClusterRecordRef, ClusterTarget, StepKind};
-use dali2rust_rules_model::{InputRef, LightTarget};
+use dali2rust_rules_model::{InputRef, LightTarget, RoomRef, RoomSwitch};
 
 pub use dali2rust_contracts::msg::RulesPartialCause as PartialReason;
 
@@ -72,6 +72,7 @@ pub enum Effect {
         scope: ClusterRecallScope,
         hold_hcl: bool,
     },
+    RoomLight { room: RoomRef, verb: RoomSwitch },
 }
 
 #[derive(Debug, Clone, PartialEq)]

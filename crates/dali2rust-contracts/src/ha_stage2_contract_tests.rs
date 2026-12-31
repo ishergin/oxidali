@@ -5,7 +5,7 @@ use crate::msg::{
     RuntimeRegistryUpdateEntry, RuntimeSource, SceneRow, StatusFlags,
 };
 
-const FROZEN_COMMAND_ORDER: [&str; 123] = [
+const FROZEN_COMMAND_ORDER: [&str; 126] = [
     "DaliCommandPayload",
     "AdapterSettingsUpdateCommand",
     "GroupMetadataUpdateCommand",
@@ -129,6 +129,9 @@ const FROZEN_COMMAND_ORDER: [&str; 123] = [
     "RoomStageCommand",
     "RoomCommitCommand",
     "RoomDeleteCommand",
+    "RoomKeyChoiceCommand",
+    "RoomLightCommand",
+    "RoomKeysForgetCommand",
 ];
 
 #[test]

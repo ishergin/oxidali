@@ -16,7 +16,7 @@ function isImeComposing(e: KeyboardEvent): boolean {
 
 const CONFIRM_MS = 3000
 
-export function useConfirmTap<K extends string>(): [K | null, (key: K, act: () => void) => void] {
+export function useConfirmTap<K extends string>(confirmMs = CONFIRM_MS): [K | null, (key: K, act: () => void) => void] {
   const [armed, setArmed] = useState<K | null>(null)
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
   useEffect(
@@ -31,7 +31,7 @@ export function useConfirmTap<K extends string>(): [K | null, (key: K, act: () =
     const next = nextTap(armed, key)
     setArmed(next.armed)
     if (next.act) return act()
-    timer.current = setTimeout(() => setArmed(null), CONFIRM_MS)
+    timer.current = setTimeout(() => setArmed(null), confirmMs)
   }
   return [armed, tap]
 }

@@ -17,6 +17,7 @@ import {
   listAfterInput,
   sameArgument,
   MAX_NAME_BYTES,
+  MAX_ROOM_NAME_BYTES,
   placeList,
   rankSuggestions,
   registryNames,
@@ -71,7 +72,7 @@ const key = (k: string, mods: Partial<KeyInput> = {}): KeyInput => ({
   ...mods,
 })
 
-test('the first string argument of lamp, group and input is a completion place', () => {
+test('the first string argument of lamp, group, room and input is a completion place', () => {
   assert.deepEqual(contextOf('do   lamp("ку▮'), {
     kind: 'lamp',
     openAt: 10,
@@ -86,6 +87,7 @@ test('the first string argument of lamp, group and input is a completion place',
   assert.equal(contextOf('if hcl is enabled for group("▮")')?.prefix, '')
   assert.equal(contextOf('do scene(13).recall(group("ноч▮')?.kind, 'group')
   assert.equal(contextOf('do lamp ( "ку▮')?.kind, 'lamp')
+  assert.equal(contextOf('do room("за▮").on()')?.kind, 'room')
 })
 
 test('hcl.enable and hcl.disable complete schedule ids, blanks between tokens included', () => {
@@ -398,6 +400,7 @@ test('registry resources become names with the id the language takes in their pl
       { group_id: 3, name: 'ночь' },
       { group_id: 4, name: '' },
     ],
+    rooms: [{ id: 2, name: 'спальня' }],
     inputs: [
       { short_address: 5, name: 'панель-прихожая' },
       { short_address: 6, name: null },
@@ -410,6 +413,7 @@ test('registry resources become names with the id the language takes in their pl
       { name: 'ночь', id: 3 },
       { name: '', id: 4 },
     ],
+    room: [{ name: 'спальня', id: 2 }],
     input: [{ name: 'панель-прихожая', id: 5 }],
     schedule: [{ name: 'morning', id: null }],
   })
@@ -420,6 +424,7 @@ test('a failed request keeps its kind from the last load and leaves the other ki
   const previous = {
     lamp: [{ name: 'коридор', id: 7 }],
     group: [{ name: 'ночь', id: 3 }],
+    room: [{ name: 'спальня', id: 2 }],
     input: [],
     schedule: [],
   }
@@ -427,6 +432,7 @@ test('a failed request keeps its kind from the last load and leaves the other ki
     {
       lamps: null,
       groups: [{ group_id: 1, name: 'зал' }],
+      rooms: null,
       inputs: null,
       schedules: [{ schedule_id: 'evening' }],
     },
@@ -435,11 +441,12 @@ test('a failed request keeps its kind from the last load and leaves the other ki
   assert.deepEqual(next, {
     lamp: [{ name: 'коридор', id: 7 }],
     group: [{ name: 'зал', id: 1 }],
+    room: [{ name: 'спальня', id: 2 }],
     input: [],
     schedule: [{ name: 'evening', id: null }],
   })
-  const never = registryNames({ lamps: null, groups: null, inputs: null, schedules: null }, null)
-  assert.deepEqual(never, { lamp: [], group: [], input: [], schedule: [] })
+  const never = registryNames({ lamps: null, groups: null, rooms: null, inputs: null, schedules: null }, null)
+  assert.deepEqual(never, { lamp: [], group: [], room: [], input: [], schedule: [] })
 })
 
 const contextAt = (marked: string) => {
@@ -507,9 +514,18 @@ test('the Enter that ends an IME composition in Safari passes through', () => {
   assert.equal(keyAction(key('Enter', { keyCode: 229 }), { active: 0, count: 3 }), null)
 })
 
+test('a room keeps a longer name than a lamp, and the rule can write it', () => {
+  const [fits, over] = [MAX_ROOM_NAME_BYTES, MAX_ROOM_NAME_BYTES + 1].map((bytes) => [{ name: 'r'.repeat(bytes), id: 3 }])
+  assert.equal(rankSuggestions('r', fits, MAX_ROOM_NAME_BYTES)[0].why, null)
+  assert.equal(rankSuggestions('r', fits)[0].why, 'too_long')
+  assert.equal(rankSuggestions('r', over, MAX_ROOM_NAME_BYTES)[0].text, '3')
+})
+
 test('a row names its id the way the other screens do', () => {
   assert.equal(idTag('lamp', 7), 'VL 07')
   assert.equal(idTag('group', 3), 'G3')
+  assert.equal(idTag('room', 2), 'R2')
+  assert.equal(byIdHint('room', 2), 'room(2)')
   assert.equal(idTag('input', 12), 'SA 12')
   assert.equal(idTag('schedule', null), null)
   assert.equal(idTag('lamp', null), null)

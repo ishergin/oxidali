@@ -1,9 +1,14 @@
+use dali2rust_contracts::msg::{DaliSetTargetStateCommand, LevelSource};
+use dali2rust_domain::rooms::{TableLight, ToldAs, ToldLight};
+
+use super::table_light::{address_told, light_of_the_table, switch_on_each};
 use super::*;
 
 #[derive(Clone, Copy)]
 pub(super) struct Provenance {
     pub(super) source: RuntimeSource,
     pub(super) hold_hcl: bool,
+    pub(super) level_source: LevelSource,
 }
 
 #[derive(Clone, Copy)]
@@ -22,13 +27,17 @@ impl<'a> Reply<'a> {
             publisher: env.publisher,
             adapter_id: env.adapter_id,
             answer,
-            provenance: Provenance { source, hold_hcl },
+            provenance: Provenance { source, hold_hcl, level_source: LevelSource::Told },
             counters: env.counters,
         }
     }
+
+    pub(super) fn with_level_of(self, level_source: LevelSource) -> Self {
+        Self { provenance: Provenance { level_source, ..self.provenance }, ..self }
+    }
 }
 
-fn resolve_color_write_policy(
+pub(super) fn resolve_color_write_policy(
     read_port: &dyn RegistryReadPort,
     registry_adapter_id: u8,
     short_address: u8,
@@ -57,39 +66,56 @@ pub(super) fn handle_set_target_state(
     env: &WorkerEnv<'_>,
     answer: Answer<'_>,
     origin: Origin,
-    ts: &dali2rust_contracts::msg::DaliSetTargetStateCommand,
+    ts: &DaliSetTargetStateCommand,
 ) {
-    let sequence_retries = env.runtime_config.target_state_sequence_retries;
+    let at_mono_ms = dali2rust_bsp::monotonic_clock::observation_stamp_ms();
     let reply = Reply::of(env, answer, origin, ts.hold_hcl);
-    let (registry_adapter_id, sp) = (ts.registry_adapter_id, &ts.setpoint);
-    match ts.scope {
-        DaliTargetScope::VirtualLamp => handle_set_target_state_vl(
-            controller,
-            sequence_retries,
-            env.read_port,
-            &reply,
-            registry_adapter_id,
-            ts.virtual_lamp_id,
-            sp,
-        ),
-        _ => {
-            let policy = if ts.scope == DaliTargetScope::Short {
-                resolve_color_write_policy(env.read_port, registry_adapter_id, ts.short_address)
-            } else {
-                ColorWritePolicy::NONE
-            };
-            run_set_target_state_physical(controller, sequence_retries, &reply, ts, policy)
+    let is_applied = match light_of_the_table(env, ts) {
+        TableLight::AsTold => apply_to_the_target(controller, env, &reply, ts),
+        TableLight::Whole(level) => {
+            let of_the_table = reply.with_level_of(LevelSource::Table);
+            apply_to_the_target(controller, env, &of_the_table, &at_level(ts, level))
         }
+        TableLight::Each(lamps) => switch_on_each(controller, env, &reply, ts, &lamps),
+    };
+    let told = address_told(env.read_port, ts).zip(ts.setpoint.commanded_power());
+    if let Some((address, is_lit)) = told.filter(|_| is_applied) {
+        let told = if is_lit { ToldAs::Lit } else { ToldAs::Dark };
+        env.just_told.note(ToldLight { adapter_id: ts.registry_adapter_id, address, told, at_mono_ms });
     }
+}
+
+fn at_level(ts: &DaliSetTargetStateCommand, level: u8) -> DaliSetTargetStateCommand {
+    let setpoint = LightSetpoint { level: Some(level), ..ts.setpoint.clone() };
+    DaliSetTargetStateCommand { setpoint, ..ts.clone() }
+}
+
+fn apply_to_the_target(
+    controller: &mut impl DaliApplicationController,
+    env: &WorkerEnv<'_>,
+    reply: &Reply<'_>,
+    ts: &DaliSetTargetStateCommand,
+) -> bool {
+    let retries = env.runtime_config.target_state_sequence_retries;
+    let adapter_id = ts.registry_adapter_id;
+    if ts.scope == DaliTargetScope::VirtualLamp {
+        return handle_set_target_state_vl(controller, retries, env.read_port, reply, adapter_id, ts.virtual_lamp_id, &ts.setpoint);
+    }
+    let policy = if ts.scope == DaliTargetScope::Short {
+        resolve_color_write_policy(env.read_port, adapter_id, ts.short_address)
+    } else {
+        ColorWritePolicy::NONE
+    };
+    run_set_target_state_physical(controller, retries, reply, ts, policy)
 }
 
 fn run_set_target_state_physical(
     controller: &mut impl DaliApplicationController,
     sequence_retries: u8,
     reply: &Reply<'_>,
-    ts: &dali2rust_contracts::msg::DaliSetTargetStateCommand,
+    ts: &DaliSetTargetStateCommand,
     policy: ColorWritePolicy,
-) {
+) -> bool {
     let (registry_adapter_id, sp) = (ts.registry_adapter_id, &ts.setpoint);
     match ts.scope {
         DaliTargetScope::Short => handle_set_target_state_short(
@@ -112,21 +138,24 @@ fn run_set_target_state_physical(
         DaliTargetScope::Broadcast => {
             handle_set_target_state_broadcast(controller, sequence_retries, reply, registry_adapter_id, sp)
         }
-        _ => reply.answer.failed(reply.publisher, reply.counters, EXECUTION_FAILED),
+        _ => {
+            reply.answer.failed(reply.publisher, reply.counters, EXECUTION_FAILED);
+            false
+        }
     }
 }
 
 #[derive(Clone, Copy)]
-struct FailedTarget {
-    registry_adapter_id: u8,
-    scope: DaliTargetScope,
-    short_address: Option<u8>,
-    group_id: Option<u8>,
-    virtual_lamp_id: Option<u8>,
+pub(super) struct FailedTarget {
+    pub(super) registry_adapter_id: u8,
+    pub(super) scope: DaliTargetScope,
+    pub(super) short_address: Option<u8>,
+    pub(super) group_id: Option<u8>,
+    pub(super) virtual_lamp_id: Option<u8>,
 }
 
 impl FailedTarget {
-    const fn new(registry_adapter_id: u8, scope: DaliTargetScope) -> Self {
+    pub(super) const fn new(registry_adapter_id: u8, scope: DaliTargetScope) -> Self {
         Self {
             registry_adapter_id,
             scope,
@@ -137,7 +166,7 @@ impl FailedTarget {
     }
 }
 
-fn close_target_state_failure(reply: &Reply<'_>, target: FailedTarget, error: &SemanticDaliError) {
+pub(super) fn close_target_state_failure(reply: &Reply<'_>, target: FailedTarget, error: &SemanticDaliError) {
     let Reply { publisher, adapter_id, answer, counters, .. } = *reply;
     publish_target_state_failed(publisher, adapter_id, answer.correlation_id, target, error);
     answer.ended_by(publisher, counters, *error);
@@ -178,7 +207,7 @@ fn handle_set_target_state_short(
     short_address: u8,
     sp: &dali2rust_contracts::msg::LightSetpoint,
     policy: ColorWritePolicy,
-) {
+) -> bool {
     if let Err(error) = apply_with_sequence_retry(controller, sequence_retries, |controller| {
         apply_short_target_state(controller, short_address, sp, policy)
     }) {
@@ -187,7 +216,7 @@ fn handle_set_target_state_short(
             ..FailedTarget::new(registry_adapter_id, DaliTargetScope::Short)
         };
         close_target_state_failure(reply, target, &error);
-        return;
+        return false;
     }
     let applied = target_state_applied_event(
         registry_adapter_id,
@@ -198,7 +227,7 @@ fn handle_set_target_state_short(
         sp,
         reply.provenance,
     );
-    close_target_state_applied(reply, applied);
+    close_target_state_applied(reply, applied)
 }
 
 pub(super) fn close_target_state_applied(
@@ -216,6 +245,17 @@ pub(super) fn close_target_state_applied(
         .semantic_set_target_state_handled
         .fetch_add(1, Ordering::Relaxed);
     true
+}
+
+pub(super) fn close_mass_applied(
+    reply: &Reply<'_>,
+    applied: dali2rust_contracts::msg::DaliTargetStateAppliedEvent,
+) -> bool {
+    let is_applied = close_target_state_applied(reply, applied);
+    if is_applied {
+        publish_confirmation_ok(reply.publisher, reply.answer.correlation_id, reply.counters);
+    }
+    is_applied
 }
 
 pub(super) fn target_state_applied_event(
@@ -238,6 +278,7 @@ pub(super) fn target_state_applied_event(
         source: provenance.source,
         applied_at_mono_ms: dali2rust_bsp::monotonic_clock::observation_stamp_ms(),
         hold_hcl: provenance.hold_hcl,
+        level_source: provenance.level_source,
     }
 }
 
@@ -247,13 +288,13 @@ fn handle_set_target_state_broadcast(
     reply: &Reply<'_>,
     registry_adapter_id: u8,
     sp: &dali2rust_contracts::msg::LightSetpoint,
-) {
+) -> bool {
     if let Err(error) = apply_with_sequence_retry(controller, sequence_retries, |controller| {
         apply_broadcast_target_state(controller, sp)
     }) {
         let target = FailedTarget::new(registry_adapter_id, DaliTargetScope::Broadcast);
         close_target_state_failure(reply, target, &error);
-        return;
+        return false;
     }
     let applied = target_state_applied_event(
         registry_adapter_id,
@@ -264,9 +305,7 @@ fn handle_set_target_state_broadcast(
         sp,
         reply.provenance,
     );
-    if close_target_state_applied(reply, applied) {
-        publish_confirmation_ok(reply.publisher, reply.answer.correlation_id, reply.counters);
-    }
+    close_mass_applied(reply, applied)
 }
 
 fn handle_set_target_state_group(
@@ -276,7 +315,7 @@ fn handle_set_target_state_group(
     registry_adapter_id: u8,
     group_id: u8,
     sp: &dali2rust_contracts::msg::LightSetpoint,
-) {
+) -> bool {
     if let Err(error) = apply_with_sequence_retry(controller, sequence_retries, |controller| {
         apply_group_target_state(controller, group_id, sp)
     }) {
@@ -285,7 +324,7 @@ fn handle_set_target_state_group(
             ..FailedTarget::new(registry_adapter_id, DaliTargetScope::Group)
         };
         close_target_state_failure(reply, target, &error);
-        return;
+        return false;
     }
 
     let applied = target_state_applied_event(
@@ -297,9 +336,7 @@ fn handle_set_target_state_group(
         sp,
         reply.provenance,
     );
-    if close_target_state_applied(reply, applied) {
-        publish_confirmation_ok(reply.publisher, reply.answer.correlation_id, reply.counters);
-    }
+    close_mass_applied(reply, applied)
 }
 
 fn handle_set_target_state_vl(
@@ -310,10 +347,10 @@ fn handle_set_target_state_vl(
     registry_adapter_id: u8,
     vl_id: u8,
     sp: &dali2rust_contracts::msg::LightSetpoint,
-) {
+) -> bool {
     let Some(short_sa) = read_port.virtual_lamp_binding_short(registry_adapter_id, vl_id) else {
         fail_target_state_vl_unbound(reply, registry_adapter_id, vl_id);
-        return;
+        return false;
     };
     let policy = resolve_color_write_policy(read_port, registry_adapter_id, short_sa);
     if let Err(error) = apply_with_sequence_retry(controller, sequence_retries, |controller| {
@@ -325,7 +362,7 @@ fn handle_set_target_state_vl(
             ..FailedTarget::new(registry_adapter_id, DaliTargetScope::VirtualLamp)
         };
         close_target_state_failure(reply, target, &error);
-        return;
+        return false;
     }
     let applied = target_state_applied_event(
         registry_adapter_id,
@@ -336,7 +373,7 @@ fn handle_set_target_state_vl(
         sp,
         reply.provenance,
     );
-    close_target_state_applied(reply, applied);
+    close_target_state_applied(reply, applied)
 }
 
 fn fail_target_state_vl_unbound(reply: &Reply<'_>, registry_adapter_id: u8, vl_id: u8) {

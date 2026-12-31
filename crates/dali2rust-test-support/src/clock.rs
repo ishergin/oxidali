@@ -38,6 +38,7 @@ impl Clock for AdvancingClock {
     }
 }
 
+#[derive(Debug)]
 pub struct SkippingClock {
     started: std::time::Instant,
     skipped_ms: AtomicU64,

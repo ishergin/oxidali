@@ -10,6 +10,8 @@ import { Num, Select, useTyped } from './key-fields'
 import { type Lights, useLights } from './key-names'
 import { targetName } from './key-view'
 import { useLeaveGuard } from './leave-guard'
+import { KeysCard, useRoomKeys } from './room-keys'
+import { devicesInRoom, silentKeys } from './room-keys-view'
 import { LevelCell, LightName, ShowHeld, Strip, TableNotes, useStandby, whyRefused } from './room-parts'
 import {
   COLUMNS,
@@ -36,6 +38,8 @@ const OFF_ORDERS = [
   ['reversed', 'from the bottom'],
   ['same', 'from the top too'],
 ] as const
+
+const DELETE_CONFIRM_MS = 10_000
 
 const LIGHT_WIDTHS = ['92px', 'auto', '26%', '26%', '136px', '54px']
 
@@ -191,6 +195,7 @@ function LightsCard({ room, held, list, lights, locked, change }: { room: Room; 
         <div class="empty">
           <b>No lights yet</b>
           Add a lamp, a DALI group or a cluster channel, and say how bright it comes on.
+          {held.keys.length > 0 && ' Its keys do nothing until then.'}
           <br />
           <button class="btn primary" disabled={locked} onClick={() => setAdding(true)}>
             Add light
@@ -240,11 +245,12 @@ function LightsCard({ room, held, list, lights, locked, change }: { room: Room; 
 export function RoomScreen({ id }: { id: number }) {
   const { data, error, publish, reload } = usePoll(api.rooms)
   const lights = useLights()
+  const wall = useRoomKeys()
   const standby = useStandby()
   const [edits, setEdits] = useState(NO_EDITS)
   const [why, setWhy] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  const [confirming, tap] = useConfirmTap<'delete'>()
+  const [confirming, tap] = useConfirmTap<'delete'>(DELETE_CONFIRM_MS)
   const drop = () => {
     setEdits(NO_EDITS)
     setWhy(null)
@@ -300,6 +306,7 @@ export function RoomScreen({ id }: { id: number }) {
       holdRoute(null)
       nav('/rooms')
     })
+  const silent = confirming === 'delete' ? silentKeys(devicesInRoom(held.keys, wall.devices, wall.nameOf)) : null
   return (
     <div class="rooms">
       <div class="crumbs">
@@ -329,6 +336,13 @@ export function RoomScreen({ id }: { id: number }) {
         </button>
       </div>
       <TableNotes list={data} standby={standby} />
+      {silent && (
+        <Strip title={silent.title}>
+          <span>
+            {silent.text}. The buttons on the wall forget the room when they are written. The lamps stay as they are now.
+          </span>
+        </Strip>
+      )}
       {why && (
         <Strip title={edit ? 'Not saved' : 'Not done'} error>
           <span>{sentence(why)}</span>
@@ -337,7 +351,8 @@ export function RoomScreen({ id }: { id: number }) {
         </Strip>
       )}
       <LightsCard room={room} held={held} list={data} lights={lights} locked={locked} change={change} />
-      <p class="hint">The order and the pauses are for switching the whole room with one key. Keys cannot do that yet.</p>
+      <p class="hint">The order and the pauses are for a key. A rule changes the room in one step. The night does not begin yet, so a key lights the usual column.</p>
+      <KeysCard room={polled ?? held} wall={wall} lights={lights} locked={locked} changed={() => void Promise.all([reload(), wall.reload()])} />
       {leaveBar}
     </div>
   )

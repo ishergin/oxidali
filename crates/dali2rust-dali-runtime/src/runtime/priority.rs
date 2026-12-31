@@ -442,7 +442,7 @@ fn refine_by_origin(variant: &str, default: WirePriority, origin: Origin) -> Wir
             Origin::Mqtt | Origin::Cluster | Origin::ClusterHcl,
         )
         | (DIM | STEP | STOP_FADE, Origin::Cluster | Origin::ClusterHcl) => WirePriority::Attended,
-        (SET_TARGET_STATE | RECALL_LAST_ACTIVE_LEVEL | RECALL_SCENE | RECALL_LEVEL_PRESET, Origin::Rules) => {
+        (SET_TARGET_STATE | RECALL_LAST_ACTIVE_LEVEL | RECALL_SCENE | RECALL_LEVEL_PRESET, Origin::Rules | Origin::Rooms) => {
             WirePriority::Interactive
         }
         _ => default,
