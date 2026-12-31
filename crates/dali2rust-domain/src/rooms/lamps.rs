@@ -43,6 +43,11 @@ impl LampSet {
     }
 
     #[must_use]
+    pub fn on_adapter(&self, adapter_id: u8) -> u64 {
+        self.0.get(usize::from(adapter_id)).copied().unwrap_or(0)
+    }
+
+    #[must_use]
     pub fn contains(&self, lamp: RoomLamp) -> bool {
         self.0.get(usize::from(lamp.adapter_id)).is_some_and(|lamps| lamps & lamp.bit() != 0)
     }

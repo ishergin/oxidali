@@ -153,6 +153,7 @@ impl EffectExecutor<'_> {
                 setpoint: light.setpoint,
                 registry_adapter_id: adapter,
                 hold_hcl: light.hold_hcl,
+                over_level: None,
             },
         )
     }

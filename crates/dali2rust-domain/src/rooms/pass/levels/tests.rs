@@ -17,7 +17,7 @@ const fn target(id: u8) -> RoomTarget {
 }
 
 fn row(target: RoomTarget, (usual, night): (Option<u8>, Option<u8>)) -> RoomRow {
-    RoomRow { target, usual, night, pause_ms: None, is_nightlight: target == self::target(NIGHTLIGHT), with: ComesOnWith::default() }
+    RoomRow { target, usual, night, pause_ms: None, is_nightlight: target == self::target(NIGHTLIGHT), is_by_hcl: false, with: ComesOnWith::default() }
 }
 
 fn hall() -> RoomLight {
@@ -40,11 +40,11 @@ fn seen(lit: &[u8]) -> Sight {
 }
 
 fn told(levels: &Levels) -> Vec<(u32, RoomTarget, Option<u8>)> {
-    hall().lit_at(levels).iter().map(|one| (one.after_ms, one.target, one.level)).collect()
+    hall().lit_at(levels).iter().map(|one| (one.after_ms, one.target, one.level.and_then(Brightness::known))).collect()
 }
 
 fn of_lamps(lamps: &[(u8, u8)]) -> Levels {
-    Levels { lamps: lamps.iter().map(|(id, level)| (at(*id), *level)).collect(), channels: Vec::new() }
+    Levels::known(lamps.iter().map(|(id, level)| (at(*id), *level)))
 }
 
 #[test]
@@ -55,7 +55,7 @@ fn half_the_light_is_as_many_steps_down_for_every_lamp_and_never_dark() {
 
 #[test]
 fn only_what_is_lit_and_known_is_dimmed_and_the_nightlight_when_it_is_the_sensors() {
-    let known = [(at(1), 120), (at(4), 60), (at(NIGHTLIGHT), 40), (at(9), 200)];
+    let known = of_lamps(&[(1, 120), (4, 60), (NIGHTLIGHT, 40), (9, 200)]);
     assert_eq!(hall().known_levels(&seen(&[1, 5, NIGHTLIGHT, 9]), &known, false), of_lamps(&[(1, 120)]));
     assert_eq!(hall().known_levels(&seen(&[1, NIGHTLIGHT]), &known, true), of_lamps(&[(1, 120), (NIGHTLIGHT, 40)]));
 }
@@ -91,7 +91,7 @@ fn levels_of_some_lamps_leave_the_others_out() {
 }
 
 fn as_before(before: &AsItWas, sight: &Sight, unsure: Unsure) -> Vec<(RoomTarget, Option<u8>)> {
-    hall().put_back(before, sight, unsure).iter().map(|one| (one.target, one.level)).collect()
+    hall().put_back(before, sight, unsure).iter().map(|one| (one.target, one.level.and_then(Brightness::known))).collect()
 }
 
 fn burnt(lit: &[u8], levels: &[(u8, u8)]) -> AsItWas {
@@ -135,7 +135,7 @@ fn a_room_put_back_leaves_a_neighbour_its_light() {
     assert!(told.iter().all(|one| one.target != GROUP), "{told:?}");
     let told = held.put_back(&burnt(&[1, 4, 5], &[(1, 120), (4, 90), (5, 90)]), &seen(&[4, 5]), Unsure::ByTheTable(Column::Usual));
     assert!(told.iter().all(|one| one.target != GROUP), "{told:?}");
-    assert!(told.iter().any(|one| one.target == target(1) && one.level == Some(120)), "{told:?}");
+    assert!(told.iter().any(|one| one.target == target(1) && one.level == Some(Brightness::Level(120))), "{told:?}");
 }
 
 #[test]

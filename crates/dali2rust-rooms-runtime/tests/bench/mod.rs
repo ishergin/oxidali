@@ -19,11 +19,12 @@ use dali2rust_domain::rooms::masters::{master_bytes, Master};
 use dali2rust_domain::rooms::together::ComesOnWith;
 use dali2rust_domain::rooms::{room_bytes, room_chunks, AdapterLamps, LampSet, Room, RoomLamp, RoomLamps, RoomLampsReadPort, RoomRow, RoomTarget, RoomsReadPort, Sight};
 use dali2rust_platform::wall_clock::WallClock;
-use dali2rust_rooms_runtime::{spawn_rooms_worker, RoomsStore, RoomsWorkerSeams, ROOMS_WORKER_HANDLED_COMMANDS, ROOMS_WORKER_HANDLED_EVENTS};
+use dali2rust_rooms_runtime::{spawn_rooms_worker, RoomLightSeams, RoomsStore, RoomsWorkerSeams, ROOMS_WORKER_HANDLED_COMMANDS, ROOMS_WORKER_HANDLED_EVENTS};
 use dali2rust_test_support::{publish_queued, recv_confirmation_for, try_wait_until, SettableClock};
 
-use crate::support::{self, RoomKeys, SeenLight, Sun};
+use crate::support::{self, RoomKeys, Said, SeenLight, Sun};
 
+pub mod by_hcl;
 pub mod masters;
 pub mod sensing;
 
@@ -74,6 +75,7 @@ pub struct Bench {
     pub seen: Arc<SeenLight>,
     keys: Arc<RoomKeys>,
     pub sun: Arc<Sun>,
+    said: Arc<Said>,
     clock: Arc<SettableClock>,
     pub wall: Arc<dyn WallClock>,
     pub slices: Arc<InMemorySliceStore>,
@@ -89,7 +91,7 @@ pub const fn lamp(id: u8) -> RoomTarget {
 }
 
 pub fn row(target: RoomTarget) -> RoomRow {
-    RoomRow { target, usual: Some(LEVEL), night: None, pause_ms: None, is_nightlight: false, with: ComesOnWith::default() }
+    RoomRow { target, usual: Some(LEVEL), night: None, pause_ms: None, is_nightlight: false, is_by_hcl: false, with: ComesOnWith::default() }
 }
 
 pub fn room_of(name: &str, pause_ms: u16, targets: &[RoomTarget]) -> Room {
@@ -114,6 +116,7 @@ pub fn told(command: &BusCommandPayload) -> String {
     match command {
         BusCommandPayload::DaliSetTargetStateCommand(set) => {
             assert!(set.hold_hcl, "a schedule does not take the brightness back");
+            assert_eq!(set.over_level, None, "a room asks no lamp where it stands");
             format!("{} {}", at(set.registry_adapter_id, set.scope, set.virtual_lamp_id, set.group_id), level(&set.setpoint))
         }
         BusCommandPayload::DaliDimCommand(dim) => {
@@ -157,12 +160,14 @@ impl Bench {
         });
         let (store, seen, clock) = (Arc::new(store), Arc::new(SeenLight::default()), Arc::new(SettableClock::at(START)));
         let (keys, sun) = (Arc::new(RoomKeys::default()), Arc::new(Sun::default()));
+        let said = Arc::new(Said::default());
         let light = support::light_of(Arc::clone(&keys), (Arc::clone(&seen), Arc::clone(&sun)), Arc::clone(&clock) as _);
+        let light = RoomLightSeams { says: Arc::clone(&said) as _, ..light };
         let slices = Arc::new(InMemorySliceStore::new());
         let wall = Arc::clone(&light.wall);
         let seams = RoomsWorkerSeams { store: Arc::clone(&store), lamps: Arc::new(Lamps), slices: Some(Arc::clone(&slices) as _), light };
         let _worker = spawn_rooms_worker(rx, publisher.clone(), seams);
-        let mut bench = Self { _host: host, publisher, store, seen, keys, sun, clock, wall, slices, commands, confirmations, news, next: 1, told: AtomicUsize::default() };
+        let mut bench = Self { _host: host, publisher, store, seen, keys, sun, said, clock, wall, slices, commands, confirmations, news, next: 1, told: AtomicUsize::default() };
         for (id, room) in rooms {
             bench.save(*id, room);
         }

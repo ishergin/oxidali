@@ -254,7 +254,7 @@ impl Executor {
 
     fn put_out_by_the_sensors(&mut self, room: u8) {
         let Some(seen) = self.look(room) else { return };
-        let known = self.seams.sight.levels(&seen.light.lamps());
+        let known = self.levels_now(&seen.light.lamps());
         let column = self.keeper.column_of(room);
         let Some(Watched { presence, .. }) = self.watch.of(room) else { return };
         let with_nightlights = presence.minds_nightlights();
@@ -291,7 +291,7 @@ impl Executor {
 
     pub(super) fn levels_before_every_half(&self) -> Levels {
         let halved = self.watch.rooms.iter().filter_map(|watched| watched.presence.levels_before_the_half());
-        halved.fold(Levels::default(), |all, levels| all.or(levels.clone()))
+        halved.fold(Levels::default(), |all, levels| all.or(levels.as_they_burnt()))
     }
 
     pub(super) fn is_lit_beyond_the_nightlights(&mut self, seen: &Seen) -> bool {
@@ -343,6 +343,7 @@ impl Executor {
         if leaves {
             self.passes.stop_lighting();
             self.masters.stop_lighting();
+            self.by_hcl.stops();
             self.holds.put_all_aside();
             self.a_good_night_moved(WHOLE_HOUSE, now_ms);
             self.the_company_goes_dark(WHOLE_HOUSE, now_ms);

@@ -29,7 +29,7 @@ impl JustTold {
         lately.push((now_ms, told));
     }
 
-    fn lately(&self, now_ms: u32) -> Vec<ToldLight> {
+    pub(super) fn lately(&self, now_ms: u32) -> Vec<ToldLight> {
         let told = self.0.borrow();
         told.iter().filter(|(ended_ms, _)| is_recent(*ended_ms, now_ms)).map(|(_, told)| *told).collect()
     }
@@ -121,7 +121,18 @@ fn ready_each_for_color(
 }
 
 fn publish_own_light(reply: &Reply<'_>, told: &DaliSetTargetStateCommand, lamp: &OwnLight) -> Result<(), SemanticDaliError> {
-    let applied = own_light_applied(reply.provenance, told, lamp);
+    let color = told.setpoint.color.filter(|_| told.setpoint.states_color());
+    let setpoint = LightSetpoint { power: PowerState::On, level: lamp.level, color };
+    publish_own_applied(reply, told.registry_adapter_id, (lamp.virtual_lamp, lamp.short_address), &setpoint)
+}
+
+pub(super) fn publish_own_applied(
+    reply: &Reply<'_>,
+    adapter_id: u8,
+    lamp: (Option<u8>, u8),
+    setpoint: &LightSetpoint,
+) -> Result<(), SemanticDaliError> {
+    let applied = own_light_applied(reply.provenance, adapter_id, lamp, setpoint);
     let correlation = mass_correlation(reply.provenance.source, reply.answer.correlation_id);
     let envelope = dali2rust_contracts::bus::event_envelope(
         SOURCE_ID_UNSPECIFIED,
@@ -134,13 +145,15 @@ fn publish_own_light(reply: &Reply<'_>, told: &DaliSetTargetStateCommand, lamp: 
     is_queued.then_some(()).ok_or(SemanticDaliError::OperationFailed(APPLIED_FACT_LOST))
 }
 
-fn own_light_applied(from: Provenance, told: &DaliSetTargetStateCommand, lamp: &OwnLight) -> DaliTargetStateAppliedEvent {
-    let scope = lamp.virtual_lamp.map_or(DaliTargetScope::Short, |_| DaliTargetScope::VirtualLamp);
-    let color = told.setpoint.color.filter(|_| told.setpoint.states_color());
-    let setpoint = LightSetpoint { power: PowerState::On, level: lamp.level, color };
+fn own_light_applied(
+    from: Provenance,
+    adapter_id: u8,
+    (virtual_lamp, short_address): (Option<u8>, u8),
+    setpoint: &LightSetpoint,
+) -> DaliTargetStateAppliedEvent {
+    let scope = virtual_lamp.map_or(DaliTargetScope::Short, |_| DaliTargetScope::VirtualLamp);
     let provenance = Provenance { level_source: LevelSource::EachLampItsOwn, ..from };
-    let (lamp_id, short) = (lamp.virtual_lamp, Some(lamp.short_address));
-    target_state_applied_event(told.registry_adapter_id, scope, lamp_id, short, None, &setpoint, provenance)
+    target_state_applied_event(adapter_id, scope, virtual_lamp, Some(short_address), None, setpoint, provenance)
 }
 
 #[cfg(test)]

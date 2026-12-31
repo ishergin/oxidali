@@ -51,11 +51,15 @@ pub(super) struct StoredCompany(Vec<StoredRowCompany>);
 #[derive(Default, Serialize, Deserialize)]
 pub(super) struct StoredMasters(Vec<HeldMaster>);
 
+#[derive(Default, Serialize, Deserialize)]
+pub(super) struct StoredByHcl(Vec<(u8, u8)>);
+
 #[derive(Default)]
 pub(super) struct StoredTail {
     pub(super) sensors: StoredSensors,
     pub(super) company: StoredCompany,
     pub(super) masters: StoredMasters,
+    pub(super) by_hcl: StoredByHcl,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -73,7 +77,8 @@ impl From<&RoomRow> for StoredRow {
 
 impl From<StoredRow> for RoomRow {
     fn from(row: StoredRow) -> Self {
-        Self { target: row.target, usual: row.usual, night: row.night, pause_ms: row.pause_ms, is_nightlight: false, with: ComesOnWith::default() }
+        let StoredRow { target, usual, night, pause_ms } = row;
+        Self { target, usual, night, pause_ms, is_nightlight: false, is_by_hcl: false, with: ComesOnWith::default() }
     }
 }
 
@@ -125,11 +130,12 @@ impl StoredNight {
     }
 
     pub(super) fn with(self, rooms: Vec<StoredRoom>, tail: StoredTail) -> Result<Rooms, String> {
-        let StoredTail { sensors, company, masters } = tail;
+        let StoredTail { sensors, company, masters, by_hcl } = tail;
         let mut held: Vec<HeldRoom> = rooms.into_iter().map(HeldRoom::from).collect();
         self.rooms.into_iter().try_for_each(|room| room.put_into(&mut held))?;
         sensors.put_into(&mut held)?;
         company.put_into(&mut held)?;
+        by_hcl.put_into(&mut held)?;
         Rooms::from_held(held, self.settings)?.with_masters(masters.0)
     }
 }
@@ -160,6 +166,28 @@ impl StoredMasters {
 
     pub(super) fn is_empty(&self) -> bool {
         self.0.is_empty()
+    }
+}
+
+impl StoredByHcl {
+    pub(super) fn of(rooms: &Rooms) -> Self {
+        let told = |held: &HeldRoom| {
+            let rows = (0..).zip(&held.room.rows).filter(|(_, row)| row.is_by_hcl);
+            rows.map(|(row, _)| (held.id, row)).collect::<Vec<_>>()
+        };
+        Self(rooms.iter().flat_map(told).collect())
+    }
+
+    pub(super) fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    fn put_into(self, held: &mut [HeldRoom]) -> Result<(), String> {
+        self.0.into_iter().try_for_each(|(room, row)| {
+            let light = held.iter_mut().find(|one| one.id == room).and_then(|one| one.room.rows.get_mut(usize::from(row)));
+            light.ok_or_else(|| format!("row {row} of room {room} goes by HCL without the row"))?.is_by_hcl = true;
+            Ok(())
+        })
     }
 }
 

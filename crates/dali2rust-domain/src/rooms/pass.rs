@@ -3,7 +3,7 @@ use dali2rust_contracts::msg::ClusterRecordRef;
 use super::presence::Glow;
 pub use levels::Levels;
 pub use shared::HeldBy;
-use super::{LampSet, OffOrder, Placement, Room, RoomLamp, RoomLamps, RoomRow, RoomTarget, Rooms};
+use super::{Brightness, HeldRoom, LampSet, OffOrder, Placement, Room, RoomLamp, RoomLamps, RoomRow, RoomTarget, Rooms};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Column {
@@ -33,7 +33,7 @@ pub trait RoomSightReadPort: Send + Sync {
 pub struct TimedCommand {
     pub after_ms: u32,
     pub target: RoomTarget,
-    pub level: Option<u8>,
+    pub level: Option<Brightness>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -46,8 +46,8 @@ enum Light {
 struct Row {
     target: RoomTarget,
     light: Light,
-    usual: Option<u8>,
-    night: Option<u8>,
+    usual: Option<Brightness>,
+    night: Option<Brightness>,
     pause_ms: u16,
     is_nightlight: bool,
     is_led_by_its_room: bool,
@@ -93,8 +93,8 @@ impl RoomLight {
         let rows = room.rows.iter().map(|row| Row {
             target: row.target,
             light: light_of(row, &mut free, lamps),
-            usual: row.usual,
-            night: row.night,
+            usual: row.brightness(Column::Usual),
+            night: row.brightness(Column::Night),
             pause_ms: row.pause_ms.unwrap_or(room.pause_ms),
             is_nightlight: row.is_nightlight,
             is_led_by_its_room: row.with.own,
@@ -109,7 +109,13 @@ impl RoomLight {
         rooms.iter().map(|one| (one.id, Self::placed(&one.room, placement.lamps_of(one.id), lamps))).collect()
     }
 
-    pub(super) fn levels_in(column: Column, room: &Room, held: LampSet, lamps: &RoomLamps) -> Vec<(RoomLamp, u8)> {
+    #[must_use]
+    pub fn lamps_by_row(held: &HeldRoom, placement: &Placement<'_>, lamps: &RoomLamps) -> Vec<LampSet> {
+        let light = Self::placed(&held.room, placement.lamps_of(held.id), lamps);
+        light.rows.iter().map(|row| lamps_of(std::iter::once(row))).collect()
+    }
+
+    pub(super) fn levels_in(column: Column, room: &Room, held: LampSet, lamps: &RoomLamps) -> Vec<(RoomLamp, Brightness)> {
         let level_of_each = |row: &Row| match (row.light, row.level(column).or(row.usual)) {
             (Light::Lamps { lamps, .. }, Some(level)) => lamps.iter().map(|lamp| (lamp, level)).collect(),
             _ => Vec::new(),
@@ -197,6 +203,11 @@ impl RoomLight {
     #[must_use]
     pub fn lamps_in(&self, column: Column) -> LampSet {
         lamps_of(self.rows.iter().filter(|row| row.level(column).is_some()))
+    }
+
+    #[must_use]
+    pub fn lamps_by_hcl(&self) -> LampSet {
+        lamps_of(self.rows.iter().filter(|row| matches!(row.usual, Some(Brightness::ByHcl { .. }))))
     }
 
     #[must_use]
@@ -291,7 +302,7 @@ impl RoomLight {
 }
 
 impl Row {
-    const fn level(&self, column: Column) -> Option<u8> {
+    const fn level(&self, column: Column) -> Option<Brightness> {
         match column {
             Column::Usual => self.usual,
             Column::Night => self.night,
@@ -359,12 +370,12 @@ impl Light {
 }
 
 impl Series {
-    fn now(&mut self, light: Light, level: Option<u8>) {
+    fn now(&mut self, light: Light, level: Option<Brightness>) {
         let after_ms = self.now_ms;
         self.commands.extend(light.targets().into_iter().map(|target| TimedCommand { after_ms, target, level }));
     }
 
-    fn next(&mut self, at: usize, row: &Row, level: Option<u8>) {
+    fn next(&mut self, at: usize, row: &Row, level: Option<Brightness>) {
         if row.light.is_nothing() {
             return;
         }

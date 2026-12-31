@@ -1,10 +1,11 @@
-use dali2rust_contracts::msg::{KeyRoom, LightSetpoint, NightScope, PowerState, RoomVerb, RuntimeStateChangedEvent};
+use dali2rust_contracts::msg::{KeyRoom, NightScope, PowerState, RoomVerb, RuntimeStateChangedEvent};
 use dali2rust_domain::rooms::masters::{Act, AsItWas, MasterNight, MasterOn, MasterPass, Place, Stage, StageNow, Stages, Unsure};
 use dali2rust_domain::rooms::presence::Glow;
-use dali2rust_domain::rooms::{Column, LampSet, Levels, Placement, RoomLight, RoomTarget, RoomsReadPort, Sight, TimedCommand, WHOLE_HOUSE};
+use dali2rust_domain::rooms::{Brightness, Column, LampSet, Levels, Placement, RoomLight, RoomTarget, RoomsReadPort, Sight, TimedCommand, WHOLE_HOUSE};
 
 use super::super::asked::Lights;
 use super::super::passes::Way;
+use super::by_hcl::Told;
 use super::{targets_lit_by, Executor, Seen};
 use running::{Asker, ItsTurn, Light, Memory, Running, Reach};
 
@@ -201,7 +202,7 @@ impl Executor {
     }
 
     fn levels_that_burnt(&self, lamps: &LampSet) -> Levels {
-        let now = Levels { lamps: self.seams.sight.levels(lamps), channels: Vec::new() };
+        let now = Levels::known(self.seams.sight.levels(lamps));
         self.levels_before_every_half().of(lamps).or(now)
     }
 
@@ -237,14 +238,13 @@ impl Executor {
         let (stage, unsure) = (&its.due.stage, self.unsure_of(its, Column::Usual));
         let as_it_was = |was: &AsItWas| was.of_a_light((target, &stage.lamps), unsure);
         let lit = match (its.due.act, stage.on) {
-            (Act::Out | Act::NightLight, _) => return vec![(target, LightSetpoint { power: PowerState::Off, ..LightSetpoint::default() })],
+            (Act::Out | Act::NightLight, _) => return vec![(target, Told::Off)],
             (Act::Back, _) => self.masters.whose_turn_it_is(its).map(|one| as_it_was(&one.before)).unwrap_or_default(),
             (Act::Light, MasterOn::AsItWas) if its.memory == Memory::Read && self.comes_back_as_it_was(stage) => as_it_was(&self.masters.was),
-            (Act::Light, MasterOn::AtLevel(level)) => vec![(target, Some(level))],
+            (Act::Light, MasterOn::AtLevel(level)) => vec![(target, Some(Brightness::Level(level)))],
             (Act::Light, _) => self.store.rooms_table().rooms.lit_by_the_table(target, (&self.lamps.room_lamps(), self.keeper.rooms_at_night())),
         };
-        let on = |level| LightSetpoint { power: PowerState::On, level, ..LightSetpoint::default() };
-        lit.into_iter().map(|(target, level)| (target, on(level))).collect()
+        lit.into_iter().map(|(target, level)| (target, level.map_or(Told::AsItWas, Told::At))).collect()
     }
 
     fn keep_how_the_light_burnt(&mut self, its: &ItsTurn, sight: &Sight) {

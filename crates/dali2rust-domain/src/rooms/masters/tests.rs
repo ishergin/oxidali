@@ -7,7 +7,7 @@ use crate::rooms::night::{Begun, RoomSet};
 use crate::rooms::presence::Glow;
 use crate::rooms::together::{ComesOnWith, LightSource, Link, LinkTime, Links};
 use crate::rooms::{
-    AdapterLamps, Column, LampSet, Room, RoomLamp, RoomLampsReadPort, RoomLight, RoomRow, RoomSightReadPort, RoomsReadPort, RoomsTable, Sight, FIRST_ROOM_ID,
+    AdapterLamps, Brightness, Column, LampSet, Room, RoomLamp, RoomLampsReadPort, RoomLight, RoomRow, RoomSightReadPort, RoomsReadPort, RoomsTable, Sight, FIRST_ROOM_ID,
 };
 
 const HALL: u8 = FIRST_ROOM_ID;
@@ -53,6 +53,7 @@ fn room_with(name: &str, targets: &[RoomTarget]) -> Room {
         night: None,
         pause_ms: None,
         is_nightlight: false,
+        is_by_hcl: false,
         with: ComesOnWith::default(),
     };
     Room { rows: targets.iter().map(row).collect(), ..Room::named(name) }
@@ -416,8 +417,12 @@ fn lamps(ids: &[u8]) -> LampSet {
     ids.iter().map(|id| RoomLamp { adapter_id: 0, id: *id }).collect()
 }
 
-const fn at(id: u8, level: u8) -> (RoomLamp, u8) {
-    (RoomLamp { adapter_id: 0, id }, level)
+const fn at(id: u8, level: u8) -> (RoomLamp, Brightness) {
+    (RoomLamp { adapter_id: 0, id }, Brightness::Level(level))
+}
+
+fn numbers(lit: Vec<LitLight>) -> Vec<(RoomTarget, Option<u8>)> {
+    lit.into_iter().map(|(target, level)| (target, level.and_then(Brightness::known))).collect()
 }
 
 fn lit(ids: &[u8]) -> Sight {
@@ -444,7 +449,7 @@ fn a_lamp_is_remembered_as_it_burnt_until_somebody_lights_it() {
     assert!(was.knows(&lamps(&[2]), &[]) && !was.knows_a_light(&lamps(&[2]), &[]) && was.knows_a_light(&lamps(&[1, 2]), &[]));
     assert!(!was.knows(&lamps(&[3]), &[]), "a row whose turn has not come");
     assert!(!was.knows(&lamps(&[7]), &[]), "nobody knows how it burnt this time");
-    let as_it_was = |unsure| was.of_a_light((lamp(9), &lamps(&[1, 2, 3])), unsure);
+    let as_it_was = |unsure| numbers(was.of_a_light((lamp(9), &lamps(&[1, 2, 3])), unsure));
     assert_eq!(as_it_was(BY_THE_TABLE), [(lamp(1), Some(120)), (lamp(3), None)], "a lamp nobody knows of is not left dark");
     assert_eq!(as_it_was(LEFT_ALONE), [(lamp(1), Some(120))]);
     assert!(was.lights_nothing(&lamps(&[2]), &[]) && !was.lights_nothing(&lamps(&[2, 3]), &[]));
@@ -569,7 +574,7 @@ fn a_light_by_the_table_is_told_the_level_of_the_room_that_holds_it() {
     (hall.rows[0].usual, hall.rows[0].night, hall.rows[1].night) = (Some(150), Some(30), Some(10));
     let rooms = Rooms::default().with(HALL, hall, &world()).expect("a room");
     let rooms = rooms.with(BATH, room_with("Bath", &[lamp(2)]), &world()).expect("a room");
-    let told = |target, night: &[u8]| rooms.lit_by_the_table(target, (&world(), night.iter().copied().collect()));
+    let told = |target, night: &[u8]| numbers(rooms.lit_by_the_table(target, (&world(), night.iter().copied().collect())));
     assert_eq!((told(lamp(1), &[]), told(lamp(1), &[HALL])), (vec![(lamp(1), Some(200))], vec![(lamp(1), Some(10))]));
     assert_eq!((told(lamp(6), &[]), told(lamp(6), &[HALL])), (vec![(lamp(6), Some(150))], vec![(lamp(6), Some(30))]));
     assert_eq!((told(the_group, &[BATH]), told(the_group, &[HALL])), (vec![(the_group, Some(150))], vec![(the_group, Some(30))]));
@@ -583,7 +588,7 @@ fn a_group_whose_lamps_stand_in_several_rows_is_lit_lamp_by_lamp() {
     let mut hall = room_with("Hall", &[lamp(6), RoomTarget::Channel(5)]);
     (hall.rows[0].night, hall.rows[1].usual) = (None, Some(70));
     let rooms = Rooms::default().with(HALL, hall, &world()).expect("a room");
-    let told = |target, night: &[u8]| rooms.lit_by_the_table(target, (&world(), night.iter().copied().collect()));
+    let told = |target, night: &[u8]| numbers(rooms.lit_by_the_table(target, (&world(), night.iter().copied().collect())));
     assert_eq!(told(the_group, &[]), [(lamp(6), Some(200)), (lamp(7), None)]);
     assert_eq!(told(the_group, &[HALL]), [(lamp(7), None)]);
     let channel = RoomTarget::Channel;

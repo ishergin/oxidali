@@ -187,6 +187,7 @@ struct SupersedeKey {
     scope: u8,
     identity: u8,
     hold_hcl: bool,
+    is_over_a_level: bool,
     repeat: bool,
 }
 
@@ -318,6 +319,7 @@ fn recall_key(rc: &dali2rust_contracts::msg::DaliRecallSceneCommand, repeat: boo
         scope: rc.scope as u8,
         identity: recall_identity(rc),
         hold_hcl: rc.hold_hcl,
+        is_over_a_level: false,
         repeat,
     }
 }
@@ -332,6 +334,7 @@ fn operator_read_key(ar: &dali2rust_contracts::msg::DaliReadAttributesCommand) -
         scope: DaliTargetScope::Short as u8,
         identity: ar.short_address,
         hold_hcl: false,
+        is_over_a_level: false,
         repeat: false,
     }
 }
@@ -352,6 +355,7 @@ fn target_state_key(
         scope: ts.scope as u8,
         identity,
         hold_hcl: ts.hold_hcl,
+        is_over_a_level: ts.over_level.is_some(),
         repeat,
     })
 }

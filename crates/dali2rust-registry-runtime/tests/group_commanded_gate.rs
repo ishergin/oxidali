@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use dali2rust_bus::BusId;
 use dali2rust_contracts::msg::{
-    ColorMode, ColorValue, DaliTargetScope, DecodeStatus, DeviceType, LightSetpoint,
+    ColorMode, ColorValue, DaliTargetScope, DecodeStatus, DeviceType, LevelSource, LightSetpoint,
     ObservedFrameWidth, ObservedKind, PowerState,
 };
 use dali2rust_contracts::SOURCE_ID_UNSPECIFIED;
@@ -305,6 +305,43 @@ fn scene_recalls_and_colour_only_commands_never_arm_a_tile() {
     );
     wait_until(|| !group_state(&stack).commanded, WAIT);
     assert!(!group_state(&stack).commanded, "broadcast OFF clears every group");
+}
+
+#[test]
+fn a_group_lit_only_outside_the_rooms_is_not_called_lit() {
+    const SCENE: u8 = 5;
+    let stack = spawn_registry_stack(1, 32);
+    seed_lit_member(&stack);
+    let origin = Some(dali2rust_contracts::msg::Origin::Internal);
+    let told = dali2rust_contracts::msg::DaliTargetStateAppliedEvent {
+        registry_adapter_id: 0,
+        scope: DaliTargetScope::Group,
+        virtual_lamp_id: None,
+        short_address: None,
+        group_id: Some(GROUP),
+        setpoint: on_setpoint(90),
+        dapc_applied: true,
+        source: dali2rust_contracts::msg::RuntimeSource::Hcl,
+        applied_at_mono_ms: 2_500,
+        hold_hcl: false,
+        level_source: LevelSource::OutsideTheRooms,
+    };
+    let heard_after_it = dali2rust_contracts::msg::DaliSceneRecalledEvent {
+        registry_adapter_id: 0,
+        scope: DaliTargetScope::Broadcast,
+        short_address: 0,
+        group_id: 0,
+        scene_id: SCENE,
+        error: None,
+        recalled_at_mono_ms: 3_000,
+        source: dali2rust_contracts::msg::RuntimeSource::Api,
+        hold_hcl: true,
+        virtual_lamp_id: None,
+    };
+    publish_event(&stack.publisher, dali2rust_contracts::bus::event_envelope(SOURCE_ID_UNSPECIFIED, 8, BusId::default().0, origin, told));
+    publish_event(&stack.publisher, dali2rust_contracts::bus::event_envelope(SOURCE_ID_UNSPECIFIED, 9, BusId::default().0, origin, heard_after_it));
+    wait_until(|| stack.store.ha_active_scene(0) == Some(SCENE), WAIT);
+    assert!(!group_state(&stack).commanded, "the lamps of the rooms were told no brightness");
 }
 
 #[test]

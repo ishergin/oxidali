@@ -72,6 +72,7 @@ mod discovery;
 mod level_transition;
 mod membership;
 mod memory_bank;
+mod of_a_schedule;
 mod program_outcome;
 mod publish;
 mod scene;
