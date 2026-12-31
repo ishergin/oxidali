@@ -1,8 +1,9 @@
 import { api } from '../api/client'
 import type { Diagnostics, Operation, StatsReportPayload } from '../api/types'
-import { BusLoadChart, busLoadMeasured, busLoadPercent } from '../components/bus-load'
+import { BusLoadChart, busLoadMeasured } from '../components/bus-load'
+import { ControllerLoadCard } from '../components/controller-load'
 import { Badge, Card, Chip } from '../components/ui'
-import { ADAPTER, busHealth, opStatusChip, opTitle, uptime } from '../format'
+import { ADAPTER, busHealth, opStatusChip, opTitle, percentOf, uptime } from '../format'
 import { useLive, useSnapshotFrames } from '../hooks'
 import { runOp } from '../toast'
 
@@ -76,178 +77,184 @@ export function Dashboard() {
       </div>
 
       <div class="grid2">
-        <Card
-          title="DALI bus"
-          action={
-            <a class="act" href="#/diagnostics" style="text-decoration:none">
-              Counters →
-            </a>
-          }
-        >
-          <div class={`bushealth ${bus.cls}`}>
-            <span class="ring">
-              {bus.cls === 'ok' ? '✓' : bus.cls === 'idle' ? '·' : bus.cls === 'warn' ? '◔' : '⚠'}
-            </span>
-            <span class="txt">
-              <div class="st">{bus.label}</div>
-              <div class="d">{bus.detail}</div>
-            </span>
-            <span class="load">
-              <div class="n">
-                {measured ? busLoadPercent(wire.load_permille) : '—'}
-                {measured ? <span class="u">%</span> : null}
+        <div class="stack">
+          <Card
+            title="DALI bus"
+            action={
+              <a class="act" href="#/diagnostics" style="text-decoration:none">
+                Counters →
+              </a>
+            }
+          >
+            <div class={`bushealth ${bus.cls}`}>
+              <span class="ring">
+                {bus.cls === 'ok' ? '✓' : bus.cls === 'idle' ? '·' : bus.cls === 'warn' ? '◔' : '⚠'}
+              </span>
+              <span class="txt">
+                <div class="st">{bus.label}</div>
+                <div class="d">{bus.detail}</div>
+              </span>
+              <span class="load">
+                <div class="n">
+                  {measured ? percentOf(wire.load_permille) : '—'}
+                  {measured ? <span class="u">%</span> : null}
+                </div>
+                <div class="l">bus load</div>
+                <div class="s">
+                  {measured ? `own ${percentOf(wire.load_own_permille)}%` : 'not measured'}
+                </div>
+              </span>
+            </div>
+            <div class="buscounts">
+              <div class="c">
+                <div class="n">{frames}</div>
+                <div class="l">frames</div>
               </div>
-              <div class="l">bus load</div>
-              <div class="s">
-                {measured ? `own ${busLoadPercent(wire.load_own_permille)}%` : 'not measured'}
+              <div class="c">
+                <div class="n">{foreign}</div>
+                <div class="l">foreign</div>
               </div>
-            </span>
-          </div>
-          <div class="buscounts">
-            <div class="c">
-              <div class="n">{frames}</div>
-              <div class="l">frames</div>
-            </div>
-            <div class="c">
-              <div class="n">{foreign}</div>
-              <div class="l">foreign</div>
-            </div>
-            <div class="c">
-              <div class={`n${wire.collisions > 0 ? ' warn' : ''}`}>{wire.collisions}</div>
-              <div class="l">collisions</div>
-            </div>
-            <div class="c">
-              <div class={`n${wire.bus_power_down_entries > 0 ? ' err' : ''}`}>
-                {wire.bus_power_down_entries}
+              <div class="c">
+                <div class={`n${wire.collisions > 0 ? ' warn' : ''}`}>{wire.collisions}</div>
+                <div class="l">collisions</div>
               </div>
-              <div class="l">power down</div>
+              <div class="c">
+                <div class={`n${wire.bus_power_down_entries > 0 ? ' err' : ''}`}>
+                  {wire.bus_power_down_entries}
+                </div>
+                <div class="l">power down</div>
+              </div>
             </div>
-          </div>
-          <BusLoadChart diag={diag} />
-        </Card>
+            <BusLoadChart diag={diag} />
+          </Card>
 
-        <Card title="Controller">
-          <div class="attr">
-            <span class="k">Target MCU</span>
-            <span class="v">{c.target_mcu}</span>
-            <span />
-          </div>
-          <div class="attr">
-            <span class="k">Registry</span>
-            <span class="v">
-              <Chip cls={c.hydrated ? 'ok' : 'warn'}>{c.hydrated ? 'hydrated' : 'not hydrated'}</Chip>
-            </span>
-            <span />
-          </div>
-          <div class="attr">
-            <span class="k">Installation</span>
-            <span class="v">{c.controller_id}</span>
-            <span />
-          </div>
-          <div class="attr">
-            <span class="k">Hostname</span>
-            <span class="v">{c.network.hostname || '—'}</span>
-            <span />
-          </div>
-          <div class="attr">
-            <span class="k">IP address</span>
-            <span class="v">{c.network.ip || '—'}</span>
-            <span />
-          </div>
-          <div class="attr">
-            <span class="k">MAC address</span>
-            <span class="v">{c.network.mac || '—'}</span>
-            <span />
-          </div>
-          <div class="attr">
-            <span class="k">Home Assistant</span>
-            <span class="v">
-              {c.home_assistant.enabled
-                ? c.home_assistant.connected
-                  ? 'connected'
-                  : 'enabled'
-                : 'disabled'}
-              {c.home_assistant.broker_url ? (
-                <span class="faint"> {c.home_assistant.broker_url}</span>
-              ) : null}
-            </span>
-            <span />
-          </div>
-        </Card>
+          <ControllerLoadCard c={controllerStats.controller} />
+        </div>
 
-        <Card
-          title={`Adapter ${a.adapter_id} · ${a.name}`}
-          action={
-            <Chip cls={a.enabled ? 'ok' : 'idle'}>
-              {a.enabled ? 'enabled' : 'disabled'}
-            </Chip>
-          }
-        >
-          <div class="counters">
-            <div class="counter">
-              <div class="n">{dali.commands_executed_total}</div>
-              <div class="l">DALI commands</div>
+        <div class="stack">
+          <Card title="Controller">
+            <div class="attr">
+              <span class="k">Target MCU</span>
+              <span class="v">{c.target_mcu}</span>
+              <span />
             </div>
-            <div class="counter">
-              <div class={`n${dali.errors_total > 0 ? ' err' : ''}`}>{dali.errors_total}</div>
-              <div class="l">DALI errors</div>
+            <div class="attr">
+              <span class="k">Registry</span>
+              <span class="v">
+                <Chip cls={c.hydrated ? 'ok' : 'warn'}>{c.hydrated ? 'hydrated' : 'not hydrated'}</Chip>
+              </span>
+              <span />
             </div>
-          </div>
-          <div class="attr">
-            <span class="k">Physical devices</span>
-            <span class="v">
-              {deviceCount} <span class="unit">discovered</span>
-            </span>
-            <span />
-          </div>
-          <div class="attr">
-            <span class="k">Capacity</span>
-            <span class="v">
-              {a.limits.virtual_lamps} VL · {a.limits.groups} groups · {a.limits.scenes} scenes
-            </span>
-            <span />
-          </div>
-        </Card>
+            <div class="attr">
+              <span class="k">Installation</span>
+              <span class="v">{c.controller_id}</span>
+              <span />
+            </div>
+            <div class="attr">
+              <span class="k">Hostname</span>
+              <span class="v">{c.network.hostname || '—'}</span>
+              <span />
+            </div>
+            <div class="attr">
+              <span class="k">IP address</span>
+              <span class="v">{c.network.ip || '—'}</span>
+              <span />
+            </div>
+            <div class="attr">
+              <span class="k">MAC address</span>
+              <span class="v">{c.network.mac || '—'}</span>
+              <span />
+            </div>
+            <div class="attr">
+              <span class="k">Home Assistant</span>
+              <span class="v">
+                {c.home_assistant.enabled
+                  ? c.home_assistant.connected
+                    ? 'connected'
+                    : 'enabled'
+                  : 'disabled'}
+                {c.home_assistant.broker_url ? (
+                  <span class="faint"> {c.home_assistant.broker_url}</span>
+                ) : null}
+              </span>
+              <span />
+            </div>
+          </Card>
 
-        <Card title="Quick actions">
-          <div class="actions">
-            <button class="btn primary" onClick={discover}>
-              ⌕ Discover devices
-            </button>
-            <a class="btn" href="#/groups" style="text-decoration:none">
-              ⊞ Open groups
-            </a>
-            <a class="btn" href="#/scenes" style="text-decoration:none">
-              ✦ Open scenes
-            </a>
-          </div>
-        </Card>
+          <Card
+            title={`Adapter ${a.adapter_id} · ${a.name}`}
+            action={
+              <Chip cls={a.enabled ? 'ok' : 'idle'}>
+                {a.enabled ? 'enabled' : 'disabled'}
+              </Chip>
+            }
+          >
+            <div class="counters">
+              <div class="counter">
+                <div class="n">{dali.commands_executed_total}</div>
+                <div class="l">DALI commands</div>
+              </div>
+              <div class="counter">
+                <div class={`n${dali.errors_total > 0 ? ' err' : ''}`}>{dali.errors_total}</div>
+                <div class="l">DALI errors</div>
+              </div>
+            </div>
+            <div class="attr">
+              <span class="k">Physical devices</span>
+              <span class="v">
+                {deviceCount} <span class="unit">discovered</span>
+              </span>
+              <span />
+            </div>
+            <div class="attr">
+              <span class="k">Capacity</span>
+              <span class="v">
+                {a.limits.virtual_lamps} VL · {a.limits.groups} groups · {a.limits.scenes} scenes
+              </span>
+              <span />
+            </div>
+          </Card>
 
-        <Card
-          title="Recent operations"
-          action={
-            <a class="act" href="#/operations" style="text-decoration:none">
-              All operations →
-            </a>
-          }
-        >
-          {ops.length === 0 ? (
-            <div class="empty">No tracked operations — finished operations evict after 60 s.</div>
-          ) : (
-            ops.map((op) => {
-              const chip = opStatusChip(op.status)
-              return (
-                <a class="oprow" href={`#/operations/${op.operation_id}`} key={op.operation_id}>
-                  <span class="t">{opTitle(op)}</span>
-                  <span class="id">{op.operation_id}</span>
-                  <Chip cls={chip.cls} spin={chip.spin}>
-                    {op.status.replace('_', ' ')}
-                  </Chip>
-                </a>
-              )
-            })
-          )}
-        </Card>
+          <Card title="Quick actions">
+            <div class="actions">
+              <button class="btn primary" onClick={discover}>
+                ⌕ Discover devices
+              </button>
+              <a class="btn" href="#/groups" style="text-decoration:none">
+                ⊞ Open groups
+              </a>
+              <a class="btn" href="#/scenes" style="text-decoration:none">
+                ✦ Open scenes
+              </a>
+            </div>
+          </Card>
+
+          <Card
+            title="Recent operations"
+            action={
+              <a class="act" href="#/operations" style="text-decoration:none">
+                All operations →
+              </a>
+            }
+          >
+            {ops.length === 0 ? (
+              <div class="empty">No tracked operations — finished operations evict after 60 s.</div>
+            ) : (
+              ops.map((op) => {
+                const chip = opStatusChip(op.status)
+                return (
+                  <a class="oprow" href={`#/operations/${op.operation_id}`} key={op.operation_id}>
+                    <span class="t">{opTitle(op)}</span>
+                    <span class="id">{op.operation_id}</span>
+                    <Chip cls={chip.cls} spin={chip.spin}>
+                      {op.status.replace('_', ' ')}
+                    </Chip>
+                  </a>
+                )
+              })
+            )}
+          </Card>
+        </div>
       </div>
     </>
   )

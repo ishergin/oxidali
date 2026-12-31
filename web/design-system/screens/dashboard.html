@@ -108,7 +108,10 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 .btn.ghost { border-color: var(--border); color: var(--text-muted); background: transparent; }
 
 /* Cards grid */
+/* Two columns of cards, each packed from the top: the tall chart cards on the left
+   leave no hole beside the short ones on the right. */
 .grid2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; }
+.grid2 > .stack { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; align-content: start; min-width: 0; }
 .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
 .card header { display: flex; align-items: center; justify-content: space-between;
   padding: 9px 14px; background: var(--raised); border-bottom: 1px solid var(--border); }
@@ -168,9 +171,9 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 .bushealth .load .l { font-size: 10px; color: var(--text-faint); text-transform: uppercase; letter-spacing: .06em; }
 .bushealth .load .s { font-size: 11px; color: var(--text-muted); font-family: var(--mono); margin-top: 2px; }
 .busload { padding: 10px 14px 8px; border-top: 1px solid var(--border); }
-.busload .hd { display: flex; align-items: baseline; gap: 12px; margin-bottom: 6px; }
-.busload .hd .t { font-size: 10px; color: var(--text-faint); text-transform: uppercase; letter-spacing: .06em; flex: 1; }
-.busload .legend { display: flex; gap: 14px; font-size: 11px; color: var(--text-muted); }
+.busload .hd { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; margin-bottom: 6px; }
+.busload .hd .t { font-size: 10px; color: var(--text-faint); text-transform: uppercase; letter-spacing: .06em; flex: 1 0 auto; }
+.busload .legend { display: flex; flex-wrap: wrap; gap: 2px 14px; font-size: 11px; color: var(--text-muted); }
 .busload .legend i { display: inline-block; width: 14px; height: 0; border-top: 2px solid var(--info); margin-right: 5px; vertical-align: middle; }
 .busload .legend i.own { border-top: 1.5px dashed var(--text-muted); }
 .busload .legend i.coll { border-top: 3px solid var(--err); width: 3px; }
@@ -182,6 +185,15 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 .busload .own { fill: none; stroke: var(--text-muted); stroke-width: 1; stroke-dasharray: 3 2; vector-effect: non-scaling-stroke; }
 .busload .coll { stroke: var(--err); stroke-width: 2; vector-effect: non-scaling-stroke; }
 .busload .empty { font-size: 11px; color: var(--text-faint); padding: 18px 0; text-align: center; }
+/* Processor and memory ride the same strip; full spec in
+   components/controller-load. */
+.busload .legend b { font-family: var(--mono); font-weight: 500; color: var(--text); font-variant-numeric: tabular-nums; }
+.busload .legend b.warn { color: var(--warn); }
+.busload .legend i.peer { border-top-color: var(--text); }
+.busload .legend i.floor { border-top: 1.5px dashed var(--text-muted); }
+.busload .peer { fill: none; stroke: var(--text); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.busload .floor { stroke: var(--text-muted); stroke-width: 1; stroke-dasharray: 3 2; vector-effect: non-scaling-stroke; }
+.card > header + .busload { border-top: none; }
 @media (max-width: 900px) {
   .shell { flex-direction: column; }
   .side { width: auto; flex-direction: row; align-items: center; gap: 10px; border-right: none;
@@ -249,120 +261,196 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
     </div>
 
     <div class="grid2">
+      <div class="stack">
 
-      <!-- The wire's own condition leads the page: IEC 62386-101 §4.11 Table 4's
-           classification, straight from the PHY. States in components/bus-status;
-           the load figure and the five-minute history in components/bus-load. -->
-      <div class="card">
-        <header><h3>DALI bus</h3><button class="act">Counters →</button></header>
-        <div class="bushealth ok">
-          <span class="ring">✓</span>
-          <span class="txt">
-            <div class="st">Healthy</div>
-            <div class="d">7 401 frames sent, no power-down or system-failure condition seen since boot.</div>
-          </span>
-          <span class="load">
-            <div class="n">37<span class="u">%</span></div>
-            <div class="l">bus load</div>
-            <div class="s">own 21%</div>
-          </span>
-        </div>
-        <div class="buscounts">
-          <div class="c"><div class="n">7 401</div><div class="l">frames</div></div>
-          <div class="c"><div class="n">312</div><div class="l">foreign</div></div>
-          <div class="c"><div class="n warn">3</div><div class="l">collisions</div></div>
-          <div class="c"><div class="n">0</div><div class="l">power down</div></div>
-        </div>
-        <div class="busload">
-          <div class="hd">
-            <span class="t">Bus load · last 5 min</span>
-            <span class="legend"><span><i></i>load</span><span><i class="own"></i>our share</span><span><i class="coll"></i>collision</span></span>
+        <!-- The wire's own condition leads the page: IEC 62386-101 §4.11 Table 4's
+             classification, straight from the PHY. States in components/bus-status;
+             the load figure and the five-minute history in components/bus-load. -->
+        <div class="card">
+          <header><h3>DALI bus</h3><button class="act">Counters →</button></header>
+          <div class="bushealth ok">
+            <span class="ring">✓</span>
+            <span class="txt">
+              <div class="st">Healthy</div>
+              <div class="d">7 401 frames sent, no power-down or system-failure condition seen since boot.</div>
+            </span>
+            <span class="load">
+              <div class="n">37<span class="u">%</span></div>
+              <div class="l">bus load</div>
+              <div class="s">own 21%</div>
+            </span>
           </div>
-          <svg viewBox="0 0 720 120" preserveAspectRatio="none" role="img" aria-label="Bus load over the last five minutes">
-            <line class="gl" x1="0" y1="8" x2="720" y2="8"/>
-            <line class="gl" x1="0" y1="56" x2="720" y2="56"/>
-            <line class="gl" x1="0" y1="104" x2="720" y2="104"/>
-            <line class="gl" x1="144" y1="8" x2="144" y2="104"/>
-            <line class="gl" x1="288" y1="8" x2="288" y2="104"/>
-            <line class="gl" x1="432" y1="8" x2="432" y2="104"/>
-            <line class="gl" x1="576" y1="8" x2="576" y2="104"/>
-            <path class="area" d="M0,104 L0,100 L24,99 L48,100 L72,98 L96,99 L120,85 L144,87 L168,99 L192,100 L216,99 L240,16 L264,13 L288,14 L312,12 L336,15 L360,13 L384,46 L408,96 L432,99 L456,100 L480,83 L504,99 L528,100 L552,98 L576,99 L600,100 L624,86 L648,99 L672,100 L696,99 L720,98 L720,104 Z"/>
-            <polyline class="line" points="0,100 24,99 48,100 72,98 96,99 120,85 144,87 168,99 192,100 216,99 240,16 264,13 288,14 312,12 336,15 360,13 384,46 408,96 432,99 456,100 480,83 504,99 528,100 552,98 576,99 600,100 624,86 648,99 672,100 696,99 720,98"/>
-            <polyline class="own" points="0,102 24,101 48,102 72,100 96,101 120,91 144,92 168,101 192,102 216,101 240,48 264,46 288,47 312,45 336,48 360,46 384,68 408,99 432,101 456,102 480,90 504,101 528,102 552,100 576,101 600,102 624,92 648,101 672,102 696,101 720,100"/>
-            <line class="coll" x1="264" y1="104" x2="264" y2="94"/>
-            <line class="coll" x1="336" y1="104" x2="336" y2="90"/>
-            <line class="coll" x1="624" y1="104" x2="624" y2="94"/>
-            <text class="glab" x="4" y="18">100%</text>
-            <text class="glab" x="4" y="66">50%</text>
-            <text class="glab" x="2" y="116">−5 min</text>
-            <text class="glab" x="694" y="116">now</text>
-          </svg>
+          <div class="buscounts">
+            <div class="c"><div class="n">7 401</div><div class="l">frames</div></div>
+            <div class="c"><div class="n">312</div><div class="l">foreign</div></div>
+            <div class="c"><div class="n warn">3</div><div class="l">collisions</div></div>
+            <div class="c"><div class="n">0</div><div class="l">power down</div></div>
+          </div>
+          <div class="busload">
+            <div class="hd">
+              <span class="t">Bus load · last 5 min</span>
+              <span class="legend"><span><i></i>load</span><span><i class="own"></i>our share</span><span><i class="coll"></i>collision</span></span>
+            </div>
+            <svg viewBox="0 0 720 120" preserveAspectRatio="none" role="img" aria-label="Bus load over the last five minutes">
+              <line class="gl" x1="0" y1="8" x2="720" y2="8"/>
+              <line class="gl" x1="0" y1="56" x2="720" y2="56"/>
+              <line class="gl" x1="0" y1="104" x2="720" y2="104"/>
+              <line class="gl" x1="144" y1="8" x2="144" y2="104"/>
+              <line class="gl" x1="288" y1="8" x2="288" y2="104"/>
+              <line class="gl" x1="432" y1="8" x2="432" y2="104"/>
+              <line class="gl" x1="576" y1="8" x2="576" y2="104"/>
+              <path class="area" d="M0,104 L0,100 L24,99 L48,100 L72,98 L96,99 L120,85 L144,87 L168,99 L192,100 L216,99 L240,16 L264,13 L288,14 L312,12 L336,15 L360,13 L384,46 L408,96 L432,99 L456,100 L480,83 L504,99 L528,100 L552,98 L576,99 L600,100 L624,86 L648,99 L672,100 L696,99 L720,98 L720,104 Z"/>
+              <polyline class="line" points="0,100 24,99 48,100 72,98 96,99 120,85 144,87 168,99 192,100 216,99 240,16 264,13 288,14 312,12 336,15 360,13 384,46 408,96 432,99 456,100 480,83 504,99 528,100 552,98 576,99 600,100 624,86 648,99 672,100 696,99 720,98"/>
+              <polyline class="own" points="0,102 24,101 48,102 72,100 96,101 120,91 144,92 168,101 192,102 216,101 240,48 264,46 288,47 312,45 336,48 360,46 384,68 408,99 432,101 456,102 480,90 504,101 528,102 552,100 576,101 600,102 624,92 648,101 672,102 696,101 720,100"/>
+              <line class="coll" x1="264" y1="104" x2="264" y2="94"/>
+              <line class="coll" x1="336" y1="104" x2="336" y2="90"/>
+              <line class="coll" x1="624" y1="104" x2="624" y2="94"/>
+              <text class="glab" x="4" y="18">100%</text>
+              <text class="glab" x="4" y="66">50%</text>
+              <text class="glab" x="2" y="116">−5 min</text>
+              <text class="glab" x="694" y="116">now</text>
+            </svg>
+          </div>
         </div>
-      </div>
 
-      <!-- Installation is the Home Assistant controller id, shared by both boards
-           of a redundancy pair. Hostname is this board's own name, built from its
-           MAC and carried by its DHCP request, so Hostname is the first row where
-           the two boards of a pair differ (ADR-032). The sample is a board that took
-           over from its peer: the peer seeded the installation, so the names differ. -->
-      <div class="card">
-        <header><h3>Controller</h3></header>
-        <div class="attr"><span class="k">Target MCU</span><span class="v">esp32p4</span></div>
-        <div class="attr"><span class="k">Registry</span><span class="v"><span class="chip ok" style="font-size:11px; padding:2px 8px;"><span class="dot"></span>hydrated</span></span></div>
-        <div class="attr"><span class="k">Installation</span><span class="v">dali-3fa2c1</span></div>
-        <div class="attr"><span class="k">Hostname</span><span class="v">dali-7b90e4</span></div>
-        <div class="attr"><span class="k">IP address</span><span class="v">192.168.11.41</span></div>
-        <div class="attr"><span class="k">MAC address</span><span class="v">30:ed:a0:7b:90:e4</span></div>
-        <!-- Bridge status, not a connection dot: disabled / enabled /
-             connected, with the broker URL as a faint mono suffix — the first
-             thing an operator with an empty Home Assistant needs to check. -->
-        <div class="attr"><span class="k">Home Assistant</span><span class="v">connected <span class="unit" style="font-family:var(--mono)">mqtt://192.168.11.110:1883</span></span></div>
-      </div>
+        <!-- The charts share the left column, so the same moment of the wire, the
+             processor and the memory lies on one vertical line. -->
+        <div class="card">
+          <header><h3>Processor and memory</h3><button class="act">Stats →</button></header>
+          <div class="busload">
+            <div class="hd">
+              <span class="t">Processor load · last 5 min</span>
+              <span class="legend"><span><i></i>core 0 <b>6%</b></span><span><i class="peer"></i>core 1 <b>2%</b></span></span>
+            </div>
+            <svg viewBox="0 0 720 120" preserveAspectRatio="none" role="img" aria-label="Load of each processor core over the last five minutes">
+              <line class="gl" x1="0" y1="8" x2="720" y2="8"/>
+              <line class="gl" x1="0" y1="56" x2="720" y2="56"/>
+              <line class="gl" x1="0" y1="104" x2="720" y2="104"/>
+              <line class="gl" x1="144" y1="8" x2="144" y2="104"/>
+              <line class="gl" x1="288" y1="8" x2="288" y2="104"/>
+              <line class="gl" x1="432" y1="8" x2="432" y2="104"/>
+              <line class="gl" x1="576" y1="8" x2="576" y2="104"/>
+              <path class="area" d="M0,104 L0,97.6 L15,98 L30,97 L45,98.1 L60,97.2 L75,97.5 L90,98.1 L105,97.3 L120,98.2 L135,97.4 L150,98.1 L165,98.1 L180,97.4 L195,96.7 L210,98 L225,97.8 L240,83.6 L255,78.2 L270,79.9 L285,78.3 L300,80 L315,79.9 L330,79.3 L345,82.3 L360,90.3 L375,98 L390,97.6 L405,96.7 L420,97.9 L435,97.1 L450,97 L465,97.5 L480,97.2 L495,98.1 L510,98.1 L525,97.8 L540,96.9 L555,97.4 L570,97.6 L585,97.1 L600,90.6 L615,97.7 L630,96.7 L645,96.9 L660,97.8 L675,97.1 L690,97.2 L705,96.6 L720,98.2 L720,104 Z"/>
+              <polyline class="line" points="0,97.6 15,98 30,97 45,98.1 60,97.2 75,97.5 90,98.1 105,97.3 120,98.2 135,97.4 150,98.1 165,98.1 180,97.4 195,96.7 210,98 225,97.8 240,83.6 255,78.2 270,79.9 285,78.3 300,80 315,79.9 330,79.3 345,82.3 360,90.3 375,98 390,97.6 405,96.7 420,97.9 435,97.1 450,97 465,97.5 480,97.2 495,98.1 510,98.1 525,97.8 540,96.9 555,97.4 570,97.6 585,97.1 600,90.6 615,97.7 630,96.7 645,96.9 660,97.8 675,97.1 690,97.2 705,96.6 720,98.2"/>
+              <polyline class="peer" points="0,102.1 15,101.1 30,102.4 45,102 60,101.5 75,102.3 90,101.9 105,102.5 120,101.6 135,101.5 150,101.7 165,101.3 180,102.1 195,101.6 210,101.7 225,101.7 240,94.5 255,91.3 270,91.7 285,91.3 300,92.6 315,92.4 330,92 345,93.2 360,96.9 375,101.4 390,102.2 405,102 420,101.6 435,102.5 450,101.9 465,102.3 480,102.4 495,102.5 510,101.5 525,102.4 540,102.2 555,102 570,101.3 585,102.4 600,91.4 615,101.8 630,101.3 645,101.4 660,101.3 675,102.2 690,102 705,102 720,102.1"/>
+              <text class="glab" x="4" y="18">100%</text>
+              <text class="glab" x="4" y="66">50%</text>
+              <text class="glab" x="2" y="116">−5 min</text>
+              <text class="glab" x="694" y="116">now</text>
+            </svg>
+          </div>
+          <div class="busload">
+            <div class="hd">
+              <span class="t">Internal SRAM free · last 5 min</span>
+              <span class="legend"><span><i></i>free <b>319.9</b> KiB</span><span><i class="floor"></i>lowest since boot <b>308.3</b> KiB</span></span>
+            </div>
+            <svg viewBox="0 0 720 120" preserveAspectRatio="none" role="img" aria-label="Free internal SRAM over the last five minutes">
+              <line class="gl" x1="0" y1="8" x2="720" y2="8"/>
+              <line class="gl" x1="0" y1="56" x2="720" y2="56"/>
+              <line class="gl" x1="0" y1="104" x2="720" y2="104"/>
+              <line class="gl" x1="144" y1="8" x2="144" y2="104"/>
+              <line class="gl" x1="288" y1="8" x2="288" y2="104"/>
+              <line class="gl" x1="432" y1="8" x2="432" y2="104"/>
+              <line class="gl" x1="576" y1="8" x2="576" y2="104"/>
+              <path class="area" d="M0,104 L0,48.7 L15,48.8 L30,48.8 L45,48.8 L60,48.8 L75,48.7 L90,48.7 L105,48.8 L120,48.8 L135,48.7 L150,48.7 L165,48.7 L180,48.7 L195,48.7 L210,48.7 L225,48.7 L240,49.4 L255,50 L270,49.7 L285,50 L300,49.8 L315,49.8 L330,49.6 L345,49.3 L360,48.9 L375,48.7 L390,48.8 L405,48.8 L420,48.8 L435,48.8 L450,48.8 L465,48.8 L480,48.8 L495,48.8 L510,48.8 L525,48.7 L540,48.8 L555,48.7 L570,48.7 L585,48.8 L600,48.8 L615,48.8 L630,48.7 L645,48.8 L660,48.7 L675,48.7 L690,48.7 L705,48.7 L720,48.7 L720,104 Z"/>
+              <polyline class="line" points="0,48.7 15,48.8 30,48.8 45,48.8 60,48.8 75,48.7 90,48.7 105,48.8 120,48.8 135,48.7 150,48.7 165,48.7 180,48.7 195,48.7 210,48.7 225,48.7 240,49.4 255,50 270,49.7 285,50 300,49.8 315,49.8 330,49.6 345,49.3 360,48.9 375,48.7 390,48.8 405,48.8 420,48.8 435,48.8 450,48.8 465,48.8 480,48.8 495,48.8 510,48.8 525,48.7 540,48.8 555,48.7 570,48.7 585,48.8 600,48.8 615,48.8 630,48.7 645,48.8 660,48.7 675,48.7 690,48.7 705,48.7 720,48.7"/>
+              <line class="floor" x1="0" y1="50.7" x2="720" y2="50.7"/>
+              <text class="glab" x="4" y="18">555.7 KiB</text>
+              <text class="glab" x="4" y="66">277.8 KiB</text>
+              <text class="glab" x="2" y="116">−5 min</text>
+              <text class="glab" x="694" y="116">now</text>
+            </svg>
+          </div>
+          <div class="busload">
+            <div class="hd">
+              <span class="t">PSRAM free · last 5 min</span>
+              <span class="legend"><span><i></i>free <b>23.96</b> MiB</span></span>
+            </div>
+            <svg viewBox="0 0 720 120" preserveAspectRatio="none" role="img" aria-label="Free PSRAM over the last five minutes">
+              <line class="gl" x1="0" y1="8" x2="720" y2="8"/>
+              <line class="gl" x1="0" y1="56" x2="720" y2="56"/>
+              <line class="gl" x1="0" y1="104" x2="720" y2="104"/>
+              <line class="gl" x1="144" y1="8" x2="144" y2="104"/>
+              <line class="gl" x1="288" y1="8" x2="288" y2="104"/>
+              <line class="gl" x1="432" y1="8" x2="432" y2="104"/>
+              <line class="gl" x1="576" y1="8" x2="576" y2="104"/>
+              <path class="area" d="M0,104 L0,32.1 L15,32.2 L30,32.1 L45,32.2 L60,32.1 L75,32.1 L90,32.2 L105,32.2 L120,32.1 L135,32.2 L150,32.1 L165,32.2 L180,32.2 L195,32.2 L210,32.2 L225,32.1 L240,32.2 L255,32.1 L270,32.2 L285,32.2 L300,32.2 L315,32.2 L330,32.1 L345,32.2 L360,32.2 L375,32.2 L390,32.2 L405,32.2 L420,32.2 L435,32.1 L450,32.2 L465,32.2 L480,32.1 L495,32.1 L510,32.1 L525,32.1 L540,32.2 L555,32.2 L570,32.2 L585,32.2 L600,32.2 L615,32.2 L630,32.2 L645,32.1 L660,32.1 L675,32.1 L690,32.1 L705,32.2 L720,32.1 L720,104 Z"/>
+              <polyline class="line" points="0,32.1 15,32.2 30,32.1 45,32.2 60,32.1 75,32.1 90,32.2 105,32.2 120,32.1 135,32.2 150,32.1 165,32.2 180,32.2 195,32.2 210,32.2 225,32.1 240,32.2 255,32.1 270,32.2 285,32.2 300,32.2 315,32.2 330,32.1 345,32.2 360,32.2 375,32.2 390,32.2 405,32.2 420,32.2 435,32.1 450,32.2 465,32.2 480,32.1 495,32.1 510,32.1 525,32.1 540,32.2 555,32.2 570,32.2 585,32.2 600,32.2 615,32.2 630,32.2 645,32.1 660,32.1 675,32.1 690,32.1 705,32.2 720,32.1"/>
+              <text class="glab" x="4" y="18">32 MiB</text>
+              <text class="glab" x="4" y="66">16 MiB</text>
+              <text class="glab" x="2" y="116">−5 min</text>
+              <text class="glab" x="694" y="116">now</text>
+            </svg>
+          </div>
+        </div>
 
-      <!-- The chip is the adapter's own command gate, enabled / disabled — never a
-           bus state; the wire's condition is the DALI bus card. The counters are the
-           wire's totals from stats.dali: DALI commands executed, the diagnostic path
-           included, and DALI errors, red once non-zero. No timeout count: the
-           confirmation bridge is shared, and a timed-out registry write says nothing
-           about the wire. -->
-      <div class="card">
-        <header><h3>Adapter 0 · Main DALI</h3><span class="chip ok"><span class="dot"></span>enabled</span></header>
-        <div class="counters">
-          <div class="counter"><div class="n">4 812</div><div class="l">DALI commands</div></div>
-          <div class="counter"><div class="n">0</div><div class="l">DALI errors</div></div>
-        </div>
-        <div class="attr"><span class="k">Physical devices</span><span class="v">14 <span class="unit">discovered</span></span></div>
-        <div class="attr"><span class="k">Capacity</span><span class="v">64 VL · 16 groups · 16 scenes</span></div>
       </div>
+      <div class="stack">
 
-      <div class="card">
-        <header><h3>Quick actions</h3></header>
-        <div class="actions">
-          <button class="btn primary">⌕ Discover devices</button>
-          <button class="btn">⊞ Open groups</button>
-          <button class="btn">✦ Open scenes</button>
+        <!-- Installation is the Home Assistant controller id, shared by both boards
+             of a redundancy pair. Hostname is this board's own name, built from its
+             MAC and carried by its DHCP request, so Hostname is the first row where
+             the two boards of a pair differ (ADR-032). The sample is a board that took
+             over from its peer: the peer seeded the installation, so the names differ. -->
+        <div class="card">
+          <header><h3>Controller</h3></header>
+          <div class="attr"><span class="k">Target MCU</span><span class="v">esp32p4</span></div>
+          <div class="attr"><span class="k">Registry</span><span class="v"><span class="chip ok" style="font-size:11px; padding:2px 8px;"><span class="dot"></span>hydrated</span></span></div>
+          <div class="attr"><span class="k">Installation</span><span class="v">dali-3fa2c1</span></div>
+          <div class="attr"><span class="k">Hostname</span><span class="v">dali-7b90e4</span></div>
+          <div class="attr"><span class="k">IP address</span><span class="v">192.168.11.41</span></div>
+          <div class="attr"><span class="k">MAC address</span><span class="v">30:ed:a0:7b:90:e4</span></div>
+          <!-- Bridge status, not a connection dot: disabled / enabled /
+               connected, with the broker URL as a faint mono suffix — the first
+               thing an operator with an empty Home Assistant needs to check. -->
+          <div class="attr"><span class="k">Home Assistant</span><span class="v">connected <span class="unit" style="font-family:var(--mono)">mqtt://192.168.11.110:1883</span></span></div>
         </div>
+
+        <!-- The chip is the adapter's own command gate, enabled / disabled — never a
+             bus state; the wire's condition is the DALI bus card. The counters are the
+             wire's totals from stats.dali: DALI commands executed, the diagnostic path
+             included, and DALI errors, red once non-zero. No timeout count: the
+             confirmation bridge is shared, and a timed-out registry write says nothing
+             about the wire. -->
+        <div class="card">
+          <header><h3>Adapter 0 · Main DALI</h3><span class="chip ok"><span class="dot"></span>enabled</span></header>
+          <div class="counters">
+            <div class="counter"><div class="n">4 812</div><div class="l">DALI commands</div></div>
+            <div class="counter"><div class="n">0</div><div class="l">DALI errors</div></div>
+          </div>
+          <div class="attr"><span class="k">Physical devices</span><span class="v">14 <span class="unit">discovered</span></span></div>
+          <div class="attr"><span class="k">Capacity</span><span class="v">64 VL · 16 groups · 16 scenes</span></div>
+        </div>
+
+        <div class="card">
+          <header><h3>Quick actions</h3></header>
+          <div class="actions">
+            <button class="btn primary">⌕ Discover devices</button>
+            <button class="btn">⊞ Open groups</button>
+            <button class="btn">✦ Open scenes</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <header><h3>Recent operations</h3><button class="act">All operations →</button></header>
+          <div class="oprow">
+            <span class="t">Attribute read · SA 04</span>
+            <span class="id">attr-read-0-19</span>
+            <span class="chip run"><span class="dot"></span>running</span>
+          </div>
+          <div class="oprow">
+            <span class="t">Group apply</span>
+            <span class="id">grp-apply-0-6</span>
+            <span class="chip ok"><span class="dot"></span>succeeded</span>
+          </div>
+          <div class="oprow">
+            <span class="t">Discovery · full scan</span>
+            <span class="id">pd-disc-0-13</span>
+            <span class="chip ok"><span class="dot"></span>succeeded</span>
+          </div>
+        </div>
+
       </div>
-
-      <div class="card">
-        <header><h3>Recent operations</h3><button class="act">All operations →</button></header>
-        <div class="oprow">
-          <span class="t">Attribute read · SA 04</span>
-          <span class="id">attr-read-0-19</span>
-          <span class="chip run"><span class="dot"></span>running</span>
-        </div>
-        <div class="oprow">
-          <span class="t">Group apply</span>
-          <span class="id">grp-apply-0-6</span>
-          <span class="chip ok"><span class="dot"></span>succeeded</span>
-        </div>
-        <div class="oprow">
-          <span class="t">Discovery · full scan</span>
-          <span class="id">pd-disc-0-13</span>
-          <span class="chip ok"><span class="dot"></span>succeeded</span>
-        </div>
-      </div>
-
     </div>
   </div>
 
