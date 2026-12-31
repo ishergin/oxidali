@@ -1,0 +1,307 @@
+<!-- @dsCard group="Components" name="Controller load" subtitle="Both processor cores, internal SRAM and PSRAM on the bus-load strip, under the DALI bus card" -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Controller load — dali2rust</title>
+<style>
+:root {
+  /* Surfaces */
+  --bg: #0e1116;
+  --surface: #161b22;
+  --raised: #1d242e;
+  --overlay: #232c38;
+  --border: #2a3340;
+  --border-strong: #3a4656;
+
+  /* Text */
+  --text: #e7edf4;
+  --text-muted: #93a1b0;
+  --text-faint: #5c6773;
+
+  /* Lamp accent — warm amber, the "light is on" color */
+  --accent: #f0b429;
+  --accent-strong: #ffc84d;
+  --accent-soft: rgba(240, 180, 41, 0.14);
+  --accent-glow: rgba(240, 180, 41, 0.35);
+
+  /* Status */
+  --ok: #46c26a;
+  --ok-soft: rgba(70, 194, 106, 0.14);
+  --warn: #e3a008;
+  --warn-soft: rgba(227, 160, 8, 0.15);
+  --err: #f2555a;
+  --err-soft: rgba(242, 85, 90, 0.13);
+  --info: #4da3ff;
+  --info-soft: rgba(77, 163, 255, 0.13);
+  /* Desired ≠ applied ("dirty") shares the warn hue */
+  --dirty: #e3a008;
+  --dirty-soft: rgba(227, 160, 8, 0.12);
+
+  /* Derived surfaces: row hover wash, soft row separators, floating shadow,
+   * text on solid accent fills (readable on amber in both themes). */
+  --hover: rgba(35, 44, 56, 0.5);
+  --border-soft: rgba(42, 51, 64, 0.5);
+  --shadow: 0 8px 28px rgba(0, 0, 0, 0.45);
+  --accent-contrast: #14161a;
+
+  /* Shape & type */
+  --radius: 10px;
+  --radius-sm: 6px;
+  --font: "Inter", -apple-system, "Segoe UI", system-ui, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+
+  /* Spacing scale (px): 4 8 12 16 24 32 */
+}
+body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font); font-size:14px; line-height:1.45; -webkit-font-smoothing:antialiased; }
+.page { max-width: 1000px; margin: 0 auto; padding: 20px 24px 40px; }
+h2 { font-size: 13px; font-weight: 600; color: var(--text-muted); text-transform: uppercase;
+  letter-spacing: .08em; margin: 26px 0 10px; }
+h2:first-of-type { margin-top: 0; }
+.note { font-size: 12px; color: var(--text-faint); margin: 0 0 14px; max-width: 68ch; }
+.note code { font-family: var(--mono); font-size: 11px; color: var(--text-muted); }
+.demo { background: var(--bg); border: 1px dashed var(--border); border-radius: var(--radius);
+  padding: 14px; margin-bottom: 6px; }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
+.card header { display: flex; align-items: center; gap: 10px; padding: 11px 14px; border-bottom: 1px solid var(--border); }
+.card header h3 { margin: 0; font-size: 11px; font-weight: 600; letter-spacing: .08em;
+  text-transform: uppercase; color: var(--text-faint); flex: 1; }
+.act { font-size: 11px; color: var(--info); background: none; border: none; cursor: pointer; font-family: var(--font); }
+
+/* ── Controller load ─────────────────────────────────────────────────────
+   WHERE IT SITS. Directly under the DALI bus card and exactly as wide, so a busy
+   minute on the wire and the processor's answer to it stand one above the other
+   on the same five minutes. The strip is the bus-load strip, box, grid and axis
+   alike (components/bus-load); this card adds only what the strip carries.
+
+   WHERE THE NUMBERS COME FROM. The `controller` block of the statistics
+   snapshot, the same figures the Stats screen prints. A point is one snapshot,
+   every five seconds; a core's figure is its load over the last second before it.
+   As with the bus, the browser keeps the history and the device keeps none.
+
+   TWO CORES, NEVER THEIR MEAN. The DALI interrupt runs on core 0 alone, so a full
+   core hides behind an idle one. Core 0 is the `--info` area with its line, core 1
+   a solid line in the text colour: two equals, so neither is dashed, and the
+   muted grey of a dashed line is too near `--info` to tell apart when both lines
+   lie at the bottom.
+
+   MEMORY IS WHAT IS LEFT, on an axis from zero, because zero is the fault. Two
+   strips and not one: internal SRAM is the pool that runs out, and in PSRAM's
+   megabytes it would be a flat line on the floor. The internal axis tops at the
+   pool's size. No figure states PSRAM's size, so its axis tops at the first power
+   of two above what was seen free. The dashed line is the least internal SRAM
+   ever free since boot: the dip nobody was watching.
+
+   THE CURRENT VALUE STANDS IN THE LEGEND, in mono, since this card has no verdict
+   block to carry it. Neutral like the lines, never amber. Free internal SRAM
+   turns `--warn` under 12 KiB, the threshold of the Stats screen. */
+.busload { padding: 10px 14px 8px; border-top: 1px solid var(--border); }
+.busload .hd { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; margin-bottom: 6px; }
+.busload .hd .t { font-size: 10px; color: var(--text-faint); text-transform: uppercase; letter-spacing: .06em; flex: 1 0 auto; }
+.busload .legend { display: flex; flex-wrap: wrap; gap: 2px 14px; font-size: 11px; color: var(--text-muted); }
+.busload .legend i { display: inline-block; width: 14px; height: 0; border-top: 2px solid var(--info); margin-right: 5px; vertical-align: middle; }
+.busload .legend i.own { border-top: 1.5px dashed var(--text-muted); }
+.busload .legend i.coll { border-top: 3px solid var(--err); width: 3px; }
+.busload svg { width: 100%; height: auto; display: block; }
+.busload .gl { stroke: var(--border); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.busload .glab { fill: var(--text-faint); font-size: 9px; font-family: var(--mono); }
+.busload .area { fill: color-mix(in srgb, var(--info) 22%, transparent); stroke: none; }
+.busload .line { fill: none; stroke: var(--info); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.busload .own { fill: none; stroke: var(--text-muted); stroke-width: 1; stroke-dasharray: 3 2; vector-effect: non-scaling-stroke; }
+.busload .coll { stroke: var(--err); stroke-width: 2; vector-effect: non-scaling-stroke; }
+.busload .empty { font-size: 11px; color: var(--text-faint); padding: 18px 0; text-align: center; }
+.busload .legend b { font-family: var(--mono); font-weight: 500; color: var(--text); font-variant-numeric: tabular-nums; }
+.busload .legend b.warn { color: var(--warn); }
+.busload .legend i.peer { border-top-color: var(--text); }
+.busload .legend i.floor { border-top: 1.5px dashed var(--text-muted); }
+.busload .peer { fill: none; stroke: var(--text); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.busload .floor { stroke: var(--text-muted); stroke-width: 1; stroke-dasharray: 3 2; vector-effect: non-scaling-stroke; }
+.card > header + .busload { border-top: none; }
+.sized { max-width: 560px; }
+</style>
+</head>
+<body>
+<div class="page">
+  <h2>The card, with a busy minute in its history</h2>
+  <p class="note">Both cores work, internal SRAM lends a few kilobytes and gets them back. On an axis
+    from zero that is a dent, not an alarm.</p>
+  <div class="demo">
+    <div class="sized">
+      <div class="card">
+        <header><h3>Processor and memory</h3><button class="act">Stats →</button></header>
+        <div class="busload">
+          <div class="hd">
+            <span class="t">Processor load · last 5 min</span>
+            <span class="legend"><span><i></i>core 0 <b>6%</b></span><span><i class="peer"></i>core 1 <b>2%</b></span></span>
+          </div>
+          <svg viewBox="0 0 720 120" preserveAspectRatio="none" role="img" aria-label="Load of each processor core over the last five minutes">
+            <line class="gl" x1="0" y1="8" x2="720" y2="8"/>
+            <line class="gl" x1="0" y1="56" x2="720" y2="56"/>
+            <line class="gl" x1="0" y1="104" x2="720" y2="104"/>
+            <line class="gl" x1="144" y1="8" x2="144" y2="104"/>
+            <line class="gl" x1="288" y1="8" x2="288" y2="104"/>
+            <line class="gl" x1="432" y1="8" x2="432" y2="104"/>
+            <line class="gl" x1="576" y1="8" x2="576" y2="104"/>
+            <path class="area" d="M0,104 L0,97.6 L15,98 L30,97 L45,98.1 L60,97.2 L75,97.5 L90,98.1 L105,97.3 L120,98.2 L135,97.4 L150,98.1 L165,98.1 L180,97.4 L195,96.7 L210,98 L225,97.8 L240,83.6 L255,78.2 L270,79.9 L285,78.3 L300,80 L315,79.9 L330,79.3 L345,82.3 L360,90.3 L375,98 L390,97.6 L405,96.7 L420,97.9 L435,97.1 L450,97 L465,97.5 L480,97.2 L495,98.1 L510,98.1 L525,97.8 L540,96.9 L555,97.4 L570,97.6 L585,97.1 L600,90.6 L615,97.7 L630,96.7 L645,96.9 L660,97.8 L675,97.1 L690,97.2 L705,96.6 L720,98.2 L720,104 Z"/>
+            <polyline class="line" points="0,97.6 15,98 30,97 45,98.1 60,97.2 75,97.5 90,98.1 105,97.3 120,98.2 135,97.4 150,98.1 165,98.1 180,97.4 195,96.7 210,98 225,97.8 240,83.6 255,78.2 270,79.9 285,78.3 300,80 315,79.9 330,79.3 345,82.3 360,90.3 375,98 390,97.6 405,96.7 420,97.9 435,97.1 450,97 465,97.5 480,97.2 495,98.1 510,98.1 525,97.8 540,96.9 555,97.4 570,97.6 585,97.1 600,90.6 615,97.7 630,96.7 645,96.9 660,97.8 675,97.1 690,97.2 705,96.6 720,98.2"/>
+            <polyline class="peer" points="0,102.1 15,101.1 30,102.4 45,102 60,101.5 75,102.3 90,101.9 105,102.5 120,101.6 135,101.5 150,101.7 165,101.3 180,102.1 195,101.6 210,101.7 225,101.7 240,94.5 255,91.3 270,91.7 285,91.3 300,92.6 315,92.4 330,92 345,93.2 360,96.9 375,101.4 390,102.2 405,102 420,101.6 435,102.5 450,101.9 465,102.3 480,102.4 495,102.5 510,101.5 525,102.4 540,102.2 555,102 570,101.3 585,102.4 600,91.4 615,101.8 630,101.3 645,101.4 660,101.3 675,102.2 690,102 705,102 720,102.1"/>
+            <text class="glab" x="4" y="18">100%</text>
+            <text class="glab" x="4" y="66">50%</text>
+            <text class="glab" x="2" y="116">−5 min</text>
+            <text class="glab" x="694" y="116">now</text>
+          </svg>
+        </div>
+        <div class="busload">
+          <div class="hd">
+            <span class="t">Internal SRAM free · last 5 min</span>
+            <span class="legend"><span><i></i>free <b>319.9</b> KiB</span><span><i class="floor"></i>lowest since boot <b>308.3</b> KiB</span></span>
+          </div>
+          <svg viewBox="0 0 720 120" preserveAspectRatio="none" role="img" aria-label="Free internal SRAM over the last five minutes">
+            <line class="gl" x1="0" y1="8" x2="720" y2="8"/>
+            <line class="gl" x1="0" y1="56" x2="720" y2="56"/>
+            <line class="gl" x1="0" y1="104" x2="720" y2="104"/>
+            <line class="gl" x1="144" y1="8" x2="144" y2="104"/>
+            <line class="gl" x1="288" y1="8" x2="288" y2="104"/>
+            <line class="gl" x1="432" y1="8" x2="432" y2="104"/>
+            <line class="gl" x1="576" y1="8" x2="576" y2="104"/>
+            <path class="area" d="M0,104 L0,48.7 L15,48.8 L30,48.8 L45,48.8 L60,48.8 L75,48.7 L90,48.7 L105,48.8 L120,48.8 L135,48.7 L150,48.7 L165,48.7 L180,48.7 L195,48.7 L210,48.7 L225,48.7 L240,49.4 L255,50 L270,49.7 L285,50 L300,49.8 L315,49.8 L330,49.6 L345,49.3 L360,48.9 L375,48.7 L390,48.8 L405,48.8 L420,48.8 L435,48.8 L450,48.8 L465,48.8 L480,48.8 L495,48.8 L510,48.8 L525,48.7 L540,48.8 L555,48.7 L570,48.7 L585,48.8 L600,48.8 L615,48.8 L630,48.7 L645,48.8 L660,48.7 L675,48.7 L690,48.7 L705,48.7 L720,48.7 L720,104 Z"/>
+            <polyline class="line" points="0,48.7 15,48.8 30,48.8 45,48.8 60,48.8 75,48.7 90,48.7 105,48.8 120,48.8 135,48.7 150,48.7 165,48.7 180,48.7 195,48.7 210,48.7 225,48.7 240,49.4 255,50 270,49.7 285,50 300,49.8 315,49.8 330,49.6 345,49.3 360,48.9 375,48.7 390,48.8 405,48.8 420,48.8 435,48.8 450,48.8 465,48.8 480,48.8 495,48.8 510,48.8 525,48.7 540,48.8 555,48.7 570,48.7 585,48.8 600,48.8 615,48.8 630,48.7 645,48.8 660,48.7 675,48.7 690,48.7 705,48.7 720,48.7"/>
+            <line class="floor" x1="0" y1="50.7" x2="720" y2="50.7"/>
+            <text class="glab" x="4" y="18">555.7 KiB</text>
+            <text class="glab" x="4" y="66">277.8 KiB</text>
+            <text class="glab" x="2" y="116">−5 min</text>
+            <text class="glab" x="694" y="116">now</text>
+          </svg>
+        </div>
+        <div class="busload">
+          <div class="hd">
+            <span class="t">PSRAM free · last 5 min</span>
+            <span class="legend"><span><i></i>free <b>23.96</b> MiB</span></span>
+          </div>
+          <svg viewBox="0 0 720 120" preserveAspectRatio="none" role="img" aria-label="Free PSRAM over the last five minutes">
+            <line class="gl" x1="0" y1="8" x2="720" y2="8"/>
+            <line class="gl" x1="0" y1="56" x2="720" y2="56"/>
+            <line class="gl" x1="0" y1="104" x2="720" y2="104"/>
+            <line class="gl" x1="144" y1="8" x2="144" y2="104"/>
+            <line class="gl" x1="288" y1="8" x2="288" y2="104"/>
+            <line class="gl" x1="432" y1="8" x2="432" y2="104"/>
+            <line class="gl" x1="576" y1="8" x2="576" y2="104"/>
+            <path class="area" d="M0,104 L0,32.1 L15,32.2 L30,32.1 L45,32.2 L60,32.1 L75,32.1 L90,32.2 L105,32.2 L120,32.1 L135,32.2 L150,32.1 L165,32.2 L180,32.2 L195,32.2 L210,32.2 L225,32.1 L240,32.2 L255,32.1 L270,32.2 L285,32.2 L300,32.2 L315,32.2 L330,32.1 L345,32.2 L360,32.2 L375,32.2 L390,32.2 L405,32.2 L420,32.2 L435,32.1 L450,32.2 L465,32.2 L480,32.1 L495,32.1 L510,32.1 L525,32.1 L540,32.2 L555,32.2 L570,32.2 L585,32.2 L600,32.2 L615,32.2 L630,32.2 L645,32.1 L660,32.1 L675,32.1 L690,32.1 L705,32.2 L720,32.1 L720,104 Z"/>
+            <polyline class="line" points="0,32.1 15,32.2 30,32.1 45,32.2 60,32.1 75,32.1 90,32.2 105,32.2 120,32.1 135,32.2 150,32.1 165,32.2 180,32.2 195,32.2 210,32.2 225,32.1 240,32.2 255,32.1 270,32.2 285,32.2 300,32.2 315,32.2 330,32.1 345,32.2 360,32.2 375,32.2 390,32.2 405,32.2 420,32.2 435,32.1 450,32.2 465,32.2 480,32.1 495,32.1 510,32.1 525,32.1 540,32.2 555,32.2 570,32.2 585,32.2 600,32.2 615,32.2 630,32.2 645,32.1 660,32.1 675,32.1 690,32.1 705,32.2 720,32.1"/>
+            <text class="glab" x="4" y="18">32 MiB</text>
+            <text class="glab" x="4" y="66">16 MiB</text>
+            <text class="glab" x="2" y="116">−5 min</text>
+            <text class="glab" x="694" y="116">now</text>
+          </svg>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <h2>Internal SRAM is running out</h2>
+  <p class="note">Under 12 KiB the figure is <code>--warn</code>, the current one and the lowest one
+    each by its own value. The line keeps its colour: the height already says it.</p>
+  <div class="demo">
+    <div class="sized">
+      <div class="card">
+        <header><h3>Processor and memory</h3><button class="act">Stats →</button></header>
+        <div class="busload">
+          <div class="hd">
+            <span class="t">Processor load · last 5 min</span>
+            <span class="legend"><span><i></i>core 0 <b>6%</b></span><span><i class="peer"></i>core 1 <b>2%</b></span></span>
+          </div>
+          <svg viewBox="0 0 720 120" preserveAspectRatio="none" role="img" aria-label="Load of each processor core over the last five minutes">
+            <line class="gl" x1="0" y1="8" x2="720" y2="8"/>
+            <line class="gl" x1="0" y1="56" x2="720" y2="56"/>
+            <line class="gl" x1="0" y1="104" x2="720" y2="104"/>
+            <line class="gl" x1="144" y1="8" x2="144" y2="104"/>
+            <line class="gl" x1="288" y1="8" x2="288" y2="104"/>
+            <line class="gl" x1="432" y1="8" x2="432" y2="104"/>
+            <line class="gl" x1="576" y1="8" x2="576" y2="104"/>
+            <path class="area" d="M0,104 L0,97.6 L15,98 L30,97 L45,98.1 L60,97.2 L75,97.5 L90,98.1 L105,97.3 L120,98.2 L135,97.4 L150,98.1 L165,98.1 L180,97.4 L195,96.7 L210,98 L225,97.8 L240,83.6 L255,78.2 L270,79.9 L285,78.3 L300,80 L315,79.9 L330,79.3 L345,82.3 L360,90.3 L375,98 L390,97.6 L405,96.7 L420,97.9 L435,97.1 L450,97 L465,97.5 L480,97.2 L495,98.1 L510,98.1 L525,97.8 L540,96.9 L555,97.4 L570,97.6 L585,97.1 L600,90.6 L615,97.7 L630,96.7 L645,96.9 L660,97.8 L675,97.1 L690,97.2 L705,96.6 L720,98.2 L720,104 Z"/>
+            <polyline class="line" points="0,97.6 15,98 30,97 45,98.1 60,97.2 75,97.5 90,98.1 105,97.3 120,98.2 135,97.4 150,98.1 165,98.1 180,97.4 195,96.7 210,98 225,97.8 240,83.6 255,78.2 270,79.9 285,78.3 300,80 315,79.9 330,79.3 345,82.3 360,90.3 375,98 390,97.6 405,96.7 420,97.9 435,97.1 450,97 465,97.5 480,97.2 495,98.1 510,98.1 525,97.8 540,96.9 555,97.4 570,97.6 585,97.1 600,90.6 615,97.7 630,96.7 645,96.9 660,97.8 675,97.1 690,97.2 705,96.6 720,98.2"/>
+            <polyline class="peer" points="0,102.1 15,101.1 30,102.4 45,102 60,101.5 75,102.3 90,101.9 105,102.5 120,101.6 135,101.5 150,101.7 165,101.3 180,102.1 195,101.6 210,101.7 225,101.7 240,94.5 255,91.3 270,91.7 285,91.3 300,92.6 315,92.4 330,92 345,93.2 360,96.9 375,101.4 390,102.2 405,102 420,101.6 435,102.5 450,101.9 465,102.3 480,102.4 495,102.5 510,101.5 525,102.4 540,102.2 555,102 570,101.3 585,102.4 600,91.4 615,101.8 630,101.3 645,101.4 660,101.3 675,102.2 690,102 705,102 720,102.1"/>
+            <text class="glab" x="4" y="18">100%</text>
+            <text class="glab" x="4" y="66">50%</text>
+            <text class="glab" x="2" y="116">−5 min</text>
+            <text class="glab" x="694" y="116">now</text>
+          </svg>
+        </div>
+        <div class="busload">
+          <div class="hd">
+            <span class="t">Internal SRAM free · last 5 min</span>
+            <span class="legend"><span><i></i>free <b class="warn">11.4</b> KiB</span><span><i class="floor"></i>lowest since boot <b class="warn">9.8</b> KiB</span></span>
+          </div>
+          <svg viewBox="0 0 720 120" preserveAspectRatio="none" role="img" aria-label="Free internal SRAM over the last five minutes">
+            <line class="gl" x1="0" y1="8" x2="720" y2="8"/>
+            <line class="gl" x1="0" y1="56" x2="720" y2="56"/>
+            <line class="gl" x1="0" y1="104" x2="720" y2="104"/>
+            <line class="gl" x1="144" y1="8" x2="144" y2="104"/>
+            <line class="gl" x1="288" y1="8" x2="288" y2="104"/>
+            <line class="gl" x1="432" y1="8" x2="432" y2="104"/>
+            <line class="gl" x1="576" y1="8" x2="576" y2="104"/>
+            <path class="area" d="M0,104 L0,92.5 L15,92.7 L30,92.9 L45,93.2 L60,93.4 L75,93.6 L90,93.9 L105,94.1 L120,94.3 L135,94.6 L150,94.8 L165,95 L180,95.2 L195,95.5 L210,95.7 L225,95.9 L240,96.2 L255,96.4 L270,96.6 L285,96.9 L300,97.1 L315,97.3 L330,97.5 L345,97.8 L360,98 L375,98.2 L390,98.5 L405,98.7 L420,98.9 L435,99.2 L450,99.4 L465,99.6 L480,99.9 L495,100.1 L510,100.3 L525,100.5 L540,100.8 L555,101 L570,101.2 L585,101.5 L600,101.7 L615,101.9 L630,102 L645,102 L660,102 L675,102 L690,102 L705,102 L720,102 L720,104 Z"/>
+            <polyline class="line" points="0,92.5 15,92.7 30,92.9 45,93.2 60,93.4 75,93.6 90,93.9 105,94.1 120,94.3 135,94.6 150,94.8 165,95 180,95.2 195,95.5 210,95.7 225,95.9 240,96.2 255,96.4 270,96.6 285,96.9 300,97.1 315,97.3 330,97.5 345,97.8 360,98 375,98.2 390,98.5 405,98.7 420,98.9 435,99.2 450,99.4 465,99.6 480,99.9 495,100.1 510,100.3 525,100.5 540,100.8 555,101 570,101.2 585,101.5 600,101.7 615,101.9 630,102 645,102 660,102 675,102 690,102 705,102 720,102"/>
+            <line class="floor" x1="0" y1="102.3" x2="720" y2="102.3"/>
+            <text class="glab" x="4" y="18">555.7 KiB</text>
+            <text class="glab" x="4" y="66">277.8 KiB</text>
+            <text class="glab" x="2" y="116">−5 min</text>
+            <text class="glab" x="694" y="116">now</text>
+          </svg>
+        </div>
+        <div class="busload">
+          <div class="hd">
+            <span class="t">PSRAM free · last 5 min</span>
+            <span class="legend"><span><i></i>free <b>23.96</b> MiB</span></span>
+          </div>
+          <svg viewBox="0 0 720 120" preserveAspectRatio="none" role="img" aria-label="Free PSRAM over the last five minutes">
+            <line class="gl" x1="0" y1="8" x2="720" y2="8"/>
+            <line class="gl" x1="0" y1="56" x2="720" y2="56"/>
+            <line class="gl" x1="0" y1="104" x2="720" y2="104"/>
+            <line class="gl" x1="144" y1="8" x2="144" y2="104"/>
+            <line class="gl" x1="288" y1="8" x2="288" y2="104"/>
+            <line class="gl" x1="432" y1="8" x2="432" y2="104"/>
+            <line class="gl" x1="576" y1="8" x2="576" y2="104"/>
+            <path class="area" d="M0,104 L0,32.1 L15,32.2 L30,32.1 L45,32.2 L60,32.1 L75,32.1 L90,32.2 L105,32.2 L120,32.1 L135,32.2 L150,32.1 L165,32.2 L180,32.2 L195,32.2 L210,32.2 L225,32.1 L240,32.2 L255,32.1 L270,32.2 L285,32.2 L300,32.2 L315,32.2 L330,32.1 L345,32.2 L360,32.2 L375,32.2 L390,32.2 L405,32.2 L420,32.2 L435,32.1 L450,32.2 L465,32.2 L480,32.1 L495,32.1 L510,32.1 L525,32.1 L540,32.2 L555,32.2 L570,32.2 L585,32.2 L600,32.2 L615,32.2 L630,32.2 L645,32.1 L660,32.1 L675,32.1 L690,32.1 L705,32.2 L720,32.1 L720,104 Z"/>
+            <polyline class="line" points="0,32.1 15,32.2 30,32.1 45,32.2 60,32.1 75,32.1 90,32.2 105,32.2 120,32.1 135,32.2 150,32.1 165,32.2 180,32.2 195,32.2 210,32.2 225,32.1 240,32.2 255,32.1 270,32.2 285,32.2 300,32.2 315,32.2 330,32.1 345,32.2 360,32.2 375,32.2 390,32.2 405,32.2 420,32.2 435,32.1 450,32.2 465,32.2 480,32.1 495,32.1 510,32.1 525,32.1 540,32.2 555,32.2 570,32.2 585,32.2 600,32.2 615,32.2 630,32.2 645,32.1 660,32.1 675,32.1 690,32.1 705,32.2 720,32.1"/>
+            <text class="glab" x="4" y="18">32 MiB</text>
+            <text class="glab" x="4" y="66">16 MiB</text>
+            <text class="glab" x="2" y="116">−5 min</text>
+            <text class="glab" x="694" y="116">now</text>
+          </svg>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <h2>Collecting</h2>
+  <p class="note">One sample is a point, not a history, so the strip says what it waits for, as the
+    bus strip does. The processor is measured from its second reading on: for the first two seconds
+    after a start its strip has no sample at all.</p>
+  <div class="demo">
+    <div class="sized">
+      <div class="card">
+        <header><h3>Processor and memory</h3><button class="act">Stats →</button></header>
+        <div class="busload">
+          <div class="hd"><span class="t">Processor load · last 5 min</span></div>
+          <div class="empty">not measured yet — the first reading comes two seconds after a start</div>
+        </div>
+        <div class="busload">
+          <div class="hd"><span class="t">Internal SRAM free · last 5 min</span></div>
+          <div class="empty">collecting — 1 sample so far, the next arrives with the next snapshot</div>
+        </div>
+        <div class="busload">
+          <div class="hd"><span class="t">PSRAM free · last 5 min</span></div>
+          <div class="empty">collecting — 1 sample so far, the next arrives with the next snapshot</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <h2>A build that measures neither</h2>
+  <p class="note">The host build has no processor meter and no heap to ask. The card is absent there,
+    as Processor and Memory are absent from the Stats screen: three empty strips would say
+    nothing.</p>
+</div>
+</body>
+</html>
