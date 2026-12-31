@@ -523,6 +523,7 @@ const SLIDER_STEPS: u8 = 20;
 const SLIDER_STEP: Duration = Duration::from_millis(15);
 const READS_NOTHING_FOR: Duration = Duration::from_millis(100);
 const FIRST_AND_LAST: u128 = 2;
+const STILL_OWED: u32 = 1;
 
 #[test]
 fn a_page_that_is_still_reading_is_told_the_last_state_and_not_the_way_to_it() {
@@ -538,7 +539,7 @@ fn a_page_that_is_still_reading_is_told_the_last_state_and_not_the_way_to_it() {
         h.commit(&[1], level);
     }
     let merged = || WsCounters::load(&h.counters.events_coalesced_total);
-    wait_until(|| merged() > 0, TOLD_WITHIN);
+    wait_until(|| sent() + merged() + STILL_OWED >= u32::from(SLIDER_STEPS), TOLD_WITHIN);
     hold(false);
 
     wait_until(|| h.states_told().last().and_then(|frame| level_told(frame)) == Some(u16::from(SLIDER_STEPS)), TOLD_WITHIN);
