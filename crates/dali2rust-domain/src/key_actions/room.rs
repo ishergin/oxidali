@@ -1,7 +1,8 @@
-use dali2rust_contracts::msg::{KeyAddress, KeyRoom};
+use dali2rust_contracts::msg::{KeyAddress, KeyRoom, RoomVerb};
 
 use super::KeyGesture;
 use crate::dali::dev103::ButtonEvent;
+use crate::rooms::masters::is_a_master_id;
 use crate::rooms::{is_a_room_id, WHOLE_HOUSE};
 
 #[must_use]
@@ -12,7 +13,13 @@ pub fn takes_a_room(gesture: KeyGesture, room: &KeyRoom) -> bool {
 
 #[must_use]
 pub const fn names_a_place(room: &KeyRoom) -> bool {
-    is_a_room_id(room.room_id) || room.room_id == WHOLE_HOUSE && room.verb.is_of_the_night()
+    let is_the_night_everywhere = room.room_id == WHOLE_HOUSE && room.verb.is_of_the_night();
+    is_a_room_id(room.room_id) || is_the_night_everywhere || is_a_master_id(room.room_id) && turns_a_master(room.verb)
+}
+
+#[must_use]
+pub const fn turns_a_master(verb: RoomVerb) -> bool {
+    matches!(verb, RoomVerb::Toggle | RoomVerb::On | RoomVerb::Off)
 }
 
 #[must_use]
@@ -35,6 +42,7 @@ mod tests {
     use dali2rust_contracts::msg::RoomVerb;
 
     use super::*;
+    use crate::rooms::masters::FIRST_MASTER_ID;
     use crate::rooms::{FIRST_ROOM_ID, LAST_ROOM_ID};
 
     const DEVICE: (u8, u8) = (0, 5);
@@ -65,6 +73,13 @@ mod tests {
         let whole = |verb| takes_a_room(KeyGesture::Button(ButtonEvent::LongPressStart), &KeyRoom { room_id: WHOLE_HOUSE, verb });
         assert_eq!(RoomVerb::ALL.map(whole), RoomVerb::ALL.map(RoomVerb::is_of_the_night));
         assert!(takes_a_room(KeyGesture::Button(ButtonEvent::ShortPress), &room(RoomVerb::GoodNight)));
+    }
+
+    #[test]
+    fn a_master_switch_is_only_turned() {
+        let of_a_master = |verb| names_a_place(&KeyRoom { room_id: FIRST_MASTER_ID, verb });
+        let turned = |verb| [RoomVerb::Toggle, RoomVerb::On, RoomVerb::Off].contains(&verb);
+        assert_eq!(RoomVerb::ALL.map(of_a_master), RoomVerb::ALL.map(turned));
     }
 
     #[test]

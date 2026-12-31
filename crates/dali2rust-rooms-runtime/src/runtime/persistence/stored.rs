@@ -1,3 +1,4 @@
+use dali2rust_domain::rooms::masters::HeldMaster;
 use dali2rust_domain::rooms::night::{NightBegins, NightSettings, OwnNight};
 use dali2rust_domain::rooms::sensors::RoomSensors;
 use dali2rust_domain::rooms::together::ComesOnWith;
@@ -46,6 +47,16 @@ struct StoredRoomSensors {
 
 #[derive(Default, Serialize, Deserialize)]
 pub(super) struct StoredCompany(Vec<StoredRowCompany>);
+
+#[derive(Default, Serialize, Deserialize)]
+pub(super) struct StoredMasters(Vec<HeldMaster>);
+
+#[derive(Default)]
+pub(super) struct StoredTail {
+    pub(super) sensors: StoredSensors,
+    pub(super) company: StoredCompany,
+    pub(super) masters: StoredMasters,
+}
 
 #[derive(Serialize, Deserialize)]
 struct StoredRowCompany {
@@ -113,12 +124,13 @@ impl StoredNight {
         Self { settings: *rooms.night(), rooms: rooms.iter().filter_map(StoredRoomNight::of).collect() }
     }
 
-    pub(super) fn with(self, rooms: Vec<StoredRoom>, (sensors, company): (StoredSensors, StoredCompany)) -> Result<Rooms, String> {
+    pub(super) fn with(self, rooms: Vec<StoredRoom>, tail: StoredTail) -> Result<Rooms, String> {
+        let StoredTail { sensors, company, masters } = tail;
         let mut held: Vec<HeldRoom> = rooms.into_iter().map(HeldRoom::from).collect();
         self.rooms.into_iter().try_for_each(|room| room.put_into(&mut held))?;
         sensors.put_into(&mut held)?;
         company.put_into(&mut held)?;
-        Rooms::from_held(held, self.settings)
+        Rooms::from_held(held, self.settings)?.with_masters(masters.0)
     }
 }
 
@@ -138,6 +150,16 @@ impl StoredSensors {
             room.room.sensing = Some(sensing);
             Ok(())
         })
+    }
+}
+
+impl StoredMasters {
+    pub(super) fn of(rooms: &Rooms) -> Self {
+        Self(rooms.masters().to_vec())
+    }
+
+    pub(super) fn is_empty(&self) -> bool {
+        self.0.is_empty()
     }
 }
 

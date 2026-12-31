@@ -18,6 +18,12 @@ impl RoomLamp {
     }
 }
 
+impl From<RoomLamp> for RoomTarget {
+    fn from(RoomLamp { adapter_id, id }: RoomLamp) -> Self {
+        Self::Lamp { adapter_id, id }
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LampSet([u64; ADAPTER_SLOTS]);
 

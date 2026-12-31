@@ -6,7 +6,7 @@ use dali2rust_contracts::msg::{
     RoomVerb, RuntimeSource, RuntimeStateChangedEvent,
 };
 use dali2rust_contracts::{mass_correlation, CORRELATION_NONE};
-use dali2rust_domain::rooms::night::{Night, NightCause, NightPlan, NightReadPort, Now, RoomSet, ScopeView};
+use dali2rust_domain::rooms::night::{Begun, Night, NightCause, NightPlan, NightReadPort, Now, RoomSet, ScopeView};
 use dali2rust_domain::rooms::{Column, LampSet, RoomLamp, RoomLight, RoomsReadPort, Sight, WHOLE_HOUSE};
 use dali2rust_platform::wall_clock::{local_minute, WallClock};
 
@@ -99,6 +99,10 @@ impl Keeper {
         self.night.rooms()
     }
 
+    pub(super) const fn is_the_house_at_night(&self) -> bool {
+        self.night.is_the_house_at_night()
+    }
+
     pub(super) fn forgets_what_neighbours_lit(&mut self, lamps: &LampSet) {
         self.lit_lately = self.lit_lately.without(lamps);
     }
@@ -165,6 +169,10 @@ impl Keeper {
         let rooms = view.rooms.iter().filter(|(_, scope)| is_near_everywhere || is_near(scope)).map(|(room, _)| *room);
         (rooms.collect(), view.house.until)
     }
+}
+
+const fn scope_of_the_begun(begun: Begun) -> NightScope {
+    if begun.house { NightScope::House } else { NightScope::Rooms(begun.rooms.mask()) }
 }
 
 impl Executor {
@@ -282,7 +290,9 @@ impl Executor {
 
     pub(super) fn a_key_was_touched(&mut self, (device, instance): ((u8, u8), u8), keys: &[(KeyAddress, KeyRoom)], now_ms: u64) {
         let is_the_key = |key: &KeyAddress| key.device() == device && key.instance_number == instance;
-        let rooms = keys.iter().filter(|(key, _)| is_the_key(key)).map(|(_, room)| room.room_id).collect();
+        let table = self.store.rooms_table();
+        let led = keys.iter().filter(|(key, _)| is_the_key(key)).map(|(_, led)| table.rooms.rooms_led_by(led.room_id));
+        let rooms = led.fold(RoomSet::default(), RoomSet::or);
         self.keeper.night.touched(rooms, now_ms);
     }
 
@@ -320,6 +330,7 @@ impl Executor {
     fn put_out_for_the_night(&mut self, led: u8) {
         let now_ms = self.seams.clock.monotonic_ms();
         let House { lights, sight, .. } = self.look_everywhere(now_ms);
+        self.leave_the_rooms_to_the_night(led, &lights);
         for (room, light) in lights.iter().filter(|(room, _)| led == WHOLE_HOUSE || led == *room) {
             self.holds.put_aside(*room);
             self.passes.begin(*room, (Way::OffInAnyCase, None), light.turned_off_for_the_night(&sight), now_ms);
@@ -329,7 +340,32 @@ impl Executor {
     }
 
     pub(crate) fn turn_the_night(&mut self, turned: ByHand, correlation_id: u64) {
+        if turned.begins {
+            self.masters.leave_the_night_to_a_hand(self.keeper.night.rooms_that_begin(turned.scope), turned.scope == NightScope::House);
+        }
         self.keeper.turn(turned, self.keeper.at(self.seams.clock.monotonic_ms()));
+        self.is_turned_by_hand(turned, correlation_id);
+    }
+
+    pub(super) fn begin_the_night_of_a_master(&mut self, scope: NightScope, (cause, correlation_id): (NightCause, u64)) -> Begun {
+        let now = self.keeper.at(self.seams.clock.monotonic_ms());
+        let begun = self.keeper.night.begin_where_it_is_evening(scope, cause, now);
+        if !begun.is_nothing() {
+            self.is_turned_by_hand(ByHand { begins: true, scope: scope_of_the_begun(begun), cause }, correlation_id);
+        }
+        begun
+    }
+
+    pub(super) fn take_the_night_back(&mut self, begun: Begun, (cause, correlation_id): (NightCause, u64)) {
+        if begun.is_nothing() {
+            return;
+        }
+        let now = self.keeper.at(self.seams.clock.monotonic_ms());
+        self.keeper.night.take_back(begun, cause, now);
+        self.is_turned_by_hand(ByHand { begins: false, scope: scope_of_the_begun(begun), cause }, correlation_id);
+    }
+
+    fn is_turned_by_hand(&mut self, turned: ByHand, correlation_id: u64) {
         if self.store.waits_for_the_peer() {
             self.keeper.keep_for_the_peers_answer(turned);
         }

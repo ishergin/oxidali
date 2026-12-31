@@ -49,6 +49,7 @@ const row = (part: Partial<KeyRow>): KeyRow => ({
   gesture: 'short_press',
   action: { kind: 'all_off' },
   room: null,
+  master: null,
   events_ready: true,
   without_controller: { same: true, simpler: false, outdated: false, unknown_lamp: false, action: null },
   rules: [],

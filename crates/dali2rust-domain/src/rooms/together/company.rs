@@ -350,6 +350,16 @@ impl Company {
         self.shared.iter_mut().filter(is_there).for_each(|one| one.is_put_out(now_ms));
     }
 
+    pub fn is_put_out_by_a_master(&mut self, room: u8, now_ms: u64) {
+        let is_there = |one: &&mut Shared| one.room == room && one.is_led_by_its_room && !one.is_a_nightlight;
+        for one in self.shared.iter_mut().filter(is_there) {
+            match one.held_by() {
+                HeldBy::ItsRoom => one.is_put_out(now_ms),
+                HeldBy::Both | HeldBy::Neighbours => one.is_its_rooms = false,
+            }
+        }
+    }
+
     pub fn goes_dark_for_the_night(&mut self, led: u8, now_ms: u64) {
         let is_there = |one: &&mut Shared| (led == WHOLE_HOUSE || one.room == led) && !one.is_a_nightlight;
         self.shared.iter_mut().filter(is_there).for_each(|one| one.is_put_out(now_ms));

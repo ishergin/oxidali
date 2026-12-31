@@ -29,6 +29,7 @@ const row = (gesture: string, action: KeyAction | null): KeyRow => ({
   gesture,
   action,
   room: null,
+  master: null,
   events_ready: true,
   without_controller: null,
   rules: [],

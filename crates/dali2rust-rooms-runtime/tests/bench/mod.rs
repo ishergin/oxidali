@@ -15,6 +15,7 @@ use dali2rust_contracts::msg::{
 use dali2rust_contracts::{CORRELATION_NONE, SOURCE_ID_UNSPECIFIED};
 use dali2rust_domain::dali::dev103::ButtonEvent;
 use dali2rust_domain::key_actions::KeyGesture;
+use dali2rust_domain::rooms::masters::{master_bytes, Master};
 use dali2rust_domain::rooms::together::ComesOnWith;
 use dali2rust_domain::rooms::{room_bytes, room_chunks, AdapterLamps, LampSet, Room, RoomLamp, RoomLamps, RoomLampsReadPort, RoomRow, RoomTarget, RoomsReadPort, Sight};
 use dali2rust_platform::wall_clock::WallClock;
@@ -23,6 +24,7 @@ use dali2rust_test_support::{publish_queued, recv_confirmation_for, try_wait_unt
 
 use crate::support::{self, RoomKeys, SeenLight, Sun};
 
+pub mod masters;
 pub mod sensing;
 
 pub const DEADLINE: Duration = Duration::from_secs(5);
@@ -104,6 +106,7 @@ pub fn told(command: &BusCommandPayload) -> String {
     };
     let level = |setpoint: &LightSetpoint| match (setpoint.power, setpoint.level) {
         (PowerState::On, Some(level)) => format!("on {level}"),
+        (PowerState::On, None) => "on".to_owned(),
         (PowerState::Off, None) => "off".to_owned(),
         other => panic!("a room says how bright it lights: {other:?}"),
     };
@@ -194,6 +197,27 @@ impl Bench {
         self.done();
     }
 
+    pub fn save_master(&mut self, id: u8, master: &Master) {
+        self.commit_master(id, master);
+        self.done();
+    }
+
+    pub fn commit_master(&self, room_id: u8, master: &Master) {
+        let bytes = master_bytes(master);
+        for (chunk_index, bytes) in room_chunks(&bytes) {
+            self.send(RoomStageCommand { chunk_index, bytes });
+        }
+        let seen_revision = self.store.rooms_table().rooms.master(room_id).map(Master::revision);
+        let total_len = u16::try_from(bytes.len()).expect("a master within its limit");
+        self.send(RoomCommitCommand { room_id, total_len, revision: master.revision(), seen_revision });
+    }
+
+    pub fn is_refused(&mut self, reason: &str) {
+        let answer = recv_confirmation_for(&self.confirmations, self.next, DEADLINE);
+        assert_eq!(answer.confirmation.error.as_ref().expect("an error").message.as_str(), reason);
+        self.next += 1;
+    }
+
     pub fn bind(&self, instance_number: u8, room_id: u8, verb: RoomVerb) {
         let event = if verb.dims() { ButtonEvent::LongPressStart } else { ButtonEvent::ShortPress };
         let gesture = KeyGesture::Button(event).code();
@@ -243,6 +267,14 @@ impl Bench {
     pub fn at(&self, after_ms: u64) {
         self.clock.set(START + after_ms);
         self.changed(IDLE_LAMP, RuntimeSource::Rooms, SetpointDimensions::default());
+    }
+
+    pub fn runs_on(&self, ms_a_reading: u64) {
+        self.clock.runs_on(ms_a_reading);
+    }
+
+    pub fn goes_on_unheard(&self, after_ms: u64) {
+        self.clock.set(START + after_ms);
     }
 
     pub fn has_heard_everything(&self) {
@@ -300,6 +332,13 @@ impl Bench {
                 assert_eq!(command.meta.origin, Origin::Rooms);
                 Some(told(&command.payload))
             }
+            _ => None,
+        }
+    }
+
+    pub fn next_soon(&self) -> Option<String> {
+        match self.commands.recv_timeout(QUIET) {
+            Ok(BusFrame::Command(command)) => Some(told(&command.payload)),
             _ => None,
         }
     }

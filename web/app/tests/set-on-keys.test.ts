@@ -19,6 +19,7 @@ const set = (instance: number, gesture: string, action: KeyRow['action']): KeyRo
   gesture,
   action,
   room: null,
+  master: null,
   events_ready: true,
   without_controller: null,
   rules: [],

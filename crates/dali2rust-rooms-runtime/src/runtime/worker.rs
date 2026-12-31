@@ -8,10 +8,11 @@ use dali2rust_bsp::std_thread_stack::COMMAND_WORKER_STACK;
 use dali2rust_bus::{publish_or_drop, BusChannel, BusFrame, BusPublisher, BusSubscriberRx};
 use dali2rust_contracts::bus::build_confirmation_envelope_with_product_error;
 use dali2rust_contracts::msg::{
-    BusCommandPayload, BusEventPayload, DeliveryStatus, ErrorCode, NightSettingsSetCommand, NightTurnCommand, Origin, RoomCommitCommand, RoomDeleteCommand, RoomKeyChoiceCommand,
-    RoomKeysForgetCommand,
+    BusCommandPayload, BusEventPayload, DeliveryStatus, ErrorCode, KeyRoom, NightSettingsSetCommand, NightTurnCommand, Origin, RoomCommitCommand,
+    RoomDeleteCommand, RoomKeyChoiceCommand, RoomKeysForgetCommand, RoomLightCommand,
 };
 use dali2rust_contracts::SOURCE_ID_UNSPECIFIED;
+use dali2rust_domain::rooms::masters::{is_a_master_id, MasterRefusal};
 use dali2rust_domain::rooms::night::{NightCause, NightRefusal, NightSettings};
 use dali2rust_domain::rooms::{RoomLampsReadPort, RoomRefusal, Rooms, RoomsReadPort, RoomsTable, RoomsTrouble};
 use dali2rust_platform::flash_gate;
@@ -19,7 +20,7 @@ use dali2rust_platform::slice_store::{SliceKey, SliceStore, StoreError};
 
 use super::executor::{ByHand, Executor, RoomLightSeams};
 use super::persistence::{encode, load};
-use super::staging::Staging;
+use super::staging::{Staged, Staging};
 use super::store::RoomsStore;
 
 pub const ROOMS_WORKER_HANDLED_EVENTS: &[&str] = &[
@@ -67,13 +68,17 @@ dali2rust_contracts::dispatch_bus_commands! {
     RoomCommitCommand(commit) => worker.on_commit(correlation_id, commit),
     RoomDeleteCommand(delete) => worker.on_delete(correlation_id, delete),
     RoomKeyChoiceCommand(choice) => worker.on_key_choice(correlation_id, choice),
-    RoomLightCommand(asked) => worker.executor.ask(correlation_id, asked),
+    RoomLightCommand(asked) => worker.on_light((correlation_id, origin), asked),
     NightSettingsSetCommand(told) => worker.on_night_settings(correlation_id, told),
     NightTurnCommand(turn) => worker.on_night_turn((correlation_id, origin), turn),
     NightAdoptCommand(told) => worker.executor.hear_the_night(told),
 }
 
 fn refused(refusal: RoomRefusal) -> Refused {
+    (refusal.code(), refusal.name())
+}
+
+fn refused_master(refusal: MasterRefusal) -> Refused {
     (refusal.code(), refusal.name())
 }
 
@@ -184,22 +189,29 @@ impl RoomsWorker {
     }
 
     fn on_commit(&mut self, correlation_id: u64, commit: &RoomCommitCommand) {
-        let staged = self.staging.take(correlation_id, commit.total_len, commit.revision);
+        let (id, seen) = (commit.room_id, commit.seen_revision);
+        let staged = self.staging.take(correlation_id, commit);
         let lamps = self.lamps.room_lamps();
-        let outcome = staged.ok_or(PIECE_LOST).and_then(|room| {
-            self.rewrite(|rooms| {
-                rooms.check_seen(commit.room_id, commit.seen_revision).map_err(refused)?;
-                rooms.with(commit.room_id, room, &lamps).map_err(refused)
+        let outcome = staged.ok_or(PIECE_LOST).and_then(|staged| {
+            self.rewrite(|rooms| match staged {
+                Staged::Room(room) => rooms.check_seen(id, seen).and_then(|()| rooms.with(id, room, &lamps)).map_err(refused),
+                Staged::Master(master) => {
+                    rooms.check_seen_master(id, seen).and_then(|()| rooms.with_master(id, master, &lamps)).map_err(refused_master)
+                }
             })
         });
         self.confirm(correlation_id, outcome);
     }
 
     fn on_delete(&mut self, correlation_id: u64, delete: &RoomDeleteCommand) {
+        let (id, seen) = (delete.room_id, Some(delete.seen_revision));
         let lamps = self.lamps.room_lamps();
         let outcome = self.rewrite(|rooms| {
-            rooms.check_seen(delete.room_id, Some(delete.seen_revision)).map_err(refused)?;
-            Ok(rooms.without(delete.room_id, &lamps))
+            if is_a_master_id(id) {
+                return rooms.check_seen_master(id, seen).and_then(|()| rooms.without_master(id)).map_err(refused_master);
+            }
+            rooms.check_seen(id, seen).map_err(refused)?;
+            Ok(rooms.without(id, &lamps))
         });
         if outcome.is_ok() {
             self.keys_to_forget.push(delete.room_id);
@@ -211,6 +223,22 @@ impl RoomsWorker {
     fn on_key_choice(&mut self, correlation_id: u64, choice: &RoomKeyChoiceCommand) {
         self.executor.choose_a_key(choice.seconds);
         self.confirm(correlation_id, Ok(()));
+    }
+
+    fn on_light(&mut self, (correlation_id, origin): (u64, Origin), asked: &RoomLightCommand) {
+        if !is_a_master_id(asked.room_id) {
+            return self.executor.ask(correlation_id, asked);
+        }
+        let outcome = match self.store.rooms_table().rooms.master(asked.room_id) {
+            None => Err(refused_master(MasterRefusal::Unknown)),
+            Some(_) if !self.executor.takes_the_night() => Err(NOT_IN_CHARGE),
+            Some(_) => Ok(()),
+        };
+        if outcome.is_ok() {
+            let led = KeyRoom { room_id: asked.room_id, verb: asked.verb };
+            self.executor.turn_a_master(led, (NightCause::from(origin), correlation_id));
+        }
+        self.confirm(correlation_id, outcome);
     }
 
     fn on_night_settings(&mut self, correlation_id: u64, told: &NightSettingsSetCommand) {

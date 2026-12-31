@@ -12,6 +12,7 @@ use dali2rust_domain::key_actions::save::{KeyPlan, NoPlan};
 use dali2rust_domain::key_actions::standin::Standin;
 use dali2rust_domain::key_actions::{action_bytes, action_chunks, KeyAction, KeyGesture};
 use dali2rust_domain::rooms::does_nothing;
+use dali2rust_domain::rooms::masters::is_a_master_id;
 use dali2rust_views::http::input_device_state::{InputDeviceDto, InputDeviceHttpState};
 use dali2rust_views::http::key_actions::{parse_key_save, write_keys, KeyActionsHttpState, KeySave, NoRoomAction, WithoutController};
 use dali2rust_views::http::types::HttpResponse;
@@ -31,7 +32,7 @@ mod indicator;
 type PathParams = std::collections::HashMap<String, String>;
 type Answer = Result<HttpResponse, HttpResponse>;
 
-const WRITABLE: [&str; 5] = ["action", "room", "replace", "node", "without_controller"];
+const WRITABLE: [&str; 6] = ["action", "room", "master", "replace", "node", "without_controller"];
 const READ_ONLY: [&str; 5] = ["instance", "gesture", "events_ready", "rules", "rule_text"];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -114,7 +115,7 @@ impl InputDeviceKeysHandler {
         let kept = now.action.clone().filter(|_| now.acts_itself() && now.room == Some(room));
         let ordinary = || match self.keys.room_action(&room) {
             Err(NoRoomAction::NothingToDo) if now.room == Some(room) => Ok(does_nothing()),
-            given => given.map_err(no_action),
+            given => given.map_err(|none| no_action(none, room.room_id)),
         };
         let action = kept.map_or_else(ordinary, Ok)?;
         let told_back = |told: &KeyAction| *told == action || now.action.as_ref() == Some(told);
@@ -263,8 +264,9 @@ fn key_of(device: &InputDeviceDto, params: &PathParams) -> Result<(KeyAddress, K
     Ok((KeyAddress { registry_adapter_id, short_address, instance_number, gesture: gesture.code() }, gesture))
 }
 
-fn no_action(none: NoRoomAction) -> HttpResponse {
+fn no_action(none: NoRoomAction, led_by: u8) -> HttpResponse {
     match none {
+        NoRoomAction::Unknown if is_a_master_id(led_by) => invalid("master.master_id"),
         NoRoomAction::Unknown => invalid("room.room_id"),
         NoRoomAction::NothingToDo => json_err(422, "room_has_no_light"),
         NoRoomAction::Unreadable => json_err(503, ErrorCode::StoreFailed.rest_name()),

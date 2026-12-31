@@ -58,13 +58,14 @@ const follower = (action: ButtonDeed | null) => ({ same: true, simpler: false, o
 function planned(instance: number, gesture: string, action: KeyAction, target: KeyTarget): Planned {
   const place = placeOf(target)
   const without_controller = follower(place === null ? null : aloneOf(action, place))
-  return { instance, gesture, action, room: null, events_ready: true, without_controller, rules: [] }
+  return { instance, gesture, action, room: null, master: null, events_ready: true, without_controller, rules: [] }
 }
 
 const unwritten = (instance: number, gesture: string, work: Pick<KeyRow, 'action' | 'room'>): Planned => ({
   instance,
   gesture,
   ...work,
+  master: null,
   events_ready: true,
   without_controller: follower(null),
   rules: [],

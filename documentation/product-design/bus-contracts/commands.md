@@ -66,8 +66,8 @@
 | Home Assistant | `HomeAssistantDiscoveryPublishCommand`, `MqttPublishCommand` | MQTT bridge | HTTP; правила (`mqtt.publish`) | `202` + операция; без ответа |
 | Правила | `RuleStageCommand`, `RuleCommitCommand`, `RuleEnableCommand`, `RuleRunCommand` | rules worker | HTTP | `202` + операция `config_write`; включение — ожидание ревизии |
 | Плавность комнаты | `RoomFadeExecuteCommand` (комната, значения: каждое задано или «как есть») | apply orchestrator | HTTP | `202` + операция `room_fade`; открывает её HTTP |
-| Комнаты | `RoomStageCommand`, `RoomCommitCommand`, `RoomDeleteCommand`, `RoomKeyChoiceCommand` | rooms worker | HTTP | подтверждение запроса |
-| Свет комнаты | `RoomLightCommand` | rooms worker | правила (`room(…)`) | — |
+| Комнаты и мастер-выключатели | `RoomStageCommand`, `RoomCommitCommand`, `RoomDeleteCommand`, `RoomKeyChoiceCommand` | rooms worker | HTTP | подтверждение запроса |
+| Свет комнаты и мастер-выключателя | `RoomLightCommand` | rooms worker | правила (`room(…)`), HTTP (мастер-выключатель) | подтверждение запроса у HTTP |
 | Ночь комнат | `NightSettingsSetCommand`, `NightTurnCommand` (начать или закончить: дом, комната с ведомыми или маска комнат) | rooms worker | HTTP, движок правил, MQTT | подтверждение запроса |
 | Ночь от пира | `NightAdoptCommand` | rooms worker | воркер репликации | — |
 | Клавиши удалённой комнаты | `RoomKeysForgetCommand` | registry worker | rooms worker | — |
@@ -164,7 +164,8 @@ correlation id) вытесняет незакрытую. Серия может �
 поэтому HTTP публикует её с ограниченным ретраем (`publish_required`).
 
 **Комната** — куски её байтов (`RoomStageCommand`) и закрывающая `RoomCommitCommand` с длиной,
-ревизией и той ревизией, которую видел пишущий. Кусок с индексом 0 открывает серию и вытесняет
+ревизией и той ревизией, которую видел пишущий. Мастер-выключатель пишется и удаляется теми же
+командами: его номер в `room_id` — 101–108. Кусок с индексом 0 открывает серию и вытесняет
 прежнюю; кусок не по порядку пропускается, и серия, чья длина или ревизия не сошлись, отвергается
 `room_write_incomplete`. Воркер комнат проверяет таблицу ещё раз, пишет слайс и только потом
 заменяет её в памяти и подтверждает.

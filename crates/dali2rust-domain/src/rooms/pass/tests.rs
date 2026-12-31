@@ -273,3 +273,30 @@ fn a_row_is_among_the_lit_ones_by_its_name_or_by_a_lamp_of_it() {
     let is_among = |target| room.is_the_row_among(group(3), &[target]);
     assert!(is_among(group(3)) && is_among(lamp(7)) && !is_among(lamp(9)));
 }
+
+#[test]
+fn a_room_shows_the_way_with_its_night_column_and_puts_nothing_out() {
+    let dark_at_night = RoomRow { night: None, ..row(lamp(2), Some(20)) };
+    let nightlight = |id, night| RoomRow { is_nightlight: true, night, ..row(lamp(id), None) };
+    let rows = vec![row(lamp(1), Some(10)), dark_at_night, nightlight(3, Some(5)), nightlight(4, Some(6)), nightlight(5, None)];
+    let hall = light(room_of(rows), &world(&[]));
+    let shown = |light: &RoomLight, lit| light.lit_to_show_the_way(&seen(lit)).iter().map(|one| (one.target, one.level)).collect::<Vec<_>>();
+    assert_eq!(shown(&hall, &[1, 2, 3, 4]), [(lamp(1), Some(1)), (lamp(3), Some(5)), (lamp(4), Some(6))], "lamp 2 burns on");
+    assert_eq!(hall.nightlights_dark_yet(&seen(&[1, 3])), [lamp(4)]);
+    let asked = hall.held(|target| if target == lamp(1) { HeldBy::Both } else { HeldBy::ItsRoom });
+    assert_eq!(shown(&asked, &[1, 2, 3, 4]), [(lamp(3), Some(5)), (lamp(4), Some(6))], "a neighbour keeps its light");
+}
+
+#[test]
+fn a_master_puts_out_the_nightlights_it_lit_and_no_others() {
+    let nightlight = |id| RoomRow { is_nightlight: true, ..row(lamp(id), None) };
+    let hall = light(room_of(vec![row(lamp(1), Some(10)), row(lamp(2), Some(20)), nightlight(3), nightlight(4)]), &world(&[]));
+    let out = |light: &RoomLight, lit, its: &[RoomTarget], in_any_case| {
+        light.turned_off_by_a_master(&seen(lit), its, in_any_case).iter().map(|one| one.target).collect::<Vec<_>>()
+    };
+    assert_eq!(out(&hall, &[1, 3, 4], &[], false), [lamp(1)]);
+    assert_eq!(out(&hall, &[1, 3, 4], &[lamp(4)], false), [lamp(4), lamp(1)]);
+    assert_eq!(out(&hall, &[1, 3], &[lamp(4)], true), [lamp(1), lamp(4), lamp(2)], "the dark ones after the lit");
+    let asked = hall.held(|target| if target == lamp(1) { HeldBy::Both } else { HeldBy::ItsRoom });
+    assert_eq!((out(&asked, &[1, 2], &[], false), out(&asked, &[1, 2], &[], true)), (vec![lamp(2)], vec![lamp(2)]));
+}

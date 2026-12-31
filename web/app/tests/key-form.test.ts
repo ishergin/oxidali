@@ -45,6 +45,7 @@ const held: KeyRow = {
   gesture: 'short_press',
   action: toggle,
   room: null,
+  master: null,
   events_ready: true,
   without_controller: { same: true, simpler: false, outdated: false, unknown_lamp: false, action: off },
   rules: [],
