@@ -222,9 +222,9 @@ min/max — только когда ответы так и не устоялис
 | `DaliSetTargetStateCommand` | `DaliTargetStateAppliedEvent` / `DaliTargetStateFailedEvent` | проектор → RRUC → `RuntimeStateChangedEvent` |
 | `DaliRecallLastActiveLevelCommand` | applied-факт без уровня | проектор → RRUC; уровень из тени реестра |
 | `DaliStopFadeCommand` | `DaliStopFadeAppliedEvent` | ничего не проецируется; кластер пересылает |
-| `DaliRecallLevelPresetCommand` | `DaliLevelTransitionAppliedEvent` | проектор → `RegistryLevelTransitionCommand` на каждого участника; уровень считает реестр |
-| `DaliDimCommand` | `DaliLevelTransitionAppliedEvent` | проектор → `RegistryLevelTransitionCommand` на каждого участника; поллер читает `runtime_status` каждого |
-| `DaliStepCommand` | `DaliLevelTransitionAppliedEvent` | проектор → `RegistryLevelTransitionCommand` на каждого участника; уровень считает реестр |
+| `DaliRecallLevelPresetCommand` | `DaliLevelTransitionAppliedEvent` | проектор → одна `RegistryLevelTransitionCommand` на всех участников; уровень считает реестр |
+| `DaliDimCommand` | `DaliLevelTransitionAppliedEvent` | проектор → одна `RegistryLevelTransitionCommand` на всех участников; поллер читает `runtime_status` каждого |
+| `DaliStepCommand` | `DaliLevelTransitionAppliedEvent` | проектор → одна `RegistryLevelTransitionCommand` на всех участников; уровень считает реестр |
 | `DaliRecallSceneCommand` | `DaliSceneRecalledEvent` | проектор раскрывает по applied-строкам сцены |
 | `DaliProgramGroupMembershipCommand` | `DaliGroupMembershipProgrammedEvent` | реестр: applied-членство, `GroupMatrixChangedEvent` |
 | `DaliProgramSceneCommand` | `DaliSceneProgrammedEvent` (+ чанки цвета сцены) | реестр: applied-строка, `SceneMatrixChangedEvent` |

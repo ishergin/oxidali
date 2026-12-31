@@ -11,6 +11,9 @@ pub mod worker_counters;
 mod backends;
 
 #[cfg(feature = "std")]
+mod burst_pace;
+
+#[cfg(feature = "std")]
 mod bus;
 
 #[cfg(feature = "std")]
@@ -55,6 +58,9 @@ pub use bus::{
     BusTaskStats, CommandArrivalObserver, EventInboxProbe,
     DEFAULT_CONFIRMATION_SLOTS, DEFAULT_EVENTS_INGRESS,
 };
+
+#[cfg(feature = "std")]
+pub use burst_pace::{BurstPace, BURST_BATCH, BURST_PAUSE};
 
 #[cfg(feature = "std")]
 pub use publish_or_drop::publish_or_drop;

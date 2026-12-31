@@ -176,7 +176,7 @@ async fn when_bus_quiet(world: &mut DaliWorld) {
     assert!(quiet, "the bus never stayed quiet for {QUIET_SPELL:?}; {} frames sent", sent());
 }
 
-// PWR-002 PWR-003 PWR-004 PWR-005 PWR-006 PWR-008 CLU-362 CLU-399 RULE-134 RULE-136
+// PWR-002 PWR-003 PWR-004 PWR-005 PWR-006 PWR-008 CLU-362 CLU-399 RULE-134 RULE-136 MQTT-057 RULE-137 SYS-273 WS-065 WS-066 MQTT-058 WS-067
 #[given("virtual lamps 1 and 2 are bound to physical devices 0 and 1")]
 async fn given_two_bound_lamps(world: &mut DaliWorld) {
     for (lamp_id, short) in [(1u8, 0u8), (2, 1)] {
@@ -269,7 +269,7 @@ async fn when_switched_on_without_level(world: &mut DaliWorld) {
     }
 }
 
-// PWR-002 PWR-003 PWR-005 PWR-008
+// PWR-002 PWR-003 PWR-005 PWR-008 SYS-273 WS-066 WS-067
 #[then(regex = r"^virtual lamp (\d+) should eventually be on at level (\d+)$")]
 async fn then_lamp_on_at_level(world: &mut DaliWorld, lamp_id: u8, level: u8) {
     wait_for_lamp_state(world, lamp_id, "on", Some(level));

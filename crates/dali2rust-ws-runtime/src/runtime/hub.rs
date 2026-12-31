@@ -26,6 +26,8 @@ const CLIENT_QUEUE_DEPTH: usize = 32;
 
 pub const SENDER_BATCH_FRAMES: usize = CLIENT_QUEUE_DEPTH + 1;
 
+pub(crate) const STATES_IN_A_SENDING: usize = CLIENT_QUEUE_DEPTH / 2 / dali2rust_views::ws::RUNTIME_STATE_CHANNELS.len();
+
 const MAX_CLIENT_QUEUE_BYTES: usize = 16 * 1024;
 
 const _: () = assert!(dali2rust_views::ws::CLUSTER_STATUS_FRAME_CEILING_BYTES <= MAX_CLIENT_QUEUE_BYTES);
@@ -402,6 +404,12 @@ impl WsHub {
 
     pub fn any_subscriber(&self, channel: Channel) -> bool {
         self.subscriptions.load(Ordering::Relaxed) & channel.bit() != 0
+    }
+
+    pub fn is_behind(&self, channels: &[Channel]) -> bool {
+        let clients = self.lock();
+        let mut readers = clients.iter().filter(|client| channels.iter().any(|channel| client.is_subscribed(*channel)));
+        readers.any(|client| client.queued_bytes.load(Ordering::Relaxed) > 0)
     }
 
     pub fn has_clients(&self) -> bool {

@@ -98,14 +98,14 @@ async fn then_rule_eventually_fired(world: &mut DaliWorld, name: String, expecte
     assert_eq!(rule_fire_count(port, &name), Some(expected), "fire count of rule {name}");
 }
 
-// RULE-030 RULE-034 RULE-035 RULE-037 RULE-038 RULE-039 RULE-061 RULE-092 INP-101 RULE-100 RULE-101 CLU-302 CLU-303 CLU-304 CLU-308 CLU-309 CLU-310 RULE-102 CLU-415 RULE-103 RULE-104 RULE-105 RULE-106 RULE-107 RULE-108 RULE-109 RULE-110 RULE-111 RULE-112 RULE-113 RULE-114 RULE-115 RULE-116 RULE-117 RULE-118 RULE-119 RULE-120 RULE-121 RULE-129 CLU-437
+// RULE-030 RULE-034 RULE-035 RULE-037 RULE-038 RULE-039 RULE-061 RULE-092 INP-101 RULE-100 RULE-101 CLU-302 CLU-303 CLU-304 CLU-308 CLU-309 CLU-310 RULE-102 CLU-415 RULE-103 RULE-104 RULE-105 RULE-106 RULE-107 RULE-108 RULE-109 RULE-110 RULE-111 RULE-112 RULE-113 RULE-114 RULE-115 RULE-116 RULE-117 RULE-118 RULE-119 RULE-120 RULE-121 RULE-129 CLU-437 RULE-137
 #[then(regex = r#"^the rule "([^"]+)" should have fired (\d+) times?$"#)]
 async fn then_rule_has_fired(world: &mut DaliWorld, name: String, expected: u64) {
     let port = world.server_port();
     assert_eq!(rule_fire_count(port, &name), Some(expected), "fire count of rule {name}");
 }
 
-// RULE-037 RULE-038 RULE-061 RULE-109 RULE-110 RULE-114
+// RULE-037 RULE-038 RULE-061 RULE-109 RULE-110 RULE-114 RULE-137
 #[then(regex = r#"^the rule "([^"]+)" eventually has fired at least (\d+) times?$"#)]
 async fn then_rule_eventually_fired_at_least(world: &mut DaliWorld, name: String, expected: u64) {
     let port = world.server_port();

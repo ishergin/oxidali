@@ -1394,6 +1394,8 @@ export type WebSocketCounters = {
   events_sent_total: number
   events_dropped_total: number
   events_coalesced_total: number
+  state_pause_ms: number
+  state_oldest_peak_ms: number
   inbox_overflow_total: number
   upgrades_rejected_total: number
   sniffer_records_total: number
@@ -1445,6 +1447,8 @@ export type MqttBridgeCounters = {
   bus_discarded_total: number
   bus_coalesced_total: number
   bus_backlog_peak: number
+  state_pause_ms: number
+  state_oldest_peak_ms: number
   rule_publishes_dropped_total: number
 }
 

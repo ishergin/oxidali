@@ -44,12 +44,13 @@ httpd stack in [07](07-memory-and-cores.md).
   power on with an unknown level and forget the `last_active_level` shadow, and so do
   `UP` and `DOWN`, ours or a foreign master's, on lit gear; after ours the poller reads the level back. A repeat of an
   `UP`/`DOWN` iteration that moves nothing known is answered, not announced, and leaves
-  `last_seen_ms` as it was. An entry that names a virtual lamp with no binding is
-  refused (`VlUnbound`).
-- Every successful runtime commit publishes `RuntimeStateChangedEvent` carrying the
-  committed observation; an empty or default payload is forbidden.
+  `last_seen_ms` as it was. An entry none of whose lamps is bound is refused
+  (`VlUnbound`).
+- A runtime commit publishes one `RuntimeStateChangedEvent` per distinct resulting state,
+  naming the lamps it changed ([ADR-041](decisions/ADR-041-one-message-for-many-lamps.md));
+  an empty payload is forbidden.
 - Runtime fields are not persisted, and neither is operation status. After a reboot
-  they converge through reads (poller, attribute reads) and observed frames.
+  they converge through reads and observed frames.
 
 ### Update path
 
@@ -57,17 +58,17 @@ httpd stack in [07](07-memory-and-cores.md).
    of an attribute read, a scene recall. The sniffer translator publishes observed
    foreign frames.
 2. The projector resolves scope through `ProjectorReadPort` — group membership, scene
-   rows, bindings — and publishes RRUC, or `RegistryLevelTransitionCommand` for an arc
-   command without a level.
-3. The registry worker commits and publishes `RuntimeStateChangedEvent`.
+   rows, bindings — and publishes an RRUC per distinct outcome with the set of its lamps, or
+   one `RegistryLevelTransitionCommand` for an arc command without a level.
+3. The registry worker commits and announces.
 
 - A single-target fact keeps the request's correlation id to the end, so the registry
   confirms after the commit: confirmed means committed. Fan-out entries (group members,
   scene rows), sniffer facts, read results and absence observations carry
-  `CORRELATION_NONE` and are never confirmed: nobody waits for them, fan-out cannot flood
+  `CORRELATION_NONE` and are never confirmed: fan-out cannot flood
   the confirmations channel, and a borrowed correlation would turn a delivery rejection
-  into the failure of someone else's operation. The entries of a rule's own mass command
-  carry `rules_echo_correlation` instead: the command's chain depth and nothing to confirm
+  into the failure of someone else's operation. A rule's own mass command
+  carries `rules_echo_correlation` instead: the command's chain depth and nothing to confirm
   (`awaits_a_confirmation`). The commit's event keeps it, so the rules engine reads how
   deep the cause of each lamp's change was.
 - Group and scene apply diffs are expanded by the apply orchestrator from a registry

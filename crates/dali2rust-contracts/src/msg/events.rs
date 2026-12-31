@@ -7,6 +7,7 @@ use super::commands::{
 };
 use super::device_firmware::{DeviceFirmwareAnswer, DeviceFirmwareStep, FirmwareBlockOutcome};
 use super::errors::CompactErrorPayload;
+use super::id_set::IdSet;
 use super::kinds::{
     AttributeGroupReadOutcome, BusUnitNvmRow, ButtonAnswer, ButtonPause, ColorFamily, ColorMode, DaliTargetScope, DecodeStatus,
     DeviceCommandScope, DeviceType, DeviceTypeSet,
@@ -86,8 +87,8 @@ declare_bus_payloads! {
 
     pub struct RuntimeStateChangedEvent {
         pub adapter_id: u8,
-        pub virtual_lamp_id: Option<u8>,
-        pub short_address: Option<u8>,
+        pub virtual_lamps: IdSet,
+        pub short_addresses: IdSet,
         pub state_setpoint: LightSetpoint,
         pub state_observation: RuntimeObservation,
         pub commit_source: RuntimeSource,
@@ -96,8 +97,8 @@ declare_bus_payloads! {
     }
     budget = RuntimeStateChangedEvent {
         adapter_id: u8::MAX,
-        virtual_lamp_id: Some(63),
-        short_address: Some(63),
+        virtual_lamps: IdSet::from_mask(u64::MAX),
+        short_addresses: IdSet::from_mask(u64::MAX),
         state_setpoint: crate::msg::payload_test_samples::worst_setpoint(),
         state_observation: crate::msg::payload_test_samples::worst_observation(),
         commit_source: RuntimeSource::AdapterProxy,

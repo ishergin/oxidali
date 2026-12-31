@@ -1,5 +1,6 @@
 mod support;
 
+use dali2rust_contracts::msg::IdSet;
 use dali2rust_contracts::SOURCE_ID_UNSPECIFIED;
 use dali2rust_domain::registry::{PhysicalDeviceReadPort, RegistryReadPort, VirtualLampReadPort};
 use dali2rust_test_support::wait_until;
@@ -61,8 +62,8 @@ fn runtime_state_changed_event_reflects_post_commit_physical_when_vl_bound() {
         Some(55)
     );
     let body = recv_runtime_state_changed(&stack.ev_rx, corr);
-    assert_eq!(body.virtual_lamp_id, Some(12u8));
-    assert_eq!(body.short_address, Some(7));
+    assert_eq!(body.virtual_lamps, IdSet::one(12));
+    assert_eq!(body.short_addresses, IdSet::one(7));
     assert_eq!(body.state_setpoint.level, Some(55));
     assert_eq!(body.state_observation.last_seen_ms, Some(99_001));
 }
@@ -74,7 +75,7 @@ fn a_commit_a_rules_mass_command_caused_carries_the_cause_and_confirms_nothing()
     let commit = |correlation_id, level| {
         let entry = dali2rust_contracts::msg::RuntimeRegistryUpdateEntry {
             short_address: Some(7),
-            virtual_lamp_id: None,
+            virtual_lamps: IdSet::EMPTY,
             ..dali2rust_contracts::msg::RuntimeRegistryUpdateEntry::sniffer_level(12, level, 99_001)
         };
         let update = dali2rust_contracts::msg::RegistryRuntimeUpdateCommand::internal(0, entry);
@@ -144,10 +145,10 @@ fn a_short_only_commit_names_the_lamp_bound_to_that_short_address() {
     );
 
     let event = recv_runtime_state_changed(&stack.ev_rx, corr);
-    assert_eq!(event.short_address, Some(7));
+    assert_eq!(event.short_addresses, IdSet::one(7));
     assert_eq!(
-        event.virtual_lamp_id,
-        Some(12),
+        event.virtual_lamps,
+        IdSet::one(12),
         "the commit landed on lamp 12; an event without it hides that from every consumer"
     );
     assert_eq!(event.state_setpoint.level, Some(77));
@@ -181,6 +182,6 @@ fn a_short_only_commit_on_an_unbound_device_names_no_lamp() {
     );
 
     let event = recv_runtime_state_changed(&stack.ev_rx, corr);
-    assert_eq!(event.short_address, Some(9));
-    assert_eq!(event.virtual_lamp_id, None);
+    assert_eq!(event.short_addresses, IdSet::one(9));
+    assert_eq!(event.virtual_lamps, IdSet::EMPTY);
 }

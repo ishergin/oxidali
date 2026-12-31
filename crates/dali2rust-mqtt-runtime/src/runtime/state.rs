@@ -1,8 +1,8 @@
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
 
-use dali2rust_contracts::msg::{DaliInputEventObservedEvent, InputEventKind, KeyIndicatorChangedEvent, LightSetpoint};
-use dali2rust_domain::registry::{HaGroupView, HaPublishReadPort, HaSceneView};
+use dali2rust_contracts::msg::{DaliInputEventObservedEvent, IdSet, InputEventKind, KeyIndicatorChangedEvent, LightSetpoint};
+use dali2rust_domain::registry::{HaGroupView, HaPublishReadPort, HaSceneView, RuntimeStateGroup};
 use dali2rust_views::ha::{
     group_state_json, input_event_state_payload, input_reading_state_payload, light_state_json, scene_select_state,
     switch_state, HaTopics,
@@ -14,34 +14,30 @@ use crate::runtime::ha_out::HaOut;
 use crate::runtime::moves::shown;
 use crate::runtime::session::{Heard, PAYLOAD_OFFLINE, PAYLOAD_ONLINE};
 
-pub(super) fn publish_runtime_state(out: &mut HaOut<'_>, body: &dali2rust_contracts::msg::RuntimeStateChangedEvent) {
-    if let Some(lamp_id) = body.virtual_lamp_id {
-        publish_lamp(out, body, lamp_id);
-        return;
+#[inline(never)]
+pub(super) fn publish_lamp_states(out: &mut HaOut<'_>, adapter_id: u8, short_addresses: IdSet) -> IdSet {
+    wake_face(out);
+    let mut refused = IdSet::EMPTY;
+    for group in out.ports.read_port.runtime_states(adapter_id, short_addresses) {
+        let is_refused = |lamp_id: &u8| !publish_lamp(out, adapter_id, *lamp_id, &group);
+        if group.virtual_lamps.iter().filter(is_refused).count() > 0 {
+            refused = refused.union(group.short_addresses);
+        }
     }
-    let Some(short_address) = body.short_address else {
-        return;
-    };
-    for lamp_id in out.ports.read_port.ha_lamp_ids_for_short(body.adapter_id, short_address) {
-        publish_lamp(out, body, lamp_id);
-    }
+    refused
 }
 
-fn publish_lamp(out: &mut HaOut<'_>, body: &dali2rust_contracts::msg::RuntimeStateChangedEvent, lamp_id: u8) {
-    wake_face(out);
-    let adapter_id = body.adapter_id;
+fn publish_lamp(out: &mut HaOut<'_>, adapter_id: u8, lamp_id: u8, group: &RuntimeStateGroup) -> bool {
     let key = (adapter_id, Entity::Lamp(lamp_id));
     if !out.session.is_announced(key) {
         announce(out, adapter_id, Entity::Lamp(lamp_id), Gate::IfAnnounced);
         if !shown(out.session, key) {
-            return;
+            return true;
         }
     }
-    if out.session.is_announced(key) {
-        let absent = body.state_observation.reports_absence();
-        publish_lamp_availability_if_changed(out, adapter_id, lamp_id, absent);
-    }
-    publish_lamp_state(out, adapter_id, lamp_id, &body.state_setpoint, StateGate::IfMoved);
+    let is_told = !out.session.is_announced(key)
+        || publish_lamp_availability_if_changed(out, adapter_id, lamp_id, group.observation.reports_absence());
+    is_told & publish_lamp_state(out, adapter_id, lamp_id, &group.setpoint, StateGate::IfMoved)
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -75,7 +71,7 @@ fn publish_state(out: &mut HaOut<'_>, key: EntityKey, payload: &str, gate: State
     let retain = out.settings.retain_state;
     let digest = state_digest(payload, retain);
     if retain && gate == StateGate::IfMoved && out.session.stated.get(&key) == Some(&digest) {
-        return false;
+        return true;
     }
     let published = out.publish(&state_topic(out.topics, key), payload, retain);
     if published {
@@ -86,19 +82,17 @@ fn publish_state(out: &mut HaOut<'_>, key: EntityKey, payload: &str, gate: State
     published
 }
 
-fn publish_lamp_state(out: &mut HaOut<'_>, adapter_id: u8, lamp_id: u8, setpoint: &LightSetpoint, gate: StateGate) {
-    if setpoint.states_a_value() {
-        publish_state(out, (adapter_id, Entity::Lamp(lamp_id)), &light_state_json(setpoint), gate);
-    }
+fn publish_lamp_state(out: &mut HaOut<'_>, adapter_id: u8, lamp_id: u8, setpoint: &LightSetpoint, gate: StateGate) -> bool {
+    !setpoint.states_a_value() || publish_state(out, (adapter_id, Entity::Lamp(lamp_id)), &light_state_json(setpoint), gate)
 }
 
-fn publish_group_state(out: &mut HaOut<'_>, adapter_id: u8, group: &HaGroupView, gate: StateGate) {
-    publish_state(out, (adapter_id, Entity::Group(group.group_id)), &group_state_json(&group.state), gate);
+fn publish_group_state(out: &mut HaOut<'_>, adapter_id: u8, group: &HaGroupView, gate: StateGate) -> bool {
+    publish_state(out, (adapter_id, Entity::Group(group.group_id)), &group_state_json(&group.state), gate)
 }
 
-fn publish_select_state(out: &mut HaOut<'_>, adapter_id: u8, scenes: &[HaSceneView], gate: StateGate) {
+fn publish_select_state(out: &mut HaOut<'_>, adapter_id: u8, scenes: &[HaSceneView], gate: StateGate) -> bool {
     let active = out.ports.read_port.ha_active_scene(adapter_id);
-    publish_state(out, (adapter_id, Entity::SceneSelect), &scene_select_state(active, scenes), gate);
+    publish_state(out, (adapter_id, Entity::SceneSelect), &scene_select_state(active, scenes), gate)
 }
 
 #[inline(never)]
@@ -197,11 +191,9 @@ pub(super) fn publish_lamp_availability(out: &mut HaOut<'_>, adapter_id: u8, lam
     published
 }
 
-fn publish_lamp_availability_if_changed(out: &mut HaOut<'_>, adapter_id: u8, lamp_id: u8, unreachable: bool) {
-    if out.session.lamp_availability.get(&(adapter_id, lamp_id)) == Some(&unreachable) {
-        return;
-    }
-    publish_lamp_availability(out, adapter_id, lamp_id, unreachable);
+fn publish_lamp_availability_if_changed(out: &mut HaOut<'_>, adapter_id: u8, lamp_id: u8, unreachable: bool) -> bool {
+    let is_told = out.session.lamp_availability.get(&(adapter_id, lamp_id)) == Some(&unreachable);
+    is_told || publish_lamp_availability(out, adapter_id, lamp_id, unreachable)
 }
 
 pub(super) fn clear_state(out: &mut HaOut<'_>, key: EntityKey) -> bool {
@@ -218,34 +210,42 @@ pub(super) fn clear_lamp_retained(out: &mut HaOut<'_>, adapter_id: u8, lamp_id: 
     availability && state
 }
 
-pub(super) fn publish_groups(out: &mut HaOut<'_>, adapter_id: u8) {
+#[inline(never)]
+pub(super) fn publish_adapter_tiles(out: &mut HaOut<'_>, adapter_id: u8) -> bool {
+    let are_groups_told = publish_groups(out, adapter_id);
+    let scenes = out.ports.read_port.ha_scene_views(adapter_id);
+    let is_select_told = scenes.is_empty() || publish_scene_select(out, adapter_id, &scenes);
+    are_groups_told && is_select_told
+}
+
+fn publish_groups(out: &mut HaOut<'_>, adapter_id: u8) -> bool {
+    let mut are_told = true;
     let recheck = out.session.groups_dirty.remove(&adapter_id);
     for group in out.ports.read_port.ha_group_views(adapter_id) {
         let entity = Entity::Group(group.group_id);
         if recheck || !out.session.is_announced((adapter_id, entity)) {
             announce(out, adapter_id, entity, Gate::IfChanged);
         }
-        publish_group_state(out, adapter_id, &group, StateGate::IfMoved);
+        are_told &= publish_group_state(out, adapter_id, &group, StateGate::IfMoved);
     }
+    are_told
 }
 
-pub(super) fn publish_scene_select(out: &mut HaOut<'_>, adapter_id: u8) -> bool {
-    let scenes = out.ports.read_port.ha_scene_views(adapter_id);
-    if scenes.is_empty() {
-        return false;
-    }
+fn publish_scene_select(out: &mut HaOut<'_>, adapter_id: u8, scenes: &[HaSceneView]) -> bool {
     if !out.session.is_announced((adapter_id, Entity::SceneSelect)) {
         announce(out, adapter_id, Entity::SceneSelect, Gate::IfChanged);
     }
-    publish_select_state(out, adapter_id, &scenes, StateGate::IfMoved);
-    true
+    publish_select_state(out, adapter_id, scenes, StateGate::IfMoved)
 }
 
 #[inline(never)]
 pub(super) fn republish_scene_select(out: &mut HaOut<'_>, adapter_id: u8) {
     out.session.forget((adapter_id, Entity::SceneSelect));
-    if !publish_scene_select(out, adapter_id) {
+    let scenes = out.ports.read_port.ha_scene_views(adapter_id);
+    if scenes.is_empty() {
         announce(out, adapter_id, Entity::SceneSelect, Gate::IfChanged);
+    } else {
+        publish_scene_select(out, adapter_id, &scenes);
     }
 }
 

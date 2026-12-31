@@ -65,7 +65,7 @@ fn is_dark(port: u16, lamp: u8) -> bool {
     fetch_json(port, &path).is_some_and(|json| json["state"]["power"] == "off")
 }
 
-// RULE-135 RULE-136
+// RULE-135 RULE-136 WS-066 RULE-137
 #[when(regex = r"^another master darkens the whole line, lamps (\d+) to (\d+) on it$")]
 async fn when_another_master_darkens_the_line(world: &mut DaliWorld, first: u8, last: u8) {
     foreign_dapc(world, BROADCAST_DAPC, 0);
@@ -73,7 +73,7 @@ async fn when_another_master_darkens_the_line(world: &mut DaliWorld, first: u8, 
     wait_until(|| (first..=last).all(|lamp| is_dark(port, lamp)), SETTLE);
 }
 
-// RULE-136
+// RULE-136 WS-065 WS-066 MQTT-057 SYS-273 RULE-137
 #[when(regex = r"^another master sets the whole line to level (\d+)$")]
 async fn when_another_master_sets_the_line(world: &mut DaliWorld, level: u8) {
     foreign_dapc(world, BROADCAST_DAPC, level);

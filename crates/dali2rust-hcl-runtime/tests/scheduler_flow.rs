@@ -9,7 +9,7 @@ use dali2rust_bus::{
     CorrelationIdAllocator, PublishResult,
 };
 use dali2rust_contracts::msg::{
-    BusCommandPayload, ColorMode, ColorValue, DaliTargetScope, HclAlgorithm, HclLevelMode,
+    IdSet, BusCommandPayload, ColorMode, ColorValue, DaliTargetScope, HclAlgorithm, HclLevelMode,
     HclOverrideClearCommand, HclOverrideHoldCommand, HclOverrideResumeCommand, HclOverrideTarget,
     HclSchedulePointRow, HclTargetRow, HclTargetScope, HclTimeRef, LightSetpoint, PowerState,
     RuntimeSource,
@@ -210,8 +210,8 @@ fn commit_event(
         Some(dali2rust_contracts::msg::Origin::Api),
         dali2rust_contracts::msg::RuntimeStateChangedEvent {
             adapter_id: 0,
-            virtual_lamp_id: Some(virtual_lamp_id),
-            short_address: Some(0),
+            virtual_lamps: IdSet::one(virtual_lamp_id),
+            short_addresses: IdSet::one(0),
             commit_dimensions: state_setpoint.dimensions(),
             state_setpoint,
             commit_source: value_source,

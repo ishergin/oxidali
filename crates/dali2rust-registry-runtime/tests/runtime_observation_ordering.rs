@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use dali2rust_bus::BusId;
 use dali2rust_contracts::msg::{
-    DeviceType, LightSetpoint, RegistryRuntimeUpdateCommand, RuntimeObservation,
+    IdSet, DeviceType, LightSetpoint, RegistryRuntimeUpdateCommand, RuntimeObservation,
     RuntimeRegistryUpdateEntry, RuntimeSource, OBSERVATION_ORDER_WINDOW_MS,
 };
 use dali2rust_contracts::SOURCE_ID_UNSPECIFIED;
@@ -21,7 +21,7 @@ fn level_setpoint(level: u8) -> LightSetpoint {
 
 fn runtime_entry(level: u8, source: RuntimeSource, stamp: Option<u32>) -> RuntimeRegistryUpdateEntry {
     RuntimeRegistryUpdateEntry {
-        virtual_lamp_id: None,
+        virtual_lamps: IdSet::EMPTY,
         short_address: Some(SHORT),
         setpoint: Some(level_setpoint(level)),
         observation: Some(RuntimeObservation::timestamped(source, 1_000)),

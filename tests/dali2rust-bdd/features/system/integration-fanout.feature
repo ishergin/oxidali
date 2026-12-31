@@ -270,3 +270,13 @@ Feature: State-fanout integration for api and sniffer sources
     When a foreign UP for group 7 is observed on the bus
     Then the physical device 0 state level should eventually be null
     And the physical device 0 state power should eventually be "on"
+
+  @id:SYS-273
+  Scenario: One command to the whole line is one message to the registry whatever the number of its lamps
+    Given adapter 0 has discovered physical devices 0 and 1
+    And virtual lamps 1 and 2 are bound to physical devices 0 and 1
+    And I remember the diagnostics projector counter "runtime_updates_published"
+    When another master sets the whole line to level 120
+    Then virtual lamp 1 should eventually be on at level 120
+    And virtual lamp 2 should eventually be on at level 120
+    And the diagnostics projector counter "runtime_updates_published" should have grown by 1

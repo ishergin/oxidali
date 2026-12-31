@@ -30,6 +30,7 @@ Feature: MQTT/HA — colour speaks Home Assistant's own dialect
     And a successful target-state script for level 180 on short address 0
     When I PUT JSON {"power":"on","level":180} to "/api/v1/adapters/0/physical-devices/0/target-state"
     Then the response status should be 200
+    And MQTT should have exactly 1 publish on "dali/ctl1/a0/vl/0/state"
     Given a cct 3000K target-state script for short address 0
     When I PUT JSON {"color_mode":"cct","color_temperature_kelvin":3000} to "/api/v1/adapters/0/physical-devices/0/target-state"
     Then the response status should be 200

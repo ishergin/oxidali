@@ -4,7 +4,7 @@ use std::time::Duration;
 use dali2rust_bus::{BusChannel, BusConfig, BusFrame, BusHost, BusId, PublishResult};
 use dali2rust_contracts::bus::command_envelope;
 use dali2rust_contracts::msg::{
-    BusCommandPayload, BusEventPayload, ColorMode, Dali103InstanceAction, DaliInputEventObservedEvent,
+    IdSet, BusCommandPayload, BusEventPayload, ColorMode, Dali103InstanceAction, DaliInputEventObservedEvent,
     DaliLampPowerReadCommand, DaliLampPowerReadEvent, DaliTargetScope, DimDirection, InputEventKind, ManualConfigSource, OperationType, Origin,
     PowerState, RULE_SOURCE_CHUNK_BYTES, RuleCommitCommand, RuleEnableCommand, RuleStageCommand,
     RuntimeSource, StepKind,
@@ -947,8 +947,8 @@ fn runtime_state_changed(lamp_id: u8) -> dali2rust_contracts::msg::RuntimeStateC
     };
     dali2rust_contracts::msg::RuntimeStateChangedEvent {
         adapter_id: 0,
-        virtual_lamp_id: Some(lamp_id),
-        short_address: Some(lamp_id),
+        virtual_lamps: IdSet::one(lamp_id),
+        short_addresses: IdSet::one(lamp_id),
         state_setpoint: state_setpoint.clone(),
         state_observation: dali2rust_contracts::msg::RuntimeObservation::default(),
         commit_source: dali2rust_contracts::msg::RuntimeSource::Api,

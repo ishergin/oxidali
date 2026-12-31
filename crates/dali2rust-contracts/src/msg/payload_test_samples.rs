@@ -181,7 +181,7 @@ pub(crate) fn worst_scene_matrix_rows() -> crate::msg::SceneMatrixDesiredRowList
 
 pub(crate) fn worst_runtime_update_entry() -> crate::msg::RuntimeRegistryUpdateEntry {
     crate::msg::RuntimeRegistryUpdateEntry {
-        virtual_lamp_id: Some(63),
+        virtual_lamps: crate::msg::IdSet::from_mask(u64::MAX),
         short_address: Some(63),
         setpoint: Some(worst_setpoint()),
         observation: Some(worst_observation()),

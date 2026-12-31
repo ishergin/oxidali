@@ -16,9 +16,9 @@ const DIAG_POLL_MS = 2000
 
 const RULES_GAUGES = ['log_lines'] as const
 
-const WEBSOCKET_GAUGES = ['clients'] as const
+const WEBSOCKET_GAUGES = ['clients', 'state_pause_ms', 'state_oldest_peak_ms'] as const
 
-const MQTT_GAUGES = ['bus_backlog_peak'] as const
+const MQTT_GAUGES = ['bus_backlog_peak', 'state_pause_ms', 'state_oldest_peak_ms'] as const
 
 const POLLER_GAUGES = ['targets_excluded'] as const
 

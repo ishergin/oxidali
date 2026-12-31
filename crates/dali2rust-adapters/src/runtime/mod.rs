@@ -214,7 +214,7 @@ fn spawn_fleet<T: DaliTransport + Send + 'static>(
         clock,
         Arc::clone(&workers.arbitration_transitions),
     );
-    workers.ws_worker = Some(spawn_websocket_worker(&booted.ws, ws_ev, &read_models));
+    workers.ws_worker = Some(spawn_websocket_worker(&booted.ws, ws_ev, &read_models, &booted.registry.deps.store));
     workers.cluster = Some(cluster_threads);
     workers.rooms = Some(spawn_rooms(booted, rooms));
     (workers, read_models)
@@ -460,6 +460,7 @@ fn spawn_websocket_worker(
     ws: &WsWiring,
     ws_ev: workers::WsInbox,
     read_models: &ReadModelPorts,
+    store: &Arc<RegistryStore>,
 ) -> std::thread::JoinHandle<()> {
     spawn_ws_worker(
         ws_ev.rx,
@@ -480,6 +481,7 @@ fn spawn_websocket_worker(
             cluster_lamps: Arc::clone(&read_models.cluster_lamps),
             cluster_inputs: Arc::clone(&read_models.cluster_inputs),
             button_firmware: Arc::clone(&read_models.button_firmware),
+            runtime_states: Arc::clone(store) as _,
         },
         Arc::new(dali2rust_platform::dali::wall_clock_millis),
     )

@@ -1,16 +1,15 @@
-use std::sync::atomic::{AtomicU32, Ordering};
-
 use dali2rust_bus::{publish_or_drop, BusChannel, BusFrame, BusPublisher, PublishResult};
 use dali2rust_contracts::bus::event_envelope;
 use dali2rust_contracts::msg::{
     fixed_text_64, AdapterSettingsChangedEvent, ButtonPortModeChangedEvent, ButtonPresence, ButtonPresenceChangedEvent, FixedText32, ErrorCode, GroupChangedEvent,
     OperationWorkerSignalEvent,
     GroupMatrixChangedEvent, HclScheduleChangedEvent, HomeAssistantSettingsChangedEvent,
-    InputDeviceChangedEvent, KeyActionsChangedEvent, LightSetpoint, Origin, PhysicalDeviceChangedEvent,
+    InputDeviceChangedEvent, KeyActionsChangedEvent, Origin, PhysicalDeviceChangedEvent,
     RuntimeStateChangedEvent, SceneChangedEvent, SceneMatrixChangedEvent,
     VirtualLampChangedEvent,
 };
 use dali2rust_contracts::SOURCE_ID_UNSPECIFIED;
+use dali2rust_domain::registry::RuntimeStateGroup;
 
 use super::home_assistant_settings::HomeAssistantSettingsRecord;
 
@@ -443,39 +442,23 @@ pub(crate) struct RuntimeCommitMeta {
     pub(crate) holds_hcl: bool,
 }
 
-#[allow(clippy::too_many_arguments, reason = "one event, one call site; a struct here would only rename the fields")]
 pub(crate) fn publish_runtime_state_changed(
     publisher: &BusPublisher,
-    runtime_events_published: &AtomicU32,
     correlation_id: u64,
     adapter_id: u8,
-    virtual_lamp_id: Option<u8>,
-    short_address: Option<u8>,
-    setpoint: &LightSetpoint,
-    observation: &dali2rust_contracts::msg::RuntimeObservation,
+    state: RuntimeStateGroup,
     commit: RuntimeCommitMeta,
 ) {
-    let ev = event_envelope(
-        SOURCE_ID_UNSPECIFIED,
-        correlation_id,
-        u16::from(adapter_id),
-        Some(Origin::Internal),
-        RuntimeStateChangedEvent {
-            adapter_id,
-            virtual_lamp_id,
-            short_address,
-            state_setpoint: setpoint.clone(),
-            state_observation: observation.clone(),
-            commit_source: commit.source,
-            commit_dimensions: commit.dimensions,
-            commit_holds_hcl: commit.holds_hcl,
-        },
-    );
-    publish_or_drop(
-        publisher,
-        BusChannel::Events,
-        BusFrame::event(ev),
-        "registry-events",
-    );
-    runtime_events_published.fetch_add(1, Ordering::Relaxed);
+    let changed = RuntimeStateChangedEvent {
+        adapter_id,
+        virtual_lamps: state.virtual_lamps,
+        short_addresses: state.short_addresses,
+        state_setpoint: state.setpoint,
+        state_observation: state.observation,
+        commit_source: commit.source,
+        commit_dimensions: commit.dimensions,
+        commit_holds_hcl: commit.holds_hcl,
+    };
+    let envelope = event_envelope(SOURCE_ID_UNSPECIFIED, correlation_id, u16::from(adapter_id), Some(Origin::Internal), changed);
+    publish_or_drop(publisher, BusChannel::Events, BusFrame::event(envelope), "registry-events");
 }

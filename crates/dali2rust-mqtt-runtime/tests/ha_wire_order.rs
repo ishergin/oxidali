@@ -19,8 +19,8 @@ use dali2rust_platform::mqtt::MqttQos;
 use dali2rust_test_support::{recv_event_matching, remains_false_for};
 use support::cluster::{edit, record, shared_world, FakeCluster, SharedWorld, WorldNode};
 use support::{
-    absence_frame, button_press_frame, commit_frame, enabled_settings, registry_event,
-    runtime_frame, spawn_bridge, spawn_bridge_for_adapters, spawn_bridge_in_cluster, Harness, StubHaReadPort, StubSettings,
+    button_press_frame, enabled_settings, registry_event,
+    spawn_bridge, spawn_bridge_for_adapters, spawn_bridge_in_cluster, Harness, StubHaReadPort, StubSettings,
 };
 
 const WAIT: Duration = Duration::from_secs(8);
@@ -289,10 +289,14 @@ fn lamp_changes(log: &mut WireLog) {
         l.event(registry_event(PhysicalDeviceChangedEvent { adapter_id: 0, short_address: BOUND_SHORT }));
     });
     log.step("the next commit announces the marked groups again", |l| l.commit(1, 50), HALL_CONFIG);
-    log.step("an absent gear takes its lamps offline", |l| l.event(absence_frame(BOUND_SHORT)), LAMP_AVAILABILITY);
+    log.step("an absent gear takes its lamps offline", |l| {
+        let absence = l.port.absence_frame(BOUND_SHORT);
+        l.event(absence);
+    }, LAMP_AVAILABILITY);
     log.step("a commit from the gear brings its lamp back online", |l| l.commit(1, 60), LAMP_STATE);
     log.fenced("a commit for a lamp that neither exists nor was announced sends nothing for it", |l| {
-        l.event(runtime_frame(3, 10));
+        let frame = l.port.runtime_frame(3, 10);
+        l.event(frame);
     });
     log.fenced("a removed lamp is retracted with its retained topics", |l| {
         l.port.remove_lamp(PORCH);
@@ -456,8 +460,8 @@ impl WireLog {
     }
 
     fn commit_setpoint(&mut self, adapter_id: u8, virtual_lamp_id: u8, setpoint: LightSetpoint) {
-        self.port.set_lamp_state(adapter_id, virtual_lamp_id, setpoint.clone());
-        self.event(commit_frame(adapter_id, virtual_lamp_id, setpoint));
+        let frame = self.port.commit_frame(adapter_id, virtual_lamp_id, setpoint);
+        self.event(frame);
     }
 
     fn manual_republish(&mut self) {
@@ -495,14 +499,11 @@ impl WireLog {
 
     fn stimulate(&mut self, act: impl FnOnce(&mut Self)) {
         let settings = Arc::clone(&self.bridge.settings);
+        self.bridge.settle();
         let parked = settings.park_worker();
-        while self.bridge.ev_obs_rx.try_recv().is_ok() {}
         self.sent = 0;
         act(self);
-        for _ in 0..self.sent {
-            let carried = self.bridge.ev_obs_rx.recv_timeout(WAIT).is_ok();
-            assert!(carried, "the bus never carried the step's frames to the worker:\n{}", self.text);
-        }
+        self.bridge.carried(self.sent);
         drop(parked);
     }
 

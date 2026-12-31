@@ -79,8 +79,8 @@ composition subscribes (`dali2rust-adapters/src/runtime/bus_host.rs`).
 - The 128-deep event inboxes belong to the slowest consumers (per-event JSON
   projection, per-event rule evaluation), where a loss is visible to an operator, and to
   the cluster worker, whose one funnel carries its commands beside the facts its lamp
-  announcer wakes on: one runtime commit per lamp of a broadcast and the paced reload
-  announcements. Half the funnel holds a broadcast's commits, so they never crowd out a
+  announcer wakes on: at worst one runtime commit per lamp of a scene and the paced reload
+  announcements. Half the funnel holds a full line's commits, so they never crowd out a
   cluster command; a test in `bus_host.rs` holds it.
 - No depth is sized for a producer's burst. Raising a depth moves the cliff instead of
   removing it; flow control belongs to the producer (*Producers*, below).
@@ -239,6 +239,15 @@ composition subscribes (`dali2rust-adapters/src/runtime/bus_host.rs`).
 
 ## Coalescing
 
+- A fact about lamps names a set of them (`IdSet`): one registry command per distinct
+  outcome and one commit event per distinct resulting state, whatever the number of lamps
+  ([ADR-041](decisions/ADR-041-one-message-for-many-lamps.md)).
+- State may be merged, an event may not. To the bridge and the WebSocket worker a commit
+  event only marks which lamps owe their state (`OwedStates` in `dali2rust-views`); the
+  worker reads the current state from the registry when it sends it, first at once and then
+  after a pause of four times what the last sending took, between 10 ms and 1 s. A long
+  sending goes in portions with the waiting events between them. The last state is always
+  told, and nothing else on the bus waits for it.
 - The DALI worker coalesces its inbox per target: a later command for the same target
   displaces an earlier one that has not started (the keys:
   [DALI worker](../product-design/runtime-modules/dali-worker/README.md)).

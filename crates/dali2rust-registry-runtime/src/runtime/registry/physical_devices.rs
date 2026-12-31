@@ -73,7 +73,6 @@ pub(crate) struct PhysicalRuntimeCommit<'a> {
     pub observed_at_mono_ms: Option<u32>,
     pub entry_last_dapc_source: Option<LastDapcSource>,
     pub entry_source: RuntimeSource,
-    pub entry_holds_hcl: bool,
     pub clears_power_cycle_seen: bool,
 }
 
@@ -91,7 +90,6 @@ pub(crate) struct LevelTransitionCommit<'a> {
     pub observation: &'a RuntimeObservation,
     pub source: RuntimeSource,
     pub observed_at_mono_ms: Option<u32>,
-    pub holds_hcl: bool,
 }
 
 fn transition_setpoint(outcome: TransitionOutcome) -> LightSetpoint {
@@ -469,7 +467,7 @@ pub(super) fn light_setpoint_from_physical_record(rec: &PhysicalDeviceRecord) ->
     }
 }
 
-fn runtime_observation_from_runtime_data(rt: &RuntimeObservationData) -> RuntimeObservation {
+pub(super) fn runtime_observation_from_runtime_data(rt: &RuntimeObservationData) -> RuntimeObservation {
     RuntimeObservation {
         status_flags: rt.status_flags.clone(),
         failure_status: rt.failure_status.clone(),
@@ -853,7 +851,6 @@ impl RegistryStore {
             observed_at_mono_ms: commit.observed_at_mono_ms,
             entry_last_dapc_source: None,
             entry_source: commit.source,
-            entry_holds_hcl: commit.holds_hcl,
             clears_power_cycle_seen: true,
         };
         let silent = !setpoint.states_a_value()
@@ -870,19 +867,6 @@ impl RegistryStore {
             return RuntimeCommitOutcome::Unchanged;
         }
         RuntimeCommitOutcome::Committed
-    }
-
-    pub(crate) fn runtime_state_payload_from_physical(
-        &self,
-        adapter_id: u8,
-        short_address: u8,
-    ) -> Option<(LightSetpoint, RuntimeObservation)> {
-        let g = self.read_inner();
-        let rec = g.physical_devices.get(&(adapter_id, short_address))?;
-        Some((
-            light_setpoint_from_physical_record(rec),
-            runtime_observation_from_runtime_data(&rec.runtime),
-        ))
     }
 
     pub(crate) fn physical_short_address_on_other_adapter(
@@ -1544,7 +1528,6 @@ mod power_cycle_tests {
                 observed_at_mono_ms: None,
                 entry_last_dapc_source: None,
                 entry_source: RuntimeSource::Readback,
-                entry_holds_hcl: true,
                 clears_power_cycle_seen: false,
             },
         )
@@ -1565,7 +1548,6 @@ mod power_cycle_tests {
                 observed_at_mono_ms: None,
                 entry_last_dapc_source: None,
                 entry_source: RuntimeSource::Api,
-                entry_holds_hcl: true,
                 clears_power_cycle_seen,
             },
         );

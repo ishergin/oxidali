@@ -13,7 +13,7 @@ use dali2rust_contracts::msg::{
     DaliAttributeReadChunk,
     DaliAttributeReadOutcomesEvent, DaliAttributesReadEvent,
     DaliObservedFrameEvent, DaliSceneRecalledEvent, DaliSceneTargetState, DaliTargetScope,
-    DaliTargetStateAppliedEvent, DecodeStatus, LastDapcSource, LightSetpoint,
+    DaliTargetStateAppliedEvent, DecodeStatus, IdSet, LastDapcSource, LightSetpoint,
     ObservedFrameWidth, ObservedKind, Origin, PowerState, RegistryRuntimeUpdateCommand,
     RuntimeObservation, RuntimeSource, StatusFlags,
 };
@@ -112,6 +112,10 @@ fn bound_lamp(vl: u8, short: u8) -> VirtualLampCapabilityView {
     }
 }
 
+fn lamps(ids: &[u8]) -> IdSet {
+    ids.iter().copied().collect()
+}
+
 fn caps(cct: bool, xy: bool, rgb: bool) -> CapabilityFlagsView {
     CapabilityFlagsView {
         brightness: true,
@@ -181,10 +185,11 @@ fn color_setpoint(color: ColorValue) -> LightSetpoint {
 
 fn color_by_vl(tap: &BusSubscriberRx, count: usize) -> HashMap<u8, Option<ColorValue>> {
     let mut map = HashMap::new();
-    for _ in 0..count {
+    while map.len() < count {
         let (_, cmd) = recv_runtime_update(tap);
-        let vl = cmd.update.virtual_lamp_id.expect("vl target");
-        map.insert(vl, cmd.update.setpoint.and_then(|sp| sp.color));
+        assert!(!cmd.update.virtual_lamps.is_empty(), "a lamp target");
+        let color = cmd.update.setpoint.and_then(|sp| sp.color);
+        map.extend(cmd.update.virtual_lamps.iter().map(|lamp| (lamp, color)));
     }
     map
 }
@@ -321,7 +326,7 @@ fn applied_virtual_lamp_scope_projects_dual_entry_with_correlation_fan001() {
 
     let (corr, cmd) = recv_runtime_update(tap);
     assert_eq!(corr, 77, "product correlation rides into the registry commit");
-    assert_eq!(cmd.update.virtual_lamp_id, Some(12));
+    assert_eq!(cmd.update.virtual_lamps, lamps(&[12]));
     assert_eq!(cmd.update.short_address, Some(17));
     assert_eq!(cmd.update.source, RuntimeSource::Api);
     assert_eq!(cmd.update.last_dapc_source, Some(LastDapcSource::Unknown));
@@ -364,8 +369,8 @@ fn a_lamp_level_recall_is_one_transition_the_registry_answers() {
     let (corr, cmd) = recv_transition(&h.tap);
     assert_eq!(corr, 81, "the request's correlation rides into the commit, which answers it");
     assert_eq!(
-        (cmd.virtual_lamp_id, cmd.short_address),
-        (Some(12), Some(17)),
+        (cmd.virtual_lamps, cmd.short_address),
+        (lamps(&[12]), Some(17)),
         "the gear the frame went to rides along, so a rebind is caught at the commit"
     );
     assert_eq!(cmd.transition, LevelTransition::RecallMinLevel);
@@ -385,14 +390,14 @@ fn a_device_level_recall_names_the_device_only_even_when_a_lamp_is_bound_to_it()
     let (corr, cmd) = recv_transition(&h.tap);
     assert_eq!(corr, 83);
     assert_eq!(
-        (cmd.virtual_lamp_id, cmd.short_address),
-        (None, Some(17)),
+        (cmd.virtual_lamps, cmd.short_address),
+        (IdSet::EMPTY, Some(17)),
         "the route named the device, so a rebind of its lamp cannot refuse the commit"
     );
 }
 
 #[test]
-fn a_mass_command_of_a_rule_tells_each_lamp_how_deep_it_was() {
+fn a_mass_command_of_a_rule_tells_its_lamps_how_deep_it_was() {
     let echo = dali2rust_contracts::rules_echo_correlation;
     let told = |command, source| {
         let h = spawn_harness(FakeReadPort {
@@ -406,17 +411,18 @@ fn a_mass_command_of_a_rule_tells_each_lamp_how_deep_it_was() {
         publish_event(&h.publisher, command, group);
         publish_event(&h.publisher, command, broadcast);
         publish_event(&h.publisher, command, broadcast_recall(source));
-        let mut carried: Vec<u64> = (0..6).map(|_| recv_runtime_update(&h.tap).0).collect();
+        let mut carried: Vec<u64> = (0..4).map(|_| recv_runtime_update(&h.tap).0).collect();
         let transition = DaliLevelTransitionAppliedEvent { group_id: Some(7), ..level_recall(DaliTargetScope::Group, source, true) };
         publish_event(&h.publisher, command, transition);
-        carried.extend((0..2).map(|_| recv_transition(&h.tap).0));
+        carried.push(recv_transition(&h.tap).0);
+        assert_no_more_updates(&h.tap);
         carried
     };
     let chain = dali2rust_contracts::rules_chain_correlation(3, 77);
-    assert_eq!(told(chain, RuntimeSource::Rules), [echo(3); 8]);
-    assert_eq!(told(41, RuntimeSource::Rules), [echo(0); 8], "a rule run by a request starts its chain");
-    assert_eq!(told(CORRELATION_NONE, RuntimeSource::Rules), [CORRELATION_NONE; 8]);
-    assert_eq!(told(chain, RuntimeSource::Api), [CORRELATION_NONE; 8], "only a rule's own command is its echo");
+    assert_eq!(told(chain, RuntimeSource::Rules), [echo(3); 5]);
+    assert_eq!(told(41, RuntimeSource::Rules), [echo(0); 5], "a rule run by a request starts its chain");
+    assert_eq!(told(CORRELATION_NONE, RuntimeSource::Rules), [CORRELATION_NONE; 5]);
+    assert_eq!(told(chain, RuntimeSource::Api), [CORRELATION_NONE; 5], "only a rule's own command is its echo");
 }
 
 fn broadcast_recall(source: RuntimeSource) -> DaliSceneRecalledEvent {
@@ -442,15 +448,11 @@ fn a_group_level_recall_expands_to_its_members_and_answers_none_of_them() {
     body.group_id = Some(7);
     publish_event(&h.publisher, 82, body);
 
-    let mut lamps = Vec::new();
-    for _ in 0..2 {
-        let (corr, cmd) = recv_transition(&h.tap);
-        assert_eq!(corr, CORRELATION_NONE, "the worker answered the group; members never confirm");
-        assert!(cmd.hold_hcl);
-        lamps.push(cmd.virtual_lamp_id.expect("a member lamp"));
-    }
-    lamps.sort_unstable();
-    assert_eq!(lamps, vec![1, 2]);
+    let (corr, cmd) = recv_transition(&h.tap);
+    assert_eq!(corr, CORRELATION_NONE, "the worker answered the group; members never confirm");
+    assert!(cmd.hold_hcl);
+    assert_eq!((cmd.virtual_lamps, cmd.short_address), (lamps(&[1, 2]), None));
+    assert_no_more_updates(&h.tap);
 }
 
 #[test]
@@ -521,16 +523,11 @@ fn applied_group_scope_expands_applied_membership_only_fan002() {
     body.group_id = Some(7);
     publish_event(&publisher, 79, body);
 
-    let mut lamps = Vec::new();
-    for _ in 0..2 {
-        let (corr, cmd) = recv_runtime_update(tap);
-        assert_eq!(corr, CORRELATION_NONE, "fan-out entries never confirm");
-        assert_eq!(cmd.update.last_dapc_source, Some(LastDapcSource::Group));
-        assert_eq!(cmd.update.setpoint.as_ref().map(|sp| sp.level), Some(Some(200)));
-        lamps.push(cmd.update.virtual_lamp_id.expect("vl target"));
-    }
-    lamps.sort_unstable();
-    assert_eq!(lamps, vec![1, 2]);
+    let (corr, cmd) = recv_runtime_update(tap);
+    assert_eq!(corr, CORRELATION_NONE, "fan-out entries never confirm");
+    assert_eq!(cmd.update.last_dapc_source, Some(LastDapcSource::Group));
+    assert_eq!(cmd.update.setpoint.as_ref().map(|sp| sp.level), Some(Some(200)));
+    assert_eq!(cmd.update.virtual_lamps, lamps(&[1, 2]), "one commit for the lamps that end alike");
     assert_no_more_updates(tap);
     assert_eq!(counters.group_expansions.load(Ordering::Relaxed), 1);
 }
@@ -632,14 +629,9 @@ fn applied_broadcast_scope_expands_bound_lamps_fan003() {
         applied(DaliTargetScope::Broadcast, setpoint(100), true),
     );
 
-    let mut lamps = Vec::new();
-    for _ in 0..3 {
-        let (_, cmd) = recv_runtime_update(tap);
-        assert_eq!(cmd.update.last_dapc_source, Some(LastDapcSource::Group));
-        lamps.push(cmd.update.virtual_lamp_id.expect("vl target"));
-    }
-    lamps.sort_unstable();
-    assert_eq!(lamps, vec![1, 2, 3]);
+    let (_, cmd) = recv_runtime_update(tap);
+    assert_eq!(cmd.update.last_dapc_source, Some(LastDapcSource::Group));
+    assert_eq!(cmd.update.virtual_lamps, lamps(&[1, 2, 3]));
     assert_no_more_updates(tap);
     assert_eq!(counters.skipped_unbound.load(Ordering::Relaxed), 1);
 }
@@ -660,20 +652,9 @@ fn applied_group_level_only_ignores_capability_fan016() {
     body.group_id = Some(7);
     publish_event(&publisher, 90, body);
 
-    let mut lamps = Vec::new();
-    for _ in 0..2 {
-        let (_, cmd) = recv_runtime_update(tap);
-        assert_eq!(cmd.update.setpoint.as_ref().map(|sp| sp.level), Some(Some(200)));
-        assert!(cmd
-            .update
-            .setpoint
-            .as_ref()
-            .and_then(|sp| sp.color)
-            .is_none());
-        lamps.push(cmd.update.virtual_lamp_id.expect("vl target"));
-    }
-    lamps.sort_unstable();
-    assert_eq!(lamps, vec![1, 2]);
+    let (_, cmd) = recv_runtime_update(tap);
+    assert_eq!(cmd.update.setpoint, Some(setpoint(200)));
+    assert_eq!(cmd.update.virtual_lamps, lamps(&[1, 2]));
     assert_no_more_updates(tap);
 }
 
@@ -889,7 +870,7 @@ fn observed_short_dapc_projects_sniffer_fact_fan010() {
 
     let (corr, cmd) = recv_runtime_update(tap);
     assert_eq!(corr, CORRELATION_NONE);
-    assert_eq!(cmd.update.virtual_lamp_id, Some(12));
+    assert_eq!(cmd.update.virtual_lamps, lamps(&[12]));
     assert_eq!(cmd.update.short_address, Some(17));
     assert_eq!(cmd.update.source, RuntimeSource::Sniffer);
     assert_eq!(cmd.update.last_dapc_source, Some(LastDapcSource::Sniffer));
@@ -928,11 +909,10 @@ fn observed_group_and_broadcast_classify_group_fan011_fan012() {
     );
     group_fact.group_id = Some(7);
     publish_event(&publisher, CORRELATION_NONE, group_fact);
-    for _ in 0..2 {
-        let (_, cmd) = recv_runtime_update(tap);
-        assert_eq!(cmd.update.last_dapc_source, Some(LastDapcSource::Group));
-        assert_eq!(cmd.update.source, RuntimeSource::Sniffer);
-    }
+    let (_, cmd) = recv_runtime_update(tap);
+    assert_eq!(cmd.update.virtual_lamps, lamps(&[1, 2]));
+    assert_eq!(cmd.update.last_dapc_source, Some(LastDapcSource::Group));
+    assert_eq!(cmd.update.source, RuntimeSource::Sniffer);
 
     publish_event(
         &publisher,
@@ -944,10 +924,9 @@ fn observed_group_and_broadcast_classify_group_fan011_fan012() {
             true,
         ),
     );
-    for _ in 0..3 {
-        let (_, cmd) = recv_runtime_update(tap);
-        assert_eq!(cmd.update.last_dapc_source, Some(LastDapcSource::Group));
-    }
+    let (_, cmd) = recv_runtime_update(tap);
+    assert_eq!(cmd.update.virtual_lamps, lamps(&[1, 2, 3]));
+    assert_eq!(cmd.update.last_dapc_source, Some(LastDapcSource::Group));
     assert_no_more_updates(tap);
 }
 
@@ -1030,7 +1009,7 @@ fn attribute_read_runtime_status_chunk_projects_fan030() {
 
     let (corr, cmd) = recv_runtime_update(tap);
     assert_eq!(corr, CORRELATION_NONE);
-    assert_eq!(cmd.update.virtual_lamp_id, None);
+    assert_eq!(cmd.update.virtual_lamps, IdSet::EMPTY);
     assert_eq!(cmd.update.short_address, Some(17));
     assert_eq!(cmd.update.last_dapc_source, None);
     assert_eq!(cmd.update.source, RuntimeSource::Readback);
@@ -1113,12 +1092,12 @@ fn scene_recall_expands_applied_rows_only_fan050_fan051() {
         assert_eq!(corr, CORRELATION_NONE);
         assert_eq!(cmd.update.last_dapc_source, Some(LastDapcSource::Scene));
         projected.push((
-            cmd.update.virtual_lamp_id.expect("vl target"),
+            cmd.update.virtual_lamps.mask(),
             cmd.update.setpoint.as_ref().and_then(|sp| sp.level),
         ));
     }
     projected.sort_unstable();
-    assert_eq!(projected, vec![(1, Some(100)), (2, Some(120))]);
+    assert_eq!(projected, vec![(lamps(&[1]).mask(), Some(100)), (lamps(&[2]).mask(), Some(120))]);
     assert_no_more_updates(tap);
     assert_eq!(counters.scene_expansions.load(Ordering::Relaxed), 1);
 
@@ -1170,7 +1149,7 @@ fn a_short_address_recall_projects_the_bound_row_only() {
     );
 
     let (_, cmd) = recv_runtime_update(tap);
-    assert_eq!(cmd.update.virtual_lamp_id, Some(2), "the lamp bound to short 3");
+    assert_eq!(cmd.update.virtual_lamps, lamps(&[2]), "the lamp bound to short 3");
     assert_eq!(cmd.update.setpoint.as_ref().and_then(|sp| sp.level), Some(120));
     assert_eq!(cmd.update.last_dapc_source, Some(LastDapcSource::Scene));
     assert_eq!(
@@ -1343,21 +1322,20 @@ fn scene_recall_filters_incapable_member_colour_fan053() {
 
     for _ in 0..2 {
         let (_, cmd) = recv_runtime_update(tap);
-        let vl = cmd.update.virtual_lamp_id.expect("vl target");
         let sp = cmd.update.setpoint.expect("setpoint");
-        match vl {
-            1 => {
+        match cmd.update.virtual_lamps.iter().collect::<Vec<_>>()[..] {
+            [1] => {
                 assert_eq!(sp.level, Some(100));
                 assert_eq!(sp.color.map(|c| c.mode), Some(ColorMode::Cct));
             }
-            2 => {
+            [2] => {
                 assert_eq!(sp.level, Some(120), "incapable member still gets its row's level");
                 assert!(
                     sp.color.is_none(),
                     "rgb-only member must not receive the cct colour"
                 );
             }
-            other => panic!("unexpected vl {other}"),
+            ref other => panic!("unexpected lamps {other:?}"),
         }
     }
     assert_no_more_updates(tap);
@@ -1414,7 +1392,7 @@ fn group_scoped_scene_recall_projects_members_only_fan055() {
 
     let (corr, cmd) = recv_runtime_update(tap);
     assert_eq!(corr, CORRELATION_NONE);
-    assert_eq!(cmd.update.virtual_lamp_id, Some(1));
+    assert_eq!(cmd.update.virtual_lamps, lamps(&[1]));
     assert_eq!(cmd.update.setpoint.as_ref().map(|sp| sp.level), Some(Some(100)));
     assert_eq!(cmd.update.last_dapc_source, Some(LastDapcSource::Scene));
     assert_no_more_updates(tap);
@@ -1433,7 +1411,7 @@ fn a_foreign_group_recall_projects_members_only_fan056() {
     publish_event(&publisher, CORRELATION_NONE, foreign_recall(DaliTargetScope::Group, 0, 7));
 
     let (_, cmd) = recv_runtime_update(tap);
-    assert_eq!(cmd.update.virtual_lamp_id, Some(1));
+    assert_eq!(cmd.update.virtual_lamps, lamps(&[1]));
     assert_eq!(cmd.update.source, RuntimeSource::Sniffer);
     assert_eq!(cmd.update.last_dapc_source, Some(LastDapcSource::Scene));
     assert_no_more_updates(tap);
@@ -1450,7 +1428,7 @@ fn a_foreign_short_recall_projects_the_bound_row_only_fan057() {
     publish_event(&publisher, CORRELATION_NONE, foreign_recall(DaliTargetScope::Short, 3, 0));
 
     let (_, cmd) = recv_runtime_update(tap);
-    assert_eq!(cmd.update.virtual_lamp_id, Some(2));
+    assert_eq!(cmd.update.virtual_lamps, lamps(&[2]));
     assert_eq!(cmd.update.source, RuntimeSource::Sniffer);
     assert_no_more_updates(tap);
 }
@@ -1942,15 +1920,24 @@ fn a_runtime_status_chunk_forwards_the_observed_flags_fan063() {
     assert!(obs.status_flags.is_some_and(|s| s.lamp_failure));
 }
 
+fn row_of_its_own_level(lamp: u8) -> SceneApplyRowView {
+    SceneApplyRowView {
+        virtual_lamp_id: lamp,
+        desired_included: true,
+        desired_target: None,
+        applied_included: true,
+        applied_target: Some(DaliSceneTargetState { power: None, level: Some(lamp + 1), color: None }),
+        binding_short: Some(lamp),
+    }
+}
+
 #[test]
-fn a_broadcast_expansion_loses_no_fact_to_a_narrow_ingress() {
+fn a_recall_of_many_different_targets_loses_no_fact_to_a_narrow_ingress() {
     const LAMPS: u8 = 40;
     const TINY_INGRESS: usize = 4;
 
     let port = FakeReadPort {
-        lamps: (1..=LAMPS)
-            .map(|vl| lamp_with_caps(vl, vl, caps(true, true, true)))
-            .collect(),
+        scene_rows: (1..=LAMPS).map(row_of_its_own_level).collect(),
         ..FakeReadPort::default()
     };
     let (_host, publisher, (ev_rx, cmd_tap)) = BusHost::spawn(
@@ -1980,18 +1967,16 @@ fn a_broadcast_expansion_loses_no_fact_to_a_narrow_ingress() {
     publish_event(
         &publisher,
         4_242,
-        applied(DaliTargetScope::Broadcast, setpoint(100), true),
+        broadcast_recall(RuntimeSource::Api),
     );
 
-    let mut seen: Vec<u8> = Vec::new();
+    let mut seen = IdSet::EMPTY;
     for _ in 0..LAMPS {
-        let (_, cmd) = recv_runtime_update(&cmd_tap);
-        seen.push(cmd.update.virtual_lamp_id.expect("vl target"));
+        seen = seen.union(recv_runtime_update(&cmd_tap).1.update.virtual_lamps);
     }
-    seen.sort_unstable();
     assert_eq!(
         seen,
-        (1..=LAMPS).collect::<Vec<_>>(),
+        (1..=LAMPS).collect(),
         "every bound lamp must get its fact; a gap here is a lamp left showing \
          pre-command state until an unrelated observation happens along"
     );
@@ -2219,11 +2204,9 @@ fn a_foreign_up_or_down_reaches_every_lamp_it_reached_on_the_wire() {
     publish_event(&h.publisher, 90, group_up);
     publish_event(&h.publisher, 91, short_down);
 
-    let told: Vec<_> = (0..3).map(|_| recv_transition(&h.tap).1).collect();
-    let mut lamps: Vec<_> = told[..2].iter().map(|cmd| (cmd.virtual_lamp_id, cmd.transition)).collect();
-    lamps.sort_unstable_by_key(|(lamp, _)| *lamp);
-    assert_eq!(lamps, [(Some(1), LevelTransition::Up), (Some(2), LevelTransition::Up)]);
-    assert_eq!((told[2].short_address, told[2].transition), (Some(17), LevelTransition::Down));
+    let told: Vec<_> = (0..2).map(|_| recv_transition(&h.tap).1).collect();
+    assert_eq!((told[0].virtual_lamps, told[0].transition), (lamps(&[1, 2]), LevelTransition::Up));
+    assert_eq!((told[1].short_address, told[1].transition), (Some(17), LevelTransition::Down));
     assert!(told.iter().all(|cmd| cmd.hold_hcl && cmd.source == RuntimeSource::Sniffer), "a hand moved them, not the schedule");
 }
 
@@ -2249,7 +2232,7 @@ const LAMPS_OF_A_FULL_LINE: u8 = 64;
 const PAUSES_OF_A_FULL_LINE: Duration = Duration::from_millis(7 * 15);
 
 #[test]
-fn a_command_to_a_full_line_reaches_all_sixty_four_lamps_in_paced_batches() {
+fn a_command_to_a_full_line_is_one_commit_of_all_sixty_four_lamps() {
     let port = FakeReadPort {
         group_rows: (0..LAMPS_OF_A_FULL_LINE).map(|lamp| group_row(lamp, lamp)).collect(),
         ..FakeReadPort::default()
@@ -2257,11 +2240,24 @@ fn a_command_to_a_full_line_reaches_all_sixty_four_lamps_in_paced_batches() {
     let told = DaliTargetStateAppliedEvent { group_id: Some(7), ..applied(DaliTargetScope::Group, setpoint(90), true) };
     let projected = project_queued_events(port, vec![told.into()]);
 
-    let mut lamps = vec![recv_runtime_update(&projected.tap).1.update.virtual_lamp_id];
+    assert_eq!(recv_runtime_update(&projected.tap).1.update.virtual_lamps, (0..LAMPS_OF_A_FULL_LINE).collect());
+    assert_no_more_updates(&projected.tap);
+}
+
+#[test]
+fn a_recall_of_sixty_four_different_targets_reaches_the_registry_in_paced_batches() {
+    let port = FakeReadPort {
+        scene_rows: (0..LAMPS_OF_A_FULL_LINE).map(row_of_its_own_level).collect(),
+        ..FakeReadPort::default()
+    };
+    let projected = project_queued_events(port, vec![broadcast_recall(RuntimeSource::Api).into()]);
+
+    let mut seen = recv_runtime_update(&projected.tap).1.update.virtual_lamps;
     let first = Instant::now();
-    lamps.extend((1..LAMPS_OF_A_FULL_LINE).map(|_| recv_runtime_update(&projected.tap).1.update.virtual_lamp_id));
-    lamps.sort_unstable();
-    assert_eq!(lamps, (0..LAMPS_OF_A_FULL_LINE).map(Some).collect::<Vec<_>>());
+    for _ in 1..LAMPS_OF_A_FULL_LINE {
+        seen = seen.union(recv_runtime_update(&projected.tap).1.update.virtual_lamps);
+    }
+    assert_eq!(seen, (0..LAMPS_OF_A_FULL_LINE).collect());
     assert!(first.elapsed() >= PAUSES_OF_A_FULL_LINE.mul_f32(0.9), "seven pauses stand between eight batches of eight");
 }
 
@@ -2331,9 +2327,9 @@ fn a_lamp_known_to_have_no_colour_part_keeps_out_of_the_groups_colour() {
         .map(|_| {
             let (_, cmd) = recv_runtime_update(&h.tap);
             let sp = cmd.update.setpoint.expect("a setpoint");
-            (cmd.update.virtual_lamp_id, sp.level, sp.color.is_some())
+            (cmd.update.virtual_lamps.mask(), sp.level, sp.color.is_some())
         })
         .collect();
     heard.sort_unstable();
-    assert_eq!(heard, [(Some(1), Some(200), true), (Some(2), Some(200), false)]);
+    assert_eq!(heard, [(lamps(&[1]).mask(), Some(200), true), (lamps(&[2]).mask(), Some(200), false)]);
 }

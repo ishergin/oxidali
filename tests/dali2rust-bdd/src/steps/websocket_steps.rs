@@ -46,7 +46,7 @@ fn client(world: &mut DaliWorld, index: usize) -> &mut WsTestClient {
         .expect("no WebSocket client for this step")
 }
 
-fn last_client(world: &mut DaliWorld) -> &mut WsTestClient {
+pub(crate) fn last_client(world: &mut DaliWorld) -> &mut WsTestClient {
     let index = world.ws_clients.len().saturating_sub(1);
     client(world, index)
 }
@@ -85,7 +85,7 @@ async fn when_open_ws(world: &mut DaliWorld) {
     open_client(world);
 }
 
-// WS-002 WS-003 WS-004 WS-005 WS-006 WS-008 WS-009 WS-010 WS-013 WS-030 WS-040 WS-041 WS-042 WS-043 WS-044 WS-045 WS-046 WS-059 RULE-067 RULE-091 COMM-112 COMM-113 WS-051 WS-052 WS-053 WS-054 WS-057 PERS-008 PERS-009 POLICY-022 WS-060 WS-061 CLU-022 CLU-073 CLU-210 CLU-246 CLU-251 CLU-252 RULE-098 RULE-100 CLU-260 CLU-304 CLU-305 CLU-360 CLU-309 CLU-310 WS-062 KEYPAD-013 KEYPAD-025 WS-064 KEYPAD-034 KEYPAD-062 KEYPAD-068 KEYPAD-121 KEYPAD-149
+// WS-002 WS-003 WS-004 WS-005 WS-006 WS-008 WS-009 WS-010 WS-013 WS-030 WS-040 WS-041 WS-042 WS-043 WS-044 WS-045 WS-046 WS-059 RULE-067 RULE-091 COMM-112 COMM-113 WS-051 WS-052 WS-053 WS-054 WS-057 PERS-008 PERS-009 POLICY-022 WS-060 WS-061 CLU-022 CLU-073 CLU-210 CLU-246 CLU-251 CLU-252 RULE-098 RULE-100 CLU-260 CLU-304 CLU-305 CLU-360 CLU-309 CLU-310 WS-062 KEYPAD-013 KEYPAD-025 WS-064 KEYPAD-034 KEYPAD-062 KEYPAD-068 KEYPAD-121 KEYPAD-149 WS-065 WS-066 WS-067
 #[given("an open WebSocket connection")]
 async fn given_open_ws(world: &mut DaliWorld) {
     open_client(world);
@@ -168,7 +168,7 @@ async fn when_subscribe(world: &mut DaliWorld, channels: String) {
     last_client(world).subscribe(&channels);
 }
 
-// WS-003 WS-004 WS-005 WS-006 WS-008 WS-009 WS-030 WS-040 WS-041 WS-042 WS-043 WS-044 WS-045 WS-046 WS-010 WS-013 WS-059 COMM-112 COMM-113 WS-051 WS-052 PERS-008 POLICY-022 WS-060 WS-061 CLU-022 CLU-073 CLU-210 CLU-246 CLU-251 CLU-252 RULE-098 RULE-100 CLU-260 CLU-304 CLU-305 CLU-360 CLU-309 CLU-310 WS-062 KEYPAD-013 KEYPAD-025 WS-064 KEYPAD-034 KEYPAD-062 KEYPAD-068 KEYPAD-121 KEYPAD-149
+// WS-003 WS-004 WS-005 WS-006 WS-008 WS-009 WS-030 WS-040 WS-041 WS-042 WS-043 WS-044 WS-045 WS-046 WS-010 WS-013 WS-059 COMM-112 COMM-113 WS-051 WS-052 PERS-008 POLICY-022 WS-060 WS-061 CLU-022 CLU-073 CLU-210 CLU-246 CLU-251 CLU-252 RULE-098 RULE-100 CLU-260 CLU-304 CLU-305 CLU-360 CLU-309 CLU-310 WS-062 KEYPAD-013 KEYPAD-025 WS-064 KEYPAD-034 KEYPAD-062 KEYPAD-068 KEYPAD-121 KEYPAD-149 WS-065 WS-066 WS-067
 #[given(regex = r#"^the WebSocket client is subscribed to "([^"]+)"$"#)]
 async fn given_subscribed(world: &mut DaliWorld, channels: String) {
     let c = last_client(world);
@@ -342,7 +342,7 @@ async fn given_client_stops_reading(world: &mut DaliWorld, index: usize) {
     client(world, index - 1).stop_reading();
 }
 
-// WS-004 WS-046 CLU-246 CLU-252
+// WS-004 WS-046 CLU-246 CLU-252 WS-065
 #[then(regex = r"^the WebSocket client should receive no frame within (\d+) ms$")]
 async fn then_no_frame(world: &mut DaliWorld, millis: u64) {
     let quiet = last_client(world).expect_silence(Duration::from_millis(millis));

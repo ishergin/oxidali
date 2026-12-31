@@ -34,6 +34,7 @@ pub mod rooms_steps;
 pub mod rule_chain_steps;
 pub mod rules_steps;
 pub mod mqtt_steps;
+pub mod lamp_mask_steps;
 pub mod operations_steps;
 pub mod other_controller_steps;
 pub mod physical_devices;

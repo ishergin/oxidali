@@ -1,8 +1,8 @@
-use std::collections::HashSet;
 use std::sync::mpsc::TryRecvError;
+use std::time::{Duration, Instant};
 
 use dali2rust_views::coalesce::BurstCoalescer;
-use dali2rust_bus::worker_counters::bump;
+use dali2rust_bus::worker_counters::{bump, bump_by, mirror, raise};
 use dali2rust_bus::{BusFrame, BusSubscriberRx};
 use dali2rust_contracts::msg::{BusEventPayload, ClusterSubject, CommandEnvelope};
 
@@ -12,7 +12,7 @@ use crate::runtime::face::{wake_face, wake_face_records, wake_face_restate};
 use crate::runtime::ha_out::HaOut;
 use crate::runtime::rule_traffic::{drain_rule_publishes, RulePublishBudget};
 use crate::runtime::state::{
-    follow_the_keys, publish_groups, publish_input_event, publish_key_switch, publish_runtime_state, publish_scene_select,
+    follow_the_keys, publish_adapter_tiles, publish_input_event, publish_key_switch, publish_lamp_states,
     republish_scene_select,
 };
 use crate::runtime::worker::{MqttWorkerPorts, WORKER_STACK};
@@ -20,6 +20,8 @@ use crate::runtime::worker::{MqttWorkerPorts, WORKER_STACK};
 pub const BRIDGE_COALESCE_FROM: usize = 16;
 
 const GROUP_ID_COUNT: u8 = 16;
+
+const LAMPS_BETWEEN_EVENTS: usize = 8;
 
 dali2rust_contracts::dispatch_bus_commands! {
     pub const MQTT_WORKER_HANDLED_COMMANDS;
@@ -43,12 +45,12 @@ dali2rust_contracts::dispatch_bus_commands! {
 
 dali2rust_contracts::dispatch_bus_events! {
     pub const MQTT_WORKER_HANDLED_EVENTS;
-    fn consume_event(payload: &BusEventPayload, out: &mut HaOut<'_>, touched: &mut HashSet<u8>);
+    fn consume_event(payload: &BusEventPayload, out: &mut HaOut<'_>);
     payload = payload;
     ignored = {};
     RuntimeStateChangedEvent(body) => {
-        publish_runtime_state(out, body);
-        touched.insert(body.adapter_id);
+        let merged = out.session.owed.note(body.adapter_id, body.short_addresses, Instant::now());
+        bump_by(&out.ports.counters.bus_coalesced_total, merged);
     },
     DaliInputEventObservedEvent(body) => {
         publish_input_event(out, body);
@@ -115,8 +117,11 @@ fn bus_frames(ev_rx: &BusSubscriberRx, mut take: impl FnMut(BusFrame)) -> bool {
     }
 }
 
-fn intake(ev_rx: &BusSubscriberRx, burst: &mut BurstCoalescer<BusFrame>, ports: &MqttWorkerPorts) -> bool {
+fn intake(ev_rx: &BusSubscriberRx, burst: &mut BurstCoalescer<BusFrame>, out: &mut HaOut<'_>) -> bool {
     let running = bus_frames(ev_rx, |frame| {
+        if let Some(state) = runtime_state(&frame) {
+            return consume_event(state, out);
+        }
         let key = if burst.len() >= BRIDGE_COALESCE_FROM {
             match &frame {
                 BusFrame::Event(event) => dali2rust_views::ws::coalesce_key(event),
@@ -128,12 +133,19 @@ fn intake(ev_rx: &BusSubscriberRx, burst: &mut BurstCoalescer<BusFrame>, ports: 
         burst.push(key, frame);
     });
     let backlog = u32::try_from(burst.len()).unwrap_or(u32::MAX);
-    dali2rust_bus::worker_counters::raise(&ports.counters.bus_backlog_peak, backlog);
+    raise(&out.ports.counters.bus_backlog_peak, backlog);
     let superseded = burst.take_superseded();
     if superseded > 0 {
-        dali2rust_bus::worker_counters::bump_by(&ports.counters.bus_coalesced_total, superseded);
+        bump_by(&out.ports.counters.bus_coalesced_total, superseded);
     }
     running
+}
+
+fn runtime_state(frame: &BusFrame) -> Option<&BusEventPayload> {
+    match frame {
+        BusFrame::Event(event) if matches!(event.payload, BusEventPayload::RuntimeStateChangedEvent(_)) => Some(&event.payload),
+        _ => None,
+    }
 }
 
 #[inline(never)]
@@ -144,22 +156,26 @@ pub(super) fn drain_bus(
     job: &mut Option<DiscoveryJob>,
     rule_budget: &mut RulePublishBudget,
 ) -> bool {
-    let mut touched: HashSet<u8> = HashSet::new();
     let mut running = true;
     follow_retain(out);
     loop {
-        running &= intake(ev_rx, burst, out.ports);
+        running &= intake(ev_rx, burst, out);
+        if out.session.owed.is_late(Instant::now()) {
+            send_states(out);
+        }
         let Some(frame) = burst.pop_front() else {
             break;
         };
         match &frame {
             BusFrame::Command(command) => take_command(command, out, job, rule_budget),
-            BusFrame::Event(event) => consume_event(&event.payload, out, &mut touched),
+            BusFrame::Event(event) => consume_event(&event.payload, out),
             BusFrame::Confirmation(_) => continue,
         }
         WORKER_STACK.note(frame_tag(&frame));
     }
-    fan_out(out, touched);
+    if out.session.owed.is_due(Instant::now()) {
+        send_states(out);
+    }
     replan_if_asked(out, job);
     running
 }
@@ -201,12 +217,28 @@ fn take_command(
     drain_rule_publishes(out, rule_budget, rule_publishes);
 }
 
-fn fan_out(out: &mut HaOut<'_>, touched: HashSet<u8>) {
-    for adapter_id in touched {
-        publish_groups(out, adapter_id);
-        publish_scene_select(out, adapter_id);
-        WORKER_STACK.note("group-fanout");
+#[inline(never)]
+fn send_states(out: &mut HaOut<'_>) {
+    let started = Instant::now();
+    raise(&out.ports.counters.state_oldest_peak_ms, millis(out.session.owed.age(started)));
+    let Some(portion) = out.session.owed.next(LAMPS_BETWEEN_EVENTS) else {
+        return;
+    };
+    let refused = publish_lamp_states(out, portion.adapter_id, portion.short_addresses);
+    WORKER_STACK.note("lamp-states");
+    let are_tiles_told = !portion.is_last_of_adapter || publish_adapter_tiles(out, portion.adapter_id);
+    WORKER_STACK.note("group-fanout");
+    let owed = &mut out.session.owed;
+    if !refused.is_empty() || !are_tiles_told {
+        owed.refused(portion, refused);
     }
+    if let Some(pause) = owed.sent(started.elapsed(), Instant::now()) {
+        mirror(&out.ports.counters.state_pause_ms, millis(pause));
+    }
+}
+
+fn millis(duration: Duration) -> u32 {
+    u32::try_from(duration.as_millis()).unwrap_or(u32::MAX)
 }
 
 #[inline(never)]

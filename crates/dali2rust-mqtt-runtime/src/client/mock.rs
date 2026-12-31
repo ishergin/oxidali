@@ -26,6 +26,7 @@ struct MockInner {
     unsubscriptions: Vec<String>,
     active: Vec<String>,
     session: Option<MqttSessionConfig>,
+    publish_latency: Duration,
     connect_calls: u32,
     disconnect_calls: u32,
     fail_publishes: u32,
@@ -189,6 +190,10 @@ impl MockMqttClient {
         self.lock().fail_publishes = n;
     }
 
+    pub fn slow_publishes(&self, latency: Duration) {
+        self.lock().publish_latency = latency;
+    }
+
     pub fn fail_next_publish_on(&self, topic: &str) {
         self.lock().fail_topics.push(topic.to_string());
     }
@@ -282,6 +287,11 @@ impl MqttClient for MockMqttHandle {
         qos: MqttQos,
         retain: bool,
     ) -> Result<(), MqttError> {
+        let latency = self.0.lock().publish_latency;
+        if !latency.is_zero() {
+            // sleep-ok: models a broker that takes its time
+            std::thread::sleep(latency);
+        }
         let mut g = self.0.lock();
         if !g.connected {
             return Err(MqttError::NotConnected);

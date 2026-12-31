@@ -41,17 +41,19 @@ fn manual_config_inputs(ev: &DaliInputManualConfigEvent) -> Vec<EngineInput<'sta
         .collect()
 }
 
-pub(crate) fn news_for_a_question(payload: &BusEventPayload) -> Option<EngineInput<'static>> {
+pub(crate) fn news_for_a_question(payload: &BusEventPayload) -> Vec<EngineInput<'static>> {
     match payload {
         BusEventPayload::DaliLampPowerReadEvent(read) => {
-            Some(EngineInput::LitAnswered { target: target_read(read)?, lit: read.lit })
+            target_read(read).map(|target| EngineInput::LitAnswered { target, lit: read.lit }).into_iter().collect()
         }
         BusEventPayload::RuntimeStateChangedEvent(ev) if ev.commit_dimensions.level => {
-            ev.state_setpoint.commanded_power()?;
-            let by = Commander::of(ev.commit_source)?;
-            Some(EngineInput::LampCommanded { adapter_id: ev.adapter_id, lamp_id: ev.virtual_lamp_id?, by })
+            let says_on_or_off = ev.state_setpoint.commanded_power().is_some();
+            let Some(by) = Commander::of(ev.commit_source).filter(|_| says_on_or_off) else {
+                return Vec::new();
+            };
+            ev.virtual_lamps.iter().map(|lamp_id| EngineInput::LampCommanded { adapter_id: ev.adapter_id, lamp_id, by }).collect()
         }
-        _ => None,
+        _ => Vec::new(),
     }
 }
 
@@ -151,6 +153,13 @@ impl Mover {
     }
 }
 
+fn origin_of_flip(group: &GroupState, movers: &[Mover]) -> Option<ChangeOrigin> {
+    if movers.is_empty() {
+        return Some(ChangeOrigin::Unproven);
+    }
+    movers.iter().find(|mover| mover.flipped(group)).map(|mover| mover.origin)
+}
+
 #[derive(Default)]
 pub(crate) struct FunnelState {
     occupied: HashMap<(u8, u8, u8), bool>,
@@ -173,9 +182,9 @@ impl FunnelState {
         match payload {
             BusEventPayload::DaliInputEventObservedEvent(ev) => self.input_event(ev, world),
             BusEventPayload::RuntimeStateChangedEvent(ev) => {
-                let mut inputs = self.lamp_event(ev, ChangeOrigin::of(ev.commit_source, correlation_id));
-                let mover = inputs.first().and_then(Mover::of);
-                inputs.extend(self.group_edges(world, mover));
+                let mut inputs = self.lamp_events(ev, ChangeOrigin::of(ev.commit_source, correlation_id));
+                let movers: Vec<Mover> = inputs.iter().filter_map(Mover::of).collect();
+                inputs.extend(self.group_edges(world, &movers));
                 inputs
             }
             BusEventPayload::DaliSceneRecalledEvent(ev) if ev.error.is_none() && !is_cluster_repeat(correlation_id) => {
@@ -238,10 +247,11 @@ impl FunnelState {
             .collect()
     }
 
-    fn lamp_event<'a>(&mut self, ev: &RuntimeStateChangedEvent, origin: ChangeOrigin) -> Vec<EngineInput<'a>> {
-        let Some(lamp_id) = ev.virtual_lamp_id else {
-            return Vec::new();
-        };
+    fn lamp_events<'a>(&mut self, ev: &RuntimeStateChangedEvent, origin: ChangeOrigin) -> Vec<EngineInput<'a>> {
+        ev.virtual_lamps.iter().map(|lamp_id| self.lamp_event(ev, lamp_id, origin)).collect()
+    }
+
+    fn lamp_event<'a>(&mut self, ev: &RuntimeStateChangedEvent, lamp_id: u8, origin: ChangeOrigin) -> EngineInput<'a> {
         let key = (ev.adapter_id, u16::from(lamp_id));
         let held = self.lamps.get(&key).copied();
         let is_on = match ev.state_setpoint.power {
@@ -252,7 +262,7 @@ impl FunnelState {
         let level = ev.state_setpoint.level;
         let (was_on, previous_level) = held.unwrap_or((is_on, level));
         self.lamps.insert(key, (is_on, level));
-        vec![EngineInput::LampChanged {
+        EngineInput::LampChanged {
             adapter_id: ev.adapter_id,
             lamp_id: u16::from(lamp_id),
             is_on,
@@ -260,7 +270,7 @@ impl FunnelState {
             was_on,
             previous_level,
             origin,
-        }]
+        }
     }
 
     fn controller_edge<'a>(&mut self, world: &dyn RulesWorldPort) -> Vec<EngineInput<'a>> {
@@ -299,23 +309,22 @@ impl FunnelState {
         self.watch_groups = on;
     }
 
-    pub(crate) fn group_edges<'a>(&mut self, world: &dyn RulesWorldPort, mover: Option<Mover>) -> Vec<EngineInput<'a>> {
+    pub(crate) fn group_edges<'a>(&mut self, world: &dyn RulesWorldPort, movers: &[Mover]) -> Vec<EngineInput<'a>> {
         if !self.watch_groups {
             return Vec::new();
         }
         let mut inputs = Vec::new();
         for group in world.groups() {
-            let key = (group.adapter_id, group.id);
-            let previous = self.groups.insert(key, group.any_on);
-            if previous.is_some() && previous != Some(group.any_on) {
-                inputs.push(EngineInput::GroupChanged {
-                    adapter_id: group.adapter_id,
-                    group_id: group.id,
-                    any_on: group.any_on,
-                    was_any_on: previous.unwrap_or(!group.any_on),
-                    origin: mover.filter(|mover| mover.flipped(&group)).map_or(ChangeOrigin::Unproven, |mover| mover.origin),
-                });
+            let was_any_on = *self.groups.entry((group.adapter_id, group.id)).or_insert(group.any_on);
+            if was_any_on == group.any_on {
+                continue;
             }
+            let Some(origin) = origin_of_flip(&group, movers) else {
+                continue;
+            };
+            self.groups.insert((group.adapter_id, group.id), group.any_on);
+            let (adapter_id, group_id, any_on) = (group.adapter_id, group.id, group.any_on);
+            inputs.push(EngineInput::GroupChanged { adapter_id, group_id, any_on, was_any_on, origin });
         }
         inputs
     }
@@ -338,7 +347,7 @@ impl FunnelState {
         &mut self,
         world: &dyn RulesWorldPort,
     ) -> Vec<EngineInput<'a>> {
-        let mut inputs = self.group_edges(world, None);
+        let mut inputs = self.group_edges(world, &[]);
         inputs.extend(self.hcl_edges(world));
         for device in world.devices() {
             let key = (device.adapter_id, device.short_address);
@@ -358,7 +367,7 @@ impl FunnelState {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use dali2rust_contracts::msg::{LightSetpoint, RuntimeObservation, RuntimeSource};
+    use dali2rust_contracts::msg::{IdSet, LightSetpoint, RuntimeObservation, RuntimeSource};
 
     #[test]
     fn the_answer_and_a_command_that_says_on_or_off_are_news_for_a_question() {
@@ -369,15 +378,15 @@ mod tests {
             (DaliTargetScope::Broadcast, Some(LightTarget::Broadcast { adapter_id: 1 })),
             (DaliTargetScope::Short, None),
         ] {
-            let news = target.map(|target| EngineInput::LitAnswered { target, lit: Some(true) });
+            let news: Vec<_> = target.map(|target| EngineInput::LitAnswered { target, lit: Some(true) }).into_iter().collect();
             assert_eq!(news_for_a_question(&read(scope).into()), news, "{scope:?}");
         }
         let commit = |commit_source, level| {
             let state_setpoint = LightSetpoint { power: PowerState::Unknown, level, color: None };
             RuntimeStateChangedEvent {
                 adapter_id: 1,
-                virtual_lamp_id: Some(6),
-                short_address: Some(6),
+                virtual_lamps: [6, 9].into_iter().collect(),
+                short_addresses: [6, 9].into_iter().collect(),
                 commit_dimensions: state_setpoint.dimensions(),
                 state_setpoint,
                 state_observation: RuntimeObservation::default(),
@@ -386,35 +395,35 @@ mod tests {
             }
         };
         let news = |source, level| news_for_a_question(&commit(source, level).into());
-        let commanded = |by| Some(EngineInput::LampCommanded { adapter_id: 1, lamp_id: 6, by });
+        let commanded = |by| vec![EngineInput::LampCommanded { adapter_id: 1, lamp_id: 6, by }, EngineInput::LampCommanded { adapter_id: 1, lamp_id: 9, by }];
         for source in [RuntimeSource::Sniffer, RuntimeSource::Api, RuntimeSource::Mqtt] {
             assert_eq!(news(source, Some(0)), commanded(Commander::SomebodyElse), "{source:?}");
-            assert_eq!(news(source, None), None, "a colour alone turns nothing on or off");
+            assert_eq!(news(source, None), [], "a colour alone turns nothing on or off");
         }
         for source in [RuntimeSource::Rules, RuntimeSource::Cluster] {
             assert_eq!(news(source, Some(200)), commanded(Commander::PerhapsThisRule), "{source:?}");
         }
         for source in [RuntimeSource::Hcl, RuntimeSource::ClusterHcl, RuntimeSource::Readback, RuntimeSource::Poller] {
-            assert_eq!(news(source, Some(200)), None, "{source:?} is nobody's press");
+            assert_eq!(news(source, Some(200)), [], "{source:?} is nobody's press");
         }
         let mut dimmed = commit(RuntimeSource::Sniffer, None);
         dimmed.commit_dimensions.level = true;
-        assert_eq!(news_for_a_question(&dimmed.into()), None, "a dim step of a lamp nobody read says neither on nor off");
+        assert_eq!(news_for_a_question(&dimmed.into()), [], "a dim step of a lamp nobody read says neither on nor off");
     }
 
     fn lamp_said(funnel: &mut FunnelState, power: PowerState, level: Option<u8>) -> (bool, bool) {
         let state_setpoint = LightSetpoint { power, level, color: None };
         let event = RuntimeStateChangedEvent {
             adapter_id: 0,
-            virtual_lamp_id: Some(1),
-            short_address: Some(1),
+            virtual_lamps: IdSet::one(1),
+            short_addresses: IdSet::one(1),
             commit_dimensions: state_setpoint.dimensions(),
             state_setpoint,
             state_observation: RuntimeObservation::default(),
             commit_source: RuntimeSource::Api,
             commit_holds_hcl: true,
         };
-        match funnel.lamp_event(&event, ChangeOrigin::Unproven).as_slice() {
+        match funnel.lamp_events(&event, ChangeOrigin::Unproven).as_slice() {
             [EngineInput::LampChanged { was_on, is_on, .. }] => (*was_on, *is_on),
             other => panic!("{other:?}"),
         }
@@ -447,6 +456,16 @@ mod tests {
         let far = Mover::of(&lamp_said_by(64, false, true)).expect("it moved");
         assert!(!far.flipped(&group(0, u64::MAX, true)));
         assert!(Mover::of(&lamp_said_by(1, true, true)).is_none(), "it stood still");
+    }
+
+    #[test]
+    fn a_flip_seen_with_another_lamp_waits_for_the_lamp_that_made_it() {
+        let group = GroupState { adapter_id: 0, id: 2, any_on: false, all_off: true, members: 0b10, power_known: true };
+        let member = Mover::of(&lamp_said_by(1, true, false)).expect("it moved");
+        let stranger = Mover::of(&lamp_said_by(5, true, false)).expect("it moved");
+        assert_eq!(origin_of_flip(&group, &[stranger]), None, "its own lamp's event is still to come");
+        assert_eq!(origin_of_flip(&group, &[stranger, member]), Some(ChangeOrigin::Outside));
+        assert_eq!(origin_of_flip(&group, &[]), Some(ChangeOrigin::Unproven), "nobody moved and nothing is worth waiting for");
     }
 
     const SENSOR: Option<u8> = Some(1);

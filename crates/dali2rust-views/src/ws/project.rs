@@ -1,8 +1,9 @@
 use dali2rust_contracts::msg::{
     BusEventPayload, ButtonPresenceChangedEvent, ClusterInputEventObservedEvent, ColorValue, DaliInputEventObservedEvent, EventEnvelope, FailureStatus,
     KeyIndicatorChangedEvent, LightSetpoint, OperationStatusChangedEvent, RulesActivationEvent,
-    RulesChangedEvent, RulesPartialCause, RuntimeObservation, RuntimeStateChangedEvent, StatusFlags,
+    RulesChangedEvent, RulesPartialCause, RuntimeObservation, StatusFlags,
 };
+use dali2rust_domain::registry::RuntimeStateGroup;
 use serde::Serialize;
 use serde_json::{json, Value};
 
@@ -14,7 +15,7 @@ use crate::http::physical_device_state::{
 use crate::ws::protocol::{event_frame_with_payload, Channel};
 use crate::http::input_device_state::{typed_event_name, ButtonPresenceDto};
 
-const RUNTIME_STATE_CHANNELS: &[Channel] = &[Channel::VirtualLamps, Channel::PhysicalDevices];
+pub const RUNTIME_STATE_CHANNELS: &[Channel] = &[Channel::VirtualLamps, Channel::PhysicalDevices];
 
 struct Projection<'a> {
     event_type: &'static str,
@@ -23,7 +24,6 @@ struct Projection<'a> {
 }
 
 enum ProjectionBody<'a> {
-    RuntimeState(&'a RuntimeStateChangedEvent),
     Operation(&'a OperationStatusChangedEvent),
     RulesChanged(&'a RulesChangedEvent),
     RulesActivation(&'a RulesActivationEvent),
@@ -37,7 +37,6 @@ enum ProjectionBody<'a> {
 impl ProjectionBody<'_> {
     fn to_payload(&self) -> Value {
         match self {
-            Self::RuntimeState(ev) => runtime_state_payload(ev),
             Self::Operation(ev) => operation_payload(ev),
             Self::RulesChanged(ev) => json!({
                 "revision": ev.revision,
@@ -101,11 +100,6 @@ pub struct CoalesceKey {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum KeyDetail {
-    RuntimeState {
-        adapter_id: u8,
-        virtual_lamp_id: Option<u8>,
-        short_address: Option<u8>,
-    },
     Operation {
         key: dali2rust_contracts::msg::FixedText32,
     },
@@ -120,11 +114,6 @@ enum KeyDetail {
 pub fn coalesce_key(envelope: &EventEnvelope) -> Option<CoalesceKey> {
     let p = projection(&envelope.payload)?;
     let detail = match p.body {
-        ProjectionBody::RuntimeState(ev) => KeyDetail::RuntimeState {
-            adapter_id: ev.adapter_id,
-            virtual_lamp_id: ev.virtual_lamp_id,
-            short_address: ev.short_address,
-        },
         ProjectionBody::Operation(ev) => KeyDetail::Operation {
             key: ev.operation_key.clone(),
         },
@@ -150,7 +139,6 @@ pub fn coalesce_key(envelope: &EventEnvelope) -> Option<CoalesceKey> {
 }
 
 pub const WS_PROJECTED_EVENTS: &[&str] = &[
-    "RuntimeStateChangedEvent",
     "OperationStatusChangedEvent",
     "AdapterSettingsChangedEvent",
     "PhysicalDeviceChangedEvent",
@@ -173,11 +161,6 @@ pub const WS_PROJECTED_EVENTS: &[&str] = &[
 fn projection(payload: &BusEventPayload) -> Option<Projection<'_>> {
     let (event_type, channels, body): (&'static str, &'static [Channel], ProjectionBody<'_>) =
         match payload {
-            BusEventPayload::RuntimeStateChangedEvent(ev) => (
-                "RuntimeStateChangedEvent",
-                RUNTIME_STATE_CHANNELS,
-                ProjectionBody::RuntimeState(ev),
-            ),
             BusEventPayload::OperationStatusChangedEvent(ev) => (
                 "OperationStatusChangedEvent",
                 &[Channel::Operations],
@@ -343,25 +326,35 @@ pub fn project_event_where(
     let Some(projection) = projection(&envelope.payload) else {
         return Vec::new();
     };
-    let channels: Vec<Channel> = projection
-        .channels
-        .iter()
-        .copied()
-        .filter(|channel| wanted(*channel))
-        .collect();
+    frames_for(projection.event_type, projection.channels, wanted, now_ms, &|| projection.body.to_payload())
+}
+
+pub fn runtime_state_frames(
+    adapter_id: u8,
+    group: &RuntimeStateGroup,
+    wanted: &dyn Fn(Channel) -> bool,
+    now_ms: u64,
+) -> Vec<(Channel, String)> {
+    frames_for("RuntimeStateChangedEvent", RUNTIME_STATE_CHANNELS, wanted, now_ms, &|| {
+        runtime_state_payload(adapter_id, group)
+    })
+}
+
+fn frames_for(
+    event_type: &str,
+    channels: &[Channel],
+    wanted: &dyn Fn(Channel) -> bool,
+    now_ms: u64,
+    payload: &dyn Fn() -> Value,
+) -> Vec<(Channel, String)> {
+    let channels: Vec<Channel> = channels.iter().copied().filter(|channel| wanted(*channel)).collect();
     if channels.is_empty() {
         return Vec::new();
     }
-    let payload = serde_json::to_string(&projection.body.to_payload())
-        .unwrap_or_else(|_| "null".into());
+    let payload = serde_json::to_string(&payload()).unwrap_or_else(|_| "null".into());
     channels
         .into_iter()
-        .map(|channel| {
-            (
-                channel,
-                event_frame_with_payload(projection.event_type, channel, now_ms, &payload),
-            )
-        })
+        .map(|channel| (channel, event_frame_with_payload(event_type, channel, now_ms, &payload)))
         .collect()
 }
 
@@ -413,12 +406,12 @@ fn input_event_name(ev: &DaliInputEventObservedEvent) -> Option<&'static str> {
     typed_event_name(ev.typed, ev.event_info)
 }
 
-fn runtime_state_payload(ev: &RuntimeStateChangedEvent) -> Value {
+fn runtime_state_payload(adapter_id: u8, group: &RuntimeStateGroup) -> Value {
     json!({
-        "adapter_id": ev.adapter_id,
-        "virtual_lamp_id": ev.virtual_lamp_id,
-        "short_address": ev.short_address,
-        "state": runtime_state_contract(&ev.state_setpoint, &ev.state_observation),
+        "adapter_id": adapter_id,
+        "virtual_lamp_ids": group.virtual_lamps.iter().collect::<Vec<u8>>(),
+        "short_addresses": group.short_addresses.iter().collect::<Vec<u8>>(),
+        "state": runtime_state_contract(&group.setpoint, &group.observation),
     })
 }
 
@@ -507,9 +500,11 @@ mod tests {
 
     #[test]
     fn a_projected_frame_carries_the_time_it_was_projected_not_the_unstamped_envelope() {
-        let (_, frame) = project_event(&runtime_event(), EVENT_TS_MS).into_iter().next().unwrap();
-        let v: Value = serde_json::from_str(&frame).unwrap();
-        assert_eq!(v["ts_ms"], EVENT_TS_MS);
+        let renamed = envelope(VirtualLampChangedEvent { adapter_id: 0, virtual_lamp_id: 12 });
+        for (_, frame) in project_event(&renamed, EVENT_TS_MS).into_iter().chain(runtime_frames(observation())) {
+            let v: Value = serde_json::from_str(&frame).unwrap();
+            assert_eq!(v["ts_ms"], EVENT_TS_MS);
+        }
     }
     use dali2rust_contracts::bus::event_envelope;
     use dali2rust_contracts::msg::{
@@ -643,26 +638,22 @@ mod tests {
         }
     }
 
-    fn runtime_event() -> EventEnvelope {
-        runtime_event_observing(observation())
+    fn runtime_group(observation: RuntimeObservation) -> RuntimeStateGroup {
+        RuntimeStateGroup {
+            virtual_lamps: [12, 13].into_iter().collect(),
+            short_addresses: [17, 18, 19].into_iter().collect(),
+            setpoint: cct_setpoint(),
+            observation,
+        }
     }
 
-    fn runtime_event_observing(state_observation: RuntimeObservation) -> EventEnvelope {
-        envelope(RuntimeStateChangedEvent {
-            adapter_id: 0,
-            virtual_lamp_id: Some(12),
-            short_address: Some(17),
-            state_setpoint: cct_setpoint(),
-            state_observation,
-            commit_source: RuntimeSource::Api,
-            commit_dimensions: cct_setpoint().dimensions(),
-            commit_holds_hcl: true,
-        })
+    fn runtime_frames(observation: RuntimeObservation) -> Vec<(Channel, String)> {
+        runtime_state_frames(0, &runtime_group(observation), &|_| true, EVENT_TS_MS)
     }
 
     #[test]
     fn runtime_state_matches_the_canonical_fixture() {
-        let frames = project_event(&runtime_event(), EVENT_TS_MS);
+        let frames = runtime_frames(observation());
         let (_, frame) = frames
             .iter()
             .find(|(c, _)| *c == Channel::VirtualLamps)
@@ -672,8 +663,8 @@ mod tests {
         assert_eq!(v["channel"], "virtual_lamps");
         let p = &v["payload"];
         assert_eq!(p["adapter_id"], 0);
-        assert_eq!(p["virtual_lamp_id"], 12);
-        assert_eq!(p["short_address"], 17);
+        assert_eq!(p["virtual_lamp_ids"], json!([12, 13]), "one frame names every lamp in that state");
+        assert_eq!(p["short_addresses"], json!([17, 18, 19]), "gear without a lamp is named too");
         let s = &p["state"];
         assert_eq!(s["power"], "on");
         assert_eq!(s["level"], 180);
@@ -695,7 +686,7 @@ mod tests {
             value_source: Some(RuntimeSource::Readback),
             ..observation()
         };
-        let frames = project_event(&runtime_event_observing(read), EVENT_TS_MS);
+        let frames = runtime_frames(read);
         let (_, frame) = frames.first().expect("a runtime frame");
         let v: Value = serde_json::from_str(frame).unwrap();
         assert_eq!(v["payload"]["state"]["value_source"], "api");
@@ -703,7 +694,7 @@ mod tests {
 
     #[test]
     fn a_runtime_commit_reaches_both_views_of_the_same_gear() {
-        let channels: Vec<Channel> = project_event(&runtime_event(), EVENT_TS_MS)
+        let channels: Vec<Channel> = runtime_frames(observation())
             .into_iter()
             .map(|(c, _)| c)
             .collect();
@@ -769,7 +760,6 @@ mod tests {
 
     fn one_of_every_projected_event() -> Vec<EventEnvelope> {
         vec![
-            runtime_event(),
             envelope(dali2rust_contracts::msg::OperationStatusChangedEvent {
                 operation_type: dali2rust_contracts::msg::OperationType::GroupApply,
                 status: dali2rust_contracts::msg::OperationStatus::Running,
@@ -1006,11 +996,6 @@ mod tests {
 
     #[test]
     fn coalesce_keys_merge_same_identity_and_separate_kinds() {
-        assert_eq!(
-            coalesce_key(&runtime_event()),
-            coalesce_key(&runtime_event()),
-            "same lamp, same kind: one client-side row"
-        );
         let lamp_a = envelope(VirtualLampChangedEvent {
             adapter_id: 0,
             virtual_lamp_id: 1,
@@ -1019,6 +1004,7 @@ mod tests {
             adapter_id: 0,
             virtual_lamp_id: 2,
         });
+        assert_eq!(coalesce_key(&lamp_a), coalesce_key(&lamp_a.clone()), "same lamp, same kind: one client-side row");
         assert_ne!(coalesce_key(&lamp_a), coalesce_key(&lamp_b));
         let matrix = envelope(GroupMatrixChangedEvent { adapter_id: 0 });
         let settings = envelope(AdapterSettingsChangedEvent {
@@ -1031,15 +1017,16 @@ mod tests {
 
     #[test]
     fn a_channel_nobody_watches_is_not_serialized() {
-        let frames = project_event_where(&runtime_event(), &|c| c == Channel::PhysicalDevices, EVENT_TS_MS);
+        let group = runtime_group(observation());
+        let frames = runtime_state_frames(0, &group, &|c| c == Channel::PhysicalDevices, EVENT_TS_MS);
         let channels: Vec<Channel> = frames.iter().map(|(c, _)| *c).collect();
         assert_eq!(channels, vec![Channel::PhysicalDevices]);
-        assert!(project_event_where(&runtime_event(), &|_| false, EVENT_TS_MS).is_empty());
+        assert!(runtime_state_frames(0, &group, &|_| false, EVENT_TS_MS).is_empty());
     }
 
     #[test]
     fn the_state_block_is_the_same_shape_the_rest_surface_serializes() {
-        let (_, frame) = project_event(&runtime_event(), EVENT_TS_MS).into_iter().next().unwrap();
+        let (_, frame) = runtime_frames(observation()).into_iter().next().unwrap();
         let ws: Value = serde_json::from_str(&frame).unwrap();
         let ws_keys: Vec<&String> = ws["payload"]["state"].as_object().unwrap().keys().collect();
         let rest = serde_json::to_value(crate::http::physical_device_state::state_view_to_dto(
@@ -1054,43 +1041,16 @@ mod tests {
     fn a_runtime_error_is_the_product_code_not_a_discriminant() {
         let mut observation = observation();
         observation.error = Some(ErrorCode::VlUnbound);
-        let ev = envelope(RuntimeStateChangedEvent {
-            adapter_id: 0,
-            virtual_lamp_id: Some(12),
-            short_address: None,
-            state_setpoint: cct_setpoint(),
-            state_observation: observation,
-            commit_source: RuntimeSource::Api,
-            commit_dimensions: cct_setpoint().dimensions(),
-            commit_holds_hcl: true,
-        });
-        let (_, frame) = project_event(&ev, EVENT_TS_MS).into_iter().next().unwrap();
+        let (_, frame) = runtime_frames(observation).into_iter().next().unwrap();
         let v: Value = serde_json::from_str(&frame).unwrap();
         assert_eq!(v["payload"]["state"]["error"]["code"], "vl_unbound");
     }
 
     #[test]
     fn a_zeroed_colour_is_null_rather_than_zero_kelvin() {
-        let ev = envelope(RuntimeStateChangedEvent {
-            adapter_id: 0,
-            virtual_lamp_id: Some(1),
-            short_address: None,
-            state_setpoint: LightSetpoint {
-                power: PowerState::On,
-                level: Some(100),
-                color: Some(ColorValue::default()),
-            },
-            state_observation: RuntimeObservation::default(),
-            commit_source: RuntimeSource::Api,
-            commit_dimensions: LightSetpoint {
-                power: PowerState::On,
-                level: Some(100),
-                color: Some(ColorValue::default()),
-            }
-            .dimensions(),
-            commit_holds_hcl: true,
-        });
-        let (_, frame) = project_event(&ev, EVENT_TS_MS).into_iter().next().unwrap();
+        let setpoint = LightSetpoint { power: PowerState::On, level: Some(100), color: Some(ColorValue::default()) };
+        let group = RuntimeStateGroup { setpoint, ..runtime_group(RuntimeObservation::default()) };
+        let (_, frame) = runtime_state_frames(0, &group, &|_| true, EVENT_TS_MS).into_iter().next().unwrap();
         let v: Value = serde_json::from_str(&frame).unwrap();
         assert!(v["payload"]["state"]["color_temperature_kelvin"].is_null());
         assert_eq!(v["payload"]["state"]["color_mode"], "unknown");

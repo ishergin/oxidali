@@ -17,7 +17,7 @@ use dali2rust_domain::registry::{
 };
 use dali2rust_mqtt_runtime::{MqttCounters, PublishedMessage};
 use dali2rust_test_support::{recv_command_matching, recv_event_matching, remains_false_for, wait_until};
-use support::{commit_frame, enabled_settings, event_stamp, registry_event, spawn_bridge, Harness, StubHaReadPort, StubSettings};
+use support::{enabled_settings, event_stamp, registry_event, spawn_bridge, Harness, StubHaReadPort, StubSettings};
 
 const WAIT: Duration = Duration::from_secs(8);
 const RECOVERY_WAIT: Duration = Duration::from_secs(20);
@@ -96,8 +96,7 @@ fn publish_event(h: &Harness, frame: BusFrame) {
 }
 
 fn commit(h: &Harness, port: &StubHaReadPort, lamp_id: u8, at: u8) {
-    port.set_lamp_state(0, lamp_id, level(at));
-    publish_event(h, commit_frame(0, lamp_id, level(at)));
+    publish_event(h, port.commit_frame(0, lamp_id, level(at)));
 }
 
 fn bridge(port: &Arc<StubHaReadPort>) -> Harness {

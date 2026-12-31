@@ -2,7 +2,7 @@ use dali2rust_platform::civil_time::{ring_step, RingStep};
 use std::collections::HashMap;
 
 use dali2rust_contracts::msg::{
-    HclLevelMode, HclOverrideTarget, HclSchedulePointRow, HclTargetScope, RuntimeSource,
+    HclLevelMode, HclOverrideTarget, HclSchedulePointRow, HclTargetScope, IdSet, RuntimeSource,
     SetpointDimensions,
 };
 use dali2rust_domain::registry::{GroupApplyRowView, GroupReadPort, HclHoldsRow, HclHoldsView};
@@ -28,7 +28,7 @@ pub fn driven_dimensions(points: &[HclSchedulePointRow]) -> SetpointDimensions {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RuntimeCommit {
     pub adapter_id: u8,
-    pub virtual_lamp_id: Option<u8>,
+    pub virtual_lamps: IdSet,
     pub value_source: Option<RuntimeSource>,
     pub states: SetpointDimensions,
     pub holds_hcl: bool,
@@ -65,19 +65,12 @@ impl Causes {
         match held {
             HclOverrideTarget::Broadcast => Self::broadcast(),
             HclOverrideTarget::Group { group_id } => Self::group(group_id),
-            HclOverrideTarget::VirtualLamp { virtual_lamp_id } => Self::of_lamp(Some(virtual_lamp_id)),
+            HclOverrideTarget::VirtualLamp { virtual_lamp_id } => Self::of_lamps(IdSet::one(virtual_lamp_id)),
         }
     }
 
-    pub fn of_commit(commit: &RuntimeCommit) -> Self {
-        Self::of_lamp(commit.virtual_lamp_id)
-    }
-
-    fn of_lamp(virtual_lamp_id: Option<u8>) -> Self {
-        match virtual_lamp_id.map(lamp_bit).filter(|bit| *bit != 0) {
-            Some(lamps) => Self { lamps, ..Self::default() },
-            None => Self::broadcast(),
-        }
+    fn of_lamps(lamps: IdSet) -> Self {
+        Self { lamps: lamps.mask(), ..Self::default() }
     }
 
     fn group(group_id: u8) -> Self {
@@ -260,19 +253,20 @@ fn sort_key(target: &TargetKey) -> (u8, u8, u8) {
     (target.adapter_id, scope_rank, target.group_id)
 }
 
-pub fn commit_hits_target(
+pub fn commit_causes(
     read_port: &dyn GroupReadPort,
     commit: &RuntimeCommit,
     target: TargetKey,
     driven: SetpointDimensions,
-) -> bool {
-    if !commit.overrides() || !commit.states.intersects(driven) {
-        return false;
+) -> Option<Causes> {
+    if !commit.overrides() || !commit.states.intersects(driven) || commit.adapter_id != target.adapter_id {
+        return None;
     }
-    match commit.virtual_lamp_id {
-        Some(lamp_id) => lamp_in_target(read_port, commit.adapter_id, lamp_id, target),
-        None => commit.adapter_id == target.adapter_id && target.scope == HclTargetScope::Broadcast,
+    if commit.virtual_lamps.is_empty() {
+        return (target.scope == HclTargetScope::Broadcast).then(Causes::broadcast);
     }
+    let hit = lamps_in_target(read_port, commit.virtual_lamps, target);
+    (!hit.is_empty()).then(|| Causes::of_lamps(hit))
 }
 
 pub fn hold_covers_target(
@@ -290,7 +284,7 @@ pub fn hold_covers_target(
             group_covers_target(read_port, adapter_id, group_id, target)
         }
         HclOverrideTarget::VirtualLamp { virtual_lamp_id } => {
-            lamp_in_target(read_port, adapter_id, virtual_lamp_id, target)
+            !lamps_in_target(read_port, IdSet::one(virtual_lamp_id), target).is_empty()
         }
     }
 }
@@ -355,40 +349,13 @@ fn groups_of_members(read_port: &dyn GroupReadPort, adapter_id: u8, group_id: u8
         .fold(0, |groups, row| groups | row.applied_groups_mask)
 }
 
-fn lamp_in_target(
-    read_port: &dyn GroupReadPort,
-    adapter_id: u8,
-    virtual_lamp_id: u8,
-    target: TargetKey,
-) -> bool {
-    if adapter_id != target.adapter_id {
-        return false;
-    }
+fn lamps_in_target(read_port: &dyn GroupReadPort, lamps: IdSet, target: TargetKey) -> IdSet {
     match target.scope {
-        HclTargetScope::Broadcast => true,
+        HclTargetScope::Broadcast => lamps,
         HclTargetScope::Group => {
-            lamp_is_in_group(read_port, adapter_id, virtual_lamp_id, target.group_id)
+            IdSet::from_mask(lamps.mask() & member_lamps(read_port, target.adapter_id, target.group_id))
         }
     }
-}
-
-fn lamp_is_in_group(
-    read_port: &dyn GroupReadPort,
-    adapter_id: u8,
-    virtual_lamp_id: u8,
-    group_id: u8,
-) -> bool {
-    if group_id >= GROUP_COUNT {
-        return false;
-    }
-    let Some(snapshot) = read_port.group_apply_snapshot(adapter_id) else {
-        return false;
-    };
-    snapshot
-        .rows
-        .iter()
-        .find(|row| row.virtual_lamp_id == virtual_lamp_id)
-        .is_some_and(|row| row.applied_groups_mask & (1u16 << group_id) != 0)
 }
 
 #[cfg(test)]
@@ -470,7 +437,7 @@ mod tests {
     fn commit(source: RuntimeSource, lamp: Option<u8>) -> RuntimeCommit {
         RuntimeCommit {
             adapter_id: 0,
-            virtual_lamp_id: lamp,
+            virtual_lamps: IdSet::from(lamp),
             value_source: Some(source),
             states: SetpointDimensions {
                 level: true,
@@ -490,11 +457,31 @@ mod tests {
     fn foreign_commit(setpoint: LightSetpoint) -> RuntimeCommit {
         RuntimeCommit {
             adapter_id: 0,
-            virtual_lamp_id: Some(1),
+            virtual_lamps: IdSet::one(1),
             value_source: Some(RuntimeSource::Api),
             states: setpoint.dimensions(),
             holds_hcl: true,
         }
+    }
+
+    fn commit_hits_target(
+        read_port: &dyn GroupReadPort,
+        commit: &RuntimeCommit,
+        target: TargetKey,
+        driven: SetpointDimensions,
+    ) -> bool {
+        commit_causes(read_port, commit, target, driven).is_some()
+    }
+
+    #[test]
+    fn a_commit_of_many_lamps_holds_each_group_for_its_own_members_only() {
+        let stub = MembershipStub::with_lamp_in_groups(1, &[3]).and_lamp_in_groups(2, &[4]);
+        let both = RuntimeCommit { virtual_lamps: [1, 2, 5].into_iter().collect(), ..commit(RuntimeSource::Api, None) };
+        let held_by = |target| commit_causes(&stub, &both, target, drives_level());
+        assert_eq!(held_by(group_target(3)), Some(Causes::of_lamps(IdSet::one(1))));
+        assert_eq!(held_by(group_target(4)), Some(Causes::of_lamps(IdSet::one(2))));
+        assert_eq!(held_by(group_target(5)), None, "no lamp of the commit is a member");
+        assert_eq!(held_by(broadcast_target()), Some(Causes::of_lamps(both.virtual_lamps)));
     }
 
     fn drives_color() -> SetpointDimensions {
@@ -769,6 +756,10 @@ mod tests {
         assert!(!hold_covers_target(&stub, 1, HclOverrideTarget::Broadcast, group_target(0)));
     }
 
+    fn causes_of(stub: &MembershipStub, commit: &RuntimeCommit, target: TargetKey) -> Causes {
+        commit_causes(stub, commit, target, drives_level()).expect("the commit reaches the target")
+    }
+
     fn held(ledger: &mut OverrideLedger, target: TargetKey, cause: Causes) {
         ledger.suspend("morning", target, 600, cause);
     }
@@ -779,7 +770,7 @@ mod tests {
         let group = |group_id| HclOverrideTarget::Group { group_id };
         let mut ledger = OverrideLedger::new();
         held(&mut ledger, broadcast_target(), Causes::of_hold(group(3)));
-        held(&mut ledger, broadcast_target(), Causes::of_commit(&commit(RuntimeSource::Api, Some(5))));
+        held(&mut ledger, broadcast_target(), causes_of(&stub, &commit(RuntimeSource::Api, Some(5)), broadcast_target()));
 
         assert_eq!(ledger.resume(0, resume_removal(&stub, 0, group(3))), 0, "lamp 5 still holds it");
         let lamp_five = HclOverrideTarget::VirtualLamp { virtual_lamp_id: 5 };
@@ -790,7 +781,7 @@ mod tests {
     fn a_group_resume_takes_the_commits_of_its_lamps_and_nothing_else() {
         let stub = MembershipStub::with_lamp_in_groups(1, &[3, 4]).and_lamp_in_groups(2, &[3]);
         let mut ledger = OverrideLedger::new();
-        held(&mut ledger, group_target(3), Causes::of_commit(&commit(RuntimeSource::Api, Some(1))));
+        held(&mut ledger, group_target(3), causes_of(&stub, &commit(RuntimeSource::Api, Some(1)), group_target(3)));
         held(&mut ledger, group_target(4), Causes::of_hold(HclOverrideTarget::Broadcast));
 
         let room = HclOverrideTarget::Group { group_id: 4 };
@@ -804,7 +795,7 @@ mod tests {
     fn a_commit_without_a_lamp_is_a_broadcast_cause() {
         let stub = MembershipStub::with_lamp_in_groups(1, &[3]);
         let mut ledger = OverrideLedger::new();
-        held(&mut ledger, broadcast_target(), Causes::of_commit(&commit(RuntimeSource::Api, None)));
+        held(&mut ledger, broadcast_target(), causes_of(&stub, &commit(RuntimeSource::Api, None), broadcast_target()));
         let group_three = HclOverrideTarget::Group { group_id: 3 };
         assert_eq!(ledger.resume(0, resume_removal(&stub, 0, group_three)), 0);
         assert_eq!(ledger.resume(0, resume_removal(&stub, 0, HclOverrideTarget::Broadcast)), 1);
