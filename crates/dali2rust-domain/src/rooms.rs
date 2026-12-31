@@ -15,14 +15,16 @@ pub mod presence;
 pub mod sensors;
 mod switched_on;
 mod table;
+pub mod together;
 
 use night::NightBegins;
 use sensors::RoomSensors;
+use together::ComesOnWith;
 
 pub use fade::{FadeOfRooms, LampFade, LampFadesReadPort, RoomFade, RoomFadeReadPort};
 pub use lamps::{AdapterLamps, LampSet, RoomLamp, RoomLamps, RoomLampsReadPort};
 pub use ordinary::{does_nothing, NoOrdinaryAction};
-pub use pass::{Column, Levels, RoomLight, RoomSightReadPort, Sight, TimedCommand};
+pub use pass::{Column, HeldBy, Levels, RoomLight, RoomSightReadPort, Sight, TimedCommand};
 pub use placement::{Placement, RowMarks};
 pub use switched_on::{NoTable, OwnLight, ReachedGear, SwitchOn, TableLight, TableLightReadPort, ToldAs, ToldLight};
 pub use table::{is_a_room_id, HeldRoom, RoomRefusal, Rooms, FIRST_ROOM_ID, LAST_ROOM_ID, WHOLE_HOUSE};
@@ -54,6 +56,7 @@ pub struct RoomRow {
     pub night: Option<u8>,
     pub pause_ms: Option<u16>,
     pub is_nightlight: bool,
+    pub with: ComesOnWith,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -74,6 +77,14 @@ impl RoomTarget {
             KeyTarget::Group { adapter_id, id } => Some(Self::Group { adapter_id, id }),
             KeyTarget::Channel(number) => Some(Self::Channel(number)),
             KeyTarget::All { .. } => None,
+        }
+    }
+
+    #[must_use]
+    pub const fn channel(self) -> Option<u8> {
+        match self {
+            Self::Channel(number) => Some(number),
+            Self::Lamp { .. } | Self::Group { .. } => None,
         }
     }
 }
@@ -101,6 +112,7 @@ impl Room {
             let once = self.rows[..index].iter().all(|before| before.target != row.target);
             named(KeyTarget::from(row.target).is_valid() && once, &row_field(index, "target"))?;
             row.check().map_err(|field| row_field(index, field))?;
+            row.with.check().map_err(|field| row_field(index, &field))?;
         }
         self.night.check()?;
         self.check_sensing()

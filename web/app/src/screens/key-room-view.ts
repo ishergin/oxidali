@@ -4,9 +4,10 @@ const MOST_LIGHTS = 8
 const MOST_NAMED = 3
 
 export function leftOut({ rows }: Pick<Room, 'rows'>): RoomRow[] {
-  const takesAll = rows.length <= MOST_LIGHTS || rows.every((row) => row.usual === null)
-  const held = rows.filter((row) => takesAll || row.usual !== null).slice(0, MOST_LIGHTS)
-  return rows.filter((row) => row.target.scope === 'cluster_channel' || !held.includes(row))
+  const own = rows.filter(({ comes_on_with }) => comes_on_with.own)
+  const takesAll = own.length <= MOST_LIGHTS || own.every((row) => row.usual === null)
+  const held = own.filter((row) => takesAll || row.usual !== null).slice(0, MOST_LIGHTS)
+  return own.filter((row) => row.target.scope === 'cluster_channel' || !held.includes(row))
 }
 
 export function leftOutText(names: readonly string[]): string | null {

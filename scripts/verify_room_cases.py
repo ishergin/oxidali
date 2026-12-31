@@ -5,8 +5,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 ROOMS = ROOT / "documentation" / "product-design" / "runtime-modules" / "rooms"
-CASES = (ROOMS / "cases.md", ROOMS / "cases-house.md")
-FEWEST_CASES = 305
+CASES = (ROOMS / "cases.md", ROOMS / "cases-together.md", ROOMS / "cases-house.md")
+FEWEST_CASES = 386
 STATUS = ROOT / "documentation" / "product-design" / "status.md"
 FEATURES = ROOT / "tests" / "dali2rust-bdd" / "features"
 CRATES = ROOT / "crates"
@@ -60,11 +60,6 @@ def cases():
                 yield f"{path.relative_to(ROOT)}:{number}", CASE.match(line)
 
 
-def out_of_order(section, item, last):
-    follows_in_section = section == last[0] and item == last[1] + 1
-    return not follows_in_section and (section, item) != (last[0] + 1, 1)
-
-
 def proof_errors(proof, scenarios, tests):
     if proof == NOT_BUILT:
         return []
@@ -92,18 +87,20 @@ def case_errors(case, stages, scenarios, tests):
 def main():
     stages = dict(STAGE_ROW.findall(STATUS.read_text(encoding="utf-8")))
     scenarios, tests = tagged_scenarios(), crate_tests()
-    errors, cited, last, count = [], set(), (0, 0), 0
+    errors, cited, last, count = [], set(), {}, 0
     for where, case in cases():
         if not case:
             errors.append(f"{where}: not a row of a case")
             continue
-        at = (int(case.group(1)), int(case.group(2)))
-        if out_of_order(*at, last):
-            errors.append(f"{where}: {at[0]}.{at[1]} does not follow {last[0]}.{last[1]}")
-        last, count = at, count + 1
+        section, item = int(case.group(1)), int(case.group(2))
+        if item != last.get(section, 0) + 1:
+            errors.append(f"{where}: {section}.{item} does not follow {section}.{last.get(section, 0)}")
+        last[section], count = item, count + 1
         cited.update(SCENARIO_ID.findall(case.group(5)))
         errors.extend(f"{where}: {error}" for error in case_errors(case, stages, scenarios, tests))
     errors.extend(f"{ident} proves no case of {ROOMS.relative_to(ROOT)}" for ident in sorted(scenarios - cited))
+    if sorted(last) != list(range(1, len(last) + 1)):
+        errors.append(f"{ROOMS.relative_to(ROOT)}: a section of cases is missing among {sorted(last)}")
     if count < FEWEST_CASES:
         errors.append(f"{ROOMS.relative_to(ROOT)}: {count} cases, and there were {FEWEST_CASES}")
     for error in errors:

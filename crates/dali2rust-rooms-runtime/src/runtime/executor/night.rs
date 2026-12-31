@@ -35,10 +35,10 @@ pub(super) struct Keeper {
     turned_meanwhile: VecDeque<ByHand>,
 }
 
-struct House {
-    lights: Vec<(u8, RoomLight)>,
-    as_read: Sight,
-    sight: Sight,
+pub(super) struct House {
+    pub(super) lights: Vec<(u8, RoomLight)>,
+    pub(super) as_read: Sight,
+    pub(super) sight: Sight,
 }
 
 #[derive(Clone, Copy)]
@@ -93,6 +93,14 @@ impl Keeper {
 
     pub(super) fn column_of(&self, room: u8) -> Column {
         if self.night.rooms().contains(room) { Column::Night } else { Column::Usual }
+    }
+
+    pub(super) fn rooms_at_night(&self) -> RoomSet {
+        self.night.rooms()
+    }
+
+    pub(super) fn forgets_what_neighbours_lit(&mut self, lamps: &LampSet) {
+        self.lit_lately = self.lit_lately.without(lamps);
     }
 
     pub(super) const fn is_the_house_left(&self) -> bool {
@@ -216,9 +224,9 @@ impl Executor {
         self.watch_the_lights(&lights, &as_read, now_ms);
     }
 
-    fn look_everywhere(&mut self, now_ms: u64) -> House {
-        let lights = RoomLight::of_every_room(&self.store.rooms_table().rooms, &self.lamps.room_lamps());
-        let mut channels: Vec<u8> = lights.iter().flat_map(|(_, light)| light.channels()).collect();
+    pub(super) fn look_everywhere(&mut self, now_ms: u64) -> House {
+        let lights = self.shared.company.marked(RoomLight::of_every_room(&self.store.rooms_table().rooms, &self.lamps.room_lamps()));
+        let mut channels: Vec<u8> = lights.iter().flat_map(|(_, light)| light.channels()).chain(self.shared.company.channels()).collect();
         channels.sort_unstable();
         channels.dedup();
         let mut sight = self.seams.sight.sight(&channels);
@@ -317,6 +325,7 @@ impl Executor {
             self.passes.begin(*room, (Way::OffInAnyCase, None), light.turned_off_for_the_night(&sight), now_ms);
         }
         self.a_good_night_moved(led, now_ms);
+        self.the_company_goes_dark(led, now_ms);
     }
 
     pub(crate) fn turn_the_night(&mut self, turned: ByHand, correlation_id: u64) {

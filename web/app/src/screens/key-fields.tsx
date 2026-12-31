@@ -140,7 +140,7 @@ export function Num({
   )
 }
 
-function OptionGroups<T>({ groups }: { groups: readonly OptionGroup<T>[] }) {
+export function OptionGroups<T>({ groups }: { groups: readonly OptionGroup<T>[] }) {
   return (
     <>
       {groups

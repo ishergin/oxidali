@@ -1,4 +1,5 @@
 import type { NightBegins, Room, RoomBody, RoomList, RoomRow, RoomRowRead, RoomTarget } from '../api/types.js'
+import { companyToSend, linkOfField, sourceName } from './company-view.js'
 import { type KeyNames, targetName } from './key-view.js'
 import { asked } from './sensors-view.js'
 
@@ -60,7 +61,14 @@ export function bodyOf(room: RoomBody, revision: number): RoomBody {
     night: nightBody(room.night),
     sensors: room.sensors.map(asked),
     ...(room.sensors.length > 0 && { by_sensor: room.by_sensor }),
-    rows: room.rows.map(({ target, usual, night, pause_ms, nightlight }) => ({ target, usual, night, pause_ms, nightlight })),
+    rows: room.rows.map(({ target, usual, night, pause_ms, nightlight, comes_on_with }) => ({
+      target,
+      usual,
+      night,
+      pause_ms,
+      nightlight,
+      comes_on_with: companyToSend(comes_on_with),
+    })),
   }
 }
 
@@ -194,6 +202,8 @@ export function refusal(body: unknown, room: Room | null, rooms: readonly Room[]
   const other = told.room_id === undefined ? '' : roomName(rooms, told.room_id)
   const row = room?.rows[Number(told.field?.match(ROW_OF_FIELD)?.[1] ?? -1)]
   const light = row ? targetName(row.target, names) : 'a light'
+  const link = linkOfField(told.field, row)
+  const source = link ? sourceName(link.source, names) : 'a light'
   if (HOURS_OF_THE_NIGHT.test(told.message ?? '')) return 'the hours of the night do not follow one another: “not before”, “at the latest”, then both “until”.'
   switch (told.message) {
     case 'room_stale_revision':
@@ -225,7 +235,15 @@ export function refusal(body: unknown, room: Room | null, rooms: readonly Room[]
     case 'room_sensor_topic_is_ours':
       return 'the controller itself speaks on this topic, so it is no sensor.'
     case 'home_place_unknown':
-      return 'the controller does not know where home is, so it cannot tell the sunset. Give the place to an HCL schedule, or let the sensor switch on at any time.'
+      return 'the controller does not know where home is, so it cannot tell the sunset. Give the place to an HCL schedule, or choose something else than “after sunset”.'
+    case 'room_source_unknown':
+      return `there is no ${source} any more, so ${light} cannot come on with it.`
+    case 'room_source_cannot_lead':
+      return `${light} cannot come on with ${source}: it is the same light, or it comes on with others itself, or it has no lamp of its own.`
+    case 'room_light_leads_another':
+      return `a light in ${other} comes on with ${light}, so ${light} cannot come on with anything else.`
+    case 'room_links_limit_reached':
+      return `${told.limit} rooms and lights to come on with, counted in all rooms together, is all the controller keeps.`
     case 'rooms_limit_reached':
       return `${told.limit} rooms is all the controller keeps. Delete one, or put the lights into a room there is.`
     default:
