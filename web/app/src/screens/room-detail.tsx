@@ -6,6 +6,7 @@ import { useConfirmTap } from '../components/ui'
 import { LEVEL_MAX } from '../format'
 import { usePoll } from '../hooks'
 import { holdRoute, nav } from '../router'
+import { ButtonsToWrite, leaveInTheButtons } from './button-copies'
 import { Num, Select, useTyped } from './key-fields'
 import { type Lights, useLights } from './key-names'
 import { targetName } from './key-view'
@@ -307,6 +308,7 @@ export function RoomScreen({ id }: { id: number }) {
     }
     setBusy(false)
   }
+  const reread = () => Promise.all([reload(), wall.reload()])
   const save = () =>
     attempt(async () => {
       const saved = await api.saveRoom(id, bodyOf(room, held.revision))
@@ -315,7 +317,8 @@ export function RoomScreen({ id }: { id: number }) {
     })
   const remove = () =>
     attempt(async () => {
-      await api.deleteRoom(id, held.revision)
+      const { keys } = await api.deleteRoom(id, held.revision)
+      leaveInTheButtons(keys)
       holdRoute(null)
       nav('/rooms')
     })
@@ -349,6 +352,7 @@ export function RoomScreen({ id }: { id: number }) {
         </button>
       </div>
       <TableNotes list={data} standby={standby} />
+      <ButtonsToWrite place={`room ${id}`} rooms={[polled ?? held]} wall={wall} locked={locked} changed={reread} />
       {silent && (
         <Strip title={silent.title}>
           <span>
@@ -366,7 +370,7 @@ export function RoomScreen({ id }: { id: number }) {
       <LightsCard room={room} held={held} list={data} night={night.data} lights={lights} locked={locked} change={change} />
       <p class="hint">The order and the pauses are for a key. A rule and “Good night” change the room in one step.</p>
       <div class="cols even">
-        <KeysCard room={polled ?? held} wall={wall} lights={lights} locked={locked} changed={() => void Promise.all([reload(), wall.reload()])} />
+        <KeysCard room={polled ?? held} wall={wall} lights={lights} locked={locked} changed={() => void reread()} />
         <div class="stack">
           <FadeCard key={id} room={polled ?? held} lights={lights} locked={locked} unsaved={changesLights(held, room)} />
           {night.data && (

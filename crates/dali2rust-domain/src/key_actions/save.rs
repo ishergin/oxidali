@@ -79,7 +79,31 @@ pub const fn push_of(knob: u8) -> u8 {
     knob.saturating_add(1)
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ButtonCopy {
+    Current,
+    Older,
+    Missing,
+}
+
 impl KeyNow {
+    #[must_use]
+    pub fn copy_in_the_button(&self) -> Option<ButtonCopy> {
+        let follows = self.standin_follows() && !self.acts_itself();
+        let button = self.button.as_ref().filter(|_| follows)?;
+        match (&button.standin, &button.follower) {
+            (None, None) => None,
+            (None, Some(_)) => Some(ButtonCopy::Missing),
+            (held, follower) if held == follower => Some(ButtonCopy::Current),
+            _ => Some(ButtonCopy::Older),
+        }
+    }
+
+    #[must_use]
+    pub fn is_left_in_the_button(&self) -> bool {
+        self.action.is_some() && !self.own_standin && self.button.as_ref().is_some_and(|button| button.standin.is_some())
+    }
+
     #[must_use]
     pub fn is_taken_from(&self, room: &KeyRoom) -> bool {
         let has_work = self.action.is_some() || self.button.as_ref().is_some_and(|button| button.standin.is_some());

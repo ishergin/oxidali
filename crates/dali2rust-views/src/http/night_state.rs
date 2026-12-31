@@ -8,7 +8,7 @@ use serde_json::{Map, Value};
 
 use super::json_node::Node;
 use super::key_actions::{clock, minute};
-use super::rooms_state::{keys_among, RoomKeyDto, RoomsHttpState};
+use super::rooms_state::{RoomKeyDto, RoomsHttpState};
 
 const WITH_THE_HOUSE: &str = "with_the_house";
 const BY_ITSELF: &str = "by_itself";
@@ -126,7 +126,7 @@ impl RoomsHttpState {
             house: (&view.house).into(),
             house_ended: view.house_ended.as_ref().map(Into::into),
             by_room: by_room.collect(),
-            keys: keys_among(&self.keys.key_rooms(), WHOLE_HOUSE),
+            keys: self.keys_of(WHOLE_HOUSE),
         }
     }
 

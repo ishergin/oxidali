@@ -26,7 +26,7 @@ const row = (instance: number, gesture: string, part: Partial<KeyRow>): KeyRow =
 })
 const PUSH_BUTTONS = [0, 1, 2, 3].map((instance_number) => ({ instance_type: 1, instance_number }))
 const device = (short: number, name: string | null, rows: KeyRow[]) => ({ short, name, rows, cells: keyCells(PUSH_BUTTONS, 'four_keys', rows) })
-const key = (short_address: number, instance: number, gesture: string, verb: RoomKey['verb']): RoomKey => ({ adapter_id: 0, short_address, instance, gesture, verb })
+const key = (short_address: number, instance: number, gesture: string, verb: RoomKey['verb']): RoomKey => ({ adapter_id: 0, short_address, instance, gesture, verb, button_copy: null })
 
 const scene: Partial<KeyRow> = { action: { kind: 'scene', targets: [], scene: 4 } }
 const inHall: Partial<KeyRow> = { action: { kind: 'all_off' }, room: { room_id: 1, verb: 'toggle' } }

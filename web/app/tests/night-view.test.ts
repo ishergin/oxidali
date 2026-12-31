@@ -198,7 +198,7 @@ test('a room that goes back to its own night finds the one it had', () => {
 })
 
 test('the evening is ended by a key that puts the room out, and a chosen one that leads it no more is still named', () => {
-  const keys = (['toggle', 'on', 'usual_on', 'off', 'dim', 'good_night'] as const).map((verb, instance) => ({ adapter_id: 0, short_address: 5, instance, gesture: 'short_press', verb }))
+  const keys = (['toggle', 'on', 'usual_on', 'off', 'dim', 'good_night'] as const).map((verb, instance) => ({ adapter_id: 0, short_address: 5, instance, gesture: 'short_press', verb, button_copy: null }))
   const listed = (chosen: KeyAddress | null) => eveningKeys(keys, chosen).map(({ key, plight }) => [key.instance, plight])
   const leading = [[0, 'puts_out'], [3, 'puts_out']]
   assert.deepEqual(listed(null), leading)
