@@ -123,10 +123,20 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 .btn:disabled { opacity: .45; cursor: default; }
 
 /* Selects are styled like inputs everywhere in the app, never left native. */
-.sel { padding: 5px 8px; background: var(--raised); color: var(--text); border: 1px solid var(--border-strong);
-  border-radius: var(--radius-sm); font-family: var(--mono); font-size: 12px; cursor: pointer; }
-.sel:hover { background: var(--overlay); }
-.sel.sm { padding: 2px 5px; font-size: 11px; }
+/* The drop-down list of components/select.html, verbatim. */
+.sel { --arrow-inset: 10px; appearance: none; box-sizing: border-box; max-width: 100%; margin: 0;
+  padding: 5px calc(var(--arrow-inset) + 18px) 5px 10px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm);
+  color: var(--text); font: 12.5px/16px var(--font); text-overflow: ellipsis; cursor: pointer; background-color: var(--raised);
+  background-image:
+    linear-gradient(45deg, transparent calc(50% - 1.1px), currentColor calc(50% - .6px) calc(50% + .6px), transparent calc(50% + 1.1px)),
+    linear-gradient(-45deg, transparent calc(50% - 1.1px), currentColor calc(50% - .6px) calc(50% + .6px), transparent calc(50% + 1.1px));
+  background-position: right calc(var(--arrow-inset) + 5px) center, right var(--arrow-inset) center;
+  background-size: 5px 5px; background-repeat: no-repeat; }
+.sel.sm { --arrow-inset: 8px; padding: 2px calc(var(--arrow-inset) + 16px) 2px 8px; font-size: 11px; line-height: 15px; }
+.sel:hover { background-color: var(--overlay); }
+.sel:disabled { border-color: var(--border); color: var(--text-faint); background-color: transparent; opacity: 1; cursor: default; }
+.sel.dirty { border-color: var(--dirty); background-color: var(--dirty-soft); }
+.sel.err, .sel[aria-invalid="true"] { border-color: color-mix(in srgb, var(--err) 55%, transparent); background-color: var(--err-soft); }
 .sel option { background: var(--raised); color: var(--text); }
 
 /* Control strip. Above the tab bar and OUTSIDE it: an operator reading bank 205
