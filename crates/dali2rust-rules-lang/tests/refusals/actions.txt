@@ -102,6 +102,18 @@ room("").on()
     5:11: room name must not be empty
 room(lamp).on()
     5:11: expected quoted room name
+master("House")
+    6:1: expected `.on()`, `.off()` or `.toggle()`
+master("House").dim_up()
+    5:22: unknown master action "dim_up"
+master(0).off()
+    5:13: master must be 1..=8, got 0
+master(9).off()
+    5:13: master must be 1..=8, got 9
+master("").off()
+    5:13: master name must not be empty
+master(lamp).off()
+    5:13: expected quoted master name
 hcl.pause(lamp(1))
     5:10: unknown hcl action "pause"
 hcl.enable(5)

@@ -32,6 +32,7 @@ pub fn bridge_over(
         key_lights: Arc::new(MockKeyLights::default()),
         rooms: Arc::new(HeldNight::default()),
         night: Arc::new(HeldNight::default()),
+        masters: Arc::new(HeldNight::default()),
         cluster: ClusterHaPorts::detached(),
     };
     spawn_mqtt_worker(bridge_rx, bundle.client, bundle.incoming, link, ports);

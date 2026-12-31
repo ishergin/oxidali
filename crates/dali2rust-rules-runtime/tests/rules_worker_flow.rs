@@ -315,7 +315,7 @@ fn harness_hcl(
         lamps.push(bound_lamp(EFFECT_LAMP));
     }
     let world = EmptyWorld { lamps, active, lit_group, overridden, ..empty_world() };
-    world.keys.have_the_hall();
+    world.keys.have_the_masters(&["House"]);
     harness_spawn(slices, world, Arc::new(StubResolver::permissive()))
 }
 
@@ -1680,6 +1680,7 @@ const LANDINGS: &[(&str, &str, Landing)] = &[
     ("stat_count", "stat(\"имя\").count()", Landing::NoEffect),
     ("cluster_scene_recall", "cluster.scene(1).recall()", Landing::Bus("ClusterCommandCommand")),
     ("room_light", "room(1).toggle()", Landing::Bus("RoomLightCommand")),
+    ("master_switch", "master(1).toggle()", Landing::Bus("RoomLightCommand")),
     ("night_turn", "night.start()", Landing::Bus("NightTurnCommand")),
 ];
 

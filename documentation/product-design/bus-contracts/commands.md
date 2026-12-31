@@ -67,7 +67,7 @@
 | Правила | `RuleStageCommand`, `RuleCommitCommand`, `RuleEnableCommand`, `RuleRunCommand` | rules worker | HTTP | `202` + операция `config_write`; включение — ожидание ревизии |
 | Плавность комнаты | `RoomFadeExecuteCommand` (комната, значения: каждое задано или «как есть») | apply orchestrator | HTTP | `202` + операция `room_fade`; открывает её HTTP |
 | Комнаты и мастер-выключатели | `RoomStageCommand`, `RoomCommitCommand`, `RoomDeleteCommand`, `RoomKeyChoiceCommand` | rooms worker | HTTP | подтверждение запроса |
-| Свет комнаты и мастер-выключателя | `RoomLightCommand` | rooms worker | правила (`room(…)`), HTTP (мастер-выключатель) | подтверждение запроса у HTTP |
+| Свет комнаты и мастер-выключателя | `RoomLightCommand` | rooms worker | правила (`room(…)`, `master(…)`), HTTP и MQTT (мастер-выключатель) | подтверждение запроса у HTTP |
 | Ночь комнат | `NightSettingsSetCommand`, `NightTurnCommand` (начать или закончить: дом, комната с ведомыми или маска комнат) | rooms worker | HTTP, движок правил, MQTT | подтверждение запроса |
 | Ночь от пира | `NightAdoptCommand` | rooms worker | воркер репликации | — |
 | Клавиши удалённой комнаты | `RoomKeysForgetCommand` | registry worker | rooms worker | — |

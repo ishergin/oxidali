@@ -70,7 +70,7 @@ pub(in crate::runtime) const fn placed(entity: Entity) -> Option<Placed> {
         Entity::Group(group) => Placed::Group(group),
         Entity::Input(short_address, _) | Entity::KeySwitch(short_address, _) => Placed::InputDevice(short_address),
         Entity::SceneSelect => Placed::SceneSelect,
-        Entity::Night => return None,
+        Entity::Night | Entity::MasterSwitch(_) => return None,
     })
 }
 

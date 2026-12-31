@@ -2094,6 +2094,41 @@ export interface RoomFade {
 
 export type RoomFadeRequest = Pick<WriteAttributesRequest, 'fade_time_ms' | 'extended_fade_time_ms' | 'fade_rate'>
 
+export type MasterTarget = LightSource | { scope: 'master_switch'; id: number }
+
+export type MasterOff = { kind: 'off' } | { kind: 'night_light_first'; seconds: number } | { kind: 'leave_alone' }
+
+export type MasterOn = { kind: 'by_the_table' } | { kind: 'as_it_was' } | { kind: 'at_level'; level: number } | { kind: 'leave_alone' }
+
+export interface MasterRow {
+  target: MasterTarget
+  off: MasterOff
+  on: MasterOn
+  pause_ms: number | null
+  missing: boolean
+}
+
+export type MasterNight = 'nowhere' | 'its_rooms' | 'whole_house'
+
+export interface MasterSwitch {
+  id: number
+  revision: number
+  name: string
+  pause_ms: number
+  night: MasterNight
+  rows: MasterRow[]
+  part_of: number[]
+  keys: RoomKey[]
+}
+
+export type MasterBody = Pick<MasterSwitch, 'name' | 'pause_ms' | 'night'> & { revision?: number; rows: Omit<MasterRow, 'missing'>[] }
+
+export interface MasterList {
+  limits: { master_switches: number; rows: number; rows_of_all: number }
+  diagnostic: RoomList['diagnostic']
+  master_switches: MasterSwitch[]
+}
+
 export interface RoomList {
   limits: { rooms: number; rows: number; mqtt_sensors: number; links: number }
   diagnostic: 'unreadable' | 'damaged' | 'newer_version' | null

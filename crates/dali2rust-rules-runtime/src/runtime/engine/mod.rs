@@ -43,7 +43,7 @@ pub use indicator::IndicatorPlan;
 pub(crate) use indicator::{Glance, IndicatorRow, Indicators, Sent};
 pub(crate) use knob::RECENTRE_LANDS_WITHIN_MS;
 pub use night::{NightHere, NightSeen, NightTurned};
-pub(crate) use night::room_id;
+pub(crate) use night::{master_id, room_id};
 pub use outcome::{ActivationOutcome, Effect, LightVerb, PartialReason};
 use rulebook::Rulebook;
 pub use state::MAX_VARS;

@@ -1,23 +1,23 @@
 import { signal } from '@preact/signals'
 
 import { api } from '../api/client'
-import type { Room, RoomKey } from '../api/types'
+import type { RoomKey } from '../api/types'
 import { errorMessage } from '../toast'
-import { type ButtonCopy, type NotWritten, buttonNames, copiesToClear, copiesToWrite, leftTitle, stillRefused, waitingTitle, writeEach, writeText } from './button-copies-view'
+import { type ButtonCopy, type NotWritten, buttonNames, copiesToClear, leftTitle, stillRefused, waitingTitle, writeEach, writeText } from './button-copies-view'
 import { stored } from './key-editor'
 import type { WallKeys } from './room-keys'
 import { Strip } from './room-parts'
 
-const DELETED = 'deleted rooms'
+const DELETED = 'what was deleted'
 const OLDER_MATTERS = 'This matters only while no controller answers.'
 const DELETED_MATTERS = 'Only while no controller answers, or always if the button works by itself.'
 
-const keysOfDeletedRooms = signal<readonly RoomKey[]>([])
+const keysOfTheDeleted = signal<readonly RoomKey[]>([])
 const atWork = signal<{ place: string; copies: readonly ButtonCopy[]; at: number } | null>(null)
 const lastRefused = signal<{ place: string; keys: readonly NotWritten[] } | null>(null)
 
 export function leaveInTheButtons(keys: readonly RoomKey[]) {
-  keysOfDeletedRooms.value = [...keysOfDeletedRooms.value, ...keys]
+  keysOfTheDeleted.value = [...keysOfTheDeleted.value, ...keys]
 }
 
 async function write({ key: { adapter_id, short_address, instance, gesture }, body, isDue }: ButtonCopy): Promise<string | null> {
@@ -81,18 +81,18 @@ function CopiesStrip(work: Shown & Work) {
   )
 }
 
-export function ButtonsToWrite({ place, rooms, ...shown }: Shown & { place: string; rooms: readonly Room[] }) {
-  return <CopiesStrip place={place} copies={copiesToWrite(rooms)} title={waitingTitle} tail={OLDER_MATTERS} word="Write to" {...shown} />
+export function ButtonsToWrite({ place, copies, ...shown }: Shown & { place: string; copies: readonly ButtonCopy[] }) {
+  return <CopiesStrip place={place} copies={copies} title={waitingTitle} tail={OLDER_MATTERS} word="Write to" {...shown} />
 }
 
 export function ButtonsToClear(shown: Shown) {
   const { all, devices, read } = shown.wall
   const present = read ? all.map(({ short_address }) => short_address) : null
-  const done = (written: readonly RoomKey[]) => void (keysOfDeletedRooms.value = keysOfDeletedRooms.value.filter((key) => !written.includes(key)))
+  const done = (written: readonly RoomKey[]) => void (keysOfTheDeleted.value = keysOfTheDeleted.value.filter((key) => !written.includes(key)))
   return (
     <CopiesStrip
       place={DELETED}
-      copies={copiesToClear(keysOfDeletedRooms.value, devices, present)}
+      copies={copiesToClear(keysOfTheDeleted.value, devices, present)}
       title={leftTitle}
       tail={DELETED_MATTERS}
       word="Clear"

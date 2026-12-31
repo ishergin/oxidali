@@ -1,5 +1,6 @@
 use std::collections::{HashMap, HashSet};
 use std::hash::{Hash, Hasher};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use dali2rust_views::ha::HaTopics;
@@ -11,6 +12,7 @@ use dali2rust_platform::mqtt::{
 
 use dali2rust_contracts::msg::HaHome;
 use dali2rust_domain::registry::HaInputReading;
+use dali2rust_domain::rooms::RoomsTable;
 use dali2rust_platform::liveness::elapsed_ms;
 
 use crate::runtime::discovery::{Entity, EntityKey};
@@ -110,7 +112,7 @@ pub(super) struct Session {
     pub(super) owed: OwedStates,
     pub(super) groups_dirty: HashSet<u8>,
     pub(super) replan: bool,
-    pub(super) night_owed_at: Option<Instant>,
+    pub(super) house: OwedHouse,
     pub(super) said_retain: Option<bool>,
     pub(super) restate: bool,
     pub(super) heard: HeardReadings,
@@ -156,6 +158,41 @@ impl HeardReadings {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default)]
+pub(super) struct OwedAt(Option<Instant>);
+
+impl OwedAt {
+    pub(super) fn within(&mut self, pause: Duration) {
+        let at = Instant::now() + pause;
+        self.0 = Some(self.0.map_or(at, |owed| owed.min(at)));
+    }
+
+    pub(super) fn is_due(&mut self) -> bool {
+        self.0.take_if(|at| *at <= Instant::now()).is_some()
+    }
+}
+
+#[derive(Default)]
+pub(super) struct OwedHouse {
+    pub(super) entities: OwedAt,
+    pub(super) lights: OwedAt,
+    table_told: Option<Arc<RoomsTable>>,
+}
+
+impl OwedHouse {
+    pub(super) fn later(&mut self) {
+        self.entities.within(LONGEST_PAUSE);
+    }
+
+    pub(super) fn follow(&mut self, table: Arc<RoomsTable>) {
+        let is_another = self.table_told.as_ref().is_some_and(|told| !Arc::ptr_eq(told, &table));
+        self.table_told = Some(table);
+        if is_another {
+            self.entities.within(Duration::ZERO);
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct Proof {
     pub(super) message_id: u32,
@@ -176,7 +213,7 @@ impl Session {
             lamp_availability,
             stated,
             owed,
-            night_owed_at,
+            house,
             groups_dirty,
             replan,
             said_retain,
@@ -201,12 +238,9 @@ impl Session {
         stated.clear();
         *owed = OwedStates::default();
         groups_dirty.clear();
-        (*replan, *restate, *night_owed_at, *said_retain) = (false, false, None, None);
+        *house = OwedHouse::default();
+        (*replan, *restate, *said_retain) = (false, false, None);
         (*role, *face, *face_memory, *proof) = (Role::Own, None, None, None);
-    }
-
-    pub(super) fn owe_the_night_later(&mut self) {
-        self.night_owed_at = Some(Instant::now() + LONGEST_PAUSE);
     }
 
     pub(super) fn answer_proof(&mut self, ack: MqttSubAck) -> bool {
@@ -284,6 +318,20 @@ mod tests {
     use std::sync::Arc;
 
     const HEARD_AT_MS: u32 = 1_000;
+
+    #[test]
+    fn what_is_owed_soon_is_not_put_off_by_what_is_owed_later() {
+        let mut owed = OwedAt::default();
+        assert!(!owed.is_due(), "nothing is owed");
+        owed.within(Duration::ZERO);
+        owed.within(LONGEST_PAUSE);
+        assert!(owed.is_due());
+        assert!(!owed.is_due(), "it is told once");
+        owed.within(LONGEST_PAUSE);
+        assert!(!owed.is_due());
+        owed.within(Duration::ZERO);
+        assert!(owed.is_due());
+    }
 
     fn heard_at(at_mono_ms: u32) -> HeardReadings {
         let mut heard = HeardReadings::default();

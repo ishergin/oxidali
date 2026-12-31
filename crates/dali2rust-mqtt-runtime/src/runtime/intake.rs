@@ -12,7 +12,7 @@ use crate::runtime::face::{wake_face, wake_face_records, wake_face_restate};
 use crate::runtime::ha_out::HaOut;
 use crate::runtime::rule_traffic::{drain_rule_publishes, RulePublishBudget};
 use crate::runtime::state::{
-    follow_the_keys, follow_the_night, publish_adapter_tiles, publish_input_event, publish_key_switch, publish_lamp_states,
+    follow_the_house, follow_the_keys, follow_the_masters, publish_adapter_tiles, publish_input_event, publish_key_switch, publish_lamp_states,
     republish_scene_select,
 };
 use crate::runtime::worker::{MqttWorkerPorts, WORKER_STACK};
@@ -22,6 +22,8 @@ pub const BRIDGE_COALESCE_FROM: usize = 16;
 const GROUP_ID_COUNT: u8 = 16;
 
 const LAMPS_BETWEEN_EVENTS: usize = 8;
+
+const LIGHTS_SETTLE: Duration = Duration::from_millis(500);
 
 dali2rust_contracts::dispatch_bus_commands! {
     pub const MQTT_WORKER_HANDLED_COMMANDS;
@@ -61,6 +63,7 @@ dali2rust_contracts::dispatch_bus_events! {
     },
     PhysicalDeviceChangedEvent(body) => {
         wake_face(out);
+        lights_of_masters_may_differ(out);
         for lamp_id in out.ports.read_port.ha_lamp_ids_for_short(body.adapter_id, body.short_address) {
             announce(out, body.adapter_id, Entity::Lamp(lamp_id), Gate::IfChanged);
         }
@@ -68,6 +71,7 @@ dali2rust_contracts::dispatch_bus_events! {
     },
     VirtualLampChangedEvent(body) => {
         wake_face(out);
+        lights_of_masters_may_differ(out);
         announce(out, body.adapter_id, Entity::Lamp(body.virtual_lamp_id), Gate::IfChanged);
         out.session.groups_dirty.insert(body.adapter_id);
     },
@@ -75,6 +79,7 @@ dali2rust_contracts::dispatch_bus_events! {
         announce(out, body.adapter_id, Entity::Group(body.group_id), Gate::IfChanged);
     },
     GroupMatrixChangedEvent(body) => {
+        lights_of_masters_may_differ(out);
         for group_id in 0..GROUP_ID_COUNT {
             announce(out, body.adapter_id, Entity::Group(group_id), Gate::IfAnnounced);
         }
@@ -89,6 +94,7 @@ dali2rust_contracts::dispatch_bus_events! {
         publish_key_switch(out, body);
     },
     ClusterStateChangedEvent(body) => {
+        channels_may_differ(out, body.subject);
         if body.subject == ClusterSubject::Info { wake_face_records(out) } else { wake_face(out) }
     },
     ClusterSettingsChangedEvent(_body) => {
@@ -98,8 +104,20 @@ dali2rust_contracts::dispatch_bus_events! {
         announce(out, body.adapter_id, Entity::SceneSelect, Gate::IfAnnounced);
     },
     NightChangedEvent(_body) => {
-        out.session.night_owed_at = Some(Instant::now());
+        out.session.house.entities.within(Duration::ZERO);
     },
+}
+
+fn lights_of_masters_may_differ(out: &mut HaOut<'_>) {
+    if !out.ports.rooms.rooms_table().rooms.masters().is_empty() {
+        out.session.house.lights.within(LIGHTS_SETTLE);
+    }
+}
+
+fn channels_may_differ(out: &mut HaOut<'_>, subject: ClusterSubject) {
+    if subject != ClusterSubject::Inputs && out.ports.rooms.rooms_table().rooms.has_a_channel() {
+        lights_of_masters_may_differ(out);
+    }
 }
 
 fn frame_tag(frame: &BusFrame) -> &'static str {
@@ -179,14 +197,19 @@ pub(super) fn drain_bus(
     if out.session.owed.is_due(Instant::now()) {
         send_states(out);
     }
-    tell_the_night_owed(out);
+    tell_the_house_owed(out);
     replan_if_asked(out, job);
     running
 }
 
-fn tell_the_night_owed(out: &mut HaOut<'_>) {
-    if out.session.night_owed_at.take_if(|at| *at <= Instant::now()).is_some() && !follow_the_night(out) {
-        out.session.owe_the_night_later();
+fn tell_the_house_owed(out: &mut HaOut<'_>) {
+    out.session.house.follow(out.ports.rooms.rooms_table());
+    if out.session.house.entities.is_due() && !follow_the_house(out) {
+        out.session.house.later();
+    }
+    if out.session.house.lights.is_due() {
+        follow_the_masters(out);
+        WORKER_STACK.note("master-switches");
     }
 }
 
@@ -238,6 +261,9 @@ fn send_states(out: &mut HaOut<'_>) {
     WORKER_STACK.note("lamp-states");
     let are_tiles_told = !portion.is_last_of_adapter || publish_adapter_tiles(out, portion.adapter_id);
     WORKER_STACK.note("group-fanout");
+    if portion.is_last_of_adapter {
+        lights_of_masters_may_differ(out);
+    }
     let owed = &mut out.session.owed;
     if !refused.is_empty() || !are_tiles_told {
         owed.refused(portion, refused);

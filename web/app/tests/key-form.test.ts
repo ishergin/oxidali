@@ -160,8 +160,8 @@ test('a draft is unsaved only while it differs from the key', () => {
   assert.equal(isUnsaved({ ...draft, action: null }, held), true)
   assert.equal(isUnsaved({ ...draft, same: false }, held), true)
   assert.equal(isUnsaved(draftOf(undefined), undefined), false)
-  assert.equal(isUnsaved({ action: null, room: null, same: false, deed: null }, undefined), false)
-  assert.equal(isUnsaved({ action: null, room: null, same: false, deed: null }, held), true)
+  assert.equal(isUnsaved({ action: null, room: null, master: null, same: false, deed: null }, undefined), false)
+  assert.equal(isUnsaved({ action: null, room: null, master: null, same: false, deed: null }, held), true)
 })
 
 test('a save says whether the button follows, and a standard button is sent no part of its own', () => {
@@ -169,16 +169,16 @@ test('a save says whether the button follows, and a standard button is sent no p
   assert.deepEqual(saveBody(draft, true), { action: toggle, without_controller: { same: true } })
   assert.deepEqual(saveBody({ ...draft, same: false }, true), { action: toggle, without_controller: { same: false, action: off } })
   assert.deepEqual(saveBody(draft, false), { action: toggle })
-  assert.deepEqual(ownBody({ action: null, room: null, same: false, deed: off }, held), { action: toggle, without_controller: { same: false, action: off } })
-  assert.deepEqual(ownBody({ action: null, room: null, same: false, deed: null }, undefined), { action: null, without_controller: { same: false, action: null } })
+  assert.deepEqual(ownBody({ action: null, room: null, master: null, same: false, deed: off }, held), { action: toggle, without_controller: { same: false, action: off } })
+  assert.deepEqual(ownBody({ action: null, room: null, master: null, same: false, deed: null }, undefined), { action: null, without_controller: { same: false, action: null } })
 })
 
 test('commands that depend on nothing are sent as one list', () => {
   const step = { command: 'max', target: lamp }
   const list: KeyAction = { kind: 'commands', depends_on: null, lit: [step], dark: [step], repeats: false }
-  assert.deepEqual(saveBody({ action: list, room: null, same: true, deed: null }, false).action, { ...list, dark: [] })
+  assert.deepEqual(saveBody({ action: list, room: null, master: null, same: true, deed: null }, false).action, { ...list, dark: [] })
   const asked = { ...list, depends_on: lamp }
-  assert.deepEqual(saveBody({ action: asked, room: null, same: true, deed: null }, false).action, asked)
+  assert.deepEqual(saveBody({ action: asked, room: null, master: null, same: true, deed: null }, false).action, asked)
 })
 
 test('the last command of a button that acts itself is changed and not cleared', () => {

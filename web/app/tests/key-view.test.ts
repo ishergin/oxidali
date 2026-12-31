@@ -12,6 +12,7 @@ import {
   aloneSentence,
   aloneSummary,
   aloneText,
+  burns,
   deedOf,
   deedTargets,
   deedText,
@@ -42,6 +43,7 @@ const names: KeyNames = {
   scenes: new Map([[4, 'evening']]),
   channels: new Map([[2, 'hall']]),
   rooms: new Map([[1, 'bedroom']]),
+  masters: new Map([[2, 'ground floor']]),
 }
 
 const row = (part: Partial<KeyRow>): KeyRow => ({
@@ -151,7 +153,7 @@ test('the state of a group is its lamps, and nothing is said where a lamp is not
 
 const saved = (part: Partial<NonNullable<KeyRow['without_controller']>>) =>
   row({ without_controller: { same: true, simpler: false, outdated: false, unknown_lamp: false, action: toggle, ...part } })
-const draftFrom = ({ action, room, without_controller: alone }: KeyRow) => ({ action, room, same: alone?.same ?? true, deed: alone?.action ?? null })
+const draftFrom = ({ action, room, master, without_controller: alone }: KeyRow) => ({ action, room, master, same: alone?.same ?? true, deed: alone?.action ?? null })
 
 test('what the button will do alone is said of the draft, and a rule is not called the same', () => {
   const held = saved({})
@@ -260,9 +262,22 @@ test('a key of a room is called by the room and the way it works, not by the com
   const texts = (['toggle', 'on', 'off', 'usual_on', 'dim', 'dim_up', 'dim_down'] as const).map((verb) => workText(led(verb), names))
   assert.deepEqual(texts, ['Room light', 'Room light, only on', 'Room light, only off', 'Room light, usual even at night', 'Dim, other way each time', 'Dim up', 'Dim down'])
   assert.equal(workSentence(led('on'), names), 'Room light, only on, bedroom')
-  assert.equal(workSentence({ action: null, room: { room_id: 7, verb: 'off' } }, names), 'Room light, only off, room 7')
+  assert.equal(workSentence({ action: null, room: { room_id: 7, verb: 'off' }, master: null }, names), 'Room light, only off, room 7')
   assert.equal(workSentence(row({}), names), 'All off, leaving home')
   assert.equal(workSentence(row({ action: null }), names), '')
+})
+
+test('a key of a master switch is called by it and the way it works', () => {
+  const leads = (verb: 'toggle' | 'on' | 'off', master_id = 2) => row({ master: { master_id, verb } })
+  assert.deepEqual((['toggle', 'on', 'off'] as const).map((verb) => workText(leads(verb), names)), ['Master switch', 'Master switch, only on', 'Master switch, only off'])
+  assert.equal(workSentence(leads('off'), names), 'Master switch, only off, ground floor')
+  assert.equal(workSentence(leads('on', 5), names), 'Master switch, only on, master switch 5')
+  const held = { ...leads('toggle'), without_controller: { same: true, simpler: true, outdated: false, unknown_lamp: false, action: toggle } }
+  assert.equal(aloneText(draftFrom(held), held, names), 'The same, usual light, in one step')
+  assert.equal(aloneText({ ...draftFrom(held), master: { master_id: 5, verb: 'toggle' } }, held, names), 'The same, once it is saved')
+  assert.equal(standInText(held, names), 'On / off')
+  const mixed: ButtonDeed = { ...toggle, dark: [...toggle.dark, { command: 'max', target: { scope: 'broadcast' } }] }
+  assert.equal(standInText({ ...held, without_controller: { ...held.without_controller, action: mixed } }, names), 'Master switch')
 })
 
 test('without the controller a key of a room lights the usual column at once', () => {
@@ -310,4 +325,19 @@ test('a key asked for a room and not saved yet has work of its own', () => {
 test('a lamp that does not answer holds up no night, whatever it was seen doing', () => {
   assert.equal(powerForTheNight({ power: 'on', error: null }), 'on')
   assert.equal(powerForTheNight({ power: 'on', error: { code: 'no_answer' } }), 'off')
+})
+
+test('a light a master switch asks about: one that is gone is dark, a channel says for itself', () => {
+  const lamp = (id: number): KeyTarget => ({ scope: 'virtual_lamp', adapter_id: 0, id })
+  const group = (id: number): KeyTarget => ({ scope: 'group', adapter_id: 0, id })
+  const channel = (id: number): KeyTarget => ({ scope: 'cluster_channel', id })
+  const now = {
+    power: new Map([[1, 'on'], [2, 'off'], [3, 'unknown']] as const),
+    members: new Map([[1, [2, 1]], [2, [2, 3]], [3, []]]),
+    channels: new Map([[1, true], [2, false], [3, null]]),
+  }
+  const said = (targets: KeyTarget[]) => targets.map((target) => burns(target, now))
+  assert.deepEqual(said([lamp(1), lamp(2), lamp(3), lamp(9)]), [true, false, null, false])
+  assert.deepEqual(said([group(1), group(2), group(3), group(4)]), [true, null, false, false])
+  assert.deepEqual(said([channel(1), channel(2), channel(3), channel(9)]), [true, false, null, null])
 })

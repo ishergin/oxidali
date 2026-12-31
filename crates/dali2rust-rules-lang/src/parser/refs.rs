@@ -1,6 +1,7 @@
 use crate::cursor::Cursor;
 use crate::lexer::{Pos, TokenKind};
 use dali2rust_domain::dali::dev103::instance_type;
+use dali2rust_domain::rooms::masters::MAX_MASTERS;
 use dali2rust_domain::rooms::{FIRST_ROOM_ID, LAST_ROOM_ID, MAX_ROOM_NAME_BYTES};
 use dali2rust_rules_model::limits::{
     MAX_GROUP_ID, MAX_INSTANCE_GROUP, MAX_INSTANCE_NUMBER, MAX_INSTANCE_TYPE, MAX_LAMP_ID, MAX_NAME_BYTES,
@@ -32,15 +33,23 @@ fn name_within(c: &mut Cursor<'_>, what: &str, max_bytes: usize) -> Result<(Stri
 }
 
 pub fn room_ref(c: &mut Cursor<'_>) -> Result<RoomRef, CompileError> {
-    c.expect(&TokenKind::LParen, "`(` after room")?;
-    let room = if matches!(c.peek().map(|t| &t.kind), Some(TokenKind::Int(_))) {
-        let (number, _) = c.expect_int_in("room", i64::from(FIRST_ROOM_ID), i64::from(LAST_ROOM_ID))?;
+    name_or_number(c, "room", FIRST_ROOM_ID, LAST_ROOM_ID)
+}
+
+pub fn master_ref(c: &mut Cursor<'_>) -> Result<RoomRef, CompileError> {
+    name_or_number(c, "master", 1, MAX_MASTERS as u8)
+}
+
+fn name_or_number(c: &mut Cursor<'_>, what: &str, first: u8, last: u8) -> Result<RoomRef, CompileError> {
+    c.expect(&TokenKind::LParen, &format!("`(` after {what}"))?;
+    let named = if matches!(c.peek().map(|t| &t.kind), Some(TokenKind::Int(_))) {
+        let (number, _) = c.expect_int_in(what, i64::from(first), i64::from(last))?;
         RoomRef::Number(number as u8)
     } else {
-        RoomRef::Name(name_within(c, "room name", MAX_ROOM_NAME_BYTES)?.0)
+        RoomRef::Name(name_within(c, &format!("{what} name"), MAX_ROOM_NAME_BYTES)?.0)
     };
     c.expect(&TokenKind::RParen, "`)`")?;
-    Ok(room)
+    Ok(named)
 }
 
 pub fn in_a_room(c: &mut Cursor<'_>) -> Result<Option<RoomRef>, CompileError> {

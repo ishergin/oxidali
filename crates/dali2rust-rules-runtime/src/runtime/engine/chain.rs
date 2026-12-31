@@ -52,6 +52,7 @@ pub(crate) enum Via {
     Wire,
     Cluster,
     Broker,
+    Rooms,
 }
 
 impl Via {
@@ -60,6 +61,7 @@ impl Via {
             ChangeOrigin::Outside | ChangeOrigin::Rule { .. } => false,
             ChangeOrigin::Broker => matches!(self, Self::Broker),
             ChangeOrigin::Cluster => matches!(self, Self::Cluster),
+            ChangeOrigin::Rooms => matches!(self, Self::Rooms),
             ChangeOrigin::Unproven => true,
         }
     }

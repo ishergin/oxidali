@@ -1,10 +1,14 @@
-use dali2rust_contracts::msg::{KeyRoom, RoomVerb};
+use std::sync::Arc;
+
+use dali2rust_contracts::msg::{ClusterRecordRef, KeyRoom, RoomVerb};
 
 use super::*;
 use crate::rooms::night::{Begun, RoomSet};
 use crate::rooms::presence::Glow;
-use crate::rooms::together::ComesOnWith;
-use crate::rooms::{AdapterLamps, Column, LampSet, Room, RoomLamp, RoomLight, RoomRow, Sight, FIRST_ROOM_ID};
+use crate::rooms::together::{ComesOnWith, LightSource, Link, LinkTime, Links};
+use crate::rooms::{
+    AdapterLamps, Column, LampSet, Room, RoomLamp, RoomLampsReadPort, RoomLight, RoomRow, RoomSightReadPort, RoomsReadPort, RoomsTable, Sight, FIRST_ROOM_ID,
+};
 
 const HALL: u8 = FIRST_ROOM_ID;
 const BATH: u8 = FIRST_ROOM_ID + 1;
@@ -609,6 +613,155 @@ fn nothing_is_worth_remembering_when_no_light_is_known_to_burn() {
 fn a_pass_that_began_no_night_has_none_to_take_back() {
     assert!(going_dark().begun.is_nothing());
     assert!(!Begun { house: false, rooms: RoomSet::one(HALL) }.is_nothing() && !Begun { house: true, rooms: RoomSet::default() }.is_nothing());
+}
+
+#[test]
+fn a_master_is_lit_while_any_light_it_lights_burns() {
+    let rows = [room(HALL), MasterRow { on: MasterOn::LeaveAlone, ..room(BATH) }, light(lamp(9))];
+    let rooms = saved(&house(), FLOOR, "Floor", &rows).expect("a floor");
+    let stages = rooms.stages_of(FLOOR, &world()).expect("its stages");
+    let lights = RoomLight::of_every_room(&rooms, &world());
+    let is_lit = |sight: &Sight| stages.are_lit(&lights, sight);
+    assert_eq!([&[][..], &[1], &[2], &[9], &[3]].map(|burn| is_lit(&lit(burn))), [false, true, false, true, false].map(Some));
+    let unknown = |ids: &[u8]| Sight { unknown: lamps(ids), ..Sight::default() };
+    assert_eq!([is_lit(&unknown(&[1])), is_lit(&unknown(&[1, 9]))], [Some(false), None]);
+}
+
+#[test]
+fn a_master_that_only_puts_out_is_lit_by_what_it_puts_out() {
+    let only_out = MasterRow { on: MasterOn::LeaveAlone, ..room(BATH) };
+    let rooms = saved(&house(), FLOOR, "Floor", &[only_out]).expect("a floor");
+    let stages = rooms.stages_of(FLOOR, &world()).expect("its stages");
+    let lights = RoomLight::of_every_room(&rooms, &world());
+    assert_eq!([&[2][..], &[1]].map(|burn| stages.are_lit(&lights, &lit(burn))), [Some(true), Some(false)]);
+    let left = MasterRow { off: MasterOff::LeaveAlone, on: MasterOn::LeaveAlone, ..light(lamp(9)) };
+    let rooms = saved(&house(), FLOOR, "Floor", &[only_out, left]).expect("a floor");
+    let stages = rooms.stages_of(FLOOR, &world()).expect("its stages");
+    assert_eq!([&[2][..], &[9]].map(|burn| stages.are_lit(&lights, &lit(burn))), [Some(true), Some(false)], "what it never moves tells nothing");
+    let rooms = saved(&house(), FLOOR, "Floor", &[left]).expect("a floor");
+    let stages = rooms.stages_of(FLOOR, &world()).expect("its stages");
+    assert_eq!(stages.are_lit(&lights, &lit(&[9])), Some(false), "a master that moves nothing is dark");
+}
+
+struct World(Rooms, Sight);
+
+impl RoomsReadPort for World {
+    fn rooms_table(&self) -> Arc<RoomsTable> {
+        Arc::new(RoomsTable { rooms: self.0.clone(), trouble: None })
+    }
+
+    fn is_choosing_a_key(&self) -> bool {
+        false
+    }
+}
+
+impl RoomLampsReadPort for World {
+    fn room_lamps(&self) -> RoomLamps {
+        world()
+    }
+}
+
+impl RoomSightReadPort for World {
+    fn sight(&self, channels: &[u8]) -> Sight {
+        let lit_channels = self.1.lit_channels.iter().copied().filter(|one| channels.contains(one)).collect();
+        Sight { lit_channels, ..self.1.clone() }
+    }
+
+    fn slowest_fade_ms(&self, _: &LampSet) -> u32 {
+        0
+    }
+
+    fn channel(&self, _: u8) -> Option<ClusterRecordRef> {
+        None
+    }
+
+    fn is_the_wire_ours(&self) -> bool {
+        true
+    }
+
+    fn levels(&self, _: &LampSet) -> Vec<(RoomLamp, u8)> {
+        Vec::new()
+    }
+}
+
+#[test]
+fn a_light_its_neighbour_keeps_burning_does_not_light_the_master_of_its_room() {
+    let sources = [LightSource::Room(HALL), LightSource::Light(lamp(1)), LightSource::Light(RoomTarget::Channel(5))];
+    for source in sources {
+        let mut bath = room_with("Bath", &[lamp(2), lamp(3)]);
+        bath.rows[1].with.others = vec![Link { source, when: LinkTime::Always }];
+        let rooms = Rooms::default().with(HALL, room_with("Hall", &[lamp(1)]), &world()).expect("a room");
+        let rooms = saved(&rooms.with(BATH, bath, &world()).expect("a room"), FLOOR, "Floor", &[room(BATH)]).expect("a floor");
+        let told = |sight: Sight| {
+            let port = Arc::new(World(rooms.clone(), sight));
+            LightOfMasters { rooms: port.clone(), lamps: port.clone(), sight: port }.lit_masters()
+        };
+        let by_the_source = |others: &[u8]| Sight { lit_channels: vec![5], ..lit(&[&[1], others].concat()) };
+        assert_eq!(told(by_the_source(&[3])), [(FLOOR, Some(false))], "{source:?}");
+        assert_eq!(told(by_the_source(&[2, 3])), [(FLOOR, Some(true))], "{source:?}");
+        assert_eq!(told(lit(&[3])), [(FLOOR, Some(true))], "{source:?} is dark, so the light is of its room");
+        assert_eq!(told(Sight { silent: lamps(&[1]), ..lit(&[1, 3]) }), [(FLOOR, Some(true))], "{source:?} does not answer");
+    }
+}
+
+const CHANNEL: RoomTarget = RoomTarget::Channel(5);
+
+fn told_by_the_floor(rooms: &Rooms, sight: Sight) -> Option<bool> {
+    let port = Arc::new(World(rooms.clone(), sight));
+    LightOfMasters { rooms: port.clone(), lamps: port.clone(), sight: port }.lit_masters()[0].1
+}
+
+#[test]
+fn a_light_that_never_comes_on_with_its_room_does_not_light_the_master() {
+    let mut hall = room_with("Hall", &[lamp(1), lamp(4)]);
+    hall.rows[1].with = ComesOnWith { own: false, others: vec![Link { source: LightSource::Light(lamp(9)), when: LinkTime::Always }] };
+    let rooms = saved(&house().with(HALL, hall, &world()).expect("a room"), FLOOR, "Floor", &[room(HALL)]).expect("a floor");
+    assert_eq!(told_by_the_floor(&rooms, lit(&[4])), Some(false), "a hand lit it and its neighbour is dark");
+    assert_eq!(told_by_the_floor(&rooms, lit(&[1])), Some(true));
+}
+
+#[test]
+fn a_room_lit_only_by_the_light_of_others_lights_no_neighbour() {
+    let mut bath = room_with("Bath", &[lamp(2), lamp(5)]);
+    bath.rows[1].with.others = vec![Link { source: LightSource::Room(HALL), when: LinkTime::Always }];
+    let rooms = hall_led_by(LightSource::Light(lamp(9))).with(BATH, bath, &world()).expect("a room");
+    let rooms = saved(&rooms, FLOOR, "Floor", &[room(BATH)]).expect("a floor");
+    assert_eq!(told_by_the_floor(&rooms, lit(&[1, 5])), Some(false), "the hall burns by itself and its neighbour with it");
+    assert_eq!(told_by_the_floor(&rooms, lit(&[4, 5])), Some(true), "only the light of others burns in the hall");
+}
+
+fn hall_led_by(source: LightSource) -> Rooms {
+    let mut hall = room_with("Hall", &[lamp(1), lamp(4)]);
+    hall.rows[1].with.others = vec![Link { source, when: LinkTime::Always }];
+    house().with(HALL, hall, &world()).expect("a room")
+}
+
+#[test]
+fn rooms_say_whether_a_channel_has_a_say_in_their_light() {
+    let floor = |place| saved(&house(), FLOOR, "Floor", &[room(HALL), place]).expect("a floor");
+    let held = house().with(HALL, room_with("Hall", &[lamp(1), CHANNEL]), &world()).expect("a room");
+    let with_one = [held, hall_led_by(LightSource::Light(CHANNEL)), floor(light(CHANNEL))];
+    assert_eq!(with_one.map(|rooms| rooms.has_a_channel()), [true; 3]);
+    let without = [Rooms::default(), house(), hall_led_by(LightSource::Room(BATH)), hall_led_by(LightSource::Light(lamp(9))), floor(light(lamp(9)))];
+    assert_eq!(without.map(|rooms| rooms.has_a_channel()), [false; 5]);
+}
+
+#[test]
+fn only_a_channel_is_looked_at_for_the_light_it_leads() {
+    let leads = |rooms: &Rooms| Links::of(rooms, &world()).channels_that_lead();
+    assert_eq!(leads(&hall_led_by(LightSource::Light(CHANNEL))), [5]);
+    assert_eq!([LightSource::Room(BATH), LightSource::Light(lamp(9))].map(|source| leads(&hall_led_by(source))), [vec![], vec![]]);
+}
+
+#[test]
+fn a_master_with_a_channel_in_its_list_is_lit_by_it() {
+    let rooms = saved(&house(), FLOOR, "Floor", &[light(CHANNEL)]).expect("a floor");
+    let told = |sight: Sight| {
+        let port = Arc::new(World(rooms.clone(), sight));
+        LightOfMasters { rooms: port.clone(), lamps: port.clone(), sight: port }.lit_masters()
+    };
+    assert_eq!(told(Sight { lit_channels: vec![5], ..Sight::default() }), [(FLOOR, Some(true))]);
+    assert_eq!(told(Sight { lit_channels: vec![6], ..Sight::default() }), [(FLOOR, Some(false))]);
 }
 
 #[test]

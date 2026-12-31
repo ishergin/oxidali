@@ -1,6 +1,8 @@
 use serde::{Deserialize, Serialize};
 
-use super::{is_a_room_id, LampSet, Room, RoomLamps, RoomLight, RoomRefusal, RoomRow, RoomTarget, Rooms};
+use super::masters::{MasterRow, MasterTarget};
+use super::presence::Glow;
+use super::{is_a_room_id, HeldBy, LampSet, Room, RoomLamps, RoomLight, RoomRefusal, RoomRow, RoomTarget, Rooms, Sight};
 use crate::key_actions::{named, KeyTarget};
 
 mod company;
@@ -156,6 +158,39 @@ impl<'a> Links<'a> {
         }
     }
 
+    #[must_use]
+    pub fn channels_that_lead(&self) -> Vec<u8> {
+        let number = |(_, source, state)| match source {
+            LightSource::Light(target) if state == LinkState::Works => target.channel(),
+            LightSource::Light(_) | LightSource::Room(_) => None,
+        };
+        self.every().filter_map(number).collect()
+    }
+
+    fn is_lit(&self, source: LightSource, sight: &Sight) -> bool {
+        match source {
+            LightSource::Room(id) => {
+                let (room, light) = (self.rooms.room(id), self.lights.iter().find(|(one, _)| *one == id));
+                let is_lit = |row: &RoomRow| !row.is_led() && light.is_some_and(|(_, light)| light.glow_of(row.target, sight) == Glow::Lit);
+                room.is_some_and(|room| room.rows.iter().any(is_lit))
+            }
+            LightSource::Light(RoomTarget::Channel(number)) => sight.glow_of_the_channel(number) == Glow::Lit,
+            LightSource::Light(light) => sight.glow_of(&self.lamps_that_lead(light)) == Glow::Lit,
+        }
+    }
+
+    #[must_use]
+    pub fn lights_by_what_burns(self, sight: &Sight) -> Vec<(u8, RoomLight)> {
+        let sight = sight.of_those_that_answer();
+        let is_asked = |row: &RoomRow| row.with.others.iter().any(|link| self.is_lit(link.source, &sight));
+        let of_a_room = |(room, light): &(u8, RoomLight)| {
+            let row = |target| self.rooms.room(*room).and_then(|held| held.row(target));
+            let held_by = |target| if row(target).is_some_and(is_asked) { HeldBy::Neighbours } else { HeldBy::ItsRoom };
+            (*room, light.clone().held(held_by))
+        };
+        self.lights.iter().map(of_a_room).collect()
+    }
+
     fn is_a_part_of(&self, (room, target): (u8, RoomTarget), source: LightSource) -> bool {
         let LightSource::Light(source) = source else { return false };
         source == target || !self.lamps.lit_by(source).and(&self.lamps_of_the_row(room, target)).is_empty()
@@ -169,6 +204,14 @@ impl<'a> Links<'a> {
 }
 
 impl Rooms {
+    #[must_use]
+    pub fn has_a_channel(&self) -> bool {
+        let is_led_by_one = |link: &Link| matches!(link.source, LightSource::Light(RoomTarget::Channel(_)));
+        let of_a_room = |row: &RoomRow| row.target.channel().is_some() || row.with.others.iter().any(is_led_by_one);
+        let of_a_master = |row: &MasterRow| matches!(row.target, MasterTarget::Light(RoomTarget::Channel(_)));
+        self.iter().any(|one| one.room.rows.iter().any(of_a_room)) || self.masters().iter().any(|one| one.master.rows.iter().any(of_a_master))
+    }
+
     pub(super) fn check_how_many_links(&self) -> Result<(), RoomRefusal> {
         let links: usize = self.iter().map(|one| one.room.links()).sum();
         if links > MAX_LINKS { Err(RoomRefusal::TooManyLinks) } else { Ok(()) }
