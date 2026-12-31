@@ -48,6 +48,7 @@ pub mod room_fade_state;
 pub mod room_company;
 mod room_sensors;
 pub mod rooms_state;
+pub mod master_switches_state;
 pub mod night_state;
 
 pub use adapter_state::{

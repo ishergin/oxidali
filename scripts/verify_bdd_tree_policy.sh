@@ -23,6 +23,7 @@ allowed_top_level = {
     "hcl",
     "input_devices",
     "rules",
+    "master_switches",
     "mqtt_home_assistant",
     "operations",
     "persistence",

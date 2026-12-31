@@ -17,6 +17,7 @@ pub mod room_fade;
 pub mod rooms;
 pub mod health;
 pub mod json_command;
+pub mod master_switches;
 pub mod memory_luminaire;
 pub mod operation_dispatch;
 pub mod operations;

@@ -75,6 +75,20 @@ impl RoomLight {
         self.lit_in(column, sight, |row| !row.held_by.has_neighbours())
     }
 
+    fn rows_that_show_the_way(&self) -> impl Iterator<Item = &Row> {
+        self.rows.iter().filter(|row| row.night.is_some() && !row.held_by.has_neighbours())
+    }
+
+    #[must_use]
+    pub fn lit_to_show_the_way(&self, sight: &Sight) -> Vec<TimedCommand> {
+        Self { rows: self.rows_that_show_the_way().cloned().collect(), off_order: self.off_order }.turned_on(Column::Night, sight)
+    }
+
+    #[must_use]
+    pub fn nightlights_dark_yet(&self, sight: &Sight) -> Vec<RoomTarget> {
+        self.rows_that_show_the_way().filter(|row| row.is_nightlight && !row.light.is_lit(sight)).map(|row| row.target).collect()
+    }
+
     #[must_use]
     pub fn lit_alone(&self, target: RoomTarget, column: Column) -> Vec<TimedCommand> {
         self.told_alone(target, |row| row.level(column).map(Some))

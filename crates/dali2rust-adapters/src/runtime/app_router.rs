@@ -29,6 +29,7 @@ use dali2rust_api::http::handlers::commissioning::{
     CommissioningAddressChangeHandler, CommissioningIdentifyHandler, CommissioningReplacementHandler,
     CommissioningStepHandler,
 };
+use dali2rust_api::http::handlers::master_switches::{MasterSwitchesHandler, MasterSwitchesRoute};
 use dali2rust_api::http::handlers::memory_luminaire::PhysicalDeviceMemoryLuminaireHandler;
 use dali2rust_api::http::handlers::physical_devices::{
     AdapterDiscoveryRunsHandler, PhysicalDeviceAttributeReadsHandler,
@@ -353,6 +354,7 @@ pub(super) fn build_app_router(
     let builder = wire_input_device_keys(builder, bus, registry, &parts.rules.keys);
     let builder = wire_rules(builder, bus, &parts.rules);
     let builder = wire_night(wire_rooms(builder, bus, &parts.rooms), bus, &parts.rooms);
+    let builder = wire_master_switches(builder, bus, &parts.rooms);
     let builder = wire_room_fade(builder, bus, (&parts.rooms, &parts.room_fade), &op_read);
     let builder = wire_settings_and_lamps(builder, bus, registry, (&redundancy_read, &presence));
     let builder = wire_cluster_records(builder, bus, &registry.cluster, (&cluster_info, &relay, &cluster_lamps));
@@ -775,6 +777,21 @@ const NIGHT_ROUTES: [(RouteKey, NightRoute); 5] = [
     (RouteKey::NightEnd, NightRoute::End),
     (RouteKey::RedundancyNight, NightRoute::ForThePeer),
 ];
+
+const MASTER_SWITCHES_ROUTES: [(RouteKey, MasterSwitchesRoute); 6] = [
+    (RouteKey::MasterSwitchesList, MasterSwitchesRoute::List),
+    (RouteKey::MasterSwitchCreate, MasterSwitchesRoute::Create),
+    (RouteKey::MasterSwitchGet, MasterSwitchesRoute::Get),
+    (RouteKey::MasterSwitchPut, MasterSwitchesRoute::Put),
+    (RouteKey::MasterSwitchDelete, MasterSwitchesRoute::Delete),
+    (RouteKey::MasterSwitchTurn, MasterSwitchesRoute::Turn),
+];
+
+#[inline(never)]
+fn wire_master_switches(builder: AppBuilder, bus: &HttpBusDispatch, state: &RoomsHttpState) -> AppBuilder {
+    let handler = |route| Box::new(MasterSwitchesHandler::new(api_bus_context(bus), state.clone(), route));
+    MASTER_SWITCHES_ROUTES.iter().fold(builder, |builder, (key, route)| builder.with_handler(*key, handler(*route)))
+}
 
 #[inline(never)]
 fn wire_night(builder: AppBuilder, bus: &HttpBusDispatch, state: &RoomsHttpState) -> AppBuilder {

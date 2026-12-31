@@ -61,6 +61,12 @@ Forces:
 - **A key names the room, not the lamps.** Its action says which way it works: off if lit and
   on if dark, only on, or only off. Order and pauses are followed for a key only; anything
   else changes the room in one step.
+- **A master switch is an ordered list over the table.** Its rows are rooms, lights and other
+  master switches, one deep, and each says how it goes out and how it comes on. It holds a
+  level of its own only for a light, never for a room. The executor of the rooms runs it, its
+  number lives beside the numbers of the rooms, so a key names it the way it names a room, and
+  a row that a hand touches on the way leaves the pass. What the lamps were before they went
+  out is remembered for the lamp and not for the switch, in memory only.
 - **A fade is a property of the lamp, set for a whole room.** The page of a room writes the
   fade time, the extended fade time and the fade rate into every lamp it has, once, as an
   operation with a result per lamp. The room keeps no copy: the lamps are asked what they
@@ -79,6 +85,8 @@ Forces:
   does not fit an activation either.
 - *A DALI scene per room and time of day.* Sixteen scenes for the whole bus, a write into
   every gear for each change of a number, and no way for a cluster channel to take part.
+- *A master switch as a rule.* The order, the pauses and the way back are the same pass a room
+  needs, and a rule would have to be rewritten for every room that is added.
 - *One HCL curve for brightness and colour.* It is right for a room that is lit and wrong for
   a room that has just been lit: at three in the morning the hour says nothing about whether
   anybody sleeps.

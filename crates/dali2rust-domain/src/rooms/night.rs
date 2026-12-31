@@ -42,6 +42,24 @@ pub struct Turned {
     pub by: NightCause,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Begun {
+    pub house: bool,
+    pub rooms: RoomSet,
+}
+
+impl Begun {
+    #[must_use]
+    pub const fn is_nothing(&self) -> bool {
+        !self.house && self.rooms.is_empty()
+    }
+
+    #[must_use]
+    pub fn without(self, rooms: RoomSet, is_the_house: bool) -> Self {
+        if is_the_house { Self::default() } else { Self { rooms: self.rooms.without(rooms), ..self } }
+    }
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct Night {
     plan: NightPlan,

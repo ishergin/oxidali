@@ -72,13 +72,19 @@ impl Clock for SkippingClock {
 
 pub struct SettableClock {
     now_ms: AtomicU64,
+    ms_a_reading: AtomicU64,
 }
 
 impl SettableClock {
     pub const fn at(now_ms: u64) -> Self {
         Self {
             now_ms: AtomicU64::new(now_ms),
+            ms_a_reading: AtomicU64::new(0),
         }
+    }
+
+    pub fn runs_on(&self, ms_a_reading: u64) {
+        self.ms_a_reading.store(ms_a_reading, Ordering::SeqCst);
     }
 
     pub fn set(&self, now_ms: u64) {
@@ -88,7 +94,7 @@ impl SettableClock {
 
 impl Clock for SettableClock {
     fn monotonic_ms(&self) -> u64 {
-        self.now_ms.load(Ordering::SeqCst)
+        self.now_ms.fetch_add(self.ms_a_reading.load(Ordering::SeqCst), Ordering::SeqCst)
     }
 }
 

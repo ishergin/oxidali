@@ -5,6 +5,7 @@ use dali2rust_domain::dali::dev103::{button_filter, instance_type, magnitude_fil
 use dali2rust_domain::key_actions::standin::{standin_of, with_standin};
 use dali2rust_domain::key_actions::{action_bytes, action_chunks, KeyCommands, KeyEffect, KeyStep, KeyVerb, MAX_KEY_STEPS, MAX_KEY_TARGETS};
 use dali2rust_domain::registry::HaPublishReadPort;
+use dali2rust_domain::rooms::masters::FIRST_MASTER_ID;
 use dali2rust_platform::slice_store::{SliceKey, SliceStore};
 use dali2rust_test_support::write_slice;
 
@@ -743,6 +744,18 @@ fn a_verb_of_a_newer_build_leaves_its_key_the_ordinary_action_and_the_others_the
     let store = booted(&slices);
     assert_eq!(store.key_rooms(), [(at(OLD, 2, PRESS), IN_THE_BATH)]);
     assert_eq!(store.key_action(&at(OLD, 1, PRESS)), Some(toggle(2)));
+}
+
+#[test]
+fn a_key_of_a_master_switch_is_kept_with_a_verb_an_older_firmware_does_not_know() {
+    let of_the_floor = KeyRoom { room_id: FIRST_MASTER_ID, verb: RoomVerb::Off };
+    let slices = ProbeStore::default();
+    let store = store_with_a_button(OLD);
+    save_for(&store, at(OLD, 1, PRESS), of_the_floor);
+    store.flush_dirty_slices(&slices);
+    let kept = decode_key_actions(&slices.load(SliceKey::KeyActions).expect("written")).expect("read");
+    assert_eq!(kept.rooms.iter().map(|room| (room.room_id, RoomVerb::from_code(room.verb))).collect::<Vec<_>>(), [(FIRST_MASTER_ID, None)]);
+    assert_eq!(booted(&slices).key_rooms(), [(at(OLD, 1, PRESS), of_the_floor)]);
 }
 
 #[test]

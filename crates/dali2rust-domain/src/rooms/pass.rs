@@ -180,10 +180,12 @@ impl RoomLight {
 
     #[must_use]
     pub fn turned_off_by_a_sensor(&self, sight: &Sight, with_nightlights: bool) -> Vec<TimedCommand> {
+        self.told_to_go_out(sight, |row| (with_nightlights || !row.is_nightlight) && !row.held_by.has_neighbours())
+    }
+
+    fn told_to_go_out(&self, sight: &Sight, goes_out: impl Fn(&Row) -> bool) -> Vec<TimedCommand> {
         let mut series = Series::default();
-        let is_alone = |row: &Row| !row.held_by.has_neighbours();
-        let wanted = move |row: &Row| (with_nightlights || !row.is_nightlight) && is_alone(row) && row.light.may_be_lit(sight);
-        self.in_off_order(wanted).for_each(|(_, row)| series.now(row.light, None));
+        self.in_off_order(|row| goes_out(row) && row.light.may_be_lit(sight)).for_each(|(_, row)| series.now(row.light, None));
         series.commands
     }
 
@@ -204,9 +206,19 @@ impl RoomLight {
 
     #[must_use]
     pub fn turned_off_for_the_night(&self, sight: &Sight) -> Vec<TimedCommand> {
+        self.all_told_to_go_out(sight, |row| !row.is_nightlight)
+    }
+
+    #[must_use]
+    pub fn turned_off_by_a_master(&self, sight: &Sight, nightlights: &[RoomTarget], in_any_case: bool) -> Vec<TimedCommand> {
+        let goes_out = |row: &Row| (!row.is_nightlight || nightlights.contains(&row.target)) && !row.held_by.has_neighbours();
+        if in_any_case { self.all_told_to_go_out(sight, goes_out) } else { self.told_to_go_out(sight, goes_out) }
+    }
+
+    fn all_told_to_go_out(&self, sight: &Sight, goes_out: impl Fn(&Row) -> bool) -> Vec<TimedCommand> {
         let mut series = Series::default();
         for may_be_lit in [true, false] {
-            let wanted = move |row: &Row| !row.is_nightlight && row.light.may_be_lit(sight) == may_be_lit;
+            let wanted = |row: &Row| goes_out(row) && row.light.may_be_lit(sight) == may_be_lit;
             self.in_off_order(wanted).for_each(|(_, row)| series.now(row.light, None));
         }
         series.commands

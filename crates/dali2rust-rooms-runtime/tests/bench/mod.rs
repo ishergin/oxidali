@@ -1,4 +1,4 @@
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::RecvTimeoutError;
 use std::sync::Arc;
 use std::time::Duration;
@@ -15,6 +15,7 @@ use dali2rust_contracts::msg::{
 use dali2rust_contracts::{CORRELATION_NONE, SOURCE_ID_UNSPECIFIED};
 use dali2rust_domain::dali::dev103::ButtonEvent;
 use dali2rust_domain::key_actions::KeyGesture;
+use dali2rust_domain::rooms::masters::{master_bytes, Master};
 use dali2rust_domain::rooms::together::ComesOnWith;
 use dali2rust_domain::rooms::{room_bytes, room_chunks, AdapterLamps, LampSet, Room, RoomLamp, RoomLamps, RoomLampsReadPort, RoomRow, RoomTarget, RoomsReadPort, Sight};
 use dali2rust_platform::wall_clock::WallClock;
@@ -23,6 +24,7 @@ use dali2rust_test_support::{publish_queued, recv_confirmation_for, try_wait_unt
 
 use crate::support::{self, RoomKeys, SeenLight, Sun};
 
+pub mod masters;
 pub mod sensing;
 
 pub const DEADLINE: Duration = Duration::from_secs(5);
@@ -79,6 +81,7 @@ pub struct Bench {
     confirmations: BusSubscriberRx,
     pub news: BusSubscriberRx,
     next: u64,
+    told: AtomicUsize,
 }
 
 pub const fn lamp(id: u8) -> RoomTarget {
@@ -104,6 +107,7 @@ pub fn told(command: &BusCommandPayload) -> String {
     };
     let level = |setpoint: &LightSetpoint| match (setpoint.power, setpoint.level) {
         (PowerState::On, Some(level)) => format!("on {level}"),
+        (PowerState::On, None) => "on".to_owned(),
         (PowerState::Off, None) => "off".to_owned(),
         other => panic!("a room says how bright it lights: {other:?}"),
     };
@@ -158,7 +162,7 @@ impl Bench {
         let wall = Arc::clone(&light.wall);
         let seams = RoomsWorkerSeams { store: Arc::clone(&store), lamps: Arc::new(Lamps), slices: Some(Arc::clone(&slices) as _), light };
         let _worker = spawn_rooms_worker(rx, publisher.clone(), seams);
-        let mut bench = Self { _host: host, publisher, store, seen, keys, sun, clock, wall, slices, commands, confirmations, news, next: 1 };
+        let mut bench = Self { _host: host, publisher, store, seen, keys, sun, clock, wall, slices, commands, confirmations, news, next: 1, told: AtomicUsize::default() };
         for (id, room) in rooms {
             bench.save(*id, room);
         }
@@ -194,6 +198,27 @@ impl Bench {
         self.done();
     }
 
+    pub fn save_master(&mut self, id: u8, master: &Master) {
+        self.commit_master(id, master);
+        self.done();
+    }
+
+    pub fn commit_master(&self, room_id: u8, master: &Master) {
+        let bytes = master_bytes(master);
+        for (chunk_index, bytes) in room_chunks(&bytes) {
+            self.send(RoomStageCommand { chunk_index, bytes });
+        }
+        let seen_revision = self.store.rooms_table().rooms.master(room_id).map(Master::revision);
+        let total_len = u16::try_from(bytes.len()).expect("a master within its limit");
+        self.send(RoomCommitCommand { room_id, total_len, revision: master.revision(), seen_revision });
+    }
+
+    pub fn is_refused(&mut self, reason: &str) {
+        let answer = recv_confirmation_for(&self.confirmations, self.next, DEADLINE);
+        assert_eq!(answer.confirmation.error.as_ref().expect("an error").message.as_str(), reason);
+        self.next += 1;
+    }
+
     pub fn bind(&self, instance_number: u8, room_id: u8, verb: RoomVerb) {
         let event = if verb.dims() { ButtonEvent::LongPressStart } else { ButtonEvent::ShortPress };
         let gesture = KeyGesture::Button(event).code();
@@ -210,6 +235,10 @@ impl Bench {
     }
 
     pub fn event(&self, event: impl Into<BusEventPayload>) {
+        let event = event.into();
+        if matches!(&event, BusEventPayload::DaliInputEventObservedEvent(told) if told.typed == InputEventKind::Button) {
+            self.told.fetch_add(1, Ordering::Relaxed);
+        }
         let envelope = event_envelope(SOURCE_ID_UNSPECIFIED, CORRELATION_NONE, 0, None, event);
         publish_queued(&self.publisher, BusChannel::Events, BusFrame::event(envelope));
     }
@@ -245,10 +274,18 @@ impl Bench {
         self.changed(IDLE_LAMP, RuntimeSource::Rooms, SetpointDimensions::default());
     }
 
+    pub fn runs_on(&self, ms_a_reading: u64) {
+        self.clock.runs_on(ms_a_reading);
+    }
+
+    pub fn goes_on_unheard(&self, after_ms: u64) {
+        self.clock.set(START + after_ms);
+    }
+
     pub fn has_heard_everything(&self) {
-        let before = self.keys.reads.load(Ordering::Relaxed);
         self.press(NO_KEY);
-        assert!(try_wait_until(|| self.keys.reads.load(Ordering::Relaxed) > before, DEADLINE), "the worker hears no more");
+        let told = self.told.load(Ordering::Relaxed);
+        assert!(try_wait_until(|| self.keys.heard.load(Ordering::Acquire) >= told, DEADLINE), "the worker hears no more");
     }
 
     pub fn looks_at(&self, after_ms: u64) {
@@ -300,6 +337,13 @@ impl Bench {
                 assert_eq!(command.meta.origin, Origin::Rooms);
                 Some(told(&command.payload))
             }
+            _ => None,
+        }
+    }
+
+    pub fn next_soon(&self) -> Option<String> {
+        match self.commands.recv_timeout(QUIET) {
+            Ok(BusFrame::Command(command)) => Some(told(&command.payload)),
             _ => None,
         }
     }

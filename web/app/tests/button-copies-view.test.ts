@@ -38,7 +38,7 @@ test('a strip counts the buttons, not their keys', () => {
   assert.deepEqual([leftTitle([one]), leftTitle([one, missing])], ['1 button still switches a deleted room', '2 buttons still switch a deleted room'])
 })
 
-const heldBy = (part: Partial<KeyRow>): KeyRow => ({ instance: 0, gesture: 'short_press', action: null, room: null, events_ready: true, without_controller: null, rules: [], ...part })
+const heldBy = (part: Partial<KeyRow>): KeyRow => ({ instance: 0, gesture: 'short_press', action: null, room: null, master: null, events_ready: true, without_controller: null, rules: [], ...part })
 const ownDeed = { same: false, simpler: false, outdated: false, unknown_lamp: false, action: { repeats: false, condition: { kind: 'always' as const }, lit: [], dark: [] } }
 
 test('a key is written only while it still leads the same room the same way', () => {

@@ -102,18 +102,13 @@ impl RoomsHandler {
     fn write(&self, rooms: &Rooms, room_id: u8, room: Room, seen_revision: Option<u32>) -> Answer {
         let (bytes, revision) = (room_bytes(&room), room.revision());
         rooms.with(room_id, room.clone(), &self.state.lamps()).map_err(|refusal| refused(&refusal))?;
-        let corr = self.bus.correlation.next_id();
-        let total_len = u16::try_from(bytes.len()).unwrap_or(u16::MAX);
-        let commit = self.bus.frame(corr, RoomCommitCommand { room_id, total_len, revision, seen_revision });
-        let stages = room_chunks(&bytes).map(|(chunk_index, bytes)| self.bus.frame(corr, RoomStageCommand { chunk_index, bytes }));
-        let frames = stages.chain(std::iter::once(commit)).collect();
-        publish_series_and_wait_for_success(&self.bus.publisher, &self.bus.slots, self.bus.timeout_ms, corr, frames)
+        commit(&self.bus, room_id, &bytes, (revision, seen_revision))
             .map_err(|answer| self.explained(answer, room_id, room, seen_revision))?;
         self.shown(room_id)
     }
 
     fn explained(&self, answer: HttpResponse, room_id: u8, room: Room, seen_revision: Option<u32>) -> HttpResponse {
-        if !REFUSED_BY_THE_TABLE.contains(&answer.status) {
+        if !is_refused_by_the_table(&answer) {
             return answer;
         }
         let table = self.state.table();
@@ -136,10 +131,27 @@ impl RoomsHandler {
     }
 
     fn told(&self, command: impl Into<BusCommandPayload>) -> Result<(), HttpResponse> {
-        let corr = self.bus.correlation.next_id();
-        let frame = self.bus.frame(corr, command.into());
-        dispatch_and_wait_for_success(&self.bus.publisher, &self.bus.slots, corr, self.bus.timeout_ms, frame)
+        tell(&self.bus, command)
     }
+}
+
+pub(super) fn tell(bus: &ApiBusContext, command: impl Into<BusCommandPayload>) -> Result<(), HttpResponse> {
+    let corr = bus.correlation.next_id();
+    let frame = bus.frame(corr, command.into());
+    dispatch_and_wait_for_success(&bus.publisher, &bus.slots, corr, bus.timeout_ms, frame)
+}
+
+pub(super) fn commit(bus: &ApiBusContext, room_id: u8, bytes: &[u8], (revision, seen_revision): (u32, Option<u32>)) -> Result<(), HttpResponse> {
+    let corr = bus.correlation.next_id();
+    let total_len = u16::try_from(bytes.len()).unwrap_or(u16::MAX);
+    let commit = bus.frame(corr, RoomCommitCommand { room_id, total_len, revision, seen_revision });
+    let stages = room_chunks(bytes).map(|(chunk_index, bytes)| bus.frame(corr, RoomStageCommand { chunk_index, bytes }));
+    let frames = stages.chain(std::iter::once(commit)).collect();
+    publish_series_and_wait_for_success(&bus.publisher, &bus.slots, bus.timeout_ms, corr, frames)
+}
+
+pub(super) fn is_refused_by_the_table(answer: &HttpResponse) -> bool {
+    REFUSED_BY_THE_TABLE.contains(&answer.status)
 }
 
 pub(super) fn read_table(state: &RoomsHttpState) -> Result<Arc<RoomsTable>, HttpResponse> {
@@ -165,18 +177,21 @@ fn wrong_field(field: String) -> HttpResponse {
 }
 
 pub(super) fn refused(refusal: &RoomRefusal) -> HttpResponse {
-    let code = refusal.code();
+    let message = if let RoomRefusal::Field(field) = refusal { field } else { refusal.name() };
+    refusal_told((refusal.code(), message), refusal.field(), |body| name_what_is_in_the_way(refusal, body))
+}
+
+pub(super) fn refusal_told((code, message): (ErrorCode, &str), field: Option<String>, names: impl FnOnce(&mut Value)) -> HttpResponse {
     let status = match code {
         ErrorCode::NotFound => return json_err(404, code.rest_name()),
         ErrorCode::InvalidValue => 422,
         _ => 409,
     };
-    let message = if let RoomRefusal::Field(field) = refusal { field } else { refusal.name() };
     let mut body = json!({ "error": code.rest_name(), "message": message });
-    if let Some(field) = refusal.field() {
+    if let Some(field) = field {
         body["field"] = json!(field);
     }
-    name_what_is_in_the_way(refusal, &mut body);
+    names(&mut body);
     HttpResponse::json(status, serialize_or_log(&body))
 }
 

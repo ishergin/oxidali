@@ -56,6 +56,7 @@ impl Executor {
         } else if self.require(command) {
             let (lights, _) = self.lights_of(dim.target);
             self.asked.note(lights, true, now_ms + READ_LATER_MS);
+            self.masters.sees_a_step(lights, true);
         }
     }
 

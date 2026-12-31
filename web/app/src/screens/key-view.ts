@@ -483,7 +483,7 @@ export function ownRows(rows: readonly KeyRow[]): KeyRow[] {
     const alone = row.without_controller
     if (!alone?.action) return []
     const own = { ...alone, same: false, simpler: false, outdated: false }
-    return [{ ...row, action: null, room: null, rules: [], events_ready: true, without_controller: own }]
+    return [{ ...row, action: null, room: null, master: null, rules: [], events_ready: true, without_controller: own }]
   })
 }
 

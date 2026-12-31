@@ -14,6 +14,7 @@ use dali2rust_domain::key_actions::save::{ask, opened_at, opens, KeyEvents, List
 use dali2rust_domain::key_actions::standin::{adopted, gesture_of, standin_in, standin_of, Standin};
 use dali2rust_domain::key_actions::{action_from, KeyAction, KeyActionsReadPort, KeyEffect, KeyGesture, KeyRoomsReadPort, KeyTarget, MAX_KEY_ACTIONS};
 use dali2rust_domain::registry::MAX_ADAPTERS;
+use dali2rust_domain::rooms::masters::is_a_master_id;
 use dali2rust_platform::slice_store::StoreError;
 
 use super::buttons::{DeviceKey, Homecoming};
@@ -39,6 +40,7 @@ pub(crate) const SAVE_DROPPED: &str = "key_save_dropped";
 const KEY_ACTION_REFUSED: &str = "key_action_refused";
 pub(crate) const KEY_INDICATORS_FULL: &str = "key_indicators_full";
 const KEY_INDICATOR_REFUSED: &str = "key_indicator_refused";
+const STORED_VERBS_OF_MASTERS: u8 = 64;
 
 type Rows = BTreeMap<KeyAddress, KeyRow>;
 type Indicators = BTreeMap<KeyPlace, KeyIndicator>;
@@ -579,7 +581,7 @@ pub(crate) fn persistable_snapshot(inner: &Inner) -> PersistableKeyActionsSlice 
     PersistableKeyActionsSlice {
         keys: rows.iter().map(|(key, row)| stored_row(key, row)).collect(),
         indicators: indicators.iter().map(|(place, indicator)| stored_indicator(place, indicator)).collect(),
-        rooms: rooms_of(rows).map(|(key, room)| PersistableKeyRoom { key, room_id: room.room_id, verb: room.verb.code() }).collect(),
+        rooms: rooms_of(rows).map(|(key, room)| PersistableKeyRoom { key, room_id: room.room_id, verb: stored_verb(&room) }).collect(),
     }
 }
 
@@ -609,8 +611,14 @@ fn decode_what_is_known(bytes: &[u8]) -> Result<PersistableKeyActionsSlice, Slic
         .or_else(|whole| decode_versioned_slice(bytes, version).map(without_indicators).map_err(|_| whole))
 }
 
+const fn stored_verb(room: &KeyRoom) -> u8 {
+    let from = if is_a_master_id(room.room_id) { STORED_VERBS_OF_MASTERS } else { 0 };
+    from + room.verb.code()
+}
+
 fn room_of(stored: &PersistableKeyRoom) -> Option<KeyRoom> {
-    Some(KeyRoom { room_id: stored.room_id, verb: RoomVerb::from_code(stored.verb)? })
+    let code = if is_a_master_id(stored.room_id) { stored.verb.checked_sub(STORED_VERBS_OF_MASTERS)? } else { stored.verb };
+    Some(KeyRoom { room_id: stored.room_id, verb: RoomVerb::from_code(code)? })
 }
 
 fn are_possible(rooms: &[PersistableKeyRoom], keys: &[PersistableKeyAction]) -> bool {
