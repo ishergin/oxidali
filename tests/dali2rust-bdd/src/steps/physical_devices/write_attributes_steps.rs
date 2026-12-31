@@ -312,6 +312,8 @@ async fn given_extended_fade_write_byte_script(world: &mut DaliWorld, byte: Stri
 
 fn script_extended_fade_write(mock: &MockDaliTransport, byte: u8) {
     mock.clear();
+    let held = standard_frame(TEST_SHORT_ADDRESS, StandardCommand::QueryExtendedFadeTime);
+    mock.expect_forward_frame_with_backward(held, Some(0));
     mock.expect_forward_frame(special_frame(SpecialCommand::Dtr0(byte)));
     let set = standard_frame(TEST_SHORT_ADDRESS, StandardCommand::SetExtendedFadeTime);
     mock.expect_forward_frame(set);

@@ -76,6 +76,7 @@ REST знает три значения: `dt6_led`, `dt8_color`, `unknown`; лю
 | `firmware_update` | обновление прошивки; заканчивается перезагрузкой |
 | `button_firmware_update` | обновление прошивки кнопок DB4B по шине, вместе с получасовым испытанием; единственный тип, который можно отменить |
 | `policy_apply` | запись политик отказоустойчивости в приборы |
+| `room_fade` | запись плавности во все лампы комнаты ([`../resources/rooms.md`](../resources/rooms.md)) |
 | `cluster_lamps` | состав ламп каналов этого узла: взятие свободной группы и запись членства ([`../resources/cluster-channel-lamps.md`](../resources/cluster-channel-lamps.md)) |
 | `cluster_relay` | запись части или записи кластера, переданная её узлу; исход — `result.outcome` ([`../resources/cluster-relay.md`](../resources/cluster-relay.md)) |
 

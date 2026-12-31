@@ -71,22 +71,14 @@ impl RoomsHandler {
         if let Some(room) = self.state.room(id) {
             return Ok(json_stream_dto(room));
         }
-        self.read_table()?;
+        read_table(&self.state)?;
         Err(refused(&RoomRefusal::Unknown))
-    }
-
-    fn read_table(&self) -> Result<Arc<RoomsTable>, HttpResponse> {
-        let table = self.state.table();
-        if table.trouble == Some(RoomsTrouble::Unreadable) {
-            return Err(json_err(503, ErrorCode::StoreFailed.rest_name()));
-        }
-        Ok(table)
     }
 
     fn create(&self, body: &[u8]) -> Answer {
         let body = parse_body_object(body, &["name"], &["id", "revision", "off_order", "pause_ms", "rows", "night", "keys"])?;
         let room = parse_new_room(&body).map_err(wrong_field)?;
-        let table = self.read_table()?;
+        let table = read_table(&self.state)?;
         let id = table.rooms.free_id(|id| self.state.is_led_to(id)).map_err(|refusal| refused(&refusal))?;
         self.write(&table.rooms, id, room, None)
     }
@@ -94,7 +86,7 @@ impl RoomsHandler {
     fn put(&self, id: u8, body: &[u8]) -> Answer {
         let body = parse_body_object(body, &["revision", "name", "off_order", "pause_ms", "rows", "night"], &["id", "keys"])?;
         let save = parse_room_save(&body).map_err(wrong_field)?;
-        let table = self.read_table()?;
+        let table = read_table(&self.state)?;
         table.rooms.check_seen(id, Some(save.revision)).map_err(|refusal| refused(&refusal))?;
         self.write(&table.rooms, id, save.room, Some(save.revision))
     }
@@ -125,7 +117,7 @@ impl RoomsHandler {
     fn delete(&self, room_id: u8, body: &[u8]) -> Answer {
         let body = parse_body_object(body, &["revision"], &[])?;
         let seen_revision = parse_seen_revision(&body).map_err(wrong_field)?;
-        let table = self.read_table()?;
+        let table = read_table(&self.state)?;
         table.rooms.check_seen(room_id, Some(seen_revision)).map_err(|refusal| refused(&refusal))?;
         let keys = self.state.keys_of(room_id);
         self.told(RoomDeleteCommand { room_id, seen_revision })?;
@@ -143,7 +135,15 @@ impl RoomsHandler {
     }
 }
 
-fn room_id(params: &HashMap<String, String>) -> Result<u8, HttpResponse> {
+pub(super) fn read_table(state: &RoomsHttpState) -> Result<Arc<RoomsTable>, HttpResponse> {
+    let table = state.table();
+    if table.trouble == Some(RoomsTrouble::Unreadable) {
+        return Err(json_err(503, ErrorCode::StoreFailed.rest_name()));
+    }
+    Ok(table)
+}
+
+pub(super) fn room_id(params: &HashMap<String, String>) -> Result<u8, HttpResponse> {
     let id = parse_resource_id_param(params, "room_id", u16::from(LAST_ROOM_ID))?;
     is_a_room_id(id).then_some(id).ok_or_else(|| json_err(400, ErrorCode::InvalidResourceId.rest_name()))
 }
@@ -157,7 +157,7 @@ fn wrong_field(field: String) -> HttpResponse {
     refused(&RoomRefusal::Field(field))
 }
 
-fn refused(refusal: &RoomRefusal) -> HttpResponse {
+pub(super) fn refused(refusal: &RoomRefusal) -> HttpResponse {
     let code = refusal.code();
     let status = match code {
         ErrorCode::NotFound => return json_err(404, code.rest_name()),

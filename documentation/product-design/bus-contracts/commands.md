@@ -65,6 +65,7 @@
 | Бит расписания HCL | `HclScheduleEnableCommand` | registry worker | правила (`hcl.enable` / `hcl.disable`) | подтверждение; его никто не ждёт |
 | Home Assistant | `HomeAssistantDiscoveryPublishCommand`, `MqttPublishCommand` | MQTT bridge | HTTP; правила (`mqtt.publish`) | `202` + операция; без ответа |
 | Правила | `RuleStageCommand`, `RuleCommitCommand`, `RuleEnableCommand`, `RuleRunCommand` | rules worker | HTTP | `202` + операция `config_write`; включение — ожидание ревизии |
+| Плавность комнаты | `RoomFadeExecuteCommand` (комната, значения: каждое задано или «как есть») | apply orchestrator | HTTP | `202` + операция `room_fade`; открывает её HTTP |
 | Комнаты | `RoomStageCommand`, `RoomCommitCommand`, `RoomDeleteCommand`, `RoomKeyChoiceCommand` | rooms worker | HTTP | подтверждение запроса |
 | Свет комнаты | `RoomLightCommand` | rooms worker | правила (`room(…)`) | — |
 | Ночь комнат | `NightSettingsSetCommand`, `NightTurnCommand` (начать или закончить: дом, комната с ведомыми или маска комнат) | rooms worker | HTTP, движок правил, MQTT | подтверждение запроса |
@@ -211,6 +212,7 @@ Volatile runtime-состояние меняют только `RegistryRuntimeUp
 | `attribute_write` | `DaliWriteAttributesCommand` с `signals_operation = true`, `DaliWriteMemoryLuminaireCommand` |
 | `group_apply` / `scene_apply` | `GroupApplyExecuteCommand` / `SceneApplyExecuteCommand` → ячейки `DaliProgram*Command` |
 | `policy_apply` | `PolicyApplyExecuteCommand` → ячейки `DaliWriteAttributesCommand` с `signals_operation = false` |
+| `room_fade` | `RoomFadeExecuteCommand` → `DaliWriteAttributesCommand` на лампу, с `signals_operation = false` |
 | `commissioning_identify` | `DaliIdentifyDeviceCommand`, `Dali103IdentifyCommand` |
 | `commissioning_address_change` | `DaliAddressingCommand`, `Dali103CommissionCommand` |
 | `commissioning_replace_device` | `DaliReplaceDeviceCommand` |

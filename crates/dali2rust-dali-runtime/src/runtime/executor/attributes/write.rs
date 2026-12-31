@@ -1,6 +1,8 @@
 use super::*;
+use super::fade::write_fade;
 use super::level_colour::{store_level, POWER_ON, SYSTEM_FAILURE};
 use crate::runtime::executor::helpers::{VERIFY_CONTENDED_MESSAGE, VERIFY_FAILED_MESSAGE};
+use dali2rust_contracts::msg::{ErrorCode, FadeWrite, NO_EXTENDED_FADE_TIME};
 use dali2rust_domain::dali::commands::DaliResponse;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -46,7 +48,8 @@ pub struct WriteAttributesExecution {
 
 impl WriteAttributesExecution {
     pub fn failing_a_refusal(mut self, refusal_fails: bool) -> Self {
-        if refusal_fails && self.refused && self.error.is_none() {
+        let outranks = |error: SemanticDaliError| error.code() == ErrorCode::UnsupportedCapability;
+        if refusal_fails && self.refused && self.error.is_none_or(outranks) {
             self.error = Some(SemanticDaliError::OperationFailed(VERIFY_FAILED_MESSAGE));
         }
         self
@@ -79,9 +82,19 @@ pub(super) struct WriteTally {
     unanswered: bool,
     contended: bool,
     refused: bool,
+    left_out: bool,
+    held_back: bool,
 }
 
 impl WriteTally {
+    pub(super) fn hold_back_the_fade_time(&mut self) {
+        self.held_back = true;
+    }
+
+    pub(super) fn leave_out_the_extended_fade(&mut self) {
+        self.left_out = true;
+    }
+
     pub(super) fn proved(&mut self, read_back: ReadBack) -> Option<u8> {
         match read_back {
             ReadBack::Proved(value) => Some(value),
@@ -104,7 +117,9 @@ impl WriteTally {
         let unconfirmed = if self.contended {
             Some(VERIFY_CONTENDED_MESSAGE)
         } else {
-            self.unanswered.then_some(VERIFY_UNANSWERED_MESSAGE)
+            let held_back = self.held_back.then_some(VERIFY_FAILED_MESSAGE);
+            let left_out = self.left_out.then_some(NO_EXTENDED_FADE_TIME);
+            self.unanswered.then_some(VERIFY_UNANSWERED_MESSAGE).or(held_back).or(left_out)
         };
         WriteAttributesExecution {
             confirmed: self.confirmed,
@@ -114,7 +129,7 @@ impl WriteTally {
     }
 }
 
-fn answer_bits(response: DaliResponse, bits: impl FnOnce(u8) -> u8) -> DaliResponse {
+pub(super) fn answer_bits(response: DaliResponse, bits: impl FnOnce(u8) -> u8) -> DaliResponse {
     match response {
         DaliResponse::Answer(byte) => DaliResponse::Answer(bits(byte)),
         silent_or_violating => silent_or_violating,
@@ -167,14 +182,11 @@ fn apply_short_attribute_writes(
     (dimming_curve, switching): (Option<u8>, Dt7SwitchingWrite),
 ) -> Result<(), SemanticDaliError> {
     let address = dali_short_address(short_address)?;
-    if let Some(error) = write_fade_params(controller, address, tally, fade_time_ms, fade_rate) {
-        return Err(error);
-    }
+    write_fade(controller, address, tally, &FadeWrite { fade_time_ms, extended_fade_time_ms, fade_rate })?;
     if let Some(error) = write_levels(controller, address, tally, levels) {
         return Err(error);
     }
     write_min_max_levels(controller, address, tally, min_max_levels)?;
-    write_extended_fade_time(controller, address, tally, extended_fade_time_ms)?;
     write_tc_limits(controller, address, &mut tally.confirmed, tc_limits_mirek)?;
     write_dimming_curve(controller, address, tally, dimming_curve)?;
     write_switching(controller, address, tally, switching)
@@ -350,41 +362,6 @@ fn write_level_bound(
     };
     let verify = |c: &mut _| send_standard_response(c, address, query);
     send_dtr0_config_accepted(controller, address, dtr0, set, verify)
-}
-
-fn write_fade_params(
-    controller: &mut impl DaliApplicationController,
-    address: DaliAddress,
-    tally: &mut WriteTally,
-    fade_time_ms: Option<u32>,
-    fade_rate: Option<u8>,
-) -> Option<SemanticDaliError> {
-    if let Some(ms) = fade_time_ms {
-        let dtr0 = fade_time_dtr0_from_ms(ms);
-        let verify = |c: &mut _| {
-            let both = send_standard_response(c, address, StandardCommand::QueryFadeTimeFadeRate)?;
-            Ok(answer_bits(both, |b| b >> 4))
-        };
-        match send_dtr0_config_verified(controller, address, dtr0, StandardCommand::SetFadeTime, verify) {
-            Err(error) => return Some(error),
-            Ok(read_back) => {
-                if let Some(code) = tally.proved(read_back) {
-                    tally.confirmed.fade_time_ms = Some(fade_time_ms_from_dtr0(code));
-                }
-            }
-        }
-    }
-    if let Some(rate) = fade_rate {
-        let verify = |c: &mut _| {
-            let both = send_standard_response(c, address, StandardCommand::QueryFadeTimeFadeRate)?;
-            Ok(answer_bits(both, |b| b & 0x0F))
-        };
-        match send_dtr0_config_verified(controller, address, rate, StandardCommand::SetFadeRate, verify) {
-            Err(error) => return Some(error),
-            Ok(read_back) => tally.confirmed.fade_rate = tally.proved(read_back),
-        }
-    }
-    None
 }
 
 fn write_levels(

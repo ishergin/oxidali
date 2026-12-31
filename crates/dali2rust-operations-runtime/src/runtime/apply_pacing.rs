@@ -14,7 +14,9 @@ use log::warn;
 use super::apply_orchestrator_worker::ApplyWorker;
 
 pub(crate) const CELL_OUTCOME_TIMEOUT_MS: u64 = 5_000;
-const SKIP_BATCH: usize = 8;
+pub(crate) const OUTCOME_TIMEOUT: &str = "outcome_timeout";
+pub const PREEMPT_RETRIES: u8 = 16;
+pub(crate) const SKIP_BATCH: usize = 8;
 const INGRESS_BACKOFF_MS: [u64; 10] = [0, 25, 50, 100, 150, 200, 250, 250, 250, 250];
 
 #[derive(Debug, Default)]
@@ -57,6 +59,7 @@ pub(crate) type Failure = Option<(ErrorCode, String)>;
 pub(crate) trait PacedCell: Copy {
     const OUTCOME_EVENT: &'static str;
     const SKIP: ErrorCode;
+    const YIELDS: u8 = 0;
 
     fn is_bound(&self) -> bool;
     fn program_command(&self, run: &RunState<'_>) -> CommandEnvelope;
@@ -67,6 +70,9 @@ pub(crate) trait PacedCell: Copy {
         message: &str,
     ) -> EventEnvelope;
     fn match_outcome(&self, ev: &EventEnvelope) -> Option<Option<(ErrorCode, String)>>;
+    fn left_after(&self, _outcome: &EventEnvelope) -> Self {
+        *self
+    }
     fn describe(&self) -> String;
 }
 
@@ -118,7 +124,7 @@ impl<'a> RunState<'a> {
         Self { registry_adapter_id, ..*self }
     }
 
-    fn operation_is_terminal(&self) -> bool {
+    pub(crate) fn operation_is_terminal(&self) -> bool {
         self.operations
             .operation_status(self.operation_key)
             .is_some_and(|status| {
@@ -229,7 +235,20 @@ fn wait_skip_loopbacks<C: PacedCell>(run: &RunState<'_>, cells: &[C]) -> CellWai
     }
 }
 
-fn pace_one_cell<C: PacedCell>(run: &RunState<'_>, cell: C) -> CellWait {
+pub(crate) fn pace_one_cell<C: PacedCell>(run: &RunState<'_>, cell: C) -> CellWait {
+    let mut left = cell;
+    for _ in 0..C::YIELDS {
+        match pace_until_an_outcome(run, &mut left) {
+            CellWait::Done { hard_error: Some((ErrorCode::Preempted, _)) } => {
+                run.counters.cell_retries.fetch_add(1, Ordering::Relaxed);
+            }
+            ended => return ended,
+        }
+    }
+    pace_until_an_outcome(run, &mut left)
+}
+
+fn pace_until_an_outcome<C: PacedCell>(run: &RunState<'_>, cell: &mut C) -> CellWait {
     for attempt in 0..2 {
         if attempt > 0 {
             run.counters.cell_retries.fetch_add(1, Ordering::Relaxed);
@@ -237,7 +256,7 @@ fn pace_one_cell<C: PacedCell>(run: &RunState<'_>, cell: C) -> CellWait {
         let command = cell.program_command(run);
         run.counters.cells_published.fetch_add(1, Ordering::Relaxed);
         if !publish_with_backoff(run, BusChannel::Commands, BusFrame::command(command)) {
-            return synthesize_failed_outcome(run, cell, "cell_ingress_overload");
+            return synthesize_failed_outcome(run, *cell, "cell_ingress_overload");
         }
         match wait_for_cell_outcome(run, cell) {
             CellWait::TimedOut => {
@@ -247,12 +266,12 @@ fn pace_one_cell<C: PacedCell>(run: &RunState<'_>, cell: C) -> CellWait {
             done => return done,
         }
     }
-    synthesize_failed_outcome(run, cell, "outcome_timeout")
+    synthesize_failed_outcome(run, *cell, OUTCOME_TIMEOUT)
 }
 
 fn synthesize_failed_outcome<C: PacedCell>(
     run: &RunState<'_>,
-    cell: C,
+    mut cell: C,
     message: &'static str,
 ) -> CellWait {
     let outcome = cell.synthetic_outcome(run, ErrorCode::ExecutionFailed, message);
@@ -262,7 +281,7 @@ fn synthesize_failed_outcome<C: PacedCell>(
             cell.describe()
         );
     }
-    match wait_for_cell_outcome(run, cell) {
+    match wait_for_cell_outcome(run, &mut cell) {
         CellWait::Aborted(cause) => CellWait::Aborted(cause),
         _ => CellWait::Done {
             hard_error: Some((ErrorCode::ExecutionFailed, message.to_string())),
@@ -270,7 +289,7 @@ fn synthesize_failed_outcome<C: PacedCell>(
     }
 }
 
-fn wait_for_cell_outcome<C: PacedCell>(run: &RunState<'_>, cell: C) -> CellWait {
+fn wait_for_cell_outcome<C: PacedCell>(run: &RunState<'_>, cell: &mut C) -> CellWait {
     let mut hard_error: Option<(ErrorCode, String)> = None;
     let wait_deadline = Instant::now() + Duration::from_millis(CELL_OUTCOME_TIMEOUT_MS);
     let wait = pump_events_until(run, wait_deadline, |ev| {
@@ -281,6 +300,7 @@ fn wait_for_cell_outcome<C: PacedCell>(run: &RunState<'_>, cell: C) -> CellWait 
             return WaitStep::Continue;
         };
         hard_error = outcome_error;
+        *cell = cell.left_after(ev);
         WaitStep::Done
     });
     match wait {
@@ -364,6 +384,7 @@ pub const APPLY_ORCHESTRATOR_REQUIRED_EVENTS: &[&str] = &[
     "DaliGroupMembershipProgrammedEvent",
     "DaliSceneProgrammedEvent",
     "DaliAttributesWrittenEvent",
+    "RoomFadeOutcomeEvent",
 ];
 
 pub(crate) fn publish_with_backoff(run: &RunState<'_>, channel: BusChannel, frame: BusFrame) -> bool {

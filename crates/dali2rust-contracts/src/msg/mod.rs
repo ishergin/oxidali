@@ -134,7 +134,7 @@ pub use commands::{
 pub use commands::DaliBusHealthProbeCommand;
 pub use commands::{
     ClusterLampsExecuteCommand, ClusterLampsUpdateCommand, ClusterPlacementUpdateCommand, DaliGroupPresenceProbeCommand, DaliLampPowerReadCommand, KeyIndicatorCommitCommand, KeyOwnStateSetCommand,
-    RoomCommitCommand, RoomDeleteCommand, RoomKeyChoiceCommand, RoomKeysForgetCommand, RoomLightCommand, RoomStageCommand,
+    FadeWrite, NO_EXTENDED_FADE_TIME, RoomCommitCommand, RoomDeleteCommand, RoomFadeExecuteCommand, RoomKeyChoiceCommand, RoomKeysForgetCommand, RoomLightCommand, RoomStageCommand,
     NightAdoptCommand, NightSettingsSetCommand, NightTurnCommand,
     HomeAssistantDeviceMovedCommand,
 };
@@ -157,7 +157,7 @@ pub use commands::{
 pub use events::{
     ClusterCommandHintEvent, ClusterInputEventObservedEvent, ClusterLampsCommittedEvent, ClusterLampsProgressEvent,
     ClusterRelayOutcomeEvent, ClusterSettingsChangedEvent, ClusterStateChangedEvent, DaliGroupPresenceProbedEvent, DaliLampPowerReadEvent, KeyIndicatorChangedEvent, NightChangedEvent,
-    DaliStopFadeAppliedEvent,
+    DaliStopFadeAppliedEvent, RoomFadeExtended, RoomFadeLight, RoomFadeOutcomeEvent,
 };
 pub use events::DaliSettingsChangedEvent;
 pub use events::{

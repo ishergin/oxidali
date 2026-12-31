@@ -13,7 +13,7 @@
 
 | Поверхность | Форма |
 |---|---|
-| Ответ HTTP с ошибкой | `{"error": "<code>"}`, иногда с `"message"`. Плоская строка, а не объект. Парсер правил добавляет `line` / `column`, таблица комнат — `field`, `lamp`, `room_id`, `limit` ([`../resources/rooms.md`](../resources/rooms.md)). |
+| Ответ HTTP с ошибкой | `{"error": "<code>"}`, иногда с `"message"`. Плоская строка, а не объект. Парсер правил добавляет `line` / `column`, таблица комнат — `field`, `lamp`, `room_id`, `limit`, их плавность — `field`, `least`, `most` ([`../resources/rooms.md`](../resources/rooms.md)). |
 | Тело подтверждения диагностических `/dali/*` | Своя форма — [`../resources/diagnostic-dali.md`](../resources/diagnostic-dali.md) §Ответ. |
 | Терминальная операция (`GET /operations/{id}`, канал WS `operations`) | `error: {code, message}`. `code` — из словаря ниже, `message` называет конкретную причину (`adapter_disabled`, `controller_passive`, `rule_set_conflict`, `below_device_minimum`, `transport_unsupported_24bit`, имя шага прошивки, …) и полезен оператору. |
 | Состояние света (`state.error`) | `{code}` без текста. Доезжает только `device_absent` — [`state-contracts.md`](state-contracts.md) §`RuntimeObservation`. |
@@ -70,6 +70,7 @@
 | `device_absent` | На short address ничего нет: гир не ответил на `QUERY CONTROL GEAR PRESENT` за весь бюджет переспросов или замолчал посреди чтения ([`09`](../../../architecture/09-dali-protocol-rules.md) §Reading answers). Отдельно от транспортных отказов, потому что действия оператора противоположны. |
 | `verify_failed` | Read-back проверенной записи ответил другим значением: запись не принята. |
 | `verify_unanswered` | Read-back остался без ответа: взяла ли запись — неизвестно; подозрение на сам запрос (опкод или переменная, которых у устройства нет). |
+| `unsupported_capability`, `no_extended_fade_time` | У прибора нет extended fade time: ни оно, ни нулевой fade time ему не записаны ([`../resources/physical-devices.md`](../resources/physical-devices.md)). |
 | `verify_contended` | Read-back получил нарушающий ответ — обычно на одно окно ответили несколько приборов; это ответ, а не чужой кадр ([ADR-020](../../../architecture/decisions/ADR-020-violating-backward-frame-is-an-answer.md)), и подтвердить запись нечем. В `memory-luminaire` тот же код ставит и состязание на шине: занятая шина, коллизия, чужой кадр в обмене или указатель, сдвинутый чужим кадром ([`../resources/physical-devices.md`](../resources/physical-devices.md) §`PATCH …/memory-luminaire`). Если повторяется, искать дубль адреса или другого мастера на линии. |
 | `read_contended` | Нарушающий ответ при чтении — обычно несколько приборов разом, а не чужой кадр — во время скана или в шаге `memory-luminaire`, не дошедшем до своей записи; в этом шаге тот же код ставит и состязание на шине: занятая шина, коллизия, чужой кадр в обмене или указатель, сдвинутый чужим кадром ([`../resources/physical-devices.md`](../resources/physical-devices.md) §`PATCH …/memory-luminaire`). Шаг ничего не записал; если повторяется, искать дубль адреса или другого мастера на линии. |
 | `vl_unbound` | Строка apply/лампа без привязки. |

@@ -47,6 +47,7 @@ mod dt6;
 mod dt7;
 mod dt8;
 mod extended;
+mod fade;
 mod level_colour;
 mod outcomes;
 mod scene_colours;
@@ -68,7 +69,7 @@ use dt8::{
 };
 #[cfg(test)]
 use dt8::read_dt8_dim_level_trio;
-use extended::{read_extended_snapshot, write_extended_fade_time, ExtendedReadSnapshot};
+use extended::{read_extended_snapshot, ExtendedReadSnapshot};
 #[cfg(test)]
 use extended::{extended_fade_time_byte_from_ms, extended_fade_time_ms_from_byte};
 pub use outcomes::{classify_read_abort, AttributeReadOutcomes, AttributeReadSection};

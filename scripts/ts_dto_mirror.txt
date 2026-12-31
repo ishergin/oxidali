@@ -107,6 +107,7 @@ KeyPlaceDto KeyAddress
 KeyRoomDto KeyRoom
 KeyStepDto KeyStep
 LampElsewhereDto RoomLampElsewhere
+LampFadeDto LampFade
 LampMarkDto ClusterPartLampMark
 LevelRequest DaliLevelRequest
 LuminaireMaintenanceDto LuminaireMaintenance
@@ -128,6 +129,7 @@ ObservedValueDto ObservedValue
 OperationGroupApplyOutcomeView GroupApplyOutcome
 OperationPolicyApplyOutcomeView PolicyApplyOutcome
 OperationRestoredSlicesView RestoredSlices
+OperationRoomFadeOutcomeView RoomFadeOutcome
 OperationSceneApplyOutcomeView SceneApplyOutcome
 OperationTrackerDto OperationTrackerCounters
 OperationView Operation
@@ -155,6 +157,7 @@ RestoreScopeRequest RestoredSlices
 RgbBody Rgb
 RgbDto Rgb
 RoomDto Room
+RoomFadeDto RoomFade
 RoomKeyDto RoomKey
 RoomNightDto RoomNight
 RoomRowDto RoomRowRead

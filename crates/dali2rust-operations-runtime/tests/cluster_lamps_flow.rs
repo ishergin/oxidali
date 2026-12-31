@@ -23,8 +23,8 @@ use dali2rust_operations_runtime::{
     OperationTrackerCounters, OperationTrackerHttpRead, OperationTrackerInner, APPLY_ORCHESTRATOR_HANDLED_COMMANDS,
     APPLY_ORCHESTRATOR_HANDLED_EVENTS, OPERATION_TRACKER_HANDLED_COMMANDS, OPERATION_TRACKER_HANDLED_EVENTS,
 };
-use dali2rust_operations_runtime::runtime::cluster_lamps::PROBE_PREEMPT_RETRIES;
-use dali2rust_test_support::wait_until;
+use dali2rust_operations_runtime::runtime::apply_pacing::PREEMPT_RETRIES;
+use dali2rust_test_support::{wait_until, HeldRoomFade};
 
 const ADAPTER: u8 = 0;
 const CHANNEL: u8 = 5;
@@ -203,6 +203,7 @@ fn spawn(world: World) -> Harness {
         operations: Arc::new(OperationTrackerHttpRead(Arc::clone(&tracker))),
         lamps: Arc::new(stub.clone()),
         wire: Arc::new(stub.clone()),
+        fades: Arc::new(HeldRoomFade::default()),
         counters: Arc::clone(&orchestrator),
     };
     let _ = spawn_apply_orchestrator_worker(orch_cmd, orch_ev, ports);
@@ -343,7 +344,7 @@ fn a_preempted_probe_is_asked_again_and_the_group_is_taken_once_it_answers() {
 
 #[test]
 fn a_probe_preempted_beyond_its_retries_takes_nothing_and_says_the_group_is_unknown() {
-    let preempts = usize::from(PROBE_PREEMPT_RETRIES) + 1;
+    let preempts = usize::from(PREEMPT_RETRIES) + 1;
     let harness = spawn(World { presence: vec![(0, GroupPresence::Preempted); preempts], ..World::default() });
     let view = run(&harness, 9110, LAMPS, false);
     assert_eq!(view.status, "failed", "{view:?}");
