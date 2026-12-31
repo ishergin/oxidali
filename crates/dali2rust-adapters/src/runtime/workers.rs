@@ -811,7 +811,7 @@ fn spawn_bridge_and_display(
 }
 
 fn spawn_service_workers(
-    inputs: ServiceInputs,
+    inputs: Box<ServiceInputs>,
     observed_rx: std::sync::mpsc::Receiver<dali2rust_platform::dali::ObservedItem>,
     display_seams: DisplaySeams,
     beats: &RedundancyBeats,
@@ -819,7 +819,7 @@ fn spawn_service_workers(
     let ServiceInputs {
         channels, publisher, bus_id, adapter_count, registry_store: orchestrator_store, slots,
         hardware_display, hcl, poller, interactive, sniffer_tap, rules, transfer, persisted, cluster_wire, ..
-    } = inputs;
+    } = *inputs;
     let (cmd, ev, conf) = (channels.operation_cmd, channels.operation_ev, channels.operation_conf);
     let (apply_cmd, apply_ev) = (channels.apply_cmd, channels.apply_ev);
     let ops = OperationsChannels { cmd, ev, conf, apply_cmd, apply_ev };
@@ -903,7 +903,7 @@ pub(crate) struct OtaWorkerDeps {
 
 pub(crate) fn spawn_bus_workers<T: DaliTransport + Send + 'static>(
     transport: Arc<Mutex<T>>,
-    inputs: WorkerSpawnInputs,
+    inputs: Box<WorkerSpawnInputs>,
 ) -> (SpawnedWorkers, RuntimeCounterHandles) {
     let wire = wire_seams(&transport, inputs.bus_unit_identity);
     inputs.registry.store.install_bus_unit_sink(Arc::clone(&wire.arbitration));
@@ -979,7 +979,8 @@ fn wire_sources(registry: &Arc<RegistryStore>, rules: &RulesWorkerDeps, update: 
 }
 
 impl WorkerSpawnInputs {
-    fn split(self) -> (PipelineInputs, ServiceInputs) {
+    #[inline(never)]
+    fn split(self: Box<Self>) -> (PipelineInputs, Box<ServiceInputs>) {
         let registry_store = Arc::clone(&self.registry.store);
         let adapter_count = self.registry.adapter_count;
         let transfer = TransferSeams {
@@ -995,7 +996,7 @@ impl WorkerSpawnInputs {
                 correlation: self.correlation,
                 sources: wire_sources(&registry_store, &self.rules, &self.button_update),
             },
-            ServiceInputs {
+            Box::new(ServiceInputs {
                 bus_id: self.wiring.bus_id,
                 publisher: self.wiring.publisher,
                 slots: self.wiring.slots,
@@ -1017,7 +1018,7 @@ impl WorkerSpawnInputs {
                 persisted: self.persisted,
                 cluster_presence: self.cluster_presence,
                 cluster_wire: self.cluster_wire,
-            },
+            }),
         )
     }
 }
@@ -1088,7 +1089,7 @@ fn display_seams_from(inputs: &ServiceInputs, wire: &WireSeams) -> DisplaySeams 
 }
 
 fn finish_spawn(
-    mut inputs: ServiceInputs,
+    mut inputs: Box<ServiceInputs>,
     wire: WireSeams,
     pipeline: PipelineWorkers,
     mqtt: Option<std::thread::JoinHandle<()>>,
