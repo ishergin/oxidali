@@ -53,7 +53,8 @@ fn reach_of(effect: &Effect) -> Option<Reach> {
         | Effect::SceneApply { .. }
         | Effect::ClusterLight { .. }
         | Effect::ClusterScene { .. }
-        | Effect::RoomLight { .. } => Some(Reach::Unnamed),
+        | Effect::RoomLight { .. }
+        | Effect::MasterSwitch { .. } => Some(Reach::Unnamed),
         _ => None,
     }
 }

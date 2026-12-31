@@ -20,7 +20,7 @@ use dali2rust_domain::rooms::Rooms;
 use dali2rust_platform::liveness::LivenessBeat;
 use dali2rust_rules_model::{InputRef, LightTarget, NightVerb, RoomRef, RoomSwitch};
 
-use crate::runtime::engine::{room_id, Effect, WorldSnapshot};
+use crate::runtime::engine::{master_id, room_id, Effect, WorldSnapshot};
 use crate::runtime::worker::{publish_signal, RulesWorkerCounters};
 use setpoints::cluster_verb;
 pub(crate) use targets::scope_of;
@@ -118,7 +118,8 @@ impl EffectExecutor<'_> {
                 self.state_effect(effect, corr)
             }
             Effect::ClusterLight { .. } | Effect::ClusterScene { .. } => self.cluster_effect(effect),
-            Effect::RoomLight { room, verb } => self.room_light((room, *verb), &snapshot.night.table.rooms, corr),
+            Effect::RoomLight { room, verb } => self.room_light(room_id(&snapshot.night.table.rooms, room), *verb, corr),
+            Effect::MasterSwitch { master, verb } => self.room_light(master_id(&snapshot.night.table.rooms, master), *verb, corr),
             Effect::NightTurn { verb, room } => self.night_turn((*verb, room.as_ref()), &snapshot.night.table.rooms, corr),
         }
     }
@@ -132,8 +133,8 @@ impl EffectExecutor<'_> {
         scope.is_some_and(|scope| self.publish(corr, NightTurnCommand { begins, scope }))
     }
 
-    fn room_light(&self, (room, verb): (&RoomRef, RoomSwitch), rooms: &Rooms, corr: u64) -> bool {
-        let Some(room_id) = room_id(rooms, room) else { return false };
+    fn room_light(&self, led: Option<u8>, verb: RoomSwitch, corr: u64) -> bool {
+        let Some(room_id) = led else { return false };
         let verb = match verb {
             RoomSwitch::On => RoomVerb::On,
             RoomSwitch::Off => RoomVerb::Off,

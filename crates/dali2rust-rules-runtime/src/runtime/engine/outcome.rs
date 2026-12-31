@@ -74,6 +74,7 @@ pub enum Effect {
     },
     RoomLight { room: RoomRef, verb: RoomSwitch },
     NightTurn { verb: NightVerb, room: Option<RoomRef> },
+    MasterSwitch { master: RoomRef, verb: RoomSwitch },
 }
 
 #[derive(Debug, Clone, PartialEq)]

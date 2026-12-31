@@ -233,6 +233,22 @@ fn what_the_rule_did_itself_ends_no_question_of_its_own() {
 }
 
 #[test]
+fn a_room_or_a_master_switch_the_rule_turned_itself_ends_no_question_of_its_own() {
+    for (turns, pending) in [("room(1).on()", 1), ("master(1).on()", 1), ("night.start()", 0)] {
+        let rule = "rule \"key\" cooldown 0ms { when input(dev=5, inst=0) is press do {turns} group(3).toggle() }";
+        let mut eng = engine(&rule.replace("{turns}", turns));
+        let line = |now_ms| {
+            let group = GroupState { power_known: false, ..group(3, false, 0b110) };
+            seen(now_ms, vec![unread(LAMP), unread(OTHER)]).with_view(|view| view.groups = vec![group])
+        };
+        assert_eq!(pressed(&mut eng, &line(0)), []);
+        assert_eq!(eng.counters().continuations_pending, 1);
+        told(&mut eng, commanded(LAMP, Commander::PerhapsThisRule), &line(20));
+        assert_eq!(eng.counters().continuations_pending, pending, "{turns}");
+    }
+}
+
+#[test]
 fn the_second_press_outlives_the_command_of_the_first() {
     let mut eng = engine(TOGGLE);
     let unknown = |now_ms| seen(now_ms, vec![unread(LAMP)]);

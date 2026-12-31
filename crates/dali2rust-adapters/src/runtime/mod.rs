@@ -27,6 +27,7 @@ use dali2rust_platform::dali::DaliTransport;
 use dali2rust_platform::slice_store::SliceStore;
 use dali2rust_redundancy_runtime::{PersistedConfigMark, WakeOnPersistSliceStore};
 pub use dali2rust_registry_runtime::RegistryStore;
+use dali2rust_domain::rooms::masters::{LightOfMasters, MasterLightReadPort};
 use dali2rust_domain::rooms::RoomSightReadPort;
 use dali2rust_rooms_runtime::{spawn_rooms_worker, RoomLightSeams, RoomsStore, RoomsWorkerSeams};
 use dali2rust_views::http::rooms_state::RoomsHttpState;
@@ -223,6 +224,17 @@ fn room_sight(store: &Arc<RegistryStore>, seams: &ClusterSeams) -> Arc<dyn RoomS
     Arc::new(http_bridges::RoomSightBridge { store: Arc::clone(store), info })
 }
 
+fn light_of_masters(booted: &BootedStack, seams: &ClusterSeams) -> Arc<dyn MasterLightReadPort> {
+    let store = &booted.diagnostics_store;
+    let rooms = Arc::clone(&booted.rooms_store) as _;
+    Arc::new(LightOfMasters { rooms, lamps: Arc::clone(store) as _, sight: room_sight(store, seams) })
+}
+
+fn mqtt_slice(booted: &BootedStack, seams: &ClusterSeams) -> Option<workers::MqttSlice> {
+    let deps = booted.mqtt.lock().expect("mqtt wiring lock").take()?;
+    Some(workers::MqttSlice { deps, cluster: mqtt_cluster_ports(booted, seams), masters: light_of_masters(booted, seams) })
+}
+
 fn room_light_seams(booted: &BootedStack, rest: &PostBootOptions, sight: Arc<dyn RoomSightReadPort>) -> RoomLightSeams {
     RoomLightSeams {
         keys: Arc::clone(&booted.diagnostics_store) as _,
@@ -358,7 +370,7 @@ fn worker_inputs(
         interactive: Arc::clone(&booted.interactive),
         sniffer_tap: Arc::clone(&booted.ws.tap),
         ws_counters: Arc::clone(booted.ws.hub.counters()),
-        mqtt: booted.mqtt.lock().expect("mqtt wiring lock").take().map(|deps| (deps, mqtt_cluster_ports(booted, cluster))),
+        mqtt: mqtt_slice(booted, cluster),
         mqtt_counters: Arc::clone(&booted.mqtt_counters),
         rules: rules_worker_deps(booted, cluster),
         correlation: Arc::clone(&booted.scheduling.poller.correlation),

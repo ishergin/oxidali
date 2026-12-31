@@ -548,6 +548,7 @@ fn spawn_bridge_on(
             key_lights: Arc::clone(&key_lights) as _,
             rooms: Arc::clone(&night) as _,
             night: Arc::clone(&night) as _,
+            masters: Arc::clone(&night) as _,
             cluster,
         },
     );

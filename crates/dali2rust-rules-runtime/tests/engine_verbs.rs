@@ -142,6 +142,8 @@ fn room_verbs() -> Vec<(&'static str, Effect)> {
         ("room(\"Hall\").on()", named(RoomSwitch::On)),
         ("room(\"Hall\").off()", named(RoomSwitch::Off)),
         ("room(32).toggle()", Effect::RoomLight { room: RoomRef::Number(32), verb: RoomSwitch::Toggle }),
+        ("master(\"House\").off()", Effect::MasterSwitch { master: RoomRef::Name("House".into()), verb: RoomSwitch::Off }),
+        ("master(8).toggle()", Effect::MasterSwitch { master: RoomRef::Number(8), verb: RoomSwitch::Toggle }),
         ("night.start()", Effect::NightTurn { verb: NightVerb::Start, room: None }),
         ("night.end(room(\"Hall\"))", Effect::NightTurn { verb: NightVerb::End, room: Some(RoomRef::Name("Hall".into())) }),
     ]
