@@ -1,5 +1,6 @@
 mod support;
 
+use std::ops::RangeInclusive;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
@@ -10,13 +11,12 @@ use dali2rust_test_support::{remains_false_for, wait_until};
 use support::{button_press_frame, enabled_settings, spawn_bridge, Harness, StubHaReadPort, StubSettings};
 
 const WAIT: Duration = Duration::from_secs(8);
-const STEP: Duration = Duration::from_millis(10);
 const BROKER_LATENCY: Duration = Duration::from_millis(40);
 const PAUSE_AFTER_ONE_STATE_MS: u32 = 160;
-const SENDING_AND_PAUSE: Duration = Duration::from_millis(200);
-const SLIDER_STEPS: u8 = 60;
-const BRIGHTEST: u8 = 254;
-const FIRST_AND_LAST: u128 = 2;
+const THREE_SENDINGS_AND_TWO_PAUSES: Duration = Duration::from_millis(440);
+const SLIDER_WAY: [(u8, u8); 3] = [(1, 20), (21, 40), (41, 60)];
+const SUPERSEDED: u32 = 57;
+const LONGEST_PAUSE_MS: u32 = 1_000;
 const LAMP: u8 = 1;
 const LAMP_STATE: &str = "dali/ctl1/a0/vl/1/state";
 const GROUP: u8 = 3;
@@ -52,29 +52,28 @@ fn levels(h: &Harness) -> Vec<u64> {
     h.mock.published_on(LAMP_STATE).iter().filter_map(brightness_of).collect()
 }
 
+fn move_the_slider(h: &Harness, levels: RangeInclusive<u8>) {
+    let parked = h.settings.park_worker();
+    let steps = levels.len();
+    levels.for_each(|level| h.send(h.port.runtime_frame(LAMP, level)));
+    h.carried(steps);
+    drop(parked);
+}
+
 #[test]
 fn a_slider_reaches_the_broker_at_the_pace_the_broker_takes_and_ends_on_its_last_level() {
     let h = connected_bridge();
     h.mock.slow_publishes(BROKER_LATENCY);
     let started = Instant::now();
-    let merged = || h.counters.bus_coalesced_total.load(Ordering::Relaxed) as usize;
-    let has_waited = || merged() > 0 && h.counters.state_oldest_peak_ms.load(Ordering::Relaxed) > 0;
-    let mut level = 0;
-    while level < SLIDER_STEPS || !has_waited() && level < BRIGHTEST {
-        level += 1;
-        h.send(h.port.runtime_frame(LAMP, level));
-        assert!(remains_false_for(|| false, STEP));
+    for (from, to) in SLIDER_WAY {
+        move_the_slider(&h, from..=to);
+        wait_until(|| levels(&h).last() == Some(&u64::from(to)), WAIT);
     }
-    wait_until(|| levels(&h).last() == Some(&u64::from(level)), WAIT);
 
-    let allowed = started.elapsed().as_nanos() / SENDING_AND_PAUSE.as_nanos() + FIRST_AND_LAST;
-    let told = levels(&h);
-    assert!(told.len() > 1, "the lamp's way is shown while it moves: {told:?}");
-    assert!(told.len() as u128 <= allowed, "a fifth of the time is spent on sending: {told:?}");
-    assert!(told.is_sorted(), "{told:?}");
+    assert_eq!(levels(&h), SLIDER_WAY.map(|(_, to)| u64::from(to)), "the lamp's way is shown while it moves");
+    assert!(started.elapsed() >= THREE_SENDINGS_AND_TWO_PAUSES, "a fifth of the time is spent on sending");
     assert!(h.counters.state_pause_ms.load(Ordering::Relaxed) >= PAUSE_AFTER_ONE_STATE_MS);
-    assert!(has_waited(), "a merged change waited");
-    assert!(merged() + told.len() <= usize::from(level), "{} superseded, {} told", merged(), told.len());
+    assert_eq!(h.counters.bus_coalesced_total.load(Ordering::Relaxed), SUPERSEDED);
 }
 
 #[test]
@@ -116,6 +115,7 @@ fn a_state_the_broker_refused_is_sent_again_without_a_new_change() {
     h.send(h.port.runtime_frame(LAMP, 40));
     wait_until(|| h.counters.publish_failures_total.load(Ordering::Relaxed) == 1, WAIT);
     wait_until(|| levels(&h) == [40], WAIT);
+    assert!(h.counters.state_oldest_peak_ms.load(Ordering::Relaxed) >= LONGEST_PAUSE_MS, "it waited since it was refused");
 }
 
 fn lit_group(level: u8) -> HaGroupView {
