@@ -2,8 +2,8 @@
 
 Что должно произойти в каждом случае, обычном и сбойном, к какому этапу он относится и какой
 сценарий это доказывает. Лампы, которые горят вместе с другой комнатой, —
-[`cases-together.md`](cases-together.md); мастера, Home Assistant, пара контроллеров и порядок —
-[`cases-house.md`](cases-house.md).
+[`cases-together.md`](cases-together.md); мастер-выключатели — [`cases-masters.md`](cases-masters.md);
+Home Assistant, пара контроллеров и порядок — [`cases-house.md`](cases-house.md).
 
 Границы: как модуль устроен — [`README.md`](README.md); что входит в этапы —
 [`../../roadmap.md`](../../roadmap.md) §R20; префиксы сценариев —

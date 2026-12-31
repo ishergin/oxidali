@@ -1,5 +1,6 @@
 use dali2rust_contracts::msg::{ErrorCode, KeyRoom};
 
+use super::masters::{is_a_master_id, HeldMaster};
 use super::night::NightSettings;
 use super::sensors::MAX_MQTT_SENSORS;
 use super::together::link_field;
@@ -27,6 +28,7 @@ pub struct HeldRoom {
 pub struct Rooms {
     held: Vec<HeldRoom>,
     night: NightSettings,
+    pub(super) masters: Vec<HeldMaster>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -113,7 +115,7 @@ impl RoomRefusal {
 impl Rooms {
     pub fn from_held(held: Vec<HeldRoom>, night: NightSettings) -> Result<Self, String> {
         night.check().map_err(|field| format!("night.{field}"))?;
-        let rooms = held.into_iter().try_fold(Self { held: Vec::new(), night }, Self::and_then)?;
+        let rooms = held.into_iter().try_fold(Self { night, ..Self::default() }, Self::and_then)?;
         for one in &rooms.held {
             rooms.check_what_it_takes_along(one.id, &one.room).map_err(|refusal| refusal.name().to_owned())?;
         }
@@ -128,7 +130,11 @@ impl Rooms {
 
     #[must_use]
     pub fn leads_the_key(&self, led: &KeyRoom) -> bool {
-        self.room(led.room_id).is_some() || led.room_id == WHOLE_HOUSE && !self.held.is_empty()
+        match led.room_id {
+            WHOLE_HOUSE => !self.held.is_empty(),
+            id if is_a_master_id(id) => self.master(id).is_some(),
+            id => self.room(id).is_some(),
+        }
     }
 
     #[must_use]
@@ -188,9 +194,14 @@ impl Rooms {
             Ok(at) => held[at].room = room,
             Err(at) => held.insert(at, HeldRoom { id, room, lamps: LampSet::default() }),
         }
-        let after = Self { held, ..*self }.remembering(lamps);
+        let after = Self { held, ..self.clone() }.remembering(lamps);
         self.check_links(id, &after, lamps)?;
         Ok(after)
+    }
+
+    #[must_use]
+    pub fn row_of(&self, target: RoomTarget) -> Option<(u8, &RoomRow)> {
+        self.held.iter().find_map(|one| one.room.rows.iter().find(|row| row.target == target).map(|row| (one.id, row)))
     }
 
     #[must_use]
@@ -200,7 +211,9 @@ impl Rooms {
             one.room.night.leave_behind(id);
             one.room.leave_the_source(id);
         }
-        Self { held, ..*self }.remembering(lamps)
+        let mut after = Self { held, ..self.clone() };
+        after.leave_the_place(id);
+        after.remembering(lamps)
     }
 
     fn check_what_it_takes_along(&self, id: u8, room: &Room) -> Result<(), RoomRefusal> {

@@ -2135,11 +2135,14 @@ export type WithoutController = {
 
 export type KeyRoom = { room_id: number | null; verb: RoomVerb }
 
+export type KeyMaster = { master_id: number; verb: RoomVerb }
+
 export type KeyRow = {
   instance: number
   gesture: string
   action: KeyAction | null
   room: KeyRoom | null
+  master: KeyMaster | null
   events_ready: boolean
   without_controller: WithoutController | null
   rules: string[]
@@ -2156,6 +2159,7 @@ export type KeyIndicator = { instance: number; mode: KeyIndicatorMode; gesture: 
 export type KeySaveBody = {
   action?: KeyAction | null
   room?: KeyRoom
+  master?: KeyMaster
   replace?: boolean
   without_controller?: { same: boolean; action?: ButtonDeed | null }
 }

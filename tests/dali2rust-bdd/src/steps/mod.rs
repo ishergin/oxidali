@@ -36,6 +36,7 @@ pub mod room_sensor_steps;
 mod rooms_steps;
 pub mod rule_chain_steps;
 pub mod rules_steps;
+pub mod master_switches_steps;
 pub mod mqtt_steps;
 pub mod night_steps;
 pub mod lamp_mask_steps;

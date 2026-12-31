@@ -289,6 +289,11 @@ impl Executor {
         self.watch.of(room).is_some_and(|watched| watched.presence.is_half_lit())
     }
 
+    pub(super) fn levels_before_every_half(&self) -> Levels {
+        let halved = self.watch.rooms.iter().filter_map(|watched| watched.presence.levels_before_the_half());
+        halved.fold(Levels::default(), |all, levels| all.or(levels.clone()))
+    }
+
     pub(super) fn is_lit_beyond_the_nightlights(&mut self, seen: &Seen) -> bool {
         let minds_nightlights = self.watch.of(seen.room).is_some_and(|watched| watched.presence.minds_nightlights());
         seen.light.glow(&seen.sight, minds_nightlights) == Glow::Lit
@@ -337,6 +342,7 @@ impl Executor {
         let is_the_same_press = self.leaving.takes(leaves, event, now_ms);
         if leaves {
             self.passes.stop_lighting();
+            self.masters.stop_lighting();
             self.holds.put_all_aside();
             self.a_good_night_moved(WHOLE_HOUSE, now_ms);
             self.the_company_goes_dark(WHOLE_HOUSE, now_ms);

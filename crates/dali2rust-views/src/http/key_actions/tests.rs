@@ -138,6 +138,7 @@ fn a_room_and_what_the_save_says_about_it_are_read() {
     let refused = [
         (json!({ "room_id": 0, "verb": "toggle" }), "room.room_id"),
         (json!({ "room_id": 33, "verb": "toggle" }), "room.room_id"),
+        (json!({ "room_id": 101, "verb": "toggle" }), "room.room_id"),
         (json!({ "room_id": 2, "verb": "dim" }), "room.verb"),
         (json!({ "room_id": 2, "verb": "blink" }), "room.verb"),
         (json!({ "room_id": 2 }), "room.verb"),
@@ -149,6 +150,38 @@ fn a_room_and_what_the_save_says_about_it_are_read() {
     assert_eq!(of(json!({ "room": null }), SHORT), Err("action".to_owned()));
     assert_eq!(of(json!({ "action": null, "replace": "yes" }), SHORT), Err("replace".to_owned()));
     assert_eq!(of(json!({ "action": null, "node": 300 }), SHORT), Err("node".to_owned()));
+}
+
+#[test]
+fn a_master_switch_is_read_beside_the_room_and_not_together_with_it() {
+    let of = |body: Value| parse_key_save(body.as_object().expect("an object"), SHORT);
+    for (name, verb) in ROOM_VERBS {
+        let read = of(json!({ "master": { "master_id": 8, "verb": name } }));
+        let led = matches!(verb, RoomVerb::Toggle | RoomVerb::On | RoomVerb::Off).then_some(KeyRoom { room_id: 108, verb });
+        assert_eq!(read.map(|save| save.room), led.map(Some).ok_or_else(|| "master.verb".to_owned()), "{name}");
+    }
+    let refused = [
+        (json!({ "master_id": 0, "verb": "toggle" }), "master.master_id"),
+        (json!({ "master_id": 9, "verb": "toggle" }), "master.master_id"),
+        (json!({ "master_id": 101, "verb": "toggle" }), "master.master_id"),
+        (json!({ "master_id": null, "verb": "toggle" }), "master.master_id"),
+        (json!({ "master_id": 1 }), "master.verb"),
+        (json!({ "master_id": 1, "verb": "on", "level": 7 }), "master.level"),
+        (json!(7), "master"),
+    ];
+    for (master, field) in refused {
+        assert_eq!(of(json!({ "master": master })), Err(field.to_owned()), "{master}");
+    }
+    let both = json!({ "room": { "room_id": 2, "verb": "on" }, "master": { "master_id": 1, "verb": "on" } });
+    assert_eq!(of(both), Err("master".to_owned()));
+    let key = KeyAddress { registry_adapter_id: 0, short_address: 2, instance_number: 0, gesture: SHORT.code() };
+    for (room_id, room, master) in [(2, json!({ "room_id": 2, "verb": "off" }), Value::Null), (108, Value::Null, json!({ "master_id": 8, "verb": "off" }))] {
+        let now = KeyNow { room: Some(KeyRoom { room_id, verb: RoomVerb::Off }), ..KeyNow::default() };
+        let row = serde_json::to_value(KeyDto::new(&key, SHORT, &now, Vec::new())).expect("json");
+        assert_eq!((&row["room"], &row["master"]), (&room, &master));
+        let back = json!({ "action": null, "room": row["room"], "master": row["master"] });
+        assert_eq!(of(back).map(|save| save.room), Ok(now.room));
+    }
 }
 
 #[test]
@@ -228,6 +261,7 @@ fn widest_row() -> KeyDto {
         gesture: KeyGesture::from(ButtonEvent::LongPressRepeat).name(),
         action: Some(action),
         room: Some(KeyRoomDto { room_id: Some(32), verb: RoomVerb::UsualOn }),
+        master: Some(KeyMasterDto { master_id: 8, verb: RoomVerb::Toggle }),
         events_ready: false,
         without_controller: Some(WithoutControllerDto { same: false, simpler: false, outdated: false, unknown_lamp: false, action: Some(alone) }),
         rules: vec!["x".repeat(48); 2],

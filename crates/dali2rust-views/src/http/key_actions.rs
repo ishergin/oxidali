@@ -5,6 +5,7 @@ use dali2rust_domain::key_actions::indicator::KeyPlace;
 use dali2rust_domain::key_actions::save::KeyNow;
 use dali2rust_domain::key_actions::standin::Standin;
 use dali2rust_domain::key_actions::{KeyAction, KeyCommands, KeyEffect, KeyGesture, KeyStep, KeyTarget, KeyVerb};
+use dali2rust_domain::rooms::masters::{is_a_master_id, number_of_a_master};
 use dali2rust_domain::rooms::WHOLE_HOUSE;
 use serde::{Serialize, Serializer};
 
@@ -13,7 +14,7 @@ use super::key_indicators::KeyIndicatorDto;
 
 mod parse;
 
-pub(super) use parse::{minute, target as key_target};
+pub(super) use parse::{minute, room_verb, target as key_target};
 pub use parse::{parse_key_save, KeySave, WithoutController};
 
 const MINUTES_PER_HOUR: u16 = 60;
@@ -40,6 +41,7 @@ pub struct KeyDto {
     pub gesture: &'static str,
     pub action: Option<KeyActionDto>,
     pub room: Option<KeyRoomDto>,
+    pub master: Option<KeyMasterDto>,
     pub events_ready: bool,
     pub without_controller: Option<WithoutControllerDto>,
     pub rules: Vec<String>,
@@ -48,6 +50,13 @@ pub struct KeyDto {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 pub struct KeyRoomDto {
     pub room_id: Option<u8>,
+    #[serde(serialize_with = "verb_by_its_name")]
+    pub verb: RoomVerb,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+pub struct KeyMasterDto {
+    pub master_id: u8,
     #[serde(serialize_with = "verb_by_its_name")]
     pub verb: RoomVerb,
 }
@@ -154,7 +163,8 @@ impl KeyDto {
             instance: key.instance_number,
             gesture: gesture.name(),
             action: now.action.as_ref().map(KeyActionDto::from),
-            room: now.room.map(Into::into),
+            room: now.room.filter(|led| !is_a_master_id(led.room_id)).map(Into::into),
+            master: now.room.filter(|led| is_a_master_id(led.room_id)).map(Into::into),
             events_ready: now.events_are_ready(gesture),
             without_controller,
             rules,
@@ -172,6 +182,12 @@ impl KeyDto {
 impl From<KeyRoom> for KeyRoomDto {
     fn from(KeyRoom { room_id, verb }: KeyRoom) -> Self {
         Self { room_id: Some(room_id).filter(|id| *id != WHOLE_HOUSE), verb }
+    }
+}
+
+impl From<KeyRoom> for KeyMasterDto {
+    fn from(KeyRoom { room_id, verb }: KeyRoom) -> Self {
+        Self { master_id: number_of_a_master(room_id), verb }
     }
 }
 

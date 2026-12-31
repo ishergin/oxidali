@@ -3,7 +3,7 @@ use dali2rust_platform::slice_store::{SliceKey, SliceStore, StoreError};
 use serde::de::DeserializeOwned;
 use serde::Serialize;
 
-use stored::{StoredCompany, StoredNight, StoredRoom, StoredSensors};
+use stored::{StoredCompany, StoredMasters, StoredNight, StoredRoom, StoredSensors, StoredTail};
 
 mod stored;
 
@@ -27,12 +27,14 @@ pub(crate) fn encode(rooms: &Rooms) -> Result<Vec<u8>, StoreError> {
 }
 
 fn encoded_tail(rooms: &Rooms) -> postcard::Result<Vec<u8>> {
-    let (sensors, company) = (StoredSensors::of(rooms), StoredCompany::of(rooms));
-    match (sensors.is_empty(), company.is_empty()) {
-        (true, true) => Ok(Vec::new()),
-        (false, true) => postcard::to_allocvec(&sensors),
-        (_, false) => postcard::to_allocvec(&(sensors, company)),
-    }
+    let (sensors, company, masters) = (StoredSensors::of(rooms), StoredCompany::of(rooms), StoredMasters::of(rooms));
+    let parts = [
+        (sensors.is_empty(), postcard::to_allocvec(&sensors)?),
+        (company.is_empty(), postcard::to_allocvec(&company)?),
+        (masters.is_empty(), postcard::to_allocvec(&masters)?),
+    ];
+    let told = parts.iter().rposition(|(is_empty, _)| !is_empty).map_or(0, |last| last + 1);
+    Ok(parts.into_iter().take(told).flat_map(|(_, bytes)| bytes).collect())
 }
 
 fn decode(bytes: &[u8]) -> Result<Rooms, (RoomsTrouble, String)> {
@@ -49,8 +51,9 @@ fn table(body: &[u8]) -> Result<Rooms, String> {
     let (rooms, tail) = postcard::take_from_bytes::<Vec<StoredRoom>>(body).map_err(|error| error.to_string())?;
     let (night, tail) = next_of_the_tail::<StoredNight>(tail)?;
     let (sensors, tail) = next_of_the_tail::<StoredSensors>(tail)?;
-    let (company, _) = next_of_the_tail::<StoredCompany>(tail)?;
-    night.with(rooms, (sensors, company))
+    let (company, tail) = next_of_the_tail::<StoredCompany>(tail)?;
+    let (masters, _) = next_of_the_tail::<StoredMasters>(tail)?;
+    night.with(rooms, StoredTail { sensors, company, masters })
 }
 
 fn next_of_the_tail<T: Default + DeserializeOwned>(tail: &[u8]) -> Result<(T, &[u8]), String> {
@@ -88,6 +91,9 @@ mod tests {
         MAX_ROOM_PAUSE_MS, MAX_ROOM_ROWS,
     };
 
+    use dali2rust_domain::rooms::masters::{
+        Master, MasterNight, MasterOn, MasterRow, MasterTarget, FIRST_MASTER_ID, MAX_MASTERS, MAX_ROWS_OF_ALL_MASTERS,
+    };
     use dali2rust_domain::rooms::night::{NightBegins, NightClock, NightSettings, OwnNight, RoomSet};
     use dali2rust_domain::rooms::sensors::{
         DaliSensor, MqttSensor, RoomSensor, MAX_MQTT_SENSORS, MAX_ROOM_SENSORS, MAX_SENSOR_KEY_BYTES, MAX_SENSOR_TOPIC_BYTES,
@@ -156,9 +162,25 @@ mod tests {
         })
     }
 
+    fn with_every_master(rooms: Rooms) -> Rooms {
+        let per_master = MAX_ROWS_OF_ALL_MASTERS / MAX_MASTERS;
+        (0..MAX_MASTERS).fold(rooms, |rooms, at| {
+            let last_lamp = usize::from(MAX_ADAPTERS) * usize::from(VIRTUAL_LAMP_COUNT) - 1;
+            let row_of = |place: usize| MasterRow {
+                pause_ms: Some(MAX_ROOM_PAUSE_MS),
+                on: MasterOn::AtLevel(254),
+                ..MasterRow::of(MasterTarget::Light(row(last_lamp - at * per_master - place).target))
+            };
+            let name = format!("{at:0>MAX_ROOM_NAME_BYTES$}");
+            let master = Master { pause_ms: MAX_ROOM_PAUSE_MS, night: MasterNight::WholeHouse, rows: (0..per_master).map(row_of).collect(), ..Master::named(&name) };
+            rooms.with_master(FIRST_MASTER_ID + at as u8, master, &every_lamp()).expect("a master within the limits")
+        })
+    }
+
     #[test]
     fn the_fullest_table_fits_its_slot_and_reads_back() {
-        let rooms = with_every_link(fullest_table());
+        let rooms = with_every_master(with_every_link(fullest_table()));
+        assert_eq!(rooms.masters().iter().map(|held| held.master.rows.len()).sum::<usize>(), MAX_ROWS_OF_ALL_MASTERS);
         assert_eq!(rooms.iter().map(|held| held.room.rows.len()).sum::<usize>(), MAX_ROOM_ROWS);
         assert_eq!(rooms.iter().flat_map(|held| &held.room.rows).map(|row| row.with.others.len()).sum::<usize>(), MAX_LINKS);
         let night = NightSettings { clock: LATE, dark_minutes: 30, quiet_minutes: 240, asks_lamps: true };
@@ -241,11 +263,27 @@ mod tests {
     }
 
     #[test]
+    fn masters_stand_after_everything_else_and_an_older_table_is_read_without_them() {
+        let hall = Rooms::default().with(1, Room { rows: vec![row(0)], ..Room::named("Hall") }, &every_lamp()).expect("a room");
+        let rows = vec![MasterRow::of(MasterTarget::Room(1)), MasterRow::of(MasterTarget::Light(RoomTarget::Channel(5)))];
+        let floor = hall.with_master(FIRST_MASTER_ID, Master { rows, ..Master::named("Floor") }, &every_lamp()).expect("a master");
+        let (before, bytes) = (encode(&hall).expect("encoded"), encode(&floor).expect("encoded"));
+        assert_eq!(bytes[..before.len()], before);
+        assert_eq!(decode(&bytes).expect("decoded"), floor);
+        assert_eq!(decode(&before).expect("the older table"), hall);
+        assert_eq!(decode(&bytes[..bytes.len() - 1]).expect_err("a torn master").0, RoomsTrouble::Damaged);
+        let mut of_a_room = bytes;
+        let (no_sensors, no_links, one_master) = (1, 1, 1);
+        of_a_room[before.len() + no_sensors + no_links + one_master] = 1;
+        assert_eq!(decode(&of_a_room).expect_err("the number of a room").0, RoomsTrouble::Damaged);
+    }
+
+    #[test]
     fn a_night_that_breaks_the_rules_of_the_table_is_damaged() {
         let itself = NightBegins::ByItself(OwnNight { takes_along: RoomSet::one(1), ..OwnNight::default() });
         let held = one_room(NightBegins::default()).held().to_vec();
         let of = |night: NightBegins| StoredNight::of(&one_room(night));
-        let taken = |night: StoredNight| night.with(held.iter().map(StoredRoom::from).collect(), (StoredSensors::default(), StoredCompany::default()));
+        let taken = |night: StoredNight| night.with(held.iter().map(StoredRoom::from).collect(), StoredTail::default());
         assert_eq!(taken(of(NightBegins::ByItself(OWN))).expect("its own night"), one_room(NightBegins::ByItself(OWN)));
         let mut leads_itself = of(NightBegins::ByItself(OwnNight::default()));
         leads_itself.rooms[0].own = itself.own().copied();

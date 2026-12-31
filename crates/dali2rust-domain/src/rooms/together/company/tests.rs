@@ -224,6 +224,34 @@ fn a_light_its_own_sensors_left_goes_out_with_the_source() {
 }
 
 #[test]
+fn a_master_that_puts_the_light_out_keeps_the_sensors_of_the_source_away_as_a_hand_does() {
+    let mut house = House::led_by_the_hall(LinkTime::Always);
+    house.own_key_lights();
+    house.lights(&[NEXT_TO_IT, SHARED]);
+    house.company.is_put_out_by_a_master(BALCONY, house.now_ms);
+    house.goes_out(&[NEXT_TO_IT, SHARED]);
+    moved_by(&mut house, HALL, MovedBy::Sensors);
+    assert_eq!(house.lights(&[OF_THE_HALL]), [""; 0]);
+    house.goes_out(&[OF_THE_HALL]);
+    house.later(COMPANY_STAYS_MS);
+    moved_by(&mut house, HALL, MovedBy::Sensors);
+    assert_eq!(house.lights(&[OF_THE_HALL]), ["5 on 200"]);
+}
+
+#[test]
+fn a_master_takes_a_light_of_two_from_its_room_and_leaves_a_nightlight_to_it() {
+    for (is_nightlight, held_by) in [(false, HeldBy::Neighbours), (true, HeldBy::Both)] {
+        let mut house = House::with(RoomRow { is_nightlight, ..from(LightSource::Room(HALL), LinkTime::Always) });
+        house.lights(&[OF_THE_HALL]);
+        house.own_key_lights();
+        house.lights(&[NEXT_TO_IT, SHARED]);
+        assert_eq!(house.held_by(), HeldBy::Both);
+        house.company.is_put_out_by_a_master(BALCONY, house.now_ms);
+        assert_eq!(house.held_by(), held_by);
+    }
+}
+
+#[test]
 fn a_hand_puts_the_light_out_until_the_source_comes_on_again() {
     let mut house = House::led_by_the_hall(LinkTime::AfterSunset);
     house.lights(&[OF_THE_HALL]);

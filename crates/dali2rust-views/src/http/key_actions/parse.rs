@@ -1,10 +1,11 @@
-use dali2rust_contracts::msg::KeyRoom;
+use dali2rust_contracts::msg::{KeyRoom, RoomVerb};
 use dali2rust_domain::key_actions::room::{names_a_place, takes_a_room};
 use dali2rust_domain::key_actions::standin::Standin;
 use dali2rust_domain::key_actions::{
     KeyAction, KeyCommands, KeyEffect, KeyGesture, KeyStep, KeyTarget, KeyVerb, MINUTES_PER_DAY,
 };
-use dali2rust_domain::rooms::WHOLE_HOUSE;
+use dali2rust_domain::rooms::masters::master_id_of;
+use dali2rust_domain::rooms::{is_a_room_id, WHOLE_HOUSE};
 use serde_json::{Map, Value};
 
 use super::super::button_settings::parse_standin;
@@ -13,6 +14,7 @@ use super::{MINUTES_PER_HOUR, PLAIN_VERBS, ROOM_VERBS};
 
 const ACTION: &str = "action";
 const ROOM: &str = "room";
+const MASTER: &str = "master";
 const REPLACE: &str = "replace";
 const NODE: &str = "node";
 const WITHOUT_CONTROLLER: &str = "without_controller";
@@ -40,10 +42,7 @@ pub enum WithoutController {
 }
 
 pub fn parse_key_save(body: &Map<String, Value>, gesture: KeyGesture) -> Result<KeySave, String> {
-    let room = match body.get(ROOM) {
-        None | Some(Value::Null) => None,
-        Some(value) => Some(room(&Node::of(ROOM.to_owned(), value)?, gesture)?),
-    };
+    let room = who_leads(body, gesture)?;
     let action = match body.get(ACTION) {
         None if room.is_none() => return Err(ACTION.to_owned()),
         None | Some(Value::Null) => None,
@@ -59,20 +58,37 @@ pub fn parse_key_save(body: &Map<String, Value>, gesture: KeyGesture) -> Result<
     Ok(KeySave { action, room, replace, node, without_controller })
 }
 
+fn who_leads(body: &Map<String, Value>, gesture: KeyGesture) -> Result<Option<KeyRoom>, String> {
+    let whole = Node::body(body);
+    let room = whole.child_or_null(ROOM)?.map(|node| room(&node, gesture)).transpose()?;
+    let master = whole.child_or_null(MASTER)?.map(|node| master(&node, gesture)).transpose()?;
+    if room.is_some() && master.is_some() { Err(MASTER.to_owned()) } else { Ok(room.or(master)) }
+}
+
 fn room(node: &Node<'_>, gesture: KeyGesture) -> Result<KeyRoom, String> {
     node.only(&["room_id", "verb"])?;
-    let verb = |value: &Value| {
-        let given = value.as_str()?;
-        ROOM_VERBS.iter().find(|(name, _)| *name == given).map(|(_, verb)| *verb)
-    };
-    let room = KeyRoom { room_id: place(node)?, verb: node.read("verb", verb)? };
+    let room = KeyRoom { room_id: place(node)?, verb: node.read("verb", room_verb)? };
     let field = if names_a_place(&room) { "verb" } else { "room_id" };
     if takes_a_room(gesture, &room) { Ok(room) } else { Err(node.at(field)) }
 }
 
 fn place(node: &Node<'_>) -> Result<u8, String> {
-    let told = node.number_or_told_null("room_id")?;
-    if told == Some(WHOLE_HOUSE) { Err(node.at("room_id")) } else { Ok(told.unwrap_or(WHOLE_HOUSE)) }
+    match node.number_or_told_null("room_id")? {
+        Some(id) if !is_a_room_id(id) => Err(node.at("room_id")),
+        told => Ok(told.unwrap_or(WHOLE_HOUSE)),
+    }
+}
+
+fn master(node: &Node<'_>, gesture: KeyGesture) -> Result<KeyRoom, String> {
+    node.only(&["master_id", "verb"])?;
+    let room_id = node.read("master_id", |value| master_id_of(u8::try_from(value.as_u64()?).ok()?))?;
+    let led = KeyRoom { room_id, verb: node.read("verb", room_verb)? };
+    if takes_a_room(gesture, &led) { Ok(led) } else { Err(node.at("verb")) }
+}
+
+pub(in crate::http) fn room_verb(value: &Value) -> Option<RoomVerb> {
+    let given = value.as_str()?;
+    ROOM_VERBS.iter().find(|(name, _)| *name == given).map(|(_, verb)| *verb)
 }
 
 fn without_controller(node: &Node<'_>, gesture: KeyGesture) -> Result<WithoutController, String> {

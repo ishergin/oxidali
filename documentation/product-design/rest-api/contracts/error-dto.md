@@ -13,7 +13,7 @@
 
 | Поверхность | Форма |
 |---|---|
-| Ответ HTTP с ошибкой | `{"error": "<code>"}`, иногда с `"message"`. Плоская строка, а не объект. Парсер правил добавляет `line` / `column`, таблица комнат — `field`, `lamp`, `room_id`, `limit`, их плавность — `field`, `least`, `most` ([`../resources/rooms.md`](../resources/rooms.md)). |
+| Ответ HTTP с ошибкой | `{"error": "<code>"}`, иногда с `"message"`. Плоская строка, а не объект. Парсер правил добавляет `line` / `column`, таблица комнат — `field`, `lamp`, `room_id`, `limit`, их плавность — `field`, `least`, `most` ([`../resources/rooms.md`](../resources/rooms.md)), мастер-выключатели — `field`, `light`, `master_id`, `limit` ([`../resources/master-switches.md`](../resources/master-switches.md)). |
 | Тело подтверждения диагностических `/dali/*` | Своя форма — [`../resources/diagnostic-dali.md`](../resources/diagnostic-dali.md) §Ответ. |
 | Терминальная операция (`GET /operations/{id}`, канал WS `operations`) | `error: {code, message}`. `code` — из словаря ниже, `message` называет конкретную причину (`adapter_disabled`, `controller_passive`, `rule_set_conflict`, `below_device_minimum`, `transport_unsupported_24bit`, имя шага прошивки, …) и полезен оператору. |
 | Состояние света (`state.error`) | `{code}` без текста. Доезжает только `device_absent` — [`state-contracts.md`](state-contracts.md) §`RuntimeObservation`. |
