@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 
 import type { KeyRow, RoomKey } from '../src/api/types.js'
-import { buttonNames, copiesToClear, copiesToWrite, leftTitle, stillRefused, waitingTitle, writeEach, writeText } from '../src/screens/button-copies-view.js'
+import { buttonNames, copiesOfMasters, copiesOfRooms, copiesToClear, leftTitle, stillRefused, waitingTitle, writeEach, writeText } from '../src/screens/button-copies-view.js'
 import { keyCells } from '../src/screens/key-view.js'
 
 const PUSH_BUTTONS = [0, 1, 2, 3].map((instance_number) => ({ instance_type: 1, instance_number }))
@@ -20,33 +20,44 @@ const door = { short: 5, name: 'by the door', rows: [], cells: keyCells(PUSH_BUT
 const buttons = { devices: [door], nameOf: (short: number) => (short === 7 ? 'sofa' : null) }
 
 test('only the keys whose button holds something else wait, each with the room it leads', () => {
-  const copies = copiesToWrite([hall, bath])
+  const copies = copiesOfRooms([hall, bath])
   assert.deepEqual(copies.map(({ key: { short_address, instance }, body }) => [short_address, instance, body]), [
     [5, 0, { room: { room_id: 1, verb: 'toggle' } }],
     [5, 2, { room: { room_id: 2, verb: 'toggle' } }],
     [7, 0, { room: { room_id: 2, verb: 'toggle' } }],
   ])
   assert.equal(buttonNames(copies, buttons), 'by the door and sofa')
-  assert.deepEqual(copiesToWrite([{ id: 1, keys: hall.keys.slice(1) }]), [])
+  assert.deepEqual(copiesOfRooms([{ id: 1, keys: hall.keys.slice(1) }]), [])
 })
 
 test('a strip counts the buttons, not their keys', () => {
-  const [one, two, missing] = copiesToWrite([hall, bath])
+  const [one, two, missing] = copiesOfRooms([hall, bath])
   assert.deepEqual([waitingTitle([one, two]), writeText([one, two], 'Write to')], ['1 button holds older levels', 'Write to the button'])
   assert.deepEqual([waitingTitle([one, missing]), writeText([one, missing], 'Clear')], ['2 buttons hold older levels or none', 'Clear the buttons'])
   assert.equal(waitingTitle([missing]), '1 button does not know its room')
-  assert.deepEqual([leftTitle([one]), leftTitle([one, missing])], ['1 button still switches a deleted room', '2 buttons still switch a deleted room'])
+  assert.deepEqual([leftTitle([one]), leftTitle([one, missing])], ['1 button still switches what was deleted', '2 buttons still switch what was deleted'])
 })
 
 const heldBy = (part: Partial<KeyRow>): KeyRow => ({ instance: 0, gesture: 'short_press', action: null, room: null, master: null, events_ready: true, without_controller: null, rules: [], ...part })
 const ownDeed = { same: false, simpler: false, outdated: false, unknown_lamp: false, action: { repeats: false, condition: { kind: 'always' as const }, lit: [], dark: [] } }
 
 test('a key is written only while it still leads the same room the same way', () => {
-  const [{ isDue }] = copiesToWrite([hall])
+  const [{ isDue }] = copiesOfRooms([hall])
   assert.equal(isDue(heldBy({ room: { room_id: 1, verb: 'toggle' } })), true)
   assert.equal(isDue(heldBy({ room: { room_id: 1, verb: 'on' } })), false)
   assert.equal(isDue(heldBy({ room: { room_id: 2, verb: 'toggle' } })), false)
   assert.equal(isDue(heldBy({ room: null })), false)
+})
+
+test('a key of a master switch is written the same way, and a strip of both says neither', () => {
+  const floor = { id: 2, keys: [key(5, 0, 'missing'), key(6, 0, 'current')] }
+  const [copy, ...others] = copiesOfMasters([floor])
+  assert.deepEqual([copy.body, others], [{ master: { master_id: 2, verb: 'toggle' } }, []])
+  assert.equal(copy.isDue(heldBy({ master: { master_id: 2, verb: 'toggle' } })), true)
+  assert.equal(copy.isDue(heldBy({ master: { master_id: 2, verb: 'off' } })), false)
+  assert.equal(copy.isDue(heldBy({ master: { master_id: 1, verb: 'toggle' } })), false)
+  assert.equal(copy.isDue(heldBy({ room: { room_id: 2, verb: 'toggle' } })), false)
+  assert.equal(waitingTitle([copy]), '1 button does not know what it switches')
 })
 
 test('the keys of a deleted room are cleared, the ones without a copy are left alone', () => {
@@ -67,7 +78,7 @@ test('a key with new work and a button that is gone leave the strip of a deleted
 })
 
 test('the keys are written one after another, and a refusal does not stop the others', async () => {
-  const copies = copiesToWrite([hall, bath])
+  const copies = copiesOfRooms([hall, bath])
   const told: string[] = []
   const write = async ({ key: { short_address, instance } }: (typeof copies)[number]) => {
     told.push(`write ${short_address}/${instance}`)

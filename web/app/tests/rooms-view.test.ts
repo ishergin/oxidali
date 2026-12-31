@@ -39,6 +39,7 @@ const names = {
   scenes: new Map<number, string>(),
   channels: new Map([[2, 'Terrace']]),
   rooms: new Map<number, string>(),
+  masters: new Map<number, string>(),
 }
 
 test('a level is told as the share of the light a person sees', () => {
@@ -74,6 +75,7 @@ test('an edit keeps the room it started from, and one that returns to it is no e
   assert.equal(twice.get(1)!.base.revision, 10)
   assert.deepEqual(twice.get(1)!.room.rows.map(({ usual, night }) => [usual, night]), [[100, 20]])
   assert.equal(withEdit(twice, polled, hall).size, 0)
+  assert.equal(withEdit(NO_EDITS, hall, { ...hall, name: `${hall.name} ` }).size, 1, 'a space typed at the end is not taken back')
 })
 
 test('rows are added at the end, moved by one and taken out', () => {

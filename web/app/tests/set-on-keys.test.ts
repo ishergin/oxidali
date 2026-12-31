@@ -12,6 +12,7 @@ const names: KeyNames = {
   scenes: new Map(),
   channels: new Map(),
   rooms: new Map([[1, 'bedroom']]),
+  masters: new Map(),
 }
 const hall = { scope: 'group', adapter_id: 0, id: 3 } as const
 const set = (instance: number, gesture: string, action: KeyRow['action']): KeyRow => ({

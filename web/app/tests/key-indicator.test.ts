@@ -63,6 +63,8 @@ test('the card says what a lit indicator means for this action', () => {
   const led = (verb: 'toggle' | 'on') => ({ ...row('short_press', { kind: 'commands', depends_on: KITCHEN, lit: [], dark: [], repeats: false }), room: { room_id: 1, verb } })
   assert.equal(lightHint(led('toggle')), 'Lit means that the next press turns the light off.')
   assert.equal(lightHint(led('on')), 'Lit means that the light is on.')
+  const turns = (verb: 'toggle' | 'on') => lightHint({ ...led(verb), room: null, master: { master_id: 1, verb } })
+  assert.deepEqual([turns('toggle'), turns('on')], [lightHint(led('toggle')), lightHint(led('on'))])
   assert.deepEqual([true, false, null].map(shownText), ['lit now', 'dark now', 'not known yet'])
 })
 

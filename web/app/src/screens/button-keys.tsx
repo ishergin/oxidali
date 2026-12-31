@@ -31,6 +31,7 @@ import {
   linePlight,
   onlyAlone,
   ownRows,
+  masterCalled,
   roomCalled,
   rowOf,
   standInText,
@@ -106,8 +107,8 @@ function Plight({ row, alone }: { row: KeyRow; alone: boolean }) {
 }
 
 function WithController({ label, named, row, lights }: { label: string; named: boolean; row: KeyRow; lights: Lights }) {
-  const { room, rules } = row
-  const action = room ? null : row.action
+  const { room, master, rules } = row
+  const action = room || master ? null : row.action
   const plain = action !== null && 'targets' in action ? action.targets : null
   const title = hasWork(row) ? workText(row, lights.names) : rulesText(rules)
   return (
@@ -117,6 +118,7 @@ function WithController({ label, named, row, lights }: { label: string; named: b
         {named && title && <span>{label}</span>}
         {onlyAlone(row) && <span>only without the controller</span>}
         {room && <Lit name={roomCalled(room.room_id, lights.names)} lit={room.room_id === null ? null : lights.isRoomLit(room.room_id)} />}
+        {master && <Lit name={masterCalled(master.master_id, lights.names)} lit={lights.isMasterLit(master.master_id)} />}
         {plain?.map((target) => <LampName key={JSON.stringify(target)} target={target} lights={lights} />)}
         {action && plain === null && targetsText(action, lights.names).map((name) => <span key={name}>{name}</span>)}
         {hasWork(row) && rules.map((rule) => <span key={rule}>«{rule}»</span>)}

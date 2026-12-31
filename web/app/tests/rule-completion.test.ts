@@ -88,6 +88,7 @@ test('the first string argument of lamp, group, room and input is a completion p
   assert.equal(contextOf('do scene(13).recall(group("ноч▮')?.kind, 'group')
   assert.equal(contextOf('do lamp ( "ку▮')?.kind, 'lamp')
   assert.equal(contextOf('do room("за▮").on()')?.kind, 'room')
+  assert.equal(contextOf('do master("за▮").off()')?.kind, 'master')
 })
 
 test('hcl.enable and hcl.disable complete schedule ids, blanks between tokens included', () => {
@@ -401,6 +402,7 @@ test('registry resources become names with the id the language takes in their pl
       { group_id: 4, name: '' },
     ],
     rooms: [{ id: 2, name: 'спальня' }],
+    masters: [{ id: 1, name: 'первый этаж' }],
     inputs: [
       { short_address: 5, name: 'панель-прихожая' },
       { short_address: 6, name: null },
@@ -414,6 +416,7 @@ test('registry resources become names with the id the language takes in their pl
       { name: '', id: 4 },
     ],
     room: [{ name: 'спальня', id: 2 }],
+    master: [{ name: 'первый этаж', id: 1 }],
     input: [{ name: 'панель-прихожая', id: 5 }],
     schedule: [{ name: 'morning', id: null }],
   })
@@ -425,6 +428,7 @@ test('a failed request keeps its kind from the last load and leaves the other ki
     lamp: [{ name: 'коридор', id: 7 }],
     group: [{ name: 'ночь', id: 3 }],
     room: [{ name: 'спальня', id: 2 }],
+    master: [{ name: 'первый этаж', id: 1 }],
     input: [],
     schedule: [],
   }
@@ -433,6 +437,7 @@ test('a failed request keeps its kind from the last load and leaves the other ki
       lamps: null,
       groups: [{ group_id: 1, name: 'зал' }],
       rooms: null,
+      masters: null,
       inputs: null,
       schedules: [{ schedule_id: 'evening' }],
     },
@@ -442,11 +447,12 @@ test('a failed request keeps its kind from the last load and leaves the other ki
     lamp: [{ name: 'коридор', id: 7 }],
     group: [{ name: 'зал', id: 1 }],
     room: [{ name: 'спальня', id: 2 }],
+    master: [{ name: 'первый этаж', id: 1 }],
     input: [],
     schedule: [{ name: 'evening', id: null }],
   })
-  const never = registryNames({ lamps: null, groups: null, rooms: null, inputs: null, schedules: null }, null)
-  assert.deepEqual(never, { lamp: [], group: [], room: [], input: [], schedule: [] })
+  const never = registryNames({ lamps: null, groups: null, rooms: null, masters: null, inputs: null, schedules: null }, null)
+  assert.deepEqual(never, { lamp: [], group: [], room: [], master: [], input: [], schedule: [] })
 })
 
 const contextAt = (marked: string) => {
@@ -526,6 +532,7 @@ test('a row names its id the way the other screens do', () => {
   assert.equal(idTag('group', 3), 'G3')
   assert.equal(idTag('room', 2), 'R2')
   assert.equal(byIdHint('room', 2), 'room(2)')
+  assert.deepEqual([idTag('master', 1), byIdHint('master', 1)], ['M1', 'master(1)'])
   assert.equal(idTag('input', 12), 'SA 12')
   assert.equal(idTag('schedule', null), null)
   assert.equal(idTag('lamp', null), null)
