@@ -10,10 +10,10 @@ import { errorMessage } from '../toast'
 import { Shape } from './button-keys'
 import { stored } from './key-editor'
 import { Select } from './key-fields'
-import { type RoomChoice, type Way, roomChoice, roomChoicesFor, wayOf } from './key-form'
+import { type RoomChoice, type Way, roomChoicesFor, wayOf } from './key-form'
 import type { Lights } from './key-names'
 import { ROOM_TEXT, gestureOf, rulesText } from './key-view'
-import { type DeviceLink, busy, calledBy, devicesInRoom, emptyText, lowerFirst, roomBody, takenText, verbToOffer, waysOf } from './room-keys-view'
+import { type DeviceLink, busy, calledBy, choiceToOffer, devicesInRoom, emptyText, lowerFirst, roomBody, takenText, verbToOffer, waysOf } from './room-keys-view'
 import { readCells, unreadText } from './set-on-keys'
 import { keyReads, useWallKeys } from './wall-keys'
 
@@ -191,7 +191,7 @@ function ChosenKey({ room, place, wall, lights, changed, done, close }: Adding &
   const { short, instance, gesture } = place
   const device = wall.devices.find((one) => one.short === short)
   const cells = useCells(wall.all.find((row) => row.short_address === short))
-  const choices = roomChoicesFor(gesture)
+  const choices = roomChoicesFor(gesture, true)
   const [picked, choose] = useState<RoomChoice | null>(null)
   const [asked, setWay] = useState<Way | null>(null)
   const [found, setFound] = useState<KeyRow | null>(null)
@@ -200,8 +200,8 @@ function ChosenKey({ room, place, wall, lights, changed, done, close }: Adding &
   const row = found ?? device?.rows.find((one) => one.instance === instance && one.gesture === gesture)
   const taken = takenText(row, room.id, lights.names) ?? (found ? 'something else' : null)
   const led = row?.room?.room_id === room.id ? row.room.verb : null
-  const choice = picked ?? (led === null ? (choices[choices.length - 1]?.[0] ?? 'room') : roomChoice({ room_id: room.id, verb: led }))
-  const verb = choice === 'room_dim' ? 'dim' : (asked ?? verbToOffer(room, led))
+  const choice = picked ?? choiceToOffer(gesture, led)
+  const verb = choice === 'room' ? (asked ?? verbToOffer(room, led)) : choice === 'room_dim' ? 'dim' : choice
   const title = cells?.find((cell) => cell.instance === instance)?.title ?? `Button ${instance}`
   const save = async () => {
     setSaving(true)

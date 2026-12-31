@@ -17,6 +17,7 @@ import {
   owed,
   ownProblem,
   problemOf,
+  roomChoice,
   roomChoicesFor,
   roomFor,
   rgbOf,
@@ -261,10 +262,11 @@ test('the commands of the way back are checked too', () => {
 const hall = { room_id: 1, verb: 'toggle' } as const
 const ledByHall: KeyRow = { ...held, action: { kind: 'commands', depends_on: lamp, lit: [], dark: [], repeats: false }, room: hall }
 
-test('a room is offered to a press, dimming one to a hold, and nothing to a knob', () => {
-  assert.deepEqual(roomChoicesFor('short_press').map(([choice]) => choice), ['room'])
-  assert.deepEqual(roomChoicesFor('long_press_start').map(([choice]) => choice), ['room', 'room_dim'])
-  assert.deepEqual(roomChoicesFor('turn'), [])
+test('a room and its night are offered to a press, dimming to a hold, and nothing to a knob', () => {
+  assert.deepEqual(roomChoicesFor('short_press', true).map(([choice]) => choice), ['room', 'good_night', 'good_morning'])
+  assert.deepEqual(roomChoicesFor('long_press_start', true).map(([choice]) => choice), ['room', 'room_dim', 'good_night', 'good_morning'])
+  assert.deepEqual(roomChoicesFor('long_press_start', false).map(([choice]) => choice), ['good_night', 'good_morning'], 'without a room only the house is left')
+  assert.deepEqual(roomChoicesFor('turn', true), [])
 })
 
 test('another way of a key keeps its room, and the first room is taken by a key that had none', () => {
@@ -273,6 +275,15 @@ test('another way of a key keeps its room, and the first room is taken by a key 
   assert.deepEqual(roomFor('room', { room_id: 2, verb: 'dim' }, 4), { room_id: 2, verb: 'toggle' })
   assert.deepEqual(roomFor('room', { room_id: 2, verb: 'off' }, 4), { room_id: 2, verb: 'off' })
   assert.deepEqual((['toggle', 'on', 'off', 'usual_on'] as const).map(wayOf), ['toggle', 'on', 'off', 'on'])
+})
+
+test('a key of the night turns it in the whole house until a room is chosen', () => {
+  assert.deepEqual(roomFor('good_night', null, 4), { room_id: null, verb: 'good_night' })
+  assert.deepEqual(roomFor('good_night', { room_id: 2, verb: 'toggle' }, 4), { room_id: null, verb: 'good_night' })
+  assert.deepEqual(roomFor('good_morning', { room_id: 2, verb: 'good_night' }, 4), { room_id: 2, verb: 'good_morning' })
+  assert.deepEqual(roomFor('room', { room_id: null, verb: 'good_night' }, 4), { room_id: 4, verb: 'toggle' })
+  assert.deepEqual(roomFor('room_dim', { room_id: null, verb: 'good_morning' }, 4), { room_id: 4, verb: 'dim' })
+  assert.deepEqual((['toggle', 'on', 'off', 'usual_on', 'dim', 'good_night', 'good_morning'] as const).map((verb) => roomChoice({ room_id: 1, verb })), ['room', 'room', 'room', 'room', 'room_dim', 'good_night', 'good_morning'])
 })
 
 test('a key of a room is saved by its room alone, and what the button does itself does not lose it', () => {

@@ -5,7 +5,7 @@ import { RECONCILE_MS, useLive, usePoll } from '../hooks'
 import { hasLamps } from './cluster-records'
 import type { OptionGroup, Place } from './key-fields'
 import { EVERYTHING } from './key-form'
-import { type KeyNames, anyLit, isLit } from './key-view'
+import { type KeyNames, anyLit, isLit, powerForTheNight } from './key-view'
 
 const NO_NAMES: ReadonlyMap<number, string> = new Map()
 const GROUPS = Array.from({ length: GROUP_COUNT }, (_, group) => group)
@@ -19,6 +19,7 @@ export interface Lights {
   switches: ClusterRecordItem[]
   rooms: readonly Room[]
   isLit: (target: KeyTarget) => boolean | null
+  holdsUpTheNight: (target: KeyTarget) => boolean | null
   isRoomLit: (id: number) => boolean | null
 }
 
@@ -74,6 +75,8 @@ export function useLights(): Lights {
   const now = { adapter: ADAPTER, power: new Map(lampList.map((lamp) => [lamp.virtual_lamp_id, lamp.state.power])), members: membersOf(matrix) }
   const switches = channels.filter((channel) => !hasLamps(channel))
   const lit = (target: KeyTarget) => isLit(target, now)
+  const forTheNight = { ...now, power: new Map(lampList.map((lamp) => [lamp.virtual_lamp_id, powerForTheNight(lamp.state)])) }
+  const holdsUpTheNight = (target: KeyTarget) => isLit(target, forTheNight)
   const isRoomLit = (id: number) => anyLit(rooms.find((room) => room.id === id)?.rows.map(({ target }) => lit(target)) ?? [])
-  return { names, forActions: [...own, cluster], forRooms: [ownLamps, ownGroups, cluster], forScenes: own, forTheButton, switches, rooms, isLit: lit, isRoomLit }
+  return { names, forActions: [...own, cluster], forRooms: [ownLamps, ownGroups, cluster], forScenes: own, forTheButton, switches, rooms, isLit: lit, holdsUpTheNight, isRoomLit }
 }
