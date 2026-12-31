@@ -195,6 +195,7 @@ export function Places<T>({
   text,
   groups,
   most,
+  optional,
   change,
 }: {
   label: string
@@ -202,6 +203,7 @@ export function Places<T>({
   text: (value: T) => string
   groups: readonly OptionGroup<T>[]
   most: number
+  optional?: boolean
   change: (values: T[]) => void
 }) {
   const taken = values.map(code)
@@ -220,7 +222,7 @@ export function Places<T>({
         <select
           class="sel"
           aria-label={`Add ${label}`}
-          aria-invalid={values.length === 0}
+          aria-invalid={!optional && values.length === 0}
           value=""
           onChange={(e) => {
             const picked = e.currentTarget.value

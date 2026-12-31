@@ -12,6 +12,7 @@ import {
   type Choice,
   type DeedChoice,
   type KeyDraft,
+  type NightVerb,
   type RoomChoice,
   type TurnChoice,
   HOLD,
@@ -40,6 +41,7 @@ import {
   saveBody,
   turnChoice,
   turnFor,
+  turnsTheNight,
   wayOf,
   withRule,
 } from './key-form'
@@ -259,7 +261,7 @@ function RulesNote({ place, row, acts }: { place: KeyPlace; row: KeyRow; acts: b
 
 type Does = Choice | RoomChoice | 'rule'
 
-const ROOM_CHOICES: ReadonlySet<Does> = new Set(['room', 'room_dim'])
+const ROOM_CHOICES: ReadonlySet<Does> = new Set(['room', 'room_dim', 'good_night', 'good_morning'])
 const listed = <T extends Does>(choices: readonly (readonly [T, string])[]) => choices.map(([value, label]) => ({ value: value as Does, label }))
 
 function ActionPick({ gesture, draft, lights, pick }: { gesture: string; draft: KeyDraft; lights: Lights; pick: (does: Does) => void }) {
@@ -271,7 +273,8 @@ function ActionPick({ gesture, draft, lights, pick }: { gesture: string; draft: 
       </Field>
     )
   }
-  const rooms = lights.rooms.length > 0 || draft.room ? roomChoicesFor(gesture) : []
+  const isThereARoom = lights.rooms.length > 0 || (draft.room?.room_id ?? null) !== null
+  const rooms = isThereARoom || draft.room ? roomChoicesFor(gesture, isThereARoom) : []
   const groups = [
     { label: 'Room', options: listed(rooms) },
     { label: 'Actions', options: listed(choicesFor(gesture)) },
@@ -291,17 +294,67 @@ const LIGHTS = [
 
 const TAKEN_BY_THE_LIGHT = 'Usual even at night always switches on'
 
-function RoomForm({ room, lights, change }: { room: KeyRoom; lights: Lights; change: (room: KeyRoom) => void }) {
+const WHERE = [
+  ['house', 'the whole house'],
+  ['room', 'one room'],
+] as const
+
+type Where = (typeof WHERE)[number][0]
+
+const NIGHT_HINTS: Record<NightVerb, Record<Where, string>> = {
+  good_night: {
+    house: 'Switches it off and begins the night there. Nightlights are left alone.',
+    room: 'Switches it off and begins the night there and in the rooms it takes along. Nightlights are left alone.',
+  },
+  good_morning: {
+    house: 'Ends the night and switches nothing. Rooms whose night begins by itself keep it, and so do the rooms they take along.',
+    room: 'Ends the night there and switches nothing. The rooms it takes along follow, unless the whole house is at night.',
+  },
+}
+
+const NO_ROOM_YET = 'There is no room yet'
+
+interface RoomFormProps {
+  room: KeyRoom
+  lights: Lights
+  change: (room: KeyRoom) => void
+}
+
+function RoomSelect({ room, lights, change }: RoomFormProps) {
   const known = lights.rooms.map(({ id, name }) => [String(id), name] as const)
   const held = String(room.room_id)
   const choices = known.some(([id]) => id === held) ? known : [[held, roomCalled(room.room_id, lights.names)] as const, ...known]
+  return <Select label="Room" value={held} choices={choices} pick={(id) => change({ ...room, room_id: Number(id) })} />
+}
+
+function NightForm({ verb, ...props }: RoomFormProps & { verb: NightVerb }) {
+  const { room, lights, change } = props
+  const first = lights.rooms[0]?.id ?? null
+  const chosen: Where = room.room_id === null ? 'house' : 'room'
+  return (
+    <Field k="Where" hint={NIGHT_HINTS[verb][chosen]}>
+      <Chips
+        label="Where"
+        choices={WHERE}
+        on={chosen}
+        blocked={(where) => (where === 'room' && first === null && chosen === 'house' ? NO_ROOM_YET : null)}
+        pick={(where) => change({ ...room, room_id: where === 'house' ? null : first })}
+      />
+      {room.room_id !== null && <RoomSelect {...props} />}
+    </Field>
+  )
+}
+
+function RoomForm(props: RoomFormProps) {
+  const { room, change } = props
+  if (turnsTheNight(room.verb)) return <NightForm {...props} verb={room.verb} />
   const dims = room.verb === 'dim'
   const usual = room.verb === 'usual_on'
   const way = wayOf(room.verb)
   return (
     <>
       <Field k="Room" hint={dims ? 'Its lit lamps. In the dark the whole room comes on first.' : undefined}>
-        <Select label="Room" value={held} choices={choices} pick={(id) => change({ ...room, room_id: Number(id) })} />
+        <RoomSelect {...props} />
       </Field>
       {!dims && (
         <Field k="The key" hint={way === 'on' ? 'Only on, in a lit room: every lamp goes back to its level in the table.' : undefined}>
@@ -637,8 +690,10 @@ function LastCommandHint({ short }: { short: number }) {
 }
 
 function aloneHint(led: KeyRoom | null, { rooms, names }: Lights): string {
+  if (led?.verb === 'good_night' && led.room_id === null) return 'What the button does itself then, nightlights and lamps in no room too.'
   const room: Room | undefined = led ? rooms.find(({ id }) => id === led.room_id) : undefined
-  const less = room ? leftOutText(leftOut(room).map(({ target }) => targetName(target, names))) : null
+  const rows = led?.verb === 'good_morning' ? [] : (room?.rows.filter((row) => led?.verb !== 'good_night' || !row.nightlight) ?? [])
+  const less = leftOutText(leftOut({ rows }).map(({ target }) => targetName(target, names)))
   return ['What the button does itself then.', less].filter(Boolean).join(' ')
 }
 

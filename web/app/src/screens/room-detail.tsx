@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'preact/hooks'
 
 import { api } from '../api/client'
-import type { Room, RoomList, RoomRow, RoomRowRead } from '../api/types'
+import type { Night, Room, RoomList, RoomRow, RoomRowRead } from '../api/types'
 import { useConfirmTap } from '../components/ui'
 import { LEVEL_MAX } from '../format'
 import { usePoll } from '../hooks'
@@ -10,9 +10,11 @@ import { Num, Select, useTyped } from './key-fields'
 import { type Lights, useLights } from './key-names'
 import { targetName } from './key-view'
 import { useLeaveGuard } from './leave-guard'
+import { NightHere, useNight } from './night-parts'
+import { columnOf, litRows } from './night-view'
 import { KeysCard, useRoomKeys } from './room-keys'
 import { devicesInRoom, silentKeys } from './room-keys-view'
-import { LevelCell, LightName, ShowHeld, Strip, TableNotes, useStandby, whyRefused } from './room-parts'
+import { InForce, LevelCell, LightName, ShowHeld, Strip, TableNotes, useStandby, whyRefused } from './room-parts'
 import {
   COLUMNS,
   NAME_PROBLEMS,
@@ -166,10 +168,11 @@ function LightRow({ room, held, index, rooms, lights, change }: { room: Room; he
   )
 }
 
-function LightsCard({ room, held, list, lights, locked, change }: { room: Room; held: Room; list: RoomList; lights: Lights; locked: boolean; change: (room: Room) => void }) {
+function LightsCard({ room, held, list, night, lights, locked, change }: { room: Room; held: Room; list: RoomList; night: Night | null; lights: Lights; locked: boolean; change: (room: Room) => void }) {
   const [adding, setAdding] = useState(false)
   const rooms = list.rooms.map((one) => (one.id === room.id ? room : one))
   const empty = room.rows.length === 0
+  const inForce = night && columnOf(night, room.id)
   return (
     <section class="card">
       <header>
@@ -218,7 +221,7 @@ function LightsCard({ room, held, list, lights, locked, change }: { room: Room; 
                 <th scope="col">Light</th>
                 {COLUMNS.map(([column, title]) => (
                   <th scope="col" key={column}>
-                    {title}
+                    {title} {inForce === column && <InForce title={title} />}
                   </th>
                 ))}
                 <th scope="col">
@@ -242,10 +245,18 @@ function LightsCard({ room, held, list, lights, locked, change }: { room: Room; 
   )
 }
 
+function roomSays(room: Room, night: Night | null, lights: Lights): string {
+  if (room.rows.length === 0) return 'no lights'
+  const lit = litRows(room, lights.isLit).length
+  const now = night === null ? [] : [columnOf(night, room.id) === 'night' ? 'night' : 'usual light']
+  return [...now, ...(lit > 0 ? [`${lit} lit`] : [])].join(', ')
+}
+
 export function RoomScreen({ id }: { id: number }) {
   const { data, error, publish, reload } = usePoll(api.rooms)
   const lights = useLights()
   const wall = useRoomKeys()
+  const night = useNight()
   const standby = useStandby()
   const [edits, setEdits] = useState(NO_EDITS)
   const [why, setWhy] = useState<string | null>(null)
@@ -322,7 +333,7 @@ export function RoomScreen({ id }: { id: number }) {
           onInput={(e) => change({ ...room, name: e.currentTarget.value })}
         />
         {problem && <span class="lost">{NAME_PROBLEMS[problem]}</span>}
-        {room.rows.length === 0 && <span class="sub">no lights</span>}
+        <span class="sub">{roomSays(room, night.data, lights)}</span>
         <span class="spacer" />
         {why && <span class="lost">Not saved</span>}
         <button class={`btn ${confirming === 'delete' ? 'sure' : 'ghost'}`} disabled={locked} onClick={() => tap('delete', () => void remove())}>
@@ -350,9 +361,15 @@ export function RoomScreen({ id }: { id: number }) {
           {edit && <ShowHeld show={drop} />}
         </Strip>
       )}
-      <LightsCard room={room} held={held} list={data} lights={lights} locked={locked} change={change} />
+      <LightsCard room={room} held={held} list={data} night={night.data} lights={lights} locked={locked} change={change} />
       <p class="hint">The order and the pauses are for a key. A rule and “Good night” change the room in one step.</p>
-      <KeysCard room={polled ?? held} wall={wall} lights={lights} locked={locked} changed={() => void Promise.all([reload(), wall.reload()])} />
+      <div class="cols even">
+        <KeysCard room={polled ?? held} wall={wall} lights={lights} locked={locked} changed={() => void Promise.all([reload(), wall.reload()])} />
+        {night.data && (
+          <NightHere room={room} held={held} keys={(polled ?? held).keys} rooms={data.rooms} night={night.data} lights={lights} wall={wall} locked={locked} change={change} turned={night.publish} />
+        )}
+        {!night.data && night.error && <div class="card empty">The night could not be read: {night.error}</div>}
+      </div>
       {leaveBar}
     </div>
   )

@@ -18,6 +18,12 @@ export function whyRefused(e: unknown, room: Room | null, rooms: readonly Room[]
   return refusal(e.body, room, rooms, names) ?? refusedBy(e.code) ?? errorMessage(e)
 }
 
+export const InForce = ({ title }: { title: string }) => (
+  <span class="now" data-c={title}>
+    now
+  </span>
+)
+
 export function LevelCell({
   light,
   column,
@@ -98,6 +104,7 @@ export function LightName({ row, rooms, lights }: { row: RoomRowRead; rooms: rea
         {lit !== null && <span class="vh">{lit ? ', on' : ', off'}</span>}
       </span>{' '}
       {badge && badge !== name && <span class="badge">{badge}</span>}
+      {row.nightlight && <span class="rowhint">nightlight</span>}
       {rowNotes(row, rooms, lights.names).map((note) => (
         <span class="rowhint warn" key={note}>
           {note}

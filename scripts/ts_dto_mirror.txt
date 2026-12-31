@@ -103,6 +103,7 @@ InstanceDto InputInstance
 KeyDetailDto KeyDetail
 KeyDto KeyRow
 KeyIndicatorDto KeyIndicator
+KeyPlaceDto KeyAddress
 KeyRoomDto KeyRoom
 KeyStepDto KeyStep
 LampElsewhereDto RoomLampElsewhere
@@ -117,8 +118,12 @@ MemoryIdentityAttributesDto AttributeSection
 MemoryLuminaireAttributesDto MemoryLuminaire
 MemoryProfileAttributesDto AttributeSection
 MqttBridgeDto MqttBridgeCounters
+NightDto Night
 NightHoursDto NightHours
 NightKeyDto NightKey
+NightScopeDto NightScope
+NightSettingsDto NightSettings
+NightTurnedDto NightTurned
 ObservedValueDto ObservedValue
 OperationGroupApplyOutcomeView GroupApplyOutcome
 OperationPolicyApplyOutcomeView PolicyApplyOutcome
@@ -151,6 +156,7 @@ RgbBody Rgb
 RgbDto Rgb
 RoomDto Room
 RoomKeyDto RoomKey
+RoomNightDto RoomNight
 RoomRowDto RoomRowRead
 RulesWorkerDto RulesWorkerCounters
 SceneDto Scene

@@ -36,7 +36,7 @@ pub(super) struct Evening {
     pub(super) starts: u32,
     pub(super) latest: u32,
     pub(super) comes_back_before: u32,
-    ends: u32,
+    pub(super) ends: u32,
 }
 
 impl Default for NightClock {

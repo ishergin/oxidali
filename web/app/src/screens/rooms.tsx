@@ -1,15 +1,17 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 
 import { api } from '../api/client'
-import type { Room } from '../api/types'
+import type { Night, Room } from '../api/types'
 import { usePoll } from '../hooks'
 import { nav } from '../router'
 import { type Lights, useLights } from './key-names'
 import { type KeyNames, targetName } from './key-view'
 import { useLeaveGuard } from './leave-guard'
+import { NightPanel, NightSettingsCard, useNight } from './night-parts'
+import { type SettingsEdit, columnInForce, columnOf, nightNote, settingsToSave, withSettings } from './night-view'
 import { KeysRow, useRoomKeys } from './room-keys'
 import { type DeviceLink, devicesInRoom, linksInNoRoom, linksInRoom } from './room-keys-view'
-import { LevelCell, LightName, ShowHeld, Strip, TableNotes, useStandby, whyRefused } from './room-parts'
+import { InForce, LevelCell, LightName, ShowHeld, Strip, TableNotes, useStandby, whyRefused } from './room-parts'
 import {
   COLUMNS,
   type Edits,
@@ -28,8 +30,11 @@ import {
 
 const TABLE_WIDTHS = ['32%', '34%', '34%']
 
+const THE_NIGHT = 'the night'
+
 interface Unsaved {
-  room: Room
+  id: number | typeof THE_NIGHT
+  name: string
   why: string
 }
 
@@ -100,6 +105,7 @@ function RoomRows({
   rooms,
   lights,
   keys,
+  night,
   refused,
   disabled,
   change,
@@ -109,23 +115,32 @@ function RoomRows({
   rooms: readonly Room[]
   lights: Lights
   keys: readonly DeviceLink[]
+  night: Night | null
   refused: boolean
   disabled: boolean
   change: (room: Room) => void
 }) {
   const before = new Map(held.rows.map((row) => [rowKey(row.target), row]))
+  const note = nightNote(room, rooms)
+  const inForce = night && columnOf(night, room.id)
   return (
     <tbody>
       <tr class="rr">
-        <th scope="rowgroup" colSpan={2}>
+        <th scope="rowgroup">
           <a href={`#/rooms/${room.id}`}>{room.name}</a> {refused && <span class="away lost">not saved</span>}
+          {!refused && note && <span class="away">{note}</span>}
           {!refused && nothingAtNight(room) && <span class="away">nothing at night</span>}
           {room.rows.length === 0 && <span class="away">no lights yet</span>}
         </th>
+        <td>{inForce === 'usual' && <InForce title="Usual" />}</td>
         <td>
-          <a class="btn sm" href={`#/rooms/${room.id}`} aria-label={`Edit ${room.name}`}>
-            Edit
-          </a>
+          <span class="edit">
+            {inForce === 'night' && <InForce title="Night" />}
+            <span class="spacer" />
+            <a class="btn sm" href={`#/rooms/${room.id}`} aria-label={`Edit ${room.name}`}>
+              Edit
+            </a>
+          </span>
         </td>
       </tr>
       {room.rows.map((row) => (
@@ -180,13 +195,25 @@ function NoRooms({ disabled, add }: { disabled: boolean; add: () => void }) {
   )
 }
 
-function NotSaved({ unsaved, tried, again, show }: { unsaved: readonly Unsaved[]; tried: number; again: () => void; show: (id: number) => void }) {
+interface Outcome {
+  rooms: number
+  night: boolean
+  unsaved: Unsaved[]
+}
+
+function triedText({ rooms, night }: Outcome): string {
+  if (night) return rooms === 0 ? 'The night' : `${rooms + 1} changes`
+  return `${rooms} ${rooms === 1 ? 'room' : 'rooms'}`
+}
+
+function NotSaved({ unsaved, outcome, again, show }: { unsaved: readonly Unsaved[]; outcome: Outcome; again: () => void; show: (id: Unsaved['id']) => void }) {
+  const tried = triedText(outcome)
   return (
-    <Strip title={`${unsaved.length} of ${tried} ${tried === 1 ? 'room' : 'rooms'} not saved`} error>
+    <Strip title={outcome.night && outcome.rooms === 0 ? `${tried} not saved` : `${unsaved.length} of ${tried} not saved`} error>
       <span>
-        {unsaved.map(({ room, why }) => (
-          <span class="rowhint" key={room.id}>
-            {room.name}: {why} <ShowHeld show={() => show(room.id)} />
+        {unsaved.map(({ id, name, why }) => (
+          <span class="rowhint" key={id}>
+            {name}: {why} <ShowHeld show={() => show(id)} />
           </span>
         ))}
       </span>
@@ -202,31 +229,51 @@ export function RoomsScreen() {
   const { data, error, publish, reload } = usePoll(api.rooms)
   const lights = useLights()
   const wall = useRoomKeys()
+  const night = useNight()
   const standby = useStandby()
   const [edits, setEdits] = useState<Edits>(NO_EDITS)
-  const [outcome, setOutcome] = useState<{ tried: number; unsaved: Unsaved[] } | null>(null)
+  const [hours, setHours] = useState<SettingsEdit | null>(null)
+  const [outcome, setOutcome] = useState<Outcome | null>(null)
   const [adding, setAdding] = useState(false)
   const [busy, setBusy] = useState(false)
   const dropped = useRef(false)
   const drop = () => {
     dropped.current = true
     setEdits(NO_EDITS)
+    setHours(null)
     setOutcome(null)
     void reload()
+    void night.reload()
   }
-  const [, leaveBar] = useLeaveGuard(edits.size > 0 ? 'The table' : null, drop)
+  const isEdited = edits.size > 0 || hours !== null
+  const [, leaveBar] = useLeaveGuard(isEdited ? 'The table' : null, drop)
   useEffect(() => {
     if (data) setEdits((now) => stillToSave(now, data.rooms))
   }, [data])
+  useEffect(() => {
+    const held = night.data?.settings
+    if (held) setHours((now) => settingsToSave(now, held))
+  }, [night.data])
   const rooms = data?.rooms ?? []
-  const unsaved = outcome?.unsaved.filter(({ room }) => edits.has(room.id)) ?? []
+  const unsaved = outcome?.unsaved.filter(({ id }) => (id === THE_NIGHT ? hours !== null : edits.has(id))) ?? []
   const locked = standby || busy || data?.diagnostic === 'unreadable'
   const free = linksInNoRoom(wall.devices, lights.names)
 
   const added = (room: Room) => {
-    if (edits.size === 0) return nav(`/rooms/${room.id}`)
+    if (!isEdited) return nav(`/rooms/${room.id}`)
     if (data) publish({ ...data, rooms: [...data.rooms, room].sort((a, b) => a.id - b.id) })
     setAdding(false)
+  }
+
+  const saveHours = async (all: readonly Room[]): Promise<string | null> => {
+    if (hours === null) return null
+    try {
+      night.publish(await api.saveNight({ ...hours.draft, revision: hours.base.revision }))
+      setHours(null)
+      return null
+    } catch (e) {
+      return whyRefused(e, null, all, lights.names)
+    }
   }
 
   const save = async () => {
@@ -237,11 +284,17 @@ export function RoomsScreen() {
     const list = withRooms(data, saved)
     publish(list)
     setEdits((now) => saved.reduce((left, { id }) => without(left, id), now))
-    const failed = refused.map(({ room, why }) => ({ room, why: whyRefused(why, room, list.rooms, lights.names) }))
-    setOutcome(failed.length > 0 ? { tried: edits.size, unsaved: failed } : null)
+    const failed: Unsaved[] = refused.map(({ room, why }) => ({ id: room.id, name: room.name, why: whyRefused(why, room, list.rooms, lights.names) }))
+    const why = dropped.current ? null : await saveHours(list.rooms)
+    if (why !== null) failed.unshift({ id: THE_NIGHT, name: 'the hours of the night', why })
+    setOutcome(failed.length > 0 ? { rooms: edits.size, night: hours !== null, unsaved: failed } : null)
     setBusy(false)
     void reload()
+    void night.reload()
   }
+
+  const show = (id: Unsaved['id']) => (id === THE_NIGHT ? setHours(null) : setEdits((now) => without(now, id)))
+  const inForce = columnInForce(night.data, rooms)
 
   return (
     <div class="rooms">
@@ -252,58 +305,74 @@ export function RoomsScreen() {
         <button class="btn" disabled={locked || adding || !data} onClick={() => setAdding(true)}>
           Add room
         </button>
-        <button class="btn ghost" disabled={edits.size === 0 || busy} onClick={drop}>
+        <button class="btn ghost" disabled={!isEdited || busy} onClick={drop}>
           Cancel
         </button>
-        <button class="btn primary" disabled={edits.size === 0 || locked} onClick={() => void save()}>
+        <button class="btn primary" disabled={!isEdited || locked} onClick={() => void save()}>
           Save
         </button>
       </div>
       <TableNotes list={data} standby={standby} />
       {adding && data && rooms.length >= data.limits.rooms && <NoMoreRooms most={data.limits.rooms} close={() => setAdding(false)} />}
       {adding && data && rooms.length < data.limits.rooms && <NewRoom rooms={rooms} names={lights.names} added={added} close={() => setAdding(false)} />}
-      {unsaved.length > 0 && outcome && <NotSaved unsaved={unsaved} tried={outcome.tried} again={() => void save()} show={(id) => setEdits((now) => without(now, id))} />}
+      {unsaved.length > 0 && outcome && <NotSaved unsaved={unsaved} outcome={outcome} again={() => void save()} show={show} />}
       {!data && <div class="card empty">{error ? `The rooms could not be read: ${error}` : 'Reading the rooms…'}</div>}
       {data && rooms.length === 0 && data.diagnostic !== 'unreadable' && <NoRooms disabled={locked} add={() => setAdding(true)} />}
       {rooms.length > 0 && (
-        <div class="card rtw">
-          <table class="rt">
-            <colgroup>
-              {TABLE_WIDTHS.map((width, index) => (
-                <col key={index} style={{ width }} />
-              ))}
-            </colgroup>
-            <thead>
-              <tr>
-                <th scope="col">Light</th>
-                {COLUMNS.map(([column, title]) => (
-                  <th scope="col" key={column}>
-                    {title}
-                  </th>
+        <div class="cols nightly">
+          {night.data && <NightPanel night={night.data} rooms={rooms} lights={lights} wall={wall} locked={locked} turned={night.publish} />}
+          {!night.data && night.error && <div class="card empty">The night could not be read: {night.error}</div>}
+          <div class="lights">
+            <div class="card rtw">
+              <table class="rt">
+                <colgroup>
+                  {TABLE_WIDTHS.map((width, index) => (
+                    <col key={index} style={{ width }} />
+                  ))}
+                </colgroup>
+                <thead>
+                  <tr>
+                    <th scope="col">Light</th>
+                    {COLUMNS.map(([column, title]) => (
+                      <th scope="col" key={column}>
+                        {title} {inForce === column && <InForce title={title} />}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                {rooms.map((held) => (
+                  <RoomRows
+                    key={held.id}
+                    room={edits.get(held.id)?.room ?? held}
+                    held={edits.get(held.id)?.base ?? held}
+                    rooms={rooms}
+                    lights={lights}
+                    keys={linksInRoom(devicesInRoom(held.keys, wall.devices, wall.nameOf))}
+                    night={inForce === null ? night.data : null}
+                    refused={unsaved.some(({ id }) => id === held.id)}
+                    disabled={locked}
+                    change={(room) => setEdits((now) => withEdit(now, held, room))}
+                  />
                 ))}
-              </tr>
-            </thead>
-            {rooms.map((held) => (
-              <RoomRows
-                key={held.id}
-                room={edits.get(held.id)?.room ?? held}
-                held={edits.get(held.id)?.base ?? held}
-                rooms={rooms}
-                lights={lights}
-                keys={linksInRoom(devicesInRoom(held.keys, wall.devices, wall.nameOf))}
-                refused={unsaved.some(({ room }) => room.id === held.id)}
-                disabled={locked}
-                change={(room) => setEdits((now) => withEdit(now, held, room))}
-              />
-            ))}
-            {free.length > 0 && <InNoRoom links={free} />}
-          </table>
+                {free.length > 0 && <InNoRoom links={free} />}
+              </table>
+            </div>
+            <p class="hint">
+              A light is a lamp, a DALI group or a cluster channel, and it stands in one room. Colour comes from <a href="#/hcl">HCL schedules</a>. A key,
+              a rule and a lamp switched on without a level take the “night” column while it is night in the room, and the “usual” one otherwise.
+            </p>
+          </div>
+          {night.data && (
+            <NightSettingsCard
+              night={night.data}
+              settings={hours?.draft ?? night.data.settings}
+              wall={wall}
+              locked={locked}
+              change={(part) => night.data && setHours(withSettings(hours, night.data.settings, part))}
+            />
+          )}
         </div>
       )}
-      <p class="hint">
-        A light is a lamp, a DALI group or a cluster channel, and it stands in one room. Colour comes from <a href="#/hcl">HCL schedules</a>. A key,
-        a rule and a lamp switched on without a level take the “night” column while it is night in the room, and the “usual” one otherwise.
-      </p>
       {leaveBar}
     </div>
   )

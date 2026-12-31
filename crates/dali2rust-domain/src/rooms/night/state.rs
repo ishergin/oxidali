@@ -35,6 +35,15 @@ impl Evening {
     pub(super) const fn counts(&self, went_dark_at: u32) -> bool {
         went_dark_at + COUNTS_EARLIER_MINUTES >= self.starts
     }
+
+    pub(super) fn comes_after_dark(&self, went_dark_at: u32, dark_minutes: u8) -> Option<u32> {
+        let at = self.starts.max(went_dark_at + u32::from(dark_minutes));
+        self.is_before_its_end(at).filter(|_| self.counts(went_dark_at))
+    }
+
+    pub(super) fn is_before_its_end(&self, at: u32) -> Option<u32> {
+        (at < self.ends).then_some(at)
+    }
 }
 
 impl Watch {
@@ -73,6 +82,10 @@ impl Watch {
             (self.waits_for_dark, self.is_over) = (self.waits_for_dark && is_at_night, false);
         }
         is_new
+    }
+
+    pub(super) fn keys_rest_at(&self, now: Now, quiet_minutes: u8) -> Option<u32> {
+        Some(now.local_at(self.touched_ms)? + u32::from(quiet_minutes))
     }
 
     pub(super) fn reads_when_it_went_dark(&mut self, now: Now) {

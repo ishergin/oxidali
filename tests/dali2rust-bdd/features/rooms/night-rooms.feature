@@ -212,3 +212,37 @@ Feature: Night — a room it comes to by itself, and the rooms that room takes a
     And the night of room 4 should say {"dark_since":"20:40","comes_at":"20:43"}
     When 180 s pass
     Then it should be night in rooms 3, 4
+
+  @id:NIGHT-088
+  Scenario: The second evening too, a room that falls asleep by itself tells its night before it comes
+    Given room 4 begins the night by itself with {}
+    And it is 23:30 on a Wednesday
+    When I begin the night in the house
+    Then it should be night everywhere
+    When it gets 07:00
+    Then it should be night nowhere
+    And the night of room 4 should say {"usual_until_evening":false}
+    When another master sets lamps 1, 4 to level 100
+    And it gets 22:10
+    And key 3 is pressed
+    Then the lamps should end on "0600"
+    And the night of room 4 should say {"dark_since":"22:10","comes_at":"22:30","usual_until_evening":false}
+    When it gets 22:30
+    Then it should be night in room 4
+
+  @id:NIGHT-089
+  Scenario: The latest hour is told as long as it can bring the night
+    Given it is 23:30 on a Wednesday
+    And key 4 leads room 4: usual_on
+    And another master has set lamp 1 to level 100
+    Then the night of the house should say {"latest_at":"01:00"}
+    When it gets 00:50
+    And key 4 is pressed
+    Then the lamps should end on "0664"
+    And the night of the house should say {"latest_at":"01:50"}
+    When it gets 01:50
+    Then it should be night everywhere
+    And the night of the house should say {"latest_at":null}
+    When I end the night in the house
+    Then it should be night nowhere
+    And the night of the house should say {"latest_at":null}

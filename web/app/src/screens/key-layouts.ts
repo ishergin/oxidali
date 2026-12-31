@@ -1,4 +1,5 @@
-import type { ButtonDeed, ButtonStep, InputDeviceSummary, KeyAction, KeyRow, KeyStep, KeyTarget, Room, RoomVerb } from '../api/types.js'
+import type { ButtonDeed, ButtonStep, InputDeviceSummary, KeyAction, KeyRow, KeyStep, KeyTarget, Room } from '../api/types.js'
+import type { Way } from './key-form.js'
 import { DEFAULT_MIREK, type SimpleDeed, WHITE, deedOf, hasWork } from './key-view.js'
 
 export type Layout = 'one_room' | 'four_rooms' | 'up_and_down'
@@ -83,14 +84,14 @@ function lights(instance: number, gesture: string, spot: Spot, act: (targets: Ke
   return spot.scope === 'room' ? unwritten(instance, gesture, { action, room: null }) : planned(instance, gesture, action, spot)
 }
 
-type Way = Exclude<RoomVerb, 'usual_on' | 'good_night' | 'good_morning'>
+type LightVerb = Way | 'dim'
 
-function wayAction(way: Way, targets: KeyTarget[]): KeyAction {
+function wayAction(way: LightVerb, targets: KeyTarget[]): KeyAction {
   if (way === 'toggle') return { kind: way, targets, level: null }
   return way === 'on' ? { kind: way, targets, level: DEFAULT_LEVEL } : { kind: way, targets }
 }
 
-function leads(instance: number, gesture: string, spot: Spot, verb: Way): Planned {
+function leads(instance: number, gesture: string, spot: Spot, verb: LightVerb): Planned {
   if (spot.scope === 'room') return unwritten(instance, gesture, { action: null, room: { room_id: spot.id, verb } })
   return planned(instance, gesture, wayAction(verb, [spot]), spot)
 }
