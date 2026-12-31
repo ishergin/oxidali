@@ -53,6 +53,14 @@ impl Presence {
         }
     }
 
+    #[must_use]
+    pub fn levels_before_the_half(&self) -> Option<&Levels> {
+        match &self.dusk {
+            Some(Dusk::Half { levels, .. }) => Some(levels),
+            Some(Dusk::Out { .. }) | None => None,
+        }
+    }
+
     pub fn is_touched_in(&mut self, lamps: &LampSet, now_ms: u64) {
         let dusk = self.dusk.take();
         self.is_touched(now_ms);

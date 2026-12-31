@@ -45,12 +45,27 @@ struct Seat {
     speaker: Speaker,
     wire: InjectedWire,
     line: Line,
+    heard_until: usize,
+    between: Between,
+}
+
+#[derive(Debug, Clone, Copy, Default)]
+struct Between {
+    captures: u32,
+    commands: u32,
+}
+
+impl Between {
+    fn of(others: &[Heard]) -> Self {
+        let commands = others.iter().filter(|heard| heard.frame.is_none_or(|(_, bits)| bits != BACKWARD)).count();
+        Self { captures: others.len() as u32, commands: commands as u32 }
+    }
 }
 
 impl Seat {
     fn number(index: usize) -> Self {
         let speaker = if index == FIRST_SEAT { Speaker::Controller } else { Speaker::Member(OTHER_MASTER + index) };
-        Self { speaker, wire: InjectedWire::default(), line: Line::Whole }
+        Self { speaker, wire: InjectedWire::default(), line: Line::Whole, heard_until: 0, between: Between::default() }
     }
 
     fn hears(&self, heard: &Heard) -> bool {
@@ -218,15 +233,22 @@ impl ButtonWire {
         if !self.await_idle(STOP_US) {
             return TransferOutcome::BusBusy;
         }
-        let own = self.rig.bus.heard.iter().rfind(|heard| heard.start == start && heard.speakers.contains(&speaker));
-        let sent = own.filter(|heard| heard.frame == Some((data, bits))).map(|heard| heard.end);
-        let outcome = match sent {
-            None => TransferOutcome::Collision,
-            Some(_) if !expects => TransferOutcome::NoAnswer,
-            Some(end) => self.answer(seat, end),
-        };
+        let is_own = |heard: &Heard| heard.start == start && heard.speakers.contains(&speaker) && heard.frame == Some((data, bits));
+        let own = self.rig.bus.heard.iter().rposition(is_own);
+        let outcome = own.map_or(TransferOutcome::Collision, |own| self.what_came_of(seat, own, expects));
         self.walked = Instant::now();
         outcome
+    }
+
+    fn what_came_of(&mut self, seat: usize, own: usize, expects: bool) -> TransferOutcome {
+        self.count_who_came_between(seat, own);
+        if expects { self.answer(seat, self.rig.bus.heard[own].end) } else { TransferOutcome::NoAnswer }
+    }
+
+    fn count_who_came_between(&mut self, seat: usize, own: usize) {
+        let Seat { heard_until, between, .. } = &mut self.seats[seat];
+        *between = Between::of(&self.rig.bus.heard[(*heard_until).min(own)..own]);
+        *heard_until = own + 1;
     }
 
     fn let_the_others_decide(&mut self, end: u64) {
@@ -262,14 +284,19 @@ impl ButtonWire {
             }
             Some(answer) => {
                 self.reported = before + 1;
+                self.seats[seat].heard_until = before + 1;
                 self.tell(&answer, Some(seat));
                 self.report();
-                match answer.frame {
-                    Some((byte, BACKWARD)) => TransferOutcome::Answer(byte as u8),
-                    _ => TransferOutcome::CorruptedInWindow,
-                }
+                read(&answer)
             }
         }
+    }
+}
+
+fn read(answer: &Heard) -> TransferOutcome {
+    match answer.frame {
+        Some((byte, BACKWARD)) => TransferOutcome::Answer(byte as u8),
+        _ => TransferOutcome::CorruptedInWindow,
     }
 }
 
@@ -310,6 +337,14 @@ impl ControllerSeat {
 
 impl DaliTransport for ControllerSeat {
     type Error = Infallible;
+
+    fn captures_between_last_two_tx(&self) -> Option<u32> {
+        Some(self.shared().seats[self.seat].between.captures)
+    }
+
+    fn forward_captures_between_last_two_tx(&self) -> Option<u32> {
+        Some(self.shared().seats[self.seat].between.commands)
+    }
 
     fn exchange_frame_with_settle(
         &mut self,

@@ -1,4 +1,5 @@
 use super::{Column, Light, LampSet, RoomLight, Row, Series, Sight, TimedCommand};
+use crate::rooms::masters::{AsItWas, Unsure, Was};
 use crate::rooms::RoomLamp;
 
 // IEC 62386-102 §9.3
@@ -22,6 +23,13 @@ impl Levels {
     #[must_use]
     pub fn of(&self, lamps: &LampSet) -> Self {
         Self { lamps: self.lamps.iter().filter(|(lamp, _)| lamps.contains(*lamp)).copied().collect(), channels: self.channels.clone() }
+    }
+
+    #[must_use]
+    pub fn of_the_dark(mut self, sight: &Sight) -> Self {
+        self.lamps.retain(|(lamp, _)| !sight.lit.contains(*lamp));
+        self.channels.retain(|(number, _)| !sight.lit_channels.contains(number));
+        self
     }
 
     #[must_use]
@@ -52,9 +60,17 @@ impl RoomLight {
 
     #[must_use]
     pub fn levels_by_the_table(&self, sight: &Sight, column: Column, with_nightlights: bool) -> Levels {
+        self.levels_of_the_lit(sight, |row| row.level(column).or(row.usual), with_nightlights)
+    }
+
+    pub(in crate::rooms) fn levels_of_the_column(&self, sight: &Sight, column: Column) -> Levels {
+        self.levels_of_the_lit(sight, |row| row.level(column), false)
+    }
+
+    fn levels_of_the_lit(&self, sight: &Sight, level_of: impl Fn(&Row) -> Option<u8>, with_nightlights: bool) -> Levels {
         let mut levels = Levels::default();
         for row in self.rows_a_sensor_moves(with_nightlights).filter(|row| row.light.is_lit(sight)) {
-            let Some(level) = row.level(column).or(row.usual) else { continue };
+            let Some(level) = level_of(row) else { continue };
             match row.light {
                 Light::Lamps { lamps, .. } => levels.lamps.extend(lamps.and(&sight.lit).iter().map(|lamp| (lamp, level))),
                 Light::Channel(number) => levels.channels.push((number, level)),
@@ -63,10 +79,19 @@ impl RoomLight {
         levels
     }
 
+    pub(in crate::rooms) fn level_of(&self, lamp: RoomLamp, column: Column) -> Option<Option<u8>> {
+        let its = self.rows.iter().find(|row| matches!(row.light, Light::Lamps { lamps, .. } if lamps.contains(lamp)));
+        its.map(|row| row.level(column))
+    }
+
     #[must_use]
     pub fn lit_at(&self, levels: &Levels) -> Vec<TimedCommand> {
+        Self::rows_lit_at(self.rows.iter(), levels)
+    }
+
+    fn rows_lit_at<'a>(rows: impl Iterator<Item = &'a Row>, levels: &Levels) -> Vec<TimedCommand> {
         let mut series = Series::default();
-        for row in &self.rows {
+        for row in rows {
             match row.light {
                 Light::Lamps { lamps, .. } => tell(&mut series, (row, &lamps), &levels.of(&lamps).lamps),
                 Light::Channel(number) => {
@@ -75,6 +100,22 @@ impl RoomLight {
                 }
             }
         }
+        series.commands
+    }
+
+    #[must_use]
+    pub fn put_back(&self, was: &AsItWas, sight: &Sight, unsure: Unsure) -> Vec<TimedCommand> {
+        let burns_from_the_dark = Sight { lit: was.dark_lamps().and(&sight.lit.or(&sight.unknown)), ..Sight::default() };
+        let mut series = Series::default();
+        let its_own = || self.rows.iter().filter(|row| !row.held_by.has_neighbours());
+        for row in its_own() {
+            match row.light {
+                Light::Channel(number) if was.channel(number) == Some(Was::Dark) && row.light.may_be_lit(sight) => series.now(row.light, None),
+                light if light.is_whole_lit(&burns_from_the_dark) => series.now(light, None),
+                light => series.now(light.lit_part(&burns_from_the_dark), None),
+            }
+        }
+        series.commands.extend(Self::rows_lit_at(its_own(), &was.of_a_room(self, unsure)));
         series.commands
     }
 }

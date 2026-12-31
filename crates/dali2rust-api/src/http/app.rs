@@ -79,6 +79,12 @@ pub enum RouteKey {
     NightPut,
     NightBegin,
     NightEnd,
+    MasterSwitchesList,
+    MasterSwitchCreate,
+    MasterSwitchGet,
+    MasterSwitchPut,
+    MasterSwitchDelete,
+    MasterSwitchTurn,
     SettingsPollerGet,
     SettingsPollerPatch,
     SettingsDisplayGet,
@@ -438,6 +444,12 @@ const ROUTE_TABLE: &[(RouteKey, HttpMethod, &str)] = &[
     (RouteKey::NightPut, HttpMethod::Put, "/api/v1/night"),
     (RouteKey::NightBegin, HttpMethod::Post, "/api/v1/night/begin"),
     (RouteKey::NightEnd, HttpMethod::Post, "/api/v1/night/end"),
+    (RouteKey::MasterSwitchesList, HttpMethod::Get, "/api/v1/master-switches"),
+    (RouteKey::MasterSwitchCreate, HttpMethod::Post, "/api/v1/master-switches"),
+    (RouteKey::MasterSwitchGet, HttpMethod::Get, "/api/v1/master-switches/{master_id}"),
+    (RouteKey::MasterSwitchPut, HttpMethod::Put, "/api/v1/master-switches/{master_id}"),
+    (RouteKey::MasterSwitchDelete, HttpMethod::Delete, "/api/v1/master-switches/{master_id}"),
+    (RouteKey::MasterSwitchTurn, HttpMethod::Post, "/api/v1/master-switches/{master_id}/turn"),
     (
         RouteKey::SettingsPollerGet,
         HttpMethod::Get,
@@ -860,6 +872,9 @@ const PAIR_CONFIG_ROUTES: &[RouteKey] = &[
     RouteKey::RoomPut,
     RouteKey::NightPut,
     RouteKey::RoomDelete,
+    RouteKey::MasterSwitchCreate,
+    RouteKey::MasterSwitchPut,
+    RouteKey::MasterSwitchDelete,
     RouteKey::SettingsPollerPatch,
     RouteKey::PoliciesPatch,
     RouteKey::ConfigSlicePut,
@@ -904,7 +919,7 @@ mod route_table_tests {
 
     #[test]
     fn route_table_is_complete_and_unique() {
-        assert_eq!(ROUTE_TABLE.len(), 176, "route table row count");
+        assert_eq!(ROUTE_TABLE.len(), 182, "route table row count");
         let mut keys = HashSet::new();
         let mut routes = HashSet::new();
         for (key, method, path) in ROUTE_TABLE {
@@ -1034,6 +1049,7 @@ mod pair_gate_tests {
             K::ScenePatch | K::SceneMatrixPatch | K::SceneMatrixPut => ThePairs(&[SCENE]),
             K::HclScheduleCreate | K::HclSchedulePatch | K::HclScheduleDelete => ThePairs(&[SliceKey::HclSchedules]),
             K::RoomCreate | K::RoomPut | K::RoomDelete | K::NightPut => ThePairs(&[SliceKey::Rooms]),
+            K::MasterSwitchCreate | K::MasterSwitchPut | K::MasterSwitchDelete => ThePairs(&[SliceKey::Rooms]),
             K::SettingsPollerPatch => ThePairs(&[SliceKey::PollerSettings]),
             K::PoliciesPatch => ThePairs(&[SliceKey::Policies]),
             K::ConfigSlicePut => ThePairs(&[DEVICES, LAMPS, GROUPS, SCENE, INPUTS]),
@@ -1116,7 +1132,7 @@ mod pair_gate_tests {
     fn the_routes_left_to_their_own_worker_are_the_wires_and_the_clusters() {
         let left = ROUTE_TABLE.iter().filter(|(_, method, _)| *method != HttpMethod::Get);
         for (_, _, path) in left.filter(|(key, _, _)| written_by(*key) == Written::ByTheWireOrTheCluster) {
-            let of_the_wire = ["/api/v1/dali/", "/api/v1/adapters/", "/api/v1/input-devices", "/api/v1/policies/", "/api/v1/button-firmware/updates", "/api/v1/rooms/{room_id}/fade"];
+            let of_the_wire = ["/api/v1/dali/", "/api/v1/adapters/", "/api/v1/input-devices", "/api/v1/policies/", "/api/v1/button-firmware/updates", "/api/v1/rooms/{room_id}/fade", "/api/v1/master-switches/{master_id}/turn"];
             let other = ["/api/v1/cluster", "/api/v1/settings/home-assistant/", "/api/v1/rules/", "/api/v1/night/"];
             assert!(of_the_wire.iter().chain(&other).any(|prefix| path.starts_with(prefix)), "{path} needs a class");
         }

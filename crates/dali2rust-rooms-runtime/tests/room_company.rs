@@ -2,6 +2,7 @@ use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use dali2rust_contracts::msg::{DaliTargetScope, PowerState, RoomVerb, RuntimeSource};
+use dali2rust_domain::rooms::masters::{Master, MasterRow, MasterTarget, FIRST_MASTER_ID};
 use dali2rust_domain::rooms::night::{NightBegins, NightReadPort, OwnNight};
 use dali2rust_domain::rooms::sensors::BySensor;
 use dali2rust_domain::rooms::together::{ComesOnWith, LightSource, Link, LinkTime};
@@ -20,6 +21,7 @@ const KEY_OF_THE_BATH: u8 = 7;
 const NIGHT_OF_THE_HOUSE: u8 = 8;
 const OFF_IN_THE_BATH: u8 = 9;
 const NIGHT_OF_THE_HALL: u8 = 10;
+const MASTER_OF_THE_BATH: u8 = 11;
 const STEPS_AT_ONCE: usize = 8;
 const HALF_S: u8 = 60;
 const A_FEW_TURNS: usize = 50;
@@ -73,6 +75,52 @@ fn a_light_comes_on_after_the_first_step_of_its_source_and_goes_out_after_the_la
     bench.sent(&["1 off"]);
     shows(&bench, (&[SHARED], DARK), 7 * SECOND);
     bench.sent(&["5 off"]);
+    bench.sent_no_more();
+}
+
+fn lit_by_the_bath_and_then_by_the_hall() -> Bench {
+    let bench = house();
+    bench.press(KEY_OF_THE_BATH);
+    bench.sent(&["4 on 200"]);
+    later(&bench, 2 * SECOND);
+    bench.sent(&["5 on 200"]);
+    shows(&bench, (&[4, SHARED], DARK), 2 * SECOND + SOON);
+    bench.press(TOGGLE);
+    bench.sent(&["1 on 200"]);
+    bench.sees(&[1, 4, SHARED], DARK);
+    later(&bench, 4 * SECOND);
+    bench.sent(&["2 on 200"]);
+    bench
+}
+
+#[test]
+fn a_master_that_puts_a_room_out_leaves_the_light_to_the_neighbour_until_that_one_goes_out() {
+    for mut bench in [lit_with_the_hall(), lit_by_the_bath_and_then_by_the_hall()] {
+        let rows = vec![MasterRow::of(MasterTarget::Room(BATH))];
+        bench.save_master(FIRST_MASTER_ID, &Master { rows, ..Master::named("Upstairs") });
+        bench.bind(MASTER_OF_THE_BATH, FIRST_MASTER_ID, RoomVerb::Toggle);
+        shows(&bench, (&[1, 2, 4, SHARED], DARK), 5 * SECOND);
+        bench.press(MASTER_OF_THE_BATH);
+        bench.sent(&["4 off"]);
+        shows(&bench, (&[1, 2, SHARED], DARK), 6 * SECOND);
+        bench.sent_no_more();
+        bench.press(TOGGLE);
+        bench.sent(&["2 off"]);
+        later(&bench, 8 * SECOND);
+        bench.sent(&["1 off"]);
+        shows(&bench, (&[SHARED], DARK), 9 * SECOND);
+        bench.sent(&["5 off"]);
+    }
+}
+
+#[test]
+fn a_master_that_only_puts_out_leaves_the_light_a_neighbour_asks_for() {
+    let mut bench = lit_with_the_hall();
+    bench.save_master(FIRST_MASTER_ID, &Master { rows: vec![MasterRow::of(MasterTarget::Room(BATH))], ..Master::named("Upstairs") });
+    bench.bind(MASTER_OF_THE_BATH, FIRST_MASTER_ID, RoomVerb::Off);
+    bench.press(MASTER_OF_THE_BATH);
+    bench.sent(&["4 off"]);
+    later(&bench, 6 * SECOND);
     bench.sent_no_more();
 }
 

@@ -96,6 +96,7 @@ const toggle: KeyRow = {
   gesture: 'short_press',
   action: { kind: 'toggle', targets: [group(1)], level: null },
   room: null,
+  master: null,
   events_ready: false,
   without_controller: { same: false, simpler: false, outdated: false, unknown_lamp: false, action: null },
   rules: ['guests'],

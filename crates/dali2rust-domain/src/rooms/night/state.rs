@@ -2,7 +2,7 @@ use dali2rust_contracts::msg::NightScope;
 
 use super::hours::Evening;
 use super::plan::{Hours, NightPlan, Scope};
-use super::{Night, NightCause, NightClock, Now, RoomSet, Turned};
+use super::{Begun, Night, NightCause, NightClock, Now, RoomSet, Turned};
 
 const MS_A_MINUTE: u64 = 60_000;
 const COUNTS_EARLIER_MINUTES: u32 = 60;
@@ -155,6 +155,11 @@ impl Night {
         is_somewhere && self.plan.rooms.without(self.rooms()).is_empty()
     }
 
+    #[must_use]
+    pub const fn is_the_house_at_night(&self) -> bool {
+        self.house.is_some()
+    }
+
     pub fn only_these_were_lit(&mut self, rooms: RoomSet) {
         self.lit = self.lit.and(rooms);
     }
@@ -283,13 +288,18 @@ impl Night {
         is_the_house.then_some(Scope::House).into_iter().chain(own).collect()
     }
 
-    pub fn begin(&mut self, within: NightScope, by: NightCause, now: Now) {
-        self.is_turned_by_hand(now);
-        let rooms = match within {
+    #[must_use]
+    pub fn rooms_that_begin(&self, within: NightScope) -> RoomSet {
+        match within {
             NightScope::House => self.plan.rooms,
             NightScope::RoomAndItsOwn(room) => RoomSet::one(room).or(self.plan.taken_by(room)),
             NightScope::Rooms(rooms) => RoomSet::from_mask(rooms),
-        };
+        }
+    }
+
+    pub fn begin(&mut self, within: NightScope, by: NightCause, now: Now) {
+        self.is_turned_by_hand(now);
+        let rooms = self.rooms_that_begin(within);
         let (rooms, is_the_house) = (rooms.and(self.plan.rooms), within == NightScope::House && !self.plan.rooms.is_empty());
         self.usual_till_evening = self.usual_till_evening.without(rooms);
         self.begin_in(rooms, is_the_house, Turned { at: now.local_minute, by });
@@ -309,6 +319,42 @@ impl Night {
             (self.house, self.house_ended) = (None, Some(Turned { at: now.local_minute, by }));
         }
         self.wait_for_the_dark(rooms, is_the_house, now);
+    }
+
+    pub fn begin_where_it_is_evening(&mut self, within: NightScope, by: NightCause, now: Now) -> Begun {
+        let within = match within {
+            NightScope::Rooms(rooms) => {
+                let of_the_evening: RoomSet = RoomSet::from_mask(rooms).iter().filter(|room| self.is_evening_in(*room, now)).collect();
+                NightScope::Rooms(of_the_evening.mask())
+            }
+            _ if self.is_evening(Scope::House, now) => within,
+            _ => return Begun::default(),
+        };
+        let (rooms, house) = (self.rooms(), self.house.is_some());
+        self.begin(within, by, now);
+        Begun { house: self.house.is_some() && !house, rooms: self.rooms().without(rooms) }
+    }
+
+    fn is_evening(&self, scope: Scope, now: Now) -> bool {
+        let clock = self.plan.hours.get(&scope).map(|hours| hours.clock);
+        clock.zip(now.local_minute).is_some_and(|(clock, local)| clock.evening_at(local).is_some())
+    }
+
+    fn is_evening_in(&self, room: u8, now: Now) -> bool {
+        if self.plan.by_themselves.contains(room) {
+            return self.is_evening(Scope::Room(room), now);
+        }
+        let of_a_leader = |leader: u8| self.is_evening(Scope::Room(leader), now);
+        self.is_evening(Scope::House, now) || self.plan.leaders_of(room).iter().any(of_a_leader)
+    }
+
+    pub fn take_back(&mut self, begun: Begun, by: NightCause, now: Now) {
+        self.is_turned_by_hand(now);
+        self.drop_rooms(begun.rooms);
+        if begun.house {
+            (self.house, self.house_ended) = (None, Some(Turned { at: now.local_minute, by }));
+        }
+        self.wait_for_the_dark(begun.rooms, begun.house, now);
     }
 
     pub fn starts_without_rooms(&mut self) {

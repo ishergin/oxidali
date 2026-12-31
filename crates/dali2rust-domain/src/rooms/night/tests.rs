@@ -100,6 +100,14 @@ impl House {
         self.night.begin(within, NightCause::Screen, self.now);
     }
 
+    fn begins_by_a_master(&mut self, within: NightScope) -> Begun {
+        self.night.begin_where_it_is_evening(within, NightCause::Screen, self.now)
+    }
+
+    fn takes_back(&mut self, begun: Begun) {
+        self.night.take_back(begun, NightCause::Screen, self.now);
+    }
+
     fn ends(&mut self, within: NightScope) {
         self.night.end(within, NightCause::Screen, self.now);
     }
@@ -1114,4 +1122,60 @@ fn hours_out_of_order_are_refused_by_the_field_that_is_wrong() {
     assert_eq!([minutes(1, 10), minutes(30, 240)], [Ok(()); 2]);
     assert_eq!([minutes(0, 60), minutes(31, 60)], [Err("dark_minutes"); 2]);
     assert_eq!([minutes(3, 9), minutes(3, 241)], [Err("quiet_minutes"); 2]);
+}
+
+#[test]
+fn a_master_begins_the_night_of_the_house_in_its_evening_alone_and_takes_it_back_whole() {
+    let mut house = House::usual(MONDAY, hm(22, 29));
+    assert!(house.begins_by_a_master(NightScope::House).is_nothing());
+    house.pass(1);
+    house.lights(&[HALL]);
+    house.goes_out(&[HALL]);
+    let begun = house.begins_by_a_master(NightScope::House);
+    assert_eq!(begun, Begun { house: true, rooms: set(&EVERYWHERE) });
+    assert!(house.begins_by_a_master(NightScope::House).is_nothing(), "it is night already");
+    house.takes_back(begun);
+    assert_eq!((house.at_night(), house.night.is_the_house_at_night()), (NOWHERE.to_vec(), false));
+    house.pass(30);
+    assert_eq!(house.at_night(), NOWHERE, "a night taken back waits for another going out");
+    house.lights(&[HALL]);
+    house.goes_out(&[HALL]);
+    house.pass(3);
+    assert_eq!(house.at_night(), EVERYWHERE);
+}
+
+#[test]
+fn a_night_a_master_took_back_after_four_does_not_return_before_the_evening() {
+    let mut house = House::asleep(MONDAY);
+    house.lights(&[HALL]);
+    house.ends(NightScope::House);
+    house.comes(TUESDAY, hm(5, 0));
+    let begun = house.begins_by_a_master(NightScope::House);
+    assert!(begun.house, "the night may still begin");
+    house.takes_back(begun);
+    house.goes_out(&[HALL]);
+    house.pass(30);
+    assert_eq!(house.at_night(), NOWHERE);
+}
+
+#[test]
+fn a_master_takes_back_only_the_night_it_began() {
+    let mut house = House::usual(MONDAY, hm(23, 0));
+    house.begins(only(&[HALL]));
+    let begun = house.begins_by_a_master(only(&[HALL, BEDROOM]));
+    assert_eq!(begun, Begun { house: false, rooms: set(&[BEDROOM]) });
+    house.takes_back(begun);
+    assert_eq!(house.at_night(), [HALL]);
+}
+
+#[test]
+fn a_master_begins_the_night_in_each_room_by_the_evening_that_room_goes_by() {
+    let clock = |not_before| Some(NightClock { not_before, at_latest: hm(23, 50), ..NightClock::default() });
+    let (early, late) = (OwnNight { clock: clock(hm(20, 0)), ..by_itself(&[CORRIDOR]) }, OwnNight { clock: clock(hm(23, 0)), ..OwnNight::default() });
+    let rooms = rooms_of(&[(NURSERY, early), (BEDROOM, late)]);
+    for (at, expected) in [(hm(19, 0), &[][..]), (hm(21, 0), &[CORRIDOR, NURSERY][..]), (hm(22, 40), &[HALL, CORRIDOR, NURSERY][..]), (hm(23, 10), &EVERYWHERE[..])] {
+        let mut house = House::new(&rooms, MONDAY, at);
+        house.begins_by_a_master(only(&EVERYWHERE));
+        assert_eq!(house.at_night(), expected, "at {at}");
+    }
 }

@@ -20,6 +20,7 @@ const row = (instance: number, gesture: string, part: Partial<KeyRow>): KeyRow =
   gesture,
   action: null,
   room: null,
+  master: null,
   events_ready: true,
   without_controller: null,
   rules: [],

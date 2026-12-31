@@ -223,7 +223,7 @@ impl RoomsHttpState {
         held.room.sensors().iter().zip(told).map(|(sensor, told)| RoomSensorDto::of(sensor, told)).collect()
     }
 
-    fn copies_among(&self, keys: &[(KeyAddress, KeyRoom)], room_id: u8) -> Vec<RoomKeyDto> {
+    pub(super) fn copies_among(&self, keys: &[(KeyAddress, KeyRoom)], room_id: u8) -> Vec<RoomKeyDto> {
         keys_among(keys, room_id, |key| self.copies.copy_in_the_button(key))
     }
 }
@@ -319,7 +319,7 @@ fn checked(room: Room) -> Result<Room, String> {
     room.check().map(|()| room)
 }
 
-fn text(value: &Value) -> Option<String> {
+pub(super) fn text(value: &Value) -> Option<String> {
     value.as_str().map(str::to_owned)
 }
 

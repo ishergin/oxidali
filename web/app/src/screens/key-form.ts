@@ -317,7 +317,7 @@ export function drafted(rows: readonly KeyRow[], place: { instance: number; gest
   const held = rows.find(at)
   const own = { simpler: false, outdated: false, unknown_lamp: false, same: draft.same, action: draft.deed }
   const without_controller = draft.same ? (held?.without_controller ?? null) : own
-  const row = { ...place, events_ready: true, rules: [], ...held, action: draft.action, room: draft.room, without_controller }
+  const row = { ...place, events_ready: true, rules: [], ...held, action: draft.action, room: draft.room, master: null, without_controller }
   return [...rows.filter((one) => !at(one)), row]
 }
 

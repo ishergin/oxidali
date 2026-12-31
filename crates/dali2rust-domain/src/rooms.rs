@@ -7,6 +7,7 @@ use crate::key_actions::{named, KeyTarget, MAX_LEVEL};
 
 mod fade;
 mod lamps;
+pub mod masters;
 pub mod night;
 mod ordinary;
 mod pass;
@@ -125,6 +126,13 @@ impl Room {
 }
 
 impl RoomRow {
+    const fn level(&self, column: Column) -> Option<u8> {
+        match column {
+            Column::Usual => self.usual,
+            Column::Night => self.night,
+        }
+    }
+
     fn check(&self) -> Result<(), &'static str> {
         let lights = |level: Option<u8>| level.is_none_or(|level| (1..=MAX_LEVEL).contains(&level));
         if !lights(self.usual) {

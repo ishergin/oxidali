@@ -105,6 +105,7 @@ InstanceDto InputInstance
 KeyDetailDto KeyDetail
 KeyDto KeyRow
 KeyIndicatorDto KeyIndicator
+KeyMasterDto KeyMaster
 KeyPlaceDto KeyAddress
 KeyRoomDto KeyRoom
 KeyStepDto KeyStep

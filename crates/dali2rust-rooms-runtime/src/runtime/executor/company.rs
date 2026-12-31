@@ -141,6 +141,17 @@ impl Executor {
         self.shared.drops_what_nobody_asks_for();
     }
 
+    pub(super) fn the_company_sees_a_master(&mut self, way: Way, lit: &[RoomTarget], seen: &Seen) {
+        if way == Way::On {
+            return self.the_company_sees_a_hand(way, lit, seen);
+        }
+        let company = &mut self.shared.company;
+        company.is_moved_by(seen.room, MovedBy::Hand);
+        company.is_put_out_by_a_master(seen.room, seen.now_ms);
+        company.wants_no_more(seen.room, MovedBy::Hand, seen.now_ms);
+        self.shared.drops_what_nobody_asks_for();
+    }
+
     pub(super) fn the_company_sees_the_sensors(&mut self, lit: &[RoomTarget], seen: &Seen) {
         self.shared.company.is_moved_by(seen.room, MovedBy::Sensors);
         self.shared.company.is_lit_by_its_room(seen.room, &seen.light, lit);
