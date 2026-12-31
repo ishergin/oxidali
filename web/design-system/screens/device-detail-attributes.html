@@ -105,16 +105,27 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 .attr .v input { padding: 4px 7px; background: var(--raised); color: var(--text);
   border: 1px solid var(--border-strong); border-radius: var(--radius-sm); font-family: var(--mono);
   font-size: 12px; text-align: right; width: 64px; flex: none; }
-/* Scoped to its OWN class, never to `select.sel`. An attribute row is not the
-   only place a select lives — the Device type / Colour mode overrides on the
-   Overview tab are `.ovr .sel` inside the same `.attr .v`, and a rule written
-   as `.attr .v select.sel` outranks `.ovr .sel { width: 112px }` on specificity
-   and resizes them; a dedicated class keeps the two apart. */
-.attr .v select.attr-enum { padding: 4px 7px; background: var(--raised); color: var(--text);
-  border: 1px solid var(--border-strong); border-radius: var(--radius-sm);
-  font-size: 12px; min-width: 158px; flex: none; }
-.attr .v select.attr-enum option { background: var(--raised); color: var(--text); }
-.attr .v select.attr-enum.short { min-width: 72px; } .attr .v input.n { width: 44px; } .attr .by { color: var(--text-faint); font-size: 11px; }
+/* The drop-down list of components/select.html, verbatim. */
+.sel { --arrow-inset: 10px; appearance: none; box-sizing: border-box; max-width: 100%; margin: 0;
+  padding: 5px calc(var(--arrow-inset) + 18px) 5px 10px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm);
+  color: var(--text); font: 12.5px/16px var(--font); text-overflow: ellipsis; cursor: pointer; background-color: var(--raised);
+  background-image:
+    linear-gradient(45deg, transparent calc(50% - 1.1px), currentColor calc(50% - .6px) calc(50% + .6px), transparent calc(50% + 1.1px)),
+    linear-gradient(-45deg, transparent calc(50% - 1.1px), currentColor calc(50% - .6px) calc(50% + .6px), transparent calc(50% + 1.1px));
+  background-position: right calc(var(--arrow-inset) + 5px) center, right var(--arrow-inset) center;
+  background-size: 5px 5px; background-repeat: no-repeat; }
+.sel.sm { --arrow-inset: 8px; padding: 2px calc(var(--arrow-inset) + 16px) 2px 8px; font-size: 11px; line-height: 15px; }
+.sel:hover { background-color: var(--overlay); }
+.sel:disabled { border-color: var(--border); color: var(--text-faint); background-color: transparent; opacity: 1; cursor: default; }
+.sel.dirty { border-color: var(--dirty); background-color: var(--dirty-soft); }
+.sel.err, .sel[aria-invalid="true"] { border-color: color-mix(in srgb, var(--err) 55%, transparent); background-color: var(--err-soft); }
+.sel option { background: var(--raised); color: var(--text); }
+/* The value column of a row with a list is as wide as its longest choice, so the
+   choice is read whole. On a narrow card the column gives way before the label
+   does, and the list ends its text with an ellipsis. */
+.attr:has(.attr-enum) { grid-template-columns: minmax(84px, 1fr) minmax(116px, auto) 104px; }
+.attr .v:has(> .attr-enum) { min-width: 0; }
+.attr .v input.n { width: 44px; } .attr .by { color: var(--text-faint); font-size: 11px; }
 .roomlink { color: inherit; font-family: var(--font); }
 .attr .note { grid-column: 2 / -1; font-size: 11px; color: var(--text-faint); text-align: right; }
 .attr .src { justify-self: end; }
@@ -189,15 +200,15 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
            the table prints "Extended fade" there and §9.5.2 says so — so it is
            labelled as the delegation it is, the mirror image of the note on
            the extended row below. -->
-      <div class="attr"><span class="k">Fade time</span><span class="v"><select class="attr-enum"><option>0 &mdash; extended fade time</option><option selected>1.0 s</option><option>1.4 s</option><option>2.0 s</option><option>2.8 s</option><option>&hellip;</option><option>90.5 s</option></select></span><span class="src readback"><span class="dot"></span>readback · 12 s</span></div>
+      <div class="attr"><span class="k">Fade time</span><span class="v"><select class="sel attr-enum"><option>0 &mdash; extended fade time</option><option selected>1.0 s</option><option>1.4 s</option><option>2.0 s</option><option>2.8 s</option><option>&hellip;</option><option>90.5 s</option></select></span><span class="src readback"><span class="dot"></span>readback · 12 s</span></div>
       <!-- The extended fade time is two numbers on the wire, a base of 1 to 16 and a
            multiplier (IEC 62386-102), so it is asked for as those two: every choice
            is a value the gear can hold, and nothing typed is rounded behind the operator's
            back. The fade rate is fifteen values and is read as the time from dim to full;
            the number stays beside it, because a sniffer and a data sheet speak in it. The
            page of a room has the same three choices. -->
-      <div class="attr"><span class="k">Extended fade time</span><span class="v"><input value="3" class="n" aria-label="Extended fade time, 1 to 16"><span class="by">&times;</span><select class="attr-enum short" aria-label="Extended fade time, unit"><option>none</option><option selected>0.1 s</option><option>1 s</option><option>10 s</option><option>1 min</option></select></span><span class="src readback"><span class="dot"></span>readback · 12 s</span><span class="note">0.3 s · dormant while fade time ≠ 0</span></div>
-      <div class="attr"><span class="k">Fade rate</span><span class="v"><select class="attr-enum"><option>5 &mdash; 2.8 s, dim to full</option><option>6 &mdash; 4.0 s, dim to full</option><option selected>7 &mdash; 5.7 s, dim to full</option><option>8 &mdash; 8.0 s, dim to full</option><option>&hellip;</option></select></span><span class="src readback"><span class="dot"></span>readback · 12 s</span></div>
+      <div class="attr"><span class="k">Extended fade time</span><span class="v"><input value="3" class="n" aria-label="Extended fade time, 1 to 16"><span class="by">&times;</span><select class="sel attr-enum" aria-label="Extended fade time, unit"><option>none</option><option selected>0.1 s</option><option>1 s</option><option>10 s</option><option>1 min</option></select></span><span class="src readback"><span class="dot"></span>readback · 12 s</span><span class="note">0.3 s · dormant while fade time ≠ 0</span></div>
+      <div class="attr"><span class="k">Fade rate</span><span class="v"><select class="sel attr-enum"><option>5 &mdash; 2.8 s, dim to full</option><option>6 &mdash; 4.0 s, dim to full</option><option selected>7 &mdash; 5.7 s, dim to full</option><option>8 &mdash; 8.0 s, dim to full</option><option>&hellip;</option></select></span><span class="src readback"><span class="dot"></span>readback · 12 s</span></div>
       <!-- A lamp of a room keeps whatever is written here. The room has no fade of its own
            to compare with; its page writes all its lamps at once, and the row leads there. -->
       <div class="attr"><span class="k">Room</span><span class="v plain"><a class="roomlink" href="#room">зал</a></span><span></span><span class="note">the fade of all its lamps at once is written there</span></div>
@@ -230,7 +241,7 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
          where the operator is about to commit, not in a tooltip. -->
     <div class="card">
       <header><h3>LED driver</h3><span class="badge">DT6</span><button class="act">Write changes</button></header>
-      <div class="attr"><span class="k">Dimming curve</span><span class="v"><select class="attr-enum"><option selected>0 &mdash; standard logarithmic</option><option>1 &mdash; linear</option></select></span><span class="src readback"><span class="dot"></span>readback · 12 s</span><span class="note">changes what every stored level means, scenes included</span></div>
+      <div class="attr"><span class="k">Dimming curve</span><span class="v"><select class="sel attr-enum"><option selected>0 &mdash; standard logarithmic</option><option>1 &mdash; linear</option></select></span><span class="src readback"><span class="dot"></span>readback · 12 s</span><span class="note">changes what every stored level means, scenes included</span></div>
       <div class="attr"><span class="k">Gear type</span><span class="v plain">0x01</span><span class="src readback"><span class="dot"></span>readback · 2 h</span></div>
       <div class="attr"><span class="k">Fast fade time</span><span class="v plain">0</span><span class="src readback"><span class="dot"></span>readback · 2 h</span></div>
     </div>
@@ -241,7 +252,7 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
          did not land, instead of being told it did. -->
     <div class="card">
       <header><h3>LED driver</h3><span class="badge declared">DT6</span><button class="act">Write changes</button></header>
-      <div class="attr"><span class="k">Dimming curve</span><span class="v"><select class="attr-enum"><option>0 &mdash; standard logarithmic</option><option selected>1 &mdash; linear</option></select></span><span class="src written"><span class="dot"></span>written · 3 s</span></div>
+      <div class="attr"><span class="k">Dimming curve</span><span class="v"><select class="sel attr-enum"><option>0 &mdash; standard logarithmic</option><option selected>1 &mdash; linear</option></select></span><span class="src written"><span class="dot"></span>written · 3 s</span></div>
       <div class="attr"><span class="k">Gear type</span><span class="v plain">0x01</span><span class="src readback"><span class="dot"></span>readback · 2 h</span></div>
       <div class="attr"><span class="k">Fast fade time</span><span class="v plain">0</span><span class="src readback"><span class="dot"></span>readback · 2 h</span></div>
     </div>
