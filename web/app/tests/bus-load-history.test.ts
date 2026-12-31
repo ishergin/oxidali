@@ -3,11 +3,11 @@ import test from 'node:test'
 
 import { absorbBusLoadSample, createBusLoadHistory } from '../src/components/bus-load-history.js'
 
-function sample(uptimeMs: number, collisions: number) {
+function sample(uptimeMs: number, collisions: number, wireTicks = 1) {
   return {
     uptime_ms: uptimeMs,
     dali_wire: {
-      wire_ticks_total: 1,
+      wire_ticks_total: wireTicks,
       load_permille: 100,
       load_own_permille: 50,
       collisions,
@@ -36,4 +36,12 @@ test('one stale fallback sample does not clear the chart', () => {
 
   assert.deepEqual(history.ring.map((entry) => entry.uptimeMs), [60_000, 62_000])
   assert.equal(history.ring[1].collisions, 1)
+})
+
+test('a wire not measured yet leaves no point', () => {
+  const history = createBusLoadHistory()
+  absorbBusLoadSample(history, sample(1_000, 0, 0))
+  absorbBusLoadSample(history, sample(3_000, 0))
+
+  assert.deepEqual(history.ring.map((entry) => entry.uptimeMs), [3_000])
 })
