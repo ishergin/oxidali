@@ -1,5 +1,7 @@
-import type { BySensor, Room } from '../src/api/types.js'
+import type { BySensor, Room, RoomRow } from '../src/api/types.js'
 
 const BY_SENSOR: BySensor = { usual: 'after_sunset', night: 'always', usual_hold_s: 1800, night_hold_s: 120, half_light_s: 10 }
 
 export const UNSENSED: Pick<Room, 'sensors' | 'by_sensor'> = { sensors: [], by_sensor: BY_SENSOR }
+
+export const ALONE: Pick<RoomRow, 'comes_on_with'> = { comes_on_with: { own: true, others: [] } }

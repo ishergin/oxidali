@@ -1944,12 +1944,28 @@ export type KeyTarget =
 
 export type RoomTarget = Exclude<KeyTarget, { scope: 'broadcast' }>
 
+export type LightSource = RoomTarget | { scope: 'room'; id: number }
+
+export type LinkTime = 'always' | 'after_sunset' | 'at_night'
+
+export interface RoomLink {
+  source: LightSource
+  when: LinkTime
+  trouble?: 'missing' | 'cannot_lead' | null
+}
+
+export interface ComesOnWith {
+  own: boolean
+  others: RoomLink[]
+}
+
 export interface RoomRow {
   target: RoomTarget
   usual: number | null
   night: number | null
   pause_ms: number | null
   nightlight: boolean
+  comes_on_with: ComesOnWith
 }
 
 export interface RoomLampElsewhere {
@@ -2079,7 +2095,7 @@ export interface RoomFade {
 export type RoomFadeRequest = Pick<WriteAttributesRequest, 'fade_time_ms' | 'extended_fade_time_ms' | 'fade_rate'>
 
 export interface RoomList {
-  limits: { rooms: number; rows: number; mqtt_sensors: number }
+  limits: { rooms: number; rows: number; mqtt_sensors: number; links: number }
   diagnostic: 'unreadable' | 'damaged' | 'newer_version' | null
   rooms: Room[]
 }

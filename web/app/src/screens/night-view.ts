@@ -1,5 +1,6 @@
 import type { KeyAddress, KeyTarget, Night, NightBegins, NightCause, NightHours, NightScope, NightSettings, NightTurned, NightWhere, Room, RoomRow, RoomVerb } from '../api/types.js'
 import { pad2 } from '../format.js'
+import { countsForItsRoom } from './company-view.js'
 import { listText } from './room-keys-view.js'
 import type { Column } from './rooms-view.js'
 
@@ -108,7 +109,7 @@ export const litRows = (room: Room, isLit: House['holdsUp']) => room.rows.filter
 
 export function litText(rooms: readonly Room[], isLit: House['holdsUp']): string | null {
   const lit = rooms
-    .map((room) => ({ name: room.name, count: litRows(room, isLit).filter((row) => !row.nightlight).length }))
+    .map((room) => ({ name: room.name, count: litRows(room, isLit).filter((row) => !row.nightlight && countsForItsRoom(row, rooms, isLit)).length }))
     .filter(({ count }) => count > 0)
   if (lit.length === 0) return null
   if (lit.length > MOST_NAMED) return `${counted(lit.reduce((sum, { count }) => sum + count, 0), 'light')} in ${lit.length} rooms`

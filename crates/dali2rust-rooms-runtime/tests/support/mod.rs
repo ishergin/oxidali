@@ -16,11 +16,14 @@ pub struct SeenLight {
     pub fade_ms: Mutex<u32>,
     pub levels: Mutex<Vec<(RoomLamp, u8)>>,
     pub is_passive: AtomicBool,
+    pub turns: AtomicUsize,
     pub looks: AtomicUsize,
+    pub asked: Mutex<Vec<u8>>,
 }
 
 impl RoomSightReadPort for SeenLight {
-    fn sight(&self, _channels: &[u8]) -> Sight {
+    fn sight(&self, channels: &[u8]) -> Sight {
+        channels.clone_into(&mut self.asked.lock().expect("asked lock"));
         let seen = self.sight.lock().expect("sight lock").clone();
         self.looks.fetch_add(1, Ordering::Relaxed);
         seen
@@ -40,6 +43,7 @@ impl RoomSightReadPort for SeenLight {
     }
 
     fn is_the_wire_ours(&self) -> bool {
+        self.turns.fetch_add(1, Ordering::Relaxed);
         !self.is_passive.load(Ordering::Relaxed)
     }
 }

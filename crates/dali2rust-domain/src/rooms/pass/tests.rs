@@ -1,3 +1,5 @@
+use crate::rooms::presence::Glow;
+use crate::rooms::together::{ComesOnWith, LightSource, Link, LinkTime};
 use super::super::{AdapterLamps, Room, RoomLamp, FIRST_ROOM_ID};
 use super::*;
 
@@ -12,7 +14,7 @@ const fn group(id: u8) -> RoomTarget {
 }
 
 fn row(target: RoomTarget, usual: Option<u8>) -> RoomRow {
-    RoomRow { target, usual, night: Some(1), pause_ms: None, is_nightlight: false }
+    RoomRow { target, usual, night: Some(1), pause_ms: None, is_nightlight: false, with: ComesOnWith::default() }
 }
 
 fn world(groups: &[(u8, &[u8])]) -> RoomLamps {
@@ -224,4 +226,50 @@ fn every_room_is_placed_as_it_is_alone() {
     let rooms = rooms.with(2, Room { name: "Bath".to_owned(), ..room_of(vec![row(lamp(4), Some(5))]) }, &lamps).expect("another");
     let alone = [1, 2].map(|id| (id, RoomLight::of(&rooms, id, &lamps).expect("the room")));
     assert_eq!(RoomLight::of_every_room(&rooms, &lamps), alone);
+}
+
+#[test]
+fn a_sensor_does_not_put_out_what_a_neighbour_asked_for() {
+    let rows = vec![row(lamp(1), Some(10)), row(lamp(2), None), row(lamp(3), None)];
+    let by = |target| if target == lamp(2) { HeldBy::Neighbours } else { HeldBy::ItsRoom };
+    let room = light(room_of(rows), &world(&[])).held(by);
+    let by_a_sensor = told(&room.turned_on_by_a_sensor(Column::Usual, &seen(&[2, 3])));
+    assert_eq!(by_a_sensor, [(0, lamp(3), None), (0, lamp(1), Some(10))]);
+    assert_eq!(on(&room, &[2, 3]), [(0, lamp(2), None), (0, lamp(3), None), (0, lamp(1), Some(10))]);
+}
+
+#[test]
+fn what_a_neighbour_lit_turns_the_key_only_when_the_whole_room_burns() {
+    let of_neighbours = |ids: &'static [u8]| {
+        let by = move |target| if ids.iter().any(|id| target == lamp(*id)) { HeldBy::Neighbours } else { HeldBy::ItsRoom };
+        light(three_lamps(), &world(&[])).held(by)
+    };
+    let is_on = |room: &RoomLight, lit: &[u8]| room.is_on(Column::Usual, &seen(lit));
+    assert!(is_on(&of_neighbours(&[2]), &[1]) && !is_on(&of_neighbours(&[2]), &[2]));
+    assert!(is_on(&of_neighbours(&[1, 2, 3]), &[1, 2, 3]) && !is_on(&of_neighbours(&[1, 2, 3]), &[1, 2]));
+    let no_night = room_of(vec![RoomRow { night: None, ..row(lamp(1), Some(10)) }]);
+    let no_night = light(no_night, &world(&[])).held(|_| HeldBy::Neighbours);
+    assert!(!no_night.is_on(Column::Night, &seen(&[1])), "an empty column is not a lit one");
+}
+
+#[test]
+fn a_room_leaves_out_the_rows_it_does_not_lead() {
+    let others = vec![Link { source: LightSource::Light(lamp(9)), when: LinkTime::Always }];
+    let not_led = RoomRow { with: ComesOnWith { own: false, others }, ..row(lamp(2), Some(20)) };
+    let room = light(room_of(vec![row(lamp(1), Some(10)), not_led]), &world(&[]));
+    assert_eq!(on(&room.that_its_room_leads(), &[]), [(0, lamp(1), Some(10))]);
+}
+
+#[test]
+fn a_light_nobody_is_sure_of_makes_the_source_unknown_only_where_it_decides() {
+    let room = light(three_lamps(), &world(&[]));
+    let glow = |lit: &[u8]| room.glow_as_a_source(&seen(lit), |target| target == lamp(2));
+    assert_eq!([glow(&[2]), glow(&[1, 2]), glow(&[])], [Glow::Unknown, Glow::Lit, Glow::Dark]);
+}
+
+#[test]
+fn a_row_is_among_the_lit_ones_by_its_name_or_by_a_lamp_of_it() {
+    let room = light(room_of(vec![row(group(3), Some(10))]), &world(&[(3, &[6, 7])]));
+    let is_among = |target| room.is_the_row_among(group(3), &[target]);
+    assert!(is_among(group(3)) && is_among(lamp(7)) && !is_among(lamp(9)));
 }

@@ -3,7 +3,7 @@ use dali2rust_platform::slice_store::{SliceKey, SliceStore, StoreError};
 use serde::de::DeserializeOwned;
 use serde::Serialize;
 
-use stored::{StoredNight, StoredRoom, StoredSensors};
+use stored::{StoredCompany, StoredNight, StoredRoom, StoredSensors};
 
 mod stored;
 
@@ -22,9 +22,17 @@ pub(crate) fn encode(rooms: &Rooms) -> Result<Vec<u8>, StoreError> {
         rooms: rooms.iter().map(StoredRoom::from).collect(),
         night: StoredNight::of(rooms),
     };
-    let sensors = StoredSensors::of(rooms).map(|sensors| postcard::to_allocvec(&sensors)).transpose();
-    let bytes = postcard::to_allocvec(&slice).and_then(|slice| Ok([slice, sensors?.unwrap_or_default()].concat()));
+    let bytes = postcard::to_allocvec(&slice).and_then(|slice| Ok([slice, encoded_tail(rooms)?].concat()));
     bytes.map_err(|error| StoreError::Backend(error.to_string()))
+}
+
+fn encoded_tail(rooms: &Rooms) -> postcard::Result<Vec<u8>> {
+    let (sensors, company) = (StoredSensors::of(rooms), StoredCompany::of(rooms));
+    match (sensors.is_empty(), company.is_empty()) {
+        (true, true) => Ok(Vec::new()),
+        (false, true) => postcard::to_allocvec(&sensors),
+        (_, false) => postcard::to_allocvec(&(sensors, company)),
+    }
 }
 
 fn decode(bytes: &[u8]) -> Result<Rooms, (RoomsTrouble, String)> {
@@ -40,8 +48,9 @@ fn decode(bytes: &[u8]) -> Result<Rooms, (RoomsTrouble, String)> {
 fn table(body: &[u8]) -> Result<Rooms, String> {
     let (rooms, tail) = postcard::take_from_bytes::<Vec<StoredRoom>>(body).map_err(|error| error.to_string())?;
     let (night, tail) = next_of_the_tail::<StoredNight>(tail)?;
-    let (sensors, _) = next_of_the_tail::<StoredSensors>(tail)?;
-    night.with(rooms, sensors)
+    let (sensors, tail) = next_of_the_tail::<StoredSensors>(tail)?;
+    let (company, _) = next_of_the_tail::<StoredCompany>(tail)?;
+    night.with(rooms, (sensors, company))
 }
 
 fn next_of_the_tail<T: Default + DeserializeOwned>(tail: &[u8]) -> Result<(T, &[u8]), String> {
@@ -84,6 +93,7 @@ mod tests {
         DaliSensor, MqttSensor, RoomSensor, MAX_MQTT_SENSORS, MAX_ROOM_SENSORS, MAX_SENSOR_KEY_BYTES, MAX_SENSOR_TOPIC_BYTES,
         MAX_SENSOR_WORD_BYTES,
     };
+    use dali2rust_domain::rooms::together::{ComesOnWith, LightSource, Link, LinkTime, MAX_LINKS, MAX_OTHERS_OF_A_LIGHT};
 
     use super::*;
 
@@ -99,7 +109,7 @@ mod tests {
     fn row(at: usize) -> RoomRow {
         let lamps = usize::from(VIRTUAL_LAMP_COUNT);
         let target = RoomTarget::Lamp { adapter_id: (at / lamps) as u8, id: (at % lamps) as u8 };
-        RoomRow { target, usual: Some(254), night: Some(254), pause_ms: Some(MAX_ROOM_PAUSE_MS), is_nightlight: true }
+        RoomRow { target, usual: Some(254), night: Some(254), pause_ms: Some(MAX_ROOM_PAUSE_MS), is_nightlight: true, with: ComesOnWith::default() }
     }
 
     fn sensor(at: usize) -> RoomSensor {
@@ -131,10 +141,26 @@ mod tests {
         })
     }
 
+    fn led_by_lamps(first: usize) -> ComesOnWith {
+        let link = |at: usize| Link { source: LightSource::Light(row(at).target), when: LinkTime::AtNight };
+        ComesOnWith { own: false, others: (first..first + MAX_OTHERS_OF_A_LIGHT).map(link).collect() }
+    }
+
+    fn with_every_link(rooms: Rooms) -> Rooms {
+        let per_room = MAX_ROOM_ROWS / MAX_ROOMS;
+        (0..MAX_LINKS / MAX_OTHERS_OF_A_LIGHT).fold(rooms, |rooms, at| {
+            let id = FIRST_ROOM_ID + (at / per_room) as u8;
+            let mut room = rooms.room(id).expect("a room").clone();
+            room.rows[at % per_room].with = led_by_lamps(MAX_ROOM_ROWS - MAX_LINKS + at * MAX_OTHERS_OF_A_LIGHT);
+            rooms.with(id, room, &every_lamp()).expect("links within the limits")
+        })
+    }
+
     #[test]
     fn the_fullest_table_fits_its_slot_and_reads_back() {
-        let rooms = fullest_table();
+        let rooms = with_every_link(fullest_table());
         assert_eq!(rooms.iter().map(|held| held.room.rows.len()).sum::<usize>(), MAX_ROOM_ROWS);
+        assert_eq!(rooms.iter().flat_map(|held| &held.room.rows).map(|row| row.with.others.len()).sum::<usize>(), MAX_LINKS);
         let night = NightSettings { clock: LATE, dark_minutes: 30, quiet_minutes: 240, asks_lamps: true };
         let rooms = rooms.with_night(night);
         let bytes = encode(&rooms).expect("encoded");
@@ -196,11 +222,30 @@ mod tests {
     }
 
     #[test]
+    fn a_table_without_links_is_the_one_written_before_them_and_a_torn_link_is_damaged() {
+        let light = |with: ComesOnWith| Room { rows: vec![RoomRow { with, ..row(0) }], ..Room::named("Hall") };
+        let hall = Rooms::default().with(1, light(ComesOnWith::default()), &every_lamp()).expect("a room");
+        let led = hall.with(1, light(led_by_lamps(1)), &every_lamp()).expect("a light with sources");
+        let bytes = encode(&led).expect("encoded");
+        assert_eq!(decode(&bytes).expect("decoded"), led);
+        let no_sensors = 1;
+        let before = encode(&hall).expect("encoded");
+        assert_eq!(bytes[..before.len()], before);
+        assert_eq!(decode(&before).expect("the older table"), hall);
+        assert_eq!(decode(&bytes[..bytes.len() - 1]).expect_err("a torn link").0, RoomsTrouble::Damaged);
+        for (at, what) in [(1, "the room"), (2, "the row")] {
+            let mut of_another = bytes.clone();
+            of_another[before.len() + no_sensors + at] += 1;
+            assert_eq!(decode(&of_another).expect_err("links without their light").0, RoomsTrouble::Damaged, "{what}");
+        }
+    }
+
+    #[test]
     fn a_night_that_breaks_the_rules_of_the_table_is_damaged() {
         let itself = NightBegins::ByItself(OwnNight { takes_along: RoomSet::one(1), ..OwnNight::default() });
         let held = one_room(NightBegins::default()).held().to_vec();
         let of = |night: NightBegins| StoredNight::of(&one_room(night));
-        let taken = |night: StoredNight| night.with(held.iter().map(StoredRoom::from).collect(), StoredSensors::default());
+        let taken = |night: StoredNight| night.with(held.iter().map(StoredRoom::from).collect(), (StoredSensors::default(), StoredCompany::default()));
         assert_eq!(taken(of(NightBegins::ByItself(OWN))).expect("its own night"), one_room(NightBegins::ByItself(OWN)));
         let mut leads_itself = of(NightBegins::ByItself(OwnNight::default()));
         leads_itself.rooms[0].own = itself.own().copied();

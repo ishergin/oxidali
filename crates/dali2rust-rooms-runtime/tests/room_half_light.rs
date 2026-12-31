@@ -186,9 +186,12 @@ fn a_room_changed_on_the_controller_that_only_listens_is_left_as_it_is() {
 #[test]
 fn a_press_in_the_half_light_of_lamps_that_went_dark_lights_the_room() {
     let bench = halved();
+    later(&bench, HALVED + 3 * SECOND);
     bench.sees(DARK, DARK);
     bench.press(TOGGLE);
     bench.sent(&["1 on 200"]);
+    later(&bench, HALVED + 5 * SECOND);
+    bench.sent(&["2 on 200"]);
 }
 
 #[test]

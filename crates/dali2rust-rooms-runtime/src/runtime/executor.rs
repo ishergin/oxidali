@@ -27,10 +27,12 @@ use super::asked::{Asked, Lights};
 use super::holds::Holds;
 use super::passes::{Passes, Step, Way};
 use super::store::RoomsStore;
+use company::Shared;
 use night::Keeper;
 pub(crate) use night::ByHand;
 use presence::Watch;
 
+mod company;
 mod dimming;
 mod night;
 mod presence;
@@ -72,6 +74,7 @@ pub(crate) struct Executor {
     choice_ends_at_ms: Option<u64>,
     keeper: Keeper,
     watch: Watch,
+    shared: Shared,
 }
 
 struct Seen {
@@ -89,8 +92,8 @@ impl Executor {
     ) -> Self {
         let (passes, asked, holds) = (Passes::default(), Asked::default(), Holds::default());
         let (turn, hushed, leaving) = (Turn::default(), HushedKeys::default(), HushedKeys::default());
-        let (keeper, watch) = (Keeper::new(Arc::clone(&seams.wall)), Watch::default());
-        Self { publisher, store, lamps, seams, passes, asked, holds, turn, hushed, leaving, choice_ends_at_ms: None, keeper, watch }
+        let (keeper, watch, shared) = (Keeper::new(Arc::clone(&seams.wall)), Watch::default(), Shared::default());
+        Self { publisher, store, lamps, seams, passes, asked, holds, turn, hushed, leaving, choice_ends_at_ms: None, keeper, watch, shared }
     }
 
     pub(crate) fn on_input(&mut self, event: &DaliInputEventObservedEvent) {
@@ -120,6 +123,7 @@ impl Executor {
     pub(crate) fn on_state(&mut self, event: &RuntimeStateChangedEvent) {
         if event.commit_dimensions.level {
             self.the_light_moved(event);
+            self.the_company_hears(event);
         }
         let ours = event.commit_source == RuntimeSource::Rooms || event.commit_source.reads_the_gear();
         if !ours && event.commit_dimensions.level {
@@ -136,7 +140,9 @@ impl Executor {
             _ => None,
         };
         if let Some(target) = target {
-            self.asked.forget(Lights::Lamps(self.lamps.room_lamps().lit_by(target)));
+            let lamps = self.lamps.room_lamps().lit_by(target);
+            self.asked.forget(Lights::Lamps(lamps));
+            self.the_company_was_not_told(&lamps);
         }
     }
 
@@ -155,6 +161,7 @@ impl Executor {
 
     pub(crate) fn follow_the_table(&mut self, before: &Rooms) {
         self.stop_changed_rooms(before);
+        self.follow_the_company();
         self.follow_the_sensors(before);
         self.follow_the_rooms();
     }
@@ -183,20 +190,22 @@ impl Executor {
         if self.is_moving_the_light() && !self.seams.sight.is_the_wire_ours() {
             self.passes.stop_all();
             self.holds.stop_all();
+            self.shared.stops();
         }
         self.keep_the_night(now_ms);
+        self.keep_the_company(now_ms);
         self.send_what_is_due(now_ms);
     }
 
     fn is_moving_the_light(&self) -> bool {
-        !self.holds.is_idle() || self.passes.next_at_ms().is_some()
+        !self.holds.is_idle() || self.passes.next_at_ms().is_some() || self.shared.has_steps()
     }
 
     pub(crate) fn wait(&self) -> Option<Duration> {
         let turn_ms = if self.turn.steps_left == 0 { self.turn.ends_at_ms } else { 0 };
-        let dim = (!self.holds.is_idle()).then_some(turn_ms);
+        let dim = (!self.holds.is_idle() || self.shared.has_steps()).then_some(turn_ms);
         let step = self.passes.next_at_ms().map(|at_ms| at_ms.max(turn_ms));
-        let of_the_night = self.next_look_at_ms().into_iter().chain(self.next_ask_at_ms());
+        let of_the_night = self.next_look_at_ms().into_iter().chain(self.next_ask_at_ms()).chain(self.shared.next_look_at_ms());
         let at_ms = step.into_iter().chain(dim).chain(self.choice_ends_at_ms).chain(of_the_night).min()?;
         Some(Duration::from_millis(at_ms.saturating_sub(self.seams.clock.monotonic_ms()).min(LONGEST_WAIT_MS)))
     }
@@ -211,7 +220,7 @@ impl Executor {
     }
 
     fn send_next(&mut self, now_ms: u64) -> bool {
-        if let Some(step) = self.passes.due(now_ms) {
+        if let Some(step) = self.shared.next_step().or_else(|| self.passes.due(now_ms)) {
             self.send_step(&step, now_ms);
         } else if let Some(dim) = self.holds.next() {
             self.send_dim(&dim, now_ms);
@@ -227,7 +236,7 @@ impl Executor {
         if !self.seams.sight.is_the_wire_ours() {
             return None;
         }
-        let light = RoomLight::of(&self.store.rooms_table().rooms, room, &self.lamps.room_lamps())?;
+        let light = self.light_its_room_leads(room)?;
         let now_ms = self.seams.clock.monotonic_ms();
         let sight = self.asked.seen_over(self.seams.sight.sight(&light.channels()), now_ms);
         Some(Seen { room, light, sight, now_ms })
@@ -250,7 +259,8 @@ impl Executor {
 
     fn switch(&mut self, verb: RoomVerb, seen: &Seen, cause: Option<u64>) -> Way {
         let running = self.passes.running(seen.room);
-        let is_on = running.map_or_else(|| seen.is_lit(), |way| way == Way::On);
+        let column = self.column(&seen.light, seen.room, verb);
+        let is_on = running.map_or_else(|| seen.light.is_on(column, &seen.sight), |way| way == Way::On);
         let way = match verb {
             RoomVerb::Off => Way::OffInAnyCase,
             RoomVerb::Toggle if is_on && !self.a_toggle_keeps_the_light(seen) => Way::Off,
@@ -259,7 +269,9 @@ impl Executor {
         let is_half_lit = self.is_half_lit(seen.room);
         let commands = self.commands_of((verb, way), seen);
         self.a_hand_moved(seen.room, way, seen.now_ms);
-        if verb != RoomVerb::Toggle && running == Some(way) && !is_half_lit {
+        self.the_company_sees_a_hand(way, &targets_lit_by(&commands), seen);
+        let goes_on = running == Some(way) && !self.passes.lost_a_step(seen.room);
+        if verb != RoomVerb::Toggle && goes_on && !is_half_lit {
             return way;
         }
         self.holds.put_aside(seen.room);
@@ -286,6 +298,7 @@ impl Executor {
         if self.require_as(told_as, command) {
             let (lights, fade_ms) = self.lights_of(step.target);
             self.asked.note(lights, step.level.is_some(), now_ms + u64::from(fade_ms) + READ_LATER_MS);
+            self.the_company_sees_a_step(lights, step.level.is_some());
         }
     }
 
@@ -365,6 +378,10 @@ impl Seen {
     fn is_lit(&self) -> bool {
         self.light.is_lit(&self.sight)
     }
+}
+
+fn targets_lit_by(commands: &[TimedCommand]) -> Vec<RoomTarget> {
+    commands.iter().filter(|command| command.level.is_some()).map(|command| command.target).collect()
 }
 
 const fn scope_of(target: RoomTarget) -> Option<(u8, DaliTargetScope, u8, u8)> {

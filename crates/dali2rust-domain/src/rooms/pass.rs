@@ -2,6 +2,7 @@ use dali2rust_contracts::msg::ClusterRecordRef;
 
 use super::presence::Glow;
 pub use levels::Levels;
+pub use shared::HeldBy;
 use super::{LampSet, OffOrder, Placement, Room, RoomLamp, RoomLamps, RoomRow, RoomTarget, Rooms};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -43,11 +44,14 @@ enum Light {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Row {
+    target: RoomTarget,
     light: Light,
     usual: Option<u8>,
     night: Option<u8>,
     pause_ms: u16,
     is_nightlight: bool,
+    is_led_by_its_room: bool,
+    held_by: HeldBy,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -57,9 +61,17 @@ pub struct RoomLight {
 }
 
 impl Sight {
-    fn of_those_that_answer(&self) -> Self {
+    pub(super) fn of_those_that_answer(&self) -> Self {
         let (lit, unknown) = (self.lit.without(&self.silent), self.unknown.without(&self.silent));
         Self { lit, unknown, silent: LampSet::default(), ..self.clone() }
+    }
+
+    pub(super) fn glow_of(&self, lamps: &LampSet) -> Glow {
+        Light::Lamps { lamps: *lamps, whole: None }.glow(self)
+    }
+
+    pub(super) fn glow_of_the_channel(&self, number: u8) -> Glow {
+        Light::Channel(number).glow(self)
     }
 }
 
@@ -79,11 +91,14 @@ impl RoomLight {
     fn placed(room: &Room, held: LampSet, lamps: &RoomLamps) -> Self {
         let mut free = held.without(&super::lamps::own_lamps(&room.rows));
         let rows = room.rows.iter().map(|row| Row {
+            target: row.target,
             light: light_of(row, &mut free, lamps),
             usual: row.usual,
             night: row.night,
             pause_ms: row.pause_ms.unwrap_or(room.pause_ms),
             is_nightlight: row.is_nightlight,
+            is_led_by_its_room: row.with.own,
+            held_by: HeldBy::default(),
         });
         Self { rows: rows.collect(), off_order: room.off_order }
     }
@@ -118,7 +133,7 @@ impl RoomLight {
     }
 
     fn rows_of_the_night(&self) -> impl Iterator<Item = &Row> {
-        self.rows.iter().filter(|row| !row.is_nightlight)
+        self.rows.iter().filter(|row| !row.is_nightlight && row.held_by.has_its_room())
     }
 
     #[must_use]
@@ -128,7 +143,11 @@ impl RoomLight {
     }
 
     fn rows_a_sensor_minds(&self, with_nightlights: bool) -> impl Iterator<Item = &Row> {
-        self.rows.iter().filter(move |row| with_nightlights || !row.is_nightlight)
+        self.rows.iter().filter(move |row| (with_nightlights || !row.is_nightlight) && row.held_by.has_its_room())
+    }
+
+    fn rows_a_sensor_moves(&self, with_nightlights: bool) -> impl Iterator<Item = &Row> {
+        self.rows_a_sensor_minds(with_nightlights).filter(|row| !row.held_by.has_neighbours())
     }
 
     #[must_use]
@@ -162,7 +181,8 @@ impl RoomLight {
     #[must_use]
     pub fn turned_off_by_a_sensor(&self, sight: &Sight, with_nightlights: bool) -> Vec<TimedCommand> {
         let mut series = Series::default();
-        let wanted = move |row: &Row| (with_nightlights || !row.is_nightlight) && row.light.may_be_lit(sight);
+        let is_alone = |row: &Row| !row.held_by.has_neighbours();
+        let wanted = move |row: &Row| (with_nightlights || !row.is_nightlight) && is_alone(row) && row.light.may_be_lit(sight);
         self.in_off_order(wanted).for_each(|(_, row)| series.now(row.light, None));
         series.commands
     }
@@ -210,8 +230,12 @@ impl RoomLight {
 
     #[must_use]
     pub fn turned_on(&self, column: Column, sight: &Sight) -> Vec<TimedCommand> {
+        self.lit_in(column, sight, |_| true)
+    }
+
+    fn lit_in(&self, column: Column, sight: &Sight, may_go_out: impl Fn(&Row) -> bool) -> Vec<TimedCommand> {
         let mut series = Series::default();
-        for row in self.rows.iter().filter(|row| row.level(column).is_none() && row.light.may_be_lit(sight)) {
+        for row in self.rows.iter().filter(|row| row.level(column).is_none() && row.light.may_be_lit(sight) && may_go_out(row)) {
             series.now(row.light, None);
         }
         let mut in_turn = Series::default();
@@ -277,6 +301,16 @@ impl Light {
                 Self::Lamps { lamps, .. } => !lamps.and(&sight.unknown).is_empty(),
                 Self::Channel(number) => sight.unknown_channels.contains(number),
             }
+    }
+
+    fn glow(&self, sight: &Sight) -> Glow {
+        if self.is_lit(sight) {
+            Glow::Lit
+        } else if self.may_be_lit(sight) {
+            Glow::Unknown
+        } else {
+            Glow::Dark
+        }
     }
 
     fn is_whole_lit(&self, sight: &Sight) -> bool {
@@ -354,5 +388,6 @@ fn light_of(row: &RoomRow, free: &mut LampSet, lamps: &RoomLamps) -> Light {
 }
 
 mod levels;
+mod shared;
 #[cfg(test)]
 mod tests;

@@ -2,6 +2,7 @@ use dali2rust_contracts::msg::{ErrorCode, KeyRoom};
 
 use super::night::NightSettings;
 use super::sensors::MAX_MQTT_SENSORS;
+use super::together::link_field;
 use super::{row_field, LampSet, Placement, Room, RoomLamp, RoomLamps, RoomRow, RoomTarget, MAX_ROOMS, MAX_ROOM_ROWS};
 
 pub const FIRST_ROOM_ID: u8 = 1;
@@ -39,7 +40,11 @@ pub enum RoomRefusal {
     TooManySensors,
     SensorUnknown { sensor: usize },
     TopicOfTheBridge { sensor: usize },
-    HomeUnknown,
+    HomeUnknown { field: String },
+    TooManyLinks,
+    SourceUnknown { row: usize, link: usize },
+    SourceCannotLead { row: usize, link: usize },
+    LeadsAnother { row: usize, room: u8 },
     LightUnknown { row: usize },
     LampTaken { row: usize, lamp: RoomLamp, room: u8 },
     LightTaken { row: usize, room: u8 },
@@ -60,7 +65,11 @@ impl RoomRefusal {
             Self::TooManySensors => "room_sensors_limit_reached",
             Self::SensorUnknown { .. } => "room_sensor_unknown",
             Self::TopicOfTheBridge { .. } => "room_sensor_topic_is_ours",
-            Self::HomeUnknown => "home_place_unknown",
+            Self::HomeUnknown { .. } => "home_place_unknown",
+            Self::TooManyLinks => "room_links_limit_reached",
+            Self::SourceUnknown { .. } => "room_source_unknown",
+            Self::SourceCannotLead { .. } => "room_source_cannot_lead",
+            Self::LeadsAnother { .. } => "room_light_leads_another",
             Self::LightUnknown { .. } => "room_light_unknown",
             Self::LampTaken { .. } => "room_lamp_taken",
             Self::LightTaken { .. } => "room_light_taken",
@@ -73,10 +82,11 @@ impl RoomRefusal {
     pub const fn code(&self) -> ErrorCode {
         match self {
             Self::Unknown => ErrorCode::NotFound,
-            Self::Field(_) | Self::LightUnknown { .. } | Self::HomeUnknown => ErrorCode::InvalidValue,
+            Self::Field(_) | Self::LightUnknown { .. } | Self::HomeUnknown { .. } => ErrorCode::InvalidValue,
+            Self::SourceUnknown { .. } | Self::SourceCannotLead { .. } => ErrorCode::InvalidValue,
             Self::SensorUnknown { .. } | Self::TopicOfTheBridge { .. } => ErrorCode::InvalidValue,
             Self::Stale | Self::NameTaken { .. } | Self::TooManyRooms => ErrorCode::Conflict,
-            Self::TooManyRows | Self::TooManySensors => ErrorCode::Conflict,
+            Self::TooManyRows | Self::TooManySensors | Self::TooManyLinks | Self::LeadsAnother { .. } => ErrorCode::Conflict,
             Self::LampTaken { .. } | Self::LightTaken { .. } => ErrorCode::Conflict,
             Self::CannotTakeAlong { .. } | Self::IsTakenAlong { .. } => ErrorCode::Conflict,
         }
@@ -91,9 +101,11 @@ impl RoomRefusal {
             Self::IsTakenAlong { .. } => Some("night.begins".to_owned()),
             Self::SensorUnknown { sensor } => Some(format!("sensors[{sensor}]")),
             Self::TopicOfTheBridge { sensor } => Some(format!("sensors[{sensor}].topic")),
-            Self::HomeUnknown => Some("by_sensor.usual".to_owned()),
+            Self::HomeUnknown { field } => Some(field.clone()),
+            Self::SourceUnknown { row, link } | Self::SourceCannotLead { row, link } => Some(link_field(*row, *link, "source")),
+            Self::LeadsAnother { row, .. } => Some(row_field(*row, "comes_on_with.others")),
             Self::LightUnknown { row } | Self::LampTaken { row, .. } | Self::LightTaken { row, .. } => Some(row_field(*row, "target")),
-            Self::Unknown | Self::Stale | Self::TooManyRooms | Self::TooManyRows | Self::TooManySensors => None,
+            Self::Unknown | Self::Stale | Self::TooManyRooms | Self::TooManyRows | Self::TooManySensors | Self::TooManyLinks => None,
         }
     }
 }
@@ -105,6 +117,7 @@ impl Rooms {
         for one in &rooms.held {
             rooms.check_what_it_takes_along(one.id, &one.room).map_err(|refusal| refusal.name().to_owned())?;
         }
+        rooms.check_how_many_links().map_err(|refusal| refusal.name().to_owned())?;
         Ok(rooms)
     }
 
@@ -175,13 +188,18 @@ impl Rooms {
             Ok(at) => held[at].room = room,
             Err(at) => held.insert(at, HeldRoom { id, room, lamps: LampSet::default() }),
         }
-        Ok(Self { held, ..*self }.remembering(lamps))
+        let after = Self { held, ..*self }.remembering(lamps);
+        self.check_links(id, &after, lamps)?;
+        Ok(after)
     }
 
     #[must_use]
     pub fn without(&self, id: u8, lamps: &RoomLamps) -> Self {
         let mut held: Vec<HeldRoom> = self.held.iter().filter(|one| one.id != id).cloned().collect();
-        held.iter_mut().for_each(|one| one.room.night.leave_behind(id));
+        for one in &mut held {
+            one.room.night.leave_behind(id);
+            one.room.leave_the_source(id);
+        }
         Self { held, ..*self }.remembering(lamps)
     }
 

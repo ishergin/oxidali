@@ -5,6 +5,7 @@ import type { KeyRow, RoomKey, RoomRowRead } from '../src/api/types.js'
 import { leftOut, leftOutText } from '../src/screens/key-room-view.js'
 import { type KeyNames, keyCells } from '../src/screens/key-view.js'
 import { choiceToOffer, devicesInRoom, emptyText, linksInNoRoom, linksInRoom, roomBody, silentKeys, takenText, verbToOffer, waysOf } from '../src/screens/room-keys-view.js'
+import { ALONE } from './room-fixtures.js'
 
 const names: KeyNames = {
   lamps: new Map(),
@@ -119,7 +120,7 @@ test('a room without keys says why', () => {
   assert.match(emptyText(hall, { ...wall, all: [] }), /No button is known yet/)
 })
 
-const light = (target: RoomRowRead['target'], usual: number | null): RoomRowRead => ({ target, usual, night: null, pause_ms: null, nightlight: false, missing: false, elsewhere: [] })
+const light = (target: RoomRowRead['target'], usual: number | null): RoomRowRead => ({ target, usual, night: null, pause_ms: null, nightlight: false, ...ALONE, missing: false, elsewhere: [] })
 const lamp = (id: number) => ({ scope: 'virtual_lamp' as const, adapter_id: 0, id })
 
 test('a button holds eight lights of a room, those that come on first, and no channel', () => {
@@ -129,6 +130,8 @@ test('a button holds eight lights of a room, those that come on first, and no ch
   assert.deepEqual(leftOut({ rows }), [rows[0], rows[9]])
   const dark = rows.map((row) => ({ ...row, usual: null }))
   assert.deepEqual(leftOut({ rows: dark }), dark.slice(8), 'where nothing comes on, the first ones are taken')
+  const strip = { ...light(lamp(20), 200), comes_on_with: { own: false, others: [{ source: { scope: 'room' as const, id: 2 }, when: 'always' as const }] } }
+  assert.deepEqual(leftOut({ rows: [strip, ...rows.slice(0, 9)] }), [rows[0]], 'a light its room does not switch is nothing to hold')
 })
 
 test('what a button leaves out is named, and counted when it is much', () => {

@@ -1532,6 +1532,7 @@ tr.lastheard td .nm { color: var(--text-faint); font-weight: 400; }
 .rooms .off0:hover:not(:disabled) { color: var(--text); text-decoration: underline; }
 .rooms .off0:disabled { cursor: default; }
 .rooms .off0.draft { color: var(--warn); }
+.rooms .off0.co { display: block; padding: 1px 0; font-size: 11px; text-align: left; }
 .rooms .num[aria-invalid="true"], .rooms .h1-edit[aria-invalid="true"] { border-color: var(--err); background: var(--err-soft); }
 .rooms .num { box-sizing: border-box; width: 54px; }
 .rooms .hint a, .rooms .roomstrip a { color: inherit; }
@@ -1552,6 +1553,11 @@ tr.lastheard td .nm { color: var(--text-faint); font-weight: 400; }
 .rooms .panel .addrow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; padding: 0; border: 0; }
 .rooms .panel b { font-weight: 600; font-size: 13px; color: var(--text); }
 .rooms .panel b:focus { outline: none; }
+.rooms .panel .sname { font-weight: 600; color: var(--text); overflow-wrap: anywhere; }
+.rooms .panel .how { font-size: 11.5px; }
+.rooms .panel input[type="checkbox"] { flex: none; margin: 0; accent-color: var(--info); }
+.rooms .rt .corow > td { height: auto; padding: 0; }
+.rooms .rt .corow .panel { border-top: 0; }
 .rooms .rt .keysrow > * { height: auto; padding-top: 6px; padding-bottom: 6px; }
 .rooms .devs { display: flex; flex-wrap: wrap; gap: 5px; }
 .rooms .dev { display: inline-flex; gap: 6px; max-width: 100%; box-sizing: border-box; overflow-wrap: anywhere; padding: 1px 9px; border-radius: 999px; border: 1px solid var(--border); background: var(--raised); font-size: 12px;
@@ -1601,7 +1607,7 @@ tr.lastheard td .nm { color: var(--text-faint); font-weight: 400; }
   .rooms .rt td.o { grid-column: 2; grid-row: 1; justify-self: end; }
   .rooms .rt td[data-c]:not(:empty)::before { content: attr(data-c); display: block; font-size: 11px; color: var(--text-faint); }
   .rooms .roomlvl { grid-template-columns: 54px 1fr; }
-  .rooms .rt .keysrow { grid-template-columns: 1fr; }
+  .rooms .rt .keysrow, .rooms .rt .corow { grid-template-columns: 1fr; }
   .rooms .kline { grid-template-columns: 24px minmax(0, 1fr) auto; }
   .rooms .kline .how { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .rooms .roomlvl .slider { grid-column: 1 / -1; }

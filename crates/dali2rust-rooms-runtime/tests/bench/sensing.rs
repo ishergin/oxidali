@@ -81,6 +81,7 @@ pub fn moves(bench: &Bench, lamp: u8, power: PowerState, commit_source: RuntimeS
 }
 
 pub fn shows(bench: &Bench, (lit, unknown): (&[u8], &[u8]), after_ms: u64) {
+    bench.has_heard_everything();
     bench.sees(lit, unknown);
     moves(bench, IDLE_LAMP, PowerState::Unknown, RuntimeSource::Poller);
     bench.looks_at(after_ms);

@@ -305,7 +305,7 @@ pub(crate) fn announce_until(world: &DaliWorld, (mac, first, json): (&str, u32, 
     )
 }
 
-// CLU-140 CLU-142 CLU-144 CLU-146 CLU-147 CLU-247 CLU-302 CLU-355 CLU-391 CLU-392 RULE-117
+// CLU-140 CLU-142 CLU-144 CLU-146 CLU-147 CLU-247 CLU-302 CLU-355 CLU-391 CLU-392 RULE-117 ROOM-236
 #[then(regex = r#"^the JSON pointer "([^"]*)" at "([^"]+)" should stay "([^"]*)" for (\d+) ms$"#)]
 async fn json_pointer_stays(world: &mut DaliWorld, pointer: String, path: String, expected: String, window_ms: u64) {
     let port = world.server_port();

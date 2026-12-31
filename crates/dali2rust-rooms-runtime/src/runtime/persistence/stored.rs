@@ -1,5 +1,6 @@
 use dali2rust_domain::rooms::night::{NightBegins, NightSettings, OwnNight};
 use dali2rust_domain::rooms::sensors::RoomSensors;
+use dali2rust_domain::rooms::together::ComesOnWith;
 use dali2rust_domain::rooms::{HeldRoom, LampSet, OffOrder, Room, RoomRow, RoomTarget, Rooms};
 use serde::{Deserialize, Serialize};
 
@@ -43,6 +44,16 @@ struct StoredRoomSensors {
     sensing: RoomSensors,
 }
 
+#[derive(Default, Serialize, Deserialize)]
+pub(super) struct StoredCompany(Vec<StoredRowCompany>);
+
+#[derive(Serialize, Deserialize)]
+struct StoredRowCompany {
+    room: u8,
+    row: u8,
+    with: ComesOnWith,
+}
+
 impl From<&RoomRow> for StoredRow {
     fn from(row: &RoomRow) -> Self {
         Self { target: row.target, usual: row.usual, night: row.night, pause_ms: row.pause_ms }
@@ -51,7 +62,7 @@ impl From<&RoomRow> for StoredRow {
 
 impl From<StoredRow> for RoomRow {
     fn from(row: StoredRow) -> Self {
-        Self { target: row.target, usual: row.usual, night: row.night, pause_ms: row.pause_ms, is_nightlight: false }
+        Self { target: row.target, usual: row.usual, night: row.night, pause_ms: row.pause_ms, is_nightlight: false, with: ComesOnWith::default() }
     }
 }
 
@@ -102,25 +113,51 @@ impl StoredNight {
         Self { settings: *rooms.night(), rooms: rooms.iter().filter_map(StoredRoomNight::of).collect() }
     }
 
-    pub(super) fn with(self, rooms: Vec<StoredRoom>, sensors: StoredSensors) -> Result<Rooms, String> {
+    pub(super) fn with(self, rooms: Vec<StoredRoom>, (sensors, company): (StoredSensors, StoredCompany)) -> Result<Rooms, String> {
         let mut held: Vec<HeldRoom> = rooms.into_iter().map(HeldRoom::from).collect();
         self.rooms.into_iter().try_for_each(|room| room.put_into(&mut held))?;
         sensors.put_into(&mut held)?;
+        company.put_into(&mut held)?;
         Rooms::from_held(held, self.settings)
     }
 }
 
 impl StoredSensors {
-    pub(super) fn of(rooms: &Rooms) -> Option<Self> {
+    pub(super) fn of(rooms: &Rooms) -> Self {
         let kept = |held: &HeldRoom| held.room.sensing.clone().map(|sensing| StoredRoomSensors { id: held.id, sensing });
-        let rooms: Vec<StoredRoomSensors> = rooms.iter().filter_map(kept).collect();
-        (!rooms.is_empty()).then_some(Self(rooms))
+        Self(rooms.iter().filter_map(kept).collect())
+    }
+
+    pub(super) fn is_empty(&self) -> bool {
+        self.0.is_empty()
     }
 
     fn put_into(self, held: &mut [HeldRoom]) -> Result<(), String> {
         self.0.into_iter().try_for_each(|StoredRoomSensors { id, sensing }| {
             let room = held.iter_mut().find(|one| one.id == id).ok_or_else(|| format!("the sensors of room {id} without the room"))?;
             room.room.sensing = Some(sensing);
+            Ok(())
+        })
+    }
+}
+
+impl StoredCompany {
+    pub(super) fn of(rooms: &Rooms) -> Self {
+        let told = |held: &HeldRoom| {
+            let rows = (0..).zip(&held.room.rows).filter(|(_, row)| row.with != ComesOnWith::default());
+            rows.map(|(row, light)| StoredRowCompany { room: held.id, row, with: light.with.clone() }).collect::<Vec<_>>()
+        };
+        Self(rooms.iter().flat_map(told).collect())
+    }
+
+    pub(super) fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    fn put_into(self, held: &mut [HeldRoom]) -> Result<(), String> {
+        self.0.into_iter().try_for_each(|StoredRowCompany { room, row, with }| {
+            let light = held.iter_mut().find(|one| one.id == room).and_then(|one| one.room.rows.get_mut(usize::from(row)));
+            light.ok_or_else(|| format!("the sources of row {row} of room {room} without the row"))?.with = with;
             Ok(())
         })
     }
