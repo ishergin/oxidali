@@ -1,4 +1,4 @@
-import type { Room, RoomBody, RoomList, RoomRow, RoomRowRead, RoomTarget } from '../api/types.js'
+import type { NightBegins, Room, RoomBody, RoomList, RoomRow, RoomRowRead, RoomTarget } from '../api/types.js'
 import { type KeyNames, targetName } from './key-view.js'
 
 export type Column = 'usual' | 'night'
@@ -42,13 +42,21 @@ export const sameLight = (a: RoomTarget, b: RoomTarget) => rowKey(a) === rowKey(
 export const badgeOf = (target: RoomTarget) =>
   target.scope === 'virtual_lamp' ? null : `${target.scope === 'group' ? 'group' : 'channel'} ${target.id}`
 
+function nightBody(night: NightBegins): NightBegins {
+  if (night.begins === 'with_the_house') return night
+  const takes_along = [...night.takes_along].sort((a, b) => a - b)
+  if (night.key === null) return { ...night, takes_along }
+  const { missing: _, ...key } = night.key
+  return { ...night, takes_along, key }
+}
+
 export function bodyOf(room: RoomBody, revision: number): RoomBody {
   return {
     revision,
     name: room.name.trim(),
     off_order: room.off_order,
     pause_ms: room.pause_ms,
-    night: room.night,
+    night: nightBody(room.night),
     rows: room.rows.map(({ target, usual, night, pause_ms, nightlight }) => ({ target, usual, night, pause_ms, nightlight })),
   }
 }
@@ -172,6 +180,7 @@ interface Told {
   limit?: number
 }
 
+const HOURS_OF_THE_NIGHT = /(^|\.)(not_before|at_latest|until_weekday|until_weekend)$/
 const ROW_OF_FIELD = /^rows\[(\d+)\]/
 
 export function refusal(body: unknown, room: Room | null, rooms: readonly Room[], names: KeyNames): string | null {
@@ -179,9 +188,17 @@ export function refusal(body: unknown, room: Room | null, rooms: readonly Room[]
   const other = told.room_id === undefined ? '' : roomName(rooms, told.room_id)
   const row = room?.rows[Number(told.field?.match(ROW_OF_FIELD)?.[1] ?? -1)]
   const light = row ? targetName(row.target, names) : 'a light'
+  if (HOURS_OF_THE_NIGHT.test(told.message ?? '')) return 'the hours of the night do not follow one another: “not before”, “at the latest”, then both “until”.'
   switch (told.message) {
     case 'room_stale_revision':
       return 'it was changed on another screen meanwhile.'
+    case 'night_stale_revision':
+      return 'they were changed on another screen meanwhile.'
+    case 'room_cannot_take_along':
+      if (!rooms.some(({ id }) => id === told.room_id)) return `${other} is not there any more. Take it out of “Takes along”.`
+      return `${other} begins the night by itself, so no room takes it along.`
+    case 'room_is_taken_along':
+      return `${other} takes this room along, so its night does not begin by itself.`
     case 'room_name_taken':
       return 'there is a room with this name.'
     case 'room_lamp_taken': {

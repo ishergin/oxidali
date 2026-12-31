@@ -140,7 +140,7 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 16p
 .roomstrip.err { background: var(--err-soft); border-color: color-mix(in srgb, var(--err) 35%, transparent); } .roomstrip.err b { color: var(--err); }
 .roomstrip.info { background: var(--info-soft); border-color: color-mix(in srgb, var(--info) 30%, transparent); } .roomstrip.info b { color: var(--info); }
 .num[aria-invalid="true"] { border-color: var(--err); background: var(--err-soft); }
-.cols { display: grid; grid-template-columns: minmax(0, 1fr) 308px; gap: 14px; align-items: start; }
+.cols { display: grid; gap: 14px; align-items: start; } .cols.nightly { grid-template: auto 1fr / minmax(0, 1fr) 308px; } .cols.nightly > .card { grid-column: 2; } .cols.nightly > .lights { grid-area: 1 / 1 / span 2 / auto; }
 .rr > * { background: var(--raised); } .rt .rr th { font-weight: 600; } .rt .rr th a { color: var(--text); text-decoration: none; } .rt .rr th a:hover { text-decoration: underline; }
 .rr .away { font-weight: 400; } .rt .away.lost { color: var(--warn); } .rr .now { margin-left: 0; } .rr .edit { display: flex; align-items: center; justify-content: flex-end; }
 .rt .in { padding-left: 26px; } .rt .keysrow > * { padding-top: 6px; padding-bottom: 6px; }
@@ -150,10 +150,10 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 16p
 .nowbox { display: grid; gap: 3px; padding: 12px 14px 13px; border-bottom: 1px solid var(--border); font-size: 12px; color: var(--text-muted); } .nowbox:last-child { border-bottom: 0; }
 .nowbox b { font-size: 14px; font-weight: 600; color: var(--text); } .nowbox .btn { justify-self: start; margin-top: 7px; }
 .nset { display: grid; gap: 7px; padding: 11px 14px; border-bottom: 1px solid var(--border-soft); font-size: 13px; } .nset:last-child { border-bottom: 0; }
-.nset .ln1 { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; } .nset .rowhint { font-size: 11.5px; } .nset .num { width: 42px; } .nset .num.time { width: 62px; }
+.nset .ln1 { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; } .pz { display: flex; align-items: center; gap: 6px; } .nset .rowhint { font-size: 11.5px; } .nset .num { width: 42px; } .nset .num.time { width: 62px; }
 .nset label { display: flex; gap: 9px; align-items: flex-start; } .nset input[type="checkbox"] { flex: none; margin-top: 3px; accent-color: var(--info); }
 .tri { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; }
-@media (max-width: 900px) { .cols { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 1160px) { .cols.nightly { grid-template: none / minmax(0, 1fr); } .cols.nightly > .card, .cols.nightly > .lights { grid-area: auto; } }
 @media (max-width: 640px) { .page { padding-left: 12px; padding-right: 12px; } .rt, .rt tbody { display: block; } .rt thead, .rt colgroup, .rt td:empty { display: none; }
   .rt tr { display: grid; grid-template-columns: 1fr 1fr; border-bottom: 1px solid var(--border-soft); } .rt tbody th, .rt td { height: auto; padding: 6px 12px; border-bottom: 0; }
   .rt tbody th, .rt td[colspan] { grid-column: 1 / -1; } .rt tbody th { padding-bottom: 0; } .rt .in { padding-left: 12px; } .rt td[data-c]::before { content: attr(data-c); display: block; font-size: 11px; color: var(--text-faint); }
@@ -164,7 +164,8 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 16p
 <body>
 <div class="page rooms">
 <div class="head"><h1>Rooms</h1><span class="spacer"></span><button class="btn">Add room</button><button class="btn ghost" disabled>Cancel</button><button class="btn primary" disabled>Save</button></div>
-<div class="cols"><div><div class="card rtw"><table class="rt"><colgroup><col style="width:32%"><col style="width:34%"><col style="width:34%"></colgroup><thead><tr><th scope="col">Light</th><th scope="col">Usual <span class="now">now</span></th><th scope="col">Night</th></tr></thead>
+<div class="cols nightly"><section class="card"><div class="nowbox"><b>Usual light</b><span>The night waits for the last lamp to go off after 21:30. Lit: зал, 2 lights.</span><button class="btn sm">Begin the night now</button></div></section>
+<div class="lights"><div class="card rtw"><table class="rt"><colgroup><col style="width:32%"><col style="width:34%"><col style="width:34%"></colgroup><thead><tr><th scope="col">Light</th><th scope="col">Usual <span class="now">now</span></th><th scope="col">Night</th></tr></thead>
 <tbody><tr class="rr"><th scope="rowgroup"><a href="#room">зал</a></th><td></td><td><span class="edit"><span class="spacer"></span><a class="btn sm" href="#room" aria-label="Edit зал">Edit</a></span></td></tr>
 <tr><th scope="row" class="in"><span class="lamp on">люстра<span class="vh">, on</span></span></th><td data-c="Usual"><span class="roomlvl"><input type="range" min="0" max="254" value="200" style="--p:78.7%" aria-label="зал, люстра, usual"><input class="num" type="number" min="0" max="254" value="200" aria-label="зал, люстра, usual, 0 to 254"><span class="unit">23 %</span></span></td><td data-c="Night"><button class="off0" aria-label="зал, люстра, night: stays off, change">stays off</button></td></tr>
 <tr><th scope="row" class="in"><span class="lamp on">торшер<span class="vh">, on</span></span></th><td data-c="Usual"><span class="roomlvl"><input type="range" min="0" max="254" value="170" style="--p:66.9%" aria-label="зал, торшер, usual"><input class="num" type="number" min="0" max="254" value="170" aria-label="зал, торшер, usual, 0 to 254"><span class="unit">10 %</span></span></td><td data-c="Night"><span class="roomlvl"><input type="range" min="0" max="254" value="96" style="--p:37.8%" aria-label="зал, торшер, night"><input class="num" type="number" min="0" max="254" value="96" aria-label="зал, торшер, night, 0 to 254"><span class="unit">1.3 %</span></span></td></tr>
@@ -190,27 +191,29 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 16p
 <tbody><tr class="rr"><th scope="rowgroup">In no room</th><td colspan="2" class="away">keys that do something else</td></tr>
 <tr class="keysrow"><th scope="row" class="in away">Keys</th><td colspan="2"><span class="devs"><a class="dev" href="#keys">зал, у двери <span>K2 to K4, other actions</span></a><a class="dev" href="#keys">вход <span>K1, all off, leaving home</span></a><a class="dev" href="#keys">вход <span>K2, scene «вечер»</span></a><a class="dev" href="#keys">кухня <span>K2, rule «вытяжка»</span></a></span></td></tr></tbody>
 </table></div>
-<p class="hint">A light is a lamp, a DALI group or a cluster channel, and it stands in one room. Colour comes from <a href="#hcl">HCL schedules</a>.</p></div>
-<div class="stack"><section class="card"><div class="nowbox"><b>Usual light</b><span>The night waits for the last lamp to go off. Lit: зал, 2 lamps.</span><button class="btn sm">Begin the night now</button></div></section>
+<p class="hint">A light is a lamp, a DALI group or a cluster channel, and it stands in one room. Colour comes from <a href="#hcl">HCL schedules</a>. A key, a rule and a lamp switched on without a level take the «night» column while it is night in the room, and the «usual» one otherwise.</p></div>
 <section class="card"><header><h3>When it is night</h3></header>
-<div class="nset"><span class="rowhint">By itself, when the last lamp has gone off</span><span class="ln1">not before <input class="num time" value="22:30" aria-label="Night begins not before"> dark for <input class="num" value="3" aria-label="Minutes dark"> min</span><span class="rowhint">Counts from 21:30 on: a house left at noon is empty, not asleep.</span></div>
-<div class="nset"><span class="rowhint">At the latest</span><span class="ln1"><input class="num time" value="01:00" aria-label="Night begins at the latest"> if no key was pressed for <input class="num" value="60" aria-label="Minutes without a key"> min</span></div>
-<div class="nset"><span class="rowhint">Until</span><span class="ln1"><input class="num time" value="07:00" aria-label="Night ends, Monday to Friday"> Mon to Fri</span><span class="ln1"><input class="num time" value="09:00" aria-label="Night ends, Saturday and Sunday"> Sat, Sun</span><span class="rowhint">A room whose night begins by itself can have its own hours: Edit, «Night here».</span></div>
+<div class="nset"><span class="rowhint">By itself, when the last lamp has gone off</span><span class="ln1"><span class="pz">not before <input class="num time" value="22:30" aria-label="Night begins not before"></span><span class="pz">dark for <input class="num" value="3" aria-label="Minutes dark"> min</span></span><span class="rowhint">Counts from 21:30 on: a house left at noon is empty, not asleep.</span></div>
+<div class="nset"><span class="rowhint">At the latest</span><span class="ln1"><input class="num time" value="01:00" aria-label="Night begins at the latest"><span class="pz">if no key was pressed for <input class="num" value="60" aria-label="Minutes without a key"> min</span></span></div>
+<div class="nset"><span class="rowhint">Until</span><span class="ln1"><input class="num time" value="07:00" aria-label="Night ends, Monday to Friday"> Mon to Fri</span><span class="ln1"><input class="num time" value="09:00" aria-label="Night ends, Saturday and Sunday"> Sat, Sun</span><span>Or at once: Key <a href="#keys" style="color:inherit">спальня, у кровати, K1, twice</a>, Home Assistant, a rule, this page</span><span class="rowhint">A room whose night begins by itself can have its own hours: Edit, «Night here».</span></div>
 <div class="nset"><span class="rowhint">At once</span><span>Key <a href="#keys" style="color:inherit">спальня, у кровати, K2, hold</a>, Home Assistant, a rule, this page</span></div>
 <div class="nset"><span class="rowhint">Does not hold up the night</span><span>Nightlights, lamps in no room, lamps that do not answer</span><label><input type="checkbox"><span>Ask lamps of unknown state once, just before the night<span class="rowhint">After a restart only. Without it such a lamp counts as dark.</span></span></label></div>
-</section></div></div>
+</section></div>
 
   <div class="state-label"><span>What the night panel says</span><span class="ln"></span></div>
-  <!-- One sentence for what holds now and one for what it waits for. The button does
+  <!-- One sentence for what holds now and one for what it waits for. A lamp put out by day
+       brings no night, so the hour from which it counts is in the sentence. The button does
        the opposite of what holds, and in the rooms the sentence names. Without a clock the night cannot come by itself, and
        the page says it before anybody lies down in full light. -->
 <div class="tri">
-<section class="card"><div class="nowbox"><b>Usual light</b><span>The house went dark at 23:09. Night in 2 min.</span><button class="btn sm">Begin the night now</button></div></section>
-<section class="card"><div class="nowbox"><b>Night since 23:12</b><span>The last lamp went off at 23:09. Ends at 07:00.</span><button class="btn sm">End the night now</button></div></section>
-<section class="card"><div class="nowbox"><b>Night in спальня, коридор since 22:53</b><span>The rest of the house waits for its last lamp. Lit: зал, 1 lamp.</span><span class="ln1"><button class="btn sm">Begin it everywhere now</button> <button class="btn sm ghost">End it in these two</button></span></div></section>
+<section class="card"><div class="nowbox"><b>Usual light</b><span>The house went dark at 23:09. Night at 23:12.</span><button class="btn sm">Begin the night now</button></div></section>
+<section class="card"><div class="nowbox"><b>Usual light</b><span>No lamp is on. The night comes once one has been on and gone off after 21:30, or at 01:00 if no key is pressed.</span><button class="btn sm">Begin the night now</button></div></section>
+<section class="card"><div class="nowbox"><b>Night since 23:12</b><span>The last lamp had gone off. Ends at 07:00.</span><button class="btn sm">End the night now</button></div></section>
+<section class="card"><div class="nowbox"><b>Night in коридор and спальня since 22:53</b><span>The rest of the house waits for the last lamp to go off after 21:30. Lit: зал, 1 light.</span><span class="ln1"><button class="btn sm">Begin it everywhere now</button> <button class="btn sm ghost">End it in these two</button></span></div></section>
 <section class="card"><div class="nowbox"><b>Night since 23:40, begun by hand</b><span>Key спальня, у кровати, K2. Ends at 07:00.</span><button class="btn sm">End the night now</button></div></section>
-<section class="card"><div class="nowbox"><b>Usual light, the clock is not set</b><span>Without the time the night does not begin by itself. A key, Home Assistant and this button still begin it, and only they end it.</span><span class="ln1"><button class="btn sm">Begin the night now</button> <a class="btn sm ghost" href="#time">Set the time</a></span></div></section>
-<section class="card"><div class="nowbox"><b>Usual light until the next evening</b><span>The night was ended by hand at 05:40, on this page.</span><button class="btn sm">Begin the night now</button></div></section>
+<section class="card"><div class="nowbox"><b>Usual light, the clock is not set</b><span>Without the time the night does not begin by itself. A key, Home Assistant, a rule and this button still begin it, and only they end it.</span><span class="ln1"><button class="btn sm">Begin the night now</button> <a class="btn sm ghost" href="#time">Set the time</a></span></div></section>
+<section class="card"><div class="nowbox"><b>Usual light until the next evening</b><span>The night was ended by hand at 05:40 on this page.</span><button class="btn sm">Begin the night now</button></div></section>
+<section class="card"><div class="nowbox"><b>Usual light</b><span>The night was ended by hand at 05:40 on this page. Спальня can still fall asleep by itself.</span><button class="btn sm">Begin the night now</button></div></section>
 </div>
 
   <div class="state-label"><span>Rooms in different columns</span><span class="ln"></span></div>

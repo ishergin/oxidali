@@ -912,6 +912,145 @@ fn a_view_says_since_when_until_when_and_when_it_comes() {
 }
 
 #[test]
+fn a_view_tells_the_return_of_the_night_only_where_a_room_is_to_return() {
+    let comes_at = |ended: u16| {
+        let mut house = House::asleep(MONDAY);
+        house.comes(TUESDAY, ended);
+        house.lights(&[HALL, CORRIDOR]);
+        house.ends(only(&[HALL]));
+        house.goes_out(&[HALL, CORRIDOR]);
+        house.pass(1);
+        house.night.view(house.now).house.comes_at
+    };
+    assert_eq!(comes_at(hm(2, 0)), Some(TUESDAY * DAY + u32::from(hm(2, 3))));
+    assert_eq!(comes_at(hm(5, 0)), None, "the hall keeps the usual light until the evening");
+}
+
+#[test]
+fn a_room_that_was_awake_since_the_morning_tells_its_night_within_the_hour_before_the_evening() {
+    let mut house = House::new(&rooms_of(&[(BEDROOM, by_itself(&[]))]), MONDAY, hm(23, 0));
+    house.begins(NightScope::House);
+    let bedroom = |house: &House| house.night.view(house.now).rooms.iter().find(|(id, _)| *id == BEDROOM).map(|(_, room)| *room).expect("the bedroom");
+    house.comes(TUESDAY, hm(6, 59));
+    house.lights(&[BEDROOM]);
+    house.pass(1);
+    assert!(!bedroom(&house).is_over, "the morning ended it, and nobody took it back");
+    house.comes(TUESDAY, hm(22, 10));
+    house.goes_out_by_its_key(BEDROOM);
+    house.pass(1);
+    let evening = TUESDAY * DAY + u32::from(hm(22, 30));
+    assert_eq!((bedroom(&house).comes_at, bedroom(&house).is_over), (Some(evening), false));
+    house.comes(TUESDAY, hm(22, 30));
+    assert!(house.at_night().contains(&BEDROOM));
+}
+
+#[test]
+fn a_house_ended_late_is_over_until_the_morning_and_tells_its_night_the_next_evening() {
+    let mut house = House::asleep(MONDAY);
+    house.comes(TUESDAY, hm(5, 0));
+    house.ends(NightScope::House);
+    let over = |house: &House| {
+        let view = house.night.view(house.now);
+        (view.house.is_over, view.rooms.iter().all(|(_, room)| room.is_over))
+    };
+    assert_eq!(over(&house), (true, true));
+    house.comes(TUESDAY, hm(6, 59));
+    assert_eq!(over(&house), (true, true));
+    house.pass(1);
+    assert_eq!(over(&house), (false, false));
+    house.comes(TUESDAY, hm(22, 10));
+    house.lights(&[HALL]);
+    house.goes_out(&[HALL]);
+    assert_eq!(house.night.view(house.now).house.comes_at, None, "it is not read yet");
+    house.pass(1);
+    assert_eq!(house.night.view(house.now).house.comes_at, Some(TUESDAY * DAY + u32::from(hm(22, 30))));
+}
+
+#[test]
+fn a_house_ended_late_tells_no_return_though_a_room_by_itself_may_still_fall_asleep() {
+    let mut house = House::new(&rooms_of(&[(BEDROOM, by_itself(&[]))]), MONDAY, hm(23, 0));
+    house.begins(NightScope::House);
+    house.comes(TUESDAY, hm(2, 0));
+    house.ends(only(&[BEDROOM]));
+    house.comes(TUESDAY, hm(5, 0));
+    house.ends(NightScope::House);
+    house.lights(&[HALL, BEDROOM]);
+    house.goes_out_by_its_key(BEDROOM);
+    house.goes_out(&[HALL]);
+    house.pass(1);
+    let view = house.night.view(house.now);
+    let (_, bedroom) = view.rooms.iter().find(|(id, _)| *id == BEDROOM).expect("the bedroom");
+    assert_eq!((view.house.comes_at, view.house.latest_at, view.house.is_over), (None, None, true));
+    assert_eq!((bedroom.comes_at, bedroom.is_over), (Some(TUESDAY * DAY + u32::from(hm(5, 3))), false));
+}
+
+#[test]
+fn a_room_is_over_only_until_the_morning_of_the_hours_it_lives_by() {
+    let late = NightClock { until_weekday: hm(10, 0), ..NightClock::default() };
+    let own = OwnNight { clock: Some(late), ..by_itself(&[]) };
+    let mut house = House::new(&rooms_of(&[(BEDROOM, own)]), MONDAY, hm(23, 0));
+    house.begins(NightScope::House);
+    house.comes(TUESDAY, hm(5, 0));
+    house.ends(NightScope::House);
+    let is_over = |house: &House| house.night.view(house.now).rooms.iter().any(|(id, room)| *id == HALL && room.is_over);
+    assert!(is_over(&house));
+    house.comes(TUESDAY, hm(8, 0));
+    assert_eq!((house.at_night(), is_over(&house)), (vec![BEDROOM], false));
+}
+
+#[test]
+fn a_view_tells_the_latest_hour_only_while_it_can_bring_the_night() {
+    let latest_at = |house: &House| house.night.view(house.now).house.latest_at;
+    let at = |hour: u16, minute: u16| Some(TUESDAY * DAY + u32::from(hm(hour, minute)));
+    let mut house = House::usual(MONDAY, hm(13, 0));
+    assert_eq!(latest_at(&house), at(1, 0));
+    house.begins(NightScope::House);
+    assert_eq!(latest_at(&house), None, "every room is at night");
+    house.pass(60);
+    house.ends(NightScope::House);
+    assert_eq!(latest_at(&house), at(1, 0), "what ended before the evening does not hold it up");
+    house.comes(TUESDAY, hm(0, 50));
+    house.touches(HALL);
+    assert_eq!(latest_at(&house), at(1, 50));
+    house.comes(TUESDAY, hm(1, 49));
+    assert_eq!((latest_at(&house), house.at_night()), (at(1, 50), NOWHERE.to_vec()));
+    house.pass(1);
+    assert_eq!(house.at_night(), EVERYWHERE);
+    house.ends(NightScope::House);
+    assert_eq!(latest_at(&house), None, "only the last lamp brings back a night that was ended");
+}
+
+#[test]
+fn a_view_promises_no_night_past_the_morning() {
+    let mut house = House::usual(MONDAY, hm(23, 0));
+    house.lights(&[HALL]);
+    for hour in 1..=6 {
+        house.comes(TUESDAY, hm(hour, 0) - 30);
+        house.touches(HALL);
+        house.comes(TUESDAY, hm(hour, 0));
+        house.touches(HALL);
+    }
+    house.comes(TUESDAY, hm(6, 57));
+    house.goes_out(&[HALL]);
+    house.night.on_time(house.now);
+    let view = house.night.view(house.now).house;
+    assert_eq!((view.dark_since.is_some(), view.comes_at, view.latest_at), (true, None, None));
+    assert_eq!(house.at_night(), NOWHERE);
+    house.pass(3);
+    assert_eq!(house.at_night(), NOWHERE);
+}
+
+#[test]
+fn a_room_ended_in_a_house_put_to_the_night_before_the_evening_is_promised_no_latest_hour() {
+    let mut house = House::usual(MONDAY, hm(22, 0));
+    house.begins(NightScope::House);
+    house.ends(only(&[HALL]));
+    assert_eq!(house.night.view(house.now).house.latest_at, None);
+    house.comes(TUESDAY, hm(1, 30));
+    assert_eq!(house.at_night(), [CORRIDOR, BEDROOM, NURSERY]);
+}
+
+#[test]
 fn a_led_room_is_at_night_until_the_later_of_the_house_and_its_leader() {
     let late = NightClock { until_weekday: hm(8, 0), ..NightClock::default() };
     let own = OwnNight { clock: Some(late), ..by_itself(&[CORRIDOR]) };

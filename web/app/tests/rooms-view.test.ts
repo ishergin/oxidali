@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import type { Room, NightBegins, RoomRowRead } from '../src/api/types.js'
+import type { Room, RoomRowRead } from '../src/api/types.js'
 import {
   NO_EDITS,
   bodyOf,
@@ -51,14 +51,15 @@ test('a pause is typed in seconds, with a point or a comma, and an empty one is 
 })
 
 test('a room is sent whole, with the revision it was read at and without what is only read', () => {
-  const night: NightBegins = { begins: 'by_itself', key: null, hours: null, dark_minutes: 5, takes_along: [2] }
+  const key = { adapter_id: 0, short_address: 5, instance: 1, gesture: 'short_press' }
+  const night = { begins: 'by_itself' as const, key: { ...key, missing: true }, hours: null, dark_minutes: 5, takes_along: [2] }
   const hall = { ...room(1, ' Hall ', [row(lamp(1), { nightlight: true, missing: true, elsewhere: [{ adapter_id: 0, id: 2, room_id: 3 }] })]), night }
   assert.deepEqual(bodyOf(hall, 10), {
     revision: 10,
     name: 'Hall',
     off_order: 'reversed',
     pause_ms: 0,
-    night,
+    night: { ...night, key },
     rows: [{ target: lamp(1), usual: 200, night: null, pause_ms: null, nightlight: true }],
   })
 })
@@ -118,6 +119,13 @@ test('a refusal names the light and the room in the way', () => {
   assert.equal(told({ message: 'room_lamp_taken', field: 'rows[0].target', lamp: { adapter_id: 0, id: 1 }, room_id: 3 }), 'Chandelier stands in Kitchen. A lamp stands in one room.')
   assert.equal(told({ message: 'room_light_taken', field: 'rows[1].target', room_id: 3 }), 'Window stands in Kitchen. A light stands in one room.')
   assert.match(told({ message: 'room_stale_revision' })!, /another screen/)
+  assert.equal(told({ message: 'room_cannot_take_along', room_id: 3 }), 'Kitchen begins the night by itself, so no room takes it along.')
+  assert.equal(told({ message: 'room_is_taken_along', room_id: 3 }), 'Kitchen takes this room along, so its night does not begin by itself.')
+  assert.equal(told({ message: 'room_cannot_take_along', room_id: 9 }), 'room 9 is not there any more. Take it out of “Takes along”.')
+  assert.match(told({ message: 'night.hours.at_latest', field: 'night.hours.at_latest' })!, /hours of the night do not follow one another/)
+  assert.match(refusal({ message: 'until_weekend', field: 'until_weekend' }, null, rooms, names)!, /hours of the night/)
+  assert.equal(told({ message: 'night.dark_minutes', field: 'night.dark_minutes' }), null)
+  assert.equal(refusal({ message: 'night_stale_revision' }, null, rooms, names), 'they were changed on another screen meanwhile.')
   assert.match(refusal({ message: 'rooms_limit_reached', limit: 32 }, null, rooms, names)!, /^32 rooms/)
   assert.match(told({ message: 'room_rows_limit_reached', limit: 128 })!, /^128 lights/)
   assert.equal(told({ message: 'room_name_taken' }), 'there is a room with this name.')
@@ -174,4 +182,10 @@ test('an edit the controller turns out to hold already is no longer unsaved, and
   const other = { ...edits.get(2)!.base, revision: 52, name: 'Renamed elsewhere' }
   assert.deepEqual([...stillToSave(edits, [saved, other]).keys()], [2])
   assert.equal(stillToSave(edits, [edits.get(1)!.base, other]), edits)
+})
+
+test('the order in which the rooms taken along were picked is no change', () => {
+  const by = (takes_along: number[]) => ({ ...room(1, 'Hall', [row(lamp(1))]), night: { begins: 'by_itself' as const, key: null, hours: null, dark_minutes: null, takes_along } })
+  assert.equal(withEdit(new Map(), by([2, 3]), by([3, 2])).size, 0)
+  assert.equal(withEdit(new Map(), by([2, 3]), by([3])).size, 1)
 })

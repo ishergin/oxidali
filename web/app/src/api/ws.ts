@@ -16,6 +16,7 @@ export type WsChannel =
   | 'rules'
   | 'logs'
   | 'cluster'
+  | 'rooms'
 
 export interface WsEvent {
   type: string

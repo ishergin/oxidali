@@ -52,6 +52,7 @@ pub struct NightScopeDto {
     pub until: Option<String>,
     pub dark_since: Option<String>,
     pub comes_at: Option<String>,
+    pub latest_at: Option<String>,
     pub usual_until_evening: bool,
 }
 
@@ -172,6 +173,7 @@ impl From<&ScopeView> for NightScopeDto {
             until: scope.until.map(time_of_day),
             dark_since: scope.dark_since.map(time_of_day),
             comes_at: scope.comes_at.map(time_of_day),
+            latest_at: scope.latest_at.map(time_of_day),
             usual_until_evening: scope.is_over,
         }
     }

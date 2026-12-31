@@ -4,7 +4,7 @@ import test from 'node:test'
 import type { KeyRow, RoomKey, RoomRowRead } from '../src/api/types.js'
 import { leftOut, leftOutText } from '../src/screens/key-room-view.js'
 import { type KeyNames, keyCells } from '../src/screens/key-view.js'
-import { devicesInRoom, emptyText, linksInNoRoom, linksInRoom, roomBody, silentKeys, takenText, verbToOffer, waysOf } from '../src/screens/room-keys-view.js'
+import { choiceToOffer, devicesInRoom, emptyText, linksInNoRoom, linksInRoom, roomBody, silentKeys, takenText, verbToOffer, waysOf } from '../src/screens/room-keys-view.js'
 
 const names: KeyNames = {
   lamps: new Map(),
@@ -74,6 +74,18 @@ test('keys of no room are named with what they do, and many of them together', (
   assert.deepEqual(linksInNoRoom([mixed], names), [], 'a key that leads a room is listed in the room')
 })
 
+test('a key of the whole house leads no room and is named with what it does', () => {
+  const house: Partial<KeyRow> = { room: { room_id: null, verb: 'good_night' } }
+  assert.deepEqual(linksInNoRoom([device(6, 'exit', [row(0, 'long_press_start', house)])], names).map(({ text }) => text), ['K1, good night, the whole house'])
+  const mixed = device(6, null, [row(0, 'short_press', inHall), row(0, 'long_press_start', house)])
+  assert.deepEqual(linksInNoRoom([mixed], names), [])
+})
+
+test('a chosen key is offered what it does now, or else the light and for a hold dimming', () => {
+  assert.deepEqual([choiceToOffer('short_press', null), choiceToOffer('long_press_start', null)], ['room', 'room_dim'])
+  assert.deepEqual([choiceToOffer('long_press_start', 'toggle'), choiceToOffer('short_press', 'good_night')], ['room', 'good_night'])
+})
+
 test('a key is taken by another action or another room, not by its own', () => {
   assert.equal(takenText(undefined, 1, names), null)
   assert.equal(takenText(row(0, 'short_press', { rules: ['fan'] }), 1, names), null)
@@ -128,5 +140,6 @@ test('a key of a room where nothing comes on any more is offered only what is le
   assert.deepEqual(waysOf(light(100)).map(([way]) => way), ['toggle', 'on', 'off'])
   assert.deepEqual(waysOf(light(null)).map(([way]) => way), ['off'])
   assert.deepEqual([verbToOffer(light(100), 'on'), verbToOffer(light(100), 'usual_on'), verbToOffer(light(100), 'dim'), verbToOffer(light(100), null)], ['on', 'usual_on', 'toggle', 'toggle'])
+  assert.equal(verbToOffer(light(100), 'good_night'), 'toggle')
   assert.deepEqual([verbToOffer(light(null), 'toggle'), verbToOffer(light(null), 'off'), verbToOffer(light(null), null)], ['off', 'off', 'off'])
 })
