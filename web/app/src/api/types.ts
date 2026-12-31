@@ -2032,7 +2032,7 @@ export interface Room {
 
 export type RoomVerb = 'toggle' | 'on' | 'off' | 'usual_on' | 'dim' | 'dim_up' | 'dim_down' | 'good_night' | 'good_morning'
 
-export type RoomKey = KeyAddress & { verb: RoomVerb }
+export type RoomKey = KeyAddress & { verb: RoomVerb; button_copy: 'current' | 'older' | 'missing' | null }
 
 export type RoomBody = Omit<Room, 'id' | 'rows' | 'keys'> & { rows: RoomRow[] }
 

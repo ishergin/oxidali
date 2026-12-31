@@ -119,7 +119,7 @@ impl RoomsHandler {
         let seen_revision = parse_seen_revision(&body).map_err(wrong_field)?;
         let table = read_table(&self.state)?;
         table.rooms.check_seen(room_id, Some(seen_revision)).map_err(|refusal| refused(&refusal))?;
-        let keys = self.state.keys_of(room_id);
+        let keys = self.state.keys_without_their_room(room_id);
         self.told(RoomDeleteCommand { room_id, seen_revision })?;
         Ok(json_stream_dto(RoomDeletedDto { keys }))
     }

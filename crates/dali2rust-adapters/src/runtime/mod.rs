@@ -251,6 +251,7 @@ fn rooms_http_state(booted: &BootedStack) -> RoomsHttpState {
         rooms: Arc::clone(rooms) as _,
         lamps: Arc::clone(store) as _,
         keys: Arc::clone(store) as _,
+        copies: Arc::new(key_actions_bridge(booted)),
         night: Arc::clone(rooms) as _,
         wall: Arc::clone(&booted.scheduling.wall_clock),
     }
@@ -412,11 +413,15 @@ fn rules_http_deps(booted: &BootedStack) -> app_router::RulesHttpDeps {
             Arc::clone(&booted.diagnostics_store),
             0,
         )),
-        keys: Arc::new(http_bridges::KeyActionsBridge {
-            store: Arc::clone(&booted.diagnostics_store),
-            rules: Arc::clone(&booted.rules_store),
-            rooms: Arc::clone(&booted.rooms_store) as _,
-        }),
+        keys: Arc::new(key_actions_bridge(booted)),
+    }
+}
+
+fn key_actions_bridge(booted: &BootedStack) -> http_bridges::KeyActionsBridge {
+    http_bridges::KeyActionsBridge {
+        store: Arc::clone(&booted.diagnostics_store),
+        rules: Arc::clone(&booted.rules_store),
+        rooms: Arc::clone(&booted.rooms_store) as _,
     }
 }
 

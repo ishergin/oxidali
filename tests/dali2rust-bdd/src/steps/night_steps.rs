@@ -143,8 +143,9 @@ async fn a_room_begins_by_itself(world: &mut DaliWorld, room: u8, fields: String
     assert_eq!(world.last_response().expect("a response").status, 200, "{}", last_json(world));
 }
 
-// NIGHT-030 NIGHT-032 NIGHT-039 NIGHT-042 NIGHT-074 NIGHT-078
+// NIGHT-030 NIGHT-032 NIGHT-039 NIGHT-042 NIGHT-074 NIGHT-078 ROOM-151
 #[given(regex = r"^key (\d) leads the house: (good_night|good_morning)$")]
+#[when(regex = r"^key (\d) leads the house: (good_night|good_morning)$")]
 async fn a_key_leads_the_house(world: &mut DaliWorld, key: u8, verb: String) {
     let body = json!({ "room": { "room_id": null, "verb": verb } }).to_string();
     save_key(world, &body, (PANEL, key - 1, "short_press"));
@@ -197,7 +198,7 @@ async fn the_whole_night_says(world: &mut DaliWorld, fields: String) {
     assert!(try_wait_until(|| told().is_some_and(|told| says(&told, &fields)), COMES_WITHIN), "{:?}", told());
 }
 
-// NIGHT-039 NIGHT-074 NIGHT-078
+// NIGHT-039 NIGHT-074 NIGHT-078 ROOM-151
 #[then(regex = "^the house should (?:eventually )?be led by$")]
 async fn the_house_is_led_by(world: &mut DaliWorld, step: &Step) {
     let (told, wanted) = (|| read(world, NIGHT)["keys"].clone(), keys(step));

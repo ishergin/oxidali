@@ -4,6 +4,7 @@ import { api } from '../api/client'
 import type { Night, Room } from '../api/types'
 import { usePoll } from '../hooks'
 import { nav } from '../router'
+import { ButtonsToClear, ButtonsToWrite } from './button-copies'
 import { type Lights, useLights } from './key-names'
 import { type KeyNames, targetName } from './key-view'
 import { useLeaveGuard } from './leave-guard'
@@ -258,6 +259,7 @@ export function RoomsScreen() {
   const unsaved = outcome?.unsaved.filter(({ id }) => (id === THE_NIGHT ? hours !== null : edits.has(id))) ?? []
   const locked = standby || busy || data?.diagnostic === 'unreadable'
   const free = linksInNoRoom(wall.devices, lights.names)
+  const reread = () => Promise.all([reload(), wall.reload()])
 
   const added = (room: Room) => {
     if (!isEdited) return nav(`/rooms/${room.id}`)
@@ -313,6 +315,8 @@ export function RoomsScreen() {
         </button>
       </div>
       <TableNotes list={data} standby={standby} />
+      <ButtonsToWrite place="every room" rooms={rooms} wall={wall} locked={locked} changed={reread} />
+      <ButtonsToClear wall={wall} locked={locked} changed={reread} />
       {adding && data && rooms.length >= data.limits.rooms && <NoMoreRooms most={data.limits.rooms} close={() => setAdding(false)} />}
       {adding && data && rooms.length < data.limits.rooms && <NewRoom rooms={rooms} names={lights.names} added={added} close={() => setAdding(false)} />}
       {unsaved.length > 0 && outcome && <NotSaved unsaved={unsaved} outcome={outcome} again={() => void save()} show={show} />}
