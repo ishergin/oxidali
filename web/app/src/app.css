@@ -107,6 +107,7 @@ body {
 .spacer { flex: 1; }
 .hint { font-size: 12px; color: var(--text-faint); margin: 0 0 14px; }
 .hint b { color: var(--text-muted); font-weight: 550; }
+.hint a { color: inherit; }
 .empty { padding: 32px; text-align: center; color: var(--text-faint); font-size: 13px; }
 
 .badge { display: inline-flex; align-items: center; padding: 2px 7px; border-radius: var(--radius-sm);
@@ -1535,7 +1536,7 @@ tr.lastheard td .nm { color: var(--text-faint); font-weight: 400; }
 .rooms .off0.co { display: block; padding: 1px 0; font-size: 11px; text-align: left; }
 .rooms .num[aria-invalid="true"], .rooms .h1-edit[aria-invalid="true"] { border-color: var(--err); background: var(--err-soft); }
 .rooms .num { box-sizing: border-box; width: 54px; }
-.rooms .hint a, .rooms .roomstrip a { color: inherit; }
+.rooms .roomstrip a { color: inherit; }
 .rooms .num.name { width: 230px; text-align: left; font-family: var(--font); }
 .rooms .ord { display: flex; gap: 4px; }
 .rooms .ord .btn { padding: 3px 7px; }
@@ -1555,7 +1556,13 @@ tr.lastheard td .nm { color: var(--text-faint); font-weight: 400; }
 .rooms .panel b:focus { outline: none; }
 .rooms .panel .sname { font-weight: 600; color: var(--text); overflow-wrap: anywhere; }
 .rooms .panel .how { font-size: 11.5px; }
-.rooms .panel input[type="checkbox"] { flex: none; margin: 0; accent-color: var(--info); }
+.rooms .hcl { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; font-size: 13px; }
+.rooms .hcl b { font-weight: 600; }
+.rooms .hcl b.draft { color: var(--warn); }
+.rooms .hcl .how { font-size: 11px; color: var(--text-muted); }
+.rooms .hcl .lost { font-size: 11px; }
+.rooms .hcl .off0 { padding: 1px 0; font-size: 11px; text-align: left; }
+.rooms .panel input[type="checkbox"], .rooms .panel input[type="radio"] { flex: none; margin: 0; accent-color: var(--info); }
 .rooms .rt .corow > td { height: auto; padding: 0; }
 .rooms .rt .corow .panel { border-top: 0; }
 .rooms .rt .keysrow > * { height: auto; padding-top: 6px; padding-bottom: 6px; }

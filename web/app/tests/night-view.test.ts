@@ -22,7 +22,7 @@ import {
 import { ALONE, UNSENSED } from './room-fixtures.js'
 
 const lamp = (id: number) => ({ scope: 'virtual_lamp' as const, adapter_id: 0, id })
-const row = (id: number, more: Partial<RoomRowRead> = {}): RoomRowRead => ({ target: lamp(id), usual: 200, night: null, pause_ms: null, nightlight: false, ...ALONE, missing: false, elsewhere: [], ...more })
+const row = (id: number, more: Partial<RoomRowRead> = {}): RoomRowRead => ({ target: lamp(id), usual: 200, night: null, pause_ms: null, nightlight: false, ...ALONE, missing: false, elsewhere: [], hcl_says: [], hcl_leads_all: false, ...more })
 const room = (id: number, name: string, more: Partial<Room> = {}): Room => ({ id, revision: id, name, off_order: 'reversed', pause_ms: 0, night: { begins: 'with_the_house' }, ...UNSENSED, rows: [row(id)], keys: [], ...more })
 const own = (part: Partial<typeof BY_ITSELF> = {}): NightBegins => ({ ...BY_ITSELF, ...part })
 

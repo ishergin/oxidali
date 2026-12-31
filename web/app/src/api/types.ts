@@ -1962,10 +1962,16 @@ export interface ComesOnWith {
 export interface RoomRow {
   target: RoomTarget
   usual: number | null
+  usual_by_hcl: boolean
   night: number | null
   pause_ms: number | null
   nightlight: boolean
   comes_on_with: ComesOnWith
+}
+
+export interface HclSays {
+  schedule_id: string
+  level: number | null
 }
 
 export interface RoomLampElsewhere {
@@ -1974,7 +1980,7 @@ export interface RoomLampElsewhere {
   room_id: number
 }
 
-export type RoomRowRead = RoomRow & { missing: boolean; elsewhere: RoomLampElsewhere[] }
+export type RoomRowRead = RoomRow & { missing: boolean; elsewhere: RoomLampElsewhere[]; hcl_says: HclSays[]; hcl_leads_all: boolean }
 
 export interface NightHours {
   not_before: string
@@ -2046,6 +2052,7 @@ export interface Room {
   sensors: RoomSensor[]
   by_sensor: BySensor
   rows: RoomRowRead[]
+  only_colour_from: string[]
   keys: RoomKey[]
 }
 
@@ -2075,7 +2082,7 @@ export type RoomVerb = 'toggle' | 'on' | 'off' | 'usual_on' | 'dim' | 'dim_up' |
 
 export type RoomKey = KeyAddress & { verb: RoomVerb; button_copy: 'current' | 'older' | 'missing' | null }
 
-export type RoomBody = Omit<Room, 'id' | 'rows' | 'keys' | 'sensors' | 'by_sensor'> & { rows: RoomRow[]; sensors: RoomSensorAsked[]; by_sensor?: BySensor }
+export type RoomBody = Omit<Room, 'id' | 'rows' | 'keys' | 'only_colour_from' | 'sensors' | 'by_sensor'> & { rows: RoomRow[]; sensors: RoomSensorAsked[]; by_sensor?: BySensor }
 
 export interface LampFade {
   adapter_id: number
