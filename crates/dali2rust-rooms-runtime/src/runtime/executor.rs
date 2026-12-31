@@ -113,7 +113,7 @@ impl Executor {
         self.end_the_choice_in_time(now_ms);
         let is_of_others = event.is_left_to_others();
         let is_hushed = !is_of_others && self.hushed.takes(self.store.is_choosing_a_key(), event, now_ms);
-        let leaves = !is_hushed && self.seams.keys.all_off_keys().iter().any(|key| is_made_by(key, device, instance, made));
+        let leaves = self.seams.keys.all_off_keys().iter().any(|key| is_made_by(key, device, instance, made)) && !is_hushed;
         self.the_house_is_left_or_not(event, leaves, now_ms);
         if is_of_others || is_hushed {
             return;
