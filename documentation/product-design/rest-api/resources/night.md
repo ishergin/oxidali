@@ -25,6 +25,7 @@
 
 - `clock_is_set` — знает ли контроллер время. `false` — ночь начинается только рукой, а `until`,
   `dark_since`, `comes_at` и `latest_at` — `null`.
+- `everybody_left` — нажали «погасить всё», и клавиш с тех пор не трогали: датчики молчат.
 - `everywhere` — ночь во всех комнатах; `rooms` — номера комнат, в которых она есть.
 - `settings` — общие часы: `revision`, `not_before`, `at_latest`, `until_weekday`,
   `until_weekend` — `"HH:MM"`; `dark_minutes` (1–30); `quiet_minutes` (10–240) — сколько минут не

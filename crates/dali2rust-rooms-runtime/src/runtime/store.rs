@@ -2,6 +2,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, PoisonError, RwLock};
 
 use dali2rust_domain::rooms::night::{Night, NightReadPort, NightReport, Now};
+use dali2rust_domain::rooms::presence::ToldLast;
 use dali2rust_domain::rooms::{RoomsReadPort, RoomsTable};
 
 #[derive(Debug)]
@@ -10,6 +11,7 @@ pub struct RoomsStore {
     is_choosing_a_key: AtomicBool,
     night: RwLock<Arc<NightReport>>,
     waits_for_the_peer: AtomicBool,
+    told_last: RwLock<Vec<(u8, Vec<ToldLast>)>>,
 }
 
 impl Default for RoomsStore {
@@ -32,6 +34,7 @@ impl RoomsStore {
             is_choosing_a_key: AtomicBool::new(false),
             night: RwLock::new(Arc::new(night)),
             waits_for_the_peer: AtomicBool::new(waits_for_the_peer),
+            told_last: RwLock::default(),
         }
     }
 
@@ -41,6 +44,16 @@ impl RoomsStore {
 
     pub(crate) fn replace(&self, table: RoomsTable) {
         *self.table.write().unwrap_or_else(PoisonError::into_inner) = Arc::new(table);
+    }
+
+    #[must_use]
+    pub fn told_last(&self, room: u8) -> Vec<ToldLast> {
+        let held = self.told_last.read().unwrap_or_else(PoisonError::into_inner);
+        held.iter().find(|(id, _)| *id == room).map(|(_, told)| told.clone()).unwrap_or_default()
+    }
+
+    pub(crate) fn replace_told_last(&self, told_last: Vec<(u8, Vec<ToldLast>)>) {
+        *self.told_last.write().unwrap_or_else(PoisonError::into_inner) = told_last;
     }
 
     pub(crate) fn choose_a_key(&self, begins: bool) {

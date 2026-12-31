@@ -333,7 +333,7 @@ fn end_rule_session(rules: &mut RuleTopicCache, ports: &MqttWorkerPorts) {
 #[inline(never)]
 fn settle_subacks(link: &MqttLink, session: &mut Session, ports: &MqttWorkerPorts) {
     for ack in link.take_subacks() {
-        if session.answer_proof(ack) {
+        if session.answer_proof(ack) || session.sensor_topics.settle(ack, ports) {
             continue;
         }
         if let Some(filter) = session.subscriptions.settle(ack) {
@@ -708,8 +708,7 @@ mod tests {
             let message = MqttIncoming {
                 topic: topic.to_string(),
                 payload: payload.as_bytes().to_vec(),
-                retained: false,
-                session: 0,
+                ..MqttIncoming::default()
             };
             pace_rule_message(&mut f.rules, &f.ports, message, now);
         }

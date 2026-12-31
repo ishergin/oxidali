@@ -35,6 +35,12 @@ pub(super) struct Keeper {
     turned_meanwhile: VecDeque<ByHand>,
 }
 
+struct House {
+    lights: Vec<(u8, RoomLight)>,
+    as_read: Sight,
+    sight: Sight,
+}
+
 #[derive(Clone, Copy)]
 pub(crate) struct ByHand {
     pub(crate) begins: bool,
@@ -83,6 +89,18 @@ impl Keeper {
 
     fn at(&self, mono_ms: u64) -> Now {
         Now { mono_ms, local_minute: local_minute(self.wall.as_ref()) }
+    }
+
+    pub(super) fn column_of(&self, room: u8) -> Column {
+        if self.night.rooms().contains(room) { Column::Night } else { Column::Usual }
+    }
+
+    pub(super) const fn is_the_house_left(&self) -> bool {
+        self.night.is_the_house_left()
+    }
+
+    pub(super) const fn leave_the_house(&mut self, is_left: bool) {
+        self.night.leave_the_house(is_left);
     }
 
     fn turn(&mut self, turned: ByHand, now: Now) {
@@ -172,6 +190,7 @@ impl Executor {
             (self.keeper.is_moved, self.keeper.look_at_ms) = (false, now_ms + LOOK_ANYWAY_MS);
             self.see_the_house(now_ms);
         }
+        self.keep_the_presence(now_ms);
         if self.is_the_night_ours() {
             self.ask_the_unknown(now_ms);
             self.keeper.night.on_time(self.keeper.at(now_ms));
@@ -192,11 +211,12 @@ impl Executor {
     }
 
     fn see_the_house(&mut self, now_ms: u64) {
-        let (lights, unread, sight) = self.look_everywhere(now_ms);
-        self.keeper.sees(&lights, (&sight, &unread), now_ms);
+        let House { lights, as_read, sight } = self.look_everywhere(now_ms);
+        self.keeper.sees(&lights, (&sight, &as_read.unknown), now_ms);
+        self.watch_the_lights(&lights, &as_read, now_ms);
     }
 
-    fn look_everywhere(&mut self, now_ms: u64) -> (Vec<(u8, RoomLight)>, LampSet, Sight) {
+    fn look_everywhere(&mut self, now_ms: u64) -> House {
         let lights = RoomLight::of_every_room(&self.store.rooms_table().rooms, &self.lamps.room_lamps());
         let mut channels: Vec<u8> = lights.iter().flat_map(|(_, light)| light.channels()).collect();
         channels.sort_unstable();
@@ -205,7 +225,7 @@ impl Executor {
         let answered_lit = self.keeper.asks.answered_lit.and(&sight.unknown);
         (sight.lit, sight.silent) = (sight.lit.or(&answered_lit), sight.silent.without(&answered_lit));
         self.keeper.asks.answered_lit = answered_lit;
-        (lights, sight.unknown, self.asked.seen_over(sight, now_ms))
+        House { lights, as_read: sight.clone(), sight: self.asked.seen_over(sight, now_ms) }
     }
 
     fn ask_the_unknown(&mut self, now_ms: u64) {
@@ -291,11 +311,12 @@ impl Executor {
 
     fn put_out_for_the_night(&mut self, led: u8) {
         let now_ms = self.seams.clock.monotonic_ms();
-        let (lights, _, sight) = self.look_everywhere(now_ms);
+        let House { lights, sight, .. } = self.look_everywhere(now_ms);
         for (room, light) in lights.iter().filter(|(room, _)| led == WHOLE_HOUSE || led == *room) {
             self.holds.put_aside(*room);
             self.passes.begin(*room, (Way::OffInAnyCase, None), light.turned_off_for_the_night(&sight), now_ms);
         }
+        self.a_good_night_moved(led, now_ms);
     }
 
     pub(crate) fn turn_the_night(&mut self, turned: ByHand, correlation_id: u64) {
@@ -328,7 +349,7 @@ impl Executor {
         self.tell_the_night();
     }
 
-    fn tell_the_night(&mut self) {
+    pub(super) fn tell_the_night(&mut self) {
         let by = self.keeper.untold.unwrap_or((Origin::Rooms, CORRELATION_NONE));
         self.tell_the_night_turned_by(by);
     }

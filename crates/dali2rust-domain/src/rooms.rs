@@ -11,15 +11,18 @@ pub mod night;
 mod ordinary;
 mod pass;
 mod placement;
+pub mod presence;
+pub mod sensors;
 mod switched_on;
 mod table;
 
 use night::NightBegins;
+use sensors::RoomSensors;
 
 pub use fade::{FadeOfRooms, LampFade, LampFadesReadPort, RoomFade, RoomFadeReadPort};
 pub use lamps::{AdapterLamps, LampSet, RoomLamp, RoomLamps, RoomLampsReadPort};
 pub use ordinary::{does_nothing, NoOrdinaryAction};
-pub use pass::{Column, RoomLight, RoomSightReadPort, Sight, TimedCommand};
+pub use pass::{Column, Levels, RoomLight, RoomSightReadPort, Sight, TimedCommand};
 pub use placement::{Placement, RowMarks};
 pub use switched_on::{NoTable, OwnLight, ReachedGear, SwitchOn, TableLight, TableLightReadPort, ToldAs, ToldLight};
 pub use table::{is_a_room_id, HeldRoom, RoomRefusal, Rooms, FIRST_ROOM_ID, LAST_ROOM_ID, WHOLE_HOUSE};
@@ -60,6 +63,7 @@ pub struct Room {
     pub pause_ms: u16,
     pub rows: Vec<RoomRow>,
     pub night: NightBegins,
+    pub sensing: Option<RoomSensors>,
 }
 
 impl RoomTarget {
@@ -98,7 +102,8 @@ impl Room {
             named(KeyTarget::from(row.target).is_valid() && once, &row_field(index, "target"))?;
             row.check().map_err(|field| row_field(index, field))?;
         }
-        self.night.check()
+        self.night.check()?;
+        self.check_sensing()
     }
 
     #[must_use]

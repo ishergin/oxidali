@@ -25,12 +25,14 @@ impl Night {
             usual_till_evening: self.usual_till_evening.mask(),
             waits_for_dark: marked(self.watches.iter().filter(|(_, watch)| watch.waits_for_dark).map(|(scope, _)| scope)),
             is_over: marked(self.watches.iter().filter(|(_, watch)| watch.is_over).map(|(scope, _)| scope)),
+            is_left: self.is_the_house_left(),
         }
     }
 
     pub fn find(&mut self, told: &NightAdoptCommand, now: Now) {
-        let before = self.rooms();
+        let (before, is_left) = (self.rooms(), self.is_left);
         self.hear(told, now);
+        self.is_left = is_left.or(self.is_left);
         self.found = self.found.or(self.rooms().without(before));
     }
 
@@ -42,6 +44,7 @@ impl Night {
         self.found = self.found.or(if is_first { rooms.without(self.rooms()) } else { RoomSet::default() }).and(rooms);
         self.house = told.begun.house.then(|| self.house.unwrap_or(begun));
         self.house_ended = self.house_ended.filter(|_| !told.begun.house);
+        self.is_left = Some(told.is_left);
         self.begun = rooms.iter().map(|room| (room, *self.begun.get(&room).unwrap_or(&begun))).collect();
         self.usual_till_evening = RoomSet::from_mask(told.usual_till_evening).and(self.plan.rooms);
         for (scope, watch) in &mut self.watches {

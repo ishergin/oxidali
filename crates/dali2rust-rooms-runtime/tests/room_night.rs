@@ -99,7 +99,7 @@ fn told(bench: &mut Bench, begins: bool, scope: NightScope) {
 fn told_by_the_peer(bench: &Bench, house: bool, rooms: u32) {
     let begun = NightMarks { house, rooms };
     let nowhere = NightMarks { house: false, rooms: 0 };
-    bench.send(NightAdoptCommand { begun, usual_till_evening: 0, waits_for_dark: begun, is_over: nowhere });
+    bench.send(NightAdoptCommand { begun, usual_till_evening: 0, waits_for_dark: begun, is_over: nowhere, is_left: false });
 }
 
 #[test]

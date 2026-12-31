@@ -4,7 +4,8 @@ use std::sync::{Arc, Mutex};
 use dali2rust_bus::{BusId, CorrelationIdAllocator};
 use dali2rust_contracts::msg::{ClusterBirthMark, ClusterRecordRef, KeyAddress, KeyRoom};
 use dali2rust_domain::key_actions::KeyRoomsReadPort;
-use dali2rust_domain::rooms::{LampSet, RoomSightReadPort, Sight};
+use dali2rust_domain::rooms::sensors::SunReadPort;
+use dali2rust_domain::rooms::{LampSet, RoomLamp, RoomSightReadPort, Sight};
 use dali2rust_platform::clock::Clock;
 use dali2rust_rooms_runtime::RoomLightSeams;
 use dali2rust_test_support::WallFollowing;
@@ -13,6 +14,7 @@ use dali2rust_test_support::WallFollowing;
 pub struct SeenLight {
     pub sight: Mutex<Sight>,
     pub fade_ms: Mutex<u32>,
+    pub levels: Mutex<Vec<(RoomLamp, u8)>>,
     pub is_passive: AtomicBool,
     pub looks: AtomicUsize,
 }
@@ -28,6 +30,11 @@ impl RoomSightReadPort for SeenLight {
         *self.fade_ms.lock().expect("fade lock")
     }
 
+    fn levels(&self, lamps: &LampSet) -> Vec<(RoomLamp, u8)> {
+        let held = self.levels.lock().expect("levels lock");
+        held.iter().filter(|(lamp, _)| lamps.contains(*lamp)).copied().collect()
+    }
+
     fn channel(&self, number: u8) -> Option<ClusterRecordRef> {
         Some(ClusterRecordRef { number, mark: ClusterBirthMark { generation: 1, nonce: 1 } })
     }
@@ -38,8 +45,20 @@ impl RoomSightReadPort for SeenLight {
 }
 
 #[derive(Default)]
+pub struct Sun {
+    pub is_down: Mutex<Option<bool>>,
+}
+
+impl SunReadPort for Sun {
+    fn is_down(&self) -> Option<bool> {
+        *self.is_down.lock().expect("sun lock")
+    }
+}
+
+#[derive(Default)]
 pub struct RoomKeys {
     pub held: Mutex<Vec<(KeyAddress, KeyRoom)>>,
+    pub leaving: Mutex<Vec<KeyAddress>>,
     pub reads: AtomicUsize,
 }
 
@@ -48,9 +67,13 @@ impl KeyRoomsReadPort for RoomKeys {
         self.reads.fetch_add(1, Ordering::Relaxed);
         self.held.lock().expect("keys lock").clone()
     }
+
+    fn all_off_keys(&self) -> Vec<KeyAddress> {
+        self.leaving.lock().expect("keys lock").clone()
+    }
 }
 
-pub fn light_of(keys: Arc<RoomKeys>, sight: Arc<SeenLight>, clock: Arc<dyn Clock>) -> RoomLightSeams {
+pub fn light_of(keys: Arc<RoomKeys>, (sight, sun): (Arc<SeenLight>, Arc<Sun>), clock: Arc<dyn Clock>) -> RoomLightSeams {
     let wall = Arc::new(WallFollowing::of(Arc::clone(&clock)));
-    RoomLightSeams { keys, sight, clock, wall, correlation: Arc::new(CorrelationIdAllocator::new()), bus_id: BusId(0) }
+    RoomLightSeams { keys, sight, clock, wall, sun, correlation: Arc::new(CorrelationIdAllocator::new()), bus_id: BusId(0) }
 }

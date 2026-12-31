@@ -200,9 +200,17 @@ function usualTold(house: House): NightTold {
   return { title: 'Usual light', text: whoWaits(house, 'house'), acts }
 }
 
-export function nightTold(house: House): NightTold {
+export const EVERYBODY_LEFT = 'Everybody has left: a sensor lights nothing until a key is pressed.'
+
+function turnedTold(house: House): NightTold {
   if (house.night.everywhere) return everywhereTold(house)
   return house.night.rooms.length > 0 ? partlyTold(house) : usualTold(house)
+}
+
+export function nightTold(house: House): NightTold {
+  const told = turnedTold(house)
+  const isLeft = house.night.everybody_left && house.rooms.some(({ sensors }) => sensors.length > 0)
+  return isLeft ? { ...told, text: spaced(told.text, EVERYBODY_LEFT) } : told
 }
 
 export function columnInForce(night: Night | null, rooms: readonly Room[]): Column | null {

@@ -229,6 +229,10 @@ fn room_light_seams(booted: &BootedStack, rest: &PostBootOptions, sight: Arc<dyn
         sight,
         clock: Arc::clone(&rest.clock),
         wall: Arc::clone(&booted.scheduling.wall_clock),
+        sun: Arc::new(http_bridges::HomeSun {
+            schedules: Arc::clone(&booted.diagnostics_store),
+            wall: Arc::clone(&booted.scheduling.wall_clock),
+        }),
         correlation: Arc::clone(&booted.dispatch.correlation),
         bus_id: booted.bus_id,
     }
@@ -252,6 +256,7 @@ fn rooms_http_state(booted: &BootedStack) -> RoomsHttpState {
         lamps: Arc::clone(store) as _,
         keys: Arc::clone(store) as _,
         copies: Arc::new(key_actions_bridge(booted)),
+        sensors: Arc::new(http_bridges::RoomSensorsBridge { rooms: Arc::clone(rooms), registry: Arc::clone(store) }),
         night: Arc::clone(rooms) as _,
         wall: Arc::clone(&booted.scheduling.wall_clock),
     }

@@ -54,6 +54,7 @@ pub struct Night {
     put_out_by_its_key: RoomSet,
     found: RoomSet,
     is_past_a_restart: bool,
+    is_left: Option<bool>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -103,6 +104,15 @@ impl From<Origin> for NightCause {
 }
 
 impl Night {
+    #[must_use]
+    pub const fn is_the_house_left(&self) -> bool {
+        matches!(self.is_left, Some(true))
+    }
+
+    pub const fn leave_the_house(&mut self, is_left: bool) {
+        self.is_left = Some(is_left);
+    }
+
     #[must_use]
     pub fn report(&self, now: Now) -> NightReport {
         NightReport { rooms: self.rooms(), found: self.found, view: self.view(now), told: self.told(), is_known: self.is_past_a_restart }

@@ -17,6 +17,7 @@ import { FadeCard } from './room-fade'
 import { KeysCard, useRoomKeys } from './room-keys'
 import { devicesInRoom, silentKeys } from './room-keys-view'
 import { InForce, LevelCell, LightName, ShowHeld, Strip, TableNotes, useStandby, whyRefused } from './room-parts'
+import { SensorsCard } from './room-sensors'
 import {
   COLUMNS,
   NAME_PROBLEMS,
@@ -368,9 +369,12 @@ export function RoomScreen({ id }: { id: number }) {
         </Strip>
       )}
       <LightsCard room={room} held={held} list={data} night={night.data} lights={lights} locked={locked} change={change} />
-      <p class="hint">The order and the pauses are for a key. A rule and “Good night” change the room in one step.</p>
+      <p class="hint">The order and the pauses are for a key. A sensor, a rule and “Good night” change the room in one step.</p>
       <div class="cols even">
-        <KeysCard room={polled ?? held} wall={wall} lights={lights} locked={locked} changed={() => void reread()} />
+        <div class="stack">
+          <KeysCard room={polled ?? held} wall={wall} lights={lights} locked={locked} changed={() => void reread()} />
+          <SensorsCard room={room} held={held} heard={(polled ?? held).sensors} wall={wall} locked={locked} isLeft={night.data?.everybody_left ?? false} change={change} />
+        </div>
         <div class="stack">
           <FadeCard key={id} room={polled ?? held} lights={lights} locked={locked} unsaved={changesLights(held, room)} />
           {night.data && (

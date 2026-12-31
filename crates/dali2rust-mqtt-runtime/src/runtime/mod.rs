@@ -7,6 +7,7 @@ mod ha_out;
 mod inbound;
 mod intake;
 mod moves;
+mod room_sensors;
 pub mod rule_topics;
 mod rule_traffic;
 pub mod session;
@@ -16,6 +17,6 @@ pub mod worker;
 
 pub use bus_out::MQTT_WORKER_REQUIRED_EVENTS;
 pub use intake::{BRIDGE_COALESCE_FROM, MQTT_WORKER_HANDLED_COMMANDS, MQTT_WORKER_HANDLED_EVENTS};
-pub use rule_topics::{KeyLightsReadPort, RuleTopicsReadPort};
+pub use rule_topics::{is_a_topic_of_the_bridge, KeyLightsReadPort, RuleTopicsReadPort};
 pub use face::{ClusterCommandGate, ClusterHaPorts};
 pub use worker::{spawn_mqtt_worker, MqttWorkerPorts};

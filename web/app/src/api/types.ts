@@ -2007,6 +2007,7 @@ export type NightWhere = { scope: 'house' } | { scope: 'rooms'; room_ids: number
 export interface Night {
   clock_is_set: boolean
   everywhere: boolean
+  everybody_left: boolean
   rooms: number[]
   settings: NightSettings
   house: NightScope
@@ -2026,15 +2027,39 @@ export interface Room {
   off_order: 'reversed' | 'same'
   pause_ms: number
   night: NightBegins
+  sensors: RoomSensor[]
+  by_sensor: BySensor
   rows: RoomRowRead[]
   keys: RoomKey[]
+}
+
+export type HeardFromSensor = 'unknown' | 'somebody' | 'nobody'
+
+type MqttSensor = { source: 'mqtt'; topic: string; key: string | null; somebody: string; nobody: string | null }
+type DaliSensor = { source: 'dali'; adapter_id: number; short_address: number; instance: number }
+
+export type RoomSensorAsked = MqttSensor | DaliSensor
+
+export type SensorTrouble = 'neither_word' | 'no_such_key' | 'too_long'
+
+export type RoomSensor = { state: HeardFromSensor } & ((MqttSensor & { said: string | null; trouble: SensorTrouble | null }) | DaliSensor)
+
+export type UsualBySensor = 'after_sunset' | 'always' | 'leave_to_key'
+export type NightBySensor = 'always' | 'leave_to_key'
+
+export interface BySensor {
+  usual: UsualBySensor
+  night: NightBySensor
+  usual_hold_s: number
+  night_hold_s: number
+  half_light_s: number
 }
 
 export type RoomVerb = 'toggle' | 'on' | 'off' | 'usual_on' | 'dim' | 'dim_up' | 'dim_down' | 'good_night' | 'good_morning'
 
 export type RoomKey = KeyAddress & { verb: RoomVerb; button_copy: 'current' | 'older' | 'missing' | null }
 
-export type RoomBody = Omit<Room, 'id' | 'rows' | 'keys'> & { rows: RoomRow[] }
+export type RoomBody = Omit<Room, 'id' | 'rows' | 'keys' | 'sensors' | 'by_sensor'> & { rows: RoomRow[]; sensors: RoomSensorAsked[]; by_sensor?: BySensor }
 
 export interface LampFade {
   adapter_id: number
@@ -2054,7 +2079,7 @@ export interface RoomFade {
 export type RoomFadeRequest = Pick<WriteAttributesRequest, 'fade_time_ms' | 'extended_fade_time_ms' | 'fade_rate'>
 
 export interface RoomList {
-  limits: { rooms: number; rows: number }
+  limits: { rooms: number; rows: number; mqtt_sensors: number }
   diagnostic: 'unreadable' | 'damaged' | 'newer_version' | null
   rooms: Room[]
 }

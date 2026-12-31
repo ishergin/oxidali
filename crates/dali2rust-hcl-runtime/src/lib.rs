@@ -15,4 +15,4 @@ pub use runtime::scheduler_worker::{
     HCL_SCHEDULER_HANDLED_COMMANDS, HCL_SCHEDULER_HANDLED_EVENTS,
 };
 pub use runtime::override_read::HclOverrideLedgerRead;
-pub use runtime::rules_view::{HclRulesView, HclTargetStatus, SunMinutes};
+pub use runtime::rules_view::{knows_where_home_is, sun_over_home, HclRulesView, HclTargetStatus, SunMinutes};

@@ -1,6 +1,7 @@
 use dali2rust_contracts::msg::{ErrorCode, KeyRoom};
 
 use super::night::NightSettings;
+use super::sensors::MAX_MQTT_SENSORS;
 use super::{row_field, LampSet, Placement, Room, RoomLamp, RoomLamps, RoomRow, RoomTarget, MAX_ROOMS, MAX_ROOM_ROWS};
 
 pub const FIRST_ROOM_ID: u8 = 1;
@@ -35,6 +36,10 @@ pub enum RoomRefusal {
     NameTaken { room: u8 },
     TooManyRooms,
     TooManyRows,
+    TooManySensors,
+    SensorUnknown { sensor: usize },
+    TopicOfTheBridge { sensor: usize },
+    HomeUnknown,
     LightUnknown { row: usize },
     LampTaken { row: usize, lamp: RoomLamp, room: u8 },
     LightTaken { row: usize, room: u8 },
@@ -52,6 +57,10 @@ impl RoomRefusal {
             Self::NameTaken { .. } => "room_name_taken",
             Self::TooManyRooms => "rooms_limit_reached",
             Self::TooManyRows => "room_rows_limit_reached",
+            Self::TooManySensors => "room_sensors_limit_reached",
+            Self::SensorUnknown { .. } => "room_sensor_unknown",
+            Self::TopicOfTheBridge { .. } => "room_sensor_topic_is_ours",
+            Self::HomeUnknown => "home_place_unknown",
             Self::LightUnknown { .. } => "room_light_unknown",
             Self::LampTaken { .. } => "room_lamp_taken",
             Self::LightTaken { .. } => "room_light_taken",
@@ -64,8 +73,10 @@ impl RoomRefusal {
     pub const fn code(&self) -> ErrorCode {
         match self {
             Self::Unknown => ErrorCode::NotFound,
-            Self::Field(_) | Self::LightUnknown { .. } => ErrorCode::InvalidValue,
-            Self::Stale | Self::NameTaken { .. } | Self::TooManyRooms | Self::TooManyRows => ErrorCode::Conflict,
+            Self::Field(_) | Self::LightUnknown { .. } | Self::HomeUnknown => ErrorCode::InvalidValue,
+            Self::SensorUnknown { .. } | Self::TopicOfTheBridge { .. } => ErrorCode::InvalidValue,
+            Self::Stale | Self::NameTaken { .. } | Self::TooManyRooms => ErrorCode::Conflict,
+            Self::TooManyRows | Self::TooManySensors => ErrorCode::Conflict,
             Self::LampTaken { .. } | Self::LightTaken { .. } => ErrorCode::Conflict,
             Self::CannotTakeAlong { .. } | Self::IsTakenAlong { .. } => ErrorCode::Conflict,
         }
@@ -78,8 +89,11 @@ impl RoomRefusal {
             Self::NameTaken { .. } => Some("name".to_owned()),
             Self::CannotTakeAlong { .. } => Some("night.takes_along".to_owned()),
             Self::IsTakenAlong { .. } => Some("night.begins".to_owned()),
+            Self::SensorUnknown { sensor } => Some(format!("sensors[{sensor}]")),
+            Self::TopicOfTheBridge { sensor } => Some(format!("sensors[{sensor}].topic")),
+            Self::HomeUnknown => Some("by_sensor.usual".to_owned()),
             Self::LightUnknown { row } | Self::LampTaken { row, .. } | Self::LightTaken { row, .. } => Some(row_field(*row, "target")),
-            Self::Unknown | Self::Stale | Self::TooManyRooms | Self::TooManyRows => None,
+            Self::Unknown | Self::Stale | Self::TooManyRooms | Self::TooManyRows | Self::TooManySensors => None,
         }
     }
 }
@@ -202,7 +216,11 @@ impl Rooms {
             }
         }
         let rows = others().map(|one| one.room.rows.len()).sum::<usize>() + room.rows.len();
-        if rows > MAX_ROOM_ROWS { Err(RoomRefusal::TooManyRows) } else { Ok(()) }
+        if rows > MAX_ROOM_ROWS {
+            return Err(RoomRefusal::TooManyRows);
+        }
+        let sensors = others().map(|one| one.room.mqtt_sensors()).sum::<usize>() + room.mqtt_sensors();
+        if sensors > MAX_MQTT_SENSORS { Err(RoomRefusal::TooManySensors) } else { Ok(()) }
     }
 
     fn room_lighting(&self, target: RoomTarget) -> Option<u8> {

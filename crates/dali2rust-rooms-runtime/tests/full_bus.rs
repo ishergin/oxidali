@@ -73,7 +73,7 @@ fn a_lamp_whose_command_the_bus_did_not_take_is_not_believed_to_be_lit() {
     });
     let slices = Arc::new(HeldSliceWrite::over(Arc::new(InMemorySliceStore::new()), DEADLINE));
     let store = Arc::new(RoomsStore::new());
-    let light = support::light_of(Arc::default(), Arc::default(), Arc::new(SettableClock::at(0)));
+    let light = support::light_of(Arc::default(), Default::default(), Arc::new(SettableClock::at(0)));
     let seams = RoomsWorkerSeams { store: Arc::clone(&store), lamps: Arc::new(Lamps), slices: Some(Arc::clone(&slices) as _), light };
     let _worker = spawn_rooms_worker(rx, publisher.clone(), seams);
     let lamp = |id| RoomRow { target: RoomTarget::Lamp { adapter_id: 0, id }, usual: Some(100), night: None, pause_ms: None, is_nightlight: false };
@@ -102,7 +102,7 @@ fn the_news_of_a_night_the_bus_did_not_take_still_names_who_turned_it() {
     });
     let slices = Arc::new(HeldSliceWrite::over(Arc::new(InMemorySliceStore::new()), DEADLINE));
     let clock = Arc::new(SettableClock::at(0));
-    let light = support::light_of(Arc::default(), Arc::default(), Arc::clone(&clock) as _);
+    let light = support::light_of(Arc::default(), Default::default(), Arc::clone(&clock) as _);
     let seams = RoomsWorkerSeams { store: Arc::new(RoomsStore::new()), lamps: Arc::new(Lamps), slices: Some(Arc::clone(&slices) as _), light };
     let _worker = spawn_rooms_worker(rx, publisher.clone(), seams);
 
@@ -133,7 +133,7 @@ fn the_keys_of_a_deleted_room_are_freed_once_the_bus_takes_the_command() {
     });
     let slices = Arc::new(HeldSliceWrite::over(Arc::new(InMemorySliceStore::new()), DEADLINE));
     let store = Arc::new(RoomsStore::new());
-    let light = support::light_of(Arc::default(), Arc::default(), Arc::new(SettableClock::at(0)));
+    let light = support::light_of(Arc::default(), Default::default(), Arc::new(SettableClock::at(0)));
     let seams = RoomsWorkerSeams { store: Arc::clone(&store), lamps: Arc::new(Lamps), slices: Some(Arc::clone(&slices) as _), light };
     let _worker = spawn_rooms_worker(rx, publisher.clone(), seams);
     let hall = Room::named("Hall");

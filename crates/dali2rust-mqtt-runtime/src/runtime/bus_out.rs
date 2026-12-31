@@ -9,9 +9,11 @@ pub const MQTT_WORKER_REQUIRED_EVENTS: &[&str] = &[
     "HomeAssistantDiscoveryPublishedEvent",
     "OperationWorkerSignalEvent",
     "MqttRuleMessageEvent",
+    "RoomSensorHeardEvent",
+    "RoomSensorsLostEvent",
 ];
 
-pub(super) fn publish_event<P>(ports: &MqttWorkerPorts, correlation_id: u64, payload: P)
+pub(super) fn publish_event<P>(ports: &MqttWorkerPorts, correlation_id: u64, payload: P) -> bool
 where
     P: Into<dali2rust_contracts::msg::BusEventPayload>,
 {
@@ -23,7 +25,7 @@ where
             &ports.counters.terminal_event_publish_retried_total,
             &ports.counters.terminal_event_publish_failed_total,
         ),
-    );
+    )
 }
 
 pub(super) fn publish_required_event<P>(
@@ -31,7 +33,8 @@ pub(super) fn publish_required_event<P>(
     correlation_id: u64,
     payload: P,
     counters: dali2rust_bus::RequiredPublishCounters<'_>,
-) where
+) -> bool
+where
     P: Into<dali2rust_contracts::msg::BusEventPayload>,
 {
     let envelope = dali2rust_contracts::bus::event_envelope(
@@ -49,7 +52,8 @@ pub(super) fn publish_required_event<P>(
         dali2rust_bus::REQUIRED_PUBLISH_UNCAPPED,
         "mqtt-bridge",
         counters,
-    );
+    )
+    .queued
 }
 
 pub(super) fn refuse_command(ports: &MqttWorkerPorts, workflow: u64) {

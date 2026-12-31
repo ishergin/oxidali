@@ -1567,6 +1567,16 @@ tr.lastheard td .nm { color: var(--text-faint); font-weight: 400; }
 .rooms .kn { padding: 4px 14px 1px; font: 600 11px var(--mono); color: var(--text-muted); }
 .rooms .kline { display: grid; grid-template-columns: 24px 78px minmax(0, 1fr) auto; gap: 10px; align-items: center; min-height: 32px; padding: 3px 14px; font-size: 13px; }
 .rooms .kline .how { font-size: 12px; color: var(--text-muted); }
+.rooms .sline { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; min-height: 34px; padding: 4px 8px 4px 14px; border-bottom: 1px solid var(--border-soft); font-size: 13px; }
+.rooms .sline .swho { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.rooms .sline .sname { font-weight: 600; overflow-wrap: anywhere; }
+.rooms .sline a { color: inherit; }
+.rooms .sline .sname a { color: var(--text); text-decoration: none; }
+.rooms .sline .sname a:hover { text-decoration: underline; }
+.rooms .sline .how, .rooms .sline .lost { font-size: 12px; overflow-wrap: anywhere; }
+.rooms .sline .how { color: var(--text-muted); }
+.rooms .num.topic { width: 230px; max-width: 100%; text-align: left; }
+.rooms .num.word { width: 104px; text-align: left; }
 .rooms .empty b { display: block; margin-bottom: 4px; font-size: 14px; font-weight: 600; color: var(--text); }
 .rooms .empty .btn { margin-top: 12px; }
 @media (max-width: 1160px) {

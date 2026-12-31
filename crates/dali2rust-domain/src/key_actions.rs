@@ -138,7 +138,9 @@ pub struct KeyAction {
 
 pub trait KeyRoomsReadPort: Send + Sync {
     fn key_rooms(&self) -> Vec<(KeyAddress, KeyRoom)>;
+    fn all_off_keys(&self) -> Vec<KeyAddress>;
 }
+
 
 pub trait KeyActionsReadPort: KeyRoomsReadPort {
     fn key_actions_revision(&self) -> u32;

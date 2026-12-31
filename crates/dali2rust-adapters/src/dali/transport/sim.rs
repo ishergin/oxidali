@@ -10,7 +10,7 @@ use dali2rust_dali_phy::backward_window::{BACKWARD_DATA_BITS, BACKWARD_MAX_US, B
 use dali2rust_dali_phy::{PHY_TICK_US, TX_HALF_BIT_TICKS};
 use dali2rust_domain::dali::db4b::identity_bytes;
 use dali2rust_domain::dali::db4b::record::PortMode;
-use dali2rust_domain::dali::dev103::ButtonEvent;
+use dali2rust_domain::dali::dev103::{instance_type, occupancy_filter, ButtonEvent};
 use dali2rust_domain::dali::frame::forward_frame_us;
 use dali2rust_gear_model::{GearFleet, Rng};
 use dali2rust_platform::dali::{
@@ -330,16 +330,28 @@ fn demo_input_devices() -> dali2rust_gear_model::input_device::DeviceFleet {
             instances: (0..4).map(|_| button(FeedbackDialect::Ed1)).collect(),
         },
         demo_db4b(),
+        demo_occupancy_sensor(),
     ]);
     fleet.set_application_active(SWITCH_WITH_CONTROLLER, false);
     fleet.set_application_active(DB4B, false);
     for (device, instances) in [(0usize, 8usize), (SWITCH_WITH_CONTROLLER, 4), (DB4B, DB4B_KEYS)] {
         for instance in 0..instances {
-            fleet.commission_instance(device, instance, EVENT_SCHEME_DEVICE_INSTANCE,
-                                      EVENT_FILTER_BUTTON_EDGES);
+            fleet.commission_instance(device, instance, EVENT_SCHEME_DEVICE_INSTANCE, EVENT_FILTER_BUTTON_EDGES);
         }
     }
+    fleet.commission_instance(OCCUPANCY_SENSOR, 0, EVENT_SCHEME_DEVICE_INSTANCE, occupancy_filter::FACTORY_DEFAULT);
     fleet
+}
+
+fn demo_occupancy_sensor() -> InputDeviceSpec {
+    InputDeviceSpec {
+        short_address: Some(3),
+        random_address: 0x0CC303,
+        application_controller: false,
+        manual_config: None,
+        button: None,
+        instances: vec![InstanceSpec { instance_type: instance_type::OCCUPANCY, feedback: None }],
+    }
 }
 
 fn demo_db4b() -> InputDeviceSpec {
@@ -365,6 +377,7 @@ fn demo_db4b() -> InputDeviceSpec {
 
 const DB4B: usize = 2;
 const DB4B_KEYS: usize = 4;
+const OCCUPANCY_SENSOR: usize = 3;
 const SWITCH_WITH_CONTROLLER: usize = 1;
 // IEC 62386-333 Table 5, Table 6
 const SWITCH_LOCAL_CONTROL: ManualConfigSpec =

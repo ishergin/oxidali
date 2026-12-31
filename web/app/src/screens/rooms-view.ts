@@ -1,5 +1,6 @@
 import type { NightBegins, Room, RoomBody, RoomList, RoomRow, RoomRowRead, RoomTarget } from '../api/types.js'
 import { type KeyNames, targetName } from './key-view.js'
+import { asked } from './sensors-view.js'
 
 export type Column = 'usual' | 'night'
 
@@ -57,6 +58,8 @@ export function bodyOf(room: RoomBody, revision: number): RoomBody {
     off_order: room.off_order,
     pause_ms: room.pause_ms,
     night: nightBody(room.night),
+    sensors: room.sensors.map(asked),
+    ...(room.sensors.length > 0 && { by_sensor: room.by_sensor }),
     rows: room.rows.map(({ target, usual, night, pause_ms, nightlight }) => ({ target, usual, night, pause_ms, nightlight })),
   }
 }
@@ -215,6 +218,14 @@ export function refusal(body: unknown, room: Room | null, rooms: readonly Room[]
       return `the controller has no ${light}.`
     case 'room_rows_limit_reached':
       return `${told.limit} lights in all rooms together is all the controller keeps.`
+    case 'room_sensors_limit_reached':
+      return `${told.limit} MQTT sensors in all rooms together is all the controller keeps.`
+    case 'room_sensor_unknown':
+      return 'the controller knows no such sensor. Find it again on the page Input devices.'
+    case 'room_sensor_topic_is_ours':
+      return 'the controller itself speaks on this topic, so it is no sensor.'
+    case 'home_place_unknown':
+      return 'the controller does not know where home is, so it cannot tell the sunset. Give the place to an HCL schedule, or let the sensor switch on at any time.'
     case 'rooms_limit_reached':
       return `${told.limit} rooms is all the controller keeps. Delete one, or put the lights into a room there is.`
     default:
