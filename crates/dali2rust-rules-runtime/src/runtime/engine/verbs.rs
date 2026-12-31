@@ -38,10 +38,17 @@ pub(crate) fn act(env: &mut ExecEnv<'_>, job: &mut Job, action: &Action) -> Acte
         Action::Scene(scene) => scene::act(env, job, scene),
         Action::ClusterScene(scene) => cluster::scene(env, job, scene),
         Action::Hcl(hcl) => Ok(Some(hcl_effect(hcl))),
-        Action::Room(RoomAction::Light { room, verb }) => Ok(Some(Effect::RoomLight { room: room.clone(), verb: *verb })),
+        Action::Room(room) => Ok(Some(room_effect(room))),
         Action::Input(input) => input_effect(env, job, input),
         Action::Flow(flow) => state::timer(env, job, flow),
         Action::State(state) => state::act(env, job, state),
+    }
+}
+
+fn room_effect(room: &RoomAction) -> Effect {
+    match room {
+        RoomAction::Light { room, verb } => Effect::RoomLight { room: room.clone(), verb: *verb },
+        RoomAction::Night { verb, room } => Effect::NightTurn { verb: *verb, room: room.clone() },
     }
 }
 

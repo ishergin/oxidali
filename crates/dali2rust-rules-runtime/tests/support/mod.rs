@@ -4,11 +4,13 @@ pub mod cluster;
 pub mod random;
 
 use dali2rust_domain::registry::LevelLimits;
+use dali2rust_domain::rooms::night::RoomSet;
+use dali2rust_domain::rooms::FIRST_ROOM_ID;
 use dali2rust_rules_lang::RulesLangV1;
 use dali2rust_rules_model::testing::StubResolver;
-use dali2rust_rules_model::{LightTarget, RuleCompiler, RuleSet};
+use dali2rust_rules_model::{LightTarget, NightTransition, RuleCompiler, RuleSet};
 use dali2rust_rules_runtime::runtime::engine::{
-    ActivationOutcome, ChangeOrigin, Engine, EngineInput, GroupState, InputEventKind, LampState, PartialReason, WorldSnapshot,
+    ActivationOutcome, ChangeOrigin, Engine, EngineInput, GroupState, InputEventKind, LampState, NightTurned, PartialReason, WorldSnapshot,
 };
 use dali2rust_rules_runtime::Effect;
 
@@ -75,11 +77,19 @@ pub fn scene_recalled(scene_id: u8) -> EngineInput<'static> {
     EngineInput::SceneRecalled { adapter_id: 0, scene_id, origin: ChangeOrigin::Unproven }
 }
 
+pub fn night_turned(is_night: bool) -> EngineInput<'static> {
+    let hall = RoomSet::one(FIRST_ROOM_ID);
+    let (started, ended) = if is_night { (hall, RoomSet::default()) } else { (RoomSet::default(), hall) };
+    let everywhere = Some(if is_night { NightTransition::Starts } else { NightTransition::Ends });
+    EngineInput::NightTurned { turned: NightTurned { started, ended, everywhere }, origin: ChangeOrigin::Unproven }
+}
+
 pub fn made_by(from: ChangeOrigin, mut change: EngineInput<'static>) -> EngineInput<'static> {
     match &mut change {
         EngineInput::LampChanged { origin, .. }
         | EngineInput::GroupChanged { origin, .. }
-        | EngineInput::SceneRecalled { origin, .. } => *origin = from,
+        | EngineInput::SceneRecalled { origin, .. }
+        | EngineInput::NightTurned { origin, .. } => *origin = from,
         other => panic!("{other:?} names no origin"),
     }
     change

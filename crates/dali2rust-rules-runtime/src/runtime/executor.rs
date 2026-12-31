@@ -11,16 +11,16 @@ use dali2rust_contracts::msg::{
     fixed_text_32, fixed_text_48, BusCommandPayload, ClusterAction, ClusterCommandCommand, ClusterSourceClass,
     Dali103FeedbackDriveCommand, Dali103InstanceAction, Dali103InstanceActionCommand, Dali103KnobRecentreCommand,
     DaliRecallSceneCommand, ErrorCode, FixedText32, HclOverrideHoldCommand, HclOverrideResumeCommand, HclOverrideTarget,
-    HclScheduleEnableCommand, MqttPublishCommand, OperationBeginCommand, OperationKey, OperationType,
+    HclScheduleEnableCommand, MqttPublishCommand, NightScope, NightTurnCommand, OperationBeginCommand, OperationKey, OperationType,
     OperationWorkerSignalEvent, Origin, RoomLightCommand, RoomVerb, SceneApplyExecuteCommand,
 };
 use dali2rust_contracts::{rules_chain_correlation, SOURCE_ID_UNSPECIFIED};
 use dali2rust_domain::dali::dev103::instance_type;
-use dali2rust_domain::rooms::RoomsReadPort;
+use dali2rust_domain::rooms::Rooms;
 use dali2rust_platform::liveness::LivenessBeat;
-use dali2rust_rules_model::{InputRef, LightTarget, RoomRef, RoomSwitch};
+use dali2rust_rules_model::{InputRef, LightTarget, NightVerb, RoomRef, RoomSwitch};
 
-use crate::runtime::engine::{Effect, WorldSnapshot};
+use crate::runtime::engine::{room_id, Effect, WorldSnapshot};
 use crate::runtime::worker::{publish_signal, RulesWorkerCounters};
 use setpoints::cluster_verb;
 pub(crate) use targets::scope_of;
@@ -69,7 +69,6 @@ pub(crate) struct EffectExecutor<'a> {
     pub sequence: &'a Cell<u32>,
     pub issued: RefCell<Vec<u64>>,
     pub ingress_full: Cell<bool>,
-    pub rooms: &'a dyn RoomsReadPort,
 }
 
 impl EffectExecutor<'_> {
@@ -119,23 +118,28 @@ impl EffectExecutor<'_> {
                 self.state_effect(effect, corr)
             }
             Effect::ClusterLight { .. } | Effect::ClusterScene { .. } => self.cluster_effect(effect),
-            Effect::RoomLight { room, verb } => self.room_light(room, *verb, corr),
+            Effect::RoomLight { room, verb } => self.room_light((room, *verb), &snapshot.night.table.rooms, corr),
+            Effect::NightTurn { verb, room } => self.night_turn((*verb, room.as_ref()), &snapshot.night.table.rooms, corr),
         }
     }
 
-    fn room_light(&self, room: &RoomRef, verb: RoomSwitch, corr: u64) -> bool {
-        let table = self.rooms.rooms_table();
-        let held = table.rooms.held().iter().find(|held| match room {
-            RoomRef::Number(number) => held.id == *number,
-            RoomRef::Name(name) => held.room.name == *name,
-        });
-        let Some(held) = held else { return false };
+    fn night_turn(&self, (verb, room): (NightVerb, Option<&RoomRef>), rooms: &Rooms, corr: u64) -> bool {
+        let scope = match room {
+            None => Some(NightScope::House),
+            Some(room) => room_id(rooms, room).map(NightScope::RoomAndItsOwn),
+        };
+        let begins = verb == NightVerb::Start;
+        scope.is_some_and(|scope| self.publish(corr, NightTurnCommand { begins, scope }))
+    }
+
+    fn room_light(&self, (room, verb): (&RoomRef, RoomSwitch), rooms: &Rooms, corr: u64) -> bool {
+        let Some(room_id) = room_id(rooms, room) else { return false };
         let verb = match verb {
             RoomSwitch::On => RoomVerb::On,
             RoomSwitch::Off => RoomVerb::Off,
             RoomSwitch::Toggle => RoomVerb::Toggle,
         };
-        self.publish(corr, RoomLightCommand { room_id: held.id, verb })
+        self.publish(corr, RoomLightCommand { room_id, verb })
     }
 
     fn cluster_effect(&self, effect: &Effect) -> bool {

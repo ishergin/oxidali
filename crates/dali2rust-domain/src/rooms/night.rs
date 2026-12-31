@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use dali2rust_contracts::msg::{KeyAddress, NightAdoptCommand, Origin};
+use dali2rust_contracts::msg::{KeyAddress, NightAdoptCommand, NightChangedEvent, Origin};
 
 mod hours;
 mod plan;
@@ -52,15 +52,36 @@ pub struct Night {
     watches: BTreeMap<Scope, Watch>,
     lit: RoomSet,
     put_out_by_its_key: RoomSet,
+    found: RoomSet,
     is_past_a_restart: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NightReport {
     pub rooms: RoomSet,
+    pub found: RoomSet,
     pub view: NightView,
     pub told: NightAdoptCommand,
     pub is_known: bool,
+}
+
+impl NightReport {
+    #[must_use]
+    pub fn says_the_same(&self, other: &Self) -> bool {
+        let said = |report: &Self| (report.rooms, report.view.is_everywhere, report.is_known, report.view.rooms.is_empty());
+        self.told == other.told && said(self) == said(other)
+    }
+
+    #[must_use]
+    pub fn news(&self) -> NightChangedEvent {
+        let all: RoomSet = self.view.rooms.iter().map(|(room, _)| *room).collect();
+        NightChangedEvent {
+            rooms: self.rooms.mask(),
+            everywhere: self.view.is_everywhere,
+            awake: all.without(self.rooms).mask(),
+            found: self.found.mask(),
+        }
+    }
 }
 
 pub trait NightReadPort: Send + Sync {
@@ -84,7 +105,7 @@ impl From<Origin> for NightCause {
 impl Night {
     #[must_use]
     pub fn report(&self, now: Now) -> NightReport {
-        NightReport { rooms: self.rooms(), view: self.view(now), told: self.told(), is_known: self.is_past_a_restart }
+        NightReport { rooms: self.rooms(), found: self.found, view: self.view(now), told: self.told(), is_known: self.is_past_a_restart }
     }
 }
 

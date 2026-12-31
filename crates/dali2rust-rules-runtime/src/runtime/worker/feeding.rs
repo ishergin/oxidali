@@ -9,7 +9,7 @@ use dali2rust_rules_model::{is_reserved_name, LightTarget};
 
 use super::RulesWorker;
 use crate::runtime::cluster_pending::Sent;
-use crate::runtime::engine::{ActivationOutcome, EngineInput, LinkedCache, ViewCache, WorldSnapshot};
+use crate::runtime::engine::{ActivationOutcome, EngineInput, LinkedCache, NightHere, ViewCache, WorldSnapshot};
 use crate::runtime::executor::{scope_of, EffectExecutor, ExecutionReport};
 use crate::runtime::rule_runtime::{classify, Firing};
 
@@ -131,7 +131,6 @@ impl RulesWorker {
             sequence: &self.chain_sequence,
             issued: RefCell::new(Vec::new()),
             ingress_full: Cell::new(false),
-            rooms: self.rooms.as_ref(),
         }
     }
 
@@ -179,6 +178,7 @@ impl RulesWorker {
             controller_active: !self.left_to_others && self.world.controller_active(),
             cluster: self.cluster.clone(),
             linked: LinkedCache::default(),
+            night: NightHere::read(self.rooms.as_ref(), self.night.as_ref()),
             view: ViewCache::reading(Arc::clone(&self.world)),
         };
         if self.engine.reads_the_view(input, &snapshot) {

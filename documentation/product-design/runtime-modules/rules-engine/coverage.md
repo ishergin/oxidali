@@ -54,6 +54,7 @@
 | `cluster_scene_recalled` | `a_rule_that_recalls_its_own_part_of_the_cluster_scene_it_hears_is_cut_at_the_depth` | `RULE-119` |
 | `cluster_input_event`, `cluster_input_occupancy`, `cluster_input_light_cross` | `a_neighbour_s_input_fires_every_local_form_and_a_local_input_fires_none` | `RULE-120` |
 | `cluster_input_position_change` | тот же | `RULE-121` |
+| `night_turns` | `a_night_is_heard_in_its_own_room_and_as_a_whole_only_when_it_is_everywhere`; воркер — `a_rule_hears_the_night_start_in_its_room_then_in_the_house_and_end_there`, `a_night_found_after_a_restart_starts_no_rule_and_one_begun_by_hand_before_the_clock_does` | `NIGHT-044`, `NIGHT-045`, `NIGHT-047` |
 
 ## Условия и читаемые значения
 
@@ -70,6 +71,7 @@
 | `input_occupancy`, `input_light` | `a_sensor_that_said_nothing_yet_can_not_be_judged` |
 | `hcl_state` | `a_target_no_schedule_drives_is_neither_scheduled_nor_overridden` |
 | `device_online`, `rule_enabled`, `last_fired_older_than`, `timer_running`, `controller_active` | `a_device_a_rule_a_timer_and_the_role_are_what_they_are_now` |
+| `night_is` | `the_night_is_judged_in_the_whole_house_and_in_one_room`; BDD `NIGHT-044`, `NIGHT-045` |
 | `var_compare` | `a_variable_that_is_absent_or_of_another_type_equals_nothing`; BDD `RULE-128` |
 | `first_known_is` | `the_first_target_whose_state_is_known_answers`, `the_first_target_of_the_house_whose_state_is_known_answers_for_the_others` |
 | `cluster_lamp_is`, `cluster_lamp_level`, `cluster_lamp_cct`, `cluster_channel_state`, `cluster_input_occupied`, `cluster_input_light` | `a_condition_on_an_unknown_value_is_false_and_the_dry_run_names_why`, `a_lamp_and_an_input_condition_read_the_cache_and_the_own_node_reads_local_state` |
@@ -97,6 +99,7 @@
 | `scene_apply` | воркер — `a_rule_scene_apply_opens_its_own_operation_before_the_run` | `RULE-124` |
 | `scene_cycle` | `scene_cycle_advances_per_wet_run_and_a_dry_run_peeks_without_moving`, `a_scene_cycle_recalls_on_the_target_it_names` | `RULE-122` |
 | `room_light` | воркер — `a_rule_asks_for_a_room_by_its_name_or_number_and_a_room_that_is_gone_refuses_that_command_alone`; воркер комнат — `a_rule_changes_the_room_in_one_step_and_every_command_carries_the_depth_of_its_chain` | `ROOM-090`, `ROOM-091` |
+| `night_turn` | воркер — `a_rule_turns_the_night_of_the_house_or_of_a_room_and_a_room_that_is_gone_refuses_that_command_alone`; петля — `a_loop_of_the_night_through_any_way_back_is_cut_at_the_depth` | `NIGHT-046` |
 | `hcl_resume`, `hcl_hold`, `hcl_enable`, `hcl_disable` | воркер — `a_schedule_switch_names_a_schedule_the_world_knows_whole_or_fails`, `a_hold_names_its_target_and_a_lamp_with_no_binding_holds_nothing`, `a_resume_names_its_target_and_a_lamp_with_no_binding_lifts_nothing` | `RULE-060`…`RULE-064` |
 | `input_feedback_on`, `input_feedback_off`, `panel_select` | `scene_panel_routes_event_option_to_recall_and_radio_buttons` | `RULE-125` |
 | `input_cancel_hold`, `input_catch_movement` | воркер — `an_instance_action_goes_to_an_occupancy_sensor_and_fails_on_any_other_instance` | `RULE-065`, `RULE-066` |

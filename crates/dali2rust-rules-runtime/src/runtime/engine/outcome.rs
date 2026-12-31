@@ -1,5 +1,5 @@
 use dali2rust_contracts::msg::{ClusterRecallScope, ClusterRecordRef, ClusterTarget, StepKind};
-use dali2rust_rules_model::{InputRef, LightTarget, RoomRef, RoomSwitch};
+use dali2rust_rules_model::{InputRef, LightTarget, NightVerb, RoomRef, RoomSwitch};
 
 pub use dali2rust_contracts::msg::RulesPartialCause as PartialReason;
 
@@ -73,6 +73,7 @@ pub enum Effect {
         hold_hcl: bool,
     },
     RoomLight { room: RoomRef, verb: RoomSwitch },
+    NightTurn { verb: NightVerb, room: Option<RoomRef> },
 }
 
 #[derive(Debug, Clone, PartialEq)]

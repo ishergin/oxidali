@@ -1,5 +1,10 @@
+use std::sync::Arc;
+
 use dali2rust_contracts::msg::{ClusterHintTarget, ClusterSourceClass};
+use dali2rust_domain::rooms::night::RoomSet;
+use dali2rust_domain::rooms::{Room, RoomLamps, Rooms, RoomsTable, FIRST_ROOM_ID};
 use dali2rust_rules_model::{GroupRef, LampRef, LightTarget, ReadScope};
+use dali2rust_rules_runtime::runtime::engine::{NightHere, NightSeen};
 use dali2rust_rules_runtime::{
     DeviceState, EngineInput, HclTargetState, InputEventKind, InputState, SunTimes, WallTime, WorldSnapshot,
 };
@@ -61,6 +66,8 @@ const TRIGGERS: &[&str] = &[
     "cluster.lamp(2, 6) turns on",
     "cluster.channel(3) becomes any_on",
     "cluster.scene(1) recalled",
+    "night starts",
+    "night ends in room(1)",
 ];
 
 const CONDITIONS: &[&str] = &[
@@ -73,6 +80,8 @@ const CONDITIONS: &[&str] = &[
     "rule(\"r1\") is enabled",
     "last_fired(\"r0\") older than 3s",
     "controller is active",
+    "night is on",
+    "night is off in room(1)",
 ];
 
 const LIGHTS: &[&str] = &[
@@ -106,6 +115,8 @@ const STATE: &[&str] = &[
     "stat(\"n\").count()",
     "log(\"x\")",
     "wait 1s",
+    "night.start()",
+    "night.end(room(1))",
     "lamp(1).level(var(\"none\"))",
 ];
 
@@ -145,7 +156,7 @@ pub fn document(rng: &mut Rng) -> String {
 pub fn input(rng: &mut Rng) -> EngineInput<'static> {
     let on = rng.chance(2);
     let id = rng.below(3) as u16;
-    match rng.below(14) {
+    match rng.below(15) {
         0 => event_at((3, 0), *rng.pick(&[InputEventKind::Press, InputEventKind::Release, InputEventKind::LongPressStart]), 9),
         1 => event_at((3, 1), *rng.pick(&[InputEventKind::BecameOccupied, InputEventKind::Movement]), 3),
         2 => event_at((3, 2), InputEventKind::LightCrossedAbove, *rng.pick(&[100, 300, 301, 0x3FF, 500])),
@@ -156,6 +167,7 @@ pub fn input(rng: &mut Rng) -> EngineInput<'static> {
         8 => EngineInput::HclOverride { started: on, target: LightTarget::Lamp(LampRef { adapter_id: 0, id }) },
         9 => EngineInput::ControllerActive { active: on },
         10 => EngineInput::MqttMessage { topic: "t", payload: b"4", truncated: on },
+        13 => super::night_turned(on),
         11 => EngineInput::RunRule { name: ["r0", "r1", "r2", "r3"][rng.below(RULES)], dry: false },
         12 => EngineInput::ClusterCommandSeen {
             node: 2,
@@ -166,6 +178,11 @@ pub fn input(rng: &mut Rng) -> EngineInput<'static> {
         },
         _ => EngineInput::ClusterChannelChanged { channel: 3, reads: ReadScope::Cluster, any_on: on, was_any_on: !on },
     }
+}
+
+fn the_hall() -> NightHere {
+    let rooms = Rooms::default().with(FIRST_ROOM_ID, Room::named("Hall"), &RoomLamps::default()).expect("a room");
+    NightHere { table: Arc::new(RoomsTable { rooms, trouble: None }), seen: None }
 }
 
 const MINUTE_MS: u64 = 60_000;
@@ -196,7 +213,10 @@ pub fn seen(rng: &mut Rng, now_ms: u64, since_ms: u64) -> WorldSnapshot {
     };
     let device = DeviceState { adapter_id: 0, short_address: 3, online: rng.chance(2) };
     let minutes_of_day = (NOON + since_ms / MINUTE_MS) as u16;
+    let hall = NightSeen { rooms: RoomSet::one(FIRST_ROOM_ID), is_everywhere: true };
+    let night = NightHere { seen: *rng.pick(&[None, Some(NightSeen::default()), Some(hall)]), ..the_hall() };
     let at = WorldSnapshot {
+        night,
         controller_active: !rng.chance(4),
         wall: (!rng.chance(8)).then_some(WallTime { minutes_of_day, weekday: 0 }),
         sun: Some(SunTimes { sunrise_min: 300, sunset_min: NOON as u16 + 1 }),

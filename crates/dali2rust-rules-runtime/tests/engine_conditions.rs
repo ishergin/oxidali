@@ -1,10 +1,15 @@
 mod support;
 
+use dali2rust_contracts::msg::NightScope;
+use dali2rust_domain::rooms::night::NightCause;
 use dali2rust_rules_model::{GroupRef, LightTarget};
 use dali2rust_rules_runtime::{
     DeviceState, Effect, Engine, HclTargetState, InputState, LampState, PartialReason, SunTimes, WallTime, WorldSnapshot,
     WorldView,
 };
+use dali2rust_rules_runtime::runtime::engine::NightHere;
+use dali2rust_test_support::night::ELEVEN_IN_THE_EVENING;
+use dali2rust_test_support::HeldNight;
 use support::{answered, engine, group, lamp, run, world};
 
 const FALSE: Option<bool> = Some(false);
@@ -124,6 +129,33 @@ fn a_lamp_is_judged_by_what_is_known_of_it() {
             ("lamp(9).level < 50", UNKNOWN),
         ],
     );
+}
+
+fn at_night(night: &HeldNight) -> WorldSnapshot {
+    WorldSnapshot { night: NightHere::read(night, night), ..world(1_000) }
+}
+
+#[test]
+fn the_night_is_judged_in_the_whole_house_and_in_one_room() {
+    let night = HeldNight::just_started(&["Hall", "Bedroom"]);
+    all(&at_night(&night), &[("night is on", UNKNOWN), ("night is off", UNKNOWN), ("night is off in room(1)", UNKNOWN)]);
+    night.clock_says(ELEVEN_IN_THE_EVENING);
+    all(&at_night(&night), &[("night is on", FALSE), ("night is off", TRUE), ("night is off in room(\"Bedroom\")", TRUE)]);
+    night.turned(true, NightScope::RoomAndItsOwn(2), NightCause::Screen);
+    all(
+        &at_night(&night),
+        &[
+            ("night is on", FALSE),
+            ("night is off", TRUE),
+            ("night is on in room(\"Bedroom\")", TRUE),
+            ("night is off in room(2)", FALSE),
+            ("night is on in room(1)", FALSE),
+            ("night is on in room(\"Attic\")", UNKNOWN),
+            ("night is off in room(9)", UNKNOWN),
+        ],
+    );
+    night.turned(true, NightScope::House, NightCause::Screen);
+    all(&at_night(&night), &[("night is on", TRUE), ("night is off", FALSE), ("night is on in room(1)", TRUE)]);
 }
 
 #[test]

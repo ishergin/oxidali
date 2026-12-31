@@ -12,7 +12,7 @@ use crate::runtime::face::{wake_face, wake_face_records, wake_face_restate};
 use crate::runtime::ha_out::HaOut;
 use crate::runtime::rule_traffic::{drain_rule_publishes, RulePublishBudget};
 use crate::runtime::state::{
-    follow_the_keys, publish_adapter_tiles, publish_input_event, publish_key_switch, publish_lamp_states,
+    follow_the_keys, follow_the_night, publish_adapter_tiles, publish_input_event, publish_key_switch, publish_lamp_states,
     republish_scene_select,
 };
 use crate::runtime::worker::{MqttWorkerPorts, WORKER_STACK};
@@ -97,6 +97,9 @@ dali2rust_contracts::dispatch_bus_events! {
     AdapterSettingsChangedEvent(body) => {
         announce(out, body.adapter_id, Entity::SceneSelect, Gate::IfAnnounced);
     },
+    NightChangedEvent(_body) => {
+        out.session.night_owed_at = Some(Instant::now());
+    },
 }
 
 fn frame_tag(frame: &BusFrame) -> &'static str {
@@ -176,8 +179,15 @@ pub(super) fn drain_bus(
     if out.session.owed.is_due(Instant::now()) {
         send_states(out);
     }
+    tell_the_night_owed(out);
     replan_if_asked(out, job);
     running
+}
+
+fn tell_the_night_owed(out: &mut HaOut<'_>) {
+    if out.session.night_owed_at.take_if(|at| *at <= Instant::now()).is_some() && !follow_the_night(out) {
+        out.session.owe_the_night_later();
+    }
 }
 
 fn replan_if_asked(out: &mut HaOut<'_>, job: &mut Option<DiscoveryJob>) {

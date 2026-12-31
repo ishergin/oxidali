@@ -64,7 +64,8 @@
   сцены, перед вторым — `OperationBeginCommand` его операции; `HclOverrideHoldCommand` — `hcl.hold`; `HclOverrideResumeCommand` — `hcl.resume`;
   `HclScheduleEnableCommand` —
   `hcl.enable` / `hcl.disable` (исполняет реестр); `RoomLightCommand` — `room(…)` (исполняет воркер
-  комнат, глубина цепочки переходит на команды лампам); `Dali103FeedbackDriveCommand` —
+  комнат, глубина цепочки переходит на команды лампам); `NightTurnCommand` — `night.start` и
+  `night.end` (он же); `Dali103FeedbackDriveCommand` —
   индикация; `Dali103InstanceActionCommand` — `cancel_hold` / `catch_movement` датчика
   присутствия; `MqttPublishCommand` — `mqtt.publish` (исполняет мост, со своим
   ограничителем); `RulesActivationEvent` на каждую активацию. С `Origin::Api` —

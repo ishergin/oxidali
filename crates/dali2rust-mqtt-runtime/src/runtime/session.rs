@@ -1,9 +1,9 @@
 use std::collections::{HashMap, HashSet};
 use std::hash::{Hash, Hasher};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use dali2rust_views::ha::HaTopics;
-use dali2rust_views::owed_states::OwedStates;
+use dali2rust_views::owed_states::{OwedStates, LONGEST_PAUSE};
 use dali2rust_domain::registry::HomeAssistantSettingsView;
 use dali2rust_platform::mqtt::{
     MqttClient, MqttError, MqttLastWill, MqttQos, MqttSessionConfig, MqttSubAck,
@@ -108,6 +108,7 @@ pub(super) struct Session {
     pub(super) owed: OwedStates,
     pub(super) groups_dirty: HashSet<u8>,
     pub(super) replan: bool,
+    pub(super) night_owed_at: Option<Instant>,
     pub(super) said_retain: Option<bool>,
     pub(super) restate: bool,
     pub(super) heard: HeardReadings,
@@ -172,6 +173,7 @@ impl Session {
             lamp_availability,
             stated,
             owed,
+            night_owed_at,
             groups_dirty,
             replan,
             said_retain,
@@ -195,11 +197,15 @@ impl Session {
         stated.clear();
         *owed = OwedStates::default();
         groups_dirty.clear();
-        (*replan, *restate, *said_retain) = (false, false, None);
+        (*replan, *restate, *night_owed_at, *said_retain) = (false, false, None, None);
         *role = Role::Own;
         *face = None;
         *face_memory = None;
         *proof = None;
+    }
+
+    pub(super) fn owe_the_night_later(&mut self) {
+        self.night_owed_at = Some(Instant::now() + LONGEST_PAUSE);
     }
 
     pub(super) fn answer_proof(&mut self, ack: MqttSubAck) -> bool {

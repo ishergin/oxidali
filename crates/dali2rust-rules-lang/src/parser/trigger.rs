@@ -8,7 +8,7 @@ use dali2rust_rules_model::limits::{
 };
 use dali2rust_rules_model::{
     distinct_mqtt_topics, CompileError, CrossDirection, DurationMs, GroupAggregate,
-    InputEventMatch, InputSelector, OccupancyState, OnlineTransition, OverrideTransition,
+    InputEventMatch, InputSelector, NightTransition, OccupancyState, OnlineTransition, OverrideTransition,
     PowerTransition, RuleSet, Trigger, TriggerKind,
 };
 
@@ -34,6 +34,7 @@ pub const PARSED_TRIGGER_KINDS: &[TriggerKind] = &[
     TriggerKind::RuleFails,
     TriggerKind::HttpTrigger,
     TriggerKind::MqttMessage,
+    TriggerKind::NightTurns,
 ];
 
 pub fn trigger(c: &mut Cursor<'_>) -> Result<Trigger, CompileError> {
@@ -52,6 +53,7 @@ pub fn trigger(c: &mut Cursor<'_>) -> Result<Trigger, CompileError> {
         "rule" => rule_trigger(c),
         "http" => http_trigger(c),
         "mqtt" => mqtt_trigger(c),
+        "night" => night_trigger(c),
         "cluster" => crate::parser::cluster::trigger(c),
         _ => Err(pos.err(format!("unknown trigger \"{word}\""))),
     }
@@ -316,6 +318,16 @@ fn controller_trigger(c: &mut Cursor<'_>) -> Result<Trigger, CompileError> {
     c.expect_kw("becomes")?;
     c.expect_kw("active")?;
     Ok(Trigger::ControllerBecomesActive)
+}
+
+fn night_trigger(c: &mut Cursor<'_>) -> Result<Trigger, CompileError> {
+    let (word, pos) = c.expect_ident("starts or ends")?;
+    let transition = match word.as_str() {
+        "starts" => NightTransition::Starts,
+        "ends" => NightTransition::Ends,
+        _ => return Err(pos.err(format!("expected starts or ends, got \"{word}\""))),
+    };
+    Ok(Trigger::NightTurns { transition, room: refs::in_a_room(c)? })
 }
 
 fn rule_trigger(c: &mut Cursor<'_>) -> Result<Trigger, CompileError> {

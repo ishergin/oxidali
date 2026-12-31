@@ -67,7 +67,7 @@
 | Правила | `RuleStageCommand`, `RuleCommitCommand`, `RuleEnableCommand`, `RuleRunCommand` | rules worker | HTTP | `202` + операция `config_write`; включение — ожидание ревизии |
 | Комнаты | `RoomStageCommand`, `RoomCommitCommand`, `RoomDeleteCommand`, `RoomKeyChoiceCommand` | rooms worker | HTTP | подтверждение запроса |
 | Свет комнаты | `RoomLightCommand` | rooms worker | правила (`room(…)`) | — |
-| Ночь комнат | `NightSettingsSetCommand`, `NightTurnCommand` (начать или закончить: дом, комната с ведомыми или маска комнат) | rooms worker | HTTP | подтверждение запроса |
+| Ночь комнат | `NightSettingsSetCommand`, `NightTurnCommand` (начать или закончить: дом, комната с ведомыми или маска комнат) | rooms worker | HTTP, движок правил, MQTT | подтверждение запроса |
 | Ночь от пира | `NightAdoptCommand` | rooms worker | воркер репликации | — |
 | Клавиши удалённой комнаты | `RoomKeysForgetCommand` | registry worker | rooms worker | — |
 | Прошивка | `FirmwareUpdateBeginCommand` | OTA worker | HTTP | `202` + операция `firmware_update` |

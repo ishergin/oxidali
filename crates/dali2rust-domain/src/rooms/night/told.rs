@@ -28,11 +28,18 @@ impl Night {
         }
     }
 
+    pub fn find(&mut self, told: &NightAdoptCommand, now: Now) {
+        let before = self.rooms();
+        self.hear(told, now);
+        self.found = self.found.or(self.rooms().without(before));
+    }
+
     pub fn hear(&mut self, told: &NightAdoptCommand, now: Now) {
         let begun = Turned { at: None, by: NightCause::OtherController };
         let is_turned = self.told().begun != told.begun;
         let rooms = RoomSet::from_mask(told.begun.rooms).and(self.plan.rooms);
-        self.is_past_a_restart = true;
+        let is_first = !std::mem::replace(&mut self.is_past_a_restart, true);
+        self.found = self.found.or(if is_first { rooms.without(self.rooms()) } else { RoomSet::default() }).and(rooms);
         self.house = told.begun.house.then(|| self.house.unwrap_or(begun));
         self.house_ended = self.house_ended.filter(|_| !told.begun.house);
         self.begun = rooms.iter().map(|room| (room, *self.begun.get(&room).unwrap_or(&begun))).collect();

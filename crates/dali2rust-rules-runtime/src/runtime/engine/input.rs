@@ -2,6 +2,7 @@ use dali2rust_contracts::msg::{ClusterHintTarget, ClusterSourceClass, RuntimeSou
 use dali2rust_contracts::rule_depth_behind;
 use dali2rust_rules_model::{LightTarget, ReadScope};
 
+use super::night::NightTurned;
 use super::world::HclTargetKey;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -201,14 +202,19 @@ pub enum EngineInput<'a> {
         kind: InputEventKind,
         value: u16,
     },
+    NightTurned {
+        turned: NightTurned,
+        origin: ChangeOrigin,
+    },
 }
 
 impl EngineInput<'_> {
     pub(super) const fn origin(&self) -> ChangeOrigin {
         match self {
-            Self::LampChanged { origin, .. } | Self::GroupChanged { origin, .. } | Self::SceneRecalled { origin, .. } => {
-                *origin
-            }
+            Self::LampChanged { origin, .. }
+            | Self::GroupChanged { origin, .. }
+            | Self::SceneRecalled { origin, .. }
+            | Self::NightTurned { origin, .. } => *origin,
             Self::ClusterCommandSeen { source, depth, .. } => match source {
                 ClusterSourceClass::Rules => ChangeOrigin::Rule { depth: *depth },
                 ClusterSourceClass::HomeAssistant => ChangeOrigin::Broker,

@@ -11,7 +11,7 @@ use dali2rust_rules_model::limits::{
 };
 use dali2rust_rules_model::{
     Action, ActionKind, CompileError, DurationMs, FlowAction, HclAction, InputAction, LightTarget,
-    RoomAction, RoomSwitch, SceneAction, StateAction, ValueExpr, VarValue,
+    NightVerb, RoomAction, RoomSwitch, SceneAction, StateAction, ValueExpr, VarValue,
 };
 
 pub const PARSED_ACTION_KINDS: &[ActionKind] = &[
@@ -61,6 +61,7 @@ pub const PARSED_ACTION_KINDS: &[ActionKind] = &[
     ActionKind::Log,
     ActionKind::StatCount,
     ActionKind::RoomLight,
+    ActionKind::NightTurn,
 ];
 
 #[derive(Debug, Clone, Copy, Default)]
@@ -79,6 +80,7 @@ pub fn action(c: &mut Cursor<'_>, nest: Nesting) -> Result<Action, CompileError>
         "lamp" | "group" | "broadcast" => action_light::light_action(c),
         "scene" => skip_then(c, scene_action),
         "room" => skip_then(c, room_action),
+        "night" => skip_then(c, night_action),
         "hcl" => skip_then(c, hcl_action),
         "input" => skip_then(c, input_action),
         "panel_select" => skip_then(c, panel_select),
@@ -235,6 +237,20 @@ fn room_action(c: &mut Cursor<'_>) -> Result<Action, CompileError> {
     };
     empty_parens(c)?;
     Ok(Action::Room(RoomAction::Light { room, verb }))
+}
+
+fn night_action(c: &mut Cursor<'_>) -> Result<Action, CompileError> {
+    c.expect(&TokenKind::Dot, "`.start()` or `.end()`")?;
+    let (verb, pos) = c.expect_ident("start or end")?;
+    let verb = match verb.as_str() {
+        "start" => NightVerb::Start,
+        "end" => NightVerb::End,
+        _ => return Err(pos.err(format!("unknown night action \"{verb}\""))),
+    };
+    c.expect(&TokenKind::LParen, "`(`")?;
+    let room = if c.accept_kw("room") { Some(refs::room_ref(c)?) } else { None };
+    c.expect(&TokenKind::RParen, "`)` or a room")?;
+    Ok(Action::Room(RoomAction::Night { verb, room }))
 }
 
 fn hcl_action(c: &mut Cursor<'_>) -> Result<Action, CompileError> {

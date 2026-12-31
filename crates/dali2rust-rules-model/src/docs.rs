@@ -28,6 +28,7 @@ pub const DOCUMENTED_TRIGGER_KINDS: &[&str] = &[
     "cluster_input_occupancy",
     "cluster_input_light_cross",
     "cluster_input_position_change",
+    "night_turns",
 ];
 
 pub const DOCUMENTED_CONDITION_KINDS: &[&str] = &[
@@ -55,6 +56,7 @@ pub const DOCUMENTED_CONDITION_KINDS: &[&str] = &[
     "cluster_input_occupied",
     "cluster_input_light",
     "first_known_is",
+    "night_is",
 ];
 
 pub const DOCUMENTED_VALUE_KINDS: &[&str] = &[
@@ -131,4 +133,5 @@ pub const DOCUMENTED_ACTION_KINDS: &[&str] = &[
     "stat_count",
     "cluster_scene_recall",
     "room_light",
+    "night_turn",
 ];

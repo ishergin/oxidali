@@ -27,6 +27,7 @@ pub(crate) enum ChainKey {
     ClusterScene(u8),
     AnyClusterScene,
     ClusterNode(u8),
+    Night,
 }
 
 impl ChainKey {
@@ -210,6 +211,7 @@ fn input_keys(world: &WorldSnapshot, input: &In<'_>) -> Vec<ChainKey> {
         }
         In::HclOverride { target, .. } => vec![ChainKey::Hcl(*target)],
         In::MqttMessage { topic, .. } => vec![ChainKey::BrokerTopic((*topic).to_owned())],
+        In::NightTurned { .. } => vec![ChainKey::Night],
         other => cluster_chain::input_keys(world, other),
     }
 }
@@ -233,6 +235,7 @@ fn effect_keys(world: &WorldSnapshot, effect: &Effect) -> Vec<ChainKey> {
         Effect::SceneApply { scene, .. } => scene_keys(world, *scene, UNTARGETED_SCENE),
         Effect::HclResume { target } | Effect::HclHold { target } => vec![ChainKey::Hcl(*target)],
         Effect::MqttPublish { topic, .. } => vec![ChainKey::BrokerTopic(topic.clone())],
+        Effect::NightTurn { .. } => vec![ChainKey::Night],
         _ => Vec::new(),
     }
 }

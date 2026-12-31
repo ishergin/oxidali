@@ -551,14 +551,14 @@ fn boot_mqtt(
     registry: &registry_init::RegistrySlice,
     bus: &bus_host::BusSubscribers,
     dispatch: &HttpBusDispatch,
-    rules: &Arc<dali2rust_rules_runtime::RulesStore>,
+    (rules, rooms): (&Arc<dali2rust_rules_runtime::RulesStore>, &Arc<RoomsStore>),
 ) -> Option<workers::MqttWorkerDeps> {
     wire_mqtt(
         &registry.deps,
         client,
         &bus.publisher.clone(),
         &Arc::clone(&dispatch.correlation),
-        &Arc::new(http_bridges::RulesMqttBridge::new(Arc::clone(rules))),
+        (&Arc::new(http_bridges::RulesMqttBridge::new(Arc::clone(rules))), rooms),
         adapter_count,
         version,
     )
@@ -576,8 +576,9 @@ fn boot_stack(args: BootArgs) -> Box<BootedStack> {
     let dispatch = HttpBusDispatch::for_bus(args.bus_config, args.bus_id, bus.publisher.clone());
     let (clock_wiring, registry, persisted) = boot_clock_and_registry(&args, &bus);
     let rules_store = Arc::new(dali2rust_rules_runtime::RulesStore::new());
+    let rooms_store = open_rooms(&registry);
     let mqtt = boot_mqtt(
-        args.mqtt_client, args.adapter_count, args.version, &registry, &bus, &dispatch, &rules_store,
+        args.mqtt_client, args.adapter_count, args.version, &registry, &bus, &dispatch, (&rules_store, &rooms_store),
     );
     let ota = OtaShared::default();
     let button_updates = Arc::new(ButtonUpdates::open(args.button_flash));
@@ -589,7 +590,6 @@ fn boot_stack(args: BootArgs) -> Box<BootedStack> {
         args.poller_config,
         (&ota.hold, button_updates.hold()),
     );
-    let rooms_store = open_rooms(&registry);
     Box::new(BootedStack {
         bus_id: args.bus_id,
         adapter_count: args.adapter_count,
@@ -617,7 +617,7 @@ fn wire_mqtt(
     bundle: Option<dali2rust_platform::mqtt::MqttClientBundle>,
     publisher: &BusPublisher,
     correlation: &Arc<dali2rust_bus::CorrelationIdAllocator>,
-    rules: &Arc<http_bridges::RulesMqttBridge>,
+    (rules, rooms): (&Arc<http_bridges::RulesMqttBridge>, &Arc<RoomsStore>),
     adapter_count: u8,
     version: &'static str,
 ) -> Option<workers::MqttWorkerDeps> {
@@ -640,6 +640,8 @@ fn wire_mqtt(
         role: store.clone(),
         rule_topics: Arc::clone(rules) as _,
         key_lights: Arc::clone(rules) as _,
+        rooms: Arc::clone(rooms) as _,
+        night: Arc::clone(rooms) as _,
         version,
         adapter_count,
     })

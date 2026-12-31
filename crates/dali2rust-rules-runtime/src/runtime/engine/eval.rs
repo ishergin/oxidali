@@ -1,5 +1,5 @@
 use dali2rust_rules_model::{
-    AskedTarget, Cmp, Condition, GroupAggregate, GroupRef, HclState, ReadScope, Reading, SolarEvent, TimeBound,
+    AskedTarget, Cmp, Condition, DeviceRef, GroupAggregate, GroupRef, HclState, ReadScope, Reading, SolarEvent, TimeBound,
     ValueExpr, VarOperand, VarValue, Weekday,
 };
 
@@ -221,10 +221,7 @@ pub(crate) fn eval_condition(env: &EvalEnv<'_>, condition: &Condition) -> EvalRe
             input_light_cond(env, input, *above, threshold)
         }
         Condition::HclState { target, state } => Ok(hcl_state(env, target, *state)),
-        Condition::DeviceOnline { device } => Ok(env
-            .world
-            .device(device.adapter_id, device.short_address)
-            .is_some_and(|d| d.online)),
+        Condition::DeviceOnline { device } => Ok(is_online(env, device)),
         Condition::RuleEnabled { rule } => Ok(rule_enabled(env, rule)),
         Condition::LastFiredOlderThan { rule, than_ms } => {
             Ok(last_fired_older(env, rule, than_ms.0))
@@ -233,6 +230,7 @@ pub(crate) fn eval_condition(env: &EvalEnv<'_>, condition: &Condition) -> EvalRe
         Condition::ControllerActive => Ok(env.world.controller_active),
         Condition::VarCompare { name, cmp, value } => compare_var(env, name, *cmp, value),
         Condition::FirstKnownIs { targets, on } => first_known_cond(env, targets, *on),
+        Condition::NightIs { on, room } => Ok(env.world.night.is_night(room.as_ref())? == *on),
         Condition::ClusterLampIs { .. }
         | Condition::ClusterLampLevel { .. }
         | Condition::ClusterLampCct { .. }
@@ -339,6 +337,10 @@ fn hcl_state(env: &EvalEnv<'_>, target: &dali2rust_rules_model::LightTarget, sta
         HclState::Enabled => row.enabled,
         HclState::Overridden => row.overridden,
     })
+}
+
+fn is_online(env: &EvalEnv<'_>, device: &DeviceRef) -> bool {
+    env.world.device(device.adapter_id, device.short_address).is_some_and(|d| d.online)
 }
 
 fn rule_enabled(env: &EvalEnv<'_>, name: &str) -> bool {

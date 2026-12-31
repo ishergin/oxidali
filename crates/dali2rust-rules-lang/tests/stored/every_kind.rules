@@ -164,3 +164,11 @@ rule "cluster inputs" {
   if cluster.input(2, 4, 0) is occupied and cluster.input(2, 5, 0).light above 200
   do cluster.scene(2).recall()
 }
+
+rule "night" {
+  when night starts
+  when night ends in room("Зал")
+  if night is on and night is off in room(2)
+  do night.start()
+     night.end(room("Зал"))
+}

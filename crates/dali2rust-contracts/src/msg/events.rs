@@ -1340,10 +1340,14 @@ declare_bus_payloads! {
     pub struct NightChangedEvent {
         pub rooms: u32,
         pub everywhere: bool,
+        pub awake: u32,
+        pub found: u32,
     }
     budget = NightChangedEvent {
         rooms: u32::MAX,
         everywhere: true,
+        awake: u32::MAX,
+        found: u32::MAX,
     };
 }
 

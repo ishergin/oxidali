@@ -112,8 +112,11 @@ impl Night {
     pub fn follow(&mut self, plan: NightPlan, now_ms: u64) {
         self.begun.retain(|room, _| plan.rooms.contains(*room));
         self.house = self.house.filter(|_| !plan.rooms.is_empty());
+        self.found = self.found.and(plan.rooms);
         if let Some(house) = self.house {
-            self.begun.extend(plan.rooms.without(self.plan.rooms).iter().map(|added| (added, house)));
+            let added = plan.rooms.without(self.plan.rooms);
+            self.begun.extend(added.iter().map(|room| (room, house)));
+            self.found = self.found.or(added);
         }
         self.usual_till_evening = self.usual_till_evening.and(plan.rooms);
         self.put_out_by_its_key = self.put_out_by_its_key.and(plan.by_themselves);
@@ -248,8 +251,10 @@ impl Night {
     }
 
     fn begin_in(&mut self, rooms: RoomSet, is_the_house: bool, begins: Turned) {
-        for room in rooms.iter() {
-            self.begun.entry(room).or_insert(begins);
+        let falls_asleep = rooms.without(self.rooms());
+        self.begun.extend(falls_asleep.iter().map(|room| (room, begins)));
+        if begins.by == NightCause::Restart {
+            self.found = self.found.or(falls_asleep);
         }
         if is_the_house {
             self.house.get_or_insert(begins);
@@ -319,6 +324,7 @@ impl Night {
 
     fn drop_rooms(&mut self, rooms: RoomSet) {
         self.begun.retain(|room, _| !rooms.contains(*room));
+        self.found = self.found.without(rooms);
     }
 
     fn wait_for_the_dark(&mut self, rooms: RoomSet, is_the_house: bool, now: Now) {

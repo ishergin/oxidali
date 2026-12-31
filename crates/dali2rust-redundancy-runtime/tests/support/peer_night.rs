@@ -2,44 +2,40 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use dali2rust_contracts::msg::{BusCommandPayload, NightAdoptCommand, NightMarks, NightScope};
-use dali2rust_domain::rooms::night::{Night, NightCause, NightPlan, NightReadPort, NightReport, Now};
-use dali2rust_domain::rooms::{Room, RoomLamps, Rooms};
+use dali2rust_domain::rooms::night::{NightCause, NightReadPort, NightReport, Now};
+use dali2rust_test_support::night::ELEVEN_IN_THE_EVENING;
+use dali2rust_test_support::HeldNight;
 use dali2rust_views::http::night_state::night_told;
 
-const ELEVEN_IN_THE_EVENING: u32 = 1_380;
-const NOW: Now = Now { mono_ms: 0, local_minute: Some(ELEVEN_IN_THE_EVENING) };
-const ROOMS: u8 = 3;
+const ROOMS: [&str; 3] = ["Hall", "Bedroom", "Bathroom"];
 
 pub struct NightHere {
-    night: Mutex<Night>,
+    held: Mutex<Arc<HeldNight>>,
     waits: AtomicBool,
     pub asked: Mutex<u32>,
 }
 
-fn just_started() -> Night {
-    let with = |rooms: Rooms, id: u8| rooms.with(id, Room::named(&format!("Room {id}")), &RoomLamps::default()).expect("a room");
-    Night::new(NightPlan::of(&(1..=ROOMS).fold(Rooms::default(), with)), 0)
-}
-
 impl Default for NightHere {
     fn default() -> Self {
-        let mut night = just_started();
-        night.on_time(NOW);
-        Self { night: Mutex::new(night), waits: AtomicBool::default(), asked: Mutex::default() }
+        Self { held: Mutex::new(Arc::new(HeldNight::in_the_evening(&ROOMS))), waits: AtomicBool::default(), asked: Mutex::default() }
     }
 }
 
 impl NightHere {
+    fn held(&self) -> Arc<HeldNight> {
+        Arc::clone(&self.held.lock().expect("night"))
+    }
+
     pub fn begins(&self, scope: NightScope) {
-        self.night.lock().expect("night").begin(scope, NightCause::Screen, NOW);
+        self.held().turned(true, scope, NightCause::Screen);
     }
 
     pub fn ends(&self, scope: NightScope) {
-        self.night.lock().expect("night").end(scope, NightCause::Screen, NOW);
+        self.held().turned(false, scope, NightCause::Screen);
     }
 
     pub fn restarts(&self) {
-        *self.night.lock().expect("night") = just_started();
+        *self.held.lock().expect("night") = Arc::new(HeldNight::just_started(&ROOMS));
     }
 
     pub fn waits(&self) {
@@ -57,7 +53,7 @@ impl NightHere {
 
     pub fn hears(&self, command: &BusCommandPayload, leads: bool) {
         let BusCommandPayload::NightAdoptCommand(told) = command else { panic!("not for the night: {command:?}") };
-        self.night.lock().expect("night").hear(told, NOW);
+        self.held().change(|night, now| night.hear(told, Now { local_minute: Some(ELEVEN_IN_THE_EVENING), ..now }));
         if leads {
             self.peer_was_asked();
         }
@@ -70,7 +66,7 @@ impl NightHere {
 
 impl NightReadPort for NightHere {
     fn night(&self) -> Arc<NightReport> {
-        Arc::new(self.night.lock().expect("night").report(NOW))
+        self.held().night()
     }
 
     fn waits_for_the_peer(&self) -> bool {

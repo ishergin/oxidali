@@ -43,6 +43,14 @@ pub fn room_ref(c: &mut Cursor<'_>) -> Result<RoomRef, CompileError> {
     Ok(room)
 }
 
+pub fn in_a_room(c: &mut Cursor<'_>) -> Result<Option<RoomRef>, CompileError> {
+    if !c.accept_kw("in") {
+        return Ok(None);
+    }
+    c.expect_kw("room")?;
+    room_ref(c).map(Some)
+}
+
 fn name_or_id(c: &mut Cursor<'_>, what: &str) -> Result<NameOrId, CompileError> {
     let pos = c.here();
     match c.peek().map(|t| &t.kind) {

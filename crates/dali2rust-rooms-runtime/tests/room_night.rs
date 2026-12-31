@@ -1,12 +1,14 @@
-use dali2rust_bus::BusFrame;
+use dali2rust_bus::{BusChannel, BusFrame};
+use dali2rust_contracts::bus::command_envelope;
 use dali2rust_contracts::msg::{
     BusEventPayload, DaliLampPowerReadEvent, DaliTargetScope, IdSet, LightSetpoint, NightAdoptCommand, NightMarks, NightScope, NightSettingsSetCommand, NightTurnCommand,
-    PowerState, RoomLightCommand, RoomVerb, RuntimeObservation, RuntimeSource, RuntimeStateChangedEvent, SetpointDimensions,
+    Origin, PowerState, RoomDeleteCommand, RoomLightCommand, RoomVerb, RuntimeObservation, RuntimeSource, RuntimeStateChangedEvent, SetpointDimensions,
 };
+use dali2rust_contracts::{rules_chain_correlation, rules_echo_correlation, CORRELATION_NONE, SOURCE_ID_UNSPECIFIED};
 use dali2rust_domain::rooms::night::{NightBegins, NightCause, NightClock, NightReadPort, NightSettings, OwnNight};
 use dali2rust_domain::rooms::{Room, RoomsReadPort, Sight, WHOLE_HOUSE};
 use dali2rust_rooms_runtime::RoomsStore;
-use dali2rust_test_support::{remains_false_for, try_wait_until};
+use dali2rust_test_support::{publish_queued, remains_false_for, try_wait_until};
 
 use bench::{lamp, lamps, room_of, Bench, BATH, DEADLINE, HALL, ONLY_OFF, QUIET, TOGGLE};
 
@@ -297,6 +299,7 @@ fn a_night_turned_by_hand_before_the_peer_answered_goes_over_what_the_peer_says(
     told(&mut bench, false, NightScope::Rooms(0b10));
     told_by_the_peer(&bench, true, 0b11);
     is_night_in(&bench, &[HALL]);
+    assert_eq!(bench.store.night().news().found, 0b01, "the hall was at night before this controller came back");
     assert!(!bench.store.waits_for_the_peer());
     told_by_the_peer(&bench, false, 0);
     stays_night_in(&bench, &[HALL]);
@@ -380,11 +383,16 @@ fn a_rule_that_turns_the_bedroom_takes_the_night_from_its_key() {
     stays_night_in(&bench, &[]);
 }
 
+fn news_until_it_is_quiet(bench: &Bench) -> usize {
+    std::iter::from_fn(|| bench.news.recv_timeout(QUIET).ok()).count()
+}
+
 #[test]
 fn a_change_of_what_the_night_waits_for_is_no_news() {
     let bench = house();
     let news = || std::iter::from_fn(|| bench.news.try_recv().ok()).count();
     told_by_the_peer(&bench, false, 0);
+    news_until_it_is_quiet(&bench);
     bench.sees(&[1], NO_ONE);
     bench.looks_at(LOOKS_ANYWAY);
     bench.sees(NO_ONE, NO_ONE);
@@ -395,4 +403,40 @@ fn a_change_of_what_the_night_waits_for_is_no_news() {
     is_night_in(&bench, &[HALL, BATH]);
     let heard = bench.news.recv_timeout(DEADLINE).expect("the news of the night");
     assert!(matches!(heard, BusFrame::Event(event) if matches!(&event.payload, BusEventPayload::NightChangedEvent(night) if night.everywhere)));
+}
+
+fn news_of_a_turn_by(bench: &Bench, begins: bool, (origin, correlation_id): (Origin, u64)) -> (Origin, u64) {
+    let turn = NightTurnCommand { begins, scope: NightScope::House };
+    let envelope = command_envelope(SOURCE_ID_UNSPECIFIED, correlation_id, 0, Some(origin), turn);
+    publish_queued(&bench.publisher, BusChannel::Commands, BusFrame::command(envelope));
+    let BusFrame::Event(news) = bench.news.recv_timeout(DEADLINE).expect("the news of the night") else { panic!("not an event") };
+    (news.meta.origin, news.meta.correlation_id)
+}
+
+#[test]
+fn the_news_of_a_night_names_the_broker_and_the_depth_of_the_rule_behind_it() {
+    const DEPTH: u8 = 3;
+    const OF_A_REQUEST: u64 = 77;
+    let bench = house();
+    news_until_it_is_quiet(&bench);
+    let by_a_rule = (Origin::Rules, rules_chain_correlation(DEPTH, 1));
+    assert_eq!(news_of_a_turn_by(&bench, true, by_a_rule), (Origin::Rooms, rules_echo_correlation(DEPTH)));
+    assert_eq!(news_of_a_turn_by(&bench, false, (Origin::Mqtt, OF_A_REQUEST)), (Origin::Mqtt, CORRELATION_NONE));
+    assert_eq!(news_of_a_turn_by(&bench, true, (Origin::Api, OF_A_REQUEST)), (Origin::Rooms, CORRELATION_NONE));
+}
+
+#[test]
+fn the_first_room_and_the_last_one_to_go_are_news_and_the_second_is_not() {
+    let mut bench = Bench::with(&[]);
+    news_until_it_is_quiet(&bench);
+    let (hall, bath) = (room_of("Hall", 0, &[lamp(1)]), room_of("Bath", 0, &[]));
+    bench.save(HALL, &hall);
+    assert_ne!(news_until_it_is_quiet(&bench), 0, "the first room");
+    bench.save(BATH, &bath);
+    assert_eq!(news_until_it_is_quiet(&bench), 0, "the second one");
+    for (room_id, room, is_news) in [(BATH, bath, false), (HALL, hall, true)] {
+        bench.send(RoomDeleteCommand { room_id, seen_revision: room.revision() });
+        bench.done();
+        assert_eq!(news_until_it_is_quiet(&bench) != 0, is_news, "room {room_id} gone");
+    }
 }

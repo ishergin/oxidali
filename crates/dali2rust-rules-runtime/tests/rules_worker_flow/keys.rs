@@ -12,10 +12,10 @@ use dali2rust_contracts::{CORRELATION_NONE, SOURCE_ID_UNSPECIFIED};
 use dali2rust_domain::dali::dev103::{instance_type, ButtonEvent};
 use dali2rust_domain::key_actions::indicator::{KeyIndicator, KeyPlace};
 use dali2rust_domain::key_actions::{KeyAction, KeyActionsReadPort, KeyEffect, KeyRoomsReadPort, KeyTarget};
-use dali2rust_domain::rooms::{Room, RoomLamps, Rooms, RoomsReadPort, RoomsTable, FIRST_ROOM_ID};
+use dali2rust_domain::rooms::{RoomsReadPort, RoomsTable, FIRST_ROOM_ID};
 use dali2rust_rules_model::testing::StubResolver;
 use dali2rust_test_support::fs::temp_slice_store;
-use dali2rust_test_support::{recv_event_matching, try_recv_command_matching};
+use dali2rust_test_support::{recv_event_matching, try_recv_command_matching, HeldNight};
 
 use crate::{
     bound_lamp, commands_before_the_marker, empty_world, harness_spawn, input_observed, member_flipped, publish, publish_bus_event,
@@ -33,13 +33,13 @@ pub struct HeldKeys {
     rows: Mutex<Vec<(KeyAddress, KeyAction)>>,
     indicators: Mutex<Vec<(KeyPlace, KeyIndicator)>>,
     led: Mutex<Vec<(KeyAddress, KeyRoom)>>,
-    table: Mutex<Arc<RoomsTable>>,
+    pub night: Arc<HeldNight>,
     choosing: AtomicBool,
 }
 
 impl RoomsReadPort for HeldKeys {
     fn rooms_table(&self) -> Arc<RoomsTable> {
-        Arc::clone(&self.table.lock().expect("rooms"))
+        self.night.rooms_table()
     }
 
     fn is_choosing_a_key(&self) -> bool {
@@ -48,6 +48,10 @@ impl RoomsReadPort for HeldKeys {
 }
 
 impl HeldKeys {
+    pub fn at_night(night: Arc<HeldNight>) -> Self {
+        Self { night, ..Self::default() }
+    }
+
     fn hold_for_the_hall(&self, rows: Vec<(KeyAddress, KeyAction)>) {
         let led = |(key, _): &(KeyAddress, KeyAction)| (*key, KeyRoom { room_id: FIRST_ROOM_ID, verb: RoomVerb::Toggle });
         *self.led.lock().expect("led") = rows.iter().map(led).collect();
@@ -55,8 +59,7 @@ impl HeldKeys {
     }
 
     pub fn have_the_hall(&self) {
-        let rooms = Rooms::default().with(FIRST_ROOM_ID, Room::named("Hall"), &RoomLamps::default()).expect("a room");
-        *self.table.lock().expect("rooms") = Arc::new(RoomsTable { rooms, trouble: None });
+        self.night.rooms_are(&["Hall"]);
     }
 
     pub fn hold(&self, rows: Vec<(KeyAddress, KeyAction)>) {

@@ -246,3 +246,9 @@ input(dev=3, inst=0) is event data
     4:38: expected `(` after event
 mqtt ""
     4:13: an mqtt topic is one exact topic: not empty, no `+`, `#`, control character or Unicode noncharacter
+night begins
+    4:14: expected starts or ends, got "begins"
+night starts in group("Hall")
+    4:24: expected `room`
+night ends in room(33)
+    4:27: room must be 1..=32, got 33

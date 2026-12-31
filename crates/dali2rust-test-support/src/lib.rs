@@ -7,6 +7,7 @@ pub mod fs;
 pub mod ingress_hold;
 pub mod json;
 pub mod net;
+pub mod night;
 pub mod nor_flash;
 pub mod peer;
 pub mod relay;
@@ -33,6 +34,7 @@ pub use ingress_hold::{
     HeldEventsIngress,
 };
 pub use net::MockNetworkLink;
+pub use night::HeldNight;
 pub use nor_flash::NorFlash;
 pub use peer::FakePeerController;
 pub use role::ActiveRole;

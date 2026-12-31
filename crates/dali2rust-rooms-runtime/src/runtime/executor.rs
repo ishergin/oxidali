@@ -128,7 +128,7 @@ impl Executor {
     pub(crate) fn ask(&mut self, correlation_id: u64, asked: &RoomLightCommand) {
         let (room_id, verb) = (asked.room_id, asked.verb);
         if verb.is_of_the_night() {
-            return self.turn_the_night_by(NightCause::Rule, KeyRoom { room_id, verb });
+            return self.turn_the_night_by((NightCause::Rule, correlation_id), KeyRoom { room_id, verb });
         }
         let of_a_rule = rules_chain_depth(correlation_id).map(|_| correlation_id);
         if let Some(seen) = self.look(room_id) {
@@ -219,7 +219,7 @@ impl Executor {
 
     fn press(&mut self, key: KeyAddress, room: KeyRoom, made: ButtonEvent) {
         if room.verb.is_of_the_night() {
-            return self.turn_the_night_by(NightCause::Key(key), room);
+            return self.turn_the_night_by((NightCause::Key(key), CORRELATION_NONE), room);
         }
         let Some(seen) = self.look(room.room_id) else { return };
         match (room.verb, made) {
@@ -304,8 +304,8 @@ impl Executor {
         sent.queued
     }
 
-    fn require_event(&self, event: impl Into<BusEventPayload>) -> bool {
-        let envelope = event_envelope(SOURCE_ID_UNSPECIFIED, CORRELATION_NONE, self.seams.bus_id.0, Some(Origin::Rooms), event);
+    fn require_event(&self, (origin, correlation_id): (Origin, u64), event: impl Into<BusEventPayload>) -> bool {
+        let envelope = event_envelope(SOURCE_ID_UNSPECIFIED, correlation_id, self.seams.bus_id.0, Some(origin), event);
         let (frame, waits) = (BusFrame::event(envelope), &REQUIRED_PUBLISH_BACKOFF_MS);
         publish_required(&self.publisher, BusChannel::Events, frame, waits, PUBLISH_BUDGET_MS, "rooms-event").queued
     }

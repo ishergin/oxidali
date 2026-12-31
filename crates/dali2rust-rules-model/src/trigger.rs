@@ -1,5 +1,5 @@
 use crate::cluster::{ClusterChannelRef, ClusterInputRef, ClusterInputSelector, ClusterLampRef, ClusterSceneRef};
-use crate::refs::{DeviceRef, GroupRef, ReadScope, InputDeviceRef, InputRef, InputSelector, LampRef, LightTarget};
+use crate::refs::{DeviceRef, GroupRef, ReadScope, InputDeviceRef, InputRef, InputSelector, LampRef, LightTarget, RoomRef};
 use crate::time::{DaySet, DurationMs, SolarEvent, TimeOfDay};
 use serde::Serialize;
 
@@ -34,9 +34,10 @@ pub enum TriggerKind {
     ClusterInputOccupancy,
     ClusterInputLightCross,
     ClusterInputPositionChange,
+    NightTurns,
 }
 
-pub const TRIGGER_KIND_COUNT: usize = 29;
+pub const TRIGGER_KIND_COUNT: usize = 30;
 
 const TRIGGER_KIND_NAMES: [&str; TRIGGER_KIND_COUNT] = [
     "input_event",
@@ -68,6 +69,7 @@ const TRIGGER_KIND_NAMES: [&str; TRIGGER_KIND_COUNT] = [
     "cluster_input_occupancy",
     "cluster_input_light_cross",
     "cluster_input_position_change",
+    "night_turns",
 ];
 
 impl TriggerKind {
@@ -101,6 +103,7 @@ impl TriggerKind {
         TriggerKind::ClusterInputOccupancy,
         TriggerKind::ClusterInputLightCross,
         TriggerKind::ClusterInputPositionChange,
+        TriggerKind::NightTurns,
     ];
 
     pub fn name(self) -> &'static str {
@@ -197,6 +200,13 @@ pub enum OnlineTransition {
 pub enum OverrideTransition {
     Starts,
     Clears,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum NightTransition {
+    Starts,
+    Ends,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -320,6 +330,11 @@ pub enum Trigger {
         #[serde(flatten)]
         source: ClusterInputRef,
     },
+    NightTurns {
+        transition: NightTransition,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        room: Option<RoomRef>,
+    },
 }
 
 impl Trigger {
@@ -366,6 +381,7 @@ impl Trigger {
             Trigger::ClusterInputOccupancy { .. } => TriggerKind::ClusterInputOccupancy,
             Trigger::ClusterInputLightCross { .. } => TriggerKind::ClusterInputLightCross,
             Trigger::ClusterInputPositionChange { .. } => TriggerKind::ClusterInputPositionChange,
+            Trigger::NightTurns { .. } => TriggerKind::NightTurns,
         }
     }
 

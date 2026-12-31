@@ -28,6 +28,7 @@ pub const PARSED_CONDITION_KINDS: &[ConditionKind] = &[
     ConditionKind::ControllerActive,
     ConditionKind::VarCompare,
     ConditionKind::FirstKnownIs,
+    ConditionKind::NightIs,
 ];
 
 pub fn condition(c: &mut Cursor<'_>) -> Result<Condition, CompileError> {
@@ -48,6 +49,7 @@ pub fn condition(c: &mut Cursor<'_>) -> Result<Condition, CompileError> {
         "controller" => controller_condition(c),
         "var" => var_condition(c),
         "first_known" => first_known_condition(c),
+        "night" => night_condition(c),
         "cluster" => crate::parser::cluster::condition(c),
         _ => Err(pos.err(format!("unknown condition \"{word}\""))),
     }
@@ -76,6 +78,21 @@ fn sun_condition(c: &mut Cursor<'_>) -> Result<Condition, CompileError> {
     }
 }
 
+fn night_condition(c: &mut Cursor<'_>) -> Result<Condition, CompileError> {
+    c.expect_kw("is")?;
+    let on = on_or_off(c)?;
+    Ok(Condition::NightIs { on, room: refs::in_a_room(c)? })
+}
+
+fn on_or_off(c: &mut Cursor<'_>) -> Result<bool, CompileError> {
+    let (word, pos) = c.expect_ident("on or off")?;
+    match word.as_str() {
+        "on" => Ok(true),
+        "off" => Ok(false),
+        _ => Err(pos.err(format!("expected on or off, got \"{word}\""))),
+    }
+}
+
 fn lamp_condition(c: &mut Cursor<'_>) -> Result<Condition, CompileError> {
     let lamp = refs::lamp_ref(c)?;
     Ok(match lamp_condition_tail(c)? {
@@ -93,12 +110,7 @@ pub(crate) enum LampConditionTail {
 
 pub(crate) fn lamp_condition_tail(c: &mut Cursor<'_>) -> Result<LampConditionTail, CompileError> {
     if c.accept_kw("is") {
-        let (word, pos) = c.expect_ident("on or off")?;
-        return match word.as_str() {
-            "on" => Ok(LampConditionTail::Is(true)),
-            "off" => Ok(LampConditionTail::Is(false)),
-            _ => Err(pos.err(format!("expected on or off, got \"{word}\""))),
-        };
+        return on_or_off(c).map(LampConditionTail::Is);
     }
     c.expect(&TokenKind::Dot, "`is` or a lamp property")?;
     let (prop, pos) = c.expect_ident("level or cct")?;

@@ -170,3 +170,9 @@ var("v") == time.5
     5:23: expected time property
 var("v") == sun.5
     5:22: expected sun property
+night on
+    5:12: expected `is`
+night is dark
+    5:15: expected on or off, got "dark"
+night is off in room("")
+    5:27: room name must not be empty

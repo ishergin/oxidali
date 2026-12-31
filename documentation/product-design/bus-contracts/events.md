@@ -49,7 +49,7 @@
 | Ход ламп канала | `ClusterLampsProgressEvent` | apply orchestrator | operation tracker | **required** |
 | Опрос группы | `DaliGroupPresenceProbedEvent` | `DaliWorker` | apply orchestrator | best-effort: потеря кончается сроком пакета как «неизвестно» |
 | Горят ли лампы | `DaliLampPowerReadEvent` (`lit`: горит хоть одна, не горит ни одна, неизвестно) | `DaliWorker` | правила, rooms worker | best-effort: потеря кончается сроком вопроса |
-| Ночь комнат | `NightChangedEvent` | rooms worker | WS, воркер репликации | **required** |
+| Ночь комнат | `NightChangedEvent` | rooms worker | WS, репликация, правила, MQTT | **required** |
 | Загрузка и сервис | `IpAddressAssignedEvent`, `PersistenceLoadResultEvent`, `StatsReportedEvent`, `DaliEventPayload` | композиция; `DaliWorker` | дисплей и кластер; остальные observed-only | best-effort |
 
 ## Изменения реестра

@@ -40,6 +40,8 @@ q0 retained homeassistant/light/ctl1/a0_group_7/config <empty>
 q0 retained dali/ctl1/a0/group/7/state <empty>
 q0 retained homeassistant/light/ctl1/a0_group_9/config <empty>
 q0 retained dali/ctl1/a0/group/9/state <empty>
+q0 retained homeassistant/switch/ctl1/night/config <empty>
+q0 retained dali/ctl1/house/night/state <empty>
 q0 volatile dali/ctl1/a0/vl/1/state {"brightness":30,"state":"ON"}
 q0 volatile dali/ctl1/a0/group/5/state {"state":"OFF"}
 q0 volatile dali/ctl1/a0/group/6/state {"state":"OFF"}
@@ -168,6 +170,8 @@ q0 retained homeassistant/light/ctl1/a0_group_8/config <empty>
 q0 retained dali/ctl1/a0/group/8/state <empty>
 q0 retained homeassistant/light/ctl1/a0_group_9/config <empty>
 q0 retained dali/ctl1/a0/group/9/state <empty>
+q0 retained homeassistant/switch/ctl1/night/config <empty>
+q0 retained dali/ctl1/house/night/state <empty>
 q0 volatile dali/ctl1/a0/vl/1/state {"brightness":60,"state":"ON"}
 q0 volatile dali/ctl1/a0/group/5/state {"state":"OFF"}
 ## a lamp whose config is accepted and availability refused is not recorded
@@ -247,6 +251,8 @@ q0 retained homeassistant/light/ctl1/a0_group_8/config <empty>
 q0 retained dali/ctl1/a0/group/8/state <empty>
 q0 retained homeassistant/light/ctl1/a0_group_9/config <empty>
 q0 retained dali/ctl1/a0/group/9/state <empty>
+q0 retained homeassistant/switch/ctl1/night/config <empty>
+q0 retained dali/ctl1/house/night/state <empty>
 q0 volatile dali/ctl1/a0/vl/0/state {"brightness":120,"color":{"b":0,"g":160,"r":255},"color_mode":"rgb","state":"ON"}
 q0 volatile dali/ctl1/a0/vl/1/state {"brightness":60,"state":"ON"}
 q0 volatile dali/ctl1/a0/vl/3/state {"brightness":20,"state":"ON"}
@@ -254,4 +260,4 @@ q0 volatile dali/ctl1/a0/group/5/state {"state":"OFF"}
 ## outcome: WorkerFailed discovery_publish_refused
 ## a last press closes the log
 q0 volatile dali/ctl1/a0/in/2/0/state {"event_type":"short_press"}
-## counters: publishes 222 refused 5 discovery published 74 discovery failed 1
+## counters: publishes 228 refused 5 discovery published 77 discovery failed 1

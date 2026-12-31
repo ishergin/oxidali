@@ -17,6 +17,9 @@ pub(super) fn matches(trigger: &Trigger, input: &EngineInput<'_>, world: &WorldS
         | EngineInput::ControllerStarts
         | EngineInput::RuleFailed { .. }
         | EngineInput::MqttMessage { .. } => system_matches(trigger, input),
+        EngineInput::NightTurned { turned, .. } => {
+            matches!(trigger, Trigger::NightTurns { transition, room } if world.night.hears(turned, *transition, room.as_ref()))
+        }
         EngineInput::InputEvent { .. }
         | EngineInput::RunRule { .. }
         | EngineInput::Tick
