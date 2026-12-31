@@ -41,7 +41,7 @@ impl RulesWorker {
 
     fn keys_led_by_rooms(&self) -> Vec<KeyAddress> {
         let table = self.rooms.rooms_table();
-        let stands = |(key, led): (KeyAddress, KeyRoom)| table.rooms.room(led.room_id).map(|_| key);
+        let stands = |(key, led): (KeyAddress, KeyRoom)| table.rooms.leads_the_key(&led).then_some(key);
         self.keys.key_rooms().into_iter().filter_map(stands).collect()
     }
 

@@ -48,7 +48,7 @@
 | Лампы канала | `ClusterLampsExecuteCommand` (канал пакета: запись, лампы, снять ли часть) | apply orchestrator | HTTP | операция `cluster_lamps`, слушатель — operation tracker |
 | Запись ламп канала в реестр | `ClusterLampsUpdateCommand` (серия: взять, составить или снять часть) | registry worker | apply orchestrator | `ClusterLampsCommittedEvent`: весь пакет или ничего |
 | Опрос группы | `DaliGroupPresenceProbeCommand` (`QUERY CONTROL GEAR PRESENT` группе и широковещательно) | `DaliWorker` | apply orchestrator | фоновый приоритет; ответ — `DaliGroupPresenceProbedEvent` |
-| Горят ли лампы | `DaliLampPowerReadCommand` (лампа, группа или broadcast: `QUERY LAMP POWER ON`, на тишину — `QUERY CONTROL GEAR PRESENT`) | `DaliWorker` | правила: переключатель на лампах неизвестного состояния | приоритет оператора; ответ — `DaliLampPowerReadEvent`, без ответа правило решает само через 0,4 с |
+| Горят ли лампы | `DaliLampPowerReadCommand` (лампа, группа или broadcast: `QUERY LAMP POWER ON`, на тишину — `QUERY CONTROL GEAR PRESENT`) | `DaliWorker` | правила: переключатель на лампах неизвестного состояния; rooms worker перед ночью | приоритет оператора; ответ — `DaliLampPowerReadEvent`, без ответа правило решает само через 0,4 с |
 | Узлы сцен выбора сцены лица | `ClusterSceneSelectHomesCommand` (маска узлов, на которых живут сцены опубликованного выбора) | воркер кластера | мост Home Assistant (лицо) | без подтверждения; лицо повторяет, пока шина не примет; маска уходит в сведения узла |
 | Забыть узел кластера | `ClusterForgetNodeCommand` | воркер кластера | HTTP | подтверждение запроса (`204`; слышимый узел — `409 node_heard`) |
 | Команда кластера | `ClusterCommandCommand` (уставка, пресет уровня, `UP`, `DOWN`, шаг, остановка фейда или вызов сцены каналу; вызов сцены на весь узел) | воркер кластера | HTTP, мост Home Assistant (лицо) | HTTP: подтверждение запроса — `200`, когда кадр ушёл в сеть, отказ до сети — `409` с причиной; лицо подтверждения не ждёт |
@@ -67,6 +67,8 @@
 | Правила | `RuleStageCommand`, `RuleCommitCommand`, `RuleEnableCommand`, `RuleRunCommand` | rules worker | HTTP | `202` + операция `config_write`; включение — ожидание ревизии |
 | Комнаты | `RoomStageCommand`, `RoomCommitCommand`, `RoomDeleteCommand`, `RoomKeyChoiceCommand` | rooms worker | HTTP | подтверждение запроса |
 | Свет комнаты | `RoomLightCommand` | rooms worker | правила (`room(…)`) | — |
+| Ночь комнат | `NightSettingsSetCommand`, `NightTurnCommand` (начать или закончить: дом, комната с ведомыми или маска комнат) | rooms worker | HTTP | подтверждение запроса |
+| Ночь от пира | `NightAdoptCommand` | rooms worker | воркер репликации | — |
 | Клавиши удалённой комнаты | `RoomKeysForgetCommand` | registry worker | rooms worker | — |
 | Прошивка | `FirmwareUpdateBeginCommand` | OTA worker | HTTP | `202` + операция `firmware_update` |
 | Прошивка кнопок | `ButtonFirmwarePackageCommand`, `ButtonFirmwareUpdateCommand`, `OperationCancelCommand` | воркер обновления | HTTP | `202` + операция `config_write` для пакета, `button_firmware_update` для обновления; отмена — подтверждение запроса |

@@ -1,4 +1,4 @@
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use dali2rust_bus::{BusId, CorrelationIdAllocator};
@@ -7,17 +7,21 @@ use dali2rust_domain::key_actions::KeyRoomsReadPort;
 use dali2rust_domain::rooms::{LampSet, RoomSightReadPort, Sight};
 use dali2rust_platform::clock::Clock;
 use dali2rust_rooms_runtime::RoomLightSeams;
+use dali2rust_test_support::WallFollowing;
 
 #[derive(Default)]
 pub struct SeenLight {
     pub sight: Mutex<Sight>,
     pub fade_ms: Mutex<u32>,
     pub is_passive: AtomicBool,
+    pub looks: AtomicUsize,
 }
 
 impl RoomSightReadPort for SeenLight {
     fn sight(&self, _channels: &[u8]) -> Sight {
-        self.sight.lock().expect("sight lock").clone()
+        let seen = self.sight.lock().expect("sight lock").clone();
+        self.looks.fetch_add(1, Ordering::Relaxed);
+        seen
     }
 
     fn slowest_fade_ms(&self, _lamps: &LampSet) -> u32 {
@@ -34,14 +38,19 @@ impl RoomSightReadPort for SeenLight {
 }
 
 #[derive(Default)]
-pub struct RoomKeys(pub Mutex<Vec<(KeyAddress, KeyRoom)>>);
+pub struct RoomKeys {
+    pub held: Mutex<Vec<(KeyAddress, KeyRoom)>>,
+    pub reads: AtomicUsize,
+}
 
 impl KeyRoomsReadPort for RoomKeys {
     fn key_rooms(&self) -> Vec<(KeyAddress, KeyRoom)> {
-        self.0.lock().expect("keys lock").clone()
+        self.reads.fetch_add(1, Ordering::Relaxed);
+        self.held.lock().expect("keys lock").clone()
     }
 }
 
 pub fn light_of(keys: Arc<RoomKeys>, sight: Arc<SeenLight>, clock: Arc<dyn Clock>) -> RoomLightSeams {
-    RoomLightSeams { keys, sight, clock, correlation: Arc::new(CorrelationIdAllocator::new()), bus_id: BusId(0) }
+    let wall = Arc::new(WallFollowing::of(Arc::clone(&clock)));
+    RoomLightSeams { keys, sight, clock, wall, correlation: Arc::new(CorrelationIdAllocator::new()), bus_id: BusId(0) }
 }

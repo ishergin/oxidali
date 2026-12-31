@@ -3,29 +3,34 @@ use std::time::Duration;
 
 use dali2rust_bus::{publish_or_drop, publish_required, BusChannel, BusFrame, BusId, BusPublisher, CorrelationIdAllocator};
 use dali2rust_bus::REQUIRED_PUBLISH_BACKOFF_MS;
-use dali2rust_contracts::bus::command_envelope;
+use dali2rust_contracts::bus::{command_envelope, event_envelope};
 use dali2rust_contracts::msg::{
-    BusCommandPayload, ClusterAction, ClusterCommandCommand, ClusterLightVerb, ClusterSourceClass, ClusterTarget,
+    BusCommandPayload, BusEventPayload, ClusterAction, ClusterCommandCommand, ClusterLightVerb, ClusterSourceClass, ClusterTarget,
     DaliDimCommand, DaliInputEventObservedEvent, DaliSetTargetStateCommand, DaliTargetScope, DaliTargetStateFailedEvent,
     DimDirection, InputEventKind, KeyAddress, KeyRoom, LevelTransition, LightSetpoint, Origin, PowerState, RoomLightCommand,
     RoomVerb, RuntimeSource, RuntimeStateChangedEvent, CHAIN_ROOT_DEPTH,
 };
-use dali2rust_contracts::{rules_chain_depth, SOURCE_ID_UNSPECIFIED};
+use dali2rust_contracts::{rules_chain_depth, CORRELATION_NONE, SOURCE_ID_UNSPECIFIED};
 use dali2rust_domain::dali::dev103::ButtonEvent;
 use dali2rust_domain::key_actions::choice::HushedKeys;
 use dali2rust_domain::key_actions::room::is_pressed_by;
 use dali2rust_domain::key_actions::KeyRoomsReadPort;
+use dali2rust_domain::rooms::night::NightCause;
 use dali2rust_domain::rooms::{
-    Column, LampSet, RoomLampsReadPort, RoomLight, RoomSightReadPort, RoomTarget, Rooms, RoomsReadPort, Sight,
+    LampSet, RoomLampsReadPort, RoomLight, RoomSightReadPort, RoomTarget, Rooms, RoomsReadPort, Sight, TimedCommand,
 };
 use dali2rust_platform::clock::Clock;
+use dali2rust_platform::wall_clock::WallClock;
 
 use super::asked::{Asked, Lights};
 use super::holds::{Dim, Holds};
 use super::passes::{Passes, Step, Way};
 use super::store::RoomsStore;
+use night::Keeper;
+pub(crate) use night::ByHand;
 
-const COLUMN: Column = Column::Usual;
+mod night;
+
 const READ_LATER_MS: u64 = 2_000;
 const STEPS_A_TURN: usize = 8;
 const TURN_MS: u64 = 100;
@@ -37,6 +42,7 @@ pub struct RoomLightSeams {
     pub keys: Arc<dyn KeyRoomsReadPort>,
     pub sight: Arc<dyn RoomSightReadPort>,
     pub clock: Arc<dyn Clock>,
+    pub wall: Arc<dyn WallClock>,
     pub correlation: Arc<CorrelationIdAllocator>,
     pub bus_id: BusId,
 }
@@ -58,6 +64,7 @@ pub(crate) struct Executor {
     turn: Turn,
     hushed: HushedKeys,
     choice_ends_at_ms: Option<u64>,
+    keeper: Keeper,
 }
 
 struct Seen {
@@ -75,19 +82,21 @@ impl Executor {
     ) -> Self {
         let (passes, asked, holds) = (Passes::default(), Asked::default(), Holds::default());
         let (turn, hushed) = (Turn::default(), HushedKeys::default());
-        Self { publisher, store, lamps, seams, passes, asked, holds, turn, hushed, choice_ends_at_ms: None }
+        let keeper = Keeper::new(Arc::clone(&seams.wall));
+        Self { publisher, store, lamps, seams, passes, asked, holds, turn, hushed, choice_ends_at_ms: None, keeper }
     }
 
     pub(crate) fn on_input(&mut self, event: &DaliInputEventObservedEvent) {
         let made = ButtonEvent::from_info(event.typed_value).filter(|_| event.typed == InputEventKind::Button);
         let (Some(made), Some(short), Some(instance)) = (made, event.short_address, event.instance_number) else { return };
         let now_ms = self.seams.clock.monotonic_ms();
+        let (device, keys) = ((event.registry_adapter_id, short), self.seams.keys.key_rooms());
+        self.a_key_was_touched((device, instance), &keys, now_ms);
         self.end_the_choice_in_time(now_ms);
         if event.is_left_to_others() || self.hushed.takes(self.store.is_choosing_a_key(), event, now_ms) {
             return;
         }
-        let device = (event.registry_adapter_id, short);
-        for (key, room) in self.seams.keys.key_rooms() {
+        for (key, room) in keys {
             if is_pressed_by((&key, &room), device, instance, made) {
                 self.press(key, room, made);
             }
@@ -95,6 +104,9 @@ impl Executor {
     }
 
     pub(crate) fn on_state(&mut self, event: &RuntimeStateChangedEvent) {
+        if event.commit_dimensions.level {
+            self.the_light_moved(event);
+        }
         let ours = event.commit_source == RuntimeSource::Rooms || event.commit_source.reads_the_gear();
         if !ours && event.commit_dimensions.level {
             self.asked.forget(Lights::Lamps(LampSet::of_adapter(event.adapter_id, event.virtual_lamps.mask())));
@@ -114,14 +126,24 @@ impl Executor {
     }
 
     pub(crate) fn ask(&mut self, correlation_id: u64, asked: &RoomLightCommand) {
+        let (room_id, verb) = (asked.room_id, asked.verb);
+        if verb.is_of_the_night() {
+            return self.turn_the_night_by(NightCause::Rule, KeyRoom { room_id, verb });
+        }
         let of_a_rule = rules_chain_depth(correlation_id).map(|_| correlation_id);
-        if let Some(seen) = self.look(asked.room_id) {
-            self.switch(asked.verb, &seen, of_a_rule);
-            self.passes.hurry(asked.room_id);
+        if let Some(seen) = self.look(room_id) {
+            self.switch(verb, &seen, of_a_rule);
+            self.passes.hurry(room_id);
+            self.a_rule_moved_the_room(room_id);
         }
     }
 
-    pub(crate) fn stop_changed_rooms(&mut self, before: &Rooms) {
+    pub(crate) fn follow_the_table(&mut self, before: &Rooms) {
+        self.stop_changed_rooms(before);
+        self.follow_the_rooms();
+    }
+
+    fn stop_changed_rooms(&mut self, before: &Rooms) {
         let (table, lamps) = (self.store.rooms_table(), self.lamps.room_lamps());
         let is_as_before = |room| RoomLight::of(&table.rooms, room, &lamps) == RoomLight::of(before, room, &lamps);
         self.passes.keep(is_as_before);
@@ -142,18 +164,24 @@ impl Executor {
     pub(crate) fn on_time(&mut self) {
         let now_ms = self.seams.clock.monotonic_ms();
         self.end_the_choice_in_time(now_ms);
-        if self.wait().is_some() && !self.seams.sight.is_the_wire_ours() {
+        if self.is_moving_the_light() && !self.seams.sight.is_the_wire_ours() {
             self.passes.stop_all();
             self.holds.stop_all();
         }
+        self.keep_the_night(now_ms);
         self.send_what_is_due(now_ms);
+    }
+
+    fn is_moving_the_light(&self) -> bool {
+        !self.holds.is_idle() || self.passes.next_at_ms().is_some()
     }
 
     pub(crate) fn wait(&self) -> Option<Duration> {
         let turn_ms = if self.turn.steps_left == 0 { self.turn.ends_at_ms } else { 0 };
         let dim = (!self.holds.is_idle()).then_some(turn_ms);
         let step = self.passes.next_at_ms().map(|at_ms| at_ms.max(turn_ms));
-        let at_ms = step.into_iter().chain(dim).chain(self.choice_ends_at_ms).min()?;
+        let of_the_night = self.next_look_at_ms().into_iter().chain(self.next_ask_at_ms());
+        let at_ms = step.into_iter().chain(dim).chain(self.choice_ends_at_ms).chain(of_the_night).min()?;
         Some(Duration::from_millis(at_ms.saturating_sub(self.seams.clock.monotonic_ms()).min(LONGEST_WAIT_MS)))
     }
 
@@ -171,6 +199,8 @@ impl Executor {
             self.send_step(&step, now_ms);
         } else if let Some(dim) = self.holds.next() {
             self.send_dim(&dim);
+        } else if let Some(read) = self.ask_the_next_lamp(now_ms) {
+            publish_or_drop(&self.publisher, BusChannel::Commands, self.frame(None, read), "rooms-ask");
         } else {
             return false;
         }
@@ -188,16 +218,22 @@ impl Executor {
     }
 
     fn press(&mut self, key: KeyAddress, room: KeyRoom, made: ButtonEvent) {
+        if room.verb.is_of_the_night() {
+            return self.turn_the_night_by(NightCause::Key(key), room);
+        }
         let Some(seen) = self.look(room.room_id) else { return };
         match (room.verb, made) {
             (RoomVerb::DimAlternate, ButtonEvent::LongPressStop) => self.holds.let_go(&key),
             (RoomVerb::DimAlternate, ButtonEvent::LongPressRepeat) if self.holds.is_held(&key, seen.now_ms) => self.keep_dimming(&key, &seen),
             (RoomVerb::DimAlternate, _) => self.start_dimming(key, &seen),
-            (verb, _) => self.switch(verb, &seen, None),
+            (verb, _) => {
+                let way = self.switch(verb, &seen, None);
+                self.a_key_moved_the_room(&key, &seen, way);
+            }
         }
     }
 
-    fn switch(&mut self, verb: RoomVerb, seen: &Seen, cause: Option<u64>) {
+    fn switch(&mut self, verb: RoomVerb, seen: &Seen, cause: Option<u64>) -> Way {
         let running = self.passes.running(seen.room);
         let way = match verb {
             RoomVerb::Off => Way::OffInAnyCase,
@@ -205,21 +241,26 @@ impl Executor {
             _ => Way::On,
         };
         if verb != RoomVerb::Toggle && running == Some(way) {
-            return;
+            return way;
         }
         let commands = match way {
-            Way::On => seen.light.turned_on(COLUMN, &seen.sight),
+            Way::On => self.lit_up(verb, seen),
             Way::OffInAnyCase => seen.light.turned_off_in_any_case(&seen.sight),
             Way::Off => seen.light.turned_off(&seen.sight),
         };
         self.holds.stop(seen.room);
         self.passes.begin(seen.room, (way, cause), commands, seen.now_ms);
+        way
+    }
+
+    fn lit_up(&self, verb: RoomVerb, seen: &Seen) -> Vec<TimedCommand> {
+        seen.light.turned_on(self.column(&seen.light, seen.room, verb), &seen.sight)
     }
 
     fn start_dimming(&mut self, key: KeyAddress, seen: &Seen) {
         self.holds.begin(key, seen.is_lit(), seen.now_ms);
         if !seen.is_lit() {
-            self.passes.begin(seen.room, (Way::On, None), seen.light.turned_on(COLUMN, &seen.sight), seen.now_ms);
+            self.passes.begin(seen.room, (Way::On, None), self.lit_up(RoomVerb::DimAlternate, seen), seen.now_ms);
         }
         if self.passes.running(seen.room) == Some(Way::On) {
             self.passes.hurry(seen.room);
@@ -261,6 +302,12 @@ impl Executor {
             "rooms",
         );
         sent.queued
+    }
+
+    fn require_event(&self, event: impl Into<BusEventPayload>) -> bool {
+        let envelope = event_envelope(SOURCE_ID_UNSPECIFIED, CORRELATION_NONE, self.seams.bus_id.0, Some(Origin::Rooms), event);
+        let (frame, waits) = (BusFrame::event(envelope), &REQUIRED_PUBLISH_BACKOFF_MS);
+        publish_required(&self.publisher, BusChannel::Events, frame, waits, PUBLISH_BUDGET_MS, "rooms-event").queued
     }
 
     fn lights_of(&self, target: RoomTarget) -> (Lights, u32) {

@@ -20,9 +20,11 @@ use dali2rust_platform::dali::DaliTransport;
 use dali2rust_platform::net::NetworkLink;
 use dali2rust_platform::slice_store::SliceStore;
 use dali2rust_test_support::{MockNetworkLink, SkippingClock};
+use network_time::NetworkTime;
 
 pub mod button_wire;
 pub mod held_flash;
+pub mod network_time;
 pub mod other_controller;
 pub(crate) mod served_stack;
 pub mod steps;
@@ -90,6 +92,7 @@ pub struct DaliWorld {
     pub cluster: Option<steps::cluster_steps::ClusterRig>,
     pub button_storage: held_flash::ButtonStorage,
     pub clock: Arc<SkippingClock>,
+    pub network_time: Arc<NetworkTime>,
     pub button: Option<steps::button_steps::ButtonRig>,
     pub button_wire: Option<Arc<Mutex<button_wire::ButtonWire>>>,
     pub others: BTreeMap<String, other_controller::OtherController>,
@@ -109,9 +112,15 @@ pub struct TestResponse {
 
 impl DaliWorld {
     fn new() -> Self {
+        let mut world = Self::without_a_server();
+        world.start_test_server();
+        world
+    }
+
+    fn without_a_server() -> Self {
         let dali_mock = MockDaliTransport::new();
         let (mock_unblock_flag, mock_held_send) = (dali_mock.get_unblock_flag(), dali_mock.held_send());
-        let mut world = Self {
+        Self {
             server_port: 0,
             pinned_port: None,
             stack: None,
@@ -141,14 +150,13 @@ impl DaliWorld {
             cluster: None,
             button_storage: held_flash::ButtonStorage::default(),
             clock: Arc::default(),
+            network_time: Arc::default(),
             button: None,
             button_wire: None,
             others: BTreeMap::new(),
             turned_away: None,
             keypads: Vec::new(),
-        };
-        world.start_test_server();
-        world
+        }
     }
 
     fn start_test_server(&mut self) {
@@ -259,6 +267,7 @@ impl DaliWorld {
             display_panel: Some(display_panel),
             button_flash: Some(self.button_storage.flash()),
             clock: Some(Arc::clone(&self.clock) as _),
+            wall_clock: Some(self.network_time.read_by(&self.clock)),
             cluster: self.cluster.as_ref().map(steps::cluster_steps::ClusterRig::composition),
         }
     }

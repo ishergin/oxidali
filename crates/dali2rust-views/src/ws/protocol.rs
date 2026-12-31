@@ -25,6 +25,7 @@ pub enum Channel {
     Logs,
     Health,
     Cluster,
+    Rooms,
 }
 
 pub const V1_CHANNELS: &[Channel] = &[
@@ -42,6 +43,7 @@ pub const V1_CHANNELS: &[Channel] = &[
     Channel::Logs,
     Channel::Health,
     Channel::Cluster,
+    Channel::Rooms,
 ];
 
 impl Channel {
@@ -61,6 +63,7 @@ impl Channel {
             Self::Logs => "logs",
             Self::Health => "health",
             Self::Cluster => "cluster",
+            Self::Rooms => "rooms",
         }
     }
 
@@ -328,6 +331,7 @@ mod tests {
                 "logs",
                 "health",
                 "cluster",
+                "rooms",
             ]
         );
     }

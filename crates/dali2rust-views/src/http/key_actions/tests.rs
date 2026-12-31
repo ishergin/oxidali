@@ -132,7 +132,7 @@ fn a_room_and_what_the_save_says_about_it_are_read() {
         let led = KeySave { room: Some(room), replace: true, node: Some(3), without_controller: WithoutController::AsItWas, action: None };
         let body = json!({ "room": { "room_id": 2, "verb": name }, "replace": true, "node": 3 });
         assert_eq!(of(body, gesture), Ok(led), "{name}");
-        let shown = KeyRoomDto { room_id: 2, verb };
+        let shown = KeyRoomDto { room_id: Some(2), verb };
         assert_eq!(serde_json::to_value(shown).expect("json"), json!({ "room_id": 2, "verb": name }));
     }
     let refused = [
@@ -227,7 +227,7 @@ fn widest_row() -> KeyDto {
         instance: 31,
         gesture: KeyGesture::from(ButtonEvent::LongPressRepeat).name(),
         action: Some(action),
-        room: Some(KeyRoomDto { room_id: 32, verb: RoomVerb::UsualOn }),
+        room: Some(KeyRoomDto { room_id: Some(32), verb: RoomVerb::UsualOn }),
         events_ready: false,
         without_controller: Some(WithoutControllerDto { same: false, simpler: false, outdated: false, unknown_lamp: false, action: Some(alone) }),
         rules: vec!["x".repeat(48); 2],

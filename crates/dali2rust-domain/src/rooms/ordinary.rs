@@ -1,13 +1,44 @@
-use dali2rust_contracts::msg::RoomVerb;
+use dali2rust_contracts::msg::{KeyRoom, RoomVerb};
 
-use super::{OffOrder, Room, RoomRow};
+use super::{OffOrder, Room, RoomRow, Rooms, WHOLE_HOUSE};
 use crate::key_actions::{KeyAction, KeyCommands, KeyEffect, KeyStep, KeyTarget, KeyVerb, MAX_KEY_STEPS, MAX_KEY_TARGETS};
 
 const TAKES: usize = if MAX_KEY_STEPS < MAX_KEY_TARGETS { MAX_KEY_STEPS } else { MAX_KEY_TARGETS };
+const SHORTEST_WAIT_MS: u16 = 1;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NoOrdinaryAction {
+    NoSuchRoom,
+    NothingToDo,
+}
+
+impl Rooms {
+    pub fn ordinary_action(&self, led: &KeyRoom) -> Result<KeyAction, NoOrdinaryAction> {
+        if led.room_id == WHOLE_HOUSE {
+            return Ok(if led.verb == RoomVerb::GoodNight { everything_goes_out() } else { does_nothing() });
+        }
+        let room = self.room(led.room_id).ok_or(NoOrdinaryAction::NoSuchRoom)?;
+        room.ordinary_action(led.verb).ok_or(NoOrdinaryAction::NothingToDo)
+    }
+}
 
 impl Room {
     #[must_use]
     pub fn ordinary_action(&self, verb: RoomVerb) -> Option<KeyAction> {
+        match verb {
+            RoomVerb::GoodMorning => Some(does_nothing()),
+            RoomVerb::GoodNight if self.rows.is_empty() => None,
+            RoomVerb::GoodNight => self.without_nightlights().ordinary_light(RoomVerb::Off).or_else(|| Some(does_nothing())),
+            light => self.ordinary_light(light),
+        }
+    }
+
+    fn without_nightlights(&self) -> Self {
+        let rows = self.rows.iter().filter(|row| !row.is_nightlight).cloned().collect();
+        Self { rows, ..self.clone() }
+    }
+
+    fn ordinary_light(&self, verb: RoomVerb) -> Option<KeyAction> {
         let rows = self.rows_a_key_takes();
         let lights: Vec<KeyStep> = rows.iter().filter_map(|row| Some(step(row, KeyVerb::Level(row.usual?)))).collect();
         let first = rows.iter().find(|row| row.usual.is_some()).map(|row| KeyTarget::from(row.target));
@@ -16,6 +47,7 @@ impl Room {
             goes_out.reverse();
         }
         match verb {
+            RoomVerb::GoodNight | RoomVerb::GoodMorning => None,
             RoomVerb::Off => (!goes_out.is_empty()).then(|| commands(None, goes_out, Vec::new())),
             RoomVerb::DimAlternate => (!rows.is_empty()).then(|| dims(&rows)),
             RoomVerb::On | RoomVerb::UsualOn => first.map(|_| commands(None, lights, Vec::new())),
@@ -37,6 +69,14 @@ const fn commands(depends_on: Option<KeyTarget>, lit: Vec<KeyStep>, dark: Vec<Ke
     KeyAction { targets: Vec::new(), effect: KeyEffect::Commands(KeyCommands { depends_on, lit, dark, repeats: false }) }
 }
 
+const fn everything_goes_out() -> KeyAction {
+    KeyAction { targets: Vec::new(), effect: KeyEffect::AllOff }
+}
+
+fn does_nothing() -> KeyAction {
+    commands(None, vec![KeyStep::Wait(SHORTEST_WAIT_MS)], Vec::new())
+}
+
 fn dims(rows: &[&RoomRow]) -> KeyAction {
     KeyAction { targets: rows.iter().map(|row| row.target.into()).collect(), effect: KeyEffect::Dim }
 }
@@ -45,6 +85,7 @@ fn dims(rows: &[&RoomRow]) -> KeyAction {
 mod tests {
     use super::*;
     use crate::dali::dev103::ButtonEvent;
+    use crate::key_actions::standin::standin_of;
     use crate::rooms::RoomTarget;
 
     const VERBS: [RoomVerb; 5] = [RoomVerb::Toggle, RoomVerb::On, RoomVerb::Off, RoomVerb::UsualOn, RoomVerb::DimAlternate];
@@ -55,6 +96,7 @@ mod tests {
             usual: *usual,
             night: None,
             pause_ms: None,
+            is_nightlight: false,
         };
         Room { rows: rows.iter().map(row).collect(), ..Room::named("Hall") }
     }
@@ -103,5 +145,28 @@ mod tests {
         let goes_out = many.ordinary_action(RoomVerb::Off).expect("the first of them go out");
         assert_eq!(goes_out.every_target().count(), TAKES);
         assert!(many.ordinary_action(RoomVerb::DimAlternate).is_some());
+    }
+
+    #[test]
+    fn a_good_night_puts_out_all_but_the_nightlights_and_a_good_morning_sends_nothing() {
+        let mut hall = room(&[(1, Some(9)), (2, None), (3, Some(40))]);
+        hall.rows[1].is_nightlight = true;
+        let goes_out = commands(None, vec![told(3, KeyVerb::Off), told(1, KeyVerb::Off)], Vec::new());
+        assert_eq!(hall.ordinary_action(RoomVerb::GoodNight), Some(goes_out));
+        let morning = hall.ordinary_action(RoomVerb::GoodMorning).expect("an action");
+        assert_eq!((morning.check(ButtonEvent::ShortPress.into()), morning.every_target().count()), (Ok(()), 0));
+        assert_eq!(room(&[]).ordinary_action(RoomVerb::GoodNight), None);
+        hall.rows.retain(|row| row.is_nightlight);
+        assert_eq!(hall.ordinary_action(RoomVerb::GoodNight), Some(does_nothing()));
+        assert_eq!(standin_of(&morning, &|_| None), None, "a button has nothing to do by itself");
+    }
+
+    #[test]
+    fn the_whole_house_has_an_ordinary_action_only_for_the_night() {
+        let rooms = Rooms::default();
+        let of = |verb| rooms.ordinary_action(&KeyRoom { room_id: WHOLE_HOUSE, verb });
+        assert_eq!(of(RoomVerb::GoodNight), Ok(everything_goes_out()));
+        assert_eq!(of(RoomVerb::GoodMorning), Ok(does_nothing()));
+        assert_eq!(rooms.ordinary_action(&KeyRoom { room_id: 1, verb: RoomVerb::Off }), Err(NoOrdinaryAction::NoSuchRoom));
     }
 }

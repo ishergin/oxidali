@@ -44,6 +44,13 @@ pub enum PassOutcome {
     RoleMoved,
 }
 
+impl PassOutcome {
+    #[must_use]
+    pub const fn has_reached_the_peer(&self) -> bool {
+        matches!(self, Self::UpToDate | Self::Pulled(_) | Self::NotLanded | Self::Idle)
+    }
+}
+
 pub const MANIFEST_PATH: &str = "/api/v1/config/slices";
 
 #[must_use]
@@ -211,6 +218,7 @@ use dali2rust_views::http::redundancy_state::{
 use dali2rust_platform::liveness::monotonic_ms;
 
 use super::hand_set::{HandSetLevels, HandSetPorts};
+use super::peer_night::PeerNight;
 use super::pair_edits::Landing;
 use super::peer_wake::{should_wake, PersistedConfigMark, PEER_WAKE_PATH, PEER_WAKE_QUIET_MS};
 use super::telling::Telling;
@@ -673,6 +681,7 @@ dali2rust_contracts::dispatch_bus_events! {
     },
     DaliSettingsChangedEvent(_body) => turn.pull = true,
     ConfigSlicePersistedEvent(_body) => {},
+    NightChangedEvent(_body) => {},
 }
 
 pub fn wake_peer_when_quiet(deps: &ReplicationDeps, now_ms: u32) -> Duration {
@@ -718,12 +727,14 @@ fn replication_loop(ev_rx: &BusSubscriberRx, deps: &ReplicationDeps) {
     let mut turn = Turn { pull: true, woken: false };
     let mut telling = Telling::default();
     let mut hand_set = HandSetLevels::default();
+    let mut night = PeerNight::default();
     let mut pulled_ms = monotonic_ms();
     loop {
         if turn.pull {
             pulled_ms = monotonic_ms();
             let outcome = run_pass(deps);
             hand_set.follow(deps, &outcome);
+            night.follow(deps, &outcome);
             log_outcome(outcome);
         }
         if turn.woken {
@@ -731,9 +742,11 @@ fn replication_loop(ev_rx: &BusSubscriberRx, deps: &ReplicationDeps) {
         }
         deps.persisted.edits.save_what_was_not();
         let now_ms = monotonic_ms();
+        night.has_turned(deps, now_ms);
         let wait = wake_peer_when_quiet(deps, now_ms);
         let wait = telling.tell_the_peer(deps, now_ms).map_or(wait, |told| told.min(wait));
-        let sooner = hand_set.step(deps, now_ms).filter(|sooner| *sooner < wait);
+        let steps = [hand_set.step(deps, now_ms), night.step(deps, now_ms)];
+        let sooner = steps.into_iter().flatten().min().filter(|sooner| *sooner < wait);
         let is_due = sooner.map(|_| now_ms.wrapping_sub(pulled_ms) >= PERIOD_MS);
         let Some(next) = next_turn(ev_rx, deps, sooner.unwrap_or(wait), is_due) else {
             return;

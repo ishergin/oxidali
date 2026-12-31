@@ -54,6 +54,7 @@ pub use kinds::{
     CommissioningStep, IdentifyMechanism, InitialiseScope, InputDeviceLifecycleKind,
     InputEventKind, ManualConfigSource, MessageKind, ObservedFrameWidth, ObservedKind,
     OperationStatus, OperationType, OperationWorkerSignal, Origin, PowerState, ProbeAudience, RoomVerb, RuntimeSource,
+    NightMarks, NightScope,
 };
 pub use state::{
     ButtonIdentity, ButtonPresence, ButtonReadout, CapabilityFlags, ColorValue, Dt6ReadSnapshot, Dt7ReadSnapshot, Dt7SwitchingWrite, ExtendedVersionEntry, FailureStatus, Level,
@@ -134,6 +135,7 @@ pub use commands::DaliBusHealthProbeCommand;
 pub use commands::{
     ClusterLampsExecuteCommand, ClusterLampsUpdateCommand, ClusterPlacementUpdateCommand, DaliGroupPresenceProbeCommand, DaliLampPowerReadCommand, KeyIndicatorCommitCommand, KeyOwnStateSetCommand,
     RoomCommitCommand, RoomDeleteCommand, RoomKeyChoiceCommand, RoomKeysForgetCommand, RoomLightCommand, RoomStageCommand,
+    NightAdoptCommand, NightSettingsSetCommand, NightTurnCommand,
     HomeAssistantDeviceMovedCommand,
 };
 pub use commands::DaliStopFadeCommand;
@@ -154,7 +156,7 @@ pub use commands::{
 };
 pub use events::{
     ClusterCommandHintEvent, ClusterInputEventObservedEvent, ClusterLampsCommittedEvent, ClusterLampsProgressEvent,
-    ClusterRelayOutcomeEvent, ClusterSettingsChangedEvent, ClusterStateChangedEvent, DaliGroupPresenceProbedEvent, DaliLampPowerReadEvent, KeyIndicatorChangedEvent,
+    ClusterRelayOutcomeEvent, ClusterSettingsChangedEvent, ClusterStateChangedEvent, DaliGroupPresenceProbedEvent, DaliLampPowerReadEvent, KeyIndicatorChangedEvent, NightChangedEvent,
     DaliStopFadeAppliedEvent,
 };
 pub use events::DaliSettingsChangedEvent;

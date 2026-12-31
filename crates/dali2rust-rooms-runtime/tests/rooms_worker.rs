@@ -58,6 +58,7 @@ fn room_with(name: &str, lamps: &[u8]) -> Room {
         usual: Some(200),
         night: None,
         pause_ms: None,
+        is_nightlight: false,
     };
     Room { rows: lamps.iter().map(row).collect(), ..Room::named(name) }
 }

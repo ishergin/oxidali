@@ -45,6 +45,7 @@ pub mod key_actions;
 pub mod key_indicators;
 pub mod relay_answer;
 pub mod rooms_state;
+pub mod night_state;
 
 pub use adapter_state::{
     AdapterDto, AdapterHttpState, AdapterHttpStateBridge, AdapterLimitsDto,

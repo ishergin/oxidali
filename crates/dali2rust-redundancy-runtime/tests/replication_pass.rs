@@ -181,7 +181,7 @@ fn rig_serving(
             counters: Arc::new(ReplicationCounters::default()),
             persisted: Arc::new(PersistedConfigMark::default()),
             ledger: ReplicationLedger::default(),
-            hand_set: Arc::new(support::hand_set::Scheduler::default()).ports(),
+            hand_set: Arc::new(support::hand_set::Scheduler::default()).ports(Arc::new(support::peer_night::NightHere::default())),
         },
         peer,
         sink,

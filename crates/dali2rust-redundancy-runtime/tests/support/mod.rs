@@ -1,6 +1,7 @@
 #![allow(dead_code, reason = "Shared across several test binaries; each uses a subset")]
 
 pub mod hand_set;
+pub mod peer_night;
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -16,10 +17,11 @@ use dali2rust_platform::http_fetch::{FetchBounds, FetchError, FetchRequest, Fetc
 use dali2rust_platform::slice_store::{SliceKey, SliceStore};
 use dali2rust_redundancy_runtime::{
     OwnWritesPort, PersistedConfigMark, PulledSlice, ReplicationCounters, ReplicationDeps, ReplicationLedger,
-    ReplicationSink, SliceDigest, WakeOnPersistSliceStore, HCL_HOLDS_PATH, PEER_WAKE_PATH,
+    ReplicationSink, SliceDigest, WakeOnPersistSliceStore, HCL_HOLDS_PATH, NIGHT_PATH, PEER_WAKE_PATH,
 };
 use dali2rust_test_support::write_slice;
 use hand_set::Scheduler;
+use peer_night::NightHere;
 use dali2rust_views::http::config_transfer::{SliceManifestEntry, SliceVersion};
 use dali2rust_views::http::redundancy_state::{RefusalReason, RefusedSliceDto};
 
@@ -32,7 +34,7 @@ pub const KEYS: [SliceKey; 6] = [
     SliceKey::Rules { bank: 1 },
 ];
 
-const COMMANDS: &[&str] = &["RegistrySliceReloadCommand", "HclOverrideHoldCommand", "HclOverrideClearCommand"];
+const COMMANDS: &[&str] = &["RegistrySliceReloadCommand", "HclOverrideHoldCommand", "HclOverrideClearCommand", "NightAdoptCommand"];
 const MANIFEST: &str = "/api/v1/config/slices";
 
 pub fn key_of(name: &str) -> Option<SliceKey> {
@@ -203,6 +205,7 @@ impl HttpFetch for Link {
             MANIFEST => Some(serde_json::to_vec(&self.manifest_of(&peer)).expect("manifest")),
             "/api/v1/redundancy" => Some(self.redundancy_of(&peer)),
             HCL_HOLDS_PATH => (!self.speaks_the_old_firmware.load(Ordering::Relaxed)).then(|| peer.scheduler.told()),
+            NIGHT_PATH => (!self.speaks_the_old_firmware.load(Ordering::Relaxed)).then(|| peer.night.told()),
             path => path.strip_prefix(MANIFEST).and_then(|name| self.body(&peer, name.trim_start_matches('/'))),
         };
         let status = if body.is_some() { 200 } else { 404 };
@@ -219,6 +222,7 @@ pub struct Board {
     pub sink: Arc<Flash>,
     pub deps: ReplicationDeps,
     pub scheduler: Arc<Scheduler>,
+    pub night: Arc<NightHere>,
     commands: Mutex<BusSubscriberRx>,
     _host: BusHost,
 }
@@ -226,7 +230,7 @@ pub struct Board {
 impl Board {
     pub fn boot(standby: bool, active: bool, flash: Arc<InMemorySliceStore>) -> Arc<Self> {
         let (host, publisher, commands) = BusHost::spawn(BusConfig::default(), |reg| reg.subscribe_commands(64, COMMANDS));
-        let scheduler = Arc::new(Scheduler::default());
+        let (scheduler, night) = (Arc::new(Scheduler::default()), Arc::new(NightHere::default()));
         let unit = Arc::new(Unit {
             active: AtomicBool::new(active),
             enabled: AtomicBool::new(true),
@@ -251,9 +255,9 @@ impl Board {
             counters: Arc::new(ReplicationCounters::default()),
             persisted: Arc::clone(&mark),
             ledger: ReplicationLedger::default(),
-            hand_set: scheduler.ports(),
+            hand_set: scheduler.ports(Arc::clone(&night) as _),
         };
-        Arc::new(Self { unit, flash, store, mark, link, sink, deps, scheduler, commands: Mutex::new(commands), _host: host })
+        Arc::new(Self { unit, flash, store, mark, link, sink, deps, scheduler, night, commands: Mutex::new(commands), _host: host })
     }
 
     fn manifest(&self) -> Vec<SliceManifestEntry> {
@@ -267,6 +271,11 @@ impl Board {
 
     pub fn scheduler_misses(&self, commands: usize) {
         self.commands_go_out(commands, |_| ());
+    }
+
+    pub fn the_night_hears(&self, commands: usize) {
+        let leads = self.unit.active.load(Ordering::Relaxed);
+        self.commands_go_out(commands, |command| self.night.hears(command, leads));
     }
 
     fn commands_go_out(&self, commands: usize, done: impl Fn(&BusCommandPayload)) {

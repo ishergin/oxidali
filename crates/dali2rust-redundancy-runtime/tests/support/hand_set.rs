@@ -3,6 +3,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 
 use dali2rust_contracts::msg::{BusCommandPayload, HclAlgorithm, HclOverrideTarget};
 use dali2rust_domain::registry::{HclHoldsPort, HclHoldsRow, HclHoldsView, HclScheduleReadPort, HclScheduleView};
+use dali2rust_domain::rooms::night::NightReadPort;
 use dali2rust_platform::wall_clock::{LocalCivilTime, TimeError, TimeSource, WallClock};
 use dali2rust_redundancy_runtime::HandSetPorts;
 use dali2rust_views::http::hcl_state::hcl_holds_dto;
@@ -16,8 +17,8 @@ pub struct Scheduler {
 }
 
 impl Scheduler {
-    pub fn ports(self: &Arc<Self>) -> HandSetPorts {
-        HandSetPorts { clock: Arc::clone(self) as _, schedules: Arc::clone(self) as _, holds: Arc::clone(self) as _ }
+    pub fn ports(self: &Arc<Self>, night: Arc<dyn NightReadPort>) -> HandSetPorts {
+        HandSetPorts { clock: Arc::clone(self) as _, schedules: Arc::clone(self) as _, holds: Arc::clone(self) as _, night }
     }
 
     pub fn runs(&self, today: u16, schedules: &[&'static str]) {

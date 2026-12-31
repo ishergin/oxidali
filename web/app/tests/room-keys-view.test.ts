@@ -106,7 +106,7 @@ test('a room without keys says why', () => {
   assert.match(emptyText(hall, { ...wall, all: [] }), /No button is known yet/)
 })
 
-const light = (target: RoomRowRead['target'], usual: number | null): RoomRowRead => ({ target, usual, night: null, pause_ms: null, missing: false, elsewhere: [] })
+const light = (target: RoomRowRead['target'], usual: number | null): RoomRowRead => ({ target, usual, night: null, pause_ms: null, nightlight: false, missing: false, elsewhere: [] })
 const lamp = (id: number) => ({ scope: 'virtual_lamp' as const, adapter_id: 0, id })
 
 test('a button holds eight lights of a room, those that come on first, and no channel', () => {

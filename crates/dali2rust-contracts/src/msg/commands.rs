@@ -12,6 +12,7 @@ use super::kinds::{
     HclAlgorithm,
     HclLevelMode,
     HclTargetScope, HclTimeRef, InitialiseScope, LevelPreset, MemoryBankReadPreset, OperationType, PowerState, ProbeAudience, RoomVerb, StepKind,
+    NightMarks, NightScope,
     RuntimeSource,
 };
 use super::payload_macros::declare_bus_payloads;
@@ -1805,6 +1806,49 @@ declare_bus_payloads! {
     }
     budget = RoomKeysForgetCommand {
         room_id: u8::MAX,
+    };
+
+    pub struct NightSettingsSetCommand {
+        pub not_before: u16,
+        pub at_latest: u16,
+        pub until_weekday: u16,
+        pub until_weekend: u16,
+        pub dark_minutes: u8,
+        pub quiet_minutes: u8,
+        pub asks_lamps: bool,
+        pub seen_revision: u32,
+    }
+    budget = NightSettingsSetCommand {
+        not_before: u16::MAX,
+        at_latest: u16::MAX,
+        until_weekday: u16::MAX,
+        until_weekend: u16::MAX,
+        dark_minutes: u8::MAX,
+        quiet_minutes: u8::MAX,
+        asks_lamps: true,
+        seen_revision: u32::MAX,
+    };
+
+    pub struct NightTurnCommand {
+        pub begins: bool,
+        pub scope: NightScope,
+    }
+    budget = NightTurnCommand {
+        begins: true,
+        scope: NightScope::Rooms(u32::MAX),
+    };
+
+    pub struct NightAdoptCommand {
+        pub begun: NightMarks,
+        pub usual_till_evening: u32,
+        pub waits_for_dark: NightMarks,
+        pub is_over: NightMarks,
+    }
+    budget = NightAdoptCommand {
+        begun: NightMarks { house: true, rooms: u32::MAX },
+        usual_till_evening: u32::MAX,
+        waits_for_dark: NightMarks { house: true, rooms: u32::MAX },
+        is_over: NightMarks { house: true, rooms: u32::MAX },
     };
 }
 

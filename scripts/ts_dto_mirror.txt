@@ -117,6 +117,8 @@ MemoryIdentityAttributesDto AttributeSection
 MemoryLuminaireAttributesDto MemoryLuminaire
 MemoryProfileAttributesDto AttributeSection
 MqttBridgeDto MqttBridgeCounters
+NightHoursDto NightHours
+NightKeyDto NightKey
 ObservedValueDto ObservedValue
 OperationGroupApplyOutcomeView GroupApplyOutcome
 OperationPolicyApplyOutcomeView PolicyApplyOutcome

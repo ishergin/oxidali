@@ -3,6 +3,7 @@ use std::sync::Arc;
 use dali2rust_api::confirmation_bridge::PendingConfirmationSlots;
 use dali2rust_api::http::app::{AppBuilder, RouteKey};
 use dali2rust_api::http::dispatcher::{ApiBusContext, CorrelationIdAllocator};
+use dali2rust_api::http::handlers::night::{NightHandler, NightRoute};
 use dali2rust_api::http::handlers::rooms::{RoomsHandler, RoomsRoute};
 use dali2rust_api::http::handler::ApiHandler;
 use dali2rust_api::http::handlers::adapters::{
@@ -348,7 +349,7 @@ pub(super) fn build_app_router(
     let builder = wire_input_devices(builder, bus, registry, &op_read);
     let builder = wire_input_device_keys(builder, bus, registry, &parts.rules.keys);
     let builder = wire_rules(builder, bus, &parts.rules);
-    let builder = wire_rooms(builder, bus, &parts.rooms);
+    let builder = wire_night(wire_rooms(builder, bus, &parts.rooms), bus, &parts.rooms);
     let builder = wire_settings_and_lamps(builder, bus, registry, (&redundancy_read, &presence));
     let builder = wire_cluster_records(builder, bus, &registry.cluster, (&cluster_info, &relay, &cluster_lamps));
     let builder = wire_cluster_lamp_commands(builder, bus, registry, (&cluster_info, &cluster_lamps));
@@ -762,6 +763,20 @@ const ROOMS_ROUTES: [(RouteKey, RoomsRoute); 7] = [
     (RouteKey::RoomKeyChoicePut, RoomsRoute::KeyChoiceBegin),
     (RouteKey::RoomKeyChoiceDelete, RoomsRoute::KeyChoiceEnd),
 ];
+
+const NIGHT_ROUTES: [(RouteKey, NightRoute); 5] = [
+    (RouteKey::NightGet, NightRoute::Get),
+    (RouteKey::NightPut, NightRoute::Put),
+    (RouteKey::NightBegin, NightRoute::Begin),
+    (RouteKey::NightEnd, NightRoute::End),
+    (RouteKey::RedundancyNight, NightRoute::ForThePeer),
+];
+
+#[inline(never)]
+fn wire_night(builder: AppBuilder, bus: &HttpBusDispatch, state: &RoomsHttpState) -> AppBuilder {
+    let handler = |route| Box::new(NightHandler::new(api_bus_context(bus), state.clone(), route));
+    NIGHT_ROUTES.iter().fold(builder, |builder, (key, route)| builder.with_handler(*key, handler(*route)))
+}
 
 #[inline(never)]
 fn wire_rooms(builder: AppBuilder, bus: &HttpBusDispatch, state: &RoomsHttpState) -> AppBuilder {

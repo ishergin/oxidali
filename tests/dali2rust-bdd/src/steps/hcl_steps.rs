@@ -154,8 +154,8 @@ async fn then_schedule_is_gone(world: &mut DaliWorld, schedule_id: String) {
     );
 }
 
-const SCENARIO_MIDNIGHT_UNIX_MS: u64 = 1_782_259_200_000;
-const MS_PER_MINUTE: u64 = 60_000;
+pub(crate) const SCENARIO_MIDNIGHT_UNIX_MS: u64 = 1_782_259_200_000;
+pub(crate) const MS_PER_MINUTE: u64 = 60_000;
 
 pub(super) fn scenario_time(minutes_since_midnight: u64) -> serde_json::Value {
     let mut time = scenario_clock(minutes_since_midnight);
@@ -237,7 +237,7 @@ async fn given_clock_reads(world: &mut DaliWorld, minutes: u64) {
     set_clock(world, minutes);
 }
 
-// HCL-051 HCL-053 HCL-061 HCL-064 HCL-060 HCL-077 RULE-060 RULE-062 CLU-100 HCL-083 RED-077 RED-100
+// HCL-051 HCL-053 HCL-061 HCL-064 HCL-060 HCL-077 RULE-060 RULE-062 CLU-100 HCL-083 RED-077 RED-100 NIGHT-075
 #[when(regex = r"^the scheduler has run (\d+) more ticks$")]
 async fn when_scheduler_ticks(world: &mut DaliWorld, count: u64) {
     let port = world.server_port();
@@ -277,7 +277,7 @@ async fn then_no_frames(world: &mut DaliWorld) {
     assert!(frames.is_empty(), "unexpected DALI traffic: {frames:#06x?}");
 }
 
-// HCL-060 HCL-061
+// HCL-060 HCL-061 NIGHT-075
 #[then("no arc power level should have been driven")]
 async fn then_no_dapc(world: &mut DaliWorld) {
     let dapc: Vec<u16> = sent_frames(world)
@@ -290,7 +290,7 @@ async fn then_no_dapc(world: &mut DaliWorld) {
     );
 }
 
-// HCL-060 HCL-077 HCL-083
+// HCL-060 HCL-077 HCL-083 NIGHT-075
 #[then("some DALI frames should have reached the bus")]
 async fn then_some_frames(world: &mut DaliWorld) {
     assert!(
@@ -299,7 +299,7 @@ async fn then_some_frames(world: &mut DaliWorld) {
     );
 }
 
-// HCL-053 RULE-062
+// HCL-053 RULE-062 NIGHT-075
 #[then(regex = r"^exactly (\d+) arc power levels? should have been driven$")]
 async fn then_dapc_count(world: &mut DaliWorld, expected: usize) {
     let dapc: Vec<u16> = sent_frames(world)

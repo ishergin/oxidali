@@ -302,7 +302,7 @@ export function RoomsScreen() {
       )}
       <p class="hint">
         A light is a lamp, a DALI group or a cluster channel, and it stands in one room. Colour comes from <a href="#/hcl">HCL schedules</a>. A key,
-        a rule and a lamp switched on without a level take the usual column; the night does not begin yet.
+        a rule and a lamp switched on without a level take the “night” column while it is night in the room, and the “usual” one otherwise.
       </p>
       {leaveBar}
     </div>

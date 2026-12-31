@@ -211,6 +211,7 @@ pub(crate) struct RulesWorkerDeps {
     pub slices: Option<Arc<dyn SliceStore>>,
     pub registry: Arc<RegistryStore>,
     pub rooms: Arc<dyn dali2rust_domain::rooms::RoomsReadPort>,
+    pub night: Arc<dyn dali2rust_domain::rooms::night::NightReadPort>,
     pub wall: Arc<dyn dali2rust_platform::wall_clock::WallClock>,
     pub correlation: Arc<dali2rust_bus::CorrelationIdAllocator>,
     pub cluster: dali2rust_rules_runtime::ClusterReader,
@@ -541,20 +542,31 @@ pub(crate) struct ReplicationDepsIn {
 
 impl ReplicationDepsIn {
     fn leads_a_pair(&self) -> bool {
-        let settings = self.redundancy.redundancy_settings_view();
-        let active = self.dali.dali_settings_view().application_active;
-        dali2rust_redundancy_runtime::should_wake(settings.enabled, active, &settings.peer_url)
+        leads_a_pair(self.redundancy.as_ref(), self.dali.as_ref())
     }
 }
 
-type HclClockAndHolds = (Arc<dyn dali2rust_platform::wall_clock::WallClock>, dali2rust_hcl_runtime::SharedOverrideLedger);
+pub(crate) fn leads_a_pair(
+    redundancy: &dyn dali2rust_domain::registry::RedundancySettingsReadPort,
+    dali: &dyn dali2rust_domain::registry::DaliSettingsReadPort,
+) -> bool {
+    let settings = redundancy.redundancy_settings_view();
+    let active = dali.dali_settings_view().application_active;
+    dali2rust_redundancy_runtime::should_wake(settings.enabled, active, &settings.peer_url)
+}
+
+struct LeftBetweenPeers {
+    clock: Arc<dyn dali2rust_platform::wall_clock::WallClock>,
+    overrides: dali2rust_hcl_runtime::SharedOverrideLedger,
+    night: Arc<dyn dali2rust_domain::rooms::night::NightReadPort>,
+}
 
 fn spawn_replication(
     ev_rx: BusSubscriberRx,
     publisher: &BusPublisher,
     bus_id: BusId,
     deps: ReplicationDepsIn,
-    (clock, overrides): HclClockAndHolds,
+    left: LeftBetweenPeers,
 ) -> ReplicationWorker {
     let counters = Arc::new(dali2rust_redundancy_runtime::ReplicationCounters::default());
     let handle = dali2rust_redundancy_runtime::spawn_replication_worker(
@@ -570,9 +582,10 @@ fn spawn_replication(
             persisted: deps.persisted,
             ledger: dali2rust_redundancy_runtime::ReplicationLedger::default(),
             hand_set: dali2rust_redundancy_runtime::HandSetPorts {
-                clock,
+                clock: left.clock,
                 schedules: deps.schedules,
-                holds: Arc::new(dali2rust_hcl_runtime::HclOverrideLedgerRead::new(overrides)),
+                holds: Arc::new(dali2rust_hcl_runtime::HclOverrideLedgerRead::new(left.overrides)),
+                night: left.night,
             },
         },
     );
@@ -734,7 +747,7 @@ fn spawn_periodic_workers(
         operations,
         beats,
     } = inputs;
-    let clock = Arc::clone(&hcl.clock);
+    let (clock, night) = (Arc::clone(&hcl.clock), Arc::clone(&rules_deps.night));
     let leads_a_pair = redundancy.replication.leads_a_pair();
     let hcl = spawn_hcl_worker(channels.hcl_rx, channels.hcl_conf, publisher, bus_id, hcl, beats, leads_a_pair);
     let (poller, poller_counters) = spawn_poller_worker_thread(
@@ -753,8 +766,8 @@ fn spawn_periodic_workers(
     } = spawn_rules((channels.rules_cmd, channels.rules_conf), publisher, bus_id, rules_deps, &hcl, beats);
     let arbitration =
         spawn_arbitration(channels.arbitration_ev, publisher, bus_id, redundancy.arbitration);
-    let holds = (clock, Arc::clone(&hcl.overrides));
-    let replication = spawn_replication(channels.replication_ev, publisher, bus_id, redundancy.replication, holds);
+    let left = LeftBetweenPeers { clock, overrides: Arc::clone(&hcl.overrides), night };
+    let replication = spawn_replication(channels.replication_ev, publisher, bus_id, redundancy.replication, left);
     PeriodicWorkers {
         arbitration,
         replication,
@@ -956,7 +969,7 @@ struct ServiceInputs {
 }
 
 fn wire_sources(registry: &Arc<RegistryStore>, rules: &RulesWorkerDeps, update: &ButtonUpdateSeams) -> WorkerSources {
-    let table = TableLightBridge { rooms: Arc::clone(&rules.rooms), registry: Arc::clone(registry) };
+    let table = TableLightBridge { rooms: Arc::clone(&rules.rooms), registry: Arc::clone(registry), night: Arc::clone(&rules.night) };
     WorkerSources { firmware: Arc::clone(&update.shared) as _, table: Arc::new(table) }
 }
 

@@ -112,7 +112,7 @@ export function targetName(target: KeyTarget, names: KeyNames): string {
   }
 }
 
-export const roomCalled = (id: number, names: KeyNames) => named(names.rooms, id, 'room')
+export const roomCalled = (id: number | null, names: KeyNames) => (id === null ? 'the whole house' : named(names.rooms, id, 'room'))
 
 export interface LightNow {
   adapter: number
@@ -202,6 +202,8 @@ export const ROOM_TEXT: Readonly<Record<RoomVerb, string>> = {
   off: 'Room light, only off',
   usual_on: 'Room light, usual even at night',
   dim: 'Dim, other way each time',
+  good_night: 'Good night',
+  good_morning: 'Good morning',
 }
 
 type Work = Pick<KeyRow, 'action' | 'room'>
@@ -408,6 +410,8 @@ const THE_SAME_FOR_A_ROOM: Record<RoomVerb, string> = {
   usual_on: 'The same, usual light, in one step',
   off: 'The same, in one step',
   dim: THE_SAME,
+  good_night: 'Off, the night does not begin',
+  good_morning: 'Nothing',
 }
 
 export function aloneText(draft: KeyDraft, row: KeyRow | undefined, names: KeyNames): string {

@@ -1,6 +1,13 @@
 use core::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
 
 use dali2rust_platform::clock::Clock;
+use dali2rust_platform::wall_clock::{LocalCivilTime, TimeError, TimeSource, WallClock};
+
+const MS_A_MINUTE: u64 = 60_000;
+const MINUTES_A_DAY: u64 = 1_440;
+const DAYS_A_WEEK: u64 = 7;
+const WEEKDAY_OF_DAY_ZERO: u64 = 3;
 
 pub struct StoppedClock {
     now_ms: u64,
@@ -85,9 +92,66 @@ impl Clock for SettableClock {
     }
 }
 
+pub struct WallFollowing<C: ?Sized> {
+    clock: Arc<C>,
+    zero_ms: Mutex<Option<u64>>,
+}
+
+impl<C: Clock + ?Sized> WallFollowing<C> {
+    pub const fn of(clock: Arc<C>) -> Self {
+        Self { clock, zero_ms: Mutex::new(None) }
+    }
+
+    pub fn says(&self, unix_minute: u32) {
+        let now_ms = u64::from(unix_minute) * MS_A_MINUTE;
+        *self.zero_ms.lock().expect("wall clock") = Some(now_ms - self.clock.monotonic_ms());
+    }
+}
+
+impl<C: Clock + ?Sized> WallClock for WallFollowing<C> {
+    fn now_ms(&self) -> Option<u64> {
+        self.zero_ms.lock().expect("wall clock").map(|zero| zero + self.clock.monotonic_ms())
+    }
+
+    fn source(&self) -> TimeSource {
+        if self.now_ms().is_some() { TimeSource::Manual } else { TimeSource::Unset }
+    }
+
+    fn set_manual_ms(&self, unix_ms: u64) -> Result<(), TimeError> {
+        *self.zero_ms.lock().expect("wall clock") = Some(unix_ms - self.clock.monotonic_ms());
+        Ok(())
+    }
+
+    fn timezone(&self) -> String {
+        "UTC0".to_owned()
+    }
+
+    fn set_timezone(&self, _posix_tz: &str) -> Result<(), TimeError> {
+        Err(TimeError::InvalidTimezone)
+    }
+
+    fn local(&self) -> Option<LocalCivilTime> {
+        let minute = self.now_ms()? / MS_A_MINUTE;
+        let (day, minutes_since_midnight) = (minute / MINUTES_A_DAY, (minute % MINUTES_A_DAY) as u16);
+        let weekday = ((day + WEEKDAY_OF_DAY_ZERO) % DAYS_A_WEEK) as u8;
+        Some(LocalCivilTime { minutes_since_midnight, weekday, year_day: 0, utc_offset_minutes: 0 })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_wall_clock_goes_with_the_clock_it_follows() {
+        let clock = Arc::new(SettableClock::at(40));
+        let wall = WallFollowing::of(Arc::clone(&clock));
+        assert_eq!((wall.now_ms(), wall.source()), (None, TimeSource::Unset));
+        wall.says(1);
+        clock.set(40 + 2 * MS_A_MINUTE);
+        assert_eq!(wall.now_ms(), Some(3 * MS_A_MINUTE));
+        assert_eq!(wall.local().map(|local| (local.weekday, local.minutes_since_midnight)), Some((3, 3)));
+    }
 
     #[test]
     fn a_settable_clock_reads_what_it_was_last_set_to() {

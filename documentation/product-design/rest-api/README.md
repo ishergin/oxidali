@@ -59,6 +59,7 @@ Rust DTO в `crates/dali2rust-views` (они канон); шинная стор�
 | [Scenes](resources/scenes.md) | `/adapters/{id}/scenes/…` |
 | [HCL schedules](resources/hcl.md) | `/hcl-schedules/…` |
 | [Rooms](resources/rooms.md) | `/rooms[/{id}]` |
+| [Night](resources/night.md) | `/night[/begin\|/end]` |
 | [Input devices](resources/input-devices.md) | `/adapters/{id}/input-devices/…` |
 | [Key actions](resources/input-device-keys.md) | `/adapters/{id}/input-devices/{short}/keys/…` |
 | [Rules](resources/rules.md) | `/rules`, `/rules/parse`, `/rules/{name}[/run]` |
@@ -68,7 +69,7 @@ Rust DTO в `crates/dali2rust-views` (они канон); шинная стор�
 | [Settings — Display](resources/settings-display.md) | `/settings/display` |
 | [Settings — Home Assistant](resources/settings-home-assistant.md) | `/settings/home-assistant[/discovery-publish]` |
 | [Settings — Redundancy](resources/settings-redundancy.md) | `/settings/redundancy` |
-| [Redundancy](resources/redundancy.md) | `/redundancy[/switchover\|/config-changed\|/hcl-holds]` |
+| [Redundancy](resources/redundancy.md) | `/redundancy[/switchover\|/config-changed\|/hcl-holds\|/night]` |
 | [Cluster](resources/cluster.md) | `/cluster[/channels\|/scenes][/{number}]`, `/cluster/channel-parts\|scene-parts[/{adapter_id}/{local}]`, `/cluster/status`, `/cluster/nodes/{node}` |
 | [Cluster — lamps](resources/cluster-lamps.md) | `/cluster/lamps`, `/cluster/nodes/{node}/lamps[/{lamp}[/target-state]]` |
 | [Cluster — channel lamps](resources/cluster-channel-lamps.md) | `/cluster/channel-lamps`, `/cluster/nodes/{node}/channel-lamps`, `/cluster/nodes/{node}/group-map` |

@@ -844,10 +844,31 @@ pub enum RoomVerb {
     Off = 2,
     UsualOn = 3,
     DimAlternate = 4,
+    GoodNight = 5,
+    GoodMorning = 6,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum NightScope {
+    House,
+    RoomAndItsOwn(u8),
+    Rooms(u32),
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct NightMarks {
+    pub house: bool,
+    pub rooms: u32,
 }
 
 impl RoomVerb {
-    pub const ALL: [Self; 5] = [Self::Toggle, Self::On, Self::Off, Self::UsualOn, Self::DimAlternate];
+    pub const ALL: [Self; 7] =
+        [Self::Toggle, Self::On, Self::Off, Self::UsualOn, Self::DimAlternate, Self::GoodNight, Self::GoodMorning];
+
+    #[must_use]
+    pub const fn is_of_the_night(self) -> bool {
+        matches!(self, Self::GoodNight | Self::GoodMorning)
+    }
 
     #[must_use]
     pub const fn code(self) -> u8 {

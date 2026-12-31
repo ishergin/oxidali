@@ -115,25 +115,25 @@ Feature: Rooms — the one table of brightness
       | lamp 1 | 100   | 3     |
 
     Examples:
-      | change                                                                                                                  | field            |
-      | {"name":""}                                                                                                             | name             |
-      | {"name":" Hall"}                                                                                                        | name             |
-      | {"name":"A name of sixty-five bytes, one byte more than a room can carry.."}                                             | name             |
-      | {"off_order":"backwards"}                                                                                               | off_order        |
-      | {"pause_ms":60100}                                                                                                      | pause_ms         |
-      | {"pause_ms":150}                                                                                                        | pause_ms         |
-      | {"rows":[{"target":{"scope":"virtual_lamp","adapter_id":0,"id":1},"usual":0,"night":3,"pause_ms":null}]}                | rows[0].usual    |
-      | {"rows":[{"target":{"scope":"virtual_lamp","adapter_id":0,"id":1},"usual":100,"night":255,"pause_ms":null}]}            | rows[0].night    |
-      | {"rows":[{"target":{"scope":"virtual_lamp","adapter_id":0,"id":1},"usual":100,"night":3,"pause_ms":60100}]}             | rows[0].pause_ms |
-      | {"rows":[{"target":{"scope":"broadcast","adapter_id":0},"usual":100,"night":3,"pause_ms":null}]}                        | rows[0].target   |
-      | {"rows":[{"target":{"scope":"group","adapter_id":0,"id":16},"usual":100,"night":3,"pause_ms":null}]}                    | rows[0].target   |
-      | {"name":"ééééééééééééééééééééééééééééééééé"}                                                                            | name             |
-      | {"rows":{}}                                                                                                             | rows             |
-      | {"rows":[{"target":{"scope":"virtual_lamp","adapter_id":0,"id":1},"usual":100,"pause_ms":null}]}                        | rows[0].night    |
-      | {"rows":[{"target":{"scope":"virtual_lamp","adapter_id":0,"id":1},"usual":"100","night":3,"pause_ms":null}]}            | rows[0].usual    |
-      | {"rows":[{"target":{"scope":"virtual_lamp","adapter_id":0,"id":1},"usual":100,"night":3,"pause_ms":null,"fade":1}]}     | rows[0].fade     |
-      | {"rows":[{"target":{"scope":"channel","id":5},"usual":100,"night":3,"pause_ms":null}]}                                  | rows[0].target.scope |
-      | {"rows":[{"target":{"scope":"virtual_lamp","adapter_id":0,"id":1},"usual":100,"night":3,"pause_ms":null},{"target":{"scope":"virtual_lamp","adapter_id":0,"id":1},"usual":100,"night":3,"pause_ms":null}]} | rows[1].target   |
+      | change                                                                                                                                                                                                                                           | field                |
+      | {"name":""}                                                                                                                                                                                                                                      | name                 |
+      | {"name":" Hall"}                                                                                                                                                                                                                                 | name                 |
+      | {"name":"A name of sixty-five bytes, one byte more than a room can carry.."}                                                                                                                                                                     | name                 |
+      | {"off_order":"backwards"}                                                                                                                                                                                                                        | off_order            |
+      | {"pause_ms":60100}                                                                                                                                                                                                                               | pause_ms             |
+      | {"pause_ms":150}                                                                                                                                                                                                                                 | pause_ms             |
+      | {"rows":[{"target":{"scope":"virtual_lamp","adapter_id":0,"id":1},"usual":0,"night":3,"pause_ms":null,"nightlight":false}]}                                                                                                                      | rows[0].usual        |
+      | {"rows":[{"target":{"scope":"virtual_lamp","adapter_id":0,"id":1},"usual":100,"night":255,"pause_ms":null,"nightlight":false}]}                                                                                                                  | rows[0].night        |
+      | {"rows":[{"target":{"scope":"virtual_lamp","adapter_id":0,"id":1},"usual":100,"night":3,"pause_ms":60100,"nightlight":false}]}                                                                                                                   | rows[0].pause_ms     |
+      | {"rows":[{"target":{"scope":"broadcast","adapter_id":0},"usual":100,"night":3,"pause_ms":null,"nightlight":false}]}                                                                                                                              | rows[0].target       |
+      | {"rows":[{"target":{"scope":"group","adapter_id":0,"id":16},"usual":100,"night":3,"pause_ms":null,"nightlight":false}]}                                                                                                                          | rows[0].target       |
+      | {"name":"ééééééééééééééééééééééééééééééééé"}                                                                                                                                                                                                     | name                 |
+      | {"rows":{}}                                                                                                                                                                                                                                      | rows                 |
+      | {"rows":[{"target":{"scope":"virtual_lamp","adapter_id":0,"id":1},"usual":100,"pause_ms":null,"nightlight":false}]}                                                                                                                              | rows[0].night        |
+      | {"rows":[{"target":{"scope":"virtual_lamp","adapter_id":0,"id":1},"usual":"100","night":3,"pause_ms":null,"nightlight":false}]}                                                                                                                  | rows[0].usual        |
+      | {"rows":[{"target":{"scope":"virtual_lamp","adapter_id":0,"id":1},"usual":100,"night":3,"pause_ms":null,"nightlight":false,"fade":1}]}                                                                                                           | rows[0].fade         |
+      | {"rows":[{"target":{"scope":"channel","id":5},"usual":100,"night":3,"pause_ms":null,"nightlight":false}]}                                                                                                                                        | rows[0].target.scope |
+      | {"rows":[{"target":{"scope":"virtual_lamp","adapter_id":0,"id":1},"usual":100,"night":3,"pause_ms":null,"nightlight":false},{"target":{"scope":"virtual_lamp","adapter_id":0,"id":1},"usual":100,"night":3,"pause_ms":null,"nightlight":false}]} | rows[1].target       |
 
   @id:ROOM-006
   Scenario: A new room takes a name nobody has, and nothing else
@@ -221,16 +221,16 @@ Feature: Rooms — the one table of brightness
     When I send a GET request to "/api/v1/rooms/32"
     Then the response status should be 404
     And the JSON error should be "not_found"
-    When I PUT JSON {"revision":1,"name":"Hall","off_order":"same","pause_ms":0,"rows":[],"colour":4000} to "/api/v1/rooms/1"
+    When I PUT JSON {"revision":1,"name":"Hall","off_order":"same","pause_ms":0,"rows":[],"night":{"begins":"with_the_house"},"colour":4000} to "/api/v1/rooms/1"
     Then the response status should be 400
     And the JSON error should be "unknown_field"
-    When I PUT JSON {"id":1,"revision":1,"name":"Hall","off_order":"same","pause_ms":0,"rows":[]} to "/api/v1/rooms/1"
+    When I PUT JSON {"id":1,"revision":1,"name":"Hall","off_order":"same","pause_ms":0,"rows":[],"night":{"begins":"with_the_house"}} to "/api/v1/rooms/1"
     Then the response status should be 422
     And the JSON error should be "unsupported_field"
-    When I PUT JSON {"revision":1,"name":"Hall","off_order":"same","rows":[]} to "/api/v1/rooms/1"
+    When I PUT JSON {"revision":1,"name":"Hall","off_order":"same","rows":[],"night":{"begins":"with_the_house"}} to "/api/v1/rooms/1"
     Then the response status should be 422
     And the answer should say {"error":"invalid_value","field":"pause_ms"}
-    When I PUT JSON {"name":"Hall","off_order":"same","pause_ms":0,"rows":[]} to "/api/v1/rooms/1"
+    When I PUT JSON {"name":"Hall","off_order":"same","pause_ms":0,"rows":[],"night":{"begins":"with_the_house"}} to "/api/v1/rooms/1"
     Then the response status should be 422
     And the answer should say {"error":"invalid_value","field":"revision"}
     When I DELETE JSON {} to "/api/v1/rooms/1"

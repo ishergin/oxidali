@@ -1,10 +1,11 @@
-use dali2rust_contracts::msg::ErrorCode;
-use serde::{Deserialize, Serialize};
+use dali2rust_contracts::msg::{ErrorCode, KeyRoom};
 
+use super::night::NightSettings;
 use super::{row_field, LampSet, Placement, Room, RoomLamp, RoomLamps, RoomRow, RoomTarget, MAX_ROOMS, MAX_ROOM_ROWS};
 
 pub const FIRST_ROOM_ID: u8 = 1;
 pub const LAST_ROOM_ID: u8 = 32;
+pub const WHOLE_HOUSE: u8 = 0;
 
 const _: () = assert!((LAST_ROOM_ID - FIRST_ROOM_ID) as usize + 1 == MAX_ROOMS);
 
@@ -13,16 +14,17 @@ pub const fn is_a_room_id(id: u8) -> bool {
     id >= FIRST_ROOM_ID && id <= LAST_ROOM_ID
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct HeldRoom {
     pub id: u8,
     pub room: Room,
-    pub(super) lamps: LampSet,
+    pub lamps: LampSet,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Rooms {
     held: Vec<HeldRoom>,
+    night: NightSettings,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -36,6 +38,8 @@ pub enum RoomRefusal {
     LightUnknown { row: usize },
     LampTaken { row: usize, lamp: RoomLamp, room: u8 },
     LightTaken { row: usize, room: u8 },
+    CannotTakeAlong { room: u8 },
+    IsTakenAlong { by: u8 },
 }
 
 impl RoomRefusal {
@@ -51,6 +55,8 @@ impl RoomRefusal {
             Self::LightUnknown { .. } => "room_light_unknown",
             Self::LampTaken { .. } => "room_lamp_taken",
             Self::LightTaken { .. } => "room_light_taken",
+            Self::CannotTakeAlong { .. } => "room_cannot_take_along",
+            Self::IsTakenAlong { .. } => "room_is_taken_along",
         }
     }
 
@@ -61,6 +67,7 @@ impl RoomRefusal {
             Self::Field(_) | Self::LightUnknown { .. } => ErrorCode::InvalidValue,
             Self::Stale | Self::NameTaken { .. } | Self::TooManyRooms | Self::TooManyRows => ErrorCode::Conflict,
             Self::LampTaken { .. } | Self::LightTaken { .. } => ErrorCode::Conflict,
+            Self::CannotTakeAlong { .. } | Self::IsTakenAlong { .. } => ErrorCode::Conflict,
         }
     }
 
@@ -69,6 +76,8 @@ impl RoomRefusal {
         match self {
             Self::Field(field) => Some(field.clone()),
             Self::NameTaken { .. } => Some("name".to_owned()),
+            Self::CannotTakeAlong { .. } => Some("night.takes_along".to_owned()),
+            Self::IsTakenAlong { .. } => Some("night.begins".to_owned()),
             Self::LightUnknown { row } | Self::LampTaken { row, .. } | Self::LightTaken { row, .. } => Some(row_field(*row, "target")),
             Self::Unknown | Self::Stale | Self::TooManyRooms | Self::TooManyRows => None,
         }
@@ -76,8 +85,28 @@ impl RoomRefusal {
 }
 
 impl Rooms {
-    pub fn from_held(held: Vec<HeldRoom>) -> Result<Self, String> {
-        held.into_iter().try_fold(Self::default(), Self::and_then)
+    pub fn from_held(held: Vec<HeldRoom>, night: NightSettings) -> Result<Self, String> {
+        night.check().map_err(|field| format!("night.{field}"))?;
+        let rooms = held.into_iter().try_fold(Self { held: Vec::new(), night }, Self::and_then)?;
+        for one in &rooms.held {
+            rooms.check_what_it_takes_along(one.id, &one.room).map_err(|refusal| refusal.name().to_owned())?;
+        }
+        Ok(rooms)
+    }
+
+    #[must_use]
+    pub const fn night(&self) -> &NightSettings {
+        &self.night
+    }
+
+    #[must_use]
+    pub fn leads_the_key(&self, led: &KeyRoom) -> bool {
+        self.room(led.room_id).is_some() || led.room_id == WHOLE_HOUSE && !self.held.is_empty()
+    }
+
+    #[must_use]
+    pub fn with_night(&self, night: NightSettings) -> Self {
+        Self { night, ..self.clone() }
     }
 
     fn and_then(mut self, next: HeldRoom) -> Result<Self, String> {
@@ -126,18 +155,32 @@ impl Rooms {
         room.check().map_err(RoomRefusal::Field)?;
         self.check_new_rows(id, &room, lamps)?;
         self.check_alone(id, &room)?;
+        self.check_what_it_takes_along(id, &room)?;
         let mut held = self.held.clone();
         match held.binary_search_by_key(&id, |one| one.id) {
             Ok(at) => held[at].room = room,
             Err(at) => held.insert(at, HeldRoom { id, room, lamps: LampSet::default() }),
         }
-        Ok(Self { held }.remembering(lamps))
+        Ok(Self { held, ..*self }.remembering(lamps))
     }
 
     #[must_use]
     pub fn without(&self, id: u8, lamps: &RoomLamps) -> Self {
-        let held = self.held.iter().filter(|one| one.id != id).cloned().collect();
-        Self { held }.remembering(lamps)
+        let mut held: Vec<HeldRoom> = self.held.iter().filter(|one| one.id != id).cloned().collect();
+        held.iter_mut().for_each(|one| one.room.night.leave_behind(id));
+        Self { held, ..*self }.remembering(lamps)
+    }
+
+    fn check_what_it_takes_along(&self, id: u8, room: &Room) -> Result<(), RoomRefusal> {
+        let may_go = |other: &u8| *other != id && self.room(*other).is_some_and(|other| other.night.own().is_none());
+        if let Some(room) = room.night.takes_along().iter().find(|other| !may_go(other)) {
+            return Err(RoomRefusal::CannotTakeAlong { room });
+        }
+        let takes_it = |one: &&HeldRoom| one.id != id && one.room.night.takes_along().contains(id);
+        match self.held.iter().find(takes_it).filter(|_| room.night.own().is_some()) {
+            Some(leader) => Err(RoomRefusal::IsTakenAlong { by: leader.id }),
+            None => Ok(()),
+        }
     }
 
     fn remembering(mut self, lamps: &RoomLamps) -> Self {

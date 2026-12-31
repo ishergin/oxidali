@@ -63,6 +63,11 @@ impl<'a> Node<'a> {
         }
     }
 
+    pub(super) fn child_or_told_null(&self, name: &str) -> Result<Option<Node<'a>>, String> {
+        self.read(name, Some)?;
+        self.child_or_null(name)
+    }
+
     pub(super) fn each<T>(&self, name: &str, read: impl Fn(Node<'a>) -> Result<T, String>) -> Result<Vec<T>, String> {
         let items = self.read(name, Value::as_array)?;
         let child = |(index, item)| read(Self::of(format!("{}[{index}]", self.at(name)), item)?);

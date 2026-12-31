@@ -10,10 +10,11 @@ use dali2rust_contracts::bus::build_confirmation_envelope_with_product_error;
 use dali2rust_contracts::msg::{BusCommandPayload, DeliveryStatus, ErrorCode, KeyAddress, KeyRoom};
 use dali2rust_contracts::SOURCE_ID_UNSPECIFIED;
 use dali2rust_domain::key_actions::KeyRoomsReadPort;
+use dali2rust_domain::rooms::night::{Night, NightPlan, NightReadPort, NightReport, Now};
 use dali2rust_domain::rooms::{
     AdapterLamps, Room, RoomLamps, RoomLampsReadPort, RoomRow, RoomTarget, Rooms, RoomsReadPort, RoomsTable,
 };
-use dali2rust_test_support::publish_queued;
+use dali2rust_test_support::{publish_queued, SettableClock, WallFollowing};
 use dali2rust_views::http::rooms_state::RoomsHttpState;
 use serde_json::{json, Value};
 
@@ -41,6 +42,19 @@ impl RoomsReadPort for World {
     }
 }
 
+impl NightReadPort for World {
+    fn night(&self) -> Arc<NightReport> {
+        let now = Now { mono_ms: 0, local_minute: None };
+        Arc::new(Night::new(NightPlan::of(&self.rooms_table().rooms), 0).report(now))
+    }
+
+    fn waits_for_the_peer(&self) -> bool {
+        false
+    }
+
+    fn peer_was_asked(&self) {}
+}
+
 impl KeyRoomsReadPort for World {
     fn key_rooms(&self) -> Vec<(KeyAddress, KeyRoom)> {
         Vec::new()
@@ -59,7 +73,7 @@ fn knowing(known: u64) -> RoomLamps {
 
 fn with_lamp(name: &str, id: u8) -> Room {
     let target = RoomTarget::Lamp { adapter_id: 0, id };
-    Room { rows: vec![RoomRow { target, usual: Some(200), night: None, pause_ms: None }], ..Room::named(name) }
+    Room { rows: vec![RoomRow { target, usual: Some(200), night: None, pause_ms: None, is_nightlight: false }], ..Room::named(name) }
 }
 
 impl World {
@@ -106,10 +120,11 @@ fn a_lamp_saved_into_the_hall(finds: impl FnOnce(&World) + Send, answers: Option
         slots,
         timeout_ms: if answers.is_some() { ANSWERED_WITHIN_MS } else { NOBODY_CONFIRMS_MS },
     };
-    let state = RoomsHttpState { rooms: Arc::clone(&world) as _, lamps: Arc::clone(&world) as _, keys: Arc::clone(&world) as _ };
+    let state = RoomsHttpState { rooms: Arc::clone(&world) as _, lamps: Arc::clone(&world) as _, keys: Arc::clone(&world) as _, night: Arc::clone(&world) as _, wall: Arc::new(WallFollowing::of(Arc::new(SettableClock::at(0)))) };
     let revision = world.rooms_table().rooms.room(HALL).expect("the hall").revision();
-    let row = json!({ "target": { "scope": "virtual_lamp", "adapter_id": 0, "id": 0 }, "usual": 200, "night": null, "pause_ms": null });
-    let body = json!({ "revision": revision, "name": "Hall", "off_order": "reversed", "pause_ms": 0, "rows": [row] }).to_string();
+    let row = json!({ "target": { "scope": "virtual_lamp", "adapter_id": 0, "id": 0 }, "usual": 200, "night": null, "pause_ms": null, "nightlight": false });
+    let (night, rows) = (json!({ "begins": "with_the_house" }), [row]);
+    let body = json!({ "revision": revision, "name": "Hall", "off_order": "reversed", "pause_ms": 0, "rows": rows, "night": night }).to_string();
     let path = HashMap::from([("room_id".to_owned(), HALL.to_string())]);
     std::thread::scope(|scope| {
         let (world, publisher) = (&world, &publisher);

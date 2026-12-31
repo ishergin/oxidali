@@ -1,9 +1,10 @@
 use dali2rust_contracts::msg::{
     BusEventPayload, ButtonPresenceChangedEvent, ClusterInputEventObservedEvent, ColorValue, DaliInputEventObservedEvent, EventEnvelope, FailureStatus,
-    KeyIndicatorChangedEvent, LightSetpoint, OperationStatusChangedEvent, RulesActivationEvent,
+    KeyIndicatorChangedEvent, LightSetpoint, NightChangedEvent, OperationStatusChangedEvent, RulesActivationEvent,
     RulesChangedEvent, RulesPartialCause, RuntimeObservation, StatusFlags,
 };
 use dali2rust_domain::registry::RuntimeStateGroup;
+use dali2rust_domain::rooms::night::RoomSet;
 use serde::Serialize;
 use serde_json::{json, Value};
 
@@ -31,6 +32,7 @@ enum ProjectionBody<'a> {
     ClusterInputEvent(&'a ClusterInputEventObservedEvent),
     ButtonPresence(&'a ButtonPresenceChangedEvent),
     KeyIndicator(&'a KeyIndicatorChangedEvent),
+    Night(&'a NightChangedEvent),
     Identity(IdentityIds),
 }
 
@@ -59,6 +61,10 @@ impl ProjectionBody<'_> {
                 "short_address": ev.short_address,
                 "instance": ev.instance_number,
                 "lit": ev.lit,
+            }),
+            Self::Night(ev) => json!({
+                "everywhere": ev.everywhere,
+                "rooms": RoomSet::from_mask(ev.rooms).iter().collect::<Vec<u8>>(),
             }),
             Self::Identity(ids) => json!(ids),
         }
@@ -120,7 +126,7 @@ pub fn coalesce_key(envelope: &EventEnvelope) -> Option<CoalesceKey> {
         ProjectionBody::RulesActivation(_) | ProjectionBody::InputEvent(_) | ProjectionBody::ClusterInputEvent(_) => {
             return None
         }
-        ProjectionBody::RulesChanged(_) => KeyDetail::Identity(IdentityIds::adapter(0)),
+        ProjectionBody::RulesChanged(_) | ProjectionBody::Night(_) => KeyDetail::Identity(IdentityIds::adapter(0)),
         ProjectionBody::ButtonPresence(ev) => KeyDetail::Identity(IdentityIds {
             short_address: Some(ev.short_address),
             ..IdentityIds::adapter(ev.adapter_id)
@@ -156,6 +162,7 @@ pub const WS_PROJECTED_EVENTS: &[&str] = &[
     "RulesActivationEvent",
     "ClusterInputEventObservedEvent",
     "ButtonPresenceChangedEvent",
+    "NightChangedEvent",
 ];
 
 fn projection(payload: &BusEventPayload) -> Option<Projection<'_>> {
@@ -176,6 +183,7 @@ fn projection(payload: &BusEventPayload) -> Option<Projection<'_>> {
                 &[Channel::Rules],
                 ProjectionBody::RulesActivation(ev),
             ),
+            BusEventPayload::NightChangedEvent(ev) => ("NightChangedEvent", &[Channel::Rooms], ProjectionBody::Night(ev)),
             other => return input_projection(other).or_else(|| identity_projection(other)),
         };
     Some(Projection {
@@ -826,6 +834,7 @@ mod tests {
                 adapter_id: 0,
                 scene_id: 4,
             }),
+            envelope(NightChangedEvent { rooms: 0b101, everywhere: false }),
             envelope(dali2rust_contracts::msg::RulesChangedEvent {
                 revision: 1,
                 rule_count: 1,
@@ -936,6 +945,14 @@ mod tests {
         assert_eq!(payload["instance_groups"], json!([4, null, 9]));
         assert_eq!(payload["event"], "press");
         assert_eq!(payload["device_group"], Value::Null);
+    }
+
+    #[test]
+    fn a_change_of_the_night_names_the_rooms_it_is_night_in() {
+        let (channel, frame) = project_event(&envelope(NightChangedEvent { rooms: 0b101, everywhere: false }), EVENT_TS_MS).remove(0);
+        let frame: Value = serde_json::from_str(&frame).expect("one JSON frame");
+        assert_eq!((channel, &frame["type"]), (Channel::Rooms, &json!("NightChangedEvent")));
+        assert_eq!(frame["payload"], json!({ "everywhere": false, "rooms": [1, 3] }));
     }
 
     #[test]

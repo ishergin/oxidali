@@ -3,26 +3,31 @@ use std::sync::Arc;
 
 use dali2rust_contracts::msg::{KeyAddress, KeyRoom, RoomVerb};
 use dali2rust_domain::key_actions::{KeyGesture, KeyRoomsReadPort, KeyTarget};
+use dali2rust_domain::rooms::night::NightReadPort;
 use dali2rust_domain::rooms::{
     HeldRoom, OffOrder, Placement, Room, RoomLamps, RoomLampsReadPort, RoomRow, RoomTarget, RoomsReadPort, RoomsTable,
     MAX_ROOMS, MAX_ROOM_ROWS,
 };
+use dali2rust_platform::wall_clock::WallClock;
 use serde::Serialize;
 use serde_json::{Map, Value};
 
 use super::json_node::Node;
 use super::key_actions::{key_target, verb_by_its_name, KeyTargetDto};
+use super::night_state::{night_begins, NightBeginsDto};
 
 const OFF_ORDERS: [(&str, OffOrder); 2] = [("reversed", OffOrder::Reversed), ("same", OffOrder::Same)];
 const SECONDS: &str = "seconds";
 const KEY_CHOICE_SECONDS: core::ops::RangeInclusive<u8> = 1..=120;
-const ROW_FIELDS: &[&str] = &["target", "usual", "night", "pause_ms", "missing", "elsewhere"];
+const ROW_FIELDS: &[&str] = &["target", "usual", "night", "pause_ms", "nightlight", "missing", "elsewhere"];
 
 #[derive(Clone)]
 pub struct RoomsHttpState {
     pub rooms: Arc<dyn RoomsReadPort>,
     pub lamps: Arc<dyn RoomLampsReadPort>,
     pub keys: Arc<dyn KeyRoomsReadPort>,
+    pub night: Arc<dyn NightReadPort>,
+    pub wall: Arc<dyn WallClock>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -48,6 +53,7 @@ pub struct RoomDto {
     pub off_order: &'static str,
     pub pause_ms: u16,
     pub rows: Vec<RoomRowDto>,
+    pub night: NightBeginsDto,
     pub keys: Vec<RoomKeyDto>,
 }
 
@@ -57,6 +63,7 @@ pub struct RoomRowDto {
     pub usual: Option<u8>,
     pub night: Option<u8>,
     pub pause_ms: Option<u16>,
+    pub nightlight: bool,
     pub missing: bool,
     pub elsewhere: Vec<LampElsewhereDto>,
 }
@@ -137,12 +144,13 @@ impl RoomDto {
             off_order: off_order_name(room.off_order),
             pause_ms: room.pause_ms,
             rows: room.rows.iter().map(|row| RoomRowDto::of(held.id, row, placement)).collect(),
+            night: NightBeginsDto::of(held.id, &room.night, keys),
             keys: keys_among(keys, held.id),
         }
     }
 }
 
-fn keys_among(keys: &[(KeyAddress, KeyRoom)], room_id: u8) -> Vec<RoomKeyDto> {
+pub(super) fn keys_among(keys: &[(KeyAddress, KeyRoom)], room_id: u8) -> Vec<RoomKeyDto> {
     let leads = |(key, room): &(KeyAddress, KeyRoom)| {
         (room.room_id == room_id).then(|| RoomKeyDto {
             adapter_id: key.registry_adapter_id,
@@ -168,6 +176,7 @@ impl RoomRowDto {
             usual: row.usual,
             night: row.night,
             pause_ms: row.pause_ms,
+            nightlight: row.is_nightlight,
             missing: marks.missing,
             elsewhere: marks.elsewhere.into_iter().map(elsewhere).collect(),
         }
@@ -189,6 +198,7 @@ pub fn parse_room_save(body: &Map<String, Value>) -> Result<RoomSave, String> {
         off_order: node.read("off_order", off_order)?,
         pause_ms: node.number("pause_ms")?,
         rows: node.each("rows", |row| self::row(&row))?,
+        night: night_begins(&node.child("night")?)?,
     };
     Ok(RoomSave { room: checked(room)?, revision: node.number("revision")? })
 }
@@ -223,13 +233,16 @@ fn row(node: &Node<'_>) -> Result<RoomRow, String> {
         usual: node.number_or_told_null("usual")?,
         night: node.number_or_told_null("night")?,
         pause_ms: node.number_or_told_null("pause_ms")?,
+        is_nightlight: node.flag("nightlight")?,
     })
 }
 
 #[cfg(test)]
 mod tests {
     use dali2rust_domain::dali::dev103::ButtonEvent;
+    use dali2rust_domain::rooms::night::{Night, NightPlan, NightReport, Now};
     use dali2rust_domain::rooms::{AdapterLamps, Rooms, RoomsTrouble, FIRST_ROOM_ID};
+    use dali2rust_test_support::{SettableClock, WallFollowing};
     use serde_json::json;
 
     use super::*;
@@ -244,6 +257,18 @@ mod tests {
         fn is_choosing_a_key(&self) -> bool {
             false
         }
+    }
+
+    impl NightReadPort for Held {
+        fn night(&self) -> Arc<NightReport> {
+            Arc::new(Night::new(NightPlan::of(&self.0.rooms), 0).report(Now { mono_ms: 0, local_minute: None }))
+        }
+
+        fn waits_for_the_peer(&self) -> bool {
+            false
+        }
+
+        fn peer_was_asked(&self) {}
     }
 
     impl KeyRoomsReadPort for Held {
@@ -269,11 +294,11 @@ mod tests {
 
     fn body() -> Value {
         json!({
-            "revision": 7, "name": "Hall", "off_order": "same", "pause_ms": 300,
+            "revision": 7, "name": "Hall", "off_order": "same", "pause_ms": 300, "night": { "begins": "with_the_house" },
             "rows": [
-                { "target": { "scope": "virtual_lamp", "adapter_id": 0, "id": 2 }, "usual": 200, "night": 3, "pause_ms": null },
-                { "target": { "scope": "group", "adapter_id": 1, "id": 4 }, "usual": 180, "night": null, "pause_ms": 1500 },
-                { "target": { "scope": "cluster_channel", "id": 5 }, "usual": null, "night": 1, "pause_ms": 0 },
+                { "target": { "scope": "virtual_lamp", "adapter_id": 0, "id": 2 }, "usual": 200, "night": 3, "pause_ms": null, "nightlight": false },
+                { "target": { "scope": "group", "adapter_id": 1, "id": 4 }, "usual": 180, "night": null, "pause_ms": 1500, "nightlight": false },
+                { "target": { "scope": "cluster_channel", "id": 5 }, "usual": null, "night": 1, "pause_ms": 0, "nightlight": true },
             ],
         })
     }
@@ -284,7 +309,7 @@ mod tests {
 
     fn state(rooms: Rooms, lamps: RoomLamps, trouble: Option<RoomsTrouble>) -> RoomsHttpState {
         let held = Arc::new(Held(Arc::new(RoomsTable { rooms, trouble }), lamps));
-        RoomsHttpState { rooms: Arc::clone(&held) as _, lamps: Arc::clone(&held) as _, keys: held }
+        RoomsHttpState { rooms: Arc::clone(&held) as _, lamps: Arc::clone(&held) as _, keys: Arc::clone(&held) as _, night: held, wall: Arc::new(WallFollowing::of(Arc::new(SettableClock::at(0)))) }
     }
 
     fn lamps(known: u64, group_4: u64) -> RoomLamps {
@@ -299,11 +324,11 @@ mod tests {
         assert_eq!(save.revision, 7);
         let rooms = Rooms::default().with(HALL, save.room.clone(), &lamps(0b100, 0)).expect("saved");
         let told = serde_json::to_value(state(rooms, lamps(0b100, 0), None).room(HALL).expect("the room")).expect("json");
-        for field in ["name", "off_order", "pause_ms"] {
+        for field in ["name", "off_order", "pause_ms", "night"] {
             assert_eq!(told[field], body()[field], "{field}");
         }
         for (at, row) in body()["rows"].as_array().expect("rows").iter().enumerate() {
-            for field in ["target", "usual", "night", "pause_ms"] {
+            for field in ["target", "usual", "night", "pause_ms", "nightlight"] {
                 assert_eq!(told["rows"][at][field], row[field], "row {at}, {field}");
             }
         }
@@ -339,12 +364,12 @@ mod tests {
 
     #[test]
     fn a_field_left_out_is_named_and_one_nobody_knows_is_too() {
-        for field in ["name", "off_order", "pause_ms", "rows", "revision"] {
+        for field in ["name", "off_order", "pause_ms", "rows", "night", "revision"] {
             let mut body = object(body());
             body.remove(field);
             assert_eq!(parse_room_save(&body), Err(field.to_owned()));
         }
-        for field in ["target", "usual", "night", "pause_ms"] {
+        for field in ["target", "usual", "night", "pause_ms", "nightlight"] {
             let mut body = body();
             body["rows"][0].as_object_mut().expect("a row").remove(field);
             assert_eq!(parse_room_save(&object(body)), Err(format!("rows[0].{field}")));
@@ -373,7 +398,7 @@ mod tests {
     #[test]
     fn the_list_tells_the_limits_the_trouble_and_the_lights_that_are_elsewhere() {
         let known = lamps(0b110, 0b100);
-        let own = RoomRow { target: RoomTarget::Lamp { adapter_id: 1, id: 1 }, usual: Some(9), night: None, pause_ms: None };
+        let own = RoomRow { target: RoomTarget::Lamp { adapter_id: 1, id: 1 }, usual: Some(9), night: None, pause_ms: None, is_nightlight: false };
         let kitchen = Room { rows: vec![own], ..Room::named("Kitchen") };
         let rooms = Rooms::default().with(HALL, hall(), &known).and_then(|rooms| rooms.with(KITCHEN, kitchen, &known)).expect("saved");
         let regrouped = lamps(0b010, 0b010);

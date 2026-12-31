@@ -8,24 +8,32 @@ use dali2rust_bsp::std_thread_stack::COMMAND_WORKER_STACK;
 use dali2rust_bus::{publish_or_drop, BusChannel, BusFrame, BusPublisher, BusSubscriberRx};
 use dali2rust_contracts::bus::build_confirmation_envelope_with_product_error;
 use dali2rust_contracts::msg::{
-    BusCommandPayload, BusEventPayload, DeliveryStatus, ErrorCode, RoomCommitCommand, RoomDeleteCommand, RoomKeyChoiceCommand,
+    BusCommandPayload, BusEventPayload, DeliveryStatus, ErrorCode, NightSettingsSetCommand, NightTurnCommand, Origin, RoomCommitCommand, RoomDeleteCommand, RoomKeyChoiceCommand,
     RoomKeysForgetCommand,
 };
 use dali2rust_contracts::SOURCE_ID_UNSPECIFIED;
+use dali2rust_domain::rooms::night::{NightCause, NightRefusal, NightSettings};
 use dali2rust_domain::rooms::{RoomLampsReadPort, RoomRefusal, Rooms, RoomsReadPort, RoomsTable, RoomsTrouble};
 use dali2rust_platform::flash_gate;
 use dali2rust_platform::slice_store::{SliceKey, SliceStore, StoreError};
 
-use super::executor::{Executor, RoomLightSeams};
+use super::executor::{ByHand, Executor, RoomLightSeams};
 use super::persistence::{encode, load};
 use super::staging::Staging;
 use super::store::RoomsStore;
 
-pub const ROOMS_WORKER_HANDLED_EVENTS: &[&str] =
-    &["RegistrySliceReloadedEvent", "DaliInputEventObservedEvent", "RuntimeStateChangedEvent", "DaliTargetStateFailedEvent"];
+pub const ROOMS_WORKER_HANDLED_EVENTS: &[&str] = &[
+    "RegistrySliceReloadedEvent",
+    "DaliInputEventObservedEvent",
+    "RuntimeStateChangedEvent",
+    "DaliTargetStateFailedEvent",
+    "DaliLampPowerReadEvent",
+];
+pub const ROOMS_WORKER_REQUIRED_EVENTS: &[&str] = &["NightChangedEvent"];
 
 const TRY_AGAIN: Duration = Duration::from_secs(1);
 const PIECE_LOST: Refused = (ErrorCode::OperationFailed, "room_write_incomplete");
+const NOT_IN_CHARGE: Refused = (ErrorCode::Conflict, "controller_passive");
 const NOT_STORED: Refused = (ErrorCode::StoreFailed, "rooms_store_failed");
 
 type Refused = (ErrorCode, &'static str);
@@ -50,7 +58,7 @@ struct RoomsWorker {
 
 dali2rust_contracts::dispatch_bus_commands! {
     pub const ROOMS_WORKER_HANDLED_COMMANDS;
-    fn dispatch_rooms_command(payload: &BusCommandPayload, worker: &mut RoomsWorker, correlation_id: u64);
+    fn dispatch_rooms_command(payload: &BusCommandPayload, worker: &mut RoomsWorker, (correlation_id, origin): (u64, Origin));
     payload = payload;
     ignored = {};
     RoomStageCommand(chunk) => worker.staging.add(correlation_id, chunk),
@@ -58,6 +66,13 @@ dali2rust_contracts::dispatch_bus_commands! {
     RoomDeleteCommand(delete) => worker.on_delete(correlation_id, delete),
     RoomKeyChoiceCommand(choice) => worker.on_key_choice(correlation_id, choice),
     RoomLightCommand(asked) => worker.executor.ask(correlation_id, asked),
+    NightSettingsSetCommand(told) => worker.on_night_settings(correlation_id, told),
+    NightTurnCommand(turn) => worker.on_night_turn((correlation_id, origin), turn),
+    NightAdoptCommand(told) => worker.executor.hear_the_night(told),
+}
+
+fn refused(refusal: RoomRefusal) -> Refused {
+    (refusal.code(), refusal.name())
 }
 
 pub fn spawn_rooms_worker(rx: BusSubscriberRx, publisher: BusPublisher, seams: RoomsWorkerSeams) -> std::thread::JoinHandle<()> {
@@ -65,6 +80,7 @@ pub fn spawn_rooms_worker(rx: BusSubscriberRx, publisher: BusPublisher, seams: R
     let handle = spawn_named_stack_in(c"rooms-worker", COMMAND_WORKER_STACK, StackHome::ExternalOnXip, move || {
         let mut worker = RoomsWorker::new(publisher, seams);
         worker.read_the_slice();
+        worker.executor.starts();
         let _ = read.send(());
         worker.serve(&rx);
     });
@@ -126,7 +142,7 @@ impl RoomsWorker {
 
     fn on_frame(&mut self, frame: &BusFrame) {
         match frame {
-            BusFrame::Command(command) => dispatch_rooms_command(&command.payload, self, command.meta.correlation_id),
+            BusFrame::Command(command) => dispatch_rooms_command(&command.payload, self, (command.meta.correlation_id, command.meta.origin)),
             BusFrame::Event(event) => self.on_event(&event.payload),
             BusFrame::Confirmation(_) => {}
         }
@@ -138,6 +154,7 @@ impl RoomsWorker {
             BusEventPayload::DaliInputEventObservedEvent(pressed) => self.executor.on_input(pressed),
             BusEventPayload::RuntimeStateChangedEvent(moved) => self.executor.on_state(moved),
             BusEventPayload::DaliTargetStateFailedEvent(failed) => self.executor.on_failure(failed),
+            BusEventPayload::DaliLampPowerReadEvent(answer) => self.executor.a_lamp_answered(answer),
             _ => {}
         }
     }
@@ -145,7 +162,7 @@ impl RoomsWorker {
     fn replace(&mut self, table: RoomsTable) {
         let before = self.store.rooms_table();
         self.store.replace(table);
-        self.executor.stop_changed_rooms(&before.rooms);
+        self.executor.follow_the_table(&before.rooms);
     }
 
     fn read_the_slice(&mut self) {
@@ -167,8 +184,8 @@ impl RoomsWorker {
         let lamps = self.lamps.room_lamps();
         let outcome = staged.ok_or(PIECE_LOST).and_then(|room| {
             self.rewrite(|rooms| {
-                rooms.check_seen(commit.room_id, commit.seen_revision)?;
-                rooms.with(commit.room_id, room, &lamps)
+                rooms.check_seen(commit.room_id, commit.seen_revision).map_err(refused)?;
+                rooms.with(commit.room_id, room, &lamps).map_err(refused)
             })
         });
         self.confirm(correlation_id, outcome);
@@ -177,7 +194,7 @@ impl RoomsWorker {
     fn on_delete(&mut self, correlation_id: u64, delete: &RoomDeleteCommand) {
         let lamps = self.lamps.room_lamps();
         let outcome = self.rewrite(|rooms| {
-            rooms.check_seen(delete.room_id, Some(delete.seen_revision))?;
+            rooms.check_seen(delete.room_id, Some(delete.seen_revision)).map_err(refused)?;
             Ok(rooms.without(delete.room_id, &lamps))
         });
         if outcome.is_ok() {
@@ -192,13 +209,31 @@ impl RoomsWorker {
         self.confirm(correlation_id, Ok(()));
     }
 
-    fn rewrite(&mut self, change: impl FnOnce(&Rooms) -> Result<Rooms, RoomRefusal>) -> Result<(), Refused> {
+    fn on_night_settings(&mut self, correlation_id: u64, told: &NightSettingsSetCommand) {
+        let outcome = self.rewrite(|rooms| {
+            let settings = NightSettings::from(told);
+            let refused = |refusal: NightRefusal| (refusal.code(), refusal.name());
+            settings.take_the_place_of(rooms.night(), told.seen_revision).map_err(refused)?;
+            Ok(rooms.with_night(settings))
+        });
+        self.confirm(correlation_id, outcome);
+    }
+
+    fn on_night_turn(&mut self, (correlation_id, origin): (u64, Origin), turn: &NightTurnCommand) {
+        let outcome = if self.executor.takes_the_night() { Ok(()) } else { Err(NOT_IN_CHARGE) };
+        if outcome.is_ok() {
+            self.executor.turn_the_night(ByHand { begins: turn.begins, scope: turn.scope, cause: NightCause::from(origin) });
+        }
+        self.confirm(correlation_id, outcome);
+    }
+
+    fn rewrite(&mut self, change: impl FnOnce(&Rooms) -> Result<Rooms, Refused>) -> Result<(), Refused> {
         self.read_the_slice();
         let held = self.store.rooms_table();
         if held.trouble == Some(RoomsTrouble::Unreadable) {
             return Err(NOT_STORED);
         }
-        let rooms = change(&held.rooms).map_err(|refusal| (refusal.code(), refusal.name()))?;
+        let rooms = change(&held.rooms)?;
         if rooms != held.rooms {
             self.write_the_slice(&rooms)?;
             self.replace(RoomsTable { rooms, trouble: None });

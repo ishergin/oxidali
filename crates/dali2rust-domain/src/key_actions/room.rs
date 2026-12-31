@@ -2,7 +2,7 @@ use dali2rust_contracts::msg::{KeyAddress, KeyRoom, RoomVerb};
 
 use super::KeyGesture;
 use crate::dali::dev103::ButtonEvent;
-use crate::rooms::is_a_room_id;
+use crate::rooms::{is_a_room_id, WHOLE_HOUSE};
 
 const fn is_for_a_hold(verb: RoomVerb) -> bool {
     matches!(verb, RoomVerb::DimAlternate)
@@ -11,7 +11,12 @@ const fn is_for_a_hold(verb: RoomVerb) -> bool {
 #[must_use]
 pub fn takes_a_room(gesture: KeyGesture, room: &KeyRoom) -> bool {
     let fits = |event| !is_for_a_hold(room.verb) || event == ButtonEvent::LongPressStart;
-    is_a_room_id(room.room_id) && gesture.button().is_some_and(fits)
+    names_a_place(room) && gesture.button().is_some_and(fits)
+}
+
+#[must_use]
+pub const fn names_a_place(room: &KeyRoom) -> bool {
+    is_a_room_id(room.room_id) || room.room_id == WHOLE_HOUSE && room.verb.is_of_the_night()
 }
 
 #[must_use]
@@ -48,6 +53,13 @@ mod tests {
         assert!(!takes_a_room(KeyGesture::Turn, &room(RoomVerb::Toggle)));
         let of_no_room = KeyRoom { room_id: LAST_ROOM_ID + 1, verb: RoomVerb::On };
         assert!(!takes_a_room(KeyGesture::Button(ButtonEvent::ShortPress), &of_no_room));
+    }
+
+    #[test]
+    fn only_the_night_is_told_to_the_whole_house() {
+        let whole = |verb| takes_a_room(KeyGesture::Button(ButtonEvent::LongPressStart), &KeyRoom { room_id: WHOLE_HOUSE, verb });
+        assert_eq!(RoomVerb::ALL.map(whole), RoomVerb::ALL.map(RoomVerb::is_of_the_night));
+        assert!(takes_a_room(KeyGesture::Button(ButtonEvent::ShortPress), &room(RoomVerb::GoodNight)));
     }
 
     #[test]

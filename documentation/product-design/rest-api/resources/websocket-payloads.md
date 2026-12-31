@@ -62,6 +62,7 @@
 | `KeyIndicatorChangedEvent` | `input` | Полная: `adapter_id`, `short_address`, `instance_number` и `lit` — что контроллер велит светодиоду клавиши, `null` — неизвестно. Что именно он показывает, говорит [`GET …/keys`](input-device-keys.md#светодиод-клавиши). |
 | `ButtonPresenceChangedEvent` | `input` | Полная: `adapter_id`, `short_address` и поля `presence` из [`GET …/button`](input-devices.md#get-button). Уходит, когда хоть одно из них изменилось; кадры одной кнопки, не успевшие уйти, сливаются в последний. |
 | `ClusterInputEventObservedEvent` | `input` | Полная: событие входного устройства другого узла кластера в форме `DaliInputEventObservedEvent` и `node` — номер узла; `instance_groups` — три группы экземпляра, `instance_group` — первая из них, `device_group` — `null`. Не сливается никогда. |
+| `NightChangedEvent` | `rooms` | Полная: `rooms` — номера комнат, в которых ночь, `everywhere` — во всех ли. Причина и часы — в [`GET /night`](night.md). |
 | `RulesChangedEvent` | `rules` | `revision`, `rule_count`, `lang_id`: документ сменился, перечитать `/rules`. |
 | `RulesActivationEvent` | `rules` | `rule_name`, `dry`, `effects`, `partial`, `cause` (the name `partial` stands for, `null` when whole), `trigger_to_publish_ms`. |
 | `StatsSnapshot` | `stats` | Тело `GET /api/v1/stats`; серверный снимок, а не событие шины. |
