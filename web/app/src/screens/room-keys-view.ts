@@ -1,4 +1,5 @@
 import type { KeyRoom, KeyRow, KeySaveBody, Room, RoomKey, RoomVerb } from '../api/types.js'
+import { dimsTheRoom } from './key-dims.js'
 import { HOLD, type RoomChoice, WAYS, roomChoice, turnsTheNight, wayOf } from './key-form.js'
 import { type Gesture, type KeyNames, ROOM_TEXT, deedTargets, deedText, gestureOf, hasWork, keyTitle, rulesText, workSentence, workText } from './key-view.js'
 import type { KeysOfADevice } from './set-on-keys.js'
@@ -127,7 +128,7 @@ export function choiceToOffer(gesture: string, led: RoomVerb | null): RoomChoice
 
 export function verbToOffer(room: Pick<Room, 'rows'>, led: RoomVerb | null): RoomVerb {
   const ways = waysOf(room)
-  const stands = led !== null && led !== 'dim' && !turnsTheNight(led) && ways.some(([way]) => way === wayOf(led))
+  const stands = led !== null && !dimsTheRoom(led) && !turnsTheNight(led) && ways.some(([way]) => way === wayOf(led))
   return stands ? led : (ways[0]?.[0] ?? 'off')
 }
 

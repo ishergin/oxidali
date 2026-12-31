@@ -1,6 +1,7 @@
 import type { ButtonDeed, ButtonStep, KeyAction, KeyRoom, KeyRow, KeySaveBody, KeyStep, KeyTarget, RoomVerb } from '../api/types.js'
 import { ADAPTER } from '../format.js'
 import { RAW_CHOICES, frameProblem, isRaw } from './key-frames.js'
+import { type Dims, ONE_WAY_TEXT, type OneWay, dimsTheRoom, oneWayAction, oneWayOf } from './key-dims.js'
 import { DEFAULT_MIREK, type KeyDraft, type KeyKind, ROOM_TEXT, type SimpleDeed, type TurnKind, WHITE, deedOf, hasWork, isTurn, simpleOf, turnDeed, turnOf } from './key-view.js'
 
 export type { KeyDraft }
@@ -20,15 +21,19 @@ const DEFAULT_PAUSE_MS = 500
 export const HOLD = 'long_press_start'
 export const EVERYTHING: KeyTarget = { scope: 'broadcast', adapter_id: ADAPTER }
 
-export type Choice = KeyKind | 'none'
+export type Choice = KeyKind | OneWay | 'none'
 
-export const ACTION_CHOICES: readonly (readonly [KeyKind, string])[] = [
+type Offered = readonly (readonly [Exclude<Choice, 'none'>, string])[]
+
+export const ACTION_CHOICES: Offered = [
   ['toggle', 'On / off'],
   ['on', 'On at a level'],
   ['off', 'Off'],
   ['scene', 'Scene'],
   ['temperature', 'Colour temperature'],
   ['colour', 'Colour'],
+  ['dim_up', ONE_WAY_TEXT.dim_up],
+  ['dim_down', ONE_WAY_TEXT.dim_down],
   ['dim', 'Dim, other way each time'],
   ['commands', 'Commands…'],
   ['on_then_off', 'On, then off by itself'],
@@ -43,14 +48,27 @@ export const TURN_CHOICES: readonly (readonly [TurnKind, string])[] = [
   ['turn_colour', 'Colour'],
 ]
 
-export function choicesFor(gesture: string): readonly (readonly [KeyKind, string])[] {
+const isForAHold = (kind: string) => kind === 'dim' || kind === 'dim_up' || kind === 'dim_down'
+
+export function choicesFor(gesture: string, held: Choice = 'none'): Offered {
   if (isTurn(gesture)) return TURN_CHOICES
-  return ACTION_CHOICES.filter(([kind]) => kind !== 'dim' || gesture === HOLD)
+  const isOffered = (kind: Choice) => (kind === 'night' ? held === 'night' : !isForAHold(kind) || gesture === HOLD)
+  return ACTION_CHOICES.filter(([kind]) => isOffered(kind))
+}
+
+export function choiceOf(action: KeyAction | null): Choice {
+  return oneWayOf(action)?.way ?? action?.kind ?? 'none'
 }
 
 export type NightVerb = Extract<RoomVerb, 'good_night' | 'good_morning'>
 
-export type RoomChoice = 'room' | 'room_dim' | NightVerb
+const ROOM_DIMS = { room_dim_up: 'dim_up', room_dim_down: 'dim_down', room_dim: 'dim' } as const
+
+type RoomDim = keyof typeof ROOM_DIMS
+
+export type RoomChoice = 'room' | RoomDim | NightVerb
+
+const dimOf = (choice: RoomChoice): Dims | null => (choice in ROOM_DIMS ? ROOM_DIMS[choice as RoomDim] : null)
 
 const NIGHT_VERBS: readonly NightVerb[] = ['good_night', 'good_morning']
 
@@ -59,7 +77,7 @@ export function roomChoicesFor(gesture: string, isThereARoom: boolean): readonly
   const nights = NIGHT_VERBS.map((verb) => [verb, ROOM_TEXT[verb]] as const)
   if (!isThereARoom) return nights
   const light = ['room', ROOM_TEXT.toggle] as const
-  const dims = gesture === HOLD ? [['room_dim', ROOM_TEXT.dim] as const] : []
+  const dims = gesture === HOLD ? Object.entries(ROOM_DIMS).map(([choice, verb]) => [choice as RoomDim, ROOM_TEXT[verb]] as const) : []
   return [light, ...dims, ...nights]
 }
 
@@ -67,13 +85,14 @@ export const turnsTheNight = (verb: RoomVerb): verb is NightVerb => NIGHT_VERBS.
 
 export function roomChoice({ verb }: KeyRoom): RoomChoice {
   if (turnsTheNight(verb)) return verb
-  return verb === 'dim' ? 'room_dim' : 'room'
+  return dimsTheRoom(verb) ? `room_${verb}` : 'room'
 }
 
-function verbFor(choice: RoomChoice, before: RoomVerb | undefined): RoomVerb {
-  if (choice === 'room_dim') return 'dim'
-  if (choice !== 'room') return choice
-  return before === undefined || before === 'dim' || turnsTheNight(before) ? 'toggle' : before
+export function verbFor(choice: RoomChoice, before: RoomVerb | undefined): RoomVerb {
+  const dim = dimOf(choice)
+  if (dim !== null) return dim
+  if (turnsTheNight(choice as RoomVerb)) return choice as NightVerb
+  return before === undefined || dimsTheRoom(before) || turnsTheNight(before) ? 'toggle' : before
 }
 
 export function roomFor(choice: RoomChoice, before: KeyRoom | null, first: number): KeyRoom {
@@ -82,7 +101,7 @@ export function roomFor(choice: RoomChoice, before: KeyRoom | null, first: numbe
   return { room_id: before?.room_id ?? first, verb }
 }
 
-export type Way = Exclude<RoomVerb, 'usual_on' | 'dim' | NightVerb>
+export type Way = Exclude<RoomVerb, 'usual_on' | Dims | NightVerb>
 
 export const WAYS: readonly (readonly [Way, string])[] = [
   ['toggle', 'off if lit, on if dark'],
@@ -92,11 +111,11 @@ export const WAYS: readonly (readonly [Way, string])[] = [
 
 export function wayOf(verb: RoomVerb): Way {
   if (turnsTheNight(verb)) return 'toggle'
-  return verb === 'usual_on' || verb === 'dim' ? 'on' : verb
+  return verb === 'usual_on' || dimsTheRoom(verb) ? 'on' : verb
 }
 
 const scenic = (target: KeyTarget) => target.scope !== 'cluster_channel'
-const targetsOf = (action: KeyAction | null): KeyTarget[] => (action && 'targets' in action ? action.targets : [])
+const targetsOf = (action: KeyAction | null): KeyTarget[] => (action && 'targets' in action ? action.targets : (oneWayOf(action)?.targets ?? []))
 const recalls = (kind: Choice | undefined) => kind === 'scene' || kind === 'next_scene'
 
 function keptTargets(kind: Choice, before: KeyAction | null): KeyTarget[] {
@@ -120,6 +139,9 @@ export function actionOf(kind: Choice, before: KeyAction | null): KeyAction | nu
     case 'off':
     case 'dim':
       return { kind, targets }
+    case 'dim_up':
+    case 'dim_down':
+      return oneWayAction(kind, targets)
     case 'scene':
       return { kind, targets: targetsOf(before).length === 0 ? [EVERYTHING] : targets, scene: 0 }
     case 'temperature':
@@ -135,7 +157,7 @@ export function actionOf(kind: Choice, before: KeyAction | null): KeyAction | nu
     case 'all_off':
       return { kind }
     case 'commands':
-      return { kind, depends_on: null, lit: [newStep(targets[0])], dark: [], repeats: false }
+      return before?.kind === kind ? before : { kind, depends_on: null, lit: [newStep(targets[0])], dark: [], repeats: false }
     case 'turn_brightness':
     case 'turn_colour':
       return { kind, targets }
@@ -192,6 +214,7 @@ function commandsProblem(action: Extract<KeyAction, { kind: 'commands' }>): stri
 
 export function problemOf(action: KeyAction | null): string | null {
   if (action === null || action.kind === 'all_off') return null
+  if (oneWayOf(action)?.targets.length === 0) return 'Pick a lamp.'
   if (action.kind === 'commands') return commandsProblem(action)
   if (action.kind === 'next_scene') return action.scenes.length < 2 ? 'Pick at least two scenes.' : null
   if (action.targets.length === 0) return 'Pick a lamp.'
@@ -220,6 +243,8 @@ export const DEED_CHOICES: readonly (readonly [DeedChoice, string])[] = [
   ['scene', 'Scene'],
   ['temperature', 'Colour temperature'],
   ['colour', 'Colour'],
+  ['dim_up', ONE_WAY_TEXT.dim_up],
+  ['dim_down', ONE_WAY_TEXT.dim_down],
   ['dim', 'Dim, other way each time'],
   ['commands', 'Commands…'],
 ]
@@ -229,7 +254,7 @@ export function deedChoice(deed: ButtonDeed | null): DeedChoice {
 }
 
 export function deedChoicesFor(gesture: string): readonly (readonly [DeedChoice, string])[] {
-  return DEED_CHOICES.filter(([kind]) => kind !== 'dim' || gesture === HOLD)
+  return DEED_CHOICES.filter(([kind]) => !isForAHold(kind) || gesture === HOLD)
 }
 
 export type TurnChoice = TurnKind | 'none' | 'own'

@@ -1,16 +1,12 @@
-use dali2rust_contracts::msg::{KeyAddress, KeyRoom, RoomVerb};
+use dali2rust_contracts::msg::{KeyAddress, KeyRoom};
 
 use super::KeyGesture;
 use crate::dali::dev103::ButtonEvent;
 use crate::rooms::{is_a_room_id, WHOLE_HOUSE};
 
-const fn is_for_a_hold(verb: RoomVerb) -> bool {
-    matches!(verb, RoomVerb::DimAlternate)
-}
-
 #[must_use]
 pub fn takes_a_room(gesture: KeyGesture, room: &KeyRoom) -> bool {
-    let fits = |event| !is_for_a_hold(room.verb) || event == ButtonEvent::LongPressStart;
+    let fits = |event| !room.verb.dims() || event == ButtonEvent::LongPressStart;
     names_a_place(room) && gesture.button().is_some_and(fits)
 }
 
@@ -21,7 +17,7 @@ pub const fn names_a_place(room: &KeyRoom) -> bool {
 
 #[must_use]
 pub fn is_pressed_by((key, room): (&KeyAddress, &KeyRoom), device: (u8, u8), instance_number: u8, event: ButtonEvent) -> bool {
-    let is_held = is_for_a_hold(room.verb);
+    let is_held = room.verb.dims();
     let gesture = KeyGesture::from_code(key.gesture);
     let here = key.device() == device && key.instance_number == instance_number;
     let is_made = |gesture: KeyGesture| gesture.made_by(is_held).any(|made| made == event) || is_held && event == ButtonEvent::LongPressStop;
@@ -30,6 +26,8 @@ pub fn is_pressed_by((key, room): (&KeyAddress, &KeyRoom), device: (u8, u8), ins
 
 #[cfg(test)]
 mod tests {
+    use dali2rust_contracts::msg::RoomVerb;
+
     use super::*;
     use crate::rooms::{FIRST_ROOM_ID, LAST_ROOM_ID};
 
@@ -48,8 +46,9 @@ mod tests {
     fn a_room_fits_a_press_and_its_dimming_only_a_hold() {
         let takes = |event, verb| takes_a_room(KeyGesture::Button(event), &room(verb));
         assert!(takes(ButtonEvent::ShortPress, RoomVerb::Toggle) && takes(ButtonEvent::LongPressStart, RoomVerb::Off));
-        assert!(takes(ButtonEvent::LongPressStart, RoomVerb::DimAlternate));
-        assert!(!takes(ButtonEvent::ShortPress, RoomVerb::DimAlternate));
+        for dims in [RoomVerb::DimAlternate, RoomVerb::DimUp, RoomVerb::DimDown] {
+            assert!(takes(ButtonEvent::LongPressStart, dims) && !takes(ButtonEvent::ShortPress, dims), "{dims:?}");
+        }
         assert!(!takes_a_room(KeyGesture::Turn, &room(RoomVerb::Toggle)));
         let of_no_room = KeyRoom { room_id: LAST_ROOM_ID + 1, verb: RoomVerb::On };
         assert!(!takes_a_room(KeyGesture::Button(ButtonEvent::ShortPress), &of_no_room));

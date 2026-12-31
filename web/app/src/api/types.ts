@@ -2021,7 +2021,7 @@ export interface Room {
   keys: RoomKey[]
 }
 
-export type RoomVerb = 'toggle' | 'on' | 'off' | 'usual_on' | 'dim' | 'good_night' | 'good_morning'
+export type RoomVerb = 'toggle' | 'on' | 'off' | 'usual_on' | 'dim' | 'dim_up' | 'dim_down' | 'good_night' | 'good_morning'
 
 export type RoomKey = KeyAddress & { verb: RoomVerb }
 

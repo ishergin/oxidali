@@ -10,7 +10,7 @@ use dali2rust_domain::rooms::{Room, RoomTarget};
 use dali2rust_platform::slice_store::{SliceKey, SliceStore};
 use dali2rust_test_support::{publish_queued, recv_command_matching, write_slice};
 
-use bench::{lamp, room_of, told, Bench, BATH, CHANNEL, DEADLINE, GROUP, HALL, ONLY_OFF, ONLY_ON, PAUSE, TOGGLE};
+use bench::{lamp, room_of, told, Bench, BATH, BRIGHTER, CHANNEL, DEADLINE, DIMMER, GROUP, HALL, ONLY_OFF, ONLY_ON, PAUSE, TOGGLE};
 
 #[allow(dead_code, reason = "each test crate that includes this module drives a part of it")]
 mod bench;
@@ -199,6 +199,90 @@ fn a_hold_on_the_way_up_lights_the_rest_and_on_the_way_down_stops() {
     bench.hold(ButtonEvent::LongPressStart);
     bench.sent(&["1 down", "2 down"]);
     bench.at(60_000);
+    bench.sent_no_more();
+}
+
+#[test]
+fn a_key_that_brightens_lights_the_column_from_its_minimum_and_goes_up_each_time() {
+    let mut hall = room_of("Hall", PAUSE, &[lamp(1), lamp(2), RoomTarget::Group { adapter_id: 0, id: GROUP }, RoomTarget::Channel(CHANNEL)]);
+    hall.rows[1].usual = None;
+    let bench = Bench::with(&[(HALL, hall)]);
+    bench.heard(BRIGHTER, ButtonEvent::LongPressStart, false);
+    bench.sent(&["1 at its minimum", "group 3 at its minimum", "channel 7 at its minimum"]);
+    for (after_ms, made) in [(200, ButtonEvent::LongPressRepeat), (400, ButtonEvent::LongPressStart), (600, ButtonEvent::LongPressStart)] {
+        bench.at(after_ms);
+        bench.heard(BRIGHTER, made, false);
+        bench.sent(&["1 up", "group 3 up", "channel 7 up"]);
+    }
+    bench.sent_no_more();
+}
+
+#[test]
+fn a_key_that_dims_goes_down_each_time_and_says_nothing_to_a_dark_room() {
+    let bench = Bench::hall(PAUSE, &[lamp(1), lamp(2)]);
+    bench.heard(DIMMER, ButtonEvent::LongPressStart, false);
+    bench.heard(DIMMER, ButtonEvent::LongPressRepeat, false);
+    bench.sent_no_more();
+    bench.sees(&[2], &[]);
+    for after_ms in [200, 400] {
+        bench.at(after_ms);
+        bench.heard(DIMMER, ButtonEvent::LongPressStart, false);
+        bench.sent(&["2 down"]);
+        bench.heard(DIMMER, ButtonEvent::LongPressStop, false);
+    }
+    bench.sent_no_more();
+}
+
+#[test]
+fn a_key_of_one_way_held_on_the_way_up_lights_the_rest_and_on_the_way_down_stops() {
+    let bench = Bench::hall(PAUSE, &[lamp(1), lamp(2), lamp(3)]);
+    bench.press(TOGGLE);
+    bench.sent(&["1 on 200"]);
+    bench.heard(DIMMER, ButtonEvent::LongPressStart, false);
+    bench.sent(&["2 on 200", "3 on 200"]);
+    bench.at(200);
+    bench.heard(DIMMER, ButtonEvent::LongPressRepeat, false);
+    bench.sent(&["1 down", "2 down", "3 down"]);
+    bench.press(TOGGLE);
+    bench.sent(&["3 off"]);
+    bench.at(400);
+    bench.heard(BRIGHTER, ButtonEvent::LongPressStart, false);
+    bench.sent(&["1 up", "2 up"]);
+    bench.at(60_000);
+    bench.sent_no_more();
+}
+
+#[test]
+fn of_two_keys_held_at_once_the_later_one_acts() {
+    let bench = Bench::hall(PAUSE, &[lamp(1)]);
+    bench.sees(&[1], &[]);
+    bench.heard(BRIGHTER, ButtonEvent::LongPressStart, false);
+    bench.sent(&["1 up"]);
+    bench.at(200);
+    bench.heard(DIMMER, ButtonEvent::LongPressStart, false);
+    bench.sent(&["1 down"]);
+    bench.at(400);
+    bench.heard(BRIGHTER, ButtonEvent::LongPressRepeat, false);
+    bench.heard(DIMMER, ButtonEvent::LongPressRepeat, false);
+    bench.sent(&["1 down"]);
+    bench.heard(DIMMER, ButtonEvent::LongPressStop, false);
+    bench.at(600);
+    bench.heard(BRIGHTER, ButtonEvent::LongPressRepeat, false);
+    bench.sent_no_more();
+    bench.heard(BRIGHTER, ButtonEvent::LongPressStop, false);
+    bench.heard(BRIGHTER, ButtonEvent::LongPressStart, false);
+    bench.sent(&["1 up"]);
+}
+
+#[test]
+fn a_lamp_that_never_took_the_first_command_of_a_hold_is_seen_dark() {
+    let bench = Bench::hall(PAUSE, &[lamp(1), lamp(2)]);
+    bench.heard(BRIGHTER, ButtonEvent::LongPressStart, false);
+    bench.sent(&["1 at its minimum", "2 at its minimum"]);
+    bench.failed(DaliTargetScope::VirtualLamp, 1);
+    bench.at(200);
+    bench.heard(BRIGHTER, ButtonEvent::LongPressRepeat, false);
+    bench.sent(&["2 up"]);
     bench.sent_no_more();
 }
 
