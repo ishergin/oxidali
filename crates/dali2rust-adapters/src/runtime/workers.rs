@@ -463,12 +463,16 @@ pub(crate) struct MqttWorkerDeps {
     pub adapter_count: u8,
 }
 
-pub(crate) type MqttSlice = (MqttWorkerDeps, dali2rust_mqtt_runtime::ClusterHaPorts);
+pub(crate) struct MqttSlice {
+    pub deps: MqttWorkerDeps,
+    pub cluster: dali2rust_mqtt_runtime::ClusterHaPorts,
+    pub masters: Arc<dyn dali2rust_domain::rooms::masters::MasterLightReadPort>,
+}
 
 fn spawn_mqtt_worker_thread(
     ev_rx: BusSubscriberRx,
     bus_id: BusId,
-    (deps, cluster): MqttSlice,
+    MqttSlice { deps, cluster, masters }: MqttSlice,
     counters: Arc<dali2rust_mqtt_runtime::MqttCounters>,
 ) -> std::thread::JoinHandle<()> {
     dali2rust_mqtt_runtime::spawn_mqtt_worker(
@@ -492,6 +496,7 @@ fn spawn_mqtt_worker_thread(
             key_lights: deps.key_lights,
             rooms: deps.rooms,
             night: deps.night,
+            masters,
             cluster,
         },
     )

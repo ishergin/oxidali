@@ -130,6 +130,8 @@ fn a_loop_through_any_way_back_to_the_lamp_is_cut_at_the_depth() {
         (publishes(&ha.scene_select_command_topic(0)), ChangeOrigin::Broker),
         (publishes(&face.channel_topic(3, "set")), ChangeOrigin::Cluster),
         (publishes(&face.scene_select_topic("set")), ChangeOrigin::Cluster),
+        (publishes(&ha.master_switch_command_topic(3)), RuntimeSource::Rooms.into()),
+        (publishes(&ha.master_switch_command_topic(3)), ChangeOrigin::Cluster),
     ] {
         let depths = depths_of_a_loop(&mut eng, &port, |lit| made_by(from, lamp_turned(1, lit)));
         assert_eq!(depths, (0..=MAX_CHAIN_DEPTH + 1).collect::<Vec<_>>(), "{from:?}");
@@ -138,19 +140,36 @@ fn a_loop_through_any_way_back_to_the_lamp_is_cut_at_the_depth() {
 
 #[test]
 fn a_loop_of_the_night_through_any_way_back_is_cut_at_the_depth() {
-    let topic = HaTopics::new("homeassistant", "dali", "ctl1").night_command_topic();
+    let ha = HaTopics::new("homeassistant", "dali", "ctl1");
+    let (topic, master) = (ha.night_command_topic(), ha.master_switch_command_topic(1));
     let published = |payload: &str| format!("mqtt.publish(\"{topic}\", \"{payload}\")");
     let port = known_cluster();
     for (end, start, from) in [
         ("night.end()".to_owned(), "night.start()".to_owned(), ChangeOrigin::Unproven),
         ("night.end(room(1))".to_owned(), "night.start(room(1))".to_owned(), ChangeOrigin::Unproven),
         (published("OFF"), published("ON"), ChangeOrigin::Broker),
+        (published("OFF"), format!("mqtt.publish(\"{master}\", \"OFF\")"), ChangeOrigin::Broker),
     ] {
         let mut eng = engine(&format!(
             "rule \"end\" cooldown 0ms {{ when night starts do {end} }}\nrule \"start\" cooldown 0ms {{ when night ends do {start} }}"
         ));
         let depths = depths_of_a_loop(&mut eng, &port, |is_night| made_by(from, night_turned(is_night)));
         assert_eq!(depths, (0..=MAX_CHAIN_DEPTH + 1).collect::<Vec<_>>(), "{end}");
+    }
+}
+
+#[test]
+fn a_key_of_a_room_is_no_answer_to_a_lamp_a_rule_told_through_the_broker() {
+    let ha = HaTopics::new("homeassistant", "dali", "ctl1");
+    let port = known_cluster();
+    let topics = [ha.lamp_command_topic(0, 1), "dali/ctl1/house/master_x/set".to_owned(), "dali/ctl1/house/other/set".to_owned()];
+    for topic in topics {
+        let mut eng = flip(&format!("mqtt.publish(\"{topic}\", \"OFF\")"), &format!("mqtt.publish(\"{topic}\", \"ON\")"));
+        for (turn, lit) in [true, false, true].into_iter().enumerate() {
+            let at = support::cluster::world(&port, 1_000 + turn as u64 * ECHO_MS).with_view(|view| view.lamps.push(support::lamp(1, lit, None)));
+            let out = eng.handle(made_by(ChangeOrigin::Rooms, lamp_turned(1, lit)), &at);
+            assert_eq!(out[0].depth, 0, "{topic}: {out:?}");
+        }
     }
 }
 

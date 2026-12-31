@@ -10,6 +10,7 @@ use dali2rust_domain::registry::{
     HaPublishReadPort, HomeAssistantSecretReadPort, HomeAssistantSettingsApplyWatchPort,
     HomeAssistantSettingsReadPort, HomeAssistantSettingsView,
 };
+use dali2rust_domain::rooms::masters::MasterLightReadPort;
 use dali2rust_domain::rooms::night::NightReadPort;
 use dali2rust_domain::rooms::{RoomsReadPort, RoomsTrouble};
 use dali2rust_platform::liveness::monotonic_ms;
@@ -43,6 +44,7 @@ pub struct MqttWorkerPorts {
     pub key_lights: Arc<dyn KeyLightsReadPort>,
     pub rooms: Arc<dyn RoomsReadPort>,
     pub night: Arc<dyn NightReadPort>,
+    pub masters: Arc<dyn MasterLightReadPort>,
     pub cluster: ClusterHaPorts,
 }
 

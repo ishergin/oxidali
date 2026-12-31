@@ -130,7 +130,7 @@ fn rule_runtime_text(port: u16, name: &str, field: &str) -> (Option<String>, ser
     (text.map(str::to_owned), rule)
 }
 
-// RULE-032 RULE-060 RULE-061 RULE-064 RULE-065 RULE-066 RULE-070 RULE-093 RULE-098 CLU-300 CLU-305 CLU-306 CLU-391 CLU-392 CLU-431 RULE-123 ROOM-091 ROOM-092 NIGHT-044 NIGHT-046 NIGHT-087
+// RULE-032 RULE-060 RULE-061 RULE-064 RULE-065 RULE-066 RULE-070 RULE-093 RULE-098 CLU-300 CLU-305 CLU-306 CLU-391 CLU-392 CLU-431 RULE-123 ROOM-091 ROOM-092 NIGHT-044 NIGHT-046 NIGHT-087 MASTER-094
 #[then(regex = r#"^the rule "([^"]+)" should have the last outcome "([a-z_]+)"$"#)]
 async fn then_rule_last_outcome(world: &mut DaliWorld, name: String, expected: String) {
     let (outcome, rule) = rule_runtime_text(world.server_port(), &name, "last_outcome");

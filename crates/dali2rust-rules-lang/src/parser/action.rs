@@ -62,6 +62,7 @@ pub const PARSED_ACTION_KINDS: &[ActionKind] = &[
     ActionKind::StatCount,
     ActionKind::RoomLight,
     ActionKind::NightTurn,
+    ActionKind::MasterSwitch,
 ];
 
 #[derive(Debug, Clone, Copy, Default)]
@@ -80,6 +81,7 @@ pub fn action(c: &mut Cursor<'_>, nest: Nesting) -> Result<Action, CompileError>
         "lamp" | "group" | "broadcast" => action_light::light_action(c),
         "scene" => skip_then(c, scene_action),
         "room" => skip_then(c, room_action),
+        "master" => skip_then(c, master_action),
         "night" => skip_then(c, night_action),
         "hcl" => skip_then(c, hcl_action),
         "input" => skip_then(c, input_action),
@@ -227,16 +229,25 @@ fn scene_cycle(c: &mut Cursor<'_>) -> Result<Action, CompileError> {
 
 fn room_action(c: &mut Cursor<'_>) -> Result<Action, CompileError> {
     let room = refs::room_ref(c)?;
+    Ok(Action::Room(RoomAction::Light { room, verb: room_switch(c, "room")? }))
+}
+
+fn master_action(c: &mut Cursor<'_>) -> Result<Action, CompileError> {
+    let master = refs::master_ref(c)?;
+    Ok(Action::Room(RoomAction::Master { master, verb: room_switch(c, "master")? }))
+}
+
+fn room_switch(c: &mut Cursor<'_>, of: &str) -> Result<RoomSwitch, CompileError> {
     c.expect(&TokenKind::Dot, "`.on()`, `.off()` or `.toggle()`")?;
     let (verb, pos) = c.expect_ident("on, off or toggle")?;
-    let verb = match verb.as_str() {
+    let switch = match verb.as_str() {
         "on" => RoomSwitch::On,
         "off" => RoomSwitch::Off,
         "toggle" => RoomSwitch::Toggle,
-        _ => return Err(pos.err(format!("unknown room action \"{verb}\""))),
+        _ => return Err(pos.err(format!("unknown {of} action \"{verb}\""))),
     };
     empty_parens(c)?;
-    Ok(Action::Room(RoomAction::Light { room, verb }))
+    Ok(switch)
 }
 
 fn night_action(c: &mut Cursor<'_>) -> Result<Action, CompileError> {

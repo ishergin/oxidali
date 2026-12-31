@@ -134,4 +134,5 @@ pub const DOCUMENTED_ACTION_KINDS: &[&str] = &[
     "cluster_scene_recall",
     "room_light",
     "night_turn",
+    "master_switch",
 ];

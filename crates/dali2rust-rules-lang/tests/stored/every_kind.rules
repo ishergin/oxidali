@@ -16,6 +16,11 @@ def "steps" {
   scene.cycle(1, 2, group("кухня"))
 }
 
+def "masters" {
+  master("Весь дом").off()
+  master(2).toggle()
+}
+
 rule "buttons" {
   when input(dev=3, inst=0) is short_press
   when input(group=4, type=button) is press

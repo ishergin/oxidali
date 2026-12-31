@@ -12,6 +12,7 @@ use dali2rust_contracts::{CORRELATION_NONE, SOURCE_ID_UNSPECIFIED};
 use dali2rust_domain::dali::dev103::{instance_type, ButtonEvent};
 use dali2rust_domain::key_actions::indicator::{KeyIndicator, KeyPlace};
 use dali2rust_domain::key_actions::{KeyAction, KeyActionsReadPort, KeyEffect, KeyRoomsReadPort, KeyTarget};
+use dali2rust_domain::rooms::masters::FIRST_MASTER_ID;
 use dali2rust_domain::rooms::{RoomsReadPort, RoomsTable, FIRST_ROOM_ID};
 use dali2rust_rules_model::testing::StubResolver;
 use dali2rust_test_support::fs::temp_slice_store;
@@ -56,6 +57,10 @@ impl HeldKeys {
         let led = |(key, _): &(KeyAddress, KeyAction)| (*key, KeyRoom { room_id: FIRST_ROOM_ID, verb: RoomVerb::Toggle });
         *self.led.lock().expect("led") = rows.iter().map(led).collect();
         self.hold(rows);
+    }
+
+    pub fn have_the_masters(&self, names: &[&str]) {
+        self.night.masters_are(&names.iter().map(|name| (*name, None)).collect::<Vec<_>>());
     }
 
     pub fn have_the_hall(&self) {
@@ -159,6 +164,21 @@ fn a_rule_asks_for_a_room_by_its_name_or_number_and_a_room_that_is_gone_refuses_
     let asked: Vec<BusCommandPayload> = commands_before_the_marker(&h, EFFECT_LAMP as u8);
     let hall = |verb| BusCommandPayload::from(RoomLightCommand { room_id: FIRST_ROOM_ID, verb });
     assert_eq!(asked, [hall(RoomVerb::On), hall(RoomVerb::Off)]);
+}
+
+#[test]
+fn a_rule_turns_a_master_switch_by_its_name_or_number_and_one_that_is_gone_refuses_that_command_alone() {
+    let (h, keys) = worker_with("rules-master");
+    keys.have_the_masters(&["Floor", "Hall"]);
+    let verbs = "master(\"Hall\").off() master(1).toggle() room(\"Floor\").on() master(\"Attic\").on() master(3).on() room(1).on()";
+    let marker = format!("lamp({EFFECT_LAMP}).level({LEVEL})");
+    publish_document(&h, 11, &format!("rule \"house\" {{\n  when http trigger\n  do {verbs}\n     {marker}\n}}\n"), 0);
+    assert_eq!(recv_signal(&h, 11).error, None, "a master switch is looked for when its command runs");
+    run_rule(&h, 12, "house");
+    let asked: Vec<BusCommandPayload> = commands_before_the_marker(&h, EFFECT_LAMP as u8);
+    let told = |room_id, verb| BusCommandPayload::from(RoomLightCommand { room_id, verb });
+    let expected = [(FIRST_MASTER_ID + 1, RoomVerb::Off), (FIRST_MASTER_ID, RoomVerb::Toggle), (FIRST_ROOM_ID, RoomVerb::On)];
+    assert_eq!(asked, expected.map(|(id, verb)| told(id, verb)), "a room and a master switch of one name are two things");
 }
 
 #[test]

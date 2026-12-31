@@ -1,5 +1,6 @@
 pub const COMMAND_SUBSCRIPTIONS: usize = 4;
 pub const NIGHT_OBJECT_ID: &str = "night";
+const MASTER_OBJECT_PREFIX: &str = "master_";
 const HOUSE: &str = "house";
 const PUBLISHED_FILTERS: usize = 9;
 
@@ -24,6 +25,7 @@ pub enum HaCommandTarget {
     SceneSelect { adapter_id: u8 },
     KeySwitch { adapter_id: u8, short_address: u8, instance_number: u8 },
     Night,
+    MasterSwitch { number: u8 },
 }
 
 impl HaTopics {
@@ -54,6 +56,10 @@ impl HaTopics {
 
     pub fn scene_select_object_id(adapter_id: u8) -> String {
         format!("a{adapter_id}_scene_select")
+    }
+
+    pub fn master_switch_object_id(number: u8) -> String {
+        format!("{MASTER_OBJECT_PREFIX}{number}")
     }
 
     pub fn unique_id(&self, object_id: &str) -> String {
@@ -131,12 +137,24 @@ impl HaTopics {
         )
     }
 
+    fn house_topic(&self, object_id: &str, leaf: &str) -> String {
+        format!("{}{HOUSE}/{object_id}/{leaf}", self.command_root)
+    }
+
     pub fn night_state_topic(&self) -> String {
-        format!("{}{HOUSE}/{NIGHT_OBJECT_ID}/state", self.command_root)
+        self.house_topic(NIGHT_OBJECT_ID, "state")
     }
 
     pub fn night_command_topic(&self) -> String {
-        format!("{}{HOUSE}/{NIGHT_OBJECT_ID}/set", self.command_root)
+        self.house_topic(NIGHT_OBJECT_ID, "set")
+    }
+
+    pub fn master_switch_state_topic(&self, number: u8) -> String {
+        self.house_topic(&Self::master_switch_object_id(number), "state")
+    }
+
+    pub fn master_switch_command_topic(&self, number: u8) -> String {
+        self.house_topic(&Self::master_switch_object_id(number), "set")
     }
 
     pub fn availability_topic(&self) -> String {
@@ -174,7 +192,7 @@ impl HaTopics {
             format!("{root}/+/scene_select/state"),
             format!("{root}/+/in/+/+/state"),
             format!("{root}/+/in/+/+/switch/state"),
-            self.night_state_topic(),
+            self.house_topic("+", "state"),
             format!("{}/+/{}/+/config", self.discovery_prefix, self.controller_id),
         ]
     }
@@ -182,8 +200,8 @@ impl HaTopics {
     pub fn parse_command_topic(&self, topic: &str) -> Option<HaCommandTarget> {
         let rest = topic.strip_prefix(&self.command_root)?;
         let parts: Vec<&str> = rest.split('/').collect();
-        if parts == [HOUSE, NIGHT_OBJECT_ID, "set"] {
-            return Some(HaCommandTarget::Night);
+        if let [HOUSE, object_id, "set"] = parts[..] {
+            return house_target(object_id);
         }
         let adapter_id = parts.first()?.strip_prefix('a')?.parse().ok()?;
         match parts[1..] {
@@ -204,6 +222,14 @@ impl HaTopics {
             _ => None,
         }
     }
+}
+
+fn house_target(object_id: &str) -> Option<HaCommandTarget> {
+    if object_id == NIGHT_OBJECT_ID {
+        return Some(HaCommandTarget::Night);
+    }
+    let number = object_id.strip_prefix(MASTER_OBJECT_PREFIX)?.parse().ok()?;
+    Some(HaCommandTarget::MasterSwitch { number })
 }
 
 #[cfg(test)]
@@ -252,13 +278,14 @@ mod tests {
         f.len() == s.len() && f.iter().zip(&s).all(|(a, b)| *a == "+" || a == b)
     }
 
-    fn command_topics(t: &HaTopics) -> [String; 5] {
+    fn command_topics(t: &HaTopics) -> [String; 6] {
         [
             t.lamp_command_topic(0, 12),
             t.group_command_topic(0, 7),
             t.scene_select_command_topic(0),
             t.key_switch_command_topic(0, 5, 2),
             t.night_command_topic(),
+            t.master_switch_command_topic(8),
         ]
     }
 
@@ -287,6 +314,7 @@ mod tests {
             t.input_state_topic(0, 3, 1),
             t.key_switch_state_topic(0, 3, 1),
             t.night_state_topic(),
+            t.master_switch_state_topic(1),
             t.discovery_topic("light", &HaTopics::lamp_object_id(0, 12)),
             t.discovery_topic("select", &HaTopics::scene_select_object_id(0)),
         ] {
@@ -324,6 +352,8 @@ mod tests {
         );
         assert_eq!(t.night_command_topic(), "dali/ctl1/house/night/set");
         assert_eq!(t.parse_command_topic(&t.night_command_topic()), Some(HaCommandTarget::Night));
+        assert_eq!(t.master_switch_command_topic(3), "dali/ctl1/house/master_3/set");
+        assert_eq!(t.parse_command_topic(&t.master_switch_command_topic(3)), Some(HaCommandTarget::MasterSwitch { number: 3 }));
     }
 
     #[test]
@@ -340,6 +370,10 @@ mod tests {
             "dali/ctl1/house/scene_select/set",
             "dali/ctl1/house/night/state",
             "dali/other/house/night/set",
+            "dali/ctl1/house/master_1/state",
+            "dali/ctl1/house/master_x/set",
+            "dali/ctl1/house/master/set",
+            "dali/ctl1/house/3/set",
             "",
         ] {
             assert_eq!(t.parse_command_topic(topic), None, "accepted {topic}");

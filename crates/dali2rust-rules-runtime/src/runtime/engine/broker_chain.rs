@@ -12,10 +12,13 @@ enum Commanded {
     Channel(u8),
     AnyClusterScene,
     Night,
+    AMaster,
 }
 
 const CLUSTER_FACE: &str = "dali-cluster-";
-const NIGHT_COMMAND: [&str; 2] = ["night", "house"];
+const HOUSE: &str = "house";
+const NIGHT: &str = "night";
+const MASTER_PREFIX: &str = "master_";
 
 pub(super) fn effect(chain: &mut Chain, world: &WorldSnapshot, effect: &Effect, depth: u32) {
     let Effect::MqttPublish { topic, .. } = effect else {
@@ -31,11 +34,20 @@ pub(super) fn effect(chain: &mut Chain, world: &WorldSnapshot, effect: &Effect, 
             vec![ChainKey::AnyClusterScene]
         }
         Some(Commanded::Night) => vec![ChainKey::Night],
+        Some(Commanded::AMaster) => a_master_turns(chain, world, depth),
         None => return,
     };
     for key in keys {
         chain.link(key, Via::Broker, depth, world.now_ms);
     }
+}
+
+fn a_master_turns(chain: &mut Chain, world: &WorldSnapshot, depth: u32) -> Vec<ChainKey> {
+    cluster_chain::command(chain, world, &ClusterHintTarget::All, depth);
+    for line in cluster_chain::every_adapter(world) {
+        chain.link(line, Via::Rooms, depth, world.now_ms);
+    }
+    vec![ChainKey::Night]
 }
 
 fn commanded_by(topic: &str) -> Option<Commanded> {
@@ -44,8 +56,8 @@ fn commanded_by(topic: &str) -> Option<Commanded> {
     if last == "scene_select" {
         return selects_a_scene(before);
     }
-    if [last, before] == NIGHT_COMMAND {
-        return Some(Commanded::Night);
+    if before == HOUSE {
+        return of_the_house(last);
     }
     let (id, owner) = (last.parse::<u8>().ok()?, tail.next()?);
     if before == "ch" {
@@ -57,6 +69,14 @@ fn commanded_by(topic: &str) -> Option<Commanded> {
         "group" => Some(Commanded::Line(LightTarget::Group(GroupRef { adapter_id, id: id.into() }))),
         _ => None,
     }
+}
+
+fn of_the_house(object: &str) -> Option<Commanded> {
+    if object == NIGHT {
+        return Some(Commanded::Night);
+    }
+    let number = object.strip_prefix(MASTER_PREFIX)?;
+    number.parse::<u8>().is_ok().then_some(Commanded::AMaster)
 }
 
 fn selects_a_scene(owner: &str) -> Option<Commanded> {

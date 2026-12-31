@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use dali2rust_domain::rooms::masters::number_of_a_master;
 use dali2rust_domain::rooms::night::{NightReadPort, NightReport, RoomSet};
 use dali2rust_domain::rooms::{Rooms, RoomsReadPort, RoomsTable};
 use dali2rust_rules_model::{NightTransition, RoomRef};
@@ -56,9 +57,16 @@ impl NightHere {
 }
 
 pub(crate) fn room_id(rooms: &Rooms, room: &RoomRef) -> Option<u8> {
-    let is_named = |id: u8, name: &str| match room {
-        RoomRef::Number(number) => id == *number,
+    rooms.held().iter().find(|held| is_named(room, held.id, &held.room.name)).map(|held| held.id)
+}
+
+pub(crate) fn master_id(rooms: &Rooms, master: &RoomRef) -> Option<u8> {
+    rooms.masters().iter().find(|held| is_named(master, number_of_a_master(held.id), &held.master.name)).map(|held| held.id)
+}
+
+fn is_named(asked: &RoomRef, number: u8, name: &str) -> bool {
+    match asked {
+        RoomRef::Number(asked) => number == *asked,
         RoomRef::Name(asked) => name == asked,
-    };
-    rooms.held().iter().find(|held| is_named(held.id, &held.room.name)).map(|held| held.id)
+    }
 }

@@ -63,7 +63,7 @@
   переключателя, горят ли лампы; `DaliRecallSceneCommand` и `SceneApplyExecuteCommand` —
   сцены, перед вторым — `OperationBeginCommand` его операции; `HclOverrideHoldCommand` — `hcl.hold`; `HclOverrideResumeCommand` — `hcl.resume`;
   `HclScheduleEnableCommand` —
-  `hcl.enable` / `hcl.disable` (исполняет реестр); `RoomLightCommand` — `room(…)` (исполняет воркер
+  `hcl.enable` / `hcl.disable` (исполняет реестр); `RoomLightCommand` — `room(…)` и `master(…)` (исполняет воркер
   комнат, глубина цепочки переходит на команды лампам); `NightTurnCommand` — `night.start` и
   `night.end` (он же); `Dali103FeedbackDriveCommand` —
   индикация; `Dali103InstanceActionCommand` — `cancel_hold` / `catch_movement` датчика

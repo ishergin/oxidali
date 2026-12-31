@@ -32,6 +32,7 @@ pub enum ChangeOrigin {
     Outside,
     Broker,
     Cluster,
+    Rooms,
     Rule { depth: u8 },
     Unproven,
 }
@@ -63,8 +64,8 @@ impl From<RuntimeSource> for ChangeOrigin {
             RuntimeSource::Api
             | RuntimeSource::Sniffer
             | RuntimeSource::Hcl
-            | RuntimeSource::ClusterHcl
-            | RuntimeSource::Rooms => Self::Outside,
+            | RuntimeSource::ClusterHcl => Self::Outside,
+            RuntimeSource::Rooms => Self::Rooms,
             RuntimeSource::Mqtt => Self::Broker,
             RuntimeSource::Cluster => Self::Cluster,
             RuntimeSource::Rules | RuntimeSource::Readback | RuntimeSource::Poller | RuntimeSource::AdapterProxy => {
