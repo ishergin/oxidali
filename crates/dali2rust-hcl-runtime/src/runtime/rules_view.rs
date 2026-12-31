@@ -18,6 +18,14 @@ pub struct SunMinutes {
     pub sunset: u16,
 }
 
+impl SunMinutes {
+    #[must_use]
+    pub const fn is_down_at(self, minute_of_day: u16) -> bool {
+        let (from, to) = if self.sunrise < self.sunset { (self.sunrise, self.sunset) } else { (self.sunset, self.sunrise) };
+        (minute_of_day >= from && minute_of_day < to) != (self.sunrise < self.sunset)
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct HclTargetStatus {
     pub target: TargetKey,
@@ -36,8 +44,7 @@ impl HclRulesView {
     }
 
     pub fn sun(&self, local: LocalCivilTime) -> Option<SunMinutes> {
-        let location = first_location(&self.schedules.list_hcl_schedule_views())?;
-        sun_minutes(location, local.year_day, local.utc_offset_minutes)
+        sun_over_home(self.schedules.as_ref(), local)
     }
 
     pub fn target_statuses(&self) -> Vec<HclTargetStatus> {
@@ -48,6 +55,17 @@ impl HclRulesView {
         }
         rows
     }
+}
+
+#[must_use]
+pub fn knows_where_home_is(schedules: &dyn HclScheduleReadPort) -> bool {
+    first_location(&schedules.list_hcl_schedule_views()).is_some()
+}
+
+#[must_use]
+pub fn sun_over_home(schedules: &dyn HclScheduleReadPort, local: LocalCivilTime) -> Option<SunMinutes> {
+    let location = first_location(&schedules.list_hcl_schedule_views())?;
+    sun_minutes(location, local.year_day, local.utc_offset_minutes)
 }
 
 fn first_location(schedules: &[HclScheduleView]) -> Option<Location> {

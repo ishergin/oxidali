@@ -43,7 +43,7 @@ fn change(world: &DaliWorld, lamp: u8, change: impl FnOnce(&mut GearFade)) {
     mock.hold_fade(lamp - 1, held);
 }
 
-// ROOM-120 ROOM-121 ROOM-122 ROOM-123 ROOM-124 ROOM-125 ROOM-126 ROOM-127 ROOM-128 ROOM-129 ROOM-130 ROOM-131 ROOM-132 ROOM-133 ROOM-134 ROOM-135 ROOM-136 ROOM-137 ROOM-138 ROOM-139
+// ROOM-120 ROOM-121 ROOM-122 ROOM-123 ROOM-124 ROOM-125 ROOM-126 ROOM-127 ROOM-128 ROOM-129 ROOM-130 ROOM-131 ROOM-132 ROOM-133 ROOM-134 ROOM-135 ROOM-136 ROOM-137 ROOM-138 ROOM-139 ROOM-206
 #[given("the lamps hold")]
 async fn the_lamps_hold(world: &mut DaliWorld, step: &Step) {
     let mock = world.dali_mock().lock().expect("mock lock");

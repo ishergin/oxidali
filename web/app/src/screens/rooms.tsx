@@ -13,6 +13,7 @@ import { type SettingsEdit, columnInForce, columnOf, nightNote, settingsToSave, 
 import { KeysRow, useRoomKeys } from './room-keys'
 import { type DeviceLink, devicesInRoom, linksInNoRoom, linksInRoom } from './room-keys-view'
 import { InForce, LevelCell, LightName, ShowHeld, Strip, TableNotes, useStandby, whyRefused } from './room-parts'
+import { SensorsRow } from './room-sensors'
 import {
   COLUMNS,
   type Edits,
@@ -28,6 +29,7 @@ import {
   withRooms,
   without,
 } from './rooms-view'
+import { type SensorLink, sensorLinks } from './sensors-view'
 
 const TABLE_WIDTHS = ['32%', '34%', '34%']
 
@@ -106,6 +108,7 @@ function RoomRows({
   rooms,
   lights,
   keys,
+  sensors,
   night,
   refused,
   disabled,
@@ -116,6 +119,7 @@ function RoomRows({
   rooms: readonly Room[]
   lights: Lights
   keys: readonly DeviceLink[]
+  sensors: readonly SensorLink[]
   night: Night | null
   refused: boolean
   disabled: boolean
@@ -164,6 +168,7 @@ function RoomRows({
         </tr>
       ))}
       {keys.length > 0 && <KeysRow links={keys} />}
+      {sensors.length > 0 && <SensorsRow room={room.id} links={sensors} />}
     </tbody>
   )
 }
@@ -352,6 +357,7 @@ export function RoomsScreen() {
                     rooms={rooms}
                     lights={lights}
                     keys={linksInRoom(devicesInRoom(held.keys, wall.devices, wall.nameOf))}
+                    sensors={sensorLinks(held, wall.nameOf)}
                     night={inForce === null ? night.data : null}
                     refused={unsaved.some(({ id }) => id === held.id)}
                     disabled={locked}
@@ -363,7 +369,7 @@ export function RoomsScreen() {
             </div>
             <p class="hint">
               A light is a lamp, a DALI group or a cluster channel, and it stands in one room. Colour comes from <a href="#/hcl">HCL schedules</a>. A key,
-              a rule and a lamp switched on without a level take the “night” column while it is night in the room, and the “usual” one otherwise.
+              a sensor, a rule and a lamp switched on without a level take the “night” column while it is night in the room, and the “usual” one otherwise.
             </p>
           </div>
           {night.data && (

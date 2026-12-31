@@ -15,12 +15,14 @@ use dali2rust_contracts::msg::{
 use dali2rust_contracts::{CORRELATION_NONE, SOURCE_ID_UNSPECIFIED};
 use dali2rust_domain::dali::dev103::ButtonEvent;
 use dali2rust_domain::key_actions::KeyGesture;
-use dali2rust_domain::rooms::{room_bytes, room_chunks, AdapterLamps, LampSet, Room, RoomLamps, RoomLampsReadPort, RoomRow, RoomTarget, RoomsReadPort, Sight};
+use dali2rust_domain::rooms::{room_bytes, room_chunks, AdapterLamps, LampSet, Room, RoomLamp, RoomLamps, RoomLampsReadPort, RoomRow, RoomTarget, RoomsReadPort, Sight};
 use dali2rust_platform::wall_clock::WallClock;
 use dali2rust_rooms_runtime::{spawn_rooms_worker, RoomsStore, RoomsWorkerSeams, ROOMS_WORKER_HANDLED_COMMANDS, ROOMS_WORKER_HANDLED_EVENTS};
 use dali2rust_test_support::{publish_queued, recv_confirmation_for, try_wait_until, SettableClock};
 
-use crate::support::{self, RoomKeys, SeenLight};
+use crate::support::{self, RoomKeys, SeenLight, Sun};
+
+pub mod sensing;
 
 pub const DEADLINE: Duration = Duration::from_secs(5);
 pub const QUIET: Duration = Duration::from_millis(250);
@@ -68,6 +70,7 @@ pub struct Bench {
     pub store: Arc<RoomsStore>,
     pub seen: Arc<SeenLight>,
     keys: Arc<RoomKeys>,
+    pub sun: Arc<Sun>,
     clock: Arc<SettableClock>,
     pub wall: Arc<dyn WallClock>,
     pub slices: Arc<InMemorySliceStore>,
@@ -148,13 +151,13 @@ impl Bench {
             (worker, reg.subscribe_commands(INBOX, LIGHT_COMMANDS), reg.subscribe_confirmations(INBOX), reg.subscribe_events(INBOX, &["NightChangedEvent"]))
         });
         let (store, seen, clock) = (Arc::new(store), Arc::new(SeenLight::default()), Arc::new(SettableClock::at(START)));
-        let keys = Arc::new(RoomKeys::default());
-        let light = support::light_of(Arc::clone(&keys), Arc::clone(&seen), Arc::clone(&clock) as _);
+        let (keys, sun) = (Arc::new(RoomKeys::default()), Arc::new(Sun::default()));
+        let light = support::light_of(Arc::clone(&keys), (Arc::clone(&seen), Arc::clone(&sun)), Arc::clone(&clock) as _);
         let slices = Arc::new(InMemorySliceStore::new());
         let wall = Arc::clone(&light.wall);
         let seams = RoomsWorkerSeams { store: Arc::clone(&store), lamps: Arc::new(Lamps), slices: Some(Arc::clone(&slices) as _), light };
         let _worker = spawn_rooms_worker(rx, publisher.clone(), seams);
-        let mut bench = Self { _host: host, publisher, store, seen, keys, clock, wall, slices, commands, confirmations, news, next: 1 };
+        let mut bench = Self { _host: host, publisher, store, seen, keys, sun, clock, wall, slices, commands, confirmations, news, next: 1 };
         for (id, room) in rooms {
             bench.save(*id, room);
         }
@@ -199,6 +202,12 @@ impl Bench {
         keys.push((key, KeyRoom { room_id, verb }));
     }
 
+    pub fn leaves_by(&self, instance_number: u8) {
+        let gesture = KeyGesture::Button(ButtonEvent::ShortPress).code();
+        let key = KeyAddress { registry_adapter_id: 0, short_address: 5, instance_number, gesture };
+        self.keys.leaving.lock().expect("keys lock").push(key);
+    }
+
     pub fn event(&self, event: impl Into<BusEventPayload>) {
         let envelope = event_envelope(SOURCE_ID_UNSPECIFIED, CORRELATION_NONE, 0, None, event);
         publish_queued(&self.publisher, BusChannel::Events, BusFrame::event(envelope));
@@ -235,7 +244,7 @@ impl Bench {
         self.changed(IDLE_LAMP, RuntimeSource::Rooms, SetpointDimensions::default());
     }
 
-    fn has_heard_everything(&self) {
+    pub fn has_heard_everything(&self) {
         let before = self.keys.reads.load(Ordering::Relaxed);
         self.press(NO_KEY);
         assert!(try_wait_until(|| self.keys.reads.load(Ordering::Relaxed) > before, DEADLINE), "the worker hears no more");
@@ -265,6 +274,10 @@ impl Bench {
 
     pub fn sees(&self, lit: &[u8], unknown: &[u8]) {
         *self.seen.sight.lock().expect("sight lock") = Sight { lit: lamps(lit), unknown: lamps(unknown), ..Sight::default() };
+    }
+
+    pub fn burn_at(&self, levels: &[(u8, u8)]) {
+        *self.seen.levels.lock().expect("levels lock") = levels.iter().map(|(id, level)| (RoomLamp { adapter_id: 0, id: *id }, *level)).collect();
     }
 
     pub fn changed(&self, lamp: u8, commit_source: RuntimeSource, commit_dimensions: SetpointDimensions) {

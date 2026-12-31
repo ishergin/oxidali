@@ -8,6 +8,7 @@ use dali2rust_domain::dali::dev103::{
     MAX_INSTANCE_GROUP as DOMAIN_MAX_INSTANCE_GROUP, MAX_INSTANCE_INDEX,
     MAX_INSTANCE_TYPE as DOMAIN_MAX_INSTANCE_TYPE,
 };
+pub use dali2rust_domain::mqtt_topic::mqtt_topic_is_exact;
 use dali2rust_domain::registry::{
     CLUSTER_NODE_COUNT, CLUSTER_RECORD_NUMBER_COUNT, GROUP_COUNT, MAX_ADAPTERS,
     MAX_SHORT_ADDRESSES, SCENE_COUNT, VIRTUAL_LAMP_COUNT,
@@ -29,9 +30,6 @@ pub const MAX_MQTT_TOPIC_BYTES: usize = 48;
 pub const MAX_MQTT_PAYLOAD_BYTES: usize = 48;
 pub const MAX_MQTT_TRIGGER_TOPICS: usize = 8;
 pub const MAX_SCHEDULE_ID_BYTES: usize = 32;
-const UNICODE_NONCHARACTER_BLOCK: core::ops::RangeInclusive<u32> = 0xFDD0..=0xFDEF;
-const UNICODE_PLANE_OFFSET_MASK: u32 = 0xFFFF;
-const UNICODE_FIRST_PLANE_END_NONCHARACTER: u32 = 0xFFFE;
 pub const MAX_RULES_SOURCE_BYTES: usize = 12240;
 pub const MIN_EVERY_PERIOD_MS: u32 = 1000;
 pub const MAX_ASKED_TARGETS: usize = 8;
@@ -250,18 +248,6 @@ fn check_triggers(rule: &Rule) -> Result<(), ModelError> {
         }
     }
     Ok(())
-}
-
-pub fn mqtt_topic_is_exact(topic: &str) -> bool {
-    !topic.is_empty() && !topic.chars().any(refused_in_mqtt_topic)
-}
-
-fn refused_in_mqtt_topic(c: char) -> bool {
-    let code = u32::from(c);
-    matches!(c, '+' | '#')
-        || c.is_control()
-        || UNICODE_NONCHARACTER_BLOCK.contains(&code)
-        || code & UNICODE_PLANE_OFFSET_MASK >= UNICODE_FIRST_PLANE_END_NONCHARACTER
 }
 
 fn check_mqtt_topic(owner: &str, topic: &str) -> Result<(), ModelError> {

@@ -832,6 +832,26 @@ fn a_controller_finds_the_night_of_the_first_answer_and_hears_the_later_ones_beg
 }
 
 #[test]
+fn a_house_everybody_left_is_left_for_the_other_controller_unless_it_heard_a_key_itself() {
+    let mut first = House::usual(MONDAY, hm(12, 0));
+    let awake = first.night.told();
+    first.night.leave_the_house(true);
+    let told = first.night.told();
+    assert_eq!((awake.is_left, told.is_left), (false, true));
+    let mut listens = House::usual(MONDAY, hm(12, 0));
+    listens.night.leave_the_house(false);
+    listens.night.hear(&told, listens.now);
+    assert!(listens.night.is_the_house_left(), "the one that leads knows better");
+    let mut returned = House::usual(MONDAY, hm(12, 0));
+    returned.night.find(&told, returned.now);
+    assert!(returned.night.is_the_house_left());
+    let mut pressed = House::usual(MONDAY, hm(12, 0));
+    pressed.night.leave_the_house(false);
+    pressed.night.find(&told, pressed.now);
+    assert!(!pressed.night.is_the_house_left(), "a key was pressed while it asked");
+}
+
+#[test]
 fn a_room_made_in_the_night_of_the_house_is_found_at_night() {
     let rooms = rooms_of(&[]);
     let mut house = House::new(&rooms.without(CORRIDOR, &RoomLamps::default()), MONDAY, hm(23, 0));

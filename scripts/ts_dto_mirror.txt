@@ -19,6 +19,7 @@ ButtonStatisticsDto ButtonStatistics
 ButtonStepDto ButtonStep
 ButtonTargetDto ButtonTarget
 ButtonUpdateDto ButtonUpdate
+BySensorDto BySensor
 CapabilityFlagsDto CapabilityFlags
 ChannelCountersDto ChannelCounters
 ChosenButton ChosenButton

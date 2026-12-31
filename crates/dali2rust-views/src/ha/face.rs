@@ -22,6 +22,7 @@ pub const FACE_PUBLISHED_FILTERS: usize = 4;
 
 pub const FACE_COMMAND_UNPARSED: &str = "invalid_command";
 
+const CLUSTER_ID_PREFIX: &str = "dali-cluster-";
 const LIGHT: &str = "light";
 const SELECT: &str = "select";
 const CHANNEL_COMPONENTS: [&str; 2] = [LIGHT, SWITCH];
@@ -29,7 +30,13 @@ const SCENE_SELECT_OBJECT_ID: &str = "scene_select";
 
 #[must_use]
 pub fn cluster_id(tag: u32) -> String {
-    format!("dali-cluster-{tag:08x}")
+    format!("{CLUSTER_ID_PREFIX}{tag:08x}")
+}
+
+#[must_use]
+pub fn cluster_tag_in(topic: &str) -> Option<u32> {
+    let tag = topic.split('/').find_map(|level| level.strip_prefix(CLUSTER_ID_PREFIX))?;
+    u32::from_str_radix(tag, 16).ok()
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

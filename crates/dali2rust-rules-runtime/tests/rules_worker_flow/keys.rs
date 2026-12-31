@@ -77,6 +77,10 @@ impl KeyRoomsReadPort for HeldKeys {
     fn key_rooms(&self) -> Vec<(KeyAddress, KeyRoom)> {
         self.led.lock().expect("led").clone()
     }
+
+    fn all_off_keys(&self) -> Vec<KeyAddress> {
+        Vec::new()
+    }
 }
 
 impl KeyActionsReadPort for HeldKeys {

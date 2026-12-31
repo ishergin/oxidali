@@ -5,8 +5,10 @@ use dali2rust_contracts::msg::{KeyAddress, KeyRoom, RoomVerb};
 use dali2rust_domain::key_actions::save::ButtonCopy;
 use dali2rust_domain::key_actions::{KeyGesture, KeyRoomsReadPort, KeyTarget};
 use dali2rust_domain::rooms::night::NightReadPort;
+use dali2rust_domain::rooms::presence::ToldLast;
+use dali2rust_domain::rooms::sensors::{check_sensors, BySensor, DaliSensor, RoomSensor, MAX_MQTT_SENSORS};
 use dali2rust_domain::rooms::{
-    HeldRoom, OffOrder, Placement, Room, RoomLamps, RoomLampsReadPort, RoomRow, RoomTarget, RoomsReadPort, RoomsTable,
+    HeldRoom, OffOrder, Placement, Room, RoomLamps, RoomLampsReadPort, RoomRefusal, RoomRow, RoomTarget, RoomsReadPort, RoomsTable,
     MAX_ROOMS, MAX_ROOM_ROWS,
 };
 use dali2rust_platform::wall_clock::WallClock;
@@ -16,6 +18,7 @@ use serde_json::{Map, Value};
 use super::json_node::Node;
 use super::key_actions::{key_target, verb_by_its_name, KeyTargetDto};
 use super::night_state::{night_begins, NightBeginsDto};
+use super::room_sensors::{by_sensor, sensor, BySensorDto, RoomSensorDto};
 
 const OFF_ORDERS: [(&str, OffOrder); 2] = [("reversed", OffOrder::Reversed), ("same", OffOrder::Same)];
 const BUTTON_COPIES: [(&str, ButtonCopy); 3] =
@@ -30,6 +33,7 @@ pub struct RoomsHttpState {
     pub lamps: Arc<dyn RoomLampsReadPort>,
     pub keys: Arc<dyn KeyRoomsReadPort>,
     pub copies: Arc<dyn ButtonCopiesHttpState>,
+    pub sensors: Arc<dyn RoomSensorsHttpState>,
     pub night: Arc<dyn NightReadPort>,
     pub wall: Arc<dyn WallClock>,
 }
@@ -37,6 +41,13 @@ pub struct RoomsHttpState {
 pub trait ButtonCopiesHttpState: Send + Sync {
     fn copy_in_the_button(&self, key: &KeyAddress) -> Option<ButtonCopy>;
     fn is_left_in_the_button(&self, key: &KeyAddress) -> bool;
+}
+
+pub trait RoomSensorsHttpState: Send + Sync {
+    fn told_last(&self, room: u8) -> Vec<ToldLast>;
+    fn is_a_topic_of_the_bridge(&self, topic: &str) -> bool;
+    fn tells_occupancy(&self, sensor: &DaliSensor) -> bool;
+    fn knows_where_home_is(&self) -> bool;
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -64,6 +75,8 @@ pub struct RoomDto {
     pub pause_ms: u16,
     pub rows: Vec<RoomRowDto>,
     pub night: NightBeginsDto,
+    pub sensors: Vec<RoomSensorDto>,
+    pub by_sensor: BySensorDto,
     pub keys: Vec<RoomKeyDto>,
 }
 
@@ -89,12 +102,24 @@ pub struct LampElsewhereDto {
 struct RoomLimitsDto {
     rooms: usize,
     rows: usize,
+    mqtt_sensors: usize,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RoomSave {
     pub room: Room,
     pub revision: u32,
+    pub sensors: Option<Vec<RoomSensor>>,
+    pub by_sensor: Option<BySensor>,
+}
+
+impl RoomSave {
+    #[must_use]
+    pub fn over(self, held: &Room) -> Room {
+        let kept = |held: &Room| held.sensing.as_ref().map(|sensing| sensing.does);
+        let sensors = self.sensors.unwrap_or_else(|| held.sensors().to_vec());
+        self.room.sensed_by(sensors, self.by_sensor.or_else(|| kept(held)))
+    }
 }
 
 impl RoomsHttpState {
@@ -126,6 +151,19 @@ impl RoomsHttpState {
         keys_among(&self.keys.key_rooms(), id, left)
     }
 
+    pub fn check_what_it_listens_to(&self, held: &Room, room: &Room) -> Result<(), RoomRefusal> {
+        let new_ones = room.sensors().iter().enumerate().filter(|(_, sensor)| !held.sensors().contains(sensor));
+        for (at, sensor) in new_ones {
+            match sensor {
+                RoomSensor::Dali(dali) if !self.sensors.tells_occupancy(dali) => return Err(RoomRefusal::SensorUnknown { sensor: at }),
+                RoomSensor::Mqtt(mqtt) if self.sensors.is_a_topic_of_the_bridge(&mqtt.topic) => return Err(RoomRefusal::TopicOfTheBridge { sensor: at }),
+                RoomSensor::Dali(_) | RoomSensor::Mqtt(_) => {}
+            }
+        }
+        let is_new = room.waits_for_the_sunset() && !held.waits_for_the_sunset();
+        if is_new && !self.sensors.knows_where_home_is() { Err(RoomRefusal::HomeUnknown) } else { Ok(()) }
+    }
+
     #[must_use]
     pub fn is_led_to(&self, id: u8) -> bool {
         self.keys.key_rooms().iter().any(|(_, room)| room.room_id == id)
@@ -134,7 +172,7 @@ impl RoomsHttpState {
     pub fn write_all(&self, out: &mut dyn Write) -> io::Result<()> {
         let (table, lamps) = (self.table(), self.lamps());
         let (placement, keys) = (Placement::of(&table.rooms, &lamps), self.keys.key_rooms());
-        let limits = RoomLimitsDto { rooms: MAX_ROOMS, rows: MAX_ROOM_ROWS };
+        let limits = RoomLimitsDto { rooms: MAX_ROOMS, rows: MAX_ROOM_ROWS, mqtt_sensors: MAX_MQTT_SENSORS };
         out.write_all(br#"{"limits":"#)?;
         serde_json::to_writer(&mut *out, &limits)?;
         out.write_all(br#","diagnostic":"#)?;
@@ -160,8 +198,15 @@ impl RoomsHttpState {
             pause_ms: room.pause_ms,
             rows: room.rows.iter().map(|row| RoomRowDto::of(held.id, row, placement)).collect(),
             night: NightBeginsDto::of(held.id, &room.night, keys),
+            sensors: self.shown_sensors(held),
+            by_sensor: room.by_sensor().into(),
             keys: self.copies_among(keys, held.id),
         }
+    }
+
+    fn shown_sensors(&self, held: &HeldRoom) -> Vec<RoomSensorDto> {
+        let told = self.sensors.told_last(held.id).into_iter().chain(std::iter::repeat_with(ToldLast::default));
+        held.room.sensors().iter().zip(told).map(|(sensor, told)| RoomSensorDto::of(sensor, told)).collect()
     }
 
     fn copies_among(&self, keys: &[(KeyAddress, KeyRoom)], room_id: u8) -> Vec<RoomKeyDto> {
@@ -223,8 +268,17 @@ pub fn parse_room_save(body: &Map<String, Value>) -> Result<RoomSave, String> {
         pause_ms: node.number("pause_ms")?,
         rows: node.each("rows", |row| self::row(&row))?,
         night: night_begins(&node.child("night")?)?,
+        sensing: None,
     };
-    Ok(RoomSave { room: checked(room)?, revision: node.number("revision")? })
+    let (sensors, by_sensor) = told_sensing(&node)?;
+    Ok(RoomSave { room: checked(room)?, revision: node.number("revision")?, sensors, by_sensor })
+}
+
+fn told_sensing(node: &Node<'_>) -> Result<(Option<Vec<RoomSensor>>, Option<BySensor>), String> {
+    let sensors = node.has("sensors").then(|| node.each("sensors", |one| sensor(&one))).transpose()?;
+    let does = node.has("by_sensor").then(|| by_sensor(&node.child("by_sensor")?)).transpose()?;
+    check_sensors(sensors.as_deref().unwrap_or_default())?;
+    does.map_or(Ok(()), |does| does.check()).map(|()| (sensors, does))
 }
 
 pub fn parse_seen_revision(body: &Map<String, Value>) -> Result<u32, String> {
@@ -265,6 +319,9 @@ fn row(node: &Node<'_>) -> Result<RoomRow, String> {
 mod tests {
     use dali2rust_domain::dali::dev103::ButtonEvent;
     use dali2rust_domain::rooms::night::{Night, NightPlan, NightReport, Now};
+    use dali2rust_contracts::msg::SensorHeard;
+    use dali2rust_domain::rooms::presence::Attendance;
+    use dali2rust_domain::rooms::sensors::UsualBySensor;
     use dali2rust_domain::rooms::{AdapterLamps, Rooms, RoomsTrouble, FIRST_ROOM_ID};
     use dali2rust_test_support::{SettableClock, WallFollowing};
     use serde_json::json;
@@ -300,6 +357,28 @@ mod tests {
             let gesture = KeyGesture::Button(ButtonEvent::DoublePress).code();
             let key = KeyAddress { registry_adapter_id: 0, short_address: 5, instance_number: 2, gesture };
             vec![(key, KeyRoom { room_id: HALL, verb: RoomVerb::UsualOn })]
+        }
+
+        fn all_off_keys(&self) -> Vec<KeyAddress> {
+            Vec::new()
+        }
+    }
+
+    impl RoomSensorsHttpState for Held {
+        fn told_last(&self, _room: u8) -> Vec<ToldLast> {
+            vec![ToldLast { attendance: Attendance::Nobody, said: Some((SensorHeard::Nobody, "OFF".to_owned())) }]
+        }
+
+        fn is_a_topic_of_the_bridge(&self, topic: &str) -> bool {
+            topic.starts_with("dali/")
+        }
+
+        fn tells_occupancy(&self, sensor: &DaliSensor) -> bool {
+            sensor.instance == 0
+        }
+
+        fn knows_where_home_is(&self) -> bool {
+            false
         }
     }
 
@@ -343,7 +422,7 @@ mod tests {
 
     fn state(rooms: Rooms, lamps: RoomLamps, trouble: Option<RoomsTrouble>) -> RoomsHttpState {
         let held = Arc::new(Held(Arc::new(RoomsTable { rooms, trouble }), lamps));
-        RoomsHttpState { rooms: Arc::clone(&held) as _, lamps: Arc::clone(&held) as _, keys: Arc::clone(&held) as _, copies: Arc::clone(&held) as _, night: held, wall: Arc::new(WallFollowing::of(Arc::new(SettableClock::at(0)))) }
+        RoomsHttpState { rooms: Arc::clone(&held) as _, lamps: Arc::clone(&held) as _, keys: Arc::clone(&held) as _, copies: Arc::clone(&held) as _, sensors: Arc::clone(&held) as _, night: held, wall: Arc::new(WallFollowing::of(Arc::new(SettableClock::at(0)))) }
     }
 
     fn lamps(known: u64, group_4: u64) -> RoomLamps {
@@ -439,7 +518,7 @@ mod tests {
         let mut out = Vec::new();
         state(rooms, regrouped, Some(RoomsTrouble::Unreadable)).write_all(&mut out).expect("written");
         let told: Value = serde_json::from_slice(&out).expect("json");
-        assert_eq!(told["limits"], json!({ "rooms": 32, "rows": 128 }));
+        assert_eq!(told["limits"], json!({ "rooms": 32, "rows": 128, "mqtt_sensors": 16 }));
         assert_eq!(told["diagnostic"], json!("unreadable"));
         assert_eq!(told["rooms"][0]["rows"][0]["missing"], json!(true));
         assert_eq!(told["rooms"][0]["rows"][1]["missing"], json!(false));
@@ -462,6 +541,24 @@ mod tests {
     fn a_table_without_rooms_is_a_whole_answer() {
         let mut out = Vec::new();
         state(Rooms::default(), RoomLamps::default(), None).write_all(&mut out).expect("written");
-        assert_eq!(out, br#"{"limits":{"rooms":32,"rows":128},"diagnostic":null,"rooms":[]}"#);
+        assert_eq!(out, br#"{"limits":{"rooms":32,"rows":128,"mqtt_sensors":16},"diagnostic":null,"rooms":[]}"#);
+    }
+
+    fn sensed(sensors: &[RoomSensor], usual: UsualBySensor) -> Room {
+        hall().sensed_by(sensors.to_vec(), Some(BySensor { usual, ..BySensor::default() }))
+    }
+
+    #[test]
+    fn what_a_room_listens_to_is_checked_only_where_it_is_new() {
+        let state = state(Rooms::default(), lamps(0b100, 0), None);
+        let unknown = RoomSensor::Dali(DaliSensor { adapter_id: 0, short_address: 9, instance: 1 });
+        let known = RoomSensor::Dali(DaliSensor { adapter_id: 0, short_address: 9, instance: 0 });
+        let held = sensed(std::slice::from_ref(&unknown), UsualBySensor::Always);
+        let both = sensed(&[known, unknown.clone()], UsualBySensor::Always);
+        assert_eq!(state.check_what_it_listens_to(&held, &both), Ok(()));
+        assert_eq!(state.check_what_it_listens_to(&hall(), &both), Err(RoomRefusal::SensorUnknown { sensor: 1 }));
+        let waits = sensed(std::slice::from_ref(&unknown), UsualBySensor::AfterSunset);
+        assert_eq!(state.check_what_it_listens_to(&held, &waits), Err(RoomRefusal::HomeUnknown));
+        assert_eq!(state.check_what_it_listens_to(&waits, &waits), Ok(()));
     }
 }

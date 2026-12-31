@@ -6,7 +6,7 @@ use dali2rust_button_update_runtime::record::{ButtonProgress, UpdateRecord};
 use dali2rust_button_update_runtime::shared::{ButtonUpdates, Progress, UpdateOrder};
 use dali2rust_button_update_runtime::store::UploadFault;
 use dali2rust_contracts::msg::ButtonIdentity;
-use dali2rust_domain::dali::dev103::MAX_SHORT_ADDRESS;
+use dali2rust_domain::dali::dev103::{instance_type, MAX_SHORT_ADDRESS};
 use dali2rust_views::http::button_firmware_state::{
     version_text, ButtonCandidateDto, ButtonFirmwareDto, ButtonFirmwareHttpState, ButtonPackageDto, ButtonParticipantDto,
     ButtonUpdateDto, ButtonUpdateOrder, UploadRefusal,
@@ -37,9 +37,11 @@ use dali2rust_domain::registry::{
     VirtualLampReadPort, VirtualLampView,
 };
 use dali2rust_domain::rooms::night::NightReadPort;
+use dali2rust_domain::rooms::presence::ToldLast;
+use dali2rust_domain::rooms::sensors::{DaliSensor, SunReadPort};
 use dali2rust_domain::rooms::{
     NoOrdinaryAction,
-    LampSet, RoomLampsReadPort, RoomSightReadPort, RoomsReadPort, RoomsTrouble, Sight, SwitchOn, TableLight,
+    LampSet, RoomLamp, RoomLampsReadPort, RoomSightReadPort, RoomsReadPort, RoomsTrouble, Sight, SwitchOn, TableLight,
     TableLightReadPort, ToldLight,
 };
 use dali2rust_platform::liveness::monotonic_ms;
@@ -1470,7 +1472,8 @@ use dali2rust_rules_model::{key_rules, rule_text, KeyOrigin};
 use dali2rust_rules_runtime::{KeySource, RulesStore};
 use dali2rust_views::http::key_actions::{KeyActionsHttpState, KeyDetailDto, KeyDto, NoRoomAction};
 use dali2rust_views::http::key_indicators::KeyIndicatorDto;
-use dali2rust_views::http::rooms_state::ButtonCopiesHttpState;
+use dali2rust_rooms_runtime::RoomsStore;
+use dali2rust_views::http::rooms_state::{ButtonCopiesHttpState, RoomSensorsHttpState};
 
 const PRIMARY_ADAPTER: u8 = 0;
 const DOUBLE_TIMER_SLOT: usize = 1;
@@ -2632,7 +2635,7 @@ impl ClusterInputsHttpState for ClusterInputsBridge {
 use dali2rust_views::http::cluster_info_state::ClusterView;
 use dali2rust_cluster_runtime::inputs::{DEVICE_SLOTS, INSTANCE_SLOTS};
 use dali2rust_contracts::msg::{ClusterBirthMark, PowerState, RulesPartialCause};
-use dali2rust_domain::dali::dev103::{instance_type, OccupancyEvent};
+use dali2rust_domain::dali::dev103::OccupancyEvent;
 use dali2rust_rules_model::{InputRef, ReadScope};
 use dali2rust_rules_runtime::{
     ClusterChannelReading, ClusterInputReading, ClusterLampReading, ClusterRead, LinkedGroups, OwnPart, OwnParts,
@@ -2819,6 +2822,10 @@ impl RoomSightReadPort for RoomSightBridge {
         self.store.slowest_fade_ms(lamps)
     }
 
+    fn levels(&self, lamps: &LampSet) -> Vec<(RoomLamp, u8)> {
+        self.store.lit_levels(lamps)
+    }
+
     fn channel(&self, number: u8) -> Option<ClusterRecordRef> {
         let view = ClusterView::read(self.info.as_ref());
         channel_reading(&view, number, ReadScope::Reachable).ok().map(|reading| reading.record)
@@ -2826,6 +2833,41 @@ impl RoomSightReadPort for RoomSightBridge {
 
     fn is_the_wire_ours(&self) -> bool {
         self.store.application_controller_active() && !self.store.controller_quiescent()
+    }
+}
+
+pub(crate) struct HomeSun {
+    pub schedules: Arc<RegistryStore>,
+    pub wall: Arc<dyn dali2rust_platform::wall_clock::WallClock>,
+}
+
+impl SunReadPort for HomeSun {
+    fn is_down(&self) -> Option<bool> {
+        let local = self.wall.local()?;
+        Some(dali2rust_hcl_runtime::sun_over_home(self.schedules.as_ref(), local)?.is_down_at(local.minutes_since_midnight))
+    }
+}
+
+pub(crate) struct RoomSensorsBridge {
+    pub rooms: Arc<RoomsStore>,
+    pub registry: Arc<RegistryStore>,
+}
+
+impl RoomSensorsHttpState for RoomSensorsBridge {
+    fn told_last(&self, room: u8) -> Vec<ToldLast> {
+        self.rooms.told_last(room)
+    }
+
+    fn is_a_topic_of_the_bridge(&self, topic: &str) -> bool {
+        dali2rust_mqtt_runtime::is_a_topic_of_the_bridge(&self.registry.home_assistant_settings_view(), topic)
+    }
+
+    fn tells_occupancy(&self, sensor: &DaliSensor) -> bool {
+        self.registry.input_instance_type(sensor.adapter_id, sensor.short_address, sensor.instance) == Some(instance_type::OCCUPANCY)
+    }
+
+    fn knows_where_home_is(&self) -> bool {
+        dali2rust_hcl_runtime::knows_where_home_is(self.registry.as_ref())
     }
 }
 

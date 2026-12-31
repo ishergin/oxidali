@@ -42,6 +42,7 @@
 | Светодиод клавиши | `KeyIndicatorChangedEvent` | rules worker | WS, MQTT | **required** |
 | Home Assistant | `HomeAssistantDiscoveryPublishedEvent` | MQTT bridge | operation tracker | **required** |
 | Сообщения брокера | `MqttRuleMessageEvent` | MQTT bridge | правила (`when mqtt`) | **required** |
+| Датчики комнат | `RoomSensorHeardEvent`, `RoomSensorsLostEvent` | MQTT bridge | воркер комнат | **required** |
 | Кластер | `ClusterStateChangedEvent` | воркер кластера | WS, мост Home Assistant (лицо, только пробуждение) | best-effort |
 | Входы кластера | `ClusterInputEventObservedEvent` | приёмник кластера | WS, правила | **required** |
 | Передача кластера | `ClusterRelayOutcomeEvent` | поток `cluster_relay` | operation tracker | **required** |
@@ -313,7 +314,6 @@ Assistant; кадр на провод о нём не говорит: свето�
 
 `MqttRuleMessageEvent` — одно сообщение на топике, за которым мост следит для триггеров
 `when mqtt`: топик, до 48 байт payload и признак `truncated`, если payload был длиннее.
-Сообщение перечитать неоткуда, поэтому мост публикует событие через `publish_required`.
 Какие сообщения доходят до события и с каким темпом, решает мост
 ([`../runtime-modules/mqtt-home-assistant/README.md`](../runtime-modules/mqtt-home-assistant/README.md),
 [`ADR-033`](../../architecture/decisions/ADR-033-mqtt-rule-trigger.md)).

@@ -79,7 +79,7 @@ impl Bench {
             store: Arc::clone(&store),
             lamps: Arc::clone(&lamps) as _,
             slices,
-            light: support::light_of(Arc::default(), Arc::default(), Arc::new(SettableClock::at(0))),
+            light: support::light_of(Arc::default(), Default::default(), Arc::new(SettableClock::at(0))),
         };
         let _worker = spawn_rooms_worker(rx, publisher.clone(), seams);
         Self { _host: host, publisher, store, lamps, confirmations, next: 1 }

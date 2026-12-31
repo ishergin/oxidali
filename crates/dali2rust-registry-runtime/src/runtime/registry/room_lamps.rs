@@ -144,11 +144,14 @@ impl RegistryStore {
 
     pub fn slowest_fade_ms(&self, lamps: &LampSet) -> u32 {
         let inner = self.read_inner();
-        let device = |lamp: RoomLamp| {
-            let short = inner.lamps.get(&(lamp.adapter_id, lamp.id))?.binding_short?;
-            inner.physical_devices.get(&(lamp.adapter_id, short))
-        };
-        lamps.iter().filter_map(device).map(|device| fade_ms(device)).max().unwrap_or(0)
+        lamps.iter().filter_map(|lamp| device_of(&inner, lamp)).map(fade_ms).max().unwrap_or(0)
+    }
+
+    pub fn lit_levels(&self, lamps: &LampSet) -> Vec<(RoomLamp, u8)> {
+        let inner = self.read_inner();
+        let lit = |lamp: RoomLamp| device_of(&inner, lamp).filter(|device| device.runtime.power == PowerState::On);
+        let level = |lamp: RoomLamp| lit(lamp)?.runtime_level.filter(|level| *level > 0).map(|level| (lamp, level));
+        lamps.iter().filter_map(level).collect()
     }
 }
 
@@ -160,9 +163,14 @@ impl RoomLampsReadPort for RegistryStore {
     }
 }
 
+fn device_of(inner: &Inner, lamp: RoomLamp) -> Option<&PhysicalDeviceRecord> {
+    let short = inner.lamps.get(&(lamp.adapter_id, lamp.id))?.binding_short?;
+    inner.physical_devices.get(&(lamp.adapter_id, short)).map(|device| &**device)
+}
+
 fn lamp_fade(inner: &Inner, lamp: RoomLamp) -> LampFade {
     let short_address = inner.lamps.get(&(lamp.adapter_id, lamp.id)).and_then(|lamp| lamp.binding_short);
-    let device = short_address.and_then(|short| inner.physical_devices.get(&(lamp.adapter_id, short)));
+    let device = device_of(inner, lamp);
     let common = device.map(|device| device.attributes.common102).unwrap_or_default();
     let extended = device.and_then(|device| device.attributes.extended.fade_time_ms);
     LampFade {

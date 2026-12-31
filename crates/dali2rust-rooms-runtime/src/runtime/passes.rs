@@ -41,6 +41,10 @@ impl Passes {
         self.0.retain(|pass| pass.room != room);
     }
 
+    pub(crate) fn stop_lighting(&mut self) {
+        self.0.retain(|pass| pass.way != Way::On);
+    }
+
     pub(crate) fn stop_all(&mut self) {
         self.0.clear();
     }
@@ -132,6 +136,15 @@ mod tests {
         passes.begin(BATH, ON, lit(&[(0, 9)]), START);
         passes.begin(BATH, ON, Vec::new(), START);
         assert_eq!(passes.running(BATH), None, "nothing to do is not a pass");
+    }
+
+    #[test]
+    fn a_house_that_goes_dark_stops_only_what_lights_it() {
+        let mut passes = Passes::default();
+        passes.begin(HALL, ON, lit(&[(0, 1)]), START);
+        passes.begin(BATH, OFF, lit(&[(0, 9)]), START);
+        passes.stop_lighting();
+        assert_eq!(drained(&mut passes, START), [(BATH, lamp(9))]);
     }
 
     #[test]

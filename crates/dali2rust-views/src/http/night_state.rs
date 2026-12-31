@@ -20,6 +20,7 @@ const KEY_FIELDS: &[&str] = &["adapter_id", "short_address", "instance", "gestur
 pub struct NightDto {
     pub clock_is_set: bool,
     pub everywhere: bool,
+    pub everybody_left: bool,
     pub rooms: Vec<u8>,
     pub settings: NightSettingsDto,
     pub house: NightScopeDto,
@@ -104,6 +105,8 @@ pub struct NightMarksDto {
     pub usual_until_evening: Vec<u8>,
     pub waits_for_dark: ScopesDto,
     pub is_over: ScopesDto,
+    #[serde(default)]
+    pub everybody_left: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -121,6 +124,7 @@ impl RoomsHttpState {
         NightDto {
             clock_is_set: local_minute(self.wall.as_ref()).is_some(),
             everywhere: view.is_everywhere,
+            everybody_left: report.told.is_left,
             rooms: rooms.iter().collect(),
             settings: self.table().rooms.night().into(),
             house: (&view.house).into(),
@@ -313,6 +317,7 @@ impl From<&NightAdoptCommand> for NightMarksDto {
             usual_until_evening: RoomSet::from_mask(told.usual_till_evening).iter().collect(),
             waits_for_dark: told.waits_for_dark.into(),
             is_over: told.is_over.into(),
+            everybody_left: told.is_left,
         }
     }
 }
@@ -332,11 +337,12 @@ impl From<ScopesDto> for NightMarks {
 #[must_use]
 pub fn parse_night_of_the_peer(body: &[u8]) -> Option<Option<NightAdoptCommand>> {
     let NightToldDto { night } = serde_json::from_slice(body).ok()?;
-    let told = |NightMarksDto { begun, usual_until_evening, waits_for_dark, is_over }| NightAdoptCommand {
+    let told = |NightMarksDto { begun, usual_until_evening, waits_for_dark, is_over, everybody_left }| NightAdoptCommand {
         begun: begun.into(),
         usual_till_evening: usual_until_evening.into_iter().collect::<RoomSet>().mask(),
         waits_for_dark: waits_for_dark.into(),
         is_over: is_over.into(),
+        is_left: everybody_left,
     };
     Some(night.map(told))
 }
