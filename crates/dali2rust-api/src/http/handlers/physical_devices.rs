@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use dali2rust_bus::{BusFrame, BusId, BusPublisher};
 use dali2rust_contracts::msg::{
-    ColorMode, DaliAttributeGroup, DeviceType, DeviceTypeSet, DiscoveryMode, Dt7SwitchingWrite,
+    ColorMode, DaliAttributeGroup, DeviceType, DeviceTypeSet, DiscoveryMode, Dt7SwitchingWrite, FadeWrite,
     MemoryBankReadPreset, OperationType, PhysicalDeviceOverrideCommand as Patch,
 };
 use dali2rust_views::bus_codec::SOURCE_ID_UNSPECIFIED;
@@ -693,10 +693,6 @@ fn parse_bounded_attr_field(
 fn parse_pd_write_attr_fields(
     obj: &serde_json::Map<String, serde_json::Value>,
 ) -> Result<PdWriteAttrData, HttpResponse> {
-    // IEC 62386-102 Table 4
-    const FADE_TIME_MS_MAX: u64 = 90_500;
-    // IEC 62386-102 §9.5.4
-    const EXTENDED_FADE_TIME_MS_MAX: u64 = 960_000;
     // IEC 62386-209 Table 8
     const TC_LIMIT_MAX: u64 = 65_534;
     let tc_coolest_mirek = parse_bounded_attr_field(obj, "tc_coolest_mirek", TC_LIMIT_MAX)?;
@@ -718,13 +714,13 @@ fn parse_pd_write_attr_fields(
     }
     let dimming_curve = parse_bounded_attr_field(obj, "dimming_curve", 1)?;
     Ok(PdWriteAttrData {
-        fade_time_ms: parse_bounded_attr_field(obj, "fade_time_ms", FADE_TIME_MS_MAX)?
+        fade_time_ms: parse_bounded_attr_field(obj, "fade_time_ms", FadeWrite::LONGEST_MS.into())?
             .map(|x| x as u32),
         fade_rate: parse_bounded_attr_field(obj, "fade_rate", 15)?.map(|x| x as u8),
         power_on_level: parse_bounded_attr_field(obj, "power_on_level", 254)?.map(|x| x as u8),
         system_failure_level: parse_bounded_attr_field(obj, "system_failure_level", 254)?
             .map(|x| x as u8),
-        extended_fade_time_ms: parse_bounded_attr_field(obj, "extended_fade_time_ms", EXTENDED_FADE_TIME_MS_MAX)?
+        extended_fade_time_ms: parse_bounded_attr_field(obj, "extended_fade_time_ms", FadeWrite::LONGEST_EXTENDED_MS.into())?
             .map(|x| x as u32),
         tc_coolest_mirek: tc_coolest_mirek.map(|x| x as u16),
         tc_warmest_mirek: tc_warmest_mirek.map(|x| x as u16),

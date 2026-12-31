@@ -1,4 +1,4 @@
-use dali2rust_contracts::msg::ErrorCode;
+use dali2rust_contracts::msg::{ErrorCode, NO_EXTENDED_FADE_TIME};
 use dali2rust_domain::dali::commands::{DaliCommand, DaliResponse};
 use dali2rust_domain::dali::controller::{
     Frame24Contention,
@@ -71,6 +71,7 @@ impl SemanticDaliError {
             Self::OperationFailed(VERIFY_UNANSWERED_MESSAGE) => ErrorCode::VerifyUnanswered,
             Self::OperationFailed(VERIFY_CONTENDED_MESSAGE) => ErrorCode::VerifyContended,
             Self::OperationFailed(READ_CONTENDED_MESSAGE) => ErrorCode::ReadContended,
+            Self::OperationFailed(NO_EXTENDED_FADE_TIME) => ErrorCode::UnsupportedCapability,
             Self::OperationFailed(_) => ErrorCode::OperationFailed,
         }
     }

@@ -13,6 +13,7 @@ pub mod rules;
 pub mod hcl_override;
 pub mod hcl_validate;
 pub mod night;
+pub mod room_fade;
 pub mod rooms;
 pub mod health;
 pub mod json_command;

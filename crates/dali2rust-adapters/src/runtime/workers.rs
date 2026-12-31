@@ -5,6 +5,7 @@ use dali2rust_bus::{BusId, BusPublisher, BusSubscriberRx};
 use dali2rust_button_update_runtime::worker::{spawn_button_update_worker, ButtonUpdateSeams};
 use dali2rust_display_runtime::{spawn_display_worker, DisplayView, HardwareDisplay};
 use dali2rust_domain::registry::{InputInstanceTypeReadPort, OperationReadPort, ProjectorReadPort, RegistryReadPort};
+use dali2rust_domain::rooms::{FadeOfRooms, RoomFadeReadPort, RoomsReadPort};
 use dali2rust_fanout_runtime::{
     spawn_projector_worker, spawn_sniffer_translator_worker, ProjectorCounters,
     SnifferTranslatorCounters,
@@ -354,11 +355,22 @@ struct OperationsChannels {
     apply_ev: BusSubscriberRx,
 }
 
+pub(crate) fn fade_of_rooms(rooms: &Arc<dyn RoomsReadPort>, registry: &Arc<RegistryStore>) -> Arc<dyn RoomFadeReadPort> {
+    let (lamps, fades) = (Arc::clone(registry) as _, Arc::clone(registry) as _);
+    Arc::new(FadeOfRooms { rooms: Arc::clone(rooms), lamps, fades })
+}
+
+struct OrchestratorSeams {
+    store: Arc<RegistryStore>,
+    wire: Arc<dyn dali2rust_domain::registry::ClusterWireGroupsReadPort>,
+    fades: Arc<dyn RoomFadeReadPort>,
+}
+
 fn spawn_operations_workers(
     channels: OperationsChannels,
     publisher: &BusPublisher,
     bus_id: BusId,
-    (orchestrator_store, wire): (Arc<RegistryStore>, Arc<dyn dali2rust_domain::registry::ClusterWireGroupsReadPort>),
+    seams: OrchestratorSeams,
 ) -> OperationsWorkers {
     let tracker_inner = Arc::new(Mutex::new(OperationTrackerInner::new()));
     let tracker_counters = Arc::new(OperationTrackerCounters::default());
@@ -375,10 +387,11 @@ fn spawn_operations_workers(
     let ports = ApplyOrchestratorPorts {
         publisher: publisher.clone(),
         bus_id,
-        read_port: Arc::clone(&orchestrator_store) as _,
+        read_port: Arc::clone(&seams.store) as _,
         operations: Arc::new(OperationTrackerHttpRead(Arc::clone(&tracker_inner))),
-        lamps: orchestrator_store,
-        wire,
+        lamps: seams.store,
+        wire: seams.wire,
+        fades: seams.fades,
         counters: Arc::clone(&orchestrator_counters),
     };
     let apply_orchestrator = spawn_apply_orchestrator_worker(channels.apply_cmd, channels.apply_ev, ports);
@@ -823,7 +836,9 @@ fn spawn_service_workers(
     let (cmd, ev, conf) = (channels.operation_cmd, channels.operation_ev, channels.operation_conf);
     let (apply_cmd, apply_ev) = (channels.apply_cmd, channels.apply_ev);
     let ops = OperationsChannels { cmd, ev, conf, apply_cmd, apply_ev };
-    let operations = spawn_operations_workers(ops, &publisher, bus_id, (Arc::clone(&orchestrator_store), cluster_wire));
+    let fades = fade_of_rooms(&rules.rooms, &orchestrator_store);
+    let seams = OrchestratorSeams { store: Arc::clone(&orchestrator_store), wire: cluster_wire, fades };
+    let operations = spawn_operations_workers(ops, &publisher, bus_id, seams);
     let running = Arc::new(OperationTrackerHttpRead(Arc::clone(&operations.tracker_inner)));
     let periodic_inputs = PeriodicInputs { hcl, poller, rules, interactive, operations: running, beats };
     let fanout = spawn_fanout_workers(

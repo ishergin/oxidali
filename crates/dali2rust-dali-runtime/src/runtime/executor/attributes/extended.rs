@@ -33,26 +33,6 @@ pub(super) fn extended_fade_time_ms_from_byte(byte: u8) -> Option<u32> {
     Some(unit * (u32::from(byte & 0x0F) + 1))
 }
 
-pub(super) fn write_extended_fade_time(
-    controller: &mut impl DaliApplicationController,
-    address: DaliAddress,
-    tally: &mut WriteTally,
-    extended_fade_time_ms: Option<u32>,
-) -> Result<(), SemanticDaliError> {
-    let Some(ms) = extended_fade_time_ms else {
-        return Ok(());
-    };
-    let dtr0 = extended_fade_time_byte_from_ms(ms);
-    let verify =
-        |c: &mut _| send_standard_response(c, address, StandardCommand::QueryExtendedFadeTime);
-    let read_back =
-        send_dtr0_config_verified(controller, address, dtr0, StandardCommand::SetExtendedFadeTime, verify)?;
-    if tally.proved(read_back).is_some() {
-        tally.confirmed.extended_fade_time_ms = extended_fade_time_ms_from_byte(dtr0);
-    }
-    Ok(())
-}
-
 pub(super) struct ExtendedReadSnapshot {
     pub(super) fade_time_ms: Option<u32>,
     pub(super) version_number: Option<u8>,

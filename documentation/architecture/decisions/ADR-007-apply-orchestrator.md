@@ -18,8 +18,8 @@ A dedicated **apply orchestrator** worker (`dali2rust-operations-runtime`, its o
 executes every bulk apply.
 
 - **The requester opens the operation and publishes one command.** HTTP publishes
-  `OperationBeginCommand`, then `GroupApplyExecuteCommand`, `SceneApplyExecuteCommand` or
-  `PolicyApplyExecuteCommand` — a few dozen bytes whatever the diff size — and answers
+  `OperationBeginCommand`, then `GroupApplyExecuteCommand`, `SceneApplyExecuteCommand`,
+  `PolicyApplyExecuteCommand` or `RoomFadeExecuteCommand` — a few dozen bytes whatever the diff size — and answers
   `202`; an execute refused at ingress fails the operation it opened, and one nobody
   accepts fails it through the tracker's delivery listener. A rule's `scene(N).apply()`
   and the policy apply armed for discovery open their own operation the same way. The
@@ -50,7 +50,7 @@ events, bounded batches, or consumer-side coalescing.
 
 | Producer | Mechanism |
 | --- | --- |
-| Group, scene and policy apply | this orchestrator and its pacing core |
+| Group, scene and policy apply, the fade of a room | this orchestrator and its pacing core |
 | HCL scheduler | coalesces its desired set per tick, caps it, and self-clocks on each command's confirmation |
 | Poller | one read in flight, wire-time budget ([ADR-009](ADR-009-background-wire-time-budget.md)) |
 | State fan-out | coalescing per tick; one command per distinct outcome ([ADR-041](ADR-041-one-message-for-many-lamps.md)), and an expansion of many outcomes paces itself in batches of eight under one shared retry budget |

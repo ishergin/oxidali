@@ -179,6 +179,10 @@ composition subscribes (`dali2rust-adapters/src/runtime/bus_host.rs`).
   orchestrator reports each part's stage in `ClusterLampsProgressEvent`, required
   (`APPLY_ORCHESTRATOR_REQUIRED_EVENTS`); at most a few arrive per channel, one batch at a
   time.
+- The fade of a room is one `RoomFadeExecuteCommand`. The apply orchestrator writes its lamps
+  one after another and tells what became of each lamp and each cluster channel in
+  `RoomFadeOutcomeEvent`, required, one per light: the lamps are on several adapters, so the
+  operation tracker counts these and not the written events of the gears.
 - The Home Assistant bridge that is the cluster's face consumes `ClusterStateChangedEvent`
   only as a wake: it re-reads the cluster's records through their read port. A Home
   Assistant command to a channel or a cluster scene becomes one

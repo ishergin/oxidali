@@ -17,8 +17,11 @@ use dali2rust_domain::registry::{
     OperationReadPort, SceneApplyDiffRow,
 };
 
+use dali2rust_domain::rooms::RoomFadeReadPort;
+
 use super::apply_pacing::{execute_apply, PacedCell, RunState};
 use super::cluster_lamps::{take_frame, LampsIntake, LampsPorts};
+use super::room_fade::write_the_fade_of_a_room;
 pub use super::apply_pacing::ApplyOrchestratorCounters;
 
 const IDLE_RECV_TIMEOUT: Duration = Duration::from_millis(50);
@@ -30,6 +33,7 @@ pub struct ApplyOrchestratorPorts {
     pub operations: Arc<dyn OperationReadPort>,
     pub lamps: Arc<dyn ClusterLampsApplyReadPort>,
     pub wire: Arc<dyn ClusterWireGroupsReadPort>,
+    pub fades: Arc<dyn RoomFadeReadPort>,
     pub counters: Arc<ApplyOrchestratorCounters>,
 }
 
@@ -65,6 +69,7 @@ pub(crate) struct ApplyWorker<'a> {
     pub(crate) counters: &'a ApplyOrchestratorCounters,
     lamps: &'a dyn ClusterLampsApplyReadPort,
     wire: &'a dyn ClusterWireGroupsReadPort,
+    pub(crate) fades: &'a dyn RoomFadeReadPort,
     intake: &'a RefCell<LampsIntake>,
 }
 
@@ -79,6 +84,7 @@ impl<'a> ApplyWorker<'a> {
             counters: &ports.counters,
             lamps: ports.lamps.as_ref(),
             wire: ports.wire.as_ref(),
+            fades: ports.fades.as_ref(),
             intake,
         }
     }
@@ -129,6 +135,9 @@ dali2rust_contracts::dispatch_bus_commands! {
             body.operation_key.as_str(),
             |read_port| read_port.policy_apply_targets(body.registry_adapter_id),
         );
+    },
+    RoomFadeExecuteCommand(body) => {
+        write_the_fade_of_a_room(cx, workflow, body);
     },
     ClusterLampsExecuteCommand(body) => {
         take_frame(cx, cx.intake, body, workflow);
@@ -240,82 +249,6 @@ impl PacedCell for GroupApplyDiffCell {
     }
 }
 
-impl PacedCell for dali2rust_domain::registry::PolicyApplyCell {
-    const OUTCOME_EVENT: &'static str = "DaliAttributesWrittenEvent";
-    const SKIP: ErrorCode = ErrorCode::PolicyException;
-
-    fn is_bound(&self) -> bool {
-        !self.excepted
-    }
-
-    fn program_command(&self, run: &RunState<'_>) -> CommandEnvelope {
-        command_envelope(
-            SOURCE_ID_UNSPECIFIED,
-            run.workflow,
-            run.bus_id.0,
-            Some(Origin::Api),
-            dali2rust_contracts::msg::DaliWriteAttributesCommand {
-                registry_adapter_id: run.registry_adapter_id,
-                short_address: self.short_address,
-                system_failure_level: self.system_failure_level,
-                power_on_level: self.power_on_level,
-                fade_time_ms: None,
-                fade_rate: None,
-                extended_fade_time_ms: None,
-                tc_coolest_mirek: None,
-                tc_warmest_mirek: None,
-                min_level: None,
-                max_level: None,
-                dimming_curve: None, switching: Default::default(),
-                signals_operation: false,
-                known_device_types: self.known_device_types,
-                refusal_fails: true,
-            },
-        )
-    }
-
-    fn synthetic_outcome(
-        &self,
-        run: &RunState<'_>,
-        code: ErrorCode,
-        message: &str,
-    ) -> EventEnvelope {
-        event_envelope(
-            SOURCE_ID_UNSPECIFIED,
-            run.workflow,
-            run.bus_id.0,
-            Some(Origin::Internal),
-            dali2rust_contracts::msg::DaliAttributesWrittenEvent {
-                short_address: self.short_address,
-                registry_adapter_id: run.registry_adapter_id,
-                fade_time_ms: None,
-                fade_rate: None,
-                power_on_level: None,
-                system_failure_level: None,
-                extended_fade_time_ms: None,
-                tc_coolest_mirek: None,
-                tc_warmest_mirek: None,
-                min_level: None,
-                max_level: None,
-                dimming_curve: None, switching: Default::default(),
-                error: Some(CompactErrorPayload::new(code, message)),
-            },
-        )
-    }
-
-    fn match_outcome(&self, ev: &EventEnvelope) -> Option<Option<(ErrorCode, String)>> {
-        let BusEventPayload::DaliAttributesWrittenEvent(body) = &ev.payload else {
-            return None;
-        };
-        (body.short_address == self.short_address)
-            .then(|| hard_error_of(body.error.as_ref(), Self::SKIP))
-    }
-
-    fn describe(&self) -> String {
-        format!("policy a{}", self.short_address)
-    }
-}
-
 impl PacedCell for SceneApplyDiffRow {
     const OUTCOME_EVENT: &'static str = "DaliSceneProgrammedEvent";
     const SKIP: ErrorCode = ErrorCode::VlUnbound;
@@ -387,7 +320,7 @@ impl PacedCell for SceneApplyDiffRow {
     }
 }
 
-fn hard_error_of(error: Option<&CompactErrorPayload>, skip: ErrorCode) -> Option<(ErrorCode, String)> {
+pub(crate) fn hard_error_of(error: Option<&CompactErrorPayload>, skip: ErrorCode) -> Option<(ErrorCode, String)> {
     match error {
         None => None,
         Some(error) if error.code == skip => None,
