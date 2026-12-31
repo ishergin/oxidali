@@ -92,13 +92,26 @@ th { text-align: left; padding: 8px 12px; background: var(--raised); border-bott
   font-size: 10px; color: var(--text-faint); text-transform: uppercase; letter-spacing: .07em; font-weight: 500; }
 td { padding: 6px 12px; border-bottom: 1px solid rgba(42,51,64,.5); font-size: 12.5px; }
 tr:hover td { background: rgba(35,44,56,.5); }
-.sel { background: var(--raised); border: 1px solid var(--border); border-radius: var(--radius-sm);
-  color: var(--text); font-size: 12px; padding: 3px 7px; font-family: var(--font); }
+/* The drop-down list of components/select.html, verbatim. */
+.sel { --arrow-inset: 10px; appearance: none; box-sizing: border-box; max-width: 100%; margin: 0;
+  padding: 5px calc(var(--arrow-inset) + 18px) 5px 10px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm);
+  color: var(--text); font: 12.5px/16px var(--font); text-overflow: ellipsis; cursor: pointer; background-color: var(--raised);
+  background-image:
+    linear-gradient(45deg, transparent calc(50% - 1.1px), currentColor calc(50% - .6px) calc(50% + .6px), transparent calc(50% + 1.1px)),
+    linear-gradient(-45deg, transparent calc(50% - 1.1px), currentColor calc(50% - .6px) calc(50% + .6px), transparent calc(50% + 1.1px));
+  background-position: right calc(var(--arrow-inset) + 5px) center, right var(--arrow-inset) center;
+  background-size: 5px 5px; background-repeat: no-repeat; }
+.sel.sm { --arrow-inset: 8px; padding: 2px calc(var(--arrow-inset) + 16px) 2px 8px; font-size: 11px; line-height: 15px; }
+.sel:hover { background-color: var(--overlay); }
+.sel:disabled { border-color: var(--border); color: var(--text-faint); background-color: transparent; opacity: 1; cursor: default; }
+.sel.dirty { border-color: var(--dirty); background-color: var(--dirty-soft); }
+.sel.err, .sel[aria-invalid="true"] { border-color: color-mix(in srgb, var(--err) 55%, transparent); background-color: var(--err-soft); }
+.sel option { background: var(--raised); color: var(--text); }
 .inp { background: var(--raised); border: 1px solid var(--border); border-radius: var(--radius-sm);
   color: var(--text); font-size: 12px; padding: 3px 7px; width: 62px; font-family: var(--mono); }
 /* A field the contract forbids for this mode is shown disabled rather than
    hidden: the row keeps its shape, and the reason stays visible. */
-.inp:disabled, .sel:disabled { color: var(--text-faint); background: transparent; border-color: transparent; }
+.inp:disabled { color: var(--text-faint); background: transparent; border-color: transparent; }
 
 .chips { display: flex; gap: 4px; flex-wrap: wrap; }
 .selchip { font-size: 11px; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--border);

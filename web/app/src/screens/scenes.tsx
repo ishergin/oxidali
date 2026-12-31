@@ -335,7 +335,7 @@ export function Scenes({ sceneId }: { sceneId: number }) {
                       return (
                         <span class="ccell">
                           <select
-                            class="modesel"
+                            class="sel sm modesel"
                             disabled={!inc || modes.length === 0}
                             value={active ?? ''}
                             onChange={(ev) => {
