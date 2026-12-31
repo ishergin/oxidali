@@ -181,6 +181,7 @@ Feature: Rooms — where the table is kept
       | light   | usual | night |
       | group 3 | 100   | 3     |
     Then the standby should eventually hold the configuration of this controller
+    And the standby should eventually know the group that holds only controllers
     When this controller loses power
     Then the standby should eventually be active
     When I turn to the standby
