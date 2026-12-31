@@ -148,7 +148,22 @@ button.badge:hover { color: var(--text); border-color: var(--border-strong); }
 .selchip { font: 11px var(--font); padding: 3px 9px; border-radius: 999px; border: 1px solid var(--border); background: var(--raised); color: var(--text-muted); }
 .selchip:hover { color: var(--text); }
 .selchip[aria-pressed="true"] { background: var(--info-soft); border-color: color-mix(in srgb, var(--info) 40%, transparent); color: var(--info); }
-.sel, .num { padding: 5px 8px; background: var(--raised); border: 1px solid var(--border-strong); border-radius: var(--radius-sm); font: 12px var(--mono); max-width: 100%; }
+/* The drop-down list of components/select.html, verbatim. */
+.sel { --arrow-inset: 10px; appearance: none; box-sizing: border-box; max-width: 100%; margin: 0;
+  padding: 5px calc(var(--arrow-inset) + 18px) 5px 10px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm);
+  color: var(--text); font: 12.5px/16px var(--font); text-overflow: ellipsis; cursor: pointer; background-color: var(--raised);
+  background-image:
+    linear-gradient(45deg, transparent calc(50% - 1.1px), currentColor calc(50% - .6px) calc(50% + .6px), transparent calc(50% + 1.1px)),
+    linear-gradient(-45deg, transparent calc(50% - 1.1px), currentColor calc(50% - .6px) calc(50% + .6px), transparent calc(50% + 1.1px));
+  background-position: right calc(var(--arrow-inset) + 5px) center, right var(--arrow-inset) center;
+  background-size: 5px 5px; background-repeat: no-repeat; }
+.sel.sm { --arrow-inset: 8px; padding: 2px calc(var(--arrow-inset) + 16px) 2px 8px; font-size: 11px; line-height: 15px; }
+.sel:hover { background-color: var(--overlay); }
+.sel:disabled { border-color: var(--border); color: var(--text-faint); background-color: transparent; opacity: 1; cursor: default; }
+.sel.dirty { border-color: var(--dirty); background-color: var(--dirty-soft); }
+.sel.err, .sel[aria-invalid="true"] { border-color: color-mix(in srgb, var(--err) 55%, transparent); background-color: var(--err-soft); }
+.sel option { background: var(--raised); color: var(--text); }
+.num { padding: 5px 8px; background: var(--raised); border: 1px solid var(--border-strong); border-radius: var(--radius-sm); font: 12px var(--mono); max-width: 100%; }
 .num { width: 58px; text-align: right; } input[type="time"].num { width: 92px; }
 .unit { font: 11px var(--mono); color: var(--text-muted); }
 input[type="range"] { flex: 1 1 110px; height: 16px; margin: 0; background: none; appearance: none; -webkit-appearance: none; }
@@ -173,7 +188,6 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 16p
 .selchip:disabled { cursor: default; } .selchip:disabled[aria-pressed="false"] { opacity: .45; }
 .attr.kf .v > .lamp { font: 13px var(--font); }
 .foot a { color: inherit; text-decoration: underline; }
-.sel { font-family: var(--font); font-size: 12.5px; }
 .branch { display: flex; align-items: center; gap: 8px; padding: 8px 10px 6px 14px; border-bottom: 1px solid var(--border-soft); font: 600 12px var(--font); color: var(--text-muted); }
 .lost { color: var(--warn); } .hint .btn { margin-left: 8px; }
 .hintbox { margin: 10px 14px; padding: 8px 10px; border-radius: var(--radius-sm); background: var(--warn-soft); border: 1px solid color-mix(in srgb, var(--warn) 28%, transparent); font-size: 11px; color: var(--warn); }

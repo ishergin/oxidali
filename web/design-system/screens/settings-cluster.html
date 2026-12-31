@@ -90,10 +90,21 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 .inp.wide { min-width: 170px; text-align: left; }
 .inp.err { border-color: rgba(242,85,90,.55); background: var(--err-soft); }
 .inp.dirty { border-color: var(--dirty); background: var(--dirty-soft); }
-.sel { display: inline-block; background: var(--raised); border: 1px solid var(--border-strong); border-radius: var(--radius-sm);
-  color: var(--text); font-size: 12px; padding: 4px 8px; }
-.sel.locked { color: var(--text-faint); background: transparent; border-style: dashed; }
-.sel.err { border-color: rgba(242,85,90,.55); background: var(--err-soft); }
+/* The drop-down list of components/select.html, verbatim. */
+.sel { --arrow-inset: 10px; appearance: none; box-sizing: border-box; max-width: 100%; margin: 0;
+  padding: 5px calc(var(--arrow-inset) + 18px) 5px 10px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm);
+  color: var(--text); font: 12.5px/16px var(--font); text-overflow: ellipsis; cursor: pointer; background-color: var(--raised);
+  background-image:
+    linear-gradient(45deg, transparent calc(50% - 1.1px), currentColor calc(50% - .6px) calc(50% + .6px), transparent calc(50% + 1.1px)),
+    linear-gradient(-45deg, transparent calc(50% - 1.1px), currentColor calc(50% - .6px) calc(50% + .6px), transparent calc(50% + 1.1px));
+  background-position: right calc(var(--arrow-inset) + 5px) center, right var(--arrow-inset) center;
+  background-size: 5px 5px; background-repeat: no-repeat; }
+.sel.sm { --arrow-inset: 8px; padding: 2px calc(var(--arrow-inset) + 16px) 2px 8px; font-size: 11px; line-height: 15px; }
+.sel:hover { background-color: var(--overlay); }
+.sel:disabled { border-color: var(--border); color: var(--text-faint); background-color: transparent; opacity: 1; cursor: default; }
+.sel.dirty { border-color: var(--dirty); background-color: var(--dirty-soft); }
+.sel.err, .sel[aria-invalid="true"] { border-color: color-mix(in srgb, var(--err) 55%, transparent); background-color: var(--err-soft); }
+.sel option { background: var(--raised); color: var(--text); }
 
 /* A refusal is put beside the field the server named, in words: an error
    code on a toast says what went wrong but not where to look. */
@@ -172,7 +183,7 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
     <div class="body">
       <div class="srow"><div class="lbl"><div class="n">Enabled</div><div class="d">Off by default. Talks to the other nodes over this network; only the active board of a pair transmits.</div></div><div class="ctl"><span class="toggle"><i></i></span></div></div>
       <div class="srow"><div class="lbl"><div class="n">Cluster name</div><div class="d">Required to enable. Boards with another name are ignored, and listed below.</div></div><div class="ctl"><span class="inp wide">&nbsp;</span></div></div>
-      <div class="srow"><div class="lbl"><div class="n">Node number</div><div class="d">0–7, one per installation. Both boards of a pair share it.</div></div><div class="ctl"><span class="sel">0</span></div></div>
+      <div class="srow"><div class="lbl"><div class="n">Node number</div><div class="d">0–7, one per installation. Both boards of a pair share it.</div></div><div class="ctl"><select class="sel"><option>0</option></select></div></div>
       <div class="srow"><div class="lbl"><div class="n">Port</div><div class="d">UDP, 1–65535, the same on every node.</div></div><div class="ctl"><span class="inp">47810</span></div></div>
       <div class="srow"><div class="lbl"><div class="n">Status</div></div><div class="ctl"><span class="verdict off">off</span></div></div>
     </div>
@@ -194,7 +205,7 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
     <div class="body">
       <div class="srow"><div class="lbl"><div class="n">Enabled</div><div class="d">Off by default. Talks to the other nodes over this network; only the active board of a pair transmits.</div></div><div class="ctl"><span class="toggle on"><i></i></span></div></div>
       <div class="srow"><div class="lbl"><div class="n">Cluster name</div><div class="d">Required to enable. Boards with another name are ignored, and listed below.</div></div><div class="ctl"><span class="inp wide">dali-cluster</span></div></div>
-      <div class="srow"><div class="lbl"><div class="n">Node number</div><div class="d">Fixed while this node is the home of 3 channels and 3 scenes. Both boards of a pair share it.</div></div><div class="ctl"><span class="sel locked">0</span></div></div>
+      <div class="srow"><div class="lbl"><div class="n">Node number</div><div class="d">Fixed while this node is the home of 3 channels and 3 scenes. Both boards of a pair share it.</div></div><div class="ctl"><select class="sel" disabled><option>0</option></select></div></div>
       <div class="srow"><div class="lbl"><div class="n">Port</div><div class="d">UDP, 1–65535, the same on every node.</div></div><div class="ctl"><span class="inp">47810</span></div></div>
       <div class="srow"><div class="lbl"><div class="n">Status</div></div><div class="ctl"><span class="verdict ok">running</span><div class="addr">dali-3fa2c1</div></div></div>
       <div class="srow"><div class="lbl"><div class="n">Home Assistant publisher</div><div class="d">The node that publishes the cluster’s channels and scenes. <a href="#">Settings › Home Assistant</a>.</div></div><div class="ctl"><span class="verdict ok">This controller</span></div></div>
@@ -248,7 +259,7 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
   <div class="panel">
     <h2>DALI bus</h2>
     <div class="body">
-      <div class="srow"><div class="lbl"><div class="n">This node's DALI bus</div><div class="d">Leave it on “own bus” unless another node is wired to the same DALI bus. One node of a shared bus keeps “own bus”; the others choose that node.</div></div><div class="ctl"><span class="sel">Own bus</span></div></div>
+      <div class="srow"><div class="lbl"><div class="n">This node's DALI bus</div><div class="d">Leave it on “own bus” unless another node is wired to the same DALI bus. One node of a shared bus keeps “own bus”; the others choose that node.</div></div><div class="ctl"><select class="sel"><option>Own bus</option></select></div></div>
       <div class="srow"><div class="lbl"><div class="n">On the shared bus</div><div class="d">Only one node of a bus carries out cluster commands and forwards the foreign master.</div></div><div class="ctl"><span class="verdict ok">this node executes</span></div></div>
       <div class="srow"><div class="lbl"><div class="n">Loop protection</div><div class="d">Cannot be turned off while the foreign master is forwarded and the bus is shared.</div></div><div class="ctl"><span class="toggle on"><i></i></span></div></div>
     </div>
@@ -279,7 +290,7 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
   <div class="panel">
     <h2>DALI bus</h2>
     <div class="body">
-      <div class="srow"><div class="lbl"><div class="n">This node's DALI bus</div></div><div class="ctl"><span class="sel">Same bus as node 1 · dali-9b07e4</span></div></div>
+      <div class="srow"><div class="lbl"><div class="n">This node's DALI bus</div></div><div class="ctl"><select class="sel"><option>Same bus as node 1 · dali-9b07e4</option></select></div></div>
       <div class="srow"><div class="lbl"><div class="n">On the shared bus</div></div><div class="ctl"><span class="verdict">node 1 executes · dali-9b07e4</span></div></div>
       <div class="srow"><div class="lbl"><div class="n">Foreign master</div><div class="d">Loop protection is off on this shared bus at node 1 (dali-9b07e4). Turn it on there, or stop forwarding the foreign master.</div></div><div class="ctl"><span class="verdict err">not forwarded · bus unprotected</span></div></div>
       <div class="srow"><div class="lbl"><div class="n">Loop protection</div><div class="d">Cannot be turned off while the foreign master is forwarded and the bus is shared.</div></div><div class="ctl"><span class="toggle on"><i></i></span></div></div>
@@ -293,7 +304,7 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
   <div class="panel">
     <h2>This node</h2>
     <div class="body">
-      <div class="srow"><div class="lbl"><div class="n">Node number</div><div class="d">0–7, one per installation. Both boards of a pair share it.</div></div><div class="ctl"><span class="sel">0</span></div></div>
+      <div class="srow"><div class="lbl"><div class="n">Node number</div><div class="d">0–7, one per installation. Both boards of a pair share it.</div></div><div class="ctl"><select class="sel"><option>0</option></select></div></div>
       <div class="srow"><div class="lbl"><div class="n">Number contested</div><div class="d">This board and dali-0a0b00 both run node 0 as one pair. Give this board another number: the pair's channels and scenes stay with dali-0a0b00. If both boards still share one DALI bus, choose “same bus as node 0” in the same change. Then give this board its own installation on Settings › Home Assistant.</div></div><div class="ctl"><span class="verdict err">take another number</span></div></div>
       <div class="srow"><div class="lbl"><div class="n">Status</div></div><div class="ctl"><span class="verdict ok">running</span><div class="addr">dali-0a0b01</div></div></div>
       <div class="srow"><div class="lbl"><div class="n">Channel and scene numbers</div></div><div class="ctl"><span class="verdict err">another board holds this number</span></div></div>
@@ -302,7 +313,7 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
   <div class="panel">
     <h2>This node</h2>
     <div class="body">
-      <div class="srow"><div class="lbl"><div class="n">Node number</div><div class="d">Fixed while this node is the home of 1 channel. Both boards of a pair share it.</div></div><div class="ctl"><span class="sel locked">0</span></div></div>
+      <div class="srow"><div class="lbl"><div class="n">Node number</div><div class="d">Fixed while this node is the home of 1 channel. Both boards of a pair share it.</div></div><div class="ctl"><select class="sel" disabled><option>0</option></select></div></div>
       <div class="srow"><div class="lbl"><div class="n">Number contested</div><div class="d">This board and dali-0a0b01 both run node 0 as one pair. The board with the lower hardware address keeps the number: give dali-0a0b01 another number on its own page, and the pair's channels and scenes stay here.</div></div><div class="ctl"><span class="verdict err">the other board moves</span> <a class="btn" href="#">Open</a></div></div>
       <div class="srow"><div class="lbl"><div class="n">Status</div></div><div class="ctl"><span class="verdict ok">running</span><div class="addr">dali-0a0b00</div></div></div>
     </div>
@@ -334,7 +345,7 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
     <div class="body">
       <div class="srow"><div class="lbl"><div class="n">Enabled</div><div class="d">Off by default. Talks to the other nodes over this network; only the active board of a pair transmits.</div></div><div class="ctl"><span class="toggle on"><i></i></span></div></div>
       <div class="srow"><div class="lbl"><div class="n">Cluster name</div><div class="d">Required to enable. Boards with another name are ignored, and listed below.</div></div><div class="ctl"><span class="inp wide err">&nbsp;</span><span class="fielderr">A cluster needs a name before it can be turned on.</span></div></div>
-      <div class="srow"><div class="lbl"><div class="n">Node number</div><div class="d">0–7, one per installation. Both boards of a pair share it.</div></div><div class="ctl"><span class="sel">3</span></div></div>
+      <div class="srow"><div class="lbl"><div class="n">Node number</div><div class="d">0–7, one per installation. Both boards of a pair share it.</div></div><div class="ctl"><select class="sel"><option>3</option></select></div></div>
       <div class="srow"><div class="lbl"><div class="n">Port</div><div class="d">UDP, 1–65535, the same on every node.</div></div><div class="ctl"><span class="inp">47810</span></div></div>
     </div>
   </div>
@@ -351,7 +362,7 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
       <h2>This node</h2>
       <div class="body">
         <div class="srow"><div class="lbl"><div class="n">Enabled</div></div><div class="ctl"><span class="toggle on"><i></i></span></div></div>
-        <div class="srow"><div class="lbl"><div class="n">Node number</div></div><div class="ctl"><span class="sel locked">1</span></div></div>
+        <div class="srow"><div class="lbl"><div class="n">Node number</div></div><div class="ctl"><select class="sel" disabled><option>1</option></select></div></div>
         <div class="srow"><div class="lbl"><div class="n">Status</div></div><div class="ctl"><span class="verdict">listening — standby</span></div></div>
       </div>
     </div>
