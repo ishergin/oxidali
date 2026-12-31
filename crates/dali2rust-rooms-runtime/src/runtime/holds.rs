@@ -30,6 +30,7 @@ pub(crate) enum Repeat {
 struct Hold {
     key: KeyAddress,
     room: u8,
+    verb: RoomVerb,
     is_put_aside: bool,
     direction: DimDirection,
     again_at_ms: u64,
@@ -51,20 +52,30 @@ impl Holds {
             _ if is_lit && before == Some(DimDirection::Up) => DimDirection::Down,
             _ => DimDirection::Up,
         };
-        self.put_aside(room);
+        self.leave_only_the_lighting(room, is_lit);
+        self.set_aside(room);
         let is_over_at_ms = now_ms + LONGER_THAN_ANY_REPEAT_MS;
-        self.keys.push(Hold { key, room, is_put_aside: false, direction, again_at_ms: now_ms, is_over_at_ms });
+        self.keys.push(Hold { key, room, verb, is_put_aside: false, direction, again_at_ms: now_ms, is_over_at_ms });
     }
 
-    fn put_aside(&mut self, room: u8) {
-        self.stop(room);
+    fn leave_only_the_lighting(&mut self, room: u8, is_lit: bool) {
+        self.left.retain(|dim| dim.room != room || is_lit && dim.step == DimStep::OutOfTheDark);
+    }
+
+    pub(crate) fn put_aside(&mut self, room: u8) {
+        self.left.retain(|dim| dim.room != room);
+        self.set_aside(room);
+    }
+
+    fn set_aside(&mut self, room: u8) {
         for hold in self.keys.iter_mut().filter(|hold| hold.room == room) {
             hold.is_put_aside = true;
         }
     }
 
-    pub(crate) fn repeat(&mut self, key: &KeyAddress, now_ms: u64) -> Repeat {
-        let Some(hold) = self.keys.iter_mut().find(|hold| hold.key == *key && hold.is_over_at_ms > now_ms) else { return Repeat::NotHeld };
+    pub(crate) fn repeat(&mut self, (key, room): (&KeyAddress, u8), verb: RoomVerb, now_ms: u64) -> Repeat {
+        let is_the_same = |hold: &&mut Hold| hold.key == *key && (hold.room, hold.verb) == (room, verb) && hold.is_over_at_ms > now_ms;
+        let Some(hold) = self.keys.iter_mut().find(is_the_same) else { return Repeat::NotHeld };
         hold.is_over_at_ms = now_ms + LONGER_THAN_ANY_REPEAT_MS;
         if hold.is_put_aside { Repeat::PutAside } else { Repeat::Held }
     }
@@ -85,10 +96,6 @@ impl Holds {
         hold.again_at_ms = now_ms + FRAME_MS * targets.len() as u64;
         let room = hold.room;
         self.left.extend(targets.iter().map(|target| Dim { room, target: *target, step }));
-    }
-
-    pub(crate) fn stop(&mut self, room: u8) {
-        self.left.retain(|dim| dim.room != room);
     }
 
     pub(crate) fn stop_all(&mut self) {
@@ -167,12 +174,38 @@ mod tests {
             holds.dim(&key(instance), &TARGETS[..1], NOW);
         }
         assert_eq!([holds.next(), holds.next(), holds.next()].map(|dim| dim.map(|dim| dim.room)), [Some(BATH), Some(HALL), None]);
-        let repeats = |holds: &mut Holds, at_ms| [1, 2, 3].map(|instance| holds.repeat(&key(instance), at_ms));
+        let repeats = |holds: &mut Holds, at_ms| [(1, HALL), (2, HALL), (3, BATH)].map(|(instance, room)| holds.repeat((&key(instance), room), RoomVerb::DimUp, at_ms));
         assert_eq!(repeats(&mut holds, NOW), [Repeat::PutAside, Repeat::Held, Repeat::Held]);
         holds.let_go(&key(2));
         assert_eq!(repeats(&mut holds, NOW), [Repeat::PutAside, Repeat::NotHeld, Repeat::Held]);
         holds.begin((key(1), HALL), RoomVerb::DimUp, true, NOW);
-        assert_eq!(holds.repeat(&key(1), NOW), Repeat::Held, "held anew");
+        assert_eq!(repeats(&mut holds, NOW), [Repeat::Held, Repeat::NotHeld, Repeat::Held], "held anew");
+        holds.put_aside(BATH);
+        assert_eq!(repeats(&mut holds, NOW), [Repeat::Held, Repeat::NotHeld, Repeat::PutAside]);
+    }
+
+    #[test]
+    fn a_key_given_another_room_or_another_way_while_it_is_held_begins_anew() {
+        let mut holds = Holds::default();
+        holds.begin((key(1), HALL), RoomVerb::DimUp, true, NOW);
+        let mut repeat = |room, verb| holds.repeat((&key(1), room), verb, NOW);
+        assert_eq!(repeat(BATH, RoomVerb::DimUp), Repeat::NotHeld);
+        assert_eq!(repeat(HALL, RoomVerb::DimDown), Repeat::NotHeld);
+        assert_eq!(repeat(HALL, RoomVerb::DimUp), Repeat::Held);
+    }
+
+    #[test]
+    fn the_next_key_held_leaves_a_lit_room_the_lighting_that_waits_and_nothing_else() {
+        let waits = |is_lit| {
+            let mut holds = Holds::default();
+            holds.begin((key(1), HALL), RoomVerb::DimUp, false, NOW);
+            holds.tell(&key(1), DimStep::OutOfTheDark, &TARGETS[..1], NOW);
+            holds.tell(&key(1), DimStep::By(DimDirection::Up), &TARGETS[1..], NOW);
+            holds.begin((key(2), HALL), RoomVerb::DimDown, is_lit, NOW);
+            std::iter::from_fn(|| holds.next()).map(|dim| dim.step).collect::<Vec<_>>()
+        };
+        assert_eq!(waits(true), [DimStep::OutOfTheDark]);
+        assert_eq!(waits(false), []);
     }
 
     #[test]
@@ -191,13 +224,14 @@ mod tests {
     #[test]
     fn a_key_let_go_is_not_held_and_keeps_its_direction_for_the_next_time() {
         let mut holds = Holds::default();
-        assert_eq!(holds.repeat(&key(1), NOW), Repeat::NotHeld);
+        let repeat = |holds: &mut Holds, instance| holds.repeat((&key(instance), instance), RoomVerb::DimAlternate, NOW);
+        assert_eq!(repeat(&mut holds, 1), Repeat::NotHeld);
         begun(&mut holds, 1, RoomVerb::DimAlternate, true);
         begun(&mut holds, 2, RoomVerb::DimAlternate, true);
         holds.let_go(&key(1));
-        assert_eq!([1, 2].map(|instance| holds.repeat(&key(instance), NOW)), [Repeat::NotHeld, Repeat::Held]);
+        assert_eq!([1, 2].map(|instance| repeat(&mut holds, instance)), [Repeat::NotHeld, Repeat::Held]);
         begun(&mut holds, 1, RoomVerb::DimAlternate, true);
-        assert_eq!(holds.repeat(&key(1), NOW), Repeat::Held);
+        assert_eq!(repeat(&mut holds, 1), Repeat::Held);
         assert_eq!(dimmed(&mut holds, &key(1), NOW), [DimDirection::Down; 2]);
     }
 
@@ -206,9 +240,10 @@ mod tests {
         const REPEAT: u64 = LONGER_THAN_ANY_REPEAT_MS - 1;
         let mut holds = Holds::default();
         begun(&mut holds, 1, RoomVerb::DimAlternate, true);
-        assert_eq!(holds.repeat(&key(1), NOW + REPEAT), Repeat::Held);
-        assert_eq!(holds.repeat(&key(1), NOW + 2 * REPEAT), Repeat::Held, "each repeat goes on holding");
-        assert_eq!(holds.repeat(&key(1), NOW + 3 * REPEAT + 1), Repeat::NotHeld);
+        let mut repeat = |at_ms| holds.repeat((&key(1), HALL), RoomVerb::DimAlternate, at_ms);
+        assert_eq!(repeat(NOW + REPEAT), Repeat::Held);
+        assert_eq!(repeat(NOW + 2 * REPEAT), Repeat::Held, "each repeat goes on holding");
+        assert_eq!(repeat(NOW + 3 * REPEAT + 1), Repeat::NotHeld);
     }
 
     #[test]
@@ -218,7 +253,7 @@ mod tests {
             holds.begin((key(instance), room), RoomVerb::DimAlternate, true, NOW);
             holds.dim(&key(instance), targets, NOW);
         }
-        holds.stop(HALL);
+        holds.put_aside(HALL);
         assert!(!holds.is_idle());
         assert_eq!(holds.next(), Some(Dim { room: BATH, target: TARGETS[0], step: DimStep::By(DimDirection::Up) }));
         assert!(holds.is_idle());

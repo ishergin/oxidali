@@ -1,7 +1,7 @@
 import type { ButtonDeed, ButtonStep, KeyAction, KeyRoom, KeyRow, KeySaveBody, KeyStep, KeyTarget, RoomVerb } from '../api/types.js'
 import { ADAPTER } from '../format.js'
 import { RAW_CHOICES, frameProblem, isRaw } from './key-frames.js'
-import { type Dims, ONE_WAY_TEXT, type OneWay, dimsTheRoom, oneWayAction, oneWayOf } from './key-dims.js'
+import { type Dims, ONE_WAY_TEXT, type OneWay, dimsTheRoom, lampsOf, oneWayAction, oneWayOf } from './key-dims.js'
 import { DEFAULT_MIREK, type KeyDraft, type KeyKind, ROOM_TEXT, type SimpleDeed, type TurnKind, WHITE, deedOf, hasWork, isTurn, simpleOf, turnDeed, turnOf } from './key-view.js'
 
 export type { KeyDraft }
@@ -50,9 +50,9 @@ export const TURN_CHOICES: readonly (readonly [TurnKind, string])[] = [
 
 const isForAHold = (kind: string) => kind === 'dim' || kind === 'dim_up' || kind === 'dim_down'
 
-export function choicesFor(gesture: string, held: Choice = 'none'): Offered {
+export function choicesFor(gesture: string, held: readonly Choice[] = []): Offered {
   if (isTurn(gesture)) return TURN_CHOICES
-  const isOffered = (kind: Choice) => (kind === 'night' ? held === 'night' : !isForAHold(kind) || gesture === HOLD)
+  const isOffered = (kind: Choice) => (kind === 'night' ? held.includes(kind) : !isForAHold(kind) || gesture === HOLD)
   return ACTION_CHOICES.filter(([kind]) => isOffered(kind))
 }
 
@@ -115,7 +115,10 @@ export function wayOf(verb: RoomVerb): Way {
 }
 
 const scenic = (target: KeyTarget) => target.scope !== 'cluster_channel'
-const targetsOf = (action: KeyAction | null): KeyTarget[] => (action && 'targets' in action ? action.targets : (oneWayOf(action)?.targets ?? []))
+const targetsOf = (action: KeyAction | null): KeyTarget[] => {
+  if (action?.kind === 'commands') return lampsOf([...action.lit, ...action.dark]).slice(0, MAX_TARGETS)
+  return action && 'targets' in action ? action.targets : []
+}
 const recalls = (kind: Choice | undefined) => kind === 'scene' || kind === 'next_scene'
 
 function keptTargets(kind: Choice, before: KeyAction | null): KeyTarget[] {
@@ -280,7 +283,8 @@ export function deedFor(choice: DeedChoice, before: ButtonDeed | null): ButtonDe
     const first = { command: 'level', target: EVERY_LAMP, level: DEFAULT_LEVEL }
     return { repeats: false, condition: { kind: 'always' }, lit: [first], dark: [] }
   }
-  const targets = held?.targets.length ? held.targets : [EVERY_LAMP]
+  const named = before === null ? [] : lampsOf([...before.lit, ...before.dark]).slice(0, MAX_TARGETS)
+  const targets = named.length > 0 ? named : [EVERY_LAMP]
   const { level = null, scene = 0, mirek = DEFAULT_MIREK, rgb = WHITE } = held ?? {}
   return deedOf({ kind: choice, targets, ask: targets[0], level, scene, mirek, rgb })
 }

@@ -172,3 +172,41 @@ Feature: Rooms — a key that only brightens and one that only dims
     And key 4 is held down
     And key 4 is held on
     Then the lamps should be told "0302, 0302" and nothing more
+
+  @id:ROOM-110
+  Scenario: A lamp whose first command never reached it is lit by the next hold
+    Given lamps 1 to 1 and a panel are on the line
+    And another master has set lamp 1 to level 0
+    And room 1 "Hall" is lit by
+      | light  | usual | night |
+      | lamp 1 | 100   | 3     |
+    And key 1 leads room 1: toggle
+    And key 3 leads room 1: dim_up
+    And the line does not carry the next frame, lamp 1 lit from its minimum
+    When key 3 is held down
+    Then the DALI mock transport forward trace should eventually be exactly "0108"
+    Given the DALI mock transport trace is cleared
+    When key 3 is held on
+    Then no lamp should be spoken to for 400 ms
+    When key 3 is let go
+    And key 3 is held down
+    Then the lamps should be told "0108" and nothing more
+
+  @id:ROOM-111
+  Scenario: A room put out by another key stays dark while the brightening one is still held
+    Given lamps 1 to 1 and a panel are on the line
+    And another master has set lamp 1 to level 100
+    And room 1 "Hall" is lit by
+      | light  | usual | night |
+      | lamp 1 | 100   | 3     |
+    And key 1 leads room 1: toggle
+    And key 3 leads room 1: dim_up
+    When key 3 is held down
+    Then the lamps should be told "0101" and nothing more
+    When key 1 is pressed
+    Then the lamps should be told "0101, 0000" and nothing more
+    When key 3 is held on
+    Then the lamps should be told "0101, 0000" and nothing more
+    When key 3 is let go
+    And key 3 is held down
+    Then the lamps should be told "0101, 0000, 0108" and nothing more

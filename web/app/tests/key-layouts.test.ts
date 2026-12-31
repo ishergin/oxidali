@@ -36,6 +36,10 @@ test('up and down brightens on the upper left key and darkens on the lower left 
   const held = (instance: number) => plan.find((row) => row.instance === instance && row.gesture === 'long_press_start')?.action
   assert.deepEqual(held(0), { kind: 'commands', depends_on: group(1), lit: [{ command: 'up', target: group(1) }], dark: [{ command: 'on_and_step_up', target: group(1) }], repeats: true })
   assert.deepEqual(held(2), { kind: 'commands', depends_on: null, lit: [{ command: 'down', target: group(1) }], dark: [], repeats: true })
+  const alone = (instance: number) => plan.find((row) => row.instance === instance && row.gesture === 'long_press_start')?.without_controller.action
+  const place = { scope: 'group', address: 1 }
+  assert.deepEqual(alone(0), { repeats: true, condition: { kind: 'lamp', target: place }, lit: [{ command: 'up', target: place }], dark: [{ command: 'on_and_step_up', target: place }] })
+  assert.deepEqual(alone(2), { repeats: true, condition: { kind: 'always' }, lit: [{ command: 'down', target: place }], dark: [] })
   assert.deepEqual(plan[plan.length - 1].action, { kind: 'off', targets: [EVERYTHING] })
 })
 

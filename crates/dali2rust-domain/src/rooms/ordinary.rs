@@ -147,6 +147,10 @@ mod tests {
         let lights = vec![told(2, KeyVerb::OnAndStepUp), told(3, KeyVerb::OnAndStepUp)];
         assert_eq!(hall.ordinary_action(RoomVerb::DimUp), Some(while_held(Some(lamp(2)), all(KeyVerb::Up), lights)));
         assert_eq!(hall.ordinary_action(RoomVerb::DimDown), Some(while_held(None, all(KeyVerb::Down), Vec::new())));
+        for verb in [RoomVerb::DimUp, RoomVerb::DimDown] {
+            let held = hall.ordinary_action(verb).expect("an action");
+            assert!(matches!(held.effect, KeyEffect::Commands(KeyCommands { repeats: true, .. })), "{held:?}");
+        }
         let dark = room(&[(1, None)]);
         assert_eq!(dark.ordinary_action(RoomVerb::DimUp), Some(while_held(None, vec![told(1, KeyVerb::Up)], Vec::new())));
     }

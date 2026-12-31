@@ -135,7 +135,7 @@ impl Executor {
         if let Some(seen) = self.look(room_id) {
             self.switch(verb, &seen, of_a_rule);
             self.passes.hurry(room_id);
-            self.a_rule_moved_the_room(room_id);
+            self.the_room_moved_otherwise(room_id);
         }
     }
 
@@ -222,6 +222,9 @@ impl Executor {
         if room.verb.is_of_the_night() {
             return self.turn_the_night_by((NightCause::Key(key), CORRELATION_NONE), room);
         }
+        if room.verb.dims() && made == ButtonEvent::LongPressStop {
+            return self.holds.let_go(&key);
+        }
         let Some(seen) = self.look(room.room_id) else { return };
         if room.verb.dims() {
             return self.hold(key, room.verb, made, &seen);
@@ -245,7 +248,7 @@ impl Executor {
             Way::OffInAnyCase => seen.light.turned_off_in_any_case(&seen.sight),
             Way::Off => seen.light.turned_off(&seen.sight),
         };
-        self.holds.stop(seen.room);
+        self.holds.put_aside(seen.room);
         self.passes.begin(seen.room, (way, cause), commands, seen.now_ms);
         way
     }

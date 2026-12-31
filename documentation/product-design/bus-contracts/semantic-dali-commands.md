@@ -87,7 +87,10 @@ required-факт `DaliStopFadeAppliedEvent` (scope, идентичности, �
 Шаг меняет уровень на одну ступень без фейда; applied-факт — тот же
 `DaliLevelTransitionAppliedEvent` с глаголом шага, уровень членов считает реестр.
 `hold_hcl`, ответ и отказ непривязанной лампы — как у `DaliDimCommand`. Публикуют HTTP
-группы и воркер кластера.
+группы, комнаты и воркер кластера.
+
+Отказ этих трёх команд — тот же `DaliTargetStateFailedEvent`, что у target-state: комнаты
+по нему перестают считать лампу зажжённой, дисплей показывает ошибку.
 
 `UP`, `DOWN`, шаг и остановка фейда не коалесцируются: два шага — два кадра, а уставка
 до такого кадра не вытесняется уставкой после него
@@ -222,9 +225,9 @@ min/max — только когда ответы так и не устоялис
 | `DaliSetTargetStateCommand` | `DaliTargetStateAppliedEvent` / `DaliTargetStateFailedEvent` | проектор → RRUC → `RuntimeStateChangedEvent` |
 | `DaliRecallLastActiveLevelCommand` | applied-факт без уровня | проектор → RRUC; уровень из тени реестра |
 | `DaliStopFadeCommand` | `DaliStopFadeAppliedEvent` | ничего не проецируется; кластер пересылает |
-| `DaliRecallLevelPresetCommand` | `DaliLevelTransitionAppliedEvent` | проектор → одна `RegistryLevelTransitionCommand` на всех участников; уровень считает реестр |
-| `DaliDimCommand` | `DaliLevelTransitionAppliedEvent` | проектор → одна `RegistryLevelTransitionCommand` на всех участников; поллер читает `runtime_status` каждого |
-| `DaliStepCommand` | `DaliLevelTransitionAppliedEvent` | проектор → одна `RegistryLevelTransitionCommand` на всех участников; уровень считает реестр |
+| `DaliRecallLevelPresetCommand` | `DaliLevelTransitionAppliedEvent` / `DaliTargetStateFailedEvent` | проектор → одна `RegistryLevelTransitionCommand` на всех участников; уровень считает реестр |
+| `DaliDimCommand` | `DaliLevelTransitionAppliedEvent` / `DaliTargetStateFailedEvent` | проектор → одна `RegistryLevelTransitionCommand` на всех участников; поллер читает `runtime_status` каждого |
+| `DaliStepCommand` | `DaliLevelTransitionAppliedEvent` / `DaliTargetStateFailedEvent` | проектор → одна `RegistryLevelTransitionCommand` на всех участников; уровень считает реестр |
 | `DaliRecallSceneCommand` | `DaliSceneRecalledEvent` | проектор раскрывает по applied-строкам сцены |
 | `DaliProgramGroupMembershipCommand` | `DaliGroupMembershipProgrammedEvent` | реестр: applied-членство, `GroupMatrixChangedEvent` |
 | `DaliProgramSceneCommand` | `DaliSceneProgrammedEvent` (+ чанки цвета сцены) | реестр: applied-строка, `SceneMatrixChangedEvent` |

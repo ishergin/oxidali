@@ -88,8 +88,8 @@ test('dimming is offered only for a hold', () => {
 })
 
 test('the action that goes by the clock is named only where a key has it', () => {
-  const named = (held?: 'night' | 'toggle') => choicesFor('short_press', held).some(([kind]) => kind === 'night')
-  assert.deepEqual([named(), named('toggle'), named('night')], [false, false, true])
+  const named = (...held: ('night' | 'toggle')[]) => choicesFor('short_press', held).some(([kind]) => kind === 'night')
+  assert.deepEqual([named(), named('toggle'), named('toggle', 'night')], [false, false, true])
 })
 
 test('lamps are dimmed one way by a repeated list, and the form reads it back', () => {
@@ -119,8 +119,26 @@ test('a list that is not exactly the one-way dimming stays a list of commands', 
     { ...up, depends_on: null },
     { ...up, lit: [...up.lit, { command: 'down', target: everything }] },
     { ...up, dark: [{ command: 'last_active', target: everything }] },
+    { ...up, depends_on: null, lit: [{ command: 'down', target: everything }, { command: 'down', target: everything }], dark: [] },
   ]
   assert.deepEqual(others.map(choiceOf), others.map(() => 'commands'))
+})
+
+test('the lamps a list names are kept by the action that takes its place, each once and no more than a key holds', () => {
+  const lamp = (id: number) => ({ scope: 'virtual_lamp', adapter_id: 0, id }) as const
+  const list = (lit: number[], dark: number[]): KeyAction => ({
+    kind: 'commands',
+    depends_on: null,
+    lit: lit.map((id) => ({ command: 'on_and_step_up', target: lamp(id) })),
+    dark: [{ command: 'pause', pause_ms: 100 }, ...dark.map((id) => ({ command: 'off', target: lamp(id) }))],
+    repeats: true,
+  })
+  assert.deepEqual(actionOf('off', list([1, 2], [2, 3])), { kind: 'off', targets: [lamp(1), lamp(2), lamp(3)] })
+  assert.equal(choiceOf(actionOf('dim_up', list([1], []))), 'dim_up')
+  assert.deepEqual(actionOf('off', list([1, 2, 3, 4, 5], [6, 7, 8, 9])), { kind: 'off', targets: [1, 2, 3, 4, 5, 6, 7, 8].map(lamp) })
+  const own = (id: number) => ({ scope: 'short', address: id }) as const
+  const deed: ButtonDeed = { repeats: false, condition: { kind: 'always' }, lit: [{ command: 'max', target: own(1) }, { command: 'up', target: own(4) }], dark: [] }
+  assert.deepEqual(deedFor('off', deed)?.lit, [1, 4].map((id) => ({ command: 'off', target: own(id) })))
 })
 
 test('a form that says too little names what is missing', () => {

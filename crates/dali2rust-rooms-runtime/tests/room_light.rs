@@ -253,6 +253,75 @@ fn a_key_of_one_way_held_on_the_way_up_lights_the_rest_and_on_the_way_down_stops
 }
 
 #[test]
+fn a_key_of_one_way_goes_with_a_room_on_the_same_way() {
+    let bench = Bench::hall(PAUSE, &[lamp(1), lamp(2), lamp(3)]);
+    bench.press(TOGGLE);
+    bench.sent(&["1 on 200"]);
+    bench.heard(BRIGHTER, ButtonEvent::LongPressStart, false);
+    bench.sent(&["2 on 200", "3 on 200"]);
+    bench.at(200);
+    bench.heard(BRIGHTER, ButtonEvent::LongPressRepeat, false);
+    bench.sent(&["1 up", "2 up", "3 up"]);
+    bench.press(TOGGLE);
+    bench.sent(&["3 off"]);
+    bench.at(400);
+    bench.heard(DIMMER, ButtonEvent::LongPressStart, false);
+    bench.sent(&["1 down", "2 down"]);
+    bench.at(60_000);
+    bench.sent_no_more();
+}
+
+#[test]
+fn a_big_room_goes_on_lighting_from_its_minimum_when_the_other_key_is_held_too() {
+    let twelve: Vec<RoomTarget> = (1..=12).map(lamp).collect();
+    let bench = Bench::hall(PAUSE, &twelve);
+    bench.heard(BRIGHTER, ButtonEvent::LongPressStart, false);
+    let first: Vec<_> = std::iter::from_fn(|| bench.next()).collect();
+    assert!(!first.is_empty() && first.len() < twelve.len(), "a part of the room waits for its turn: {first:?}");
+    bench.heard(DIMMER, ButtonEvent::LongPressStart, false);
+    bench.at(200);
+    let mut then = std::iter::from_fn(|| bench.next()).collect::<Vec<_>>();
+    bench.at(400);
+    then.extend(std::iter::from_fn(|| bench.next()));
+    let lit: Vec<_> = first.iter().chain(&then).filter(|told| told.ends_with("at its minimum")).cloned().collect();
+    assert_eq!(lit, (1..=12).map(|id| format!("{id} at its minimum")).collect::<Vec<_>>());
+    assert!(then.contains(&"1 down".to_owned()), "{then:?}");
+}
+
+#[test]
+fn a_key_that_switches_the_room_ends_a_hold_that_goes_on() {
+    let bench = Bench::hall(PAUSE, &[lamp(1), lamp(2)]);
+    bench.sees(&[1, 2], &[]);
+    bench.heard(BRIGHTER, ButtonEvent::LongPressStart, false);
+    bench.sent(&["1 up", "2 up"]);
+    bench.press(TOGGLE);
+    bench.sent(&["2 off"]);
+    bench.at(200);
+    bench.heard(BRIGHTER, ButtonEvent::LongPressRepeat, false);
+    bench.sent_no_more();
+    bench.heard(BRIGHTER, ButtonEvent::LongPressStart, false);
+    bench.sent(&["1 up"]);
+}
+
+#[test]
+fn a_key_let_go_while_the_wire_was_not_ours_is_held_anew() {
+    let bench = Bench::hall(PAUSE, &[lamp(1)]);
+    bench.sees(&[1], &[]);
+    bench.heard(BRIGHTER, ButtonEvent::LongPressStart, false);
+    bench.sent(&["1 up"]);
+    bench.at(200);
+    bench.heard(DIMMER, ButtonEvent::LongPressStart, false);
+    bench.sent(&["1 down"]);
+    bench.holds_the_wire(false);
+    bench.heard(BRIGHTER, ButtonEvent::LongPressStop, false);
+    bench.sent_no_more();
+    bench.holds_the_wire(true);
+    bench.at(400);
+    bench.heard(BRIGHTER, ButtonEvent::LongPressRepeat, false);
+    bench.sent(&["1 up"]);
+}
+
+#[test]
 fn of_two_keys_held_at_once_the_later_one_acts() {
     let bench = Bench::hall(PAUSE, &[lamp(1)]);
     bench.sees(&[1], &[]);
