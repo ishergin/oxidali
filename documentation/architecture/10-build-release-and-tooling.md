@@ -283,7 +283,7 @@ value is an unset one, and a refused combination stops the server with exit code
 The stdin console plays the wire's other side
 ([ADR-014](decisions/ADR-014-gear-model-and-second-dali-endpoint.md)): `press D I`,
 `release D I`, `event D I NAME` (a gesture the button recognised itself, such as `short_press`),
-`occupancy D I VALUE INFO` (input device events), `unplug D` and `plug D` (the
+`occupancy D I VALUE INFO` (an event of the occupancy sensor, device 3), `unplug D` and `plug D` (the
 input device leaves the line and returns; device 2 is the DB4B), `controller D on` and
 `controller D off` (the application controller of an input device that has one, as device 1
 does, answers the arbitration question or is silent), `foreign HEX16` (a foreign

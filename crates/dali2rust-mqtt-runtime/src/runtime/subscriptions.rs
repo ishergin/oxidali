@@ -7,9 +7,11 @@ const SUBSCRIPTIONS_PER_SESSION: usize = COMMAND_SUBSCRIPTIONS + FACE_COMMAND_SU
 
 const DELIVERY_PROBES: usize = 1;
 
+const SENSOR_TOPICS_AT_ONCE: usize = 1;
+
 const _: () = assert!(
-    SUBACK_QUEUE_DEPTH >= 2 * SUBSCRIPTIONS_PER_SESSION + DELIVERY_PROBES,
-    "the link must hold a session's SUBACKs, those of a document change sent before them and the delivery probe"
+    SUBACK_QUEUE_DEPTH >= 2 * SUBSCRIPTIONS_PER_SESSION + DELIVERY_PROBES + SENSOR_TOPICS_AT_ONCE,
+    "the link must hold a session's SUBACKs, those of a document change sent before them, the delivery probe and a sensor's"
 );
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

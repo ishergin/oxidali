@@ -13,9 +13,10 @@ use dali2rust_contracts::msg::{
 use dali2rust_contracts::{rules_chain_depth, CORRELATION_NONE, SOURCE_ID_UNSPECIFIED};
 use dali2rust_domain::dali::dev103::ButtonEvent;
 use dali2rust_domain::key_actions::choice::HushedKeys;
-use dali2rust_domain::key_actions::room::is_pressed_by;
+use dali2rust_domain::key_actions::room::{is_made_by, is_pressed_by};
 use dali2rust_domain::key_actions::KeyRoomsReadPort;
 use dali2rust_domain::rooms::night::NightCause;
+use dali2rust_domain::rooms::sensors::SunReadPort;
 use dali2rust_domain::rooms::{
     LampSet, RoomLampsReadPort, RoomLight, RoomSightReadPort, RoomTarget, Rooms, RoomsReadPort, Sight, TimedCommand,
 };
@@ -28,9 +29,11 @@ use super::passes::{Passes, Step, Way};
 use super::store::RoomsStore;
 use night::Keeper;
 pub(crate) use night::ByHand;
+use presence::Watch;
 
 mod dimming;
 mod night;
+mod presence;
 
 const READ_LATER_MS: u64 = 2_000;
 const STEPS_A_TURN: usize = 8;
@@ -44,6 +47,7 @@ pub struct RoomLightSeams {
     pub sight: Arc<dyn RoomSightReadPort>,
     pub clock: Arc<dyn Clock>,
     pub wall: Arc<dyn WallClock>,
+    pub sun: Arc<dyn SunReadPort>,
     pub correlation: Arc<CorrelationIdAllocator>,
     pub bus_id: BusId,
 }
@@ -64,8 +68,10 @@ pub(crate) struct Executor {
     holds: Holds,
     turn: Turn,
     hushed: HushedKeys,
+    leaving: HushedKeys,
     choice_ends_at_ms: Option<u64>,
     keeper: Keeper,
+    watch: Watch,
 }
 
 struct Seen {
@@ -82,19 +88,26 @@ impl Executor {
         seams: RoomLightSeams,
     ) -> Self {
         let (passes, asked, holds) = (Passes::default(), Asked::default(), Holds::default());
-        let (turn, hushed) = (Turn::default(), HushedKeys::default());
-        let keeper = Keeper::new(Arc::clone(&seams.wall));
-        Self { publisher, store, lamps, seams, passes, asked, holds, turn, hushed, choice_ends_at_ms: None, keeper }
+        let (turn, hushed, leaving) = (Turn::default(), HushedKeys::default(), HushedKeys::default());
+        let (keeper, watch) = (Keeper::new(Arc::clone(&seams.wall)), Watch::default());
+        Self { publisher, store, lamps, seams, passes, asked, holds, turn, hushed, leaving, choice_ends_at_ms: None, keeper, watch }
     }
 
     pub(crate) fn on_input(&mut self, event: &DaliInputEventObservedEvent) {
+        if event.typed == InputEventKind::Occupancy {
+            return self.an_occupancy_sensor_tells(event);
+        }
         let made = ButtonEvent::from_info(event.typed_value).filter(|_| event.typed == InputEventKind::Button);
         let (Some(made), Some(short), Some(instance)) = (made, event.short_address, event.instance_number) else { return };
         let now_ms = self.seams.clock.monotonic_ms();
         let (device, keys) = ((event.registry_adapter_id, short), self.seams.keys.key_rooms());
         self.a_key_was_touched((device, instance), &keys, now_ms);
         self.end_the_choice_in_time(now_ms);
-        if event.is_left_to_others() || self.hushed.takes(self.store.is_choosing_a_key(), event, now_ms) {
+        let is_of_others = event.is_left_to_others();
+        let is_hushed = !is_of_others && self.hushed.takes(self.store.is_choosing_a_key(), event, now_ms);
+        let leaves = !is_hushed && self.seams.keys.all_off_keys().iter().any(|key| is_made_by(key, device, instance, made));
+        self.the_house_is_left_or_not(event, leaves, now_ms);
+        if is_of_others || is_hushed {
             return;
         }
         for (key, room) in keys {
@@ -110,6 +123,7 @@ impl Executor {
         }
         let ours = event.commit_source == RuntimeSource::Rooms || event.commit_source.reads_the_gear();
         if !ours && event.commit_dimensions.level {
+            self.somebody_moved_the_lamps(event);
             self.asked.forget(Lights::Lamps(LampSet::of_adapter(event.adapter_id, event.virtual_lamps.mask())));
         }
     }
@@ -141,6 +155,7 @@ impl Executor {
 
     pub(crate) fn follow_the_table(&mut self, before: &Rooms) {
         self.stop_changed_rooms(before);
+        self.follow_the_sensors(before);
         self.follow_the_rooms();
     }
 
@@ -235,22 +250,30 @@ impl Executor {
 
     fn switch(&mut self, verb: RoomVerb, seen: &Seen, cause: Option<u64>) -> Way {
         let running = self.passes.running(seen.room);
+        let is_on = running.map_or_else(|| seen.is_lit(), |way| way == Way::On);
         let way = match verb {
             RoomVerb::Off => Way::OffInAnyCase,
-            RoomVerb::Toggle if running.map_or_else(|| seen.is_lit(), |way| way == Way::On) => Way::Off,
+            RoomVerb::Toggle if is_on && !self.a_toggle_keeps_the_light(seen) => Way::Off,
             _ => Way::On,
         };
-        if verb != RoomVerb::Toggle && running == Some(way) {
+        let is_half_lit = self.is_half_lit(seen.room);
+        let commands = self.commands_of((verb, way), seen);
+        self.a_hand_moved(seen.room, way, seen.now_ms);
+        if verb != RoomVerb::Toggle && running == Some(way) && !is_half_lit {
             return way;
         }
-        let commands = match way {
-            Way::On => self.lit_up(verb, seen),
-            Way::OffInAnyCase => seen.light.turned_off_in_any_case(&seen.sight),
-            Way::Off => seen.light.turned_off(&seen.sight),
-        };
         self.holds.put_aside(seen.room);
         self.passes.begin(seen.room, (way, cause), commands, seen.now_ms);
         way
+    }
+
+    fn commands_of(&mut self, (verb, way): (RoomVerb, Way), seen: &Seen) -> Vec<TimedCommand> {
+        let half_light = if verb == RoomVerb::Toggle { self.the_light_before_the_half(seen) } else { None };
+        match way {
+            Way::On => half_light.unwrap_or_else(|| self.lit_up(verb, seen)),
+            Way::OffInAnyCase => seen.light.turned_off_in_any_case(&seen.sight),
+            Way::Off => seen.light.turned_off(&seen.sight),
+        }
     }
 
     fn lit_up(&self, verb: RoomVerb, seen: &Seen) -> Vec<TimedCommand> {

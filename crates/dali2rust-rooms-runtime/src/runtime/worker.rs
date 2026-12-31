@@ -28,6 +28,8 @@ pub const ROOMS_WORKER_HANDLED_EVENTS: &[&str] = &[
     "RuntimeStateChangedEvent",
     "DaliTargetStateFailedEvent",
     "DaliLampPowerReadEvent",
+    "RoomSensorHeardEvent",
+    "RoomSensorsLostEvent",
 ];
 pub const ROOMS_WORKER_REQUIRED_EVENTS: &[&str] = &["NightChangedEvent"];
 
@@ -155,6 +157,8 @@ impl RoomsWorker {
             BusEventPayload::RuntimeStateChangedEvent(moved) => self.executor.on_state(moved),
             BusEventPayload::DaliTargetStateFailedEvent(failed) => self.executor.on_failure(failed),
             BusEventPayload::DaliLampPowerReadEvent(answer) => self.executor.a_lamp_answered(answer),
+            BusEventPayload::RoomSensorHeardEvent(told) => self.executor.a_topic_tells(told),
+            BusEventPayload::RoomSensorsLostEvent(_) => self.executor.the_topics_are_silent(),
             _ => {}
         }
     }

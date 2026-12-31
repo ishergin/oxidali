@@ -23,8 +23,10 @@ pub(super) fn serve_inbound(cx: &mut ServeTurn<'_>, topics: &HaTopics, session: 
     for message in cx.rules.pacer.take_due(now_ms) {
         publish_rule_message(cx.ports, &message);
     }
-    let of_the_rules = Duration::from_millis(u64::from(cx.rules.pacer.wait_ms(now_ms, WAIT_MS)));
-    let wait = session.owed.wait(Instant::now()).map_or(of_the_rules, |wait| wait.min(of_the_rules));
+    cx.sensors.tell_what_is_owed(cx.ports, now_ms);
+    let of_the_topics = cx.sensors.wait_ms(now_ms, cx.rules.pacer.wait_ms(now_ms, WAIT_MS));
+    let of_the_topics = Duration::from_millis(u64::from(of_the_topics));
+    let wait = session.owed.wait(Instant::now()).map_or(of_the_topics, |wait| wait.min(of_the_topics));
     match cx.incoming.recv_timeout(wait) {
         Ok(message) => {
             route_inbound(cx, topics, session, message, monotonic_ms());
@@ -44,7 +46,8 @@ fn route_inbound(
 ) {
     let for_rules = session.rule_topics.follows(&message.topic);
     let for_face = session.face.as_ref().is_some_and(|face| face.topics.parse_command_topic(&message.topic).is_some());
-    let for_commands = !(for_rules || for_face) || topics.parse_command_topic(&message.topic).is_some();
+    let for_sensors = session.sensor_topics.follows(&message.topic);
+    let for_commands = !(for_rules || for_face || for_sensors) || topics.parse_command_topic(&message.topic).is_some();
     if message.session != session.generation {
         drop_stale(cx, &message, for_rules, for_commands || for_face);
         return;
@@ -55,6 +58,9 @@ fn route_inbound(
     if for_commands {
         bump(&cx.ports.counters.commands_received_total);
         handle_command(topics, cx.ports, &message);
+    }
+    if for_sensors {
+        cx.sensors.hear(cx.ports, &message, now_ms);
     }
     if for_rules {
         pace_rule_message(cx.rules, cx.ports, message, now_ms);

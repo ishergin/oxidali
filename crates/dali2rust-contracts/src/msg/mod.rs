@@ -157,7 +157,8 @@ pub use commands::{
 pub use events::{
     ClusterCommandHintEvent, ClusterInputEventObservedEvent, ClusterLampsCommittedEvent, ClusterLampsProgressEvent,
     ClusterRelayOutcomeEvent, ClusterSettingsChangedEvent, ClusterStateChangedEvent, DaliGroupPresenceProbedEvent, DaliLampPowerReadEvent, KeyIndicatorChangedEvent, NightChangedEvent,
-    DaliStopFadeAppliedEvent, RoomFadeExtended, RoomFadeLight, RoomFadeOutcomeEvent,
+    DaliStopFadeAppliedEvent, RoomFadeExtended, RoomFadeLight, RoomFadeOutcomeEvent, RoomSensorHeardEvent, RoomSensorsLostEvent,
+    SensorHeard,
 };
 pub use events::DaliSettingsChangedEvent;
 pub use events::{

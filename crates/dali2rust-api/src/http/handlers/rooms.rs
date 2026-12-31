@@ -5,6 +5,7 @@ use std::sync::Arc;
 use dali2rust_contracts::msg::{
     BusCommandPayload, ErrorCode, RoomCommitCommand, RoomDeleteCommand, RoomKeyChoiceCommand, RoomStageCommand,
 };
+use dali2rust_domain::rooms::sensors::MAX_MQTT_SENSORS;
 use dali2rust_domain::rooms::{
     is_a_room_id, room_bytes, room_chunks, Room, RoomRefusal, Rooms, RoomsTable, RoomsTrouble, LAST_ROOM_ID, MAX_ROOMS, MAX_ROOM_ROWS,
 };
@@ -18,6 +19,7 @@ use crate::http::dispatcher::{dispatch_and_wait_for_success, publish_series_and_
 use crate::http::handler::ApiHandler;
 use crate::http::handlers::common::{json_err, json_stream_dto, parse_body_object, parse_resource_id_param, serialize_or_log};
 
+const ROOM_FIELDS: &[&str] = &["revision", "name", "off_order", "pause_ms", "rows", "night", "sensors", "by_sensor"];
 const REFUSED_BY_THE_TABLE: [u16; 2] = [409, 422];
 
 type Answer = Result<HttpResponse, HttpResponse>;
@@ -76,7 +78,7 @@ impl RoomsHandler {
     }
 
     fn create(&self, body: &[u8]) -> Answer {
-        let body = parse_body_object(body, &["name"], &["id", "revision", "off_order", "pause_ms", "rows", "night", "keys"])?;
+        let body = parse_body_object(body, &["name"], &["id", "revision", "off_order", "pause_ms", "rows", "night", "sensors", "by_sensor", "keys"])?;
         let room = parse_new_room(&body).map_err(wrong_field)?;
         let table = read_table(&self.state)?;
         let id = table.rooms.free_id(|id| self.state.is_led_to(id)).map_err(|refusal| refused(&refusal))?;
@@ -84,11 +86,15 @@ impl RoomsHandler {
     }
 
     fn put(&self, id: u8, body: &[u8]) -> Answer {
-        let body = parse_body_object(body, &["revision", "name", "off_order", "pause_ms", "rows", "night"], &["id", "keys"])?;
+        let body = parse_body_object(body, ROOM_FIELDS, &["id", "keys"])?;
         let save = parse_room_save(&body).map_err(wrong_field)?;
         let table = read_table(&self.state)?;
-        table.rooms.check_seen(id, Some(save.revision)).map_err(|refusal| refused(&refusal))?;
-        self.write(&table.rooms, id, save.room, Some(save.revision))
+        let seen_revision = Some(save.revision);
+        table.rooms.check_seen(id, seen_revision).map_err(|refusal| refused(&refusal))?;
+        let held = table.rooms.room(id).ok_or_else(|| refused(&RoomRefusal::Unknown))?;
+        let room = save.over(held);
+        self.state.check_what_it_listens_to(held, &room).map_err(|refusal| refused(&refusal))?;
+        self.write(&table.rooms, id, room, seen_revision)
     }
 
     #[inline(never)]
@@ -183,6 +189,9 @@ fn name_what_is_in_the_way(refusal: &RoomRefusal, body: &mut Value) {
         }
         RoomRefusal::TooManyRooms => body["limit"] = json!(MAX_ROOMS),
         RoomRefusal::TooManyRows => body["limit"] = json!(MAX_ROOM_ROWS),
-        RoomRefusal::Field(_) | RoomRefusal::Unknown | RoomRefusal::Stale | RoomRefusal::LightUnknown { .. } => {}
+        RoomRefusal::TooManySensors => body["limit"] = json!(MAX_MQTT_SENSORS),
+        RoomRefusal::Field(_) | RoomRefusal::Unknown | RoomRefusal::Stale => {}
+        RoomRefusal::LightUnknown { .. } | RoomRefusal::HomeUnknown => {}
+        RoomRefusal::SensorUnknown { .. } | RoomRefusal::TopicOfTheBridge { .. } => {}
     }
 }

@@ -15,6 +15,7 @@ use dali2rust_platform::liveness::elapsed_ms;
 
 use crate::runtime::discovery::{Entity, EntityKey};
 use crate::runtime::face::{FaceMemory, FaceSync, Retirement, Role};
+use crate::runtime::room_sensors::SensorTopics;
 use crate::runtime::rule_topics::{BridgeFilters, RuleFollow};
 use crate::runtime::subscriptions::Subscriptions;
 use crate::runtime::worker::MqttWorkerPorts;
@@ -100,6 +101,7 @@ pub(super) struct Session {
     pub(super) subscriptions: Subscriptions,
     pub(super) filters: BridgeFilters,
     pub(super) rule_topics: RuleFollow,
+    pub(super) sensor_topics: SensorTopics,
     pub(super) announced: HashMap<EntityKey, u64>,
     pub(super) retracted: HashSet<EntityKey>,
     pub(super) homes: HashMap<EntityKey, HaHome>,
@@ -167,6 +169,7 @@ impl Session {
             subscriptions,
             filters,
             rule_topics,
+            sensor_topics,
             announced,
             retracted,
             homes,
@@ -189,6 +192,7 @@ impl Session {
         *subscriptions = Subscriptions::default();
         *filters = BridgeFilters::of(topics);
         *rule_topics = RuleFollow::default();
+        *sensor_topics = SensorTopics::default();
         *heard = HeardReadings::default();
         announced.clear();
         retracted.clear();
@@ -198,10 +202,7 @@ impl Session {
         *owed = OwedStates::default();
         groups_dirty.clear();
         (*replan, *restate, *night_owed_at, *said_retain) = (false, false, None, None);
-        *role = Role::Own;
-        *face = None;
-        *face_memory = None;
-        *proof = None;
+        (*role, *face, *face_memory, *proof) = (Role::Own, None, None, None);
     }
 
     pub(super) fn owe_the_night_later(&mut self) {

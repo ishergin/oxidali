@@ -131,3 +131,17 @@ Feature: Redundancy — the night of a pair of controllers
     Then it should be night everywhere
     And the rule "lantern" eventually has fired 1 time
     And the standby has sent the lamp command "86 03" 0 times
+
+  @id:NIGHT-090
+  Scenario: A controller that takes the bus back knows that everybody has left
+    When I save {"action":{"kind":"all_off"}} to key 1 of button 5 for a short_press
+    Then the standby should eventually hold the configuration of this controller
+    When this controller loses power
+    Then the standby should eventually be active
+    When a person holds key 2 of button 5 for 200 ms
+    And I turn to the standby
+    Then the JSON pointer "/everybody_left" at "/api/v1/night" should eventually be "true"
+    When this controller is switched on again
+    Then the standby should eventually be passive
+    When I turn to this controller
+    Then the JSON pointer "/everybody_left" at "/api/v1/night" should eventually be "true"

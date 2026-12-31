@@ -2,6 +2,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 
 use dali2rust_contracts::msg::NightScope;
 use dali2rust_domain::rooms::night::{Night, NightCause, NightPlan, NightReadPort, NightReport, Now};
+use dali2rust_domain::rooms::sensors::RoomSensor;
 use dali2rust_domain::rooms::{Room, RoomLamps, Rooms, RoomsReadPort, RoomsTable, RoomsTrouble, FIRST_ROOM_ID};
 
 pub const ELEVEN_IN_THE_EVENING: u32 = 1_380;
@@ -56,6 +57,12 @@ impl HeldNight {
         let rooms = rooms_named(names);
         held.night.follow(NightPlan::of(&rooms), 0);
         held.table = Arc::new(RoomsTable { rooms, trouble: None });
+    }
+
+    pub fn room_listens_to(&self, sensors: Vec<RoomSensor>) {
+        let room = Room::named("Hall").sensed_by(sensors, None);
+        let rooms = Rooms::default().with(FIRST_ROOM_ID, room, &RoomLamps::default()).expect("a room");
+        self.held().table = Arc::new(RoomsTable { rooms, trouble: None });
     }
 
     pub fn rooms_are_lost(&self, trouble: RoomsTrouble) {

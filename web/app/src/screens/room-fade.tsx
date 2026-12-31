@@ -21,6 +21,7 @@ import {
   rateOfTheRoom,
   requestOf,
   roomOfLamp,
+  slowestOf,
   wantedGroups,
   writtenNotes,
   writtenSoFar,
@@ -28,6 +29,7 @@ import {
 import { Field } from './key-fields'
 import { type Lights, shortOf } from './key-names'
 import { targetName } from './key-view'
+import { tooSlowText } from './sensors-view'
 
 const LEAVE = 'leave as it is'
 const UNTOLD = ''
@@ -109,6 +111,7 @@ export function FadeCard({ room, lights, locked, unsaved }: { room: Room; lights
   const chosen = { ...heldByAll(fade), ...picked }
   const request = requestOf(fade, chosen)
   const isBusy = writing?.kind === 'busy'
+  const slow = tooSlowText(room, slowestOf(fade, chosen))
   const channels = channelsText(fade.channels.map((id) => targetName({ scope: 'cluster_channel', id }, lights.names)))
   const pick = (part: Partial<FadeChoice>) => {
     setPicked((now) => ({ ...now, ...part }))
@@ -141,6 +144,7 @@ export function FadeCard({ room, lights, locked, unsaved }: { room: Room; lights
           {writing?.kind === 'lost' && <span class="lost">{writing.why} </span>}
           {!isBusy && notes.map((note, index) => <Note key={index} note={note} lights={lights} />)}
           {!isBusy && channels}
+          {!isBusy && slow && <span class="lost"> {slow}</span>}
           {unsaved && request !== null && !isBusy && <span class="lost"> Save the room first: the fade goes to the lamps it is saved with.</span>}
         </span>
         <span class="spacer" />

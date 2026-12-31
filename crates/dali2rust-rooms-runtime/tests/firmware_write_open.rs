@@ -35,7 +35,7 @@ fn a_room_is_not_written_beside_a_firmware_write() {
         (worker, reg.subscribe_confirmations(INBOX))
     });
     let (slices, store) = (Arc::new(InMemorySliceStore::new()), Arc::new(RoomsStore::new()));
-    let light = support::light_of(Arc::default(), Arc::default(), Arc::new(SettableClock::at(0)));
+    let light = support::light_of(Arc::default(), Default::default(), Arc::new(SettableClock::at(0)));
     let seams = RoomsWorkerSeams { store: Arc::clone(&store), lamps: Arc::new(NoLamps), slices: Some(Arc::clone(&slices) as _), light };
     let _worker = spawn_rooms_worker(rx, publisher.clone(), seams);
     let hall = Room::named("Hall");

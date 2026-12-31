@@ -24,6 +24,12 @@ pub fn is_pressed_by((key, room): (&KeyAddress, &KeyRoom), device: (u8, u8), ins
     here && gesture.is_some_and(is_made)
 }
 
+#[must_use]
+pub fn is_made_by(key: &KeyAddress, device: (u8, u8), instance_number: u8, event: ButtonEvent) -> bool {
+    let here = key.device() == device && key.instance_number == instance_number;
+    here && KeyGesture::from_code(key.gesture).is_some_and(|gesture| gesture.made_by(false).any(|made| made == event))
+}
+
 #[cfg(test)]
 mod tests {
     use dali2rust_contracts::msg::RoomVerb;

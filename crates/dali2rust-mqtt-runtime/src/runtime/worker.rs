@@ -22,6 +22,7 @@ use crate::runtime::discovery::{advance_job, DiscoveryJob};
 use crate::runtime::ha_out::HaOut;
 use crate::runtime::inbound::serve_inbound;
 use crate::runtime::intake::{discard_bus, drain_bus};
+use crate::runtime::room_sensors::{follow_room_sensors, RoomSensorsHeard};
 use crate::runtime::rule_topics::{KeyLightsReadPort, RuleTopicCache, RuleTopicsReadPort};
 use crate::runtime::rule_traffic::RulePublishBudget;
 use crate::runtime::session::{Session, SettingsCache};
@@ -83,6 +84,7 @@ struct WorkerLoopState {
     config: SettingsCache,
     pacer: DialPacer,
     rules: RuleTopicCache,
+    sensors: RoomSensorsHeard,
     role: Role,
 }
 
@@ -99,7 +101,7 @@ fn run(
     ports: MqttWorkerPorts,
 ) {
     let mut state = new_loop_state();
-    let WorkerLoopState { burst, session, topics, job, rule_budget, config, pacer, rules, role } = &mut *state;
+    let WorkerLoopState { burst, session, topics, job, rule_budget, config, pacer, rules, sensors, role } = &mut *state;
     WORKER_STACK.note("start");
     loop {
         config.refresh(&ports);
@@ -109,6 +111,7 @@ fn run(
         } = &*config;
         if !ready(settings, ports.role.as_ref()) {
             let running = discard_bus(&ev_rx, &ports);
+            sensors.is_settled_in(&ports, None);
             stand_down(&mut client, session, topics, &ports, &link, job, rules);
             WORKER_STACK.note("stand-down");
             if !running {
@@ -120,14 +123,16 @@ fn run(
         let role = &*role;
         let dial = DialFacts { settings, password, role };
         if !ensure_session(&mut client, session, topics, job, dial, pacer, &ports, rules) {
+            sensors.is_settled_in(&ports, None);
             if !park_after_failed_dial(&ev_rx, job, pacer, &link, &ports) {
                 return;
             }
             continue;
         }
+        follow_room_sensors(client.as_mut(), session, sensors, &ports);
         WORKER_STACK.note("session");
         let cx = ServeTurn {
-            ev_rx: &ev_rx, incoming: &incoming, link: &link, ports: &ports, settings, rules: &mut *rules,
+            ev_rx: &ev_rx, incoming: &incoming, link: &link, ports: &ports, settings, rules: &mut *rules, sensors: &mut *sensors,
         };
         if !serve_turn(cx, burst, &mut client, session, topics, job, rule_budget) {
             return;
@@ -142,6 +147,7 @@ pub(super) struct ServeTurn<'a> {
     pub(super) ports: &'a MqttWorkerPorts,
     settings: &'a HomeAssistantSettingsView,
     pub(super) rules: &'a mut RuleTopicCache,
+    pub(super) sensors: &'a mut RoomSensorsHeard,
 }
 
 #[inline(never)]

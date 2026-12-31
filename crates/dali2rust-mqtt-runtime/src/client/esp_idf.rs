@@ -15,11 +15,11 @@ use esp_idf_svc::sys::{
 };
 
 use dali2rust_platform::mqtt::{
-    MqttClient, MqttClientBundle, MqttConnectionState, MqttError, MqttLink, MqttQos,
-    MqttSessionConfig, MqttSubAck,
+    MqttClient, MqttClientBundle, MqttConnectionState, MqttError, MqttIncoming, MqttLink, MqttQos,
+    MqttSessionConfig, MqttSubAck, INCOMING_PACKET_BYTES,
 };
 
-const BUFFER_BYTES: c_int = 1024;
+const BUFFER_BYTES: c_int = INCOMING_PACKET_BYTES as c_int;
 const OUT_BUFFER_BYTES: usize = 2048;
 const TASK_STACK_BYTES: c_int = 4096;
 const SUBACK_FAILURE: u8 = 0x80;
@@ -193,7 +193,13 @@ fn deliver_first_chunk(link: &MqttLink, event: &esp_mqtt_event_t) {
     let (topic, payload) = unsafe {
         (event_bytes(event.topic, event.topic_len), event_bytes(event.data, event.data_len))
     };
-    link.deliver(String::from_utf8_lossy(topic).into_owned(), payload.to_vec(), event.retain);
+    link.deliver(MqttIncoming {
+        topic: String::from_utf8_lossy(topic).into_owned(),
+        payload: payload.to_vec(),
+        is_cut: event.total_data_len > event.data_len,
+        retained: event.retain,
+        ..MqttIncoming::default()
+    });
 }
 
 fn note_suback(link: &MqttLink, event: &esp_mqtt_event_t) {
