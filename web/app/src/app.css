@@ -179,6 +179,7 @@ a.btn { text-decoration: none; display: inline-block; }
 
 .grid2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; }
 .grid2 .span2 { grid-column: span 2; }
+.grid2 > .stack { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; align-content: start; min-width: 0; }
 
 .tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-bottom: 14px; }
 .tile { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 13px 15px; }
@@ -189,7 +190,7 @@ a.btn { text-decoration: none; display: inline-block; }
 .tile .foot { font-size: 11px; color: var(--text-faint); margin-top: 3px; font-family: var(--mono); }
 .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden;
   margin-bottom: 14px; }
-:is(.grid2, .panes, .tiles, .oplist, .comm-grid) > .card { margin-bottom: 0; }
+:is(.grid2, .grid2 > .stack, .panes, .tiles, .oplist, .comm-grid) > .card { margin-bottom: 0; }
 .card > header { display: flex; align-items: center; justify-content: space-between; gap: 10px;
   padding: 9px 14px; background: var(--raised); border-bottom: 1px solid var(--border); }
 .card > header h3 { margin: 0; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--text-muted); font-weight: 600; }
@@ -303,9 +304,9 @@ a.btn { text-decoration: none; display: inline-block; }
 .bushealth .load .l { font-size: 10px; color: var(--text-faint); text-transform: uppercase; letter-spacing: .06em; }
 .bushealth .load .s { font-size: 11px; color: var(--text-muted); font-family: var(--mono); margin-top: 2px; }
 .busload { padding: 10px 14px 8px; border-top: 1px solid var(--border); }
-.busload .hd { display: flex; align-items: baseline; gap: 12px; margin-bottom: 6px; }
-.busload .hd .t { font-size: 10px; color: var(--text-faint); text-transform: uppercase; letter-spacing: .06em; flex: 1; }
-.busload .legend { display: flex; gap: 14px; font-size: 11px; color: var(--text-muted); }
+.busload .hd { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; margin-bottom: 6px; }
+.busload .hd .t { font-size: 10px; color: var(--text-faint); text-transform: uppercase; letter-spacing: .06em; flex: 1 0 auto; }
+.busload .legend { display: flex; flex-wrap: wrap; gap: 2px 14px; font-size: 11px; color: var(--text-muted); }
 .busload .legend i { display: inline-block; width: 14px; height: 0; border-top: 2px solid var(--info); margin-right: 5px; vertical-align: middle; }
 .busload .legend i.own { border-top: 1.5px dashed var(--text-muted); }
 .busload .legend i.coll { border-top: 3px solid var(--err); width: 3px; }
@@ -317,6 +318,13 @@ a.btn { text-decoration: none; display: inline-block; }
 .busload .own { fill: none; stroke: var(--text-muted); stroke-width: 1; stroke-dasharray: 3 2; vector-effect: non-scaling-stroke; }
 .busload .coll { stroke: var(--err); stroke-width: 2; vector-effect: non-scaling-stroke; }
 .busload .empty { font-size: 11px; color: var(--text-faint); padding: 18px 0; text-align: center; }
+.busload .legend b { font-family: var(--mono); font-weight: 500; color: var(--text); font-variant-numeric: tabular-nums; }
+.busload .legend b.warn { color: var(--warn); }
+.busload .legend i.peer { border-top-color: var(--text); }
+.busload .legend i.floor { border-top: 1.5px dashed var(--text-muted); }
+.busload .peer { fill: none; stroke: var(--text); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.busload .floor { stroke: var(--text-muted); stroke-width: 1; stroke-dasharray: 3 2; vector-effect: non-scaling-stroke; }
+.card > header + .busload { border-top: none; }
 
 .table-wrap { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
   overflow: auto; scrollbar-color: var(--border-strong) transparent; scrollbar-width: thin; }

@@ -18,6 +18,16 @@ export const GROUP_COUNT = 16
 export const SCENE_COUNT = 16
 export const LEVEL_MAX = 254
 export const SCENE_MASK = 255
+export const PERMILLE_FULL = 1000
+
+const INTERNAL_PRESSURE_ALERT_BYTES = 12 * 1024
+
+export const percentOf = (permille: number) => Math.round(permille / 10)
+
+export const kib = (bytes: number) => (bytes / 1024).toFixed(1)
+export const mib = (bytes: number) => (bytes / 1024 ** 2).toFixed(2)
+
+export const internalIsTight = (freeBytes: number) => freeBytes < INTERNAL_PRESSURE_ALERT_BYTES
 
 export const hex2 = (n: number) => `0x${n.toString(16).toUpperCase().padStart(2, '0')}`
 export const hex4 = (n: number) => `0x${n.toString(16).toUpperCase().padStart(4, '0')}`
