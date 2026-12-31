@@ -7,7 +7,7 @@ use dali2rust_domain::rooms::sensors::{BySensor, DaliSensor, RoomSensor};
 use dali2rust_domain::rooms::{Column, HeldRoom, LampSet, Levels, RoomLight, Rooms, RoomsReadPort, Sight, TimedCommand, WHOLE_HOUSE};
 
 use super::super::passes::Way;
-use super::{Executor, Seen};
+use super::{targets_lit_by, Executor, Seen};
 
 #[derive(Default)]
 pub(super) struct Watch {
@@ -115,14 +115,13 @@ impl Executor {
         for watched in &mut self.watch.rooms {
             let column = self.keeper.column_of(watched.room);
             if let Some((_, light)) = lights.iter().find(|(room, _)| *room == watched.room) {
-                watched.sees(light, sight, column, now_ms);
+                watched.sees(&light.clone().that_its_room_leads(), sight, column, now_ms);
             }
         }
     }
 
     fn watch_the_room(&mut self, room: u8, now_ms: u64) {
-        let light = RoomLight::of(&self.store.rooms_table().rooms, room, &self.lamps.room_lamps());
-        if let Some(light) = light {
+        if let Some(light) = self.light_its_room_leads(room) {
             let sight = self.seams.sight.sight(&light.channels());
             self.watch_the_lights(&[(room, light)], &sight, now_ms);
         }
@@ -233,7 +232,7 @@ impl Executor {
         }
         let fade_ms = self.seams.sight.slowest_fade_ms(&seen.light.lamps_in(column));
         watched.presence.lights(fade_ms, seen.light.are_nightlights_dark(&seen.sight), seen.now_ms);
-        self.move_by_a_sensor(&seen, Way::On, seen.light.turned_on(column, &seen.sight));
+        self.move_by_a_sensor(&seen, Way::On, seen.light.turned_on_by_a_sensor(column, &seen.sight));
     }
 
     pub(super) fn keep_the_presence(&mut self, now_ms: u64) {
@@ -266,6 +265,7 @@ impl Executor {
         }
         presence.goes_out(levels.or(seen.light.levels_by_the_table(&seen.sight, column, with_nightlights)), seen.now_ms);
         let commands = seen.light.turned_off_by_a_sensor(&seen.sight, with_nightlights);
+        self.the_company_is_left_by_the_sensors(room, with_nightlights);
         self.move_by_a_sensor(&seen, Way::Off, commands);
     }
 
@@ -278,6 +278,7 @@ impl Executor {
     }
 
     fn move_by_a_sensor(&mut self, seen: &Seen, way: Way, commands: Vec<TimedCommand>) {
+        self.the_company_sees_the_sensors(&targets_lit_by(&commands), seen);
         self.holds.put_aside(seen.room);
         self.passes.begin(seen.room, (way, None), commands, seen.now_ms);
         self.passes.hurry(seen.room);
@@ -338,6 +339,7 @@ impl Executor {
             self.passes.stop_lighting();
             self.holds.put_all_aside();
             self.a_good_night_moved(WHOLE_HOUSE, now_ms);
+            self.the_company_goes_dark(WHOLE_HOUSE, now_ms);
         }
         self.keeper.leave_the_house(leaves || is_the_same_press && self.keeper.is_the_house_left());
         self.tell_the_night();

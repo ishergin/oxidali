@@ -11,6 +11,7 @@ use dali2rust_contracts::msg::{BusCommandPayload, DeliveryStatus, ErrorCode, Key
 use dali2rust_contracts::SOURCE_ID_UNSPECIFIED;
 use dali2rust_domain::key_actions::save::ButtonCopy;
 use dali2rust_domain::key_actions::KeyRoomsReadPort;
+use dali2rust_domain::rooms::together::ComesOnWith;
 use dali2rust_domain::rooms::night::{Night, NightPlan, NightReadPort, NightReport, Now};
 use dali2rust_domain::rooms::presence::ToldLast;
 use dali2rust_domain::rooms::sensors::DaliSensor;
@@ -108,7 +109,7 @@ fn knowing(known: u64) -> RoomLamps {
 
 fn with_lamp(name: &str, id: u8) -> Room {
     let target = RoomTarget::Lamp { adapter_id: 0, id };
-    Room { rows: vec![RoomRow { target, usual: Some(200), night: None, pause_ms: None, is_nightlight: false }], ..Room::named(name) }
+    Room { rows: vec![RoomRow { target, usual: Some(200), night: None, pause_ms: None, is_nightlight: false, with: ComesOnWith::default() }], ..Room::named(name) }
 }
 
 impl World {

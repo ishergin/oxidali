@@ -3,6 +3,7 @@ import type { ClusterRecordItem, GroupMatrixRow, KeyTarget, Room, RoomTarget, Vi
 import { ADAPTER, GROUP_COUNT } from '../format'
 import { RECONCILE_MS, useLive, usePoll } from '../hooks'
 import { hasLamps } from './cluster-records'
+import { countsForItsRoom } from './company-view'
 import type { OptionGroup, Place } from './key-fields'
 import { EVERYTHING } from './key-form'
 import { type KeyNames, anyLit, isLit, powerForTheNight } from './key-view'
@@ -77,6 +78,7 @@ export function useLights(): Lights {
   const lit = (target: KeyTarget) => isLit(target, now)
   const forTheNight = { ...now, power: new Map(lampList.map((lamp) => [lamp.virtual_lamp_id, powerForTheNight(lamp.state)])) }
   const holdsUpTheNight = (target: KeyTarget) => isLit(target, forTheNight)
-  const isRoomLit = (id: number) => anyLit(rooms.find((room) => room.id === id)?.rows.map(({ target }) => lit(target)) ?? [])
+  const itsRows = (id: number) => (rooms.find((room) => room.id === id)?.rows ?? []).filter((row) => countsForItsRoom(row, rooms, lit))
+  const isRoomLit = (id: number) => anyLit(itsRows(id).map(({ target }) => lit(target)))
   return { names, forActions: [...own, cluster], forRooms: [ownLamps, ownGroups, cluster], forScenes: own, forTheButton, switches, rooms, isLit: lit, holdsUpTheNight, isRoomLit }
 }

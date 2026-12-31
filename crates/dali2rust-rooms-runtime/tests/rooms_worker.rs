@@ -9,6 +9,7 @@ use dali2rust_contracts::msg::{
     RoomDeleteCommand, RoomLightCommand, RoomStageCommand, RoomVerb,
 };
 use dali2rust_contracts::{CORRELATION_NONE, SOURCE_ID_UNSPECIFIED};
+use dali2rust_domain::rooms::together::ComesOnWith;
 use dali2rust_domain::rooms::{
     room_bytes, room_chunks, AdapterLamps, Room, RoomLamps, RoomLampsReadPort, RoomRow, RoomTarget, RoomsReadPort, RoomsTrouble,
 };
@@ -59,6 +60,7 @@ fn room_with(name: &str, lamps: &[u8]) -> Room {
         night: None,
         pause_ms: None,
         is_nightlight: false,
+        with: ComesOnWith::default(),
     };
     Room { rows: lamps.iter().map(row).collect(), ..Room::named(name) }
 }

@@ -6,6 +6,7 @@ import { usePoll } from '../hooks'
 import { nav } from '../router'
 import { ButtonsToClear, ButtonsToWrite } from './button-copies'
 import { type Lights, useLights } from './key-names'
+import { companyText, isOrdinary } from './company-view'
 import { type KeyNames, targetName } from './key-view'
 import { useLeaveGuard } from './leave-guard'
 import { NightPanel, NightSettingsCard, useNight } from './night-parts'
@@ -152,6 +153,7 @@ function RoomRows({
         <tr key={rowKey(row.target)}>
           <th scope="row" class="in">
             <LightName row={row} rooms={rooms} lights={lights} />
+            {!isOrdinary(row.comes_on_with) && <span class="rowhint">comes on {companyText(row.comes_on_with, lights.names)}</span>}
           </th>
           {COLUMNS.map(([column, title]) => (
             <td data-c={title} key={column}>

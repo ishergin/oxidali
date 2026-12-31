@@ -15,6 +15,7 @@ use dali2rust_contracts::msg::{
 use dali2rust_contracts::{CORRELATION_NONE, SOURCE_ID_UNSPECIFIED};
 use dali2rust_domain::dali::dev103::ButtonEvent;
 use dali2rust_domain::key_actions::KeyGesture;
+use dali2rust_domain::rooms::together::ComesOnWith;
 use dali2rust_domain::rooms::{room_bytes, room_chunks, AdapterLamps, LampSet, Room, RoomLamp, RoomLamps, RoomLampsReadPort, RoomRow, RoomTarget, RoomsReadPort, Sight};
 use dali2rust_platform::wall_clock::WallClock;
 use dali2rust_rooms_runtime::{spawn_rooms_worker, RoomsStore, RoomsWorkerSeams, ROOMS_WORKER_HANDLED_COMMANDS, ROOMS_WORKER_HANDLED_EVENTS};
@@ -85,7 +86,7 @@ pub const fn lamp(id: u8) -> RoomTarget {
 }
 
 pub fn row(target: RoomTarget) -> RoomRow {
-    RoomRow { target, usual: Some(LEVEL), night: None, pause_ms: None, is_nightlight: false }
+    RoomRow { target, usual: Some(LEVEL), night: None, pause_ms: None, is_nightlight: false, with: ComesOnWith::default() }
 }
 
 pub fn room_of(name: &str, pause_ms: u16, targets: &[RoomTarget]) -> Room {

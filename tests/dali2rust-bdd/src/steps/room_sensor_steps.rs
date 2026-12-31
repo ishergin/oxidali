@@ -127,7 +127,7 @@ async fn i_leave_fields_out(world: &mut DaliWorld, room: u8, fields: String, lef
     save(world, changed(told, &fields));
 }
 
-// ROOM-170 ROOM-160 ROOM-161 ROOM-162 ROOM-163 ROOM-164 ROOM-165 ROOM-166 ROOM-171 ROOM-172 ROOM-173 ROOM-174 ROOM-175 ROOM-176 ROOM-177 ROOM-178 ROOM-179 ROOM-180 ROOM-181 ROOM-182 ROOM-183 ROOM-184 ROOM-185 ROOM-186 ROOM-187 ROOM-188 ROOM-198 ROOM-200 ROOM-201 ROOM-202 ROOM-203 ROOM-204 ROOM-205 ROOM-206 ROOM-207 ROOM-208 ROOM-210 ROOM-211 ROOM-212
+// ROOM-170 ROOM-160 ROOM-161 ROOM-162 ROOM-163 ROOM-164 ROOM-165 ROOM-166 ROOM-171 ROOM-172 ROOM-173 ROOM-174 ROOM-175 ROOM-176 ROOM-177 ROOM-178 ROOM-179 ROOM-180 ROOM-181 ROOM-182 ROOM-183 ROOM-184 ROOM-185 ROOM-186 ROOM-187 ROOM-188 ROOM-198 ROOM-200 ROOM-201 ROOM-202 ROOM-203 ROOM-204 ROOM-205 ROOM-206 ROOM-207 ROOM-208 ROOM-210 ROOM-211 ROOM-212 ROOM-220 ROOM-221 ROOM-222 ROOM-223 ROOM-224 ROOM-225 ROOM-226 ROOM-227 ROOM-228 ROOM-229 ROOM-230 ROOM-231 ROOM-232 ROOM-233 ROOM-234 ROOM-235 ROOM-236 ROOM-237 ROOM-238 ROOM-239 ROOM-240 ROOM-248 ROOM-249
 #[given(regex = r"^motion sensors (\d+) and (\d+) are on the line$")]
 async fn motion_sensors_are_on_the_line(world: &mut DaliWorld, one: u8, other: u8) {
     for short in [one, other] {
@@ -141,7 +141,7 @@ async fn the_input_devices_are_found(world: &mut DaliWorld) {
     succeeds(world, "POST", "/api/v1/adapters/0/input-devices/scan", &json!({}));
 }
 
-// ROOM-170 ROOM-171 ROOM-172 ROOM-173 ROOM-174 ROOM-175 ROOM-176 ROOM-177 ROOM-178 ROOM-179 ROOM-180 ROOM-181 ROOM-182 ROOM-183 ROOM-184 ROOM-185 ROOM-186 ROOM-187 ROOM-188 ROOM-198 ROOM-200 ROOM-201 ROOM-202 ROOM-203 ROOM-204 ROOM-205 ROOM-206 ROOM-207 ROOM-208 ROOM-210 ROOM-211 ROOM-212
+// ROOM-170 ROOM-171 ROOM-172 ROOM-173 ROOM-174 ROOM-175 ROOM-176 ROOM-177 ROOM-178 ROOM-179 ROOM-180 ROOM-181 ROOM-182 ROOM-183 ROOM-184 ROOM-185 ROOM-186 ROOM-187 ROOM-188 ROOM-198 ROOM-200 ROOM-201 ROOM-202 ROOM-203 ROOM-204 ROOM-205 ROOM-206 ROOM-207 ROOM-208 ROOM-210 ROOM-211 ROOM-212 ROOM-227 ROOM-228 ROOM-229 ROOM-234 ROOM-238 ROOM-248 ROOM-249
 #[given(regex = r"^room (\d+) listens to motion sensors? (\d+)(?: and (\d+))?$")]
 async fn a_room_listens(world: &mut DaliWorld, room: u8, one: u8, other: String) {
     let sensors: Vec<Value> = std::iter::once(one).chain(other.parse().ok()).map(of_the_line).collect();
@@ -167,7 +167,7 @@ async fn a_room_does(world: &mut DaliWorld, room: u8, columns: String) {
     assert_eq!(world.last_response().expect("a response").status, 200, "{}", last_json(world));
 }
 
-// ROOM-170 ROOM-171 ROOM-172 ROOM-173 ROOM-174 ROOM-175 ROOM-176 ROOM-177 ROOM-178 ROOM-179 ROOM-180 ROOM-181 ROOM-182 ROOM-185 ROOM-186 ROOM-187 ROOM-188 ROOM-198 ROOM-200 ROOM-201 ROOM-202 ROOM-203 ROOM-204 ROOM-205 ROOM-206 ROOM-207 ROOM-208 ROOM-210 ROOM-211 ROOM-212
+// ROOM-170 ROOM-171 ROOM-172 ROOM-173 ROOM-174 ROOM-175 ROOM-176 ROOM-177 ROOM-178 ROOM-179 ROOM-180 ROOM-181 ROOM-182 ROOM-185 ROOM-186 ROOM-187 ROOM-188 ROOM-198 ROOM-200 ROOM-201 ROOM-202 ROOM-203 ROOM-204 ROOM-205 ROOM-206 ROOM-207 ROOM-208 ROOM-210 ROOM-211 ROOM-212 ROOM-227 ROOM-228 ROOM-229 ROOM-234 ROOM-238 ROOM-248 ROOM-249
 #[given(regex = r"^sensor (\d+) has seen (somebody|nobody)$")]
 #[when(regex = r"^sensor (\d+) sees (somebody|nobody)$")]
 async fn a_sensor_sees(world: &mut DaliWorld, short: u8, whom: String) {
@@ -186,7 +186,7 @@ async fn the_sensors_have_told(world: &mut DaliWorld, room: u8, words: String) {
     assert_eq!(words_of(&read(world, &path(room))), words);
 }
 
-// ROOM-182 ROOM-160 ROOM-161 ROOM-162 ROOM-163 ROOM-164 ROOM-165 ROOM-166
+// ROOM-182 ROOM-160 ROOM-161 ROOM-162 ROOM-163 ROOM-164 ROOM-165 ROOM-166 ROOM-220 ROOM-221 ROOM-247
 #[given("the sun is up from six to six at home")]
 async fn home_is_on_the_equator(world: &mut DaliWorld) {
     let point = json!({ "time_ref": "sunset", "offset_minutes": 0, "level_mode": "absolute", "level": 60, "color_temperature_kelvin": null });
@@ -199,7 +199,7 @@ async fn home_is_on_the_equator(world: &mut DaliWorld) {
     succeeds(world, "POST", "/api/v1/hcl-schedules", &schedule);
 }
 
-// ROOM-178 ROOM-182 ROOM-203 ROOM-204 ROOM-210 ROOM-188
+// ROOM-178 ROOM-182 ROOM-203 ROOM-204 ROOM-210 ROOM-188 ROOM-239 ROOM-236
 #[then(regex = r"^lamps ([\d, ]+) should be dark$")]
 async fn the_lamps_are_dark(world: &mut DaliWorld, lamps: String) {
     let power = |lamp: &str| told(world.server_port(), &format!("/api/v1/adapters/0/virtual-lamps/{}", lamp.trim()), "/state/power");

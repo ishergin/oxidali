@@ -7,12 +7,14 @@ import { LEVEL_MAX } from '../format'
 import { usePoll } from '../hooks'
 import { holdRoute, nav } from '../router'
 import { ButtonsToWrite, leaveInTheButtons } from './button-copies'
+import { ON_ITS_OWN } from './company-view'
 import { Num, Select, useTyped } from './key-fields'
 import { type Lights, useLights } from './key-names'
 import { targetName } from './key-view'
 import { useLeaveGuard } from './leave-guard'
 import { NightHere, useNight } from './night-parts'
 import { columnOf, litRows } from './night-view'
+import { AlsoWithThisRoom, CompanyButton, CompanyRow } from './room-company'
 import { FadeCard } from './room-fade'
 import { KeysCard, useRoomKeys } from './room-keys'
 import { devicesInRoom, silentKeys } from './room-keys-view'
@@ -47,7 +49,7 @@ const OFF_ORDERS = [
 
 const DELETE_CONFIRM_MS = 10_000
 
-const LIGHT_WIDTHS = ['92px', 'auto', '26%', '26%', '136px', '54px']
+const LIGHT_WIDTHS = ['92px', 'auto', '24%', '24%', '136px', '54px']
 
 function Pause({ label, value, placeholder, disabled, change }: { label: string; value: number | null; placeholder?: string; disabled?: boolean; change: (ms: number | null) => void }) {
   const typed = useTyped(pauseText(value), (raw) => {
@@ -115,7 +117,7 @@ function AddLight({ room, rooms, lights, locked, add, close }: { room: Room; roo
         disabled={target === undefined}
         onClick={() => {
           if (target === undefined) return
-          add({ target, usual: levels.usual || null, night: levels.night || null, pause_ms: null, nightlight: false })
+          add({ target, usual: levels.usual || null, night: levels.night || null, pause_ms: null, nightlight: false, comes_on_with: ON_ITS_OWN })
           pick('')
         }}
       >
@@ -130,45 +132,50 @@ function LightRow({ room, held, index, rooms, lights, change }: { room: Room; he
   const last = index === room.rows.length - 1
   const name = targetName(row.target, lights.names)
   const before = held.rows.find((one) => rowKey(one.target) === rowKey(row.target))
+  const [open, setOpen] = useState(false)
   return (
-    <tr>
-      <td class="o">
-        <span class="ord">
-          <button class="btn sm ghost" aria-label={`Move ${name} up`} disabled={index === 0} onClick={() => change(moved(room, index, -1))}>
-            ↑
-          </button>
-          <button class="btn sm ghost" aria-label={`Move ${name} down`} disabled={last} onClick={() => change(moved(room, index, 1))}>
-            ↓
-          </button>
-        </span>
-      </td>
-      <th scope="row">
-        <LightName row={row} rooms={rooms} lights={lights} />
-      </th>
-      {COLUMNS.map(([column, title]) => (
-        <td data-c={title} key={column}>
-          <LevelCell light={name} column={column} value={row[column]} held={before?.[column]} disabled={false} change={(level) => change(withChange(room, row.target, { [column]: level }))} />
-        </td>
-      ))}
-      <td data-c="Pause to the next">
-        {!last && (
-          <span class="pz">
-            <Pause
-              label={`Pause between ${name} and the next light, seconds; empty is the common one`}
-              value={row.pause_ms}
-              placeholder={pauseText(room.pause_ms)}
-              change={(pause_ms) => change(withChange(room, row.target, { pause_ms }))}
-            />
-            <span class="unit">s</span>
+    <>
+      <tr>
+        <td class="o">
+          <span class="ord">
+            <button class="btn sm ghost" aria-label={`Move ${name} up`} disabled={index === 0} onClick={() => change(moved(room, index, -1))}>
+              ↑
+            </button>
+            <button class="btn sm ghost" aria-label={`Move ${name} down`} disabled={last} onClick={() => change(moved(room, index, 1))}>
+              ↓
+            </button>
           </span>
-        )}
-      </td>
-      <td class="last">
-        <button class="x" aria-label={`Take ${name} out of the room`} onClick={() => change(withoutRow(room, row.target))}>
-          ×
-        </button>
-      </td>
-    </tr>
+        </td>
+        <th scope="row">
+          <LightName row={row} rooms={rooms} lights={lights} />
+          <CompanyButton name={name} row={row} lights={lights} open={open} toggle={() => setOpen(!open)} />
+        </th>
+        {COLUMNS.map(([column, title]) => (
+          <td data-c={title} key={column}>
+            <LevelCell light={name} column={column} value={row[column]} held={before?.[column]} disabled={false} change={(level) => change(withChange(room, row.target, { [column]: level }))} />
+          </td>
+        ))}
+        <td data-c="Pause to the next">
+          {!last && (
+            <span class="pz">
+              <Pause
+                label={`Pause between ${name} and the next light, seconds; empty is the common one`}
+                value={row.pause_ms}
+                placeholder={pauseText(room.pause_ms)}
+                change={(pause_ms) => change(withChange(room, row.target, { pause_ms }))}
+              />
+              <span class="unit">s</span>
+            </span>
+          )}
+        </td>
+        <td class="last">
+          <button class="x" aria-label={`Take ${name} out of the room`} onClick={() => change(withoutRow(room, row.target))}>
+            ×
+          </button>
+        </td>
+      </tr>
+      {open && <CompanyRow room={room} row={row} rooms={rooms} lights={lights} change={(comes_on_with) => change(withChange(room, row.target, { comes_on_with }))} />}
+    </>
   )
 }
 
@@ -244,6 +251,7 @@ function LightsCard({ room, held, list, night, lights, locked, change }: { room:
           </table>
         </fieldset>
       )}
+      <AlsoWithThisRoom room={room.id} rooms={rooms} lights={lights} />
       {adding && <AddLight room={room} rooms={rooms} lights={lights} locked={locked} add={(row) => change(withRow(room, row))} close={() => setAdding(false)} />}
     </section>
   )

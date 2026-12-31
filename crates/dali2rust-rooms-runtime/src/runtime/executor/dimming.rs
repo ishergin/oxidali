@@ -15,6 +15,9 @@ impl Executor {
         let is_the_light_moved = if seen.is_lit() { self.is_lit_beyond_the_nightlights(seen) } else { verb != RoomVerb::DimDown };
         if repeat != Repeat::PutAside && is_the_light_moved {
             self.a_hand_moved(seen.room, Way::On, seen.now_ms);
+            let column = self.column(&seen.light, seen.room, verb);
+            let lit = if seen.is_lit() { seen.light.lit_targets(&seen.sight) } else { seen.light.targets_of(column) };
+            self.the_company_sees_a_hand(Way::On, &lit, seen);
         }
         match repeat {
             Repeat::PutAside => {}

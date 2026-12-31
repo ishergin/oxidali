@@ -83,6 +83,7 @@ impl Rooms {
 
 #[cfg(test)]
 mod tests {
+    use crate::rooms::together::ComesOnWith;
     use super::*;
     use crate::rooms::night::NightSettings;
     use crate::rooms::{AdapterLamps, HeldRoom, LampSet, Room, RoomRow, RoomTarget, FIRST_ROOM_ID};
@@ -92,7 +93,7 @@ mod tests {
     const NO_LAMP_HERE: u8 = 60;
 
     fn row(target: RoomTarget, usual: Option<u8>) -> RoomRow {
-        RoomRow { target, usual, night: Some(1), pause_ms: None, is_nightlight: false }
+        RoomRow { target, usual, night: Some(1), pause_ms: None, is_nightlight: false, with: ComesOnWith::default() }
     }
 
     const fn lamp(id: u8) -> RoomTarget {
