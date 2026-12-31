@@ -336,7 +336,8 @@ pub struct PersistableKeyIndicator {
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PersistableKeyRoom {
     pub key: dali2rust_contracts::msg::KeyAddress,
-    pub room: dali2rust_contracts::msg::KeyRoom,
+    pub room_id: u8,
+    pub verb: u8,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, Default, PartialEq, Eq)]

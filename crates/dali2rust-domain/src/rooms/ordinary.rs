@@ -24,7 +24,7 @@ impl Room {
     }
 
     fn rows_a_key_takes(&self) -> Vec<&RoomRow> {
-        let takes_all = self.rows.len() <= TAKES;
+        let takes_all = self.rows.len() <= TAKES || self.rows.iter().all(|row| row.usual.is_none());
         self.rows.iter().filter(|row| takes_all || row.usual.is_some()).take(TAKES).collect()
     }
 }
@@ -99,5 +99,9 @@ mod tests {
         assert_eq!(dark.ordinary_action(RoomVerb::Toggle), None);
         assert_eq!(dark.ordinary_action(RoomVerb::On), None);
         assert!(dark.ordinary_action(RoomVerb::Off).is_some());
+        let many = room(&(0..20).map(|id| (id, None)).collect::<Vec<_>>());
+        let goes_out = many.ordinary_action(RoomVerb::Off).expect("the first of them go out");
+        assert_eq!(goes_out.every_target().count(), TAKES);
+        assert!(many.ordinary_action(RoomVerb::DimAlternate).is_some());
     }
 }

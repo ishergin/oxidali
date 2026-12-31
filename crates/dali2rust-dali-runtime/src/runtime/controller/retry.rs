@@ -119,6 +119,13 @@ impl<T: DaliTransport + Send> DaliController<T> {
         }
     }
 
+    pub(super) fn reopen_line_wait(&mut self) {
+        let since_ms = self.clock.monotonic_ms();
+        if let Some(scope) = self.line_wait.as_mut() {
+            scope.since_ms = since_ms;
+        }
+    }
+
     fn stop_before_frame(&self) -> Result<(), FrameError> {
         if let Some(cause) = self.held_by() {
             return Err(FrameError::Held(cause));

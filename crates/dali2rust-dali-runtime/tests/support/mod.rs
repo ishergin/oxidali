@@ -309,6 +309,7 @@ pub struct ReadPortDouble {
     pub policy_armed: bool,
     pub known_shorts: Vec<u8>,
     pub bound: Vec<(u8, u8)>,
+    pub colour_by_activate_only: Vec<u8>,
     pub identity: IdentityRead,
     pub held_after: Option<HeldAfter>,
     pub hold: HoldSwitch,
@@ -376,16 +377,16 @@ impl RegistryReadPort for ReadPortDouble {
         self.bound.iter().find(|(lamp, _)| *lamp == virtual_lamp_id).map(|(_, short)| *short)
     }
 
-    fn physical_dt8_gear_features(&self, _adapter_id: u8, _short_address: u8) -> Option<u8> {
-        None
+    fn physical_dt8_gear_features(&self, _adapter_id: u8, short_address: u8) -> Option<u8> {
+        self.colour_by_activate_only.contains(&short_address).then_some(0)
     }
 
     fn physical_dt8_rgbwaf_control_assert_allowed(&self, _adapter_id: u8, _short: u8) -> bool {
         false
     }
 
-    fn physical_dt8_auto_activation_repair_allowed(&self, _adapter_id: u8, _short: u8) -> bool {
-        false
+    fn physical_dt8_auto_activation_repair_allowed(&self, _adapter_id: u8, short_address: u8) -> bool {
+        self.colour_by_activate_only.contains(&short_address)
     }
 
     fn apply_on_discovery_armed(&self, _adapter_id: u8) -> bool {

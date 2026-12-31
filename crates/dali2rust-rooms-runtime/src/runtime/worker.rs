@@ -1,6 +1,6 @@
 use std::sync::mpsc::{sync_channel, RecvTimeoutError};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use dali2rust_bsp::esp_thread::{spawn_named_stack_in, StackHome};
 use dali2rust_bsp::slice_write::write_slice;
@@ -22,9 +22,9 @@ use super::staging::Staging;
 use super::store::RoomsStore;
 
 pub const ROOMS_WORKER_HANDLED_EVENTS: &[&str] =
-    &["RegistrySliceReloadedEvent", "DaliInputEventObservedEvent", "RuntimeStateChangedEvent"];
+    &["RegistrySliceReloadedEvent", "DaliInputEventObservedEvent", "RuntimeStateChangedEvent", "DaliTargetStateFailedEvent"];
 
-const READ_AGAIN: Duration = Duration::from_secs(1);
+const TRY_AGAIN: Duration = Duration::from_secs(1);
 const PIECE_LOST: Refused = (ErrorCode::OperationFailed, "room_write_incomplete");
 const NOT_STORED: Refused = (ErrorCode::StoreFailed, "rooms_store_failed");
 
@@ -44,6 +44,8 @@ struct RoomsWorker {
     slices: Option<Arc<dyn SliceStore>>,
     staging: Staging,
     executor: Executor,
+    keys_to_forget: Vec<u8>,
+    try_again_at: Option<Instant>,
 }
 
 dali2rust_contracts::dispatch_bus_commands! {
@@ -74,28 +76,48 @@ impl RoomsWorker {
     fn new(publisher: BusPublisher, seams: RoomsWorkerSeams) -> Self {
         let RoomsWorkerSeams { store, lamps, slices, light } = seams;
         let executor = Executor::new(publisher.clone(), (Arc::clone(&store), Arc::clone(&lamps)), light);
-        Self { publisher, store, lamps, slices, staging: Staging::default(), executor }
+        let (staging, keys_to_forget, try_again_at) = (Staging::default(), Vec::new(), None);
+        Self { publisher, store, lamps, slices, staging, executor, keys_to_forget, try_again_at }
     }
 
     fn serve(&mut self, rx: &BusSubscriberRx) {
         loop {
+            self.try_again_when_due();
+            self.executor.on_time();
             let next = match self.wait() {
                 Some(time) => rx.recv_timeout(time),
                 None => rx.recv().map_err(Into::into),
             };
             match next {
                 Ok(frame) => self.on_frame(&frame),
-                Err(RecvTimeoutError::Timeout) if self.is_unreadable() => self.read_the_slice(),
                 Err(RecvTimeoutError::Timeout) => {}
                 Err(RecvTimeoutError::Disconnected) => return,
             }
-            self.executor.on_time();
         }
     }
 
     fn wait(&self) -> Option<Duration> {
-        let read_again = self.is_unreadable().then_some(READ_AGAIN);
-        self.executor.wait().into_iter().chain(read_again).min()
+        let try_again = self.try_again_at.map(|at| at.saturating_duration_since(Instant::now()));
+        self.executor.wait().into_iter().chain(try_again).min()
+    }
+
+    fn try_again_when_due(&mut self) {
+        let now = Instant::now();
+        if self.try_again_at.is_some_and(|at| at <= now) {
+            self.try_again_at = None;
+            self.forget_keys();
+            if self.is_unreadable() {
+                self.read_the_slice();
+            }
+        }
+        if self.is_unreadable() || !self.keys_to_forget.is_empty() {
+            self.try_again_at.get_or_insert(now + TRY_AGAIN);
+        }
+    }
+
+    fn forget_keys(&mut self) {
+        let executor = &self.executor;
+        self.keys_to_forget.retain(|room_id| !executor.require(RoomKeysForgetCommand { room_id: *room_id }));
     }
 
     fn is_unreadable(&self) -> bool {
@@ -115,11 +137,18 @@ impl RoomsWorker {
             BusEventPayload::RegistrySliceReloadedEvent(_) => self.read_the_slice(),
             BusEventPayload::DaliInputEventObservedEvent(pressed) => self.executor.on_input(pressed),
             BusEventPayload::RuntimeStateChangedEvent(moved) => self.executor.on_state(moved),
+            BusEventPayload::DaliTargetStateFailedEvent(failed) => self.executor.on_failure(failed),
             _ => {}
         }
     }
 
-    fn read_the_slice(&self) {
+    fn replace(&mut self, table: RoomsTable) {
+        let before = self.store.rooms_table();
+        self.store.replace(table);
+        self.executor.stop_changed_rooms(&before.rooms);
+    }
+
+    fn read_the_slice(&mut self) {
         let Some(slices) = &self.slices else { return };
         let held = self.store.rooms_table();
         let table = load(slices.as_ref()).unwrap_or_else(|error| {
@@ -129,29 +158,31 @@ impl RoomsWorker {
             RoomsTable { rooms: held.rooms.clone(), trouble: Some(RoomsTrouble::Unreadable) }
         });
         if table != *held {
-            self.store.replace(table);
+            self.replace(table);
         }
     }
 
     fn on_commit(&mut self, correlation_id: u64, commit: &RoomCommitCommand) {
         let staged = self.staging.take(correlation_id, commit.total_len, commit.revision);
+        let lamps = self.lamps.room_lamps();
         let outcome = staged.ok_or(PIECE_LOST).and_then(|room| {
             self.rewrite(|rooms| {
                 rooms.check_seen(commit.room_id, commit.seen_revision)?;
-                rooms.with(commit.room_id, room, &self.lamps.room_lamps())
+                rooms.with(commit.room_id, room, &lamps)
             })
         });
         self.confirm(correlation_id, outcome);
     }
 
     fn on_delete(&mut self, correlation_id: u64, delete: &RoomDeleteCommand) {
+        let lamps = self.lamps.room_lamps();
         let outcome = self.rewrite(|rooms| {
             rooms.check_seen(delete.room_id, Some(delete.seen_revision))?;
-            Ok(rooms.without(delete.room_id, &self.lamps.room_lamps()))
+            Ok(rooms.without(delete.room_id, &lamps))
         });
         if outcome.is_ok() {
-            self.executor.forget(delete.room_id);
-            self.executor.require(RoomKeysForgetCommand { room_id: delete.room_id });
+            self.keys_to_forget.push(delete.room_id);
+            self.forget_keys();
         }
         self.confirm(correlation_id, outcome);
     }
@@ -161,7 +192,7 @@ impl RoomsWorker {
         self.confirm(correlation_id, Ok(()));
     }
 
-    fn rewrite(&self, change: impl FnOnce(&Rooms) -> Result<Rooms, RoomRefusal>) -> Result<(), Refused> {
+    fn rewrite(&mut self, change: impl FnOnce(&Rooms) -> Result<Rooms, RoomRefusal>) -> Result<(), Refused> {
         self.read_the_slice();
         let held = self.store.rooms_table();
         if held.trouble == Some(RoomsTrouble::Unreadable) {
@@ -170,7 +201,7 @@ impl RoomsWorker {
         let rooms = change(&held.rooms).map_err(|refusal| (refusal.code(), refusal.name()))?;
         if rooms != held.rooms {
             self.write_the_slice(&rooms)?;
-            self.store.replace(RoomsTable { rooms, trouble: None });
+            self.replace(RoomsTable { rooms, trouble: None });
         }
         Ok(())
     }

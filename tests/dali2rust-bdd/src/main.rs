@@ -109,16 +109,15 @@ pub struct TestResponse {
 
 impl DaliWorld {
     fn new() -> Self {
-        let dali_mock = Arc::new(Mutex::new(MockDaliTransport::new()));
-        let mock_unblock_flag = dali_mock.lock().unwrap().get_unblock_flag();
-        let mock_held_send = dali_mock.lock().unwrap().held_send();
+        let dali_mock = MockDaliTransport::new();
+        let (mock_unblock_flag, mock_held_send) = (dali_mock.get_unblock_flag(), dali_mock.held_send());
         let mut world = Self {
             server_port: 0,
             pinned_port: None,
             stack: None,
             last_response: None,
             last_request_elapsed: None,
-            dali_mock,
+            dali_mock: Arc::new(Mutex::new(dali_mock)),
             mock_unblock_flag,
             mock_held_send,
             mqtt_mock: dali2rust_mqtt_runtime::MockMqttClient::bundle().0,

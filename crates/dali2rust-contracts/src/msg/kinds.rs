@@ -98,6 +98,14 @@ impl DaliTargetScope {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[repr(u8)]
+pub enum LevelSource {
+    Told = 0,
+    Table = 1,
+    EachLampItsOwn = 2,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[repr(u8)]
 pub enum ConfigWriteResource {
     GroupMatrix = 0,
     SceneMatrix = 1,
@@ -831,11 +839,25 @@ impl InputEventKind {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum RoomVerb {
-    Toggle,
-    On,
-    Off,
-    UsualOn,
-    DimAlternate,
+    Toggle = 0,
+    On = 1,
+    Off = 2,
+    UsualOn = 3,
+    DimAlternate = 4,
+}
+
+impl RoomVerb {
+    pub const ALL: [Self; 5] = [Self::Toggle, Self::On, Self::Off, Self::UsualOn, Self::DimAlternate];
+
+    #[must_use]
+    pub const fn code(self) -> u8 {
+        self as u8
+    }
+
+    #[must_use]
+    pub fn from_code(code: u8) -> Option<Self> {
+        Self::ALL.into_iter().find(|verb| verb.code() == code)
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]

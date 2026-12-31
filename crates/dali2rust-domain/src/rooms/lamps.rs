@@ -83,6 +83,7 @@ impl FromIterator<RoomLamp> for LampSet {
 pub struct AdapterLamps {
     pub known: u64,
     pub groups: [u64; GROUP_SLOTS],
+    pub in_effect: [u64; GROUP_SLOTS],
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -120,8 +121,17 @@ impl RoomLamps {
     }
 
     pub(super) fn in_group(&self, target: RoomTarget) -> LampSet {
+        self.members(target, |lamps| &lamps.groups)
+    }
+
+    pub(super) fn is_one_on_the_wire(&self, group: RoomTarget) -> bool {
+        let wanted = self.in_group(group);
+        !wanted.is_empty() && wanted == self.members(group, |lamps| &lamps.in_effect)
+    }
+
+    fn members(&self, target: RoomTarget, of: impl Fn(&AdapterLamps) -> &[u64; GROUP_SLOTS]) -> LampSet {
         let RoomTarget::Group { adapter_id, id } = target else { return LampSet::default() };
-        let members = self.adapter(adapter_id).and_then(|lamps| lamps.groups.get(usize::from(id)));
+        let members = self.adapter(adapter_id).and_then(|lamps| of(lamps).get(usize::from(id)));
         LampSet::of_adapter(adapter_id, members.copied().unwrap_or_default())
     }
 }

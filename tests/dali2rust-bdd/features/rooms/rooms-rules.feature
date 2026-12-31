@@ -39,3 +39,18 @@ Feature: Rooms — a rule asks for a room
     And the rule "come" should have the last outcome "partial"
     When I POST JSON {} to "/api/v1/rules/other/run"
     Then the DALI mock transport forward trace should eventually be exactly "0232, 023C"
+
+  @id:ROOM-092
+  Scenario: A rule that runs when the controller starts finds the room already there
+    Given in-memory slice persistence is enabled for the host stack
+    And lamps 1 to 1 and a panel are on the line
+    And room 1 "Hall" is lit by
+      | light  | usual | night |
+      | lamp 1 | 100   | 3     |
+    When I PUT JSON {"base_revision":0,"source":"rule \"hello\" cooldown 0ms {\n  when controller starts\n  do room(\"Hall\").on()\n}\n"} to "/api/v1/rules"
+    Then the last operation eventually succeeds
+    When key 1 leads room 1: toggle
+    And I export "/api/v1/config/slices/key_actions" once it is stored and keep the body
+    And I restart the host stack
+    Then the DALI mock transport forward trace should eventually be exactly "0064"
+    And the rule "hello" should have the last outcome "ok"

@@ -259,10 +259,7 @@ impl RulesWorker {
         if self.is_hushed(&ev.payload) {
             return;
         }
-        if matches!(
-            ev.payload,
-            BusEventPayload::RegistrySliceReloadedEvent(_)
-        ) {
+        if matches!(ev.payload, BusEventPayload::RegistrySliceReloadedEvent(_)) {
             self.rehydrate_from_slices();
         }
         if let BusEventPayload::ButtonPortModeChangedEvent(button) = &ev.payload {

@@ -20,6 +20,7 @@ pub trait RoomSightReadPort: Send + Sync {
     fn sight(&self, channels: &[u8]) -> Sight;
     fn slowest_fade_ms(&self, lamps: &LampSet) -> u32;
     fn channel(&self, number: u8) -> Option<ClusterRecordRef>;
+    fn is_the_wire_ours(&self) -> bool;
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -234,7 +235,7 @@ fn light_of(row: &RoomRow, free: &mut LampSet, lamps: &RoomLamps) -> Light {
             let members = lamps.in_group(row.target);
             let mine = members.and(free);
             *free = free.without(&mine);
-            Light::Lamps { lamps: mine, whole: (mine == members).then_some(row.target) }
+            Light::Lamps { lamps: mine, whole: (mine == members && lamps.is_one_on_the_wire(row.target)).then_some(row.target) }
         }
     }
 }

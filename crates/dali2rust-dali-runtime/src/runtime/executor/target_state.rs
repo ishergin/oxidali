@@ -74,12 +74,24 @@ pub fn apply_short_target_state(
     setpoint: &LightSetpoint,
     policy: ColorWritePolicy,
 ) -> Result<(), SemanticDaliError> {
-    let address = dali_short_address(short_address)?;
-    if policy.auto_activation == RepairAutoActivation::Yes && setpoint.states_color() {
-        ensure_automatic_activation(controller, address)?;
+    if setpoint.states_color() {
+        ready_for_color(controller, short_address, policy)?;
     }
-    apply_target_state(controller, address, setpoint, policy.rgbwaf_control)
+    apply_target_state(controller, dali_short_address(short_address)?, setpoint, policy.rgbwaf_control)
 }
+
+pub fn ready_for_color(
+    controller: &mut impl DaliApplicationController,
+    short_address: u8,
+    policy: ColorWritePolicy,
+) -> Result<(), SemanticDaliError> {
+    if policy.auto_activation == RepairAutoActivation::No {
+        return Ok(());
+    }
+    ensure_automatic_activation(controller, dali_short_address(short_address)?)
+}
+
+pub const AUTO_ACTIVATION_UNRESTORED: SemanticDaliError = SemanticDaliError::OperationFailed("dt8_auto_activation_unrestored");
 
 // IEC 62386-209 Table 5, Table 8
 fn ensure_automatic_activation(
@@ -105,9 +117,7 @@ fn ensure_automatic_activation(
             }
         }
     }
-    Err(SemanticDaliError::OperationFailed(
-        "dt8_auto_activation_unrestored",
-    ))
+    Err(AUTO_ACTIVATION_UNRESTORED)
 }
 
 pub fn apply_group_target_state(
@@ -129,6 +139,33 @@ pub fn apply_broadcast_target_state(
         setpoint,
         AssertRgbwafControl::No,
     )
+}
+
+pub fn stage_color_on_all(
+    controller: &mut impl DaliApplicationController,
+    address: DaliAddress,
+    setpoint: &LightSetpoint,
+) -> Result<(), SemanticDaliError> {
+    let Some(color) = setpoint.color.as_ref().filter(|_| setpoint.states_color()) else { return Ok(()) };
+    controller.unit_exempt(|controller| apply_color(controller, address, color, AssertRgbwafControl::No))
+}
+
+// IEC 62386-209 §9.12.5
+pub fn switch_on_staged(
+    controller: &mut impl DaliApplicationController,
+    short_address: u8,
+    level: Option<u8>,
+    is_color_staged: bool,
+) -> Result<(), SemanticDaliError> {
+    let address = dali_short_address(short_address)?;
+    let told = level.map_or(StandardCommand::GoToLastActiveLevel, |level| StandardCommand::DirectArcPower { level });
+    if level.is_some() || !is_color_staged {
+        return send_standard(controller, address, told).map(drop);
+    }
+    controller.transaction_exempt(|controller| {
+        controller.unit(|controller| send_colour_activate(controller, address))?;
+        send_standard(controller, address, told).map(drop).map_err(unfinished_after_activation)
+    })
 }
 
 fn apply_target_state(
@@ -199,6 +236,10 @@ fn finish_activation(
         verify_rgbwaf_control(controller, address, driven)?;
     }
     Ok(())
+}
+
+pub fn unfinished(error: SemanticDaliError) -> SemanticDaliError {
+    if error.is_held() { SemanticDaliError::OperationFailed(TARGET_STATE_UNFINISHED) } else { error }
 }
 
 fn unfinished_after_activation(error: SemanticDaliError) -> SemanticDaliError {

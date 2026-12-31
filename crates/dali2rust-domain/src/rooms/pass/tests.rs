@@ -20,6 +20,7 @@ fn world(groups: &[(u8, &[u8])]) -> RoomLamps {
     for (id, members) in groups {
         adapter.groups[usize::from(*id)] = members.iter().fold(0, |all, lamp| all | 1 << lamp);
     }
+    adapter.in_effect = adapter.groups;
     RoomLamps { adapters: vec![adapter] }
 }
 
@@ -93,6 +94,9 @@ fn a_lit_lamp_takes_its_level_at_once_and_one_that_stays_off_goes_first() {
     let room = light(room, &world(&[]));
     assert_eq!(on(&room, &[2, 3]), [(0, lamp(3), None), (0, lamp(2), Some(20)), (0, lamp(1), Some(10))]);
     assert_eq!(on(&room, &[1]), [(0, lamp(1), Some(10)), (0, lamp(2), Some(20))]);
+    let nobody_knows = Sight { unknown: set(&[3]), ..Sight::default() };
+    let lit = [(0, lamp(3), None), (0, lamp(1), Some(10)), (1_000, lamp(2), Some(20))];
+    assert_eq!(told(&room.turned_on(Column::Usual, &nobody_knows)), lit, "it may be lit, and the table wants it dark");
 }
 
 #[test]
@@ -117,6 +121,21 @@ fn the_lit_lamps_of_a_group_do_not_wait_for_its_turn() {
 fn a_lamp_of_two_groups_of_the_room_is_moved_by_the_first() {
     let room = light(room_of(vec![row(group(3), Some(50)), row(group(4), Some(60))]), &world(&[(3, &[4, 5]), (4, &[5, 6])]));
     assert_eq!(on(&room, &[]), [(0, group(3), Some(50)), (1_000, lamp(6), Some(60))]);
+}
+
+#[test]
+fn a_group_the_gear_does_not_hold_yet_is_told_lamp_by_lamp_and_an_empty_one_not_at_all() {
+    let rows = || room_of(vec![row(lamp(1), Some(10)), row(group(3), Some(50))]);
+    let mut lamps = world(&[(3, &[4, 5])]);
+    for held in [0b01_0000u64, 0b111_0000, 0] {
+        lamps.adapters[0].in_effect[3] = held;
+        let room = light(rows(), &lamps);
+        assert_eq!(on(&room, &[]), [(0, lamp(1), Some(10)), (1_000, lamp(4), Some(50)), (1_000, lamp(5), Some(50))]);
+        assert_eq!(room.lit_targets(&seen(&[4])), [lamp(4)]);
+    }
+    let empty = light(rows(), &world(&[(3, &[])]));
+    assert_eq!(on(&empty, &[]), [(0, lamp(1), Some(10))]);
+    assert_eq!(told(&empty.turned_off_in_any_case(&seen(&[]))), [(0, lamp(1), None)]);
 }
 
 #[test]

@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use dali2rust_bus::{publish_required, BusChannel, BusFrame, HANDLER_PUBLISH_BACKOFF_MS, REQUIRED_PUBLISH_UNCAPPED};
 use dali2rust_contracts::msg::{
-    BusCommandPayload, CommandEnvelope, Dali103ButtonSettingsStageCommand, Dali103KeySaveCommand,
+    BusCommandPayload, CommandEnvelope, Dali103ButtonSettingsStageCommand, Dali103KeySaveCommand, ErrorCode,
     KeyActionCommitCommand, KeyActionReleaseCommand, KeyActionStageCommand, KeyAddress, KeyRoom, OperationBeginCommand, OperationKey, OperationType,
 };
 use dali2rust_domain::dali::db4b::record::RecordError;
@@ -109,11 +109,9 @@ impl InputDeviceKeysHandler {
             return Err(json_err_with_message(409, "conflict", "key_of_another_node"));
         }
         let Some(room) = save.room else { return Ok(save) };
-        let action = self.keys.room_action(&room).map_err(|none| match none {
-            NoRoomAction::Unknown => invalid("room.room_id"),
-            NoRoomAction::NothingToDo => json_err(422, "room_has_no_light"),
-        })?;
         let now = self.keys.now(key, gesture);
+        let kept = now.action.clone().filter(|_| now.acts_itself() && now.room == Some(room));
+        let action = kept.map_or_else(|| self.keys.room_action(&room).map_err(no_action), Ok)?;
         let told_back = |told: &KeyAction| *told == action || now.action.as_ref() == Some(told);
         if !save.action.as_ref().is_none_or(told_back) {
             return Err(invalid("action"));
@@ -258,6 +256,14 @@ fn key_of(device: &InputDeviceDto, params: &PathParams) -> Result<(KeyAddress, K
     }
     let (registry_adapter_id, short_address) = (device.summary.adapter_id, device.summary.short_address);
     Ok((KeyAddress { registry_adapter_id, short_address, instance_number, gesture: gesture.code() }, gesture))
+}
+
+fn no_action(none: NoRoomAction) -> HttpResponse {
+    match none {
+        NoRoomAction::Unknown => invalid("room.room_id"),
+        NoRoomAction::NothingToDo => json_err(422, "room_has_no_light"),
+        NoRoomAction::Unreadable => json_err(503, ErrorCode::StoreFailed.rest_name()),
+    }
 }
 
 fn invalid(field: &str) -> HttpResponse {

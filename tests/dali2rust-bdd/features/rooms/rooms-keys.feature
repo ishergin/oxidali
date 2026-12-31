@@ -60,21 +60,18 @@ Feature: Rooms — which key leads which room
     And room 1 "Hall" is lit by
       | light  | usual | night |
       | lamp 1 | 100   | 3     |
-    And room 2 "Bath" is lit by
-      | light  | usual | night |
-      | lamp 2 | -     | 3     |
     When I PUT JSON <save> to "/api/v1/adapters/0/input-devices/5/keys/0/<gesture>"
     Then the response status should be 422
-    And the JSON error should be "<error>"
+    And the JSON error should be "invalid_value"
+    And the JSON pointer "/message" should be "<field>"
     And the JSON pointer "/room" at "/api/v1/adapters/0/input-devices/5/keys/0/<gesture>" should eventually be null
 
     Examples:
-      | save                                                             | gesture          | error             |
-      | {"room":{"room_id":3,"verb":"toggle"}}                           | short_press      | invalid_value     |
-      | {"room":{"room_id":1,"verb":"dim"}}                              | short_press      | invalid_value     |
-      | {"room":{"room_id":1,"verb":"blink"}}                            | short_press      | invalid_value     |
-      | {"room":{"room_id":1,"verb":"toggle"},"action":{"kind":"none"}}  | short_press      | invalid_value     |
-      | {"room":{"room_id":2,"verb":"toggle"}}                           | short_press      | room_has_no_light |
+      | save                                                             | gesture          | field        |
+      | {"room":{"room_id":2,"verb":"toggle"}}                           | short_press      | room.room_id |
+      | {"room":{"room_id":1,"verb":"dim"}}                              | short_press      | room.verb    |
+      | {"room":{"room_id":1,"verb":"blink"}}                            | short_press      | room.verb    |
+      | {"room":{"room_id":1,"verb":"toggle"},"action":{"kind":"off","targets":[{"scope":"virtual_lamp","adapter_id":0,"id":2}]}} | short_press | action |
 
   @id:ROOM-064
   Scenario: A key pressed while the screen waits for it switches nothing until it is let go
@@ -92,12 +89,13 @@ Feature: Rooms — which key leads which room
     And key 1 is pressed
     Then the WebSocket client should receive a "DaliInputEventObservedEvent" frame on channel "input"
     When key 2 is pressed
+    And key 1 goes down
     Then no lamp should be spoken to for 800 ms
     When the screen waits for a key no more
+    And key 1 goes up
     And key 1 is pressed
     Then no lamp should be spoken to for 400 ms
-    When 2 s pass
-    And key 1 is pressed
+    When key 1 is pressed
     And key 2 is pressed
     Then the lamps should end on "0064, 0232"
 
@@ -142,8 +140,11 @@ Feature: Rooms — which key leads which room
       | lamp 2 | 80    | 3     |
     And key 1 leads room 1: toggle
     And key 2 leads room 2: toggle
+    And an open WebSocket connection
+    And the WebSocket client is subscribed to "input"
     When I delete room 1
     Then the response status should be 200
+    And the WebSocket client should receive a "KeyActionsChangedEvent" frame on channel "input" whose payload "short_address" is 5
     And the answer should name the keys
       | key | gesture     | verb   |
       | 1   | short_press | toggle |
@@ -165,6 +166,43 @@ Feature: Rooms — which key leads which room
     And key 1 leads room 1: toggle
     When key 1 is pressed
     Then the DALI mock transport forward trace should eventually be exactly "0064"
+    Given the DALI mock transport trace is cleared
     When I delete room 1
     And 30 s pass
-    Then the DALI mock transport forward trace should eventually be exactly "0064"
+    Then no lamp should be spoken to for 1500 ms
+
+  @id:ROOM-069
+  Scenario: A key takes a room that lights nothing only to put it out
+    Given lamps 1 to 1 and a panel are on the line
+    And another master has set lamp 1 to level 100
+    And room 1 "Bath" is lit by
+      | light  | usual | night |
+      | lamp 1 | -     | 3     |
+    When I PUT JSON {"room":{"room_id":1,"verb":"toggle"}} to "/api/v1/adapters/0/input-devices/5/keys/0/short_press"
+    Then the response status should be 422
+    And the JSON error should be "room_has_no_light"
+    And the JSON pointer "/room" at "/api/v1/adapters/0/input-devices/5/keys/0/short_press" should eventually be null
+    When key 1 leads room 1: off
+    And key 1 is pressed
+    Then the DALI mock transport forward trace should eventually be exactly "0000"
+
+  @id:ROOM-070
+  Scenario: A key of one room goes to another only when told to replace it, and changes its verb without asking
+    Given lamps 1 to 2 and a panel are on the line
+    And another master has set lamps 1, 2 to level 0
+    And room 1 "Hall" is lit by
+      | light  | usual | night |
+      | lamp 1 | 100   | 3     |
+    And room 2 "Bath" is lit by
+      | light  | usual | night |
+      | lamp 2 | 80    | 3     |
+    And key 1 leads room 1: toggle
+    When key 1 leads room 1: on
+    And I PUT JSON {"room":{"room_id":2,"verb":"on"}} to "/api/v1/adapters/0/input-devices/5/keys/0/short_press"
+    Then the response status should be 409
+    And the JSON pointer "/message" should be "key_taken"
+    And the JSON pointer "/key/room/verb" should be "on"
+    And the JSON pointer "/room/room_id" at "/api/v1/adapters/0/input-devices/5/keys/0/short_press" should eventually be 1
+    When I save {"room":{"room_id":2,"verb":"on"},"replace":true} to key 0 of button 5 for a short_press
+    And key 1 is pressed
+    Then the DALI mock transport forward trace should eventually be exactly "0250"

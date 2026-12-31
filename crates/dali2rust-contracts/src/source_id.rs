@@ -41,6 +41,14 @@ pub const fn rule_depth_behind(source: RuntimeSource, correlation_id: u64) -> Op
 }
 
 #[must_use]
+pub const fn mass_correlation(source: RuntimeSource, command: u64) -> u64 {
+    match rule_depth_behind(source, command) {
+        Some(depth) => rules_echo_correlation(depth),
+        None => CORRELATION_NONE,
+    }
+}
+
+#[must_use]
 pub const fn awaits_a_confirmation(correlation_id: u64) -> bool {
     correlation_id != CORRELATION_NONE && correlation_id & TAG_MASK != RULES_ECHO_TAG
 }

@@ -243,6 +243,7 @@ fn clock(minute: u16) -> String {
 pub enum NoRoomAction {
     Unknown,
     NothingToDo,
+    Unreadable,
 }
 
 pub trait KeyActionsHttpState: Send + Sync {

@@ -49,7 +49,7 @@ pub use kinds::{
     AttributeGroupReadOutcome, ButtonAnswer, ButtonLink, ButtonPause, ButtonPortMode, ChannelKind, ColorFamily, ColorMode, ConfigWriteResource, DaliAttributeGroup, DisplayPage,
     DaliTargetScope,
     BusUnitNvmRow, DecodeStatus, DeliveryStatus, DeviceCommandScope, DeviceType, DeviceTypeSet, DiscoveryMode, LastDapcSource,
-    DimDirection, LevelPreset, LevelTransition, StepKind,
+    DimDirection, LevelPreset, LevelSource, LevelTransition, StepKind,
     MemoryBankReadPreset,
     CommissioningStep, IdentifyMechanism, InitialiseScope, InputDeviceLifecycleKind,
     InputEventKind, ManualConfigSource, MessageKind, ObservedFrameWidth, ObservedKind,

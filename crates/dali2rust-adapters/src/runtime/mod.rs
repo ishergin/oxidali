@@ -198,9 +198,10 @@ fn spawn_fleet<T: DaliTransport + Send + 'static>(
         booted.bus.channels.take().expect("worker inboxes taken twice");
     let ws_ev = ws_ev.attach(&booted.bus.publisher);
     let inputs = worker_inputs(rest, booted, hardware_display, (pipeline, services), &cluster_seams);
+    let seams = room_light_seams(booted, rest, room_sight(&booted.diagnostics_store, &cluster_seams));
+    let rooms = spawn_rooms(booted, rooms, seams);
     let (mut workers, counter_handles) = spawn_bus_workers(transport, inputs);
     let cluster_threads = spawn_cluster_slice(booted, rest, &cluster_seams, cluster);
-    let sight = room_sight(&booted.diagnostics_store, &cluster_seams);
     registry_init::log_internal_free("after workers");
     let read_models = boot_read_models(
         version,
@@ -212,7 +213,7 @@ fn spawn_fleet<T: DaliTransport + Send + 'static>(
     );
     workers.ws_worker = Some(spawn_websocket_worker(&booted.ws, ws_ev, &read_models, &booted.registry.deps.store));
     workers.cluster = Some(cluster_threads);
-    workers.rooms = Some(spawn_rooms(booted, rooms, room_light_seams(booted, rest, sight)));
+    workers.rooms = Some(rooms);
     (workers, read_models)
 }
 

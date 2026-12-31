@@ -15,7 +15,7 @@ mod table;
 pub use lamps::{AdapterLamps, LampSet, RoomLamp, RoomLamps, RoomLampsReadPort};
 pub use pass::{Column, RoomLight, RoomSightReadPort, Sight, TimedCommand};
 pub use placement::{Placement, RowMarks};
-pub use switched_on::{NoTable, TableLight, TableLightReadPort};
+pub use switched_on::{NoTable, OwnLight, ReachedGear, SwitchOn, TableLight, TableLightReadPort, ToldAs, ToldLight};
 pub use table::{is_a_room_id, HeldRoom, RoomRefusal, Rooms, FIRST_ROOM_ID, LAST_ROOM_ID};
 
 pub const MAX_ROOMS: usize = 32;

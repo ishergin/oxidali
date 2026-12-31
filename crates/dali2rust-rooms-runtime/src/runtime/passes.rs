@@ -6,6 +6,7 @@ use dali2rust_domain::rooms::{RoomTarget, TimedCommand};
 pub(crate) enum Way {
     On,
     Off,
+    OffInAnyCase,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -38,6 +39,14 @@ impl Passes {
 
     pub(crate) fn stop(&mut self, room: u8) {
         self.0.retain(|pass| pass.room != room);
+    }
+
+    pub(crate) fn stop_all(&mut self) {
+        self.0.clear();
+    }
+
+    pub(crate) fn keep(&mut self, is_as_before: impl Fn(u8) -> bool) {
+        self.0.retain(|pass| is_as_before(pass.room));
     }
 
     pub(crate) fn running(&self, room: u8) -> Option<Way> {

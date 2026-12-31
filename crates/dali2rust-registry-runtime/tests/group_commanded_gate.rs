@@ -252,6 +252,7 @@ fn scene_recalls_and_colour_only_commands_never_arm_a_tile() {
                 source: dali2rust_contracts::msg::RuntimeSource::Api,
                 applied_at_mono_ms: 2_500,
                 hold_hcl: true,
+                level_source: dali2rust_contracts::msg::LevelSource::Told,
             },
         ),
     );
@@ -273,6 +274,7 @@ fn scene_recalls_and_colour_only_commands_never_arm_a_tile() {
                 source: dali2rust_contracts::msg::RuntimeSource::Api,
                 applied_at_mono_ms: 2_600,
                 hold_hcl: true,
+                level_source: dali2rust_contracts::msg::LevelSource::Told,
             },
         ),
     );
@@ -297,6 +299,7 @@ fn scene_recalls_and_colour_only_commands_never_arm_a_tile() {
                 source: dali2rust_contracts::msg::RuntimeSource::Api,
                 applied_at_mono_ms: 2_700,
                 hold_hcl: true,
+                level_source: dali2rust_contracts::msg::LevelSource::Told,
             },
         ),
     );

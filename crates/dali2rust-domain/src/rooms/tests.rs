@@ -23,6 +23,7 @@ fn world(groups: &[(u8, u64)]) -> RoomLamps {
     let mut adapter = AdapterLamps { known: u64::MAX, ..AdapterLamps::default() };
     for (group, members) in groups {
         adapter.groups[usize::from(*group)] = *members;
+        adapter.in_effect[usize::from(*group)] = *members;
     }
     RoomLamps { adapters: vec![adapter] }
 }

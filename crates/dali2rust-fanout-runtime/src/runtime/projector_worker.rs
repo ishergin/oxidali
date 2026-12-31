@@ -11,11 +11,11 @@ use dali2rust_contracts::msg::{
     BusCommandPayload, BusEventPayload, ColorFamily, ColorMode, DaliAttributeReadChunk,
     DaliAttributeReadOutcomesEvent, DaliLevelTransitionAppliedEvent, DaliObservedFrameEvent,
     DaliSceneRecalledEvent, DaliSceneTargetState, DaliTargetScope, DaliTargetStateAppliedEvent,
-    IdSet, LastDapcSource, LevelTransition, LightSetpoint, ObservedKind, Origin, PowerState,
+    IdSet, LastDapcSource, LevelSource, LevelTransition, LightSetpoint, ObservedKind, Origin, PowerState,
     RegistryLevelTransitionCommand, RegistryRuntimeUpdateCommand,
     RuntimeObservation, RuntimeRegistryUpdateEntry, RuntimeSource,
 };
-use dali2rust_contracts::{rule_depth_behind, rules_echo_correlation, CORRELATION_NONE, SOURCE_ID_UNSPECIFIED};
+use dali2rust_contracts::{mass_correlation, CORRELATION_NONE, SOURCE_ID_UNSPECIFIED};
 use dali2rust_domain::registry::{ProjectorReadPort, VirtualLampCapabilityView};
 
 #[derive(Debug, Default)]
@@ -412,10 +412,6 @@ fn product_last_dapc(dapc: bool, mass: bool) -> Option<LastDapcSource> {
     }
 }
 
-fn mass_correlation(source: RuntimeSource, command: u64) -> u64 {
-    rule_depth_behind(source, command).map_or(CORRELATION_NONE, rules_echo_correlation)
-}
-
 fn handle_target_state_applied(
     publisher: &BusPublisher,
     bus_id: BusId,
@@ -427,22 +423,12 @@ fn handle_target_state_applied(
     let now = dali2rust_bsp::unix_clock::unix_wall_clock_millis();
     match body.scope {
         DaliTargetScope::Short | DaliTargetScope::VirtualLamp => {
-            publish_applied_direct(publisher, bus_id, counters, corr, body, now);
+            let setpoint = told_to_the_lamp(read_port, body);
+            publish_applied_direct(publisher, bus_id, counters, corr, (body, setpoint), now);
         }
+        DaliTargetScope::Group | DaliTargetScope::Broadcast if body.level_source == LevelSource::EachLampItsOwn => {}
         DaliTargetScope::Group | DaliTargetScope::Broadcast => {
-            expand_mass(publisher, bus_id, read_port, counters, MassExpansion {
-                registry_adapter_id: body.registry_adapter_id,
-                scope: body.scope,
-                group_id: body.group_id,
-                setpoint: &body.setpoint,
-                unknown_color_family: ColorFamily::None,
-                source: body.source,
-                hold_hcl: body.hold_hcl,
-                correlation_id: mass_correlation(body.source, corr),
-                last_dapc_source: product_last_dapc(body.dapc_applied, true),
-                last_seen_ms: now,
-                observed_at_mono_ms: Some(body.applied_at_mono_ms),
-            });
+            expand_mass(publisher, bus_id, read_port, counters, told_to_all(corr, body, now));
         }
         DaliTargetScope::AddressRange => {
             counters.note_ignored(IgnoredCause::Unresolved);
@@ -450,12 +436,21 @@ fn handle_target_state_applied(
     }
 }
 
+fn told_to_the_lamp(read_port: &dyn ProjectorReadPort, body: &DaliTargetStateAppliedEvent) -> LightSetpoint {
+    if body.level_source != LevelSource::EachLampItsOwn {
+        return body.setpoint.clone();
+    }
+    let Some(id) = body.virtual_lamp_id else { return LightSetpoint { color: None, ..body.setpoint.clone() } };
+    let lamp = read_port.virtual_lamp_capability_view(body.registry_adapter_id, id);
+    filter_setpoint_for_capabilities(&body.setpoint, &lamp, ColorFamily::None)
+}
+
 fn publish_applied_direct(
     publisher: &BusPublisher,
     bus_id: BusId,
     counters: &Arc<ProjectorCounters>,
     corr: u64,
-    body: &DaliTargetStateAppliedEvent,
+    (body, setpoint): (&DaliTargetStateAppliedEvent, LightSetpoint),
     now: u64,
 ) {
     publish_fact(
@@ -466,7 +461,7 @@ fn publish_applied_direct(
             registry_adapter_id: body.registry_adapter_id,
             virtual_lamps: IdSet::from(body.virtual_lamp_id),
             short_address: body.short_address,
-            setpoint: body.setpoint.clone(),
+            setpoint,
             observation: RuntimeObservation::timestamped(body.source, now),
             last_dapc_source: product_last_dapc(body.dapc_applied, false),
             source: body.source,
@@ -489,6 +484,22 @@ struct MassExpansion<'a> {
     last_dapc_source: Option<LastDapcSource>,
     last_seen_ms: u64,
     observed_at_mono_ms: Option<u32>,
+}
+
+fn told_to_all(corr: u64, body: &DaliTargetStateAppliedEvent, now: u64) -> MassExpansion<'_> {
+    MassExpansion {
+        registry_adapter_id: body.registry_adapter_id,
+        scope: body.scope,
+        group_id: body.group_id,
+        setpoint: &body.setpoint,
+        unknown_color_family: ColorFamily::None,
+        source: body.source,
+        hold_hcl: body.hold_hcl,
+        correlation_id: mass_correlation(body.source, corr),
+        last_dapc_source: product_last_dapc(body.dapc_applied, true),
+        last_seen_ms: now,
+        observed_at_mono_ms: Some(body.applied_at_mono_ms),
+    }
 }
 
 #[derive(Default)]

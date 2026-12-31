@@ -6,7 +6,7 @@ use dali2rust_bus::{BusChannel, BusConfig, BusFrame, BusHost, BusPublisher, BusS
 use dali2rust_contracts::bus::{command_envelope, event_envelope};
 use dali2rust_contracts::msg::{
     fixed_text_32, BusCommandPayload, DeliveryStatus, ErrorCode, RegistrySliceReloadedEvent, RoomCommitCommand,
-    RoomDeleteCommand, RoomStageCommand,
+    RoomDeleteCommand, RoomLightCommand, RoomStageCommand, RoomVerb,
 };
 use dali2rust_contracts::{CORRELATION_NONE, SOURCE_ID_UNSPECIFIED};
 use dali2rust_domain::rooms::{
@@ -265,6 +265,20 @@ fn a_table_that_cannot_be_read_refuses_writes_until_it_is_read() {
     wait_until(|| bench.held(HALL).is_some(), DEADLINE);
     assert_eq!((bench.held(HALL), bench.trouble()), (Some(hall), None));
     bench.save(KITCHEN, &room_with("Kitchen", &[1])).expect("saved");
+}
+
+#[test]
+fn a_busy_bus_does_not_put_off_the_next_reading_of_the_table() {
+    let slices = Arc::new(UnreadableSlices::default());
+    Bench::over(Arc::clone(&slices) as _).save(HALL, &room_with("Hall", &[0])).expect("saved");
+    slices.fail_reads_of(SliceKey::Rooms);
+    let bench = Bench::over(Arc::clone(&slices) as _);
+    slices.read_everything();
+    let is_read_under_traffic = || {
+        bench.send(CORRELATION_NONE, RoomLightCommand { room_id: KITCHEN, verb: RoomVerb::On });
+        bench.held(HALL).is_some()
+    };
+    wait_until(is_read_under_traffic, DEADLINE);
 }
 
 #[test]

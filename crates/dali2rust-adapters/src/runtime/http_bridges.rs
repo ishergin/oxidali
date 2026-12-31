@@ -37,7 +37,8 @@ use dali2rust_domain::registry::{
     VirtualLampReadPort, VirtualLampView,
 };
 use dali2rust_domain::rooms::{
-    LampSet, RoomLampsReadPort, RoomSightReadPort, RoomsReadPort, Sight, TableLight, TableLightReadPort,
+    LampSet, RoomLampsReadPort, RoomSightReadPort, RoomsReadPort, RoomsTrouble, Sight, SwitchOn, TableLight,
+    TableLightReadPort, ToldLight,
 };
 use dali2rust_platform::liveness::monotonic_ms;
 use dali2rust_views::http::cluster_parts_state::{
@@ -108,7 +109,7 @@ use dali2rust_cluster_runtime::{
     own_standing, BlockState, ClusterCounters, ClusterPresenceReadPort, HomeReads, IgnoredView, NodeView, OwnStatus,
     RecordStanding,
 };
-use dali2rust_contracts::msg::{ClusterChannelKind, ClusterRecordKind, ClusterRecordRef, DaliSetTargetStateCommand};
+use dali2rust_contracts::msg::{ClusterChannelKind, ClusterRecordKind, ClusterRecordRef};
 use dali2rust_domain::registry::{
     cluster_node_of, AdapterReadPort, ClusterCopyReadPort, ClusterPartKeys, ClusterPartReadPort, ClusterRecordNumbers,
     ClusterRecordReadPort, ClusterRecordView, ClusterSettingsReadPort, ClusterSwitchReadPort, ClusterSwitchView, ClusterWire,
@@ -1579,6 +1580,9 @@ impl KeyActionsHttpState for KeyActionsBridge {
 
     fn room_action(&self, led: &KeyRoom) -> Result<KeyAction, NoRoomAction> {
         let table = self.rooms.rooms_table();
+        if table.trouble == Some(RoomsTrouble::Unreadable) {
+            return Err(NoRoomAction::Unreadable);
+        }
         let room = table.rooms.room(led.room_id).ok_or(NoRoomAction::Unknown)?;
         room.ordinary_action(led.verb).ok_or(NoRoomAction::NothingToDo)
     }
@@ -2744,13 +2748,13 @@ pub(crate) struct TableLightBridge {
 }
 
 impl TableLightReadPort for TableLightBridge {
-    fn light_of(&self, command: &DaliSetTargetStateCommand) -> TableLight {
+    fn light_of(&self, switch_on: SwitchOn, just_told: &[ToldLight]) -> TableLight {
         let table = self.rooms.rooms_table();
         if table.rooms.held().is_empty() {
             return TableLight::AsTold;
         }
-        let reached = self.registry.bound_lamps_reached_by(command);
-        table.rooms.light_of(&self.registry.room_lamps(), &reached, &self.registry.room_sight().lit)
+        let reached = self.registry.gear_reached_by((switch_on.adapter_id, switch_on.address), just_told);
+        table.rooms.light_of(&self.registry.room_lamps(), switch_on, &reached)
     }
 }
 
@@ -2783,6 +2787,10 @@ impl RoomSightReadPort for RoomSightBridge {
     fn channel(&self, number: u8) -> Option<ClusterRecordRef> {
         let view = ClusterView::read(self.info.as_ref());
         channel_reading(&view, number, ReadScope::Reachable).ok().map(|reading| reading.record)
+    }
+
+    fn is_the_wire_ours(&self) -> bool {
+        self.store.application_controller_active() && !self.store.controller_quiescent()
     }
 }
 

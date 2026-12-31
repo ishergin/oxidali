@@ -73,7 +73,7 @@ async fn when_another_master_darkens_the_line(world: &mut DaliWorld, first: u8, 
     wait_until(|| (first..=last).all(|lamp| is_dark(port, lamp)), SETTLE);
 }
 
-// RULE-136 WS-065 WS-066 MQTT-057 SYS-273 RULE-137
+// RULE-136 WS-065 WS-066 MQTT-057 SYS-273 RULE-137 ROOM-093
 #[when(regex = r"^another master sets the whole line to level (\d+)$")]
 async fn when_another_master_sets_the_line(world: &mut DaliWorld, level: u8) {
     foreign_dapc(world, BROADCAST_DAPC, level);

@@ -8,7 +8,7 @@ use dali2rust_contracts::msg::{
     BusHealthVerdict, ColorMode, ColorValue, DaliBusHealthProbedEvent, DaliDiscoveryProgressEvent,
     DaliInputEventObservedEvent, DaliObservedFrameEvent, DaliSceneRecalledEvent, DaliTargetScope,
     DaliTargetStateAppliedEvent, DeviceType, ObservedKind,
-    InputEventKind, IpAddressAssignedEvent, LightSetpoint, Origin, PowerState, RuntimeSource,
+    InputEventKind, IpAddressAssignedEvent, LevelSource, LightSetpoint, Origin, PowerState, RuntimeSource,
 };
 use dali2rust_display_runtime::{DisplaySample, DisplayView};
 use dali2rust_test_support::wait_until;
@@ -351,6 +351,7 @@ fn applied(source: RuntimeSource, level: Option<u8>, kelvin: Option<u16>) -> Dal
         source,
         applied_at_mono_ms: 0,
         hold_hcl: true,
+        level_source: LevelSource::Told,
     }
 }
 

@@ -10,10 +10,10 @@ use dali2rust_contracts::bus::{
 };
 use dali2rust_contracts::msg::DeliveryStatus;
 use dali2rust_contracts::msg::{
-    BusCommandPayload, CommandEnvelope, ConfirmationEnvelope, DaliProgramGroupMembershipCommand, DaliSetTargetStateCommand,
+    BusCommandPayload, CommandEnvelope, ConfirmationEnvelope, DaliProgramGroupMembershipCommand,
     DaliProgramTarget, DaliRecallLastActiveLevelCommand, DaliTargetScope, DiscoveryMode,
     ErrorCode, EventEnvelope, HclTargetScope, LightSetpoint, OperationWorkerSignal, Origin,
-    PowerState, RuntimeSource,
+    RuntimeSource,
 };
 use dali2rust_contracts::{is_cluster_repeat, SOURCE_ID_UNSPECIFIED};
 use dali2rust_domain::dali::commands::dali_command_from_wire;
@@ -24,7 +24,7 @@ use dali2rust_domain::dali::frame::{ForwardFrame, HoldCause};
 use dali2rust_domain::dali::pres::standard::StandardCommand;
 use dali2rust_domain::dali::types::DaliAddress;
 use dali2rust_domain::registry::RegistryReadPort;
-use dali2rust_domain::rooms::{NoTable, RoomLamp, TableLight, TableLightReadPort};
+use dali2rust_domain::rooms::{NoTable, TableLightReadPort};
 use dali2rust_platform::dali::WirePriority;
 
 use crate::runtime::config::DaliRuntimeConfig;
@@ -40,7 +40,8 @@ use crate::runtime::executor::bus_health::probe_bus_health;
 use crate::runtime::executor::group_presence::probe_group_presence;
 use crate::runtime::executor::{
     apply_broadcast_target_state, apply_group_target_state, apply_short_target_state,
-    apply_with_sequence_retry, AssertRgbwafControl, ColorWritePolicy, RepairAutoActivation,
+    apply_with_sequence_retry, ready_for_color, stage_color_on_all, switch_on_staged, unfinished, AssertRgbwafControl,
+    ColorWritePolicy, RepairAutoActivation, AUTO_ACTIVATION_UNRESTORED,
     commission_next_unaddressed_with_retry_budget, detect_device,
     change_short_address, discover_known_control_gear_with_retry_budget, identify_device,
     program_group_membership, replace_device, run_commissioning_step,
@@ -76,6 +77,7 @@ mod publish;
 mod scene;
 mod scheduling;
 mod stop_fade;
+mod table_light;
 mod target_address;
 mod target_state;
 mod wire;
@@ -115,6 +117,7 @@ use scheduling::run_command_loop;
 use lamp_power::handle_lamp_power_read;
 use stop_fade::handle_stop_fade;
 use level_transition::{handle_level_transition, LevelTransitionRequest};
+use table_light::JustTold;
 use target_state::handle_set_target_state;
 use wire::process_wire_payload;
 use write_attributes::handle_write_attributes;
@@ -216,6 +219,7 @@ struct WorkerEnv<'a> {
     correlation: &'a dali2rust_bus::CorrelationIdAllocator,
     firmware: &'a dyn FirmwareBlockReadPort,
     table: &'a dyn TableLightReadPort,
+    just_told: &'a JustTold,
     settings_stage: &'a button_settings::SettingsStage,
     identifications: &'a button_status::Identifications,
 }
@@ -321,7 +325,7 @@ dali2rust_contracts::dispatch_bus_commands! {
     DaliProgramSceneCommand(command) => handle_program_scene(controller, env, correlation_id, command),
     DaliRecallSceneCommand(command) => handle_recall_scene(
         controller,
-        read_port,
+        env,
         &scene::RecallOutcome {
             publisher,
             adapter_id,
@@ -331,15 +335,8 @@ dali2rust_contracts::dispatch_bus_commands! {
         },
         command,
     ),
-    DaliRecallLastActiveLevelCommand(command) => handle_recall_last_active_level(
-        controller,
-        publisher,
-        adapter_id,
-        correlation_id,
-        origin,
-        command,
-        counters,
-    ),
+    DaliRecallLastActiveLevelCommand(command) =>
+        handle_recall_last_active_level(controller, env, correlation_id, origin, command),
     DaliRecallLevelPresetCommand(command) =>
         handle_level_transition(controller, env, correlation_id, origin, &LevelTransitionRequest::from(command)),
     DaliDimCommand(command) =>

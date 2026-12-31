@@ -1,13 +1,15 @@
+use std::sync::atomic::Ordering;
 use std::sync::mpsc::RecvTimeoutError;
 use std::sync::Arc;
 use std::time::Duration;
 
+use dali2rust_bsp::slice_store_files::InMemorySliceStore;
 use dali2rust_bus::{BusChannel, BusConfig, BusFrame, BusHost, BusPublisher, BusSubscriberRx};
 use dali2rust_contracts::bus::{command_envelope, event_envelope};
 use dali2rust_contracts::msg::{
-    BusCommandPayload, BusEventPayload, ClusterAction, ClusterLightVerb, ClusterTarget, DaliInputEventObservedEvent,
-    DaliTargetScope, DimDirection, IdSet, InputEventKind, KeyAddress, KeyRoom, LevelTransition, LightSetpoint, Origin, PowerState,
-    RoomCommitCommand, RoomDeleteCommand, RoomLightCommand, RoomStageCommand, RoomVerb, RuntimeObservation, RuntimeSource, RuntimeStateChangedEvent,
+    BusCommandPayload, BusEventPayload, ClusterAction, ClusterLightVerb, ClusterTarget, CompactErrorPayload, DaliInputEventObservedEvent,
+    DaliTargetScope, DaliTargetStateFailedEvent, DimDirection, ErrorCode, IdSet, InputEventKind, KeyAddress, KeyRoom, LevelTransition, LightSetpoint, Origin, PowerState,
+    fixed_text_32, RegistrySliceReloadedEvent, RoomCommitCommand, RoomDeleteCommand, RoomKeyChoiceCommand, RoomLightCommand, RoomStageCommand, RoomVerb, RuntimeObservation, RuntimeSource, RuntimeStateChangedEvent,
     SetpointDimensions,
 };
 use dali2rust_contracts::{rules_chain_correlation, rules_chain_depth, CORRELATION_NONE, SOURCE_ID_UNSPECIFIED};
@@ -16,10 +18,11 @@ use dali2rust_domain::key_actions::KeyGesture;
 use dali2rust_domain::rooms::{
     room_bytes, room_chunks, AdapterLamps, LampSet, Room, RoomLamps, RoomLampsReadPort, RoomRow, RoomTarget, RoomsReadPort, Sight,
 };
+use dali2rust_platform::slice_store::{SliceKey, SliceStore};
 use dali2rust_rooms_runtime::{
     spawn_rooms_worker, RoomsStore, RoomsWorkerSeams, ROOMS_WORKER_HANDLED_COMMANDS, ROOMS_WORKER_HANDLED_EVENTS,
 };
-use dali2rust_test_support::{publish_queued, recv_command_matching, recv_confirmation_for, SettableClock};
+use dali2rust_test_support::{publish_queued, recv_command_matching, recv_confirmation_for, write_slice, SettableClock};
 use support::{RoomKeys, SeenLight};
 
 mod support;
@@ -34,6 +37,7 @@ const START: u64 = 10_000;
 const LEVEL: u8 = 200;
 const GROUP: u8 = 3;
 const CHANNEL: u8 = 7;
+const IDLE_LAMP: u8 = 63;
 const LIGHT_COMMANDS: &[&str] = &["DaliSetTargetStateCommand", "DaliDimCommand", "ClusterCommandCommand"];
 
 const TOGGLE: u8 = 1;
@@ -47,7 +51,8 @@ impl RoomLampsReadPort for Lamps {
     fn room_lamps(&self) -> RoomLamps {
         let mut lamps = AdapterLamps { known: u64::MAX, ..AdapterLamps::default() };
         lamps.groups[usize::from(GROUP)] = 0b1111 << 20;
-        RoomLamps { adapters: vec![lamps] }
+        lamps.in_effect = lamps.groups;
+        RoomLamps { adapters: vec![lamps; 2] }
     }
 }
 
@@ -58,6 +63,7 @@ struct Bench {
     seen: Arc<SeenLight>,
     keys: Arc<RoomKeys>,
     clock: Arc<SettableClock>,
+    slices: Arc<InMemorySliceStore>,
     commands: BusSubscriberRx,
     confirmations: BusSubscriberRx,
     next: u64,
@@ -80,7 +86,10 @@ fn lamps(ids: &[u8]) -> LampSet {
 }
 
 fn told(command: &BusCommandPayload) -> String {
-    let at = |scope, lamp: u8, group: u8| if scope == DaliTargetScope::Group { format!("group {group}") } else { lamp.to_string() };
+    let at = |adapter_id: u8, scope, lamp: u8, group: u8| {
+        let light = if scope == DaliTargetScope::Group { format!("group {group}") } else { lamp.to_string() };
+        if adapter_id == 0 { light } else { format!("{light} of adapter {adapter_id}") }
+    };
     let level = |setpoint: &LightSetpoint| match (setpoint.power, setpoint.level) {
         (PowerState::On, Some(level)) => format!("on {level}"),
         (PowerState::Off, None) => "off".to_owned(),
@@ -89,17 +98,20 @@ fn told(command: &BusCommandPayload) -> String {
     match command {
         BusCommandPayload::DaliSetTargetStateCommand(set) => {
             assert!(set.hold_hcl, "a schedule does not take the brightness back");
-            format!("{} {}", at(set.scope, set.virtual_lamp_id, set.group_id), level(&set.setpoint))
+            format!("{} {}", at(set.registry_adapter_id, set.scope, set.virtual_lamp_id, set.group_id), level(&set.setpoint))
         }
         BusCommandPayload::DaliDimCommand(dim) => {
+            assert!(dim.hold_hcl, "a schedule does not take the brightness back");
             let way = if dim.direction == DimDirection::Up { "up" } else { "down" };
-            format!("{} {way}", at(dim.scope, dim.virtual_lamp_id, dim.group_id))
+            format!("{} {way}", at(dim.registry_adapter_id, dim.scope, dim.virtual_lamp_id, dim.group_id))
         }
         BusCommandPayload::ClusterCommandCommand(sent) => {
+            assert!(sent.hold_hcl, "a schedule does not take the brightness back");
             let ClusterAction::Light { target: ClusterTarget::Channel(channel), verb } = &sent.action else { panic!("{sent:?}") };
             let verb = match verb {
                 ClusterLightVerb::Setpoint(setpoint) => level(setpoint),
                 ClusterLightVerb::Transition(LevelTransition::Up) => "up".to_owned(),
+                ClusterLightVerb::Transition(LevelTransition::Down) => "down".to_owned(),
                 other => panic!("{other:?}"),
             };
             format!("channel {} {verb}", channel.number)
@@ -117,9 +129,10 @@ impl Bench {
         let (store, seen, clock) = (Arc::new(RoomsStore::new()), Arc::new(SeenLight::default()), Arc::new(SettableClock::at(START)));
         let keys = Arc::new(RoomKeys::default());
         let light = support::light_of(Arc::clone(&keys), Arc::clone(&seen), Arc::clone(&clock) as _);
-        let seams = RoomsWorkerSeams { store: Arc::clone(&store), lamps: Arc::new(Lamps), slices: None, light };
+        let slices = Arc::new(InMemorySliceStore::new());
+        let seams = RoomsWorkerSeams { store: Arc::clone(&store), lamps: Arc::new(Lamps), slices: Some(Arc::clone(&slices) as _), light };
         let _worker = spawn_rooms_worker(rx, publisher.clone(), seams);
-        let mut bench = Self { _host: host, publisher, store, seen, keys, clock, commands, confirmations, next: 1 };
+        let mut bench = Self { _host: host, publisher, store, seen, keys, clock, slices, commands, confirmations, next: 1 };
         for (id, room) in rooms {
             bench.save(*id, room);
         }
@@ -197,6 +210,22 @@ impl Bench {
 
     fn at(&self, after_ms: u64) {
         self.clock.set(START + after_ms);
+        self.changed(IDLE_LAMP, RuntimeSource::Rooms, SetpointDimensions::default());
+    }
+
+    fn holds_the_wire(&self, is_ours: bool) {
+        self.seen.is_passive.store(!is_ours, Ordering::Relaxed);
+    }
+
+    fn failed(&self, scope: DaliTargetScope, number: u8) {
+        self.event(DaliTargetStateFailedEvent {
+            adapter_id: 0,
+            short_address: 0,
+            error: CompactErrorPayload::new(ErrorCode::ExecutionFailed, "execution_failed"),
+            scope,
+            group_id: (scope == DaliTargetScope::Group).then_some(number),
+            virtual_lamp_id: (scope == DaliTargetScope::VirtualLamp).then_some(number),
+        });
     }
 
     fn sees(&self, lit: &[u8], unknown: &[u8]) {
@@ -364,6 +393,17 @@ fn keys_that_only_light_and_only_put_out_do_not_turn_back() {
 }
 
 #[test]
+fn a_key_that_only_puts_out_tells_the_lamps_believed_dark_even_when_the_room_is_going_out() {
+    let bench = Bench::hall(PAUSE, &[lamp(1), lamp(2), lamp(3)]);
+    bench.sees(&[1, 2], &[]);
+    bench.press(TOGGLE);
+    bench.sent(&["2 off"]);
+    bench.press(ONLY_OFF);
+    bench.sent(&["1 off", "3 off", "2 off"]);
+    bench.sent_no_more();
+}
+
+#[test]
 fn an_unknown_lamp_is_dark_for_the_direction_and_goes_out_with_the_rest() {
     let bench = Bench::hall(0, &[lamp(1), lamp(2)]);
     bench.sees(&[], &[1, 2]);
@@ -420,13 +460,83 @@ fn a_hold_sends_no_more_than_the_line_carries() {
     bench.hold(ButtonEvent::LongPressStart);
     let dimmed: Vec<String> = (1..=10).map(|id| format!("{id} up")).collect();
     let dimmed: Vec<&str> = dimmed.iter().map(String::as_str).collect();
-    bench.sent(&dimmed);
+    bench.sent(&dimmed[..8]);
+    bench.sent_no_more();
+    bench.at(100);
+    bench.sent(&dimmed[8..]);
     bench.at(200);
     bench.hold(ButtonEvent::LongPressRepeat);
     bench.sent_no_more();
     bench.at(400);
     bench.hold(ButtonEvent::LongPressRepeat);
-    bench.sent(&dimmed);
+    bench.sent(&dimmed[..8]);
+    bench.press(ONLY_OFF);
+    bench.at(500);
+    bench.sent(&["10 off", "9 off", "8 off", "7 off", "6 off", "5 off", "4 off", "3 off"]);
+    bench.at(600);
+    bench.sent(&["2 off", "1 off"]);
+    bench.sent_no_more();
+}
+
+#[test]
+fn a_hold_whose_beginning_was_lost_begins_with_its_first_repeat() {
+    let bench = Bench::hall(PAUSE, &[lamp(1), lamp(2)]);
+    bench.hold(ButtonEvent::LongPressRepeat);
+    bench.sent(&["1 on 200", "2 on 200"]);
+    bench.hold(ButtonEvent::LongPressStop);
+    bench.at(200);
+    bench.hold(ButtonEvent::LongPressRepeat);
+    bench.sent(&["1 down", "2 down"]);
+    bench.at(400);
+    bench.hold(ButtonEvent::LongPressRepeat);
+    bench.sent(&["1 down", "2 down"]);
+    bench.sees(&[1, 2], &[]);
+    bench.at(4_000);
+    bench.hold(ButtonEvent::LongPressRepeat);
+    bench.sent(&["1 up", "2 up"]);
+}
+
+#[test]
+fn a_lamp_the_line_never_told_is_seen_as_it_is_and_the_next_press_tries_again() {
+    let bench = Bench::hall(0, &[lamp(1)]);
+    bench.press(TOGGLE);
+    bench.sent(&["1 on 200"]);
+    bench.failed(DaliTargetScope::VirtualLamp, 1);
+    bench.press(TOGGLE);
+    bench.sent(&["1 on 200"]);
+    bench.failed(DaliTargetScope::VirtualLamp, 2);
+    bench.press(TOGGLE);
+    bench.sent(&["1 off"]);
+}
+
+#[test]
+fn a_group_the_line_never_told_is_tried_again_too() {
+    let bench = Bench::hall(0, &[RoomTarget::Group { adapter_id: 0, id: GROUP }]);
+    bench.press(TOGGLE);
+    bench.sent(&["group 3 on 200"]);
+    bench.failed(DaliTargetScope::Group, GROUP);
+    bench.press(TOGGLE);
+    bench.sent(&["group 3 on 200"]);
+}
+
+#[test]
+fn a_controller_that_lost_the_wire_leaves_the_room_where_it_is() {
+    let bench = Bench::hall(PAUSE, &[lamp(1), lamp(2)]);
+    bench.press(TOGGLE);
+    bench.sent(&["1 on 200"]);
+    bench.holds_the_wire(false);
+    bench.at(500);
+    bench.press(ONLY_ON);
+    bench.hold(ButtonEvent::LongPressStart);
+    bench.at(2_500);
+    bench.sent_no_more();
+    bench.holds_the_wire(true);
+    bench.hold(ButtonEvent::LongPressRepeat);
+    bench.sent(&["1 on 200", "2 on 200"]);
+    bench.at(60_000);
+    bench.sent_no_more();
+    bench.press(ONLY_ON);
+    bench.sent(&["1 on 200"]);
 }
 
 #[test]
@@ -455,8 +565,36 @@ fn a_group_and_a_channel_take_one_command_each() {
     bench.at(200);
     bench.hold(ButtonEvent::LongPressStart);
     bench.sent(&["group 3 up", "channel 7 up"]);
+    bench.at(400);
+    bench.hold(ButtonEvent::LongPressStart);
+    bench.sent(&["group 3 down", "channel 7 down"]);
     bench.press(TOGGLE);
     bench.sent(&["channel 7 off", "group 3 off"]);
+}
+
+#[test]
+fn a_lamp_of_another_adapter_is_told_at_its_own() {
+    let far = [RoomTarget::Lamp { adapter_id: 1, id: 1 }, RoomTarget::Group { adapter_id: 1, id: GROUP }];
+    let bench = Bench::hall(0, &[lamp(1), far[0], far[1]]);
+    bench.press(TOGGLE);
+    bench.sent(&["1 on 200", "1 of adapter 1 on 200", "group 3 of adapter 1 on 200"]);
+    bench.at(200);
+    bench.hold(ButtonEvent::LongPressStart);
+    bench.sent(&["1 up", "1 of adapter 1 up", "group 3 of adapter 1 up"]);
+}
+
+#[test]
+fn a_key_pressed_while_a_page_waits_for_it_does_nothing_until_the_wait_is_over() {
+    let mut bench = Bench::hall(0, &[lamp(1)]);
+    bench.send(RoomKeyChoiceCommand { seconds: 5 });
+    bench.done();
+    bench.press(TOGGLE);
+    bench.at(4_999);
+    bench.press(TOGGLE);
+    bench.sent_no_more();
+    bench.at(5_000);
+    bench.press(TOGGLE);
+    bench.sent(&["1 on 200"]);
 }
 
 #[test]
@@ -465,6 +603,19 @@ fn a_press_left_to_the_other_controller_does_nothing() {
     bench.heard(TOGGLE, ButtonEvent::ShortPress, true);
     bench.heard(TOGGLE, ButtonEvent::DoublePress, false);
     bench.press(TOGGLE + 10);
+    bench.sent_no_more();
+}
+
+#[test]
+fn a_room_an_import_took_away_stops_where_it_is() {
+    let mut bench = Bench::with(&[(BATH, room_of("Bath", 0, &[lamp(8)]))]);
+    let imported = bench.slices.load(SliceKey::Rooms).expect("stored");
+    bench.save(HALL, &room_of("Hall", PAUSE, &[lamp(1), lamp(2)]));
+    bench.press(TOGGLE);
+    bench.sent(&["1 on 200"]);
+    write_slice(bench.slices.as_ref(), SliceKey::Rooms, &imported);
+    bench.event(RegistrySliceReloadedEvent { slice_name: fixed_text_32("rooms") });
+    bench.at(1_000);
     bench.sent_no_more();
 }
 
@@ -480,6 +631,37 @@ fn a_table_saved_between_two_presses_is_the_one_that_acts() {
     bench.save(HALL, &dimmer);
     bench.press(TOGGLE);
     bench.sent(&["1 on 40"]);
+}
+
+#[test]
+fn a_room_whose_light_is_edited_on_the_way_stops_there() {
+    let (hall, bath) = (room_of("Hall", PAUSE, &[lamp(1), lamp(2), lamp(3)]), room_of("Bath", 0, &[lamp(8)]));
+    let mut bench = Bench::with(&[(HALL, hall.clone()), (BATH, bath)]);
+    bench.press(TOGGLE);
+    bench.sent(&["1 on 200"]);
+    bench.save(HALL, &Room { name: "Corridor".into(), ..hall.clone() });
+    bench.save(BATH, &room_of("Bath", 0, &[lamp(9)]));
+    bench.at(1_000);
+    bench.sent(&["2 on 200"]);
+    bench.save(HALL, &room_of("Hall", PAUSE, &[lamp(1), lamp(2)]));
+    bench.at(2_000);
+    bench.sent_no_more();
+    bench.press(ONLY_ON);
+    bench.sent(&["2 on 200", "1 on 200"]);
+}
+
+#[test]
+fn the_steps_of_a_hold_wait_for_no_room_that_was_edited() {
+    let many: Vec<RoomTarget> = (1..=10).map(lamp).collect();
+    let mut bench = Bench::hall(0, &many);
+    bench.sees(&(1..=10).collect::<Vec<u8>>(), &[]);
+    bench.hold(ButtonEvent::LongPressStart);
+    for id in 1..=8 {
+        bench.sent(&[&format!("{id} up")]);
+    }
+    bench.save(HALL, &room_of("Hall", 0, &many[..9]));
+    bench.at(500);
+    bench.sent_no_more();
 }
 
 #[test]

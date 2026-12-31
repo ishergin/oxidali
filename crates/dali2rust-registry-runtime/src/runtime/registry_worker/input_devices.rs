@@ -69,7 +69,9 @@ pub(super) fn handle_key_indicator_commit(ctx: &CommandCtx<'_>, body: &KeyIndica
 }
 
 pub(super) fn handle_room_keys_forget(ctx: &CommandCtx<'_>, body: &RoomKeysForgetCommand) {
-    ctx.store.forget_room_keys(body.room_id);
+    for device in ctx.store.forget_room_keys(body.room_id) {
+        crate::runtime::registry::publish::publish_key_actions_changed(ctx.publisher, ctx.corr, device);
+    }
     ctx.confirm_ok();
 }
 

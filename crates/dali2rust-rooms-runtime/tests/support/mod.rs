@@ -1,3 +1,4 @@
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use dali2rust_bus::{BusId, CorrelationIdAllocator};
@@ -11,6 +12,7 @@ use dali2rust_rooms_runtime::RoomLightSeams;
 pub struct SeenLight {
     pub sight: Mutex<Sight>,
     pub fade_ms: Mutex<u32>,
+    pub is_passive: AtomicBool,
 }
 
 impl RoomSightReadPort for SeenLight {
@@ -24,6 +26,10 @@ impl RoomSightReadPort for SeenLight {
 
     fn channel(&self, number: u8) -> Option<ClusterRecordRef> {
         Some(ClusterRecordRef { number, mark: ClusterBirthMark { generation: 1, nonce: 1 } })
+    }
+
+    fn is_the_wire_ours(&self) -> bool {
+        !self.is_passive.load(Ordering::Relaxed)
     }
 }
 

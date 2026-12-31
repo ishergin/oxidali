@@ -16,9 +16,11 @@ pub fn takes_a_room(gesture: KeyGesture, room: &KeyRoom) -> bool {
 
 #[must_use]
 pub fn is_pressed_by((key, room): (&KeyAddress, &KeyRoom), device: (u8, u8), instance_number: u8, event: ButtonEvent) -> bool {
+    let is_held = is_for_a_hold(room.verb);
     let gesture = KeyGesture::from_code(key.gesture);
     let here = key.device() == device && key.instance_number == instance_number;
-    here && gesture.is_some_and(|gesture| gesture.made_by(is_for_a_hold(room.verb)).any(|made| made == event))
+    let is_made = |gesture: KeyGesture| gesture.made_by(is_held).any(|made| made == event) || is_held && event == ButtonEvent::LongPressStop;
+    here && gesture.is_some_and(is_made)
 }
 
 #[cfg(test)]
@@ -57,6 +59,8 @@ mod tests {
         assert!(hears(ButtonEvent::LongPressStart, RoomVerb::DimAlternate, ButtonEvent::LongPressStart));
         assert!(hears(ButtonEvent::LongPressStart, RoomVerb::DimAlternate, ButtonEvent::LongPressRepeat));
         assert!(!hears(ButtonEvent::LongPressStart, RoomVerb::On, ButtonEvent::LongPressRepeat));
+        assert!(hears(ButtonEvent::LongPressStart, RoomVerb::DimAlternate, ButtonEvent::LongPressStop));
+        assert!(!hears(ButtonEvent::LongPressStart, RoomVerb::On, ButtonEvent::LongPressStop));
         assert!(
             hears(ButtonEvent::Press, RoomVerb::Toggle, ButtonEvent::DoublePress),
             "IEC 62386-301 tells the second press as a double one"

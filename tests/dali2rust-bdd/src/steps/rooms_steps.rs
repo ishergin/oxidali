@@ -99,7 +99,7 @@ async fn lamps_exist(world: &mut DaliWorld, first: u8, last: u8) {
 }
 
 // ROOM-002 ROOM-003 ROOM-004 ROOM-005 ROOM-009 ROOM-010 ROOM-011 ROOM-012 ROOM-013 ROOM-014 ROOM-015 ROOM-020 ROOM-021 ROOM-022 ROOM-023 ROOM-024
-// ROOM-025 ROOM-027 ROOM-016 ROOM-017 ROOM-026 ROOM-030 ROOM-031 ROOM-032 ROOM-033 ROOM-034 ROOM-035 ROOM-036 ROOM-037 ROOM-038 ROOM-039 ROOM-040 ROOM-041 ROOM-042 ROOM-043 ROOM-044 ROOM-045 ROOM-046 ROOM-047 ROOM-048 ROOM-049 ROOM-060 ROOM-061 ROOM-062 ROOM-063 ROOM-064 ROOM-065 ROOM-067 ROOM-068 ROOM-080 ROOM-081 ROOM-082 ROOM-083 ROOM-084 ROOM-085 ROOM-090 ROOM-091
+// ROOM-025 ROOM-027 ROOM-016 ROOM-017 ROOM-026 ROOM-030 ROOM-031 ROOM-032 ROOM-033 ROOM-034 ROOM-035 ROOM-036 ROOM-037 ROOM-038 ROOM-039 ROOM-040 ROOM-041 ROOM-042 ROOM-043 ROOM-044 ROOM-045 ROOM-046 ROOM-047 ROOM-048 ROOM-049 ROOM-060 ROOM-061 ROOM-062 ROOM-063 ROOM-064 ROOM-065 ROOM-067 ROOM-068 ROOM-080 ROOM-081 ROOM-082 ROOM-083 ROOM-084 ROOM-085 ROOM-090 ROOM-091 ROOM-055 ROOM-050 ROOM-051 ROOM-052 ROOM-053 ROOM-054 ROOM-069 ROOM-070 ROOM-086 ROOM-087 ROOM-088 ROOM-089 ROOM-092 ROOM-093 ROOM-094 ROOM-056 ROOM-095
 #[given(regex = r#"^room (\d+) "([^"]+)" is lit by$"#)]
 #[when(regex = r#"^room (\d+) "([^"]+)" is lit by$"#)]
 async fn a_room_is_saved(world: &mut DaliWorld, room: u8, name: String, step: &Step) {
@@ -111,7 +111,7 @@ async fn a_room_is_saved(world: &mut DaliWorld, room: u8, name: String, step: &S
     assert_eq!(last_json(world)["name"], name, "{}", last_json(world));
 }
 
-// ROOM-047
+// ROOM-047 ROOM-056
 #[when(regex = r"^room (\d+) is now lit by$")]
 async fn the_table_changes(world: &mut DaliWorld, room: u8, step: &Step) {
     let mut told = read(world, &path(room));
@@ -260,7 +260,7 @@ async fn the_rooms_are(world: &mut DaliWorld, expected: String) {
     assert_eq!(named_rooms(&read(world, ROOMS)), expected);
 }
 
-// ROOM-020 ROOM-021 ROOM-023 ROOM-025 ROOM-027
+// ROOM-020 ROOM-021 ROOM-023 ROOM-025 ROOM-027 ROOM-049
 #[then(regex = r#"^the rooms should eventually be "([^"]*)"$"#)]
 async fn the_rooms_become(world: &mut DaliWorld, expected: String) {
     let port = world.server_port();

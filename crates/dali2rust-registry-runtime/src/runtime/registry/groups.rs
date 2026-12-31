@@ -42,7 +42,7 @@ pub(super) const fn group_bit(group_id: u8) -> u16 {
     1u16 << group_id
 }
 
-fn mask_has_group(mask: u16, group_id: u8) -> bool {
+pub(super) fn mask_has_group(mask: u16, group_id: u8) -> bool {
     mask & group_bit(group_id) != 0
 }
 
@@ -72,7 +72,7 @@ fn binding(inner: &Inner, adapter_id: u8, lamp: u8) -> Option<u8> {
     inner.lamps.get(&(adapter_id, lamp)).and_then(|vl| vl.binding_short)
 }
 
-fn membership(device: &PhysicalDeviceRecord) -> u16 {
+pub(super) fn membership(device: &PhysicalDeviceRecord) -> u16 {
     device.attributes.groups.membership.as_ref().map_or(0, |obs| obs.value)
 }
 
