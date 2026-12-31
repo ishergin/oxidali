@@ -10,7 +10,7 @@ import { errorMessage } from '../toast'
 import { Shape } from './button-keys'
 import { stored } from './key-editor'
 import { Select } from './key-fields'
-import { type RoomChoice, type Way, roomChoicesFor, wayOf } from './key-form'
+import { type RoomChoice, type Way, roomChoicesFor, verbFor, wayOf } from './key-form'
 import type { Lights } from './key-names'
 import { ROOM_TEXT, gestureOf, rulesText } from './key-view'
 import { type DeviceLink, busy, calledBy, choiceToOffer, devicesInRoom, emptyText, lowerFirst, roomBody, takenText, verbToOffer, waysOf } from './room-keys-view'
@@ -201,7 +201,7 @@ function ChosenKey({ room, place, wall, lights, changed, done, close }: Adding &
   const taken = takenText(row, room.id, lights.names) ?? (found ? 'something else' : null)
   const led = row?.room?.room_id === room.id ? row.room.verb : null
   const choice = picked ?? choiceToOffer(gesture, led)
-  const verb = choice === 'room' ? (asked ?? verbToOffer(room, led)) : choice === 'room_dim' ? 'dim' : choice
+  const verb = choice === 'room' ? (asked ?? verbToOffer(room, led)) : verbFor(choice, undefined)
   const title = cells?.find((cell) => cell.instance === instance)?.title ?? `Button ${instance}`
   const save = async () => {
     setSaving(true)

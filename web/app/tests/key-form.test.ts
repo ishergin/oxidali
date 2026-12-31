@@ -4,8 +4,10 @@ import test from 'node:test'
 import type { ButtonDeed, ButtonStep, KeyAction, KeyRow } from '../src/api/types.js'
 import {
   actionOf,
+  choiceOf,
   choicesFor,
   deedChoice,
+  deedChoicesFor,
   deedFor,
   deedProblem,
   draftOf,
@@ -78,8 +80,65 @@ test('all lamps of a scene do not pass to an action that would switch them', () 
 })
 
 test('dimming is offered only for a hold', () => {
-  const offered = (gesture: string) => choicesFor(gesture).some(([kind]) => kind === 'dim')
-  assert.deepEqual([offered('short_press'), offered('long_press_start')], [false, true])
+  const dims = ['dim_up', 'dim_down', 'dim']
+  const offered = (gesture: string) => choicesFor(gesture).flatMap(([kind]) => (dims.includes(kind) ? [kind] : []))
+  assert.deepEqual([offered('short_press'), offered('long_press_start')], [[], dims])
+  const alone = (gesture: string) => deedChoicesFor(gesture).flatMap(([kind]) => (dims.includes(kind) ? [kind] : []))
+  assert.deepEqual([alone('short_press'), alone('long_press_start')], [[], dims])
+})
+
+test('the action that goes by the clock is named only where a key has it', () => {
+  const named = (...held: ('night' | 'toggle')[]) => choicesFor('short_press', held).some(([kind]) => kind === 'night')
+  assert.deepEqual([named(), named('toggle'), named('toggle', 'night')], [false, false, true])
+})
+
+test('lamps are dimmed one way by a repeated list, and the form reads it back', () => {
+  const lamps = [everything, { scope: 'group', adapter_id: 0, id: 3 }] as const
+  const up = actionOf('dim_up', { kind: 'off', targets: [...lamps] })
+  assert.deepEqual(up, {
+    kind: 'commands',
+    depends_on: lamps[0],
+    lit: lamps.map((target) => ({ command: 'up', target })),
+    dark: lamps.map((target) => ({ command: 'on_and_step_up', target })),
+    repeats: true,
+  })
+  const down = actionOf('dim_down', up)
+  assert.deepEqual(down, { kind: 'commands', depends_on: null, lit: lamps.map((target) => ({ command: 'down', target })), dark: [], repeats: true })
+  assert.deepEqual([up, down, actionOf('off', down)].map(choiceOf), ['dim_up', 'dim_down', 'off'])
+  assert.deepEqual(actionOf('off', down), { kind: 'off', targets: lamps }, 'the lamps are kept')
+  assert.equal(actionOf('commands', up), up, 'and its commands can be written further by hand')
+  assert.equal(problemOf(actionOf('dim_up', null)), 'Pick a lamp.')
+  assert.equal(choiceOf(actionOf('dim_up', null)), 'dim_up')
+})
+
+test('a list that is not exactly the one-way dimming stays a list of commands', () => {
+  const up = actionOf('dim_up', { kind: 'off', targets: [everything] }) as Extract<KeyAction, { kind: 'commands' }>
+  const others: KeyAction[] = [
+    { ...up, repeats: false },
+    { ...up, dark: [] },
+    { ...up, depends_on: null },
+    { ...up, lit: [...up.lit, { command: 'down', target: everything }] },
+    { ...up, dark: [{ command: 'last_active', target: everything }] },
+    { ...up, depends_on: null, lit: [{ command: 'down', target: everything }, { command: 'down', target: everything }], dark: [] },
+  ]
+  assert.deepEqual(others.map(choiceOf), others.map(() => 'commands'))
+})
+
+test('the lamps a list names are kept by the action that takes its place, each once and no more than a key holds', () => {
+  const lamp = (id: number) => ({ scope: 'virtual_lamp', adapter_id: 0, id }) as const
+  const list = (lit: number[], dark: number[]): KeyAction => ({
+    kind: 'commands',
+    depends_on: null,
+    lit: lit.map((id) => ({ command: 'on_and_step_up', target: lamp(id) })),
+    dark: [{ command: 'pause', pause_ms: 100 }, ...dark.map((id) => ({ command: 'off', target: lamp(id) }))],
+    repeats: true,
+  })
+  assert.deepEqual(actionOf('off', list([1, 2], [2, 3])), { kind: 'off', targets: [lamp(1), lamp(2), lamp(3)] })
+  assert.equal(choiceOf(actionOf('dim_up', list([1], []))), 'dim_up')
+  assert.deepEqual(actionOf('off', list([1, 2, 3, 4, 5], [6, 7, 8, 9])), { kind: 'off', targets: [1, 2, 3, 4, 5, 6, 7, 8].map(lamp) })
+  const own = (id: number) => ({ scope: 'short', address: id }) as const
+  const deed: ButtonDeed = { repeats: false, condition: { kind: 'always' }, lit: [{ command: 'max', target: own(1) }, { command: 'up', target: own(4) }], dark: [] }
+  assert.deepEqual(deedFor('off', deed)?.lit, [1, 4].map((id) => ({ command: 'off', target: own(id) })))
 })
 
 test('a form that says too little names what is missing', () => {
@@ -264,7 +323,7 @@ const ledByHall: KeyRow = { ...held, action: { kind: 'commands', depends_on: lam
 
 test('a room and its night are offered to a press, dimming to a hold, and nothing to a knob', () => {
   assert.deepEqual(roomChoicesFor('short_press', true).map(([choice]) => choice), ['room', 'good_night', 'good_morning'])
-  assert.deepEqual(roomChoicesFor('long_press_start', true).map(([choice]) => choice), ['room', 'room_dim', 'good_night', 'good_morning'])
+  assert.deepEqual(roomChoicesFor('long_press_start', true).map(([choice]) => choice), ['room', 'room_dim_up', 'room_dim_down', 'room_dim', 'good_night', 'good_morning'])
   assert.deepEqual(roomChoicesFor('long_press_start', false).map(([choice]) => choice), ['good_night', 'good_morning'], 'without a room only the house is left')
   assert.deepEqual(roomChoicesFor('turn', true), [])
 })
@@ -273,6 +332,11 @@ test('another way of a key keeps its room, and the first room is taken by a key 
   assert.deepEqual(roomFor('room', null, 4), { room_id: 4, verb: 'toggle' })
   assert.deepEqual(roomFor('room_dim', { room_id: 2, verb: 'on' }, 4), { room_id: 2, verb: 'dim' })
   assert.deepEqual(roomFor('room', { room_id: 2, verb: 'dim' }, 4), { room_id: 2, verb: 'toggle' })
+  for (const verb of ['dim_up', 'dim_down', 'dim'] as const) {
+    const choice = roomChoice({ room_id: 2, verb })
+    assert.deepEqual(roomFor(choice, { room_id: 2, verb: 'on' }, 4), { room_id: 2, verb }, 'the choice and the verb name each other')
+    assert.deepEqual(roomFor('room', { room_id: 2, verb }, 4), { room_id: 2, verb: 'toggle' })
+  }
   assert.deepEqual(roomFor('room', { room_id: 2, verb: 'off' }, 4), { room_id: 2, verb: 'off' })
   assert.deepEqual((['toggle', 'on', 'off', 'usual_on'] as const).map(wayOf), ['toggle', 'on', 'off', 'on'])
 })

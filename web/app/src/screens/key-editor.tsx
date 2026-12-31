@@ -8,6 +8,7 @@ import { handOffRule, keyRuleSkeleton } from '../rule-handoff'
 import { errorMessage, mutateBusy, notify, opCommitted, trackOp } from '../toast'
 import { Shape } from './button-keys'
 import { Chips, ColourPick, Field, KelvinOfMirek, Level, Num, OnePlace, type Place, Places, ScenePick, Select, Steps, YesNo } from './key-fields'
+import { type Dims, dimsTheRoom, oneWayAction, oneWayOf } from './key-dims'
 import {
   type Choice,
   type DeedChoice,
@@ -22,6 +23,7 @@ import {
   MAX_TARGETS,
   WAYS,
   actionOf,
+  choiceOf,
   choicesFor,
   deedChoice,
   deedChoicesFor,
@@ -219,19 +221,21 @@ function TimedOperands({ gesture, action, change, lights }: OperandsProps) {
   }
 }
 
-function LampsField({ action, change, lights }: { action: KeyAction; change: (action: KeyAction) => void; lights: Lights }) {
-  if (!('targets' in action)) return null
+function LampsField({ action, asList, change, lights }: { action: KeyAction; asList: boolean; change: (action: KeyAction) => void; lights: Lights }) {
+  const held = asList ? null : oneWayOf(action)
+  const targets = held ? held.targets : 'targets' in action ? action.targets : null
+  if (targets === null) return null
   const scenic = action.kind === 'scene' || action.kind === 'next_scene'
   const turnsAColour = action.kind === 'turn_temperature' || action.kind === 'turn_colour'
   return (
     <Field k="Lamps" hint={turnsAColour ? 'Lamps that cannot do it stay as they are.' : undefined}>
       <Places
         label="lamps"
-        values={action.targets}
+        values={targets}
         text={(target) => targetName(target, lights.names)}
         groups={scenic ? lights.forScenes : lights.forActions}
         most={action.kind === 'next_scene' ? 1 : MAX_TARGETS}
-        change={(targets) => change({ ...action, targets })}
+        change={(targets) => change(held ? oneWayAction(held.way, targets) : ({ ...action, targets } as KeyAction))}
       />
     </Field>
   )
@@ -261,11 +265,21 @@ function RulesNote({ place, row, acts }: { place: KeyPlace; row: KeyRow; acts: b
 
 type Does = Choice | RoomChoice | 'rule'
 
-const ROOM_CHOICES: ReadonlySet<Does> = new Set(['room', 'room_dim', 'good_night', 'good_morning'])
+const ROOM_CHOICES: ReadonlySet<Does> = new Set(['room', 'room_dim_up', 'room_dim_down', 'room_dim', 'good_night', 'good_morning'])
 const listed = <T extends Does>(choices: readonly (readonly [T, string])[]) => choices.map(([value, label]) => ({ value: value as Does, label }))
 
-function ActionPick({ gesture, draft, lights, pick }: { gesture: string; draft: KeyDraft; lights: Lights; pick: (does: Does) => void }) {
-  const does = draft.room ? roomChoice(draft.room) : (draft.action?.kind ?? 'none')
+interface ActionPickProps {
+  gesture: string
+  draft: KeyDraft
+  stored: KeyAction | null
+  asList: boolean
+  lights: Lights
+  pick: (does: Does) => void
+}
+
+function ActionPick({ gesture, draft, stored, asList, lights, pick }: ActionPickProps) {
+  const held = asList ? 'commands' : choiceOf(draft.action)
+  const does = draft.room ? roomChoice(draft.room) : held
   if (isTurn(gesture)) {
     return (
       <Field k="Changes">
@@ -277,7 +291,7 @@ function ActionPick({ gesture, draft, lights, pick }: { gesture: string; draft: 
   const rooms = isThereARoom || draft.room ? roomChoicesFor(gesture, isThereARoom) : []
   const groups = [
     { label: 'Room', options: listed(rooms) },
-    { label: 'Actions', options: listed(choicesFor(gesture)) },
+    { label: 'Actions', options: listed(choicesFor(gesture, [held, choiceOf(stored)])) },
     { label: 'Rules', options: listed([['rule', 'Rule as text…']]) },
   ]
   return (
@@ -310,6 +324,12 @@ const NIGHT_HINTS: Record<NightVerb, Record<Where, string>> = {
     house: 'Ends the night and switches nothing. Rooms whose night begins by itself keep it, and so do the rooms they take along.',
     room: 'Ends the night there and switches nothing. The rooms it takes along follow, unless the whole house is at night.',
   },
+}
+
+const DIM_HINTS: Record<Dims, string> = {
+  dim_up: 'Its lit lamps. In the dark, those of the column in force, from the minimum.',
+  dim_down: 'Its lit lamps, no lower than their minimum. Nothing goes out, and a dark room stays dark.',
+  dim: 'Its lit lamps. In the dark the whole room comes on first.',
 }
 
 const NO_ROOM_YET = 'There is no room yet'
@@ -348,15 +368,15 @@ function NightForm({ verb, ...props }: RoomFormProps & { verb: NightVerb }) {
 function RoomForm(props: RoomFormProps) {
   const { room, change } = props
   if (turnsTheNight(room.verb)) return <NightForm {...props} verb={room.verb} />
-  const dims = room.verb === 'dim'
+  const dims = dimsTheRoom(room.verb) ? DIM_HINTS[room.verb] : null
   const usual = room.verb === 'usual_on'
   const way = wayOf(room.verb)
   return (
     <>
-      <Field k="Room" hint={dims ? 'Its lit lamps. In the dark the whole room comes on first.' : undefined}>
+      <Field k="Room" hint={dims ?? undefined}>
         <RoomSelect {...props} />
       </Field>
-      {!dims && (
+      {dims === null && (
         <Field k="The key" hint={way === 'on' ? 'Only on, in a lit room: every lamp goes back to its level in the table.' : undefined}>
           <Chips
             label="The key"
@@ -367,7 +387,7 @@ function RoomForm(props: RoomFormProps) {
           />
         </Field>
       )}
-      {!dims && way !== 'off' && (
+      {dims === null && way !== 'off' && (
         <Field k="Light" hint={`${TAKEN_BY_THE_LIGHT}.`}>
           <Chips label="Light" choices={LIGHTS} on={usual ? 'usual' : 'either'} pick={(light) => change({ ...room, verb: light === 'usual' ? 'usual_on' : 'on' })} />
         </Field>
@@ -395,18 +415,22 @@ function ActionForm({
 }) {
   const { room } = draft
   const action = room ? null : draft.action
+  const stored = row?.action ?? null
+  const [chosenAsList, setAsList] = useState(() => choiceOf(draft.action) === 'commands')
+  const asList = chosenAsList && action?.kind === 'commands'
   const act = (next: KeyAction | null) => change({ ...draft, room: null, action: next })
   const pick = (does: Does) => {
     if (does === 'rule') return leave(() => writeRule(place, name))
     if (ROOM_CHOICES.has(does)) return change({ ...draft, action: null, room: roomFor(does as RoomChoice, room, lights.rooms[0]?.id) })
-    act(actionOf(does as Choice, action))
+    setAsList(does === 'commands')
+    act(does === 'night' && stored?.kind === does ? stored : actionOf(does as Choice, action))
   }
   return (
     <>
-      <ActionPick gesture={place.gesture} draft={draft} lights={lights} pick={pick} />
+      <ActionPick gesture={place.gesture} draft={draft} stored={stored} asList={asList} lights={lights} pick={pick} />
       {room && <RoomForm room={room} lights={lights} change={(next) => change({ ...draft, room: next })} />}
-      {action && <LampsField action={action} change={act} lights={lights} />}
-      {action && <Operands gesture={place.gesture} action={action} change={act} lights={lights} />}
+      {action && <LampsField action={action} asList={asList} change={act} lights={lights} />}
+      {action && (asList || oneWayOf(action) === null) && <Operands gesture={place.gesture} action={action} change={act} lights={lights} />}
       {hasWork(draft) && place.gesture === 'double_press' && (
         <div class="hintbox">
           A single press of this key then waits for a possible second one. The time is on{' '}
@@ -559,7 +583,7 @@ function OwnForm(props: Omit<AloneProps, 'row'> & { hint: string }) {
 }
 
 function PressForm({ gesture, draft, hint, change, lights }: Omit<AloneProps, 'row'> & { hint: string }) {
-  const [asList, setAsList] = useState(false)
+  const [asList, setAsList] = useState(() => deedChoice(draft.deed) === 'commands')
   const put = (deed: ButtonDeed | null) => change({ ...draft, same: false, deed })
   const choose = (choice: DeedChoice) => {
     setAsList(choice === 'commands')
@@ -745,8 +769,10 @@ export function KeyEditor({
     card.current?.scrollIntoView({ block: 'nearest' })
     heading.current?.focus({ preventScroll: true })
   }, [picked])
+  const [formAge, renew] = useState(0)
   const done = () => {
     setDraft(null)
+    renew((age) => age + 1)
     document.querySelector<HTMLElement>('.krow[aria-current="true"]')?.focus()
   }
   const draft = kept ?? draftOf(row)
@@ -770,7 +796,7 @@ export function KeyEditor({
         <span class="spacer" />
         <Shape shape={shape} />
       </header>
-      <fieldset disabled={busy || locked}>
+      <fieldset key={formAge} disabled={busy || locked}>
         {itself && (
           <OwnForm
             gesture={place.gesture}

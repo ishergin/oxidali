@@ -5,12 +5,13 @@ use dali2rust_contracts::msg::{
     Origin, PowerState, RoomDeleteCommand, RoomLightCommand, RoomVerb, RuntimeObservation, RuntimeSource, RuntimeStateChangedEvent, SetpointDimensions,
 };
 use dali2rust_contracts::{rules_chain_correlation, rules_echo_correlation, CORRELATION_NONE, SOURCE_ID_UNSPECIFIED};
+use dali2rust_domain::dali::dev103::ButtonEvent;
 use dali2rust_domain::rooms::night::{NightBegins, NightCause, NightClock, NightReadPort, NightSettings, OwnNight};
 use dali2rust_domain::rooms::{Room, RoomsReadPort, Sight, WHOLE_HOUSE};
 use dali2rust_rooms_runtime::RoomsStore;
 use dali2rust_test_support::{publish_queued, remains_false_for, try_wait_until};
 
-use bench::{lamp, lamps, room_of, Bench, BATH, DEADLINE, HALL, ONLY_OFF, QUIET, TOGGLE};
+use bench::{lamp, lamps, room_of, Bench, BATH, BRIGHTER, DEADLINE, DIMMER, HALL, HOLD, ONLY_OFF, QUIET, TOGGLE};
 
 #[allow(dead_code, reason = "each test crate that includes this module drives a part of it")]
 mod bench;
@@ -381,6 +382,42 @@ fn a_rule_that_turns_the_bedroom_takes_the_night_from_its_key() {
     bench.looks_at(2 * LOOKS_ANYWAY);
     bench.looks_at(2 * LOOKS_ANYWAY + DARK_LONG_ENOUGH);
     stays_night_in(&bench, &[]);
+}
+
+#[test]
+fn a_hold_that_stops_the_putting_out_takes_the_night_from_its_key() {
+    let bedroom = Room { night: NightBegins::ByItself(OwnNight::default()), ..room_of("Bedroom", 60_000, &[lamp(1), lamp(2)]) };
+    for (instance, step) in [(BRIGHTER, "1 up"), (DIMMER, "1 down"), (HOLD, "1 up")] {
+        let bench = Bench::with(&[(HALL, bedroom.clone()), (BATH, room_of("Bath", 0, &[lamp(3)]))]);
+        bench.wall.set_manual_ms(ELEVEN).expect("the wall clock is set");
+        bench.sees(&[1, 2, 3], NO_ONE);
+        bench.looks_at(LOOKS_ANYWAY);
+        bench.press(TOGGLE);
+        bench.sent(&["2 off"]);
+        bench.sees(&[1, 3], NO_ONE);
+        bench.heard(instance, ButtonEvent::LongPressStart, false);
+        bench.sent(&[step]);
+        bench.sees(&[3], NO_ONE);
+        bench.looks_at(2 * LOOKS_ANYWAY);
+        bench.looks_at(2 * LOOKS_ANYWAY + DARK_LONG_ENOUGH);
+        stays_night_in(&bench, &[]);
+    }
+}
+
+#[test]
+fn a_hold_that_dims_a_dark_bedroom_leaves_the_night_to_its_key() {
+    let bench = Bench::with(&[(HALL, begins_by_itself("Bedroom", 1)), (BATH, room_of("Bath", 0, &[lamp(3)]))]);
+    bench.wall.set_manual_ms(ELEVEN).expect("the wall clock is set");
+    bench.sees(&[1, 3], NO_ONE);
+    bench.looks_at(LOOKS_ANYWAY);
+    bench.press(TOGGLE);
+    bench.sent(&["1 off"]);
+    bench.sees(&[3], NO_ONE);
+    bench.heard(DIMMER, ButtonEvent::LongPressStart, false);
+    bench.sent_no_more();
+    bench.looks_at(2 * LOOKS_ANYWAY);
+    bench.looks_at(2 * LOOKS_ANYWAY + DARK_LONG_ENOUGH);
+    is_night_in(&bench, &[HALL]);
 }
 
 fn news_until_it_is_quiet(bench: &Bench) -> usize {

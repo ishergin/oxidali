@@ -733,7 +733,7 @@ fn a_slice_written_before_the_rooms_is_read_and_a_strange_room_is_refused() {
 
 #[test]
 fn a_verb_of_a_newer_build_leaves_its_key_the_ordinary_action_and_the_others_their_rooms() {
-    assert_eq!(RoomVerb::ALL.map(RoomVerb::code), [0, 1, 2, 3, 4, 5, 6], "the verbs of the stored keys");
+    assert_eq!(RoomVerb::ALL.map(RoomVerb::code), [0, 1, 2, 3, 4, 5, 6, 7, 8], "the verbs of the stored keys");
     let keys = vec![row(at(OLD, 1, PRESS), toggle(2)), row(at(OLD, 2, PRESS), toggle(3))];
     let later = PersistableKeyRoom { verb: u8::MAX, ..stored_room(at(OLD, 1, PRESS), IN_THE_HALL) };
     let rooms = vec![later, stored_room(at(OLD, 2, PRESS), IN_THE_BATH)];

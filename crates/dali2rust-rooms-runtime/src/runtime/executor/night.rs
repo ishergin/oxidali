@@ -263,12 +263,12 @@ impl Executor {
             let was_lit = seen.light.puts_the_night_off(&seen.sight);
             self.keeper.night.put_out_by_its_key((seen.room, was_lit), seen.now_ms);
         } else {
-            self.keeper.night.moved_otherwise(seen.room);
+            self.the_room_moved_otherwise(seen.room);
         }
         self.keeper.is_moved = true;
     }
 
-    pub(super) fn a_rule_moved_the_room(&mut self, room: u8) {
+    pub(super) fn the_room_moved_otherwise(&mut self, room: u8) {
         self.keeper.night.moved_otherwise(room);
     }
 
@@ -293,7 +293,7 @@ impl Executor {
         let now_ms = self.seams.clock.monotonic_ms();
         let (lights, _, sight) = self.look_everywhere(now_ms);
         for (room, light) in lights.iter().filter(|(room, _)| led == WHOLE_HOUSE || led == *room) {
-            self.holds.stop(*room);
+            self.holds.put_aside(*room);
             self.passes.begin(*room, (Way::OffInAnyCase, None), light.turned_off_for_the_night(&sight), now_ms);
         }
     }

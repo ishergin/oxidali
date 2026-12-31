@@ -34,8 +34,12 @@ test('four rooms start from the chosen one and go round, each room once', () => 
 test('up and down brightens on the upper left key and darkens on the lower left one', () => {
   const plan = planOf('up_and_down', rooms, group(1), EVERYTHING, [0, 1])
   const held = (instance: number) => plan.find((row) => row.instance === instance && row.gesture === 'long_press_start')?.action
-  assert.deepEqual(held(0), { kind: 'commands', depends_on: null, lit: [{ command: 'on_and_step_up', target: group(1) }], dark: [], repeats: true })
-  assert.deepEqual(held(2), { kind: 'commands', depends_on: null, lit: [{ command: 'step_down', target: group(1) }], dark: [], repeats: true })
+  assert.deepEqual(held(0), { kind: 'commands', depends_on: group(1), lit: [{ command: 'up', target: group(1) }], dark: [{ command: 'on_and_step_up', target: group(1) }], repeats: true })
+  assert.deepEqual(held(2), { kind: 'commands', depends_on: null, lit: [{ command: 'down', target: group(1) }], dark: [], repeats: true })
+  const alone = (instance: number) => plan.find((row) => row.instance === instance && row.gesture === 'long_press_start')?.without_controller.action
+  const place = { scope: 'group', address: 1 }
+  assert.deepEqual(alone(0), { repeats: true, condition: { kind: 'lamp', target: place }, lit: [{ command: 'up', target: place }], dark: [{ command: 'on_and_step_up', target: place }] })
+  assert.deepEqual(alone(2), { repeats: true, condition: { kind: 'always' }, lit: [{ command: 'down', target: place }], dark: [] })
   assert.deepEqual(plan[plan.length - 1].action, { kind: 'off', targets: [EVERYTHING] })
 })
 
@@ -73,10 +77,10 @@ test('a layout made for a room asks for the room, and its scenes go to the light
   assert.deepEqual(plan.map((row) => row.follows === true), [true, true, true, true, true, false])
 })
 
-test('a room dims up and down by its lights, at most as many as a key holds', () => {
+test('a room dims up and down as a room, and its scenes go to its lights without the channels', () => {
   const spot = { scope: 'room' as const, id: 1, lights: Array.from({ length: 12 }, (_, id) => lamp(id)) }
-  const held = planOf('up_and_down', [spot], spot, EVERYTHING, [0, 1]).find((row) => row.instance === 2 && row.gesture === 'long_press_start')
-  assert.equal(held?.action?.kind === 'commands' && held.action.lit.length, 8)
+  const held = planOf('up_and_down', [spot], spot, EVERYTHING, [0, 1]).filter((row) => row.gesture === 'long_press_start')
+  assert.deepEqual(held.map(({ instance, room }) => [instance, room]), [[0, { room_id: 1, verb: 'dim_up' }], [2, { room_id: 1, verb: 'dim_down' }]])
   const channels = { ...spot, lights: [{ scope: 'cluster_channel' as const, id: 2 }] }
   assert.equal(planOf('one_room', [channels], channels, EVERYTHING, [0, 1]).some((row) => row.action?.kind === 'scene'), false)
 })
