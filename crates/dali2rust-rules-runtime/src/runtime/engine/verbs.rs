@@ -49,6 +49,7 @@ fn room_effect(room: &RoomAction) -> Effect {
     match room {
         RoomAction::Light { room, verb } => Effect::RoomLight { room: room.clone(), verb: *verb },
         RoomAction::Night { verb, room } => Effect::NightTurn { verb: *verb, room: room.clone() },
+        RoomAction::Master { master, verb } => Effect::MasterSwitch { master: master.clone(), verb: *verb },
     }
 }
 

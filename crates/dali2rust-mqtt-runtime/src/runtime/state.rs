@@ -3,12 +3,15 @@ use std::hash::{Hash, Hasher};
 
 use dali2rust_contracts::msg::{DaliInputEventObservedEvent, IdSet, InputEventKind, KeyIndicatorChangedEvent, LightSetpoint};
 use dali2rust_domain::registry::{HaGroupView, HaPublishReadPort, HaSceneView, RuntimeStateGroup};
+use dali2rust_domain::rooms::masters::number_of_a_master;
 use dali2rust_views::ha::{
     group_state_json, input_event_state_payload, input_reading_state_payload, light_state_json, scene_select_state,
     switch_state, HaTopics,
 };
 
-use crate::runtime::discovery::{announce, input_entities, input_view, Announced, Entity, EntityKey, Gate, NIGHT};
+use crate::runtime::discovery::{
+    announce, entities_of_the_house, input_entities, input_view, of_a_master, Announced, Entity, EntityKey, Gate, NIGHT,
+};
 use crate::runtime::face::wake_face;
 use crate::runtime::ha_out::HaOut;
 use crate::runtime::moves::shown;
@@ -52,6 +55,7 @@ pub(super) fn state_topic(topics: &HaTopics, (adapter_id, entity): EntityKey) ->
         Entity::Group(group_id) => topics.group_state_topic(adapter_id, group_id),
         Entity::SceneSelect => topics.scene_select_state_topic(adapter_id),
         Entity::Night => topics.night_state_topic(),
+        Entity::MasterSwitch(number) => topics.master_switch_state_topic(number),
         Entity::Input(short_address, instance_number) => {
             topics.input_state_topic(adapter_id, short_address, instance_number)
         }
@@ -105,11 +109,8 @@ pub(super) fn republish_state(out: &mut HaOut<'_>, adapter_id: u8, entity: Entit
         Entity::Lamp(lamp_id) => republish_lamp_state(out, adapter_id, lamp_id, gate),
         Entity::Group(group_id) => republish_group_state(out, adapter_id, group_id, gate),
         Entity::SceneSelect => republish_select_state(out, adapter_id, gate),
-        Entity::Night => {
-            if !publish_night_state(out, gate) {
-                out.session.owe_the_night_later();
-            }
-        }
+        Entity::Night => owe_the_refused(out, |out| publish_night_state(out, gate)),
+        Entity::MasterSwitch(number) => owe_the_refused(out, |out| publish_master_states(out, gate, |told| told == number)),
         Entity::Input(short_address, instance_number) => {
             republish_input_state(out, adapter_id, (short_address, instance_number), gate);
         }
@@ -125,9 +126,32 @@ fn publish_night_state(out: &mut HaOut<'_>, gate: StateGate) -> bool {
 }
 
 #[inline(never)]
-pub(super) fn follow_the_night(out: &mut HaOut<'_>) -> bool {
-    let is_told = announce(out, NIGHT.0, NIGHT.1, Gate::IfChanged) != Announced::Refused;
-    is_told && (!shown(out.session, NIGHT) || publish_night_state(out, StateGate::IfMoved))
+fn publish_master_states(out: &mut HaOut<'_>, gate: StateGate, is_asked: impl Fn(u8) -> bool) -> bool {
+    let mut are_told = true;
+    for (id, is_lit) in out.ports.masters.lit_masters() {
+        let number = number_of_a_master(id);
+        if is_asked(number) && shown(out.session, of_a_master(number)) {
+            are_told &= publish_state(out, of_a_master(number), switch_state(is_lit), gate);
+        }
+    }
+    are_told
+}
+
+fn owe_the_refused(out: &mut HaOut<'_>, tell: impl FnOnce(&mut HaOut<'_>) -> bool) {
+    if !tell(out) {
+        out.session.house.later();
+    }
+}
+
+pub(super) fn follow_the_masters(out: &mut HaOut<'_>) {
+    owe_the_refused(out, |out| publish_master_states(out, StateGate::IfMoved, |_| true));
+}
+
+#[inline(never)]
+pub(super) fn follow_the_house(out: &mut HaOut<'_>) -> bool {
+    let refused = entities_of_the_house().filter(|(house, entity)| announce(out, *house, *entity, Gate::IfChanged) == Announced::Refused).count();
+    let is_the_night_told = !shown(out.session, NIGHT) || publish_night_state(out, StateGate::IfMoved);
+    refused == 0 && is_the_night_told & publish_master_states(out, StateGate::IfMoved, |_| true)
 }
 
 fn republish_lamp_state(out: &mut HaOut<'_>, adapter_id: u8, lamp_id: u8, gate: StateGate) {

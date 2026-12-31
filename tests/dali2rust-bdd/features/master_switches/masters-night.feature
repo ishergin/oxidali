@@ -98,7 +98,8 @@ Feature: Master switches — going dark in the evening begins the night
     When key 1 is pressed
     Then the lamps should be told "043C" and nothing more
     When key 2 is pressed
-    Then it should be night everywhere
+    Then the lamps should end on "0000, 0200, 0400"
+    And it should be night everywhere
     Given the DALI mock transport trace is cleared
     When 30 s pass
     And 30 s pass
@@ -132,7 +133,8 @@ Feature: Master switches — going dark in the evening begins the night
     When key 1 is pressed
     Then the lamps should be told "090A" and nothing more
     When key 2 is pressed
-    Then it should be night everywhere
+    Then the lamps should end on "0000, 0200, 0400, 090A"
+    And it should be night everywhere
     Given the DALI mock transport trace is cleared
     When 30 s pass
     Then no lamp should be spoken to for 400 ms

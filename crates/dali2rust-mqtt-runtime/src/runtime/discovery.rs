@@ -2,7 +2,8 @@ use std::hash::{Hash, Hasher};
 
 use dali2rust_views::ha::{
     group_discovery_json, input_component, input_instance_discovery_json, input_state_is_retained, key_switch_discovery_json,
-    lamp_discovery_json, night_switch_discovery_json, scene_select_discovery_json, HaTopics, DISCOVERY_RETRACTION, NIGHT_OBJECT_ID, SWITCH,
+    lamp_discovery_json, master_switch_discovery_json, night_switch_discovery_json, scene_select_discovery_json, HaTopics,
+    DISCOVERY_RETRACTION, NIGHT_OBJECT_ID, SWITCH,
 };
 use dali2rust_bus::worker_counters::bump;
 use dali2rust_contracts::msg::{ErrorCode, OperationWorkerSignalEvent};
@@ -10,6 +11,7 @@ use dali2rust_domain::dali::dev103::event::instance_type::PUSH_BUTTON;
 use dali2rust_domain::registry::{
     ClusterIdentity, HaInputInstanceView, HaInputView, HaPlacementView, HaPublishReadPort, HomeAssistantSettingsView,
 };
+use dali2rust_domain::rooms::masters::{master_id_of, MAX_MASTERS};
 
 use crate::runtime::bus_out::publish_event;
 use crate::runtime::ha_out::HaOut;
@@ -39,11 +41,22 @@ pub(super) enum Entity {
     KeySwitch(u8, u8),
     SceneSelect,
     Night,
+    MasterSwitch(u8),
 }
 
 pub(super) type EntityKey = (u8, Entity);
 
-pub(super) const NIGHT: EntityKey = (0, Entity::Night);
+const HOUSE: u8 = 0;
+
+pub(super) const NIGHT: EntityKey = (HOUSE, Entity::Night);
+
+pub(super) const fn of_a_master(number: u8) -> EntityKey {
+    (HOUSE, Entity::MasterSwitch(number))
+}
+
+pub(super) fn entities_of_the_house() -> impl Iterator<Item = EntityKey> {
+    std::iter::once(NIGHT).chain((1..=MAX_MASTERS as u8).map(of_a_master))
+}
 
 #[derive(Clone, Copy)]
 enum Step {
@@ -80,7 +93,8 @@ pub(super) fn plan_discovery(ports: &MqttWorkerPorts, adapter_count: u8, workflo
     let gate = if workflow.is_some() { Gate::Force } else { Gate::IfChanged };
     let mut job = plan_announcements(ports, adapter_count, gate, workflow);
     let port = ports.read_port.as_ref();
-    let states: Vec<_> = (0..adapter_count).flat_map(|adapter_id| plan_states(port, adapter_id)).chain([(NIGHT.0, Step::State(NIGHT.1))]).collect();
+    let of_the_house = entities_of_the_house().map(|(house, entity)| (house, Step::State(entity)));
+    let states: Vec<_> = (0..adapter_count).flat_map(|adapter_id| plan_states(port, adapter_id)).chain(of_the_house).collect();
     job.pending.splice(0..0, states.into_iter().rev());
     job
 }
@@ -94,7 +108,7 @@ fn plan_announcements(ports: &MqttWorkerPorts, adapter_count: u8, gate: Gate, wo
     for adapter_id in 0..adapter_count {
         plan_adapter(&mut pending, ports.read_port.as_ref(), adapter_id);
     }
-    pending.push((NIGHT.0, Step::Announce(NIGHT.1)));
+    pending.extend(entities_of_the_house().map(|(house, entity)| (house, Step::Announce(entity))));
     pending.reverse();
     DiscoveryJob { pending, gate, published: 0, failed: 0, workflow }
 }
@@ -159,8 +173,8 @@ fn advance_discovery(out: &mut HaOut<'_>, job: &mut DiscoveryJob) -> bool {
         match step {
             Step::Announce(entity) => {
                 let announced = announce(out, adapter_id, entity, job.gate);
-                if entity == Entity::Night && announced == Announced::Refused {
-                    out.session.owe_the_night_later();
+                if placed(entity).is_none() && announced == Announced::Refused {
+                    out.session.house.later();
                 }
                 tally(out.ports, job, announced);
             }
@@ -223,7 +237,7 @@ fn terminal_signal(
 pub(super) fn announce(out: &mut HaOut<'_>, adapter_id: u8, entity: Entity, gate: Gate) -> Announced {
     let key = (adapter_id, entity);
     let of_the_registry = |placed| out.ports.read_port.ha_placement(adapter_id, placed);
-    let placement = placed(entity).map_or_else(|| placement_of_the_night(out.ports), of_the_registry);
+    let placement = placed(entity).map_or_else(|| placement_of_the_house(out.ports), of_the_registry);
     if placement.held {
         return Announced::Skipped;
     }
@@ -253,7 +267,8 @@ pub(super) fn announce(out: &mut HaOut<'_>, adapter_id: u8, entity: Entity, gate
 
 fn retract(out: &mut HaOut<'_>, key: EntityKey, retraction: &Announcement, gate: Gate) -> Announced {
     let stood = out.session.forget(key);
-    let said = gate == Gate::IfChanged && out.session.retracted.contains(&key);
+    let is_asked_once = gate == Gate::IfChanged || matches!(key.1, Entity::MasterSwitch(_));
+    let said = is_asked_once && out.session.retracted.contains(&key);
     if !stood && (gate == Gate::IfAnnounced || said) {
         return Announced::Skipped;
     }
@@ -327,10 +342,11 @@ pub(super) fn build_discovery(
         }
         Entity::SceneSelect => Some(build_scene_select(out, adapter_id, cluster)),
         Entity::Night => Some(build_night(out)),
+        Entity::MasterSwitch(number) => Some(build_master_switch(out, number)),
     }
 }
 
-fn placement_of_the_night(ports: &MqttWorkerPorts) -> HaPlacementView {
+fn placement_of_the_house(ports: &MqttWorkerPorts) -> HaPlacementView {
     HaPlacementView { held: ports.has_not_read_the_rooms(), ..HaPlacementView::on_controller() }
 }
 
@@ -341,6 +357,16 @@ fn build_night(out: &HaOut<'_>) -> Announcement {
         return Announcement::retraction(topic);
     }
     Announcement::config(topic, night_switch_discovery_json(out.topics, &out.device(None)))
+}
+
+#[inline(never)]
+fn build_master_switch(out: &HaOut<'_>, number: u8) -> Announcement {
+    let topic = out.topics.discovery_topic(SWITCH, &HaTopics::master_switch_object_id(number));
+    let table = out.ports.rooms.rooms_table();
+    match master_id_of(number).and_then(|id| table.rooms.master(id)) {
+        Some(master) => Announcement::config(topic, master_switch_discovery_json(out.topics, &out.device(None), (number, &master.name))),
+        None => Announcement::retraction(topic),
+    }
 }
 
 fn group_topic(topics: &HaTopics, adapter_id: u8, group_id: u8) -> String {

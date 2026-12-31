@@ -551,6 +551,7 @@ mod tests {
             key_lights: Arc::new(crate::client::MockKeyLights::default()),
             rooms: Arc::new(dali2rust_test_support::HeldNight::default()),
             night: Arc::new(dali2rust_test_support::HeldNight::default()),
+            masters: Arc::new(dali2rust_test_support::HeldNight::default()),
             cluster: crate::runtime::face::ClusterHaPorts::detached(),
         }
     }

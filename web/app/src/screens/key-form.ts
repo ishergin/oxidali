@@ -1,4 +1,4 @@
-import type { ButtonDeed, ButtonStep, KeyAction, KeyRoom, KeyRow, KeySaveBody, KeyStep, KeyTarget, RoomVerb } from '../api/types.js'
+import type { ButtonDeed, ButtonStep, KeyAction, KeyMaster, KeyRoom, KeyRow, KeySaveBody, KeyStep, KeyTarget, RoomVerb } from '../api/types.js'
 import { ADAPTER } from '../format.js'
 import { RAW_CHOICES, frameProblem, isRaw } from './key-frames.js'
 import { type Dims, ONE_WAY_TEXT, type OneWay, dimsTheRoom, lampsOf, oneWayAction, oneWayOf } from './key-dims.js'
@@ -289,20 +289,24 @@ export function deedFor(choice: DeedChoice, before: ButtonDeed | null): ButtonDe
   return deedOf({ kind: choice, targets, ask: targets[0], level, scene, mirek, rgb })
 }
 
+export function masterFor(before: Pick<KeyDraft, 'room' | 'master'>, first: number): KeyMaster {
+  return { master_id: before.master?.master_id ?? first, verb: before.master?.verb ?? verbFor('room', before.room ? wayOf(before.room.verb) : undefined) }
+}
+
 export function draftProblem(draft: KeyDraft): string | null {
-  return draft.room === null ? problemOf(draft.action) : null
+  return draft.room === null && draft.master === null ? problemOf(draft.action) : null
 }
 
 export function draftOf(row: KeyRow | undefined): KeyDraft {
   const alone = row?.without_controller ?? null
-  return { action: row?.action ?? null, room: row?.room ?? null, same: alone?.same ?? true, deed: alone?.action ?? null }
+  return { action: row?.action ?? null, room: row?.room ?? null, master: row?.master ?? null, same: alone?.same ?? true, deed: alone?.action ?? null }
 }
 
 export function isUnsaved(draft: KeyDraft, row: KeyRow | undefined): boolean {
   const held = draftOf(row)
   const nothing = (one: KeyDraft) => !hasWork(one) && one.deed === null
   const alone = (one: KeyDraft) => (one.same || nothing(one) ? null : { deed: one.deed })
-  const told = (one: KeyDraft) => JSON.stringify([one.room ?? one.action, alone(one)])
+  const told = (one: KeyDraft) => JSON.stringify([one.room ?? one.master ?? one.action, alone(one)])
   return told(draft) !== told(held)
 }
 
@@ -317,7 +321,7 @@ export function drafted(rows: readonly KeyRow[], place: { instance: number; gest
   const held = rows.find(at)
   const own = { simpler: false, outdated: false, unknown_lamp: false, same: draft.same, action: draft.deed }
   const without_controller = draft.same ? (held?.without_controller ?? null) : own
-  const row = { ...place, events_ready: true, rules: [], ...held, action: draft.action, room: draft.room, master: null, without_controller }
+  const row = { ...place, events_ready: true, rules: [], ...held, action: draft.action, room: draft.room, master: draft.master, without_controller }
   return [...rows.filter((one) => !at(one)), row]
 }
 
@@ -325,16 +329,19 @@ function whole(action: KeyAction | null): KeyAction | null {
   return action?.kind === 'commands' && action.depends_on === null ? { ...action, dark: [] } : action
 }
 
-const asked = (action: KeyAction | null, room: KeyRoom | null): KeySaveBody => (room === null ? { action } : { room, replace: true })
+function asked({ action, room, master }: Pick<KeyDraft, 'action' | 'room' | 'master'>): KeySaveBody {
+  if (room !== null) return { room, replace: true }
+  return master === null ? { action: whole(action) } : { master, replace: true }
+}
 
 export function saveBody(draft: KeyDraft, ownPart: boolean): KeySaveBody {
-  const work = asked(whole(draft.action), draft.room)
+  const work = asked(draft)
   if (!ownPart) return work
   return { ...work, without_controller: draft.same ? { same: true } : { same: false, action: draft.deed } }
 }
 
 export function ownBody(draft: KeyDraft, held: KeyRow | undefined): KeySaveBody {
-  return { ...asked(held?.action ?? null, held?.room ?? null), without_controller: { same: false, action: draft.deed } }
+  return { ...asked(draftOf(held)), without_controller: { same: false, action: draft.deed } }
 }
 
 export function ruleTurnBody(row: KeyRow): KeySaveBody {

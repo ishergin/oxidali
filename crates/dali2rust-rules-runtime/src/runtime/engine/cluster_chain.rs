@@ -44,13 +44,15 @@ fn own_part_keys(world: &WorldSnapshot, kind: ClusterRecordKind, number: u8, key
     }
 }
 
-fn every_adapter(world: &WorldSnapshot, keys: &mut Vec<ChainKey>) {
+pub(super) fn every_adapter(world: &WorldSnapshot) -> Vec<ChainKey> {
+    let mut keys = Vec::new();
     for lamp in &world.view().lamps {
         let key = ChainKey::line(lamp.adapter_id);
         if !keys.contains(&key) {
             keys.push(key);
         }
     }
+    keys
 }
 
 fn hint_keys(world: &WorldSnapshot, target: &ClusterHintTarget) -> Vec<ChainKey> {
@@ -60,7 +62,7 @@ fn hint_keys(world: &WorldSnapshot, target: &ClusterHintTarget) -> Vec<ChainKey>
             keys.push(ChainKey::ClusterChannel(number));
             own_part_keys(world, ClusterRecordKind::Channel, number, &mut keys);
         }
-        ClusterHintTarget::All => every_adapter(world, &mut keys),
+        ClusterHintTarget::All => keys = every_adapter(world),
         ClusterHintTarget::Lamp(lamp) => {
             keys.push(ChainKey::ClusterLamp(lamp.node, lamp.adapter, lamp.lamp));
             if world.own_node() == Some(lamp.node) {

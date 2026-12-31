@@ -4,12 +4,14 @@ use serde::{Deserialize, Serialize};
 use super::{is_a_name, is_a_pause, is_a_room_id, row_field, RoomLamps, RoomTarget, Rooms, LAST_ROOM_ID};
 use crate::key_actions::{named, KeyTarget, MAX_LEVEL};
 
+mod lit;
 mod lit_light;
 mod memory;
 mod order;
 mod pass;
 mod stages;
 
+pub use lit::{LightOfMasters, LitMaster, MasterLightReadPort};
 pub use lit_light::LitLight;
 pub use memory::{AsItWas, Unsure, Was};
 pub use order::{Act, StageNow, Turn};

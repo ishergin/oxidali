@@ -86,7 +86,7 @@ const sameRoom = (a: Room, b: Room) => JSON.stringify(bodyOf(a, 0)) === JSON.str
 export function withEdit(edits: Edits, held: Room, room: Room): Edits {
   const base = edits.get(held.id)?.base ?? held
   const next = new Map(edits)
-  if (sameRoom(base, room)) next.delete(held.id)
+  if (base.name === room.name && sameRoom(base, room)) next.delete(held.id)
   else next.set(held.id, { base, room })
   return next
 }
@@ -156,7 +156,7 @@ export const NAME_PROBLEMS: Readonly<Record<NameProblem, string>> = {
   taken: 'there is a room with this name',
 }
 
-export function nameProblem(name: string, rooms: readonly Room[], own: number | null): NameProblem | null {
+export function nameProblem(name: string, rooms: readonly { id: number; name: string }[], own: number | null): NameProblem | null {
   const typed = name.trim()
   if (typed === '') return 'empty'
   if (new TextEncoder().encode(typed).length > NAME_MOST_BYTES) return 'long'
@@ -181,9 +181,9 @@ export function rowNotes(row: RoomRowRead, rooms: readonly Room[], names: KeyNam
 export const nothingAtNight = (room: Room) => room.rows.length > 0 && room.rows.every((row) => row.night === null)
 
 export const DIAGNOSTICS: Readonly<Record<NonNullable<RoomList['diagnostic']>, readonly [string, string]>> = {
-  unreadable: ['The stored rooms cannot be read', 'What was read before stays in force. The controller tries again every second and takes no changes until then.'],
-  damaged: ['The stored rooms were damaged', 'The controller has none now. The next room saved here takes their place.'],
-  newer_version: ['The stored rooms were written by a newer firmware', 'This one cannot read them and has none. The next room saved here takes their place.'],
+  unreadable: ['The stored rooms and master switches cannot be read', 'What was read before stays in force. The controller tries again every second and takes no changes until then.'],
+  damaged: ['The stored rooms and master switches were damaged', 'The controller has none now. The next one saved here takes their place.'],
+  newer_version: ['The stored rooms and master switches were written by a newer firmware', 'This one cannot read them and has none. The next one saved here takes their place.'],
 }
 
 interface Told {

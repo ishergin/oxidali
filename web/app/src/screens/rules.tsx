@@ -89,9 +89,12 @@ const KIND_LABEL: Record<NameKind, string> = {
   lamp: 'Virtual lamps',
   group: 'Groups',
   room: 'Rooms',
+  master: 'Master switches',
   input: 'Input devices',
   schedule: 'HCL schedules',
 }
+
+const ROOM_LIKE: ReadonlySet<NameKind> = new Set(['room', 'master'])
 
 const BY_ID_WHY: Record<ByIdReason, string> = {
   quote: 'The name has a quote, which a rule string cannot hold',
@@ -223,6 +226,7 @@ async function fetchRegistryNames(previous: RegistryNames | null): Promise<Regis
   const lamps = await settle(() => api.virtualLamps(ADAPTER))
   const groups = await settle(() => api.groups(ADAPTER))
   const rooms = await settle(() => api.rooms())
+  const masters = await settle(() => api.masterSwitches())
   const inputs = await settle(() => api.inputDevices(ADAPTER))
   const schedules = await settle(() => api.hclSchedules())
   return registryNames(
@@ -230,6 +234,7 @@ async function fetchRegistryNames(previous: RegistryNames | null): Promise<Regis
       lamps: lamps?.virtual_lamps ?? null,
       groups: groups?.groups ?? null,
       rooms: rooms?.rooms ?? null,
+      masters: masters?.master_switches ?? null,
       inputs: inputs?.input_devices ?? null,
       schedules: schedules?.schedules ?? null,
     },
@@ -238,7 +243,7 @@ async function fetchRegistryNames(previous: RegistryNames | null): Promise<Regis
 }
 
 const REGISTRY_NAMES_KEY = 'registry'
-const REGISTRY_NAME_REQUESTS = 5
+const REGISTRY_NAME_REQUESTS = 6
 
 function queuedRegistryNames(queue: NameQueue): () => Promise<RegistryNames> {
   let latest: RegistryNames | null = null
@@ -379,7 +384,7 @@ function useNameCompletion(
   const [list, setList] = useState<CompletionList | null>(null)
   const items =
     list !== null && names !== null
-      ? rankSuggestions(list.context.prefix, names[list.context.kind], list.context.kind === 'room' ? MAX_ROOM_NAME_BYTES : MAX_NAME_BYTES)
+      ? rankSuggestions(list.context.prefix, names[list.context.kind], ROOM_LIKE.has(list.context.kind) ? MAX_ROOM_NAME_BYTES : MAX_NAME_BYTES)
       : []
   const active = list === null ? 0 : clampActive(list.active, items.length)
 

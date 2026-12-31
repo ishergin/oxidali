@@ -625,6 +625,7 @@ const REFUSAL_TEXTS: Record<string, string> = {
   room_fade_running: 'The fade of this room is already being written. Wait for it to end.',
   room_has_no_light: 'This room has no light that comes on yet. Add one on the page of the room first.',
   'room.room_id': 'There is no such room any more.',
+  'master.master_id': 'There is no such master switch any more.',
   button_acts_itself: 'This button always acts by itself and takes no commands of the controller. Its settings can change that.',
   settings_not_read: 'The settings of this button were not read yet. Open its page and wait for them.',
   redundancy_peer: 'This is the other controller of the pair, not a button.',

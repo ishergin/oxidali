@@ -5,7 +5,8 @@ use dali2rust_views::ha::{
     caps_accept, caps_accept_for_group, ha_light_command_to_request, switch_command, HaCommandTarget, HaTopics,
 };
 use dali2rust_bus::worker_counters::bump;
-use dali2rust_contracts::msg::{DaliRecallSceneCommand, KeyOwnStateSetCommand, NightScope, NightTurnCommand};
+use dali2rust_contracts::msg::{DaliRecallSceneCommand, KeyOwnStateSetCommand, NightScope, NightTurnCommand, RoomLightCommand, RoomVerb};
+use dali2rust_domain::rooms::masters::master_id_of;
 use dali2rust_platform::liveness::monotonic_ms;
 use dali2rust_platform::mqtt::MqttIncoming;
 
@@ -102,6 +103,7 @@ fn handle_command(
             key_switch_command(ports, (adapter_id, short_address, instance_number), &message.payload)
         }
         HaCommandTarget::Night => night_command(ports, &message.payload),
+        HaCommandTarget::MasterSwitch { number } => master_switch_command(ports, number, &message.payload),
     };
     if !routed {
         bump(&ports.counters.commands_unroutable_total);
@@ -158,6 +160,16 @@ fn night_command(ports: &MqttWorkerPorts, payload: &[u8]) -> bool {
         return false;
     };
     publish_command(ports, NightTurnCommand { begins, scope: NightScope::House });
+    true
+}
+
+fn master_switch_command(ports: &MqttWorkerPorts, number: u8, payload: &[u8]) -> bool {
+    let table = ports.rooms.rooms_table();
+    let known = master_id_of(number).filter(|id| table.rooms.master(*id).is_some());
+    let Some((room_id, on)) = known.zip(switch_command(payload)) else {
+        return false;
+    };
+    publish_command(ports, RoomLightCommand { room_id, verb: if on { RoomVerb::On } else { RoomVerb::Off } });
     true
 }
 

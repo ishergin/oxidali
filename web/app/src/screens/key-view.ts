@@ -1,4 +1,4 @@
-import type { ButtonDeed, ButtonPortMode, ButtonStep, InputInstance, KeyAction, KeyRoom, KeyRow, KeyStep, KeyTarget, RoomVerb, RuntimeState } from '../api/types.js'
+import type { ButtonDeed, ButtonPortMode, ButtonStep, InputInstance, KeyAction, KeyMaster, KeyRoom, KeyRow, KeyStep, KeyTarget, RoomVerb, RuntimeState } from '../api/types.js'
 import { type Dims, LIT_AT, ONE_WAY_TEXT, lampsOf, oneWayOf } from './key-dims.js'
 
 export type KeyKind = KeyAction['kind']
@@ -40,6 +40,7 @@ export interface KeyNames {
   scenes: ReadonlyMap<number, string>
   channels: ReadonlyMap<number, string>
   rooms: ReadonlyMap<number, string>
+  masters: ReadonlyMap<number, string>
 }
 
 export interface KeyCell {
@@ -115,6 +116,8 @@ export function targetName(target: KeyTarget, names: KeyNames): string {
 
 export const roomCalled = (id: number | null, names: KeyNames) => (id === null ? 'the whole house' : named(names.rooms, id, 'room'))
 
+export const masterCalled = (id: number, names: KeyNames) => named(names.masters, id, 'master switch')
+
 export interface LightNow {
   adapter: number
   power: ReadonlyMap<number, RuntimeState['power']>
@@ -132,6 +135,23 @@ export function isLit(target: KeyTarget, { adapter, power, members }: LightNow):
   const everyone = [...power.keys()]
   const lamps = target.scope === 'broadcast' ? everyone : target.scope === 'group' ? (members.get(target.id) ?? []) : [target.id]
   return anyLit(lamps.map((lamp) => litBy(power.get(lamp))))
+}
+
+export interface Burning {
+  power: LightNow['power']
+  members: LightNow['members']
+  channels: ReadonlyMap<number, boolean | null>
+}
+
+export function burns(target: KeyTarget, { power, members, channels }: Burning): boolean | null {
+  if (target.scope === 'cluster_channel') return channels.get(target.id) ?? null
+  const lamps = target.scope === 'group' ? (members.get(target.id) ?? []) : target.scope === 'virtual_lamp' ? [target.id] : [...power.keys()]
+  return anyOf(lamps.map((lamp) => power.has(lamp) && litBy(power.get(lamp))))
+}
+
+export function anyOf(lights: readonly (boolean | null)[]): boolean | null {
+  if (lights.includes(true)) return true
+  return lights.includes(null) ? null : false
 }
 
 export function anyLit(lights: readonly (boolean | null)[]): boolean | null {
@@ -212,19 +232,35 @@ export const ROOM_TEXT: Readonly<Record<RoomVerb, string>> = {
   good_morning: 'Good morning',
 }
 
-type Work = Pick<KeyRow, 'action' | 'room'>
+const MASTER_TEXT: Readonly<Partial<Record<RoomVerb, string>>> = {
+  toggle: 'Master switch',
+  on: 'Master switch, only on',
+  off: 'Master switch, only off',
+}
 
-export const hasWork = ({ action, room }: Work) => action !== null || room !== null
+export const masterText = (verb: RoomVerb) => MASTER_TEXT[verb] ?? ROOM_TEXT[verb]
 
-export function workText({ action, room }: Work, names: KeyNames): string {
+type Leads = Pick<KeyRow, 'room' | 'master'>
+type Work = Leads & Pick<KeyRow, 'action'>
+
+const leads = ({ room, master }: Leads): KeyRoom | KeyMaster | null => room ?? master ?? null
+
+export const hasWork = (work: Work) => work.action !== null || leads(work) !== null
+
+export function workText({ action, room, master }: Work, names: KeyNames): string {
   if (room) return ROOM_TEXT[room.verb]
+  if (master) return masterText(master.verb)
   return action ? actionText(action, names) : ''
 }
 
+function workNames({ action, room, master }: Work, names: KeyNames): string[] {
+  if (room) return [roomCalled(room.room_id, names)]
+  if (master) return [masterCalled(master.master_id, names)]
+  return action && action.kind !== 'all_off' ? targetsText(action, names) : []
+}
+
 export function workSentence(work: Work, names: KeyNames): string {
-  const { action, room } = work
-  const said = room ? [roomCalled(room.room_id, names)] : action && action.kind !== 'all_off' ? targetsText(action, names) : []
-  return [workText(work, names), ...said].join(', ')
+  return [workText(work, names), ...workNames(work, names)].join(', ')
 }
 
 const once = (names: string[]) => names.filter((name, index) => names.indexOf(name) === index)
@@ -393,10 +429,12 @@ export function deedText(deed: ButtonDeed | null, names: KeyNames): string {
   }
 }
 
-export function standInText({ room, without_controller: alone }: KeyRow, names: KeyNames): string {
+export function standInText(row: KeyRow, names: KeyNames): string {
+  const { without_controller: alone } = row
   const deed = alone?.action ?? null
-  const follows = alone?.same === true && deed !== null && room !== null && room.verb !== 'good_morning'
-  return follows && simpleOf(deed) === null ? ROOM_TEXT[room.verb] : deedText(deed, names)
+  const led = leads(row)
+  const follows = alone?.same === true && deed !== null && led !== null && led.verb !== 'good_morning'
+  return follows && simpleOf(deed) === null ? workText(row, names) : deedText(deed, names)
 }
 
 export function deedTargets(deed: ButtonDeed | null, names: KeyNames): string[] {
@@ -407,6 +445,7 @@ export function deedTargets(deed: ButtonDeed | null, names: KeyNames): string[] 
 export interface KeyDraft {
   action: KeyAction | null
   room: KeyRoom | null
+  master: KeyMaster | null
   same: boolean
   deed: ButtonDeed | null
 }
@@ -416,7 +455,8 @@ export const FOLLOWS_ONCE_SAVED = 'The same, once it is saved'
 export const rulesText = (rules: readonly string[]) => rules.map((rule) => `«${rule}»`).join(', ')
 
 export function followsOnceSaved(draft: KeyDraft, row: KeyRow | undefined): boolean {
-  const stands = same(draft.room, row?.room ?? null) && (draft.room !== null || same(draft.action, row?.action ?? null))
+  const led = leads(draft)
+  const stands = same(led, row ? leads(row) : null) && (led !== null || same(draft.action, row?.action ?? null))
   return draft.same && hasWork(draft) && !(stands && row?.without_controller?.same !== false)
 }
 
@@ -433,13 +473,16 @@ const THE_SAME_FOR_A_ROOM: Record<RoomVerb, string> = {
   good_morning: 'Nothing',
 }
 
-const sameForARoom = ({ room_id, verb }: KeyRoom) => (verb === 'good_night' && room_id === null ? 'Off, all lamps' : THE_SAME_FOR_A_ROOM[verb])
+function sameForWhatItLeads(led: KeyRoom | KeyMaster): string {
+  const isOfTheHouse = 'room_id' in led && led.room_id === null
+  return led.verb === 'good_night' && isOfTheHouse ? 'Off, all lamps' : THE_SAME_FOR_A_ROOM[led.verb]
+}
 
 export function aloneText(draft: KeyDraft, row: KeyRow | undefined, names: KeyNames): string {
   if (followsOnceSaved(draft, row)) return FOLLOWS_ONCE_SAVED
-  const whole = draft.room !== null || !row?.without_controller?.simpler
-  if (draft.same && hasWork(draft) && draft.deed !== null && whole)
-    return draft.room === null ? THE_SAME : sameForARoom(draft.room)
+  const led = leads(draft)
+  const whole = led !== null || !row?.without_controller?.simpler
+  if (draft.same && hasWork(draft) && draft.deed !== null && whole) return led === null ? THE_SAME : sameForWhatItLeads(led)
   const deed = draft.same && !hasWork(draft) ? null : draft.deed
   const instead = !hasWork(draft) && row?.rules.length ? `, instead of ${rulesText(row.rules)}` : ''
   return `${deedText(deed, names)}${instead}`

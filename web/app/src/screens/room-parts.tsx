@@ -6,10 +6,10 @@ import type { Room, RoomList, RoomRowRead } from '../api/types'
 import { LEVEL_MAX } from '../format'
 import { errorMessage } from '../toast'
 import { StandbyBanner, usePeerUrl } from './cluster-shared'
-import { Num } from './key-fields'
+import { Num, useTyped } from './key-fields'
 import type { Lights } from './key-names'
 import { type KeyNames, targetName } from './key-view'
-import { type Column, DIAGNOSTICS, START_LEVEL, badgeOf, lightShare, refusal, refusedBy, rowNotes } from './rooms-view'
+import { type Column, DIAGNOSTICS, START_LEVEL, badgeOf, lightShare, pauseOf, pauseText, refusal, refusedBy, rowNotes } from './rooms-view'
 
 export const useStandby = () => controllerRole.value === 'standby'
 
@@ -115,6 +115,43 @@ export function LightName({ row, rooms, lights }: { row: RoomRowRead; rooms: rea
   )
 }
 
+export function Pause({ label, value, placeholder, disabled, change }: { label: string; value: number | null; placeholder?: string; disabled?: boolean; change: (ms: number | null) => void }) {
+  const typed = useTyped(pauseText(value), (raw) => {
+    const ms = pauseOf(raw)
+    if (ms !== undefined) change(ms)
+  })
+  return (
+    <input
+      class="num"
+      inputMode="decimal"
+      aria-label={label}
+      placeholder={placeholder}
+      disabled={disabled}
+      {...typed}
+    />
+  )
+}
+
+const TABS = [
+  ['rooms', 'Rooms'],
+  ['master-switches', 'Master switches'],
+] as const
+
+export function RoomTabs({ active }: { active: (typeof TABS)[number][0] }) {
+  return (
+    <>
+      <nav class="ptabs" aria-label="Rooms and master switches">
+        {TABS.map(([tab, title]) => (
+          <a key={tab} class={`ptab${tab === active ? ' active' : ''}`} href={`#/${tab}`} aria-current={tab === active ? 'page' : undefined}>
+            {title}
+          </a>
+        ))}
+      </nav>
+      <div class="ptabline" />
+    </>
+  )
+}
+
 export function ShowHeld({ show }: { show: () => void }) {
   return (
     <button class="btn sm ghost" onClick={show}>
@@ -132,7 +169,7 @@ export function Strip({ title, error, children }: { title: string; error?: boole
   )
 }
 
-export function TableNotes({ list, standby }: { list: RoomList | null; standby: boolean }) {
+export function TableNotes({ list, standby }: { list: Pick<RoomList, 'diagnostic'> | null; standby: boolean }) {
   const peer = usePeerUrl(standby)
   const trouble = list?.diagnostic ? DIAGNOSTICS[list.diagnostic] : null
   return (

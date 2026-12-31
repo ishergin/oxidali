@@ -1,9 +1,10 @@
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use dali2rust_contracts::msg::NightScope;
+use dali2rust_domain::rooms::masters::{Master, MasterLightReadPort, MasterRow, MasterTarget, LitMaster, FIRST_MASTER_ID};
 use dali2rust_domain::rooms::night::{Night, NightCause, NightPlan, NightReadPort, NightReport, Now};
 use dali2rust_domain::rooms::sensors::RoomSensor;
-use dali2rust_domain::rooms::{Room, RoomLamps, Rooms, RoomsReadPort, RoomsTable, RoomsTrouble, FIRST_ROOM_ID};
+use dali2rust_domain::rooms::{Room, RoomLamps, RoomTarget, Rooms, RoomsReadPort, RoomsTable, RoomsTrouble, FIRST_ROOM_ID};
 
 pub const ELEVEN_IN_THE_EVENING: u32 = 1_380;
 
@@ -13,6 +14,8 @@ struct Held {
     table: Arc<RoomsTable>,
     night: Night,
     now: Now,
+    lit: Vec<LitMaster>,
+    light_was_asked: u32,
 }
 
 pub struct HeldNight(Mutex<Held>);
@@ -28,7 +31,7 @@ impl HeldNight {
         let rooms = rooms_named(names);
         let night = Night::new(NightPlan::of(&rooms), 0);
         let table = Arc::new(RoomsTable { rooms, trouble: None });
-        Self(Mutex::new(Held { table, night, now: NO_CLOCK_YET }))
+        Self(Mutex::new(Held { table, night, now: NO_CLOCK_YET, lit: Vec::new(), light_was_asked: 0 }))
     }
 
     #[must_use]
@@ -57,6 +60,36 @@ impl HeldNight {
         let rooms = rooms_named(names);
         held.night.follow(NightPlan::of(&rooms), 0);
         held.table = Arc::new(RoomsTable { rooms, trouble: None });
+    }
+
+    pub fn masters_are(&self, told: &[(&str, Option<bool>)]) {
+        let hall = rooms_named(&["Hall"]);
+        let with = |rooms: Rooms, (id, (name, _)): (u8, &(&str, Option<bool>))| {
+            let master = Master { rows: vec![MasterRow::of(MasterTarget::Room(FIRST_ROOM_ID))], ..Master::named(name) };
+            rooms.with_master(id, master, &RoomLamps::default()).expect("a master")
+        };
+        let rooms = (FIRST_MASTER_ID..).zip(told).fold(hall, with);
+        let mut held = self.held();
+        held.night.follow(NightPlan::of(&rooms), 0);
+        held.table = Arc::new(RoomsTable { rooms, trouble: None });
+        held.lit = (FIRST_MASTER_ID..).zip(told.iter().map(|(_, is_lit)| *is_lit)).collect();
+    }
+
+    pub fn masters_are_lit(&self, told: &[Option<bool>]) {
+        self.held().lit = (FIRST_MASTER_ID..).zip(told.iter().copied()).collect();
+    }
+
+    #[must_use]
+    pub fn light_was_asked(&self) -> u32 {
+        self.held().light_was_asked
+    }
+
+    pub fn master_leads_a_channel(&self, number: u8) {
+        let master = Master { rows: vec![MasterRow::of(MasterTarget::Light(RoomTarget::Channel(number)))], ..Master::named("Channel") };
+        let rooms = rooms_named(&["Hall"]).with_master(FIRST_MASTER_ID, master, &RoomLamps::default()).expect("a master");
+        let mut held = self.held();
+        held.table = Arc::new(RoomsTable { rooms, trouble: None });
+        held.lit = vec![(FIRST_MASTER_ID, Some(false))];
     }
 
     pub fn room_listens_to(&self, sensors: Vec<RoomSensor>) {
@@ -96,6 +129,14 @@ impl RoomsReadPort for HeldNight {
 
     fn is_choosing_a_key(&self) -> bool {
         false
+    }
+}
+
+impl MasterLightReadPort for HeldNight {
+    fn lit_masters(&self) -> Vec<LitMaster> {
+        let mut held = self.held();
+        held.light_was_asked += 1;
+        held.lit.clone()
     }
 }
 
