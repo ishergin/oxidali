@@ -60,6 +60,10 @@ operation turns the cache off. Read against ESP-IDF 5.5.3 it is narrower than th
    (`DALI2RUST_PSRAM_ATOMIC_SELFTEST`) checks on the device. What must be internal is
    allocated by name — the PHY interrupt's state, the flash-write bounce — and C code
    keeps ESP-IDF's placement. `DALI2RUST_RUST_HEAP_INTERNAL=1` restores internal-first.
+   The one exception below the threshold is what a task builds while it holds the guard of
+   `small_objects_in_psram()`, which the composition does for the HTTP router, its bridges
+   and its read models: small objects that grow in number with every endpoint and that
+   nothing on the wire's timing path touches.
 
 ### Rejected alternatives
 

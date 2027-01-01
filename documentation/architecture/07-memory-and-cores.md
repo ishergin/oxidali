@@ -35,6 +35,12 @@ flash, XIP and cache discipline → [08](08-dali-phy-and-transport.md); threadin
   ([ADR-028](decisions/ADR-028-task-stacks-in-psram-on-the-xip-image.md));
   `DALI2RUST_RUST_HEAP_INTERNAL=1` restores ESP-IDF's size rule for Rust too, where a
   multi-KiB record behind a plain `Box` lands in internal SRAM.
+- The HTTP router with its handlers, and the bridges and read models they and the WebSocket
+  snapshots answer from, are many small objects that live as long as the image. The
+  composition builds them under `rust_heap::small_objects_in_psram()`: until its guard
+  goes, whatever the task that opened it allocates goes to PSRAM first at any size. Without
+  it every new endpoint takes internal SRAM for good. Nothing on the wire's path is built
+  under it, and a host test bounds what the router holds from outside it.
 - The network stack is in PSRAM: lwIP allocates there first, and each received frame is
   copied there as it leaves the EMAC ring
   ([ADR-029](decisions/ADR-029-network-buffers-in-psram-and-a-measured-receive-ring.md)).
