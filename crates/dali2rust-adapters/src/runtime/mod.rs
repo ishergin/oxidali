@@ -245,6 +245,7 @@ fn room_light_seams(booted: &BootedStack, rest: &PostBootOptions, sight: Arc<dyn
             schedules: Arc::clone(&booted.diagnostics_store),
             wall: Arc::clone(&booted.scheduling.wall_clock),
         }),
+        says: Arc::clone(&booted.scheduling.hcl.says),
         correlation: Arc::clone(&booted.dispatch.correlation),
         bus_id: booted.bus_id,
     }
@@ -271,6 +272,7 @@ fn rooms_http_state(booted: &BootedStack) -> RoomsHttpState {
         sensors: Arc::new(http_bridges::RoomSensorsBridge { rooms: Arc::clone(rooms), registry: Arc::clone(store) }),
         night: Arc::clone(rooms) as _,
         wall: Arc::clone(&booted.scheduling.wall_clock),
+        says: Arc::clone(&booted.scheduling.hcl.says),
     }
 }
 
@@ -607,7 +609,7 @@ fn boot_stack(args: BootArgs) -> Box<BootedStack> {
     let ota = OtaShared::default();
     let button_updates = Arc::new(ButtonUpdates::open(args.button_flash));
     let scheduling = resolve_scheduling_deps(
-        &registry.deps.store,
+        (&registry.deps.store, &rooms_store),
         &dispatch.correlation,
         clock_wiring,
         args.hcl_config,
@@ -716,7 +718,7 @@ type MaintenanceHolds<'a> =
     (&'a Arc<dali2rust_platform::firmware::MaintenanceHold>, &'a Arc<dali2rust_platform::firmware::MaintenanceHold>);
 
 fn resolve_scheduling_deps(
-    store: &Arc<RegistryStore>,
+    (store, rooms): (&Arc<RegistryStore>, &Arc<RoomsStore>),
     correlation: &Arc<dali2rust_bus::CorrelationIdAllocator>,
     clock_wiring: ClockWiring,
     hcl_config: dali2rust_hcl_runtime::HclConfig,
@@ -724,7 +726,7 @@ fn resolve_scheduling_deps(
     (hold, transfer): MaintenanceHolds<'_>,
 ) -> SchedulingDeps {
     let (wall_clock, persist_timezone) = clock_wiring;
-    let hcl = hcl_deps(store, &wall_clock, correlation, hcl_config, hold);
+    let hcl = hcl_deps((store, rooms), &wall_clock, correlation, hcl_config, hold);
     let poller = poller_deps(store, correlation, (hold, transfer), poller_config);
     SchedulingDeps {
         hcl,
@@ -752,13 +754,20 @@ fn wire_wall_clock(
 }
 
 fn hcl_deps(
-    store: &Arc<RegistryStore>,
+    (store, rooms): (&Arc<RegistryStore>, &Arc<RoomsStore>),
     wall_clock: &Arc<dyn dali2rust_platform::wall_clock::WallClock>,
     correlation: &Arc<dali2rust_bus::CorrelationIdAllocator>,
     config: dali2rust_hcl_runtime::HclConfig,
     hold: &Arc<dali2rust_platform::firmware::MaintenanceHold>,
 ) -> HclSchedulerDeps {
+    let waits = workers::leads_a_pair(store.as_ref(), store.as_ref());
+    let ledger = dali2rust_hcl_runtime::OverrideLedger::that_waits_for_the_peer(waits);
+    let overrides: dali2rust_hcl_runtime::SharedOverrideLedger = Arc::new(Mutex::new(ledger));
+    let says = dali2rust_hcl_runtime::SchedulesSay::new(Arc::clone(store) as _, Arc::clone(&overrides), Arc::clone(wall_clock));
     HclSchedulerDeps {
+        rooms: Arc::new(http_bridges::LampsInRoomsBridge { rooms: Arc::clone(rooms) as _, lamps: Arc::clone(store) as _ }),
+        says: Arc::new(says),
+        overrides,
         read_port: Arc::clone(store) as Arc<dyn dali2rust_domain::registry::HclSchedulerReadPort>,
         clock: Arc::clone(wall_clock),
         correlation: Arc::clone(correlation),

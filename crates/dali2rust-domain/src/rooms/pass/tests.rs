@@ -14,7 +14,7 @@ const fn group(id: u8) -> RoomTarget {
 }
 
 fn row(target: RoomTarget, usual: Option<u8>) -> RoomRow {
-    RoomRow { target, usual, night: Some(1), pause_ms: None, is_nightlight: false, with: ComesOnWith::default() }
+    RoomRow { target, usual, night: Some(1), pause_ms: None, is_nightlight: false, is_by_hcl: false, with: ComesOnWith::default() }
 }
 
 fn world(groups: &[(u8, &[u8])]) -> RoomLamps {
@@ -48,7 +48,7 @@ fn three_lamps() -> Room {
 }
 
 fn told(commands: &[TimedCommand]) -> Vec<(u32, RoomTarget, Option<u8>)> {
-    commands.iter().map(|one| (one.after_ms, one.target, one.level)).collect()
+    commands.iter().map(|one| (one.after_ms, one.target, one.level.and_then(Brightness::known))).collect()
 }
 
 fn on(light: &RoomLight, lit: &[u8]) -> Vec<(u32, RoomTarget, Option<u8>)> {
@@ -280,7 +280,7 @@ fn a_room_shows_the_way_with_its_night_column_and_puts_nothing_out() {
     let nightlight = |id, night| RoomRow { is_nightlight: true, night, ..row(lamp(id), None) };
     let rows = vec![row(lamp(1), Some(10)), dark_at_night, nightlight(3, Some(5)), nightlight(4, Some(6)), nightlight(5, None)];
     let hall = light(room_of(rows), &world(&[]));
-    let shown = |light: &RoomLight, lit| light.lit_to_show_the_way(&seen(lit)).iter().map(|one| (one.target, one.level)).collect::<Vec<_>>();
+    let shown = |light: &RoomLight, lit| light.lit_to_show_the_way(&seen(lit)).iter().map(|one| (one.target, one.level.and_then(Brightness::known))).collect::<Vec<_>>();
     assert_eq!(shown(&hall, &[1, 2, 3, 4]), [(lamp(1), Some(1)), (lamp(3), Some(5)), (lamp(4), Some(6))], "lamp 2 burns on");
     assert_eq!(hall.nightlights_dark_yet(&seen(&[1, 3])), [lamp(4)]);
     let asked = hall.held(|target| if target == lamp(1) { HeldBy::Both } else { HeldBy::ItsRoom });

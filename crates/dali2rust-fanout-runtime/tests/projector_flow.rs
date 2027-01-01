@@ -2336,6 +2336,26 @@ fn a_lamp_known_to_have_no_colour_part_keeps_out_of_the_groups_colour() {
 }
 
 #[test]
+fn a_group_told_outside_the_rooms_gives_its_lamps_only_the_colour() {
+    let h = spawn_harness(FakeReadPort {
+        group_rows: vec![group_row(1, 2)],
+        lamps: vec![lamp_with_caps(1, 2, caps(true, false, false))],
+        ..FakeReadPort::default()
+    });
+    let of_the_group = |setpoint| DaliTargetStateAppliedEvent {
+        group_id: Some(7),
+        level_source: LevelSource::OutsideTheRooms,
+        ..applied(DaliTargetScope::Group, setpoint, true)
+    };
+    publish_event(&h.publisher, 98, of_the_group(setpoint(200)));
+    publish_event(&h.publisher, 99, of_the_group(LightSetpoint { color: Some(cct_color(4000)), ..setpoint(200) }));
+    let update = recv_runtime_update(&h.tap).1.update;
+    assert_eq!(update.virtual_lamps.mask(), lamps(&[1]).mask());
+    assert_eq!(update.setpoint, Some(LightSetpoint { color: Some(cct_color(4000)), ..LightSetpoint::default() }));
+    assert_no_more_updates(&h.tap);
+}
+
+#[test]
 fn lamps_told_one_by_one_take_the_colour_they_have_and_their_group_adds_nothing() {
     let h = spawn_harness(FakeReadPort {
         group_rows: vec![group_row(1, 2), group_row(2, 3)],

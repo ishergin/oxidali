@@ -55,7 +55,7 @@ impl Rooms {
 
     fn row_of_a_light(&self, target: RoomTarget, on: MasterOn) -> RoomRow {
         let usual = if let MasterOn::AtLevel(level) = on { Some(level) } else { self.row_of(target).map_or(Some(MAX_LEVEL), |(_, row)| row.usual) };
-        RoomRow { target, usual, night: None, pause_ms: None, is_nightlight: false, with: ComesOnWith::default() }
+        RoomRow { target, usual, night: None, pause_ms: None, is_nightlight: false, is_by_hcl: false, with: ComesOnWith::default() }
     }
 
     fn lights_of_their_own_level(&self, master: &Master) -> Vec<KeyTarget> {
@@ -200,6 +200,7 @@ mod tests {
             night: None,
             pause_ms: None,
             is_nightlight: false,
+            is_by_hcl: false,
             with: ComesOnWith::default(),
         };
         Room { rows: rows.iter().map(row).collect(), ..Room::named("Hall") }

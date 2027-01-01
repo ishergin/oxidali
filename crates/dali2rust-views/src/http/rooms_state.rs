@@ -9,8 +9,8 @@ use dali2rust_domain::rooms::presence::ToldLast;
 use dali2rust_domain::rooms::together::{link_field, ComesOnWith, Links, MAX_LINKS};
 use dali2rust_domain::rooms::sensors::{check_sensors, BySensor, DaliSensor, RoomSensor, MAX_MQTT_SENSORS};
 use dali2rust_domain::rooms::{
-    HeldRoom, OffOrder, Placement, Room, RoomLamps, RoomLampsReadPort, RoomRefusal, RoomRow, RoomTarget, RoomsReadPort, RoomsTable,
-    MAX_ROOMS, MAX_ROOM_ROWS,
+    said_of, HeldRoom, LampSet, OffOrder, Placement, Room, RoomLamps, RoomLampsReadPort, RoomLight, RoomRefusal, RoomRow, RoomTarget, Rooms,
+    RoomsReadPort, RoomsTable, ScheduleSays, SchedulesSayReadPort, MAX_ROOMS, MAX_ROOM_ROWS,
 };
 use dali2rust_platform::wall_clock::WallClock;
 use serde::Serialize;
@@ -28,7 +28,9 @@ const BUTTON_COPIES: [(&str, ButtonCopy); 3] =
 const SECONDS: &str = "seconds";
 const KEY_CHOICE_SECONDS: core::ops::RangeInclusive<u8> = 1..=120;
 const COMES_ON_WITH: &str = "comes_on_with";
-const ROW_FIELDS: &[&str] = &["target", "usual", "night", "pause_ms", "nightlight", COMES_ON_WITH, "missing", "elsewhere"];
+const USUAL_BY_HCL: &str = "usual_by_hcl";
+const ROW_FIELDS: &[&str] =
+    &["target", "usual", USUAL_BY_HCL, "night", "pause_ms", "nightlight", COMES_ON_WITH, "missing", "elsewhere", "hcl_says", "hcl_leads_all"];
 
 #[derive(Clone)]
 pub struct RoomsHttpState {
@@ -39,6 +41,7 @@ pub struct RoomsHttpState {
     pub sensors: Arc<dyn RoomSensorsHttpState>,
     pub night: Arc<dyn NightReadPort>,
     pub wall: Arc<dyn WallClock>,
+    pub says: Arc<dyn SchedulesSayReadPort>,
 }
 
 pub trait ButtonCopiesHttpState: Send + Sync {
@@ -81,18 +84,28 @@ pub struct RoomDto {
     pub sensors: Vec<RoomSensorDto>,
     pub by_sensor: BySensorDto,
     pub keys: Vec<RoomKeyDto>,
+    pub only_colour_from: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct RoomRowDto {
     pub target: KeyTargetDto,
     pub usual: Option<u8>,
+    pub usual_by_hcl: bool,
     pub night: Option<u8>,
     pub pause_ms: Option<u16>,
     pub nightlight: bool,
     pub comes_on_with: ComesOnWithDto,
     pub missing: bool,
     pub elsewhere: Vec<LampElsewhereDto>,
+    pub hcl_says: Vec<HclSaysDto>,
+    pub hcl_leads_all: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct HclSaysDto {
+    pub schedule_id: String,
+    pub level: Option<u8>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -114,17 +127,28 @@ struct RoomLimitsDto {
 pub struct RoomSave {
     pub room: Room,
     pub revision: u32,
-    pub rows_without_company: Vec<usize>,
+    pub told: Vec<ToldOfARow>,
     pub sensors: Option<Vec<RoomSensor>>,
     pub by_sensor: Option<BySensor>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ToldOfARow {
+    pub company: bool,
+    pub by_hcl: bool,
 }
 
 impl RoomSave {
     #[must_use]
     pub fn over(mut self, held: &Room) -> Room {
-        for at in self.rows_without_company {
-            let row = &mut self.room.rows[at];
-            row.with = held.rows.iter().find(|old| old.target == row.target).map(|old| old.with.clone()).unwrap_or_default();
+        for (row, told) in self.room.rows.iter_mut().zip(&self.told) {
+            let old = held.rows.iter().find(|old| old.target == row.target);
+            if !told.company {
+                row.with = old.map(|old| old.with.clone()).unwrap_or_default();
+            }
+            if !told.by_hcl {
+                row.is_by_hcl = row.usual.is_some() && old.is_some_and(|old| old.is_by_hcl);
+            }
         }
         let kept = |held: &Room| held.sensing.as_ref().map(|sensing| sensing.does);
         let sensors = self.sensors.unwrap_or_else(|| held.sensors().to_vec());
@@ -147,8 +171,8 @@ impl RoomsHttpState {
     pub fn room(&self, id: u8) -> Option<RoomDto> {
         let (table, lamps) = (self.table(), self.lamps());
         let held = table.rooms.iter().find(|one| one.id == id)?;
-        let known = (&Placement::of(&table.rooms, &lamps), &Links::of(&table.rooms, &lamps));
-        Some(self.shown(held, known, &self.keys.key_rooms()))
+        let known = Known::of(&table.rooms, &lamps, self.says.schedules_say(0));
+        Some(self.shown(held, &known, &self.keys.key_rooms()))
     }
 
     #[must_use]
@@ -184,8 +208,7 @@ impl RoomsHttpState {
 
     pub fn write_all(&self, out: &mut dyn Write) -> io::Result<()> {
         let (table, lamps) = (self.table(), self.lamps());
-        let (placement, keys) = (Placement::of(&table.rooms, &lamps), self.keys.key_rooms());
-        let links = Links::of(&table.rooms, &lamps);
+        let (known, keys) = (Known::of(&table.rooms, &lamps, self.says.schedules_say(0)), self.keys.key_rooms());
         let limits = RoomLimitsDto { rooms: MAX_ROOMS, rows: MAX_ROOM_ROWS, mqtt_sensors: MAX_MQTT_SENSORS, links: MAX_LINKS };
         out.write_all(br#"{"limits":"#)?;
         serde_json::to_writer(&mut *out, &limits)?;
@@ -196,25 +219,27 @@ impl RoomsHttpState {
             if at > 0 {
                 out.write_all(b",")?;
             }
-            serde_json::to_writer(&mut *out, &self.shown(held, (&placement, &links), &keys))?;
+            serde_json::to_writer(&mut *out, &self.shown(held, &known, &keys))?;
         }
         out.write_all(b"]}")
     }
 
     #[inline(never)]
-    fn shown(&self, held: &HeldRoom, known: (&Placement<'_>, &Links<'_>), keys: &[(KeyAddress, KeyRoom)]) -> RoomDto {
+    fn shown(&self, held: &HeldRoom, known: &Known<'_>, keys: &[(KeyAddress, KeyRoom)]) -> RoomDto {
         let room = &held.room;
+        let lamps = RoomLight::lamps_by_row(held, &known.placement, known.lamps);
         RoomDto {
             id: held.id,
             revision: room.revision(),
             name: room.name.clone(),
             off_order: off_order_name(room.off_order),
             pause_ms: room.pause_ms,
-            rows: room.rows.iter().map(|row| RoomRowDto::of(held.id, row, known)).collect(),
+            rows: room.rows.iter().zip(&lamps).map(|row| RoomRowDto::of(held.id, row, known)).collect(),
             night: NightBeginsDto::of(held.id, &room.night, keys),
             sensors: self.shown_sensors(held),
             by_sensor: room.by_sensor().into(),
             keys: self.copies_among(keys, held.id),
+            only_colour_from: known.schedules_of(held.id),
         }
     }
 
@@ -254,9 +279,42 @@ fn copy_name(copy: ButtonCopy) -> &'static str {
     BUTTON_COPIES.iter().find(|(_, named)| *named == copy).map_or("", |(name, _)| name)
 }
 
+struct Known<'a> {
+    placement: Placement<'a>,
+    links: Links<'a>,
+    lamps: &'a RoomLamps,
+    says: Vec<ScheduleSays>,
+}
+
+impl<'a> Known<'a> {
+    fn of(rooms: &'a Rooms, lamps: &'a RoomLamps, says: Vec<ScheduleSays>) -> Self {
+        Self { placement: Placement::of(rooms, lamps), links: Links::of(rooms, lamps), lamps, says }
+    }
+
+    fn schedules_of(&self, room: u8) -> Vec<String> {
+        let lamps = self.placement.lamps_of(room);
+        let reaches = |one: &&ScheduleSays| !one.lamps.and(&lamps).is_empty();
+        self.says.iter().filter(reaches).map(|one| one.schedule_id.clone()).collect()
+    }
+
+    fn says_to(&self, lamps: &LampSet) -> Vec<HclSaysDto> {
+        let mut said: Vec<HclSaysDto> = Vec::new();
+        for one in lamps.iter().filter_map(|lamp| said_of(&self.says, lamp)) {
+            if !said.iter().any(|shown| shown.schedule_id == one.schedule_id) {
+                said.push(HclSaysDto { schedule_id: one.schedule_id.clone(), level: one.level });
+            }
+        }
+        said
+    }
+
+    fn leads_all(&self, lamps: &LampSet) -> bool {
+        !lamps.is_empty() && lamps.iter().all(|lamp| said_of(&self.says, lamp).is_some())
+    }
+}
+
 impl RoomRowDto {
-    fn of(room_id: u8, row: &RoomRow, (placement, links): (&Placement<'_>, &Links<'_>)) -> Self {
-        let marks = placement.marks(room_id, row);
+    fn of(room_id: u8, (row, lamps): (&RoomRow, &LampSet), known: &Known<'_>) -> Self {
+        let marks = known.placement.marks(room_id, row);
         let elsewhere = |(lamp, room_id): (dali2rust_domain::rooms::RoomLamp, u8)| LampElsewhereDto {
             adapter_id: lamp.adapter_id,
             id: lamp.id,
@@ -265,12 +323,15 @@ impl RoomRowDto {
         Self {
             target: KeyTarget::from(row.target).into(),
             usual: row.usual,
+            usual_by_hcl: row.is_by_hcl,
             night: row.night,
             pause_ms: row.pause_ms,
             nightlight: row.is_nightlight,
-            comes_on_with: ComesOnWithDto::of(room_id, &row.with, links),
+            comes_on_with: ComesOnWithDto::of(room_id, &row.with, &known.links),
             missing: marks.missing,
             elsewhere: marks.elsewhere.into_iter().map(elsewhere).collect(),
+            hcl_says: known.says_to(lamps),
+            hcl_leads_all: known.leads_all(lamps),
         }
     }
 }
@@ -294,9 +355,8 @@ pub fn parse_room_save(body: &Map<String, Value>) -> Result<RoomSave, String> {
         sensing: None,
     };
     let (sensors, by_sensor) = told_sensing(&node)?;
-    let told = node.each("rows", |row| Ok(row.has(COMES_ON_WITH)))?;
-    let rows_without_company = told.iter().enumerate().filter(|(_, is_told)| !**is_told).map(|(at, _)| at).collect();
-    Ok(RoomSave { room: checked(room)?, revision: node.number("revision")?, rows_without_company, sensors, by_sensor })
+    let told = node.each("rows", |row| Ok(ToldOfARow { company: row.has(COMES_ON_WITH), by_hcl: row.has(USUAL_BY_HCL) }))?;
+    Ok(RoomSave { room: checked(room)?, revision: node.number("revision")?, told, sensors, by_sensor })
 }
 
 fn told_sensing(node: &Node<'_>) -> Result<(Option<Vec<RoomSensor>>, Option<BySensor>), String> {
@@ -337,6 +397,7 @@ fn row(node: &Node<'_>) -> Result<RoomRow, String> {
         night: node.number_or_told_null("night")?,
         pause_ms: node.number_or_told_null("pause_ms")?,
         is_nightlight: node.flag("nightlight")?,
+        is_by_hcl: node.has(USUAL_BY_HCL) && node.flag(USUAL_BY_HCL)?,
         with: if node.has(COMES_ON_WITH) { comes_on_with(&node.child(COMES_ON_WITH)?)? } else { ComesOnWith::default() },
     })
 }
@@ -348,7 +409,7 @@ mod tests {
     use dali2rust_contracts::msg::SensorHeard;
     use dali2rust_domain::rooms::presence::Attendance;
     use dali2rust_domain::rooms::sensors::UsualBySensor;
-    use dali2rust_domain::rooms::{AdapterLamps, Rooms, RoomsTrouble, FIRST_ROOM_ID};
+    use dali2rust_domain::rooms::{AdapterLamps, NoSchedules, RoomsTrouble, FIRST_ROOM_ID};
     use dali2rust_test_support::{SettableClock, WallFollowing};
     use serde_json::json;
 
@@ -448,7 +509,7 @@ mod tests {
 
     fn state(rooms: Rooms, lamps: RoomLamps, trouble: Option<RoomsTrouble>) -> RoomsHttpState {
         let held = Arc::new(Held(Arc::new(RoomsTable { rooms, trouble }), lamps));
-        RoomsHttpState { rooms: Arc::clone(&held) as _, lamps: Arc::clone(&held) as _, keys: Arc::clone(&held) as _, copies: Arc::clone(&held) as _, sensors: Arc::clone(&held) as _, night: held, wall: Arc::new(WallFollowing::of(Arc::new(SettableClock::at(0)))) }
+        RoomsHttpState { rooms: Arc::clone(&held) as _, lamps: Arc::clone(&held) as _, keys: Arc::clone(&held) as _, copies: Arc::clone(&held) as _, sensors: Arc::clone(&held) as _, night: held, says: Arc::new(NoSchedules), wall: Arc::new(WallFollowing::of(Arc::new(SettableClock::at(0)))) }
     }
 
     fn lamps(known: u64, group_4: u64) -> RoomLamps {
@@ -476,6 +537,98 @@ mod tests {
         let mut again = told;
         again.as_object_mut().expect("an object").remove("id");
         assert_eq!(parse_room_save(&object(again)).expect("what was told").room, save.room);
+    }
+
+    struct Said(Vec<ScheduleSays>);
+
+    impl SchedulesSayReadPort for Said {
+        fn schedules_say(&self, minutes_ago: u16) -> Vec<ScheduleSays> {
+            if minutes_ago == 0 { self.0.clone() } else { Vec::new() }
+        }
+    }
+
+    fn says(schedule_id: &str, lamps: LampSet, level: Option<u8>) -> ScheduleSays {
+        ScheduleSays { schedule_id: schedule_id.to_owned(), is_enabled: true, lamps, held: LampSet::default(), level }
+    }
+
+    #[test]
+    fn a_row_says_that_it_goes_by_hcl_and_which_number_that_is_now() {
+        let mut sent = body();
+        sent["rows"][0]["usual_by_hcl"] = json!(true);
+        let room = parse_room_save(&object(sent)).expect("a room").room;
+        assert_eq!(room.rows.iter().map(|row| row.is_by_hcl).collect::<Vec<_>>(), [true, false, false]);
+        let known = lamps(0b110, 0b110);
+        let kitchen = Room { rows: Vec::new(), ..Room::named("Kitchen") };
+        let rooms = Rooms::default().with(HALL, room, &known).and_then(|rooms| rooms.with(KITCHEN, kitchen, &known)).expect("saved");
+        let said = Said(vec![
+            says("evening", LampSet::of_adapter(0, u64::MAX), Some(60)),
+            says("shelf", LampSet::of_adapter(1, 0b010), None),
+            says("yard", LampSet::of_adapter(1, 0b1000), Some(9)),
+            ScheduleSays { is_enabled: false, ..says("timer", LampSet::of_adapter(0, u64::MAX), None) },
+        ]);
+        let state = RoomsHttpState { says: Arc::new(said), ..state(rooms, known, None) };
+        let told = |id| serde_json::to_value(state.room(id).expect("the room")).expect("json");
+        let hall = told(HALL);
+        let of = |field: &str| hall["rows"].as_array().expect("rows").iter().map(|row| row[field].clone()).collect::<Vec<_>>();
+        assert_eq!(of("usual_by_hcl"), [json!(true), json!(false), json!(false)]);
+        let evening = json!([{ "schedule_id": "evening", "level": 60 }]);
+        let shelf = json!([{ "schedule_id": "shelf", "level": null }]);
+        assert_eq!(of("hcl_says"), [evening, shelf, json!([])]);
+        assert_eq!(of("hcl_leads_all"), [json!(true), json!(false), json!(false)], "one lamp of the group hears nobody");
+        assert_eq!(hall["only_colour_from"], json!(["evening", "shelf", "timer"]), "one that is switched off may be switched on");
+        assert_eq!(told(KITCHEN)["only_colour_from"], json!([]));
+        let mut out = Vec::new();
+        state.write_all(&mut out).expect("written");
+        assert_eq!(serde_json::from_slice::<Value>(&out).expect("json")["rooms"][0], hall);
+        let mut again = hall;
+        again.as_object_mut().expect("an object").remove("id");
+        assert!(parse_room_save(&object(again)).expect("what was told").room.rows[0].is_by_hcl);
+    }
+
+    #[test]
+    fn a_row_of_a_group_hears_only_for_the_lamps_it_lights() {
+        let known = lamps(0b1110, 0b1110);
+        let of = |target| RoomRow { target, usual: Some(120), night: None, pause_ms: None, is_nightlight: false, is_by_hcl: true, with: ComesOnWith::default() };
+        let rows = vec![of(RoomTarget::Group { adapter_id: 1, id: 4 }), of(RoomTarget::Lamp { adapter_id: 1, id: 1 })];
+        let rooms = Rooms::default().with(HALL, Room { rows, ..Room::named("Hall") }, &known).expect("saved");
+        let said = Said(vec![says("shelf", LampSet::of_adapter(1, 0b010), Some(9)), says("wide", LampSet::of_adapter(1, 0b1100), Some(60))]);
+        let state = RoomsHttpState { says: Arc::new(said), ..state(rooms, known, None) };
+        let rows = state.room(HALL).expect("the room").rows;
+        let heard: Vec<_> = rows.iter().map(|row| (row.hcl_says.iter().map(|one| one.schedule_id.as_str()).collect::<Vec<_>>(), row.hcl_leads_all)).collect();
+        assert_eq!(heard, [(vec!["wide"], true), (vec!["shelf"], true)], "a lamp of its own row goes by that row");
+    }
+
+    #[test]
+    fn a_save_that_does_not_speak_of_hcl_keeps_it_while_the_row_has_a_number() {
+        let mut led = hall();
+        led.rows[0].is_by_hcl = true;
+        let saved = |change: &dyn Fn(&mut Value)| {
+            let mut sent = body();
+            change(&mut sent["rows"][0]);
+            parse_room_save(&object(sent)).expect("a room").over(&led).rows[0].is_by_hcl
+        };
+        assert!(saved(&|_| {}));
+        assert!(saved(&|row| row["usual"] = json!(90)));
+        assert!(!saved(&|row| row["usual"] = json!(null)), "a light that does not come on goes by nothing");
+        assert!(!saved(&|row| row["usual_by_hcl"] = json!(false)));
+        assert!(!saved(&|row| row["target"]["id"] = json!(3)), "another light is another row");
+        assert_eq!(parse_room_save(&object(body())).expect("a room").over(&hall()), hall());
+    }
+
+    #[test]
+    fn by_hcl_is_refused_where_there_is_no_number_or_no_schedule_to_ask() {
+        let refused = |at: usize, value: Value, usual: Value| {
+            let mut sent = body();
+            sent["rows"][at]["usual_by_hcl"] = value;
+            sent["rows"][at]["usual"] = usual;
+            parse_room_save(&object(sent)).map(drop)
+        };
+        let field = |at: usize| Err(format!("rows[{at}].usual_by_hcl"));
+        assert_eq!(refused(1, json!(true), json!(180)), Ok(()));
+        assert_eq!(refused(1, json!(true), json!(null)), field(1));
+        assert_eq!(refused(2, json!(true), json!(180)), field(2), "a channel");
+        assert_eq!(refused(0, json!("yes"), json!(200)), field(0));
+        assert_eq!(refused(0, json!(null), json!(200)), field(0));
     }
 
     #[test]
@@ -537,7 +690,7 @@ mod tests {
     #[test]
     fn the_list_tells_the_limits_the_trouble_and_the_lights_that_are_elsewhere() {
         let known = lamps(0b110, 0b100);
-        let own = RoomRow { target: RoomTarget::Lamp { adapter_id: 1, id: 1 }, usual: Some(9), night: None, pause_ms: None, is_nightlight: false, with: ComesOnWith::default() };
+        let own = RoomRow { target: RoomTarget::Lamp { adapter_id: 1, id: 1 }, usual: Some(9), night: None, pause_ms: None, is_nightlight: false, is_by_hcl: false, with: ComesOnWith::default() };
         let kitchen = Room { rows: vec![own], ..Room::named("Kitchen") };
         let rooms = Rooms::default().with(HALL, hall(), &known).and_then(|rooms| rooms.with(KITCHEN, kitchen, &known)).expect("saved");
         let regrouped = lamps(0b010, 0b010);

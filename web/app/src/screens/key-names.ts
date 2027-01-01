@@ -4,6 +4,7 @@ import { ADAPTER, GROUP_COUNT } from '../format'
 import { RECONCILE_MS, useLive, usePoll } from '../hooks'
 import { hasLamps } from './cluster-records'
 import { countsForItsRoom } from './company-view'
+import { levelOf } from './hcl-row-view'
 import type { OptionGroup, Place } from './key-fields'
 import { EVERYTHING } from './key-form'
 import { type KeyNames, anyLit, anyOf, burns, isLit, powerForTheNight } from './key-view'
@@ -22,6 +23,7 @@ export interface Lights {
   rooms: readonly Room[]
   masters: readonly MasterSwitch[]
   isLit: (target: KeyTarget) => boolean | null
+  burnsAt: (target: RoomTarget) => number | null
   holdsUpTheNight: (target: KeyTarget) => boolean | null
   isRoomLit: (id: number) => boolean | null
   isMasterLit: (id: number) => boolean | null
@@ -84,6 +86,7 @@ export function useLights(): Lights {
   ]
   const members = membersOf(matrix ?? [])
   const now = { adapter: ADAPTER, power: new Map(lampList.map((lamp) => [lamp.virtual_lamp_id, lamp.state.power])), members }
+  const levels = new Map(lampList.map(({ virtual_lamp_id, state }) => [virtual_lamp_id, state.power === 'on' ? state.level : null]))
   const switches = channels.filter((channel) => !hasLamps(channel))
   const lit = (target: KeyTarget) => isLit(target, now)
   const forTheNight = { ...now, power: new Map(lampList.map((lamp) => [lamp.virtual_lamp_id, powerForTheNight(lamp.state)])) }
@@ -113,6 +116,7 @@ export function useLights(): Lights {
     rooms,
     masters,
     isLit: lit,
+    burnsAt: (target) => levelOf(target, levels, members),
     holdsUpTheNight,
     isRoomLit,
     isMasterLit: ofAMaster,

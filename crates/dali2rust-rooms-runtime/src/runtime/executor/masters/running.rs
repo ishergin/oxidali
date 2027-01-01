@@ -1,15 +1,15 @@
 use std::collections::VecDeque;
 
-use dali2rust_contracts::msg::{LightSetpoint, PowerState};
 use dali2rust_contracts::rules_chain_depth;
 use dali2rust_domain::rooms::masters::{Act, AsItWas, Due, MasterPass, Place, Stage, Stages, Was};
 use dali2rust_domain::rooms::night::{NightCause, RoomSet};
 use dali2rust_domain::rooms::{LampSet, RoomTarget};
 
 use crate::runtime::asked::Lights;
+use crate::runtime::executor::by_hcl::Told;
 
 pub(in crate::runtime::executor) type Asker = (NightCause, u64);
-pub(super) type Light = (RoomTarget, LightSetpoint);
+pub(super) type Light = (RoomTarget, Told);
 
 #[derive(Default)]
 pub(in crate::runtime::executor) struct Masters {
@@ -151,7 +151,7 @@ impl Masters {
 
     pub(in crate::runtime::executor) fn stop_lighting(&mut self) {
         self.running.retain(|one| one.pass.is_going_dark);
-        self.steps.retain(|((_, setpoint), _)| setpoint.power == PowerState::Off);
+        self.steps.retain(|((_, told), _)| *told == Told::Off);
         self.leave(|stage| matches!(stage.place, Place::Room(_)));
     }
 

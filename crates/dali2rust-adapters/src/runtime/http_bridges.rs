@@ -36,13 +36,13 @@ use dali2rust_domain::registry::{
     ClusterLampReadPort, ColorTemperatureRangeView, HaPlacementReadPort, LastDapcSourceView, PhysicalDeviceStateView, RuntimeErrorView,
     VirtualLampReadPort, VirtualLampView,
 };
+use dali2rust_domain::dali::types::DaliAddress;
 use dali2rust_domain::rooms::night::NightReadPort;
 use dali2rust_domain::rooms::presence::ToldLast;
 use dali2rust_domain::rooms::sensors::{DaliSensor, SunReadPort};
 use dali2rust_domain::rooms::{
-    NoOrdinaryAction,
-    LampSet, RoomLamp, RoomLampsReadPort, RoomSightReadPort, RoomsReadPort, RoomsTrouble, Sight, SwitchOn, TableLight,
-    TableLightReadPort, ToldLight,
+    LampSet, LampsInRoomsReadPort, NoOrdinaryAction, ReachedGear, RoomLamp, RoomLampsReadPort, RoomSightReadPort, RoomsReadPort, RoomsTrouble,
+    SchedulesSayReadPort, Sight, SwitchOn, TableLight, TableLightReadPort, ToldLight,
 };
 use dali2rust_platform::liveness::monotonic_ms;
 use dali2rust_views::http::cluster_parts_state::{
@@ -2783,6 +2783,7 @@ pub(crate) struct TableLightBridge {
     pub rooms: Arc<dyn RoomsReadPort>,
     pub registry: Arc<RegistryStore>,
     pub night: Arc<dyn NightReadPort>,
+    pub says: Arc<dyn SchedulesSayReadPort>,
 }
 
 impl TableLightReadPort for TableLightBridge {
@@ -2792,7 +2793,36 @@ impl TableLightReadPort for TableLightBridge {
             return TableLight::AsTold;
         }
         let reached = self.registry.gear_reached_by((switch_on.adapter_id, switch_on.address), just_told);
-        table.rooms.light_of((&self.registry.room_lamps(), self.night.night().rooms), switch_on, &reached)
+        let says = if table.rooms.asks_the_schedules() { self.says.schedules_say(0) } else { Vec::new() };
+        table.rooms.light_of((&self.registry.room_lamps(), self.night.night().rooms, &says), switch_on, &reached)
+    }
+
+    fn outside_the_rooms(&self, adapter_id: u8, address: DaliAddress) -> Option<Vec<ReachedGear>> {
+        let table = self.rooms.rooms_table();
+        if table.rooms.held().is_empty() {
+            return None;
+        }
+        let reached = self.registry.gear_reached_by((adapter_id, address), &[]);
+        table.rooms.left_outside(&self.registry.room_lamps(), adapter_id, &reached)
+    }
+
+    fn is_left_at(&self, level: u8, gear: (u8, DaliAddress), just_told: &[ToldLight]) -> bool {
+        self.registry.is_left_at(level, gear, just_told)
+    }
+}
+
+pub(crate) struct LampsInRoomsBridge {
+    pub rooms: Arc<dyn RoomsReadPort>,
+    pub lamps: Arc<dyn RoomLampsReadPort>,
+}
+
+impl LampsInRoomsReadPort for LampsInRoomsBridge {
+    fn lamps_in_rooms(&self) -> LampSet {
+        let table = self.rooms.rooms_table();
+        if table.rooms.held().is_empty() {
+            return LampSet::default();
+        }
+        table.rooms.lamps_in_rooms(&self.lamps.room_lamps())
     }
 }
 

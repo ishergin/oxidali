@@ -19,21 +19,23 @@ use dali2rust_domain::rooms::masters::is_a_master_id;
 use dali2rust_domain::rooms::night::NightCause;
 use dali2rust_domain::rooms::sensors::SunReadPort;
 use dali2rust_domain::rooms::{
-    LampSet, RoomLampsReadPort, RoomLight, RoomSightReadPort, RoomTarget, Rooms, RoomsReadPort, Sight, TimedCommand,
+    Brightness, LampSet, RoomLampsReadPort, RoomLight, RoomSightReadPort, RoomTarget, Rooms, RoomsReadPort, SchedulesSayReadPort, Sight, TimedCommand,
 };
 use dali2rust_platform::clock::Clock;
 use dali2rust_platform::wall_clock::WallClock;
 
 use super::asked::{Asked, Lights};
 use super::holds::Holds;
-use super::passes::{Passes, Step, Way};
+use super::passes::{Passes, Way};
 use super::store::RoomsStore;
+use by_hcl::{Apart, ByHcl, Told};
 use company::Shared;
 use masters::Masters;
 use night::Keeper;
 pub(crate) use night::ByHand;
 use presence::Watch;
 
+mod by_hcl;
 mod company;
 mod dimming;
 mod masters;
@@ -53,6 +55,7 @@ pub struct RoomLightSeams {
     pub clock: Arc<dyn Clock>,
     pub wall: Arc<dyn WallClock>,
     pub sun: Arc<dyn SunReadPort>,
+    pub says: Arc<dyn SchedulesSayReadPort>,
     pub correlation: Arc<CorrelationIdAllocator>,
     pub bus_id: BusId,
 }
@@ -79,6 +82,7 @@ pub(crate) struct Executor {
     watch: Watch,
     shared: Shared,
     masters: Masters,
+    by_hcl: ByHcl,
 }
 
 struct Seen {
@@ -97,8 +101,8 @@ impl Executor {
         let (passes, asked, holds) = (Passes::default(), Asked::default(), Holds::default());
         let (turn, hushed, leaving) = (Turn::default(), HushedKeys::default(), HushedKeys::default());
         let (keeper, watch) = (Keeper::new(Arc::clone(&seams.wall)), Watch::default());
-        let (shared, masters, choice_ends_at_ms) = (Shared::default(), Masters::default(), None);
-        Self { publisher, store, lamps, seams, passes, asked, holds, turn, hushed, leaving, choice_ends_at_ms, keeper, watch, shared, masters }
+        let (shared, masters, by_hcl, choice_ends_at_ms) = (Shared::default(), Masters::default(), ByHcl::default(), None);
+        Self { publisher, store, lamps, seams, passes, asked, holds, turn, hushed, leaving, choice_ends_at_ms, keeper, watch, shared, masters, by_hcl }
     }
 
     pub(crate) fn on_input(&mut self, event: &DaliInputEventObservedEvent) {
@@ -130,6 +134,7 @@ impl Executor {
             self.the_light_moved(event);
             self.the_masters_see_a_light(event);
             self.the_company_hears(event);
+            self.the_schedules_see_a_light(event);
         }
         let ours = event.commit_source == RuntimeSource::Rooms || event.commit_source.reads_the_gear();
         if !ours && event.commit_dimensions.level {
@@ -172,6 +177,7 @@ impl Executor {
         self.follow_the_company();
         self.follow_the_sensors(before);
         self.follow_the_rooms();
+        self.follow_no_other_lamps();
     }
 
     fn stop_changed_rooms(&mut self, before: &Rooms) {
@@ -200,22 +206,26 @@ impl Executor {
             self.holds.stop_all();
             self.shared.stops();
             self.masters.stop();
+            self.by_hcl.stops();
         }
         self.keep_the_night(now_ms);
         self.keep_the_masters();
         self.keep_the_company(now_ms);
+        self.keep_to_the_schedules();
         self.send_what_is_due(now_ms);
     }
 
     fn is_moving_the_light(&self) -> bool {
-        !self.holds.is_idle() || self.passes.next_at_ms().is_some() || self.shared.has_steps() || self.masters.are_at_work()
+        let is_led = !self.holds.is_idle() || self.passes.next_at_ms().is_some() || self.by_hcl.has_steps();
+        is_led || self.shared.has_steps() || self.masters.are_at_work()
     }
 
     pub(crate) fn wait(&self) -> Option<Duration> {
         let turn_ms = if self.turn.steps_left == 0 { self.turn.ends_at_ms } else { 0 };
-        let dim = (!self.holds.is_idle() || self.shared.has_steps() || self.masters.has_steps()).then_some(turn_ms);
-        let step = self.passes.next_at_ms().into_iter().chain(self.masters.next_at_ms()).min().map(|at_ms| at_ms.max(turn_ms));
-        let of_the_night = self.next_look_at_ms().into_iter().chain(self.next_ask_at_ms()).chain(self.shared.next_look_at_ms());
+        let has_steps = self.shared.has_steps() || self.masters.has_steps() || self.by_hcl.has_lights_apart();
+        let dim = (!self.holds.is_idle() || has_steps).then_some(turn_ms);
+        let step = self.passes.next_at_ms().into_iter().chain(self.masters.next_at_ms()).chain(self.by_hcl.next_move_at_ms()).min().map(|at_ms| at_ms.max(turn_ms));
+        let of_the_night = self.next_look_at_ms().into_iter().chain(self.next_ask_at_ms()).chain(self.shared.next_look_at_ms()).chain(self.next_minute_at_ms());
         let at_ms = step.into_iter().chain(dim).chain(self.choice_ends_at_ms).chain(of_the_night).min()?;
         Some(Duration::from_millis(at_ms.saturating_sub(self.seams.clock.monotonic_ms()).min(LONGEST_WAIT_MS)))
     }
@@ -230,17 +240,22 @@ impl Executor {
     }
 
     fn has_a_step_due(&self, now_ms: u64) -> bool {
-        self.shared.has_steps() || self.masters.has_steps() || self.passes.next_at_ms().is_some_and(|at_ms| at_ms <= now_ms)
+        let has_steps = self.shared.has_steps() || self.masters.has_steps() || self.by_hcl.has_lights_apart();
+        has_steps || self.passes.next_at_ms().is_some_and(|at_ms| at_ms <= now_ms)
     }
 
     fn send_next(&mut self, now_ms: u64) -> bool {
         while !self.has_a_step_due(now_ms) && self.a_master_takes_its_turn(now_ms) {}
-        if let Some(step) = self.shared.next_step().or_else(|| self.passes.due(now_ms)) {
-            self.send_step(&step, now_ms);
+        if let Some(Apart { lamp, level, cause }) = self.by_hcl.next_apart() {
+            self.send_light((lamp.into(), Told::At(Brightness::Level(level))), cause, now_ms);
+        } else if let Some(step) = self.shared.next_step().or_else(|| self.passes.due(now_ms)) {
+            self.send_light((step.target, step.level.map_or(Told::Off, Told::At)), step.cause, now_ms);
         } else if let Some((light, cause)) = self.masters.next_step() {
             self.send_light(light, cause, now_ms);
         } else if let Some(dim) = self.holds.next() {
             self.send_dim(&dim, now_ms);
+        } else if let Some(told) = self.by_hcl.next_move(now_ms) {
+            self.send_the_new_number(told);
         } else if let Some(read) = self.ask_the_next_lamp(now_ms) {
             publish_or_drop(&self.publisher, BusChannel::Commands, self.frame(None, read), "rooms-ask");
         } else {
@@ -313,12 +328,7 @@ impl Executor {
         seen.light.turned_on(self.column(&seen.light, seen.room, verb), &seen.sight)
     }
 
-    fn send_step(&mut self, step: &Step, now_ms: u64) {
-        let power = if step.level.is_some() { PowerState::On } else { PowerState::Off };
-        self.send_light((step.target, LightSetpoint { power, level: step.level, ..LightSetpoint::default() }), step.cause, now_ms);
-    }
-
-    fn send_light(&mut self, (target, setpoint): (RoomTarget, LightSetpoint), cause: Option<u64>, now_ms: u64) {
+    fn send_told(&mut self, (target, setpoint): (RoomTarget, LightSetpoint), cause: Option<u64>, now_ms: u64) {
         let is_lit = setpoint.power == PowerState::On;
         let Some(command) = self.moved_to((target, setpoint), cause) else { return };
         let told_as = cause.filter(|_| !matches!(target, RoomTarget::Channel(_)));
@@ -327,6 +337,9 @@ impl Executor {
             self.asked.note(lights, is_lit, now_ms + u64::from(fade_ms) + READ_LATER_MS);
             self.the_company_sees_a_step(lights, is_lit);
             self.masters.sees_a_step(lights, is_lit);
+            if let Lights::Lamps(lamps) = lights {
+                self.by_hcl.leaves(&lamps);
+            }
         }
     }
 
@@ -372,6 +385,7 @@ impl Executor {
             group_id,
             setpoint,
             hold_hcl: true,
+            over_level: None,
         };
         Some(command.into())
     }
@@ -394,8 +408,12 @@ impl Executor {
     }
 
     fn frame(&self, correlation_id: Option<u64>, command: impl Into<BusCommandPayload>) -> BusFrame {
+        self.frame_of(Origin::Rooms, correlation_id, command)
+    }
+
+    fn frame_of(&self, origin: Origin, correlation_id: Option<u64>, command: impl Into<BusCommandPayload>) -> BusFrame {
         let correlation_id = correlation_id.unwrap_or_else(|| self.seams.correlation.next_id());
-        BusFrame::command(command_envelope(SOURCE_ID_UNSPECIFIED, correlation_id, self.seams.bus_id.0, Some(Origin::Rooms), command))
+        BusFrame::command(command_envelope(SOURCE_ID_UNSPECIFIED, correlation_id, self.seams.bus_id.0, Some(origin), command))
     }
 }
 

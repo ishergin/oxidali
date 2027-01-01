@@ -8,12 +8,14 @@ import { ButtonsToClear, ButtonsToWrite } from './button-copies'
 import { copiesOfRooms } from './button-copies-view'
 import { type Lights, useLights } from './key-names'
 import { companyText, isOrdinary } from './company-view'
+import { asHeard, goesByHcl } from './hcl-row-view'
 import { type KeyNames, targetName } from './key-view'
 import { useLeaveGuard } from './leave-guard'
 import { NightPanel, NightSettingsCard, useNight } from './night-parts'
 import { type SettingsEdit, columnInForce, columnOf, nightNote, settingsToSave, withSettings } from './night-view'
 import { KeysRow, useRoomKeys } from './room-keys'
 import { type DeviceLink, devicesInRoom, linksInNoRoom, linksInRoom } from './room-keys-view'
+import { ByHclText } from './room-hcl'
 import { InForce, LevelCell, LightName, RoomTabs, ShowHeld, Strip, TableNotes, useStandby, whyRefused } from './room-parts'
 import { SensorsRow } from './room-sensors'
 import {
@@ -130,6 +132,7 @@ function RoomRows({
   const before = new Map(held.rows.map((row) => [rowKey(row.target), row]))
   const note = nightNote(room, rooms)
   const inForce = night && columnOf(night, room.id)
+  const isAtNight = inForce === 'night'
   return (
     <tbody>
       <tr class="rr">
@@ -158,14 +161,20 @@ function RoomRows({
           </th>
           {COLUMNS.map(([column, title]) => (
             <td data-c={title} key={column}>
-              <LevelCell
-                light={`${room.name}, ${targetName(row.target, lights.names)}`}
-                column={column}
-                value={row[column]}
-                held={before.get(rowKey(row.target))?.[column]}
-                disabled={disabled}
-                change={(level) => change(withChange(room, row.target, { [column]: level }))}
-              />
+              {column === 'usual' && goesByHcl(row) ? (
+                <span class="hcl">
+                  <ByHclText row={row} lights={lights} isAtNight={isAtNight} isDraft={false} />
+                </span>
+              ) : (
+                <LevelCell
+                  light={`${room.name}, ${targetName(row.target, lights.names)}`}
+                  column={column}
+                  value={row[column]}
+                  held={before.get(rowKey(row.target))?.[column]}
+                  disabled={disabled}
+                  change={(level) => change(withChange(room, row.target, { [column]: level }))}
+                />
+              )}
             </td>
           ))}
         </tr>
@@ -356,7 +365,7 @@ export function RoomsScreen() {
                 {rooms.map((held) => (
                   <RoomRows
                     key={held.id}
-                    room={edits.get(held.id)?.room ?? held}
+                    room={asHeard(edits.get(held.id)?.room ?? held, held)}
                     held={edits.get(held.id)?.base ?? held}
                     rooms={rooms}
                     lights={lights}

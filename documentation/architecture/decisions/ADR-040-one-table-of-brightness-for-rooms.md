@@ -72,8 +72,7 @@ Forces:
   operation with a result per lamp. The room keeps no copy: the lamps are asked what they
   hold. No command carries a fade of its own.
 - **HCL gives the colour, the table gives the brightness.** A schedule that also carries a
-  level drives a lamp of a room only where the usual column says "by HCL", and never at
-  night.
+  level drives a lamp of a room only where the usual column is in force and says "by HCL".
 
 ## Alternatives rejected
 
@@ -112,5 +111,6 @@ Forces:
   key is at the tail of the slice of key actions, which it does not read, and the ordinary
   action is one it knows. No new kind of action is added to the stored key actions, because an
   image that cannot decode one of them starts over with none.
-- A schedule that carries a level keeps driving the lamps it names until the usual column can
-  say "by HCL". The page of rooms names such a schedule.
+- A schedule that carries a level gives the lamps of the rooms only its colour, so it neither
+  lights them nor puts them out, whatever it did before they stood in a room. Its page names
+  those rooms, and the lamps outside them are led as before.

@@ -18,7 +18,7 @@ use dali2rust_domain::rooms::night::{Night, NightPlan, NightReadPort, NightRepor
 use dali2rust_domain::rooms::presence::ToldLast;
 use dali2rust_domain::rooms::sensors::DaliSensor;
 use dali2rust_domain::rooms::{
-    AdapterLamps, Room, RoomLamps, RoomLampsReadPort, RoomRow, RoomTarget, Rooms, RoomsReadPort, RoomsTable,
+    AdapterLamps, NoSchedules, Room, RoomLamps, RoomLampsReadPort, RoomRow, RoomTarget, Rooms, RoomsReadPort, RoomsTable,
 };
 use dali2rust_test_support::{publish_queued, SettableClock, WallFollowing};
 use dali2rust_views::http::rooms_state::{ButtonCopiesHttpState, RoomSensorsHttpState, RoomsHttpState};
@@ -112,7 +112,7 @@ fn knowing(known: u64) -> RoomLamps {
 
 fn with_lamp(name: &str, id: u8) -> Room {
     let target = RoomTarget::Lamp { adapter_id: 0, id };
-    Room { rows: vec![RoomRow { target, usual: Some(200), night: None, pause_ms: None, is_nightlight: false, with: ComesOnWith::default() }], ..Room::named(name) }
+    Room { rows: vec![RoomRow { target, usual: Some(200), night: None, pause_ms: None, is_nightlight: false, is_by_hcl: false, with: ComesOnWith::default() }], ..Room::named(name) }
 }
 
 impl World {
@@ -189,7 +189,7 @@ fn answered(
         slots,
         timeout_ms: if answers.is_some() { ANSWERED_WITHIN_MS } else { NOBODY_CONFIRMS_MS },
     };
-    let state = RoomsHttpState { rooms: Arc::clone(world) as _, lamps: Arc::clone(world) as _, keys: Arc::clone(world) as _, copies: Arc::clone(world) as _, sensors: Arc::clone(world) as _, night: Arc::clone(world) as _, wall: Arc::new(WallFollowing::of(Arc::new(SettableClock::at(0)))) };
+    let state = RoomsHttpState { rooms: Arc::clone(world) as _, lamps: Arc::clone(world) as _, keys: Arc::clone(world) as _, copies: Arc::clone(world) as _, sensors: Arc::clone(world) as _, night: Arc::clone(world) as _, says: Arc::new(NoSchedules), wall: Arc::new(WallFollowing::of(Arc::new(SettableClock::at(0)))) };
     std::thread::scope(|scope| {
         let publisher = &publisher;
         scope.spawn(move || a_worker_that(&commands, publisher, || finds(world), answers));

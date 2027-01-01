@@ -31,6 +31,7 @@ pub mod input_devices_steps;
 pub mod key_action_steps;
 pub mod keypad_steps;
 pub mod room_fade_steps;
+mod room_hcl_steps;
 pub mod room_light_steps;
 pub mod room_sensor_steps;
 mod rooms_steps;

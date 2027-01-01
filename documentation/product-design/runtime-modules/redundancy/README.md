@@ -270,7 +270,8 @@ MQTT — [`ADR-018`](../../../architecture/decisions/ADR-018-controller-redundan
 
 ### Уровень, заданный рукой
 
-Человек поставил яркость поверх расписания HCL — расписание эту лампу не трогает до полуночи
+Человек поставил поверх расписания HCL цвет лампы или яркость лампы вне
+[комнат](../rooms/brightness-by-hcl.md) — расписание её не трогает до полуночи
 ([hcl-scheduler](../hcl-scheduler/README.md)). Захват шины и возврат основного этого не меняют
 ([`ADR-018`](../../../architecture/decisions/ADR-018-controller-redundancy.md)).
 

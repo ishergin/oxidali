@@ -237,7 +237,7 @@ async fn given_clock_reads(world: &mut DaliWorld, minutes: u64) {
     set_clock(world, minutes);
 }
 
-// HCL-051 HCL-053 HCL-061 HCL-064 HCL-060 HCL-077 RULE-060 RULE-062 CLU-100 HCL-083 RED-077 RED-100 NIGHT-075
+// HCL-051 HCL-053 HCL-061 HCL-064 HCL-060 HCL-077 RULE-060 RULE-062 CLU-100 HCL-083 RED-077 RED-100 NIGHT-075 ROOM-251 ROOM-258 ROOM-266 ROOM-268 ROOM-269 ROOM-271 ROOM-273 ROOM-275 ROOM-276 ROOM-279 ROOM-295 ROOM-298 ROOM-299
 #[when(regex = r"^the scheduler has run (\d+) more ticks$")]
 async fn when_scheduler_ticks(world: &mut DaliWorld, count: u64) {
     let port = world.server_port();
@@ -252,7 +252,7 @@ async fn when_scheduler_ticks(world: &mut DaliWorld, count: u64) {
     );
 }
 
-// HCL-050 HCL-063 HCL-053 HCL-054 HCL-056 HCL-057 SYS-237 RULE-037 RULE-038 RULE-060 RULE-061 RULE-062 RULE-063 RULE-064 RULE-070 CLU-094 CLU-100 RULE-110
+// HCL-050 HCL-063 HCL-053 HCL-054 HCL-056 HCL-057 SYS-237 RULE-037 RULE-038 RULE-060 RULE-061 RULE-062 RULE-063 RULE-064 RULE-070 CLU-094 CLU-100 RULE-110 ROOM-296
 #[then(regex = r"^the scheduler should drive group (\d+) to level (\d+)$")]
 async fn then_group_driven(world: &mut DaliWorld, group_id: u8, level: u8) {
     wait_for_frame(world, dapc_frame(Some(group_id), level));
@@ -277,7 +277,7 @@ async fn then_no_frames(world: &mut DaliWorld) {
     assert!(frames.is_empty(), "unexpected DALI traffic: {frames:#06x?}");
 }
 
-// HCL-060 HCL-061 NIGHT-075
+// HCL-060 HCL-061 NIGHT-075 ROOM-295
 #[then("no arc power level should have been driven")]
 async fn then_no_dapc(world: &mut DaliWorld) {
     let dapc: Vec<u16> = sent_frames(world)
@@ -290,7 +290,7 @@ async fn then_no_dapc(world: &mut DaliWorld) {
     );
 }
 
-// HCL-060 HCL-077 HCL-083 NIGHT-075
+// HCL-060 HCL-077 HCL-083 NIGHT-075 ROOM-295
 #[then("some DALI frames should have reached the bus")]
 async fn then_some_frames(world: &mut DaliWorld) {
     assert!(
@@ -299,7 +299,7 @@ async fn then_some_frames(world: &mut DaliWorld) {
     );
 }
 
-// HCL-053 RULE-062 NIGHT-075
+// HCL-053 RULE-062 NIGHT-075 ROOM-296 ROOM-297
 #[then(regex = r"^exactly (\d+) arc power levels? should have been driven$")]
 async fn then_dapc_count(world: &mut DaliWorld, expected: usize) {
     let dapc: Vec<u16> = sent_frames(world)
@@ -378,7 +378,7 @@ fn suspended_groups(port: u16, schedule_id: &str) -> Option<Vec<u64>> {
     )
 }
 
-// RULE-037 RULE-038 RULE-061 RULE-063 RULE-062 CLU-100
+// RULE-037 RULE-038 RULE-061 RULE-063 RULE-062 CLU-100 ROOM-270 ROOM-276
 #[then(regex = r#"^HCL schedule "([^"]+)" eventually reports group (\d+) suspended$"#)]
 async fn then_group_eventually_suspended(world: &mut DaliWorld, schedule_id: String, group_id: u64) {
     let port = world.server_port();
@@ -411,7 +411,7 @@ async fn then_only_groups_eventually_suspended(world: &mut DaliWorld, schedule_i
     );
 }
 
-// RULE-037 RULE-038 RULE-061 RULE-063 CLU-100
+// RULE-037 RULE-038 RULE-061 RULE-063 CLU-100 ROOM-298
 #[then(regex = r#"^HCL schedule "([^"]+)" should not report group (\d+) suspended$"#)]
 async fn then_group_not_suspended(world: &mut DaliWorld, schedule_id: String, group_id: u64) {
     let groups = suspended_groups(world.server_port(), &schedule_id).expect("override read");
@@ -440,7 +440,7 @@ async fn then_schedule_eventually_switched(world: &mut DaliWorld, schedule_id: S
     );
 }
 
-// RULE-062 RULE-064
+// RULE-062 RULE-064 ROOM-276
 #[then(regex = r#"^HCL schedule "([^"]+)" eventually reports itself running$"#)]
 async fn then_override_eventually_running(world: &mut DaliWorld, schedule_id: String) {
     let port = world.server_port();

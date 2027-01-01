@@ -83,7 +83,7 @@ impl House {
                 RoomTarget::Group { id, .. } => format!("group {id}"),
                 RoomTarget::Channel(number) => format!("channel {number}"),
             };
-            command.level.map_or(format!("{light} off"), |level| format!("{light} on {level}"))
+            command.level.map_or(format!("{light} off"), |level| format!("{light} on {}", level.in_silence()))
         };
         commands.iter().map(told).collect()
     }

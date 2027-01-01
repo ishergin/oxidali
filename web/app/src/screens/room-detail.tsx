@@ -10,6 +10,7 @@ import { ButtonsToWrite, leaveInTheButtons } from './button-copies'
 import { copiesOfRooms } from './button-copies-view'
 import { ON_ITS_OWN } from './company-view'
 import { Num, Select } from './key-fields'
+import { asHeard, canGoByHcl, goesByHcl } from './hcl-row-view'
 import { type Lights, useLights } from './key-names'
 import { targetName } from './key-view'
 import { useLeaveGuard } from './leave-guard'
@@ -17,6 +18,7 @@ import { NightHere, useNight } from './night-parts'
 import { columnOf, litRows } from './night-view'
 import { AlsoWithThisRoom, CompanyButton, CompanyRow } from './room-company'
 import { FadeCard } from './room-fade'
+import { ByHclText, HowItIsUsual } from './room-hcl'
 import { KeysCard, useRoomKeys } from './room-keys'
 import { devicesInRoom, ledRoom, silentKeys } from './room-keys-view'
 import { InForce, LevelCell, LightName, Pause, ShowHeld, Strip, TableNotes, useStandby, whyRefused } from './room-parts'
@@ -100,7 +102,7 @@ function AddLight({ room, rooms, lights, locked, add, close }: { room: Room; roo
         disabled={target === undefined}
         onClick={() => {
           if (target === undefined) return
-          add({ target, usual: levels.usual || null, night: levels.night || null, pause_ms: null, nightlight: false, comes_on_with: ON_ITS_OWN })
+          add({ target, usual: levels.usual || null, night: levels.night || null, usual_by_hcl: false, pause_ms: null, nightlight: false, comes_on_with: ON_ITS_OWN })
           pick('')
         }}
       >
@@ -110,12 +112,37 @@ function AddLight({ room, rooms, lights, locked, add, close }: { room: Room; roo
   )
 }
 
-function LightRow({ room, held, index, rooms, lights, change }: { room: Room; held: Room; index: number; rooms: readonly Room[]; lights: Lights; change: (room: Room) => void }) {
+function UsualCell({ name, row, before, lights, isAtNight, open, toggle, change }: { name: string; row: RoomRowRead; before: RoomRowRead | undefined; lights: Lights; isAtNight: boolean; open: boolean; toggle: () => void; change: (row: Partial<RoomRow>) => void }) {
+  if (goesByHcl(row)) {
+    return (
+      <span class="hcl">
+        <ByHclText row={row} lights={lights} isAtNight={isAtNight} isDraft={before?.usual_by_hcl !== true || before.usual !== row.usual} />
+        <button class="off0" aria-expanded={open} aria-label={`${name}, usual: by HCL, change`} onClick={toggle}>
+          change
+        </button>
+      </span>
+    )
+  }
+  return (
+    <>
+      <LevelCell light={name} column="usual" value={row.usual} held={before?.usual} disabled={false} change={(usual) => change({ usual })} />
+      {canGoByHcl(row, before) && (
+        <button class={`off0 co${before?.usual_by_hcl ? ' draft' : ''}`} aria-expanded={open} aria-label={`${name}, usual: a number, change`} onClick={toggle}>
+          or by HCL
+        </button>
+      )}
+    </>
+  )
+}
+
+function LightRow({ room, held, index, rooms, lights, isAtNight, change }: { room: Room; held: Room; index: number; rooms: readonly Room[]; lights: Lights; isAtNight: boolean; change: (room: Room) => void }) {
   const row: RoomRowRead = room.rows[index]
   const last = index === room.rows.length - 1
   const name = targetName(row.target, lights.names)
   const before = held.rows.find((one) => rowKey(one.target) === rowKey(row.target))
   const [open, setOpen] = useState(false)
+  const [isUsualOpen, setUsualOpen] = useState(false)
+  const put = (next: Partial<RoomRow>) => change(withChange(room, row.target, next))
   return (
     <>
       <tr>
@@ -133,11 +160,12 @@ function LightRow({ room, held, index, rooms, lights, change }: { room: Room; he
           <LightName row={row} rooms={rooms} lights={lights} />
           <CompanyButton name={name} row={row} lights={lights} open={open} toggle={() => setOpen(!open)} />
         </th>
-        {COLUMNS.map(([column, title]) => (
-          <td data-c={title} key={column}>
-            <LevelCell light={name} column={column} value={row[column]} held={before?.[column]} disabled={false} change={(level) => change(withChange(room, row.target, { [column]: level }))} />
-          </td>
-        ))}
+        <td data-c="Usual">
+          <UsualCell name={name} row={row} before={before} lights={lights} isAtNight={isAtNight} open={isUsualOpen} toggle={() => setUsualOpen(!isUsualOpen)} change={put} />
+        </td>
+        <td data-c="Night">
+          <LevelCell light={name} column="night" value={row.night} held={before?.night} disabled={false} change={(night) => put({ night })} />
+        </td>
         <td data-c="Pause to the next">
           {!last && (
             <span class="pz">
@@ -145,7 +173,7 @@ function LightRow({ room, held, index, rooms, lights, change }: { room: Room; he
                 label={`Pause between ${name} and the next light, seconds; empty is the common one`}
                 value={row.pause_ms}
                 placeholder={pauseText(room.pause_ms)}
-                change={(pause_ms) => change(withChange(room, row.target, { pause_ms }))}
+                change={(pause_ms) => put({ pause_ms })}
               />
               <span class="unit">s</span>
             </span>
@@ -157,7 +185,8 @@ function LightRow({ room, held, index, rooms, lights, change }: { room: Room; he
           </button>
         </td>
       </tr>
-      {open && <CompanyRow room={room} row={row} rooms={rooms} lights={lights} change={(comes_on_with) => change(withChange(room, row.target, { comes_on_with }))} />}
+      {isUsualOpen && canGoByHcl(row, before) && <HowItIsUsual name={name} row={row} change={put} />}
+      {open && <CompanyRow room={room} row={row} rooms={rooms} lights={lights} change={(comes_on_with) => put({ comes_on_with })} />}
     </>
   )
 }
@@ -228,7 +257,7 @@ function LightsCard({ room, held, list, night, lights, locked, change }: { room:
             </thead>
             <tbody>
               {room.rows.map((row, index) => (
-                <LightRow key={rowKey(row.target)} room={room} held={held} index={index} rooms={rooms} lights={lights} change={change} />
+                <LightRow key={rowKey(row.target)} room={room} held={held} index={index} rooms={rooms} lights={lights} isAtNight={inForce === 'night'} change={change} />
               ))}
             </tbody>
           </table>
@@ -272,7 +301,7 @@ export function RoomScreen({ id }: { id: number }) {
   const polled = data?.rooms.find((room) => room.id === id)
   const edit = edits.get(id)
   const held = edit?.base ?? polled
-  const room = edit?.room ?? polled
+  const room = edit ? asHeard(edit.room, polled) : polled
   if (!data || !room || !held) {
     return (
       <div class="rooms">

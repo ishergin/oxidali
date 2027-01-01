@@ -135,6 +135,7 @@ fn light(color: Option<ColorValue>) -> BusCommandPayload {
         group_id: 0,
         setpoint: LightSetpoint { power: PowerState::On, level: Some(100), color },
         hold_hcl: true,
+        over_level: None,
     }
     .into()
 }

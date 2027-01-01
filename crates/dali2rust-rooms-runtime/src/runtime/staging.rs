@@ -52,6 +52,7 @@ mod tests {
             night: Some(254),
             pause_ms: Some(MAX_ROOM_PAUSE_MS),
             is_nightlight: true,
+            is_by_hcl: false,
             with: ComesOnWith::default(),
         };
         Room { name: "n".repeat(MAX_ROOM_NAME_BYTES), rows: (0..MAX_ROOM_ROWS).map(row).collect(), ..Room::default() }
