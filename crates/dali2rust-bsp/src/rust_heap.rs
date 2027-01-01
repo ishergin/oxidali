@@ -1,3 +1,4 @@
+use core::marker::PhantomData;
 use core::sync::atomic::{AtomicBool, AtomicU32, Ordering::Relaxed};
 
 pub const SIZE_CLASS_LIMITS: [usize; 5] = [64, 256, 1024, 4096, 16384];
@@ -14,8 +15,50 @@ pub fn psram_first_active() -> bool {
     cfg!(esp_idf_spiram_xip_from_psram) && PSRAM_FIRST.load(Relaxed)
 }
 
-pub fn prefers_psram(size: usize, active: bool) -> bool {
-    active && size >= PSRAM_FIRST_FROM_BYTES
+pub fn prefers_psram(size: usize, active: bool, small_too: impl FnOnce() -> bool) -> bool {
+    active && (size >= PSRAM_FIRST_FROM_BYTES || small_too())
+}
+
+const NO_TASK: u32 = 0;
+
+pub struct SmallObjectsScope {
+    owner: AtomicU32,
+}
+
+impl SmallObjectsScope {
+    pub const fn new() -> Self {
+        Self { owner: AtomicU32::new(NO_TASK) }
+    }
+
+    #[must_use]
+    pub fn open(&self, task: u32) -> SmallObjectsGuard<'_> {
+        let opened = self.owner.compare_exchange(NO_TASK, task, Relaxed, Relaxed).is_ok();
+        SmallObjectsGuard { scope: opened.then_some(self), on_this_task: PhantomData }
+    }
+
+    pub fn covers(&self, current_task: impl FnOnce() -> u32) -> bool {
+        let owner = self.owner.load(Relaxed);
+        owner != NO_TASK && owner == current_task()
+    }
+}
+
+impl Default for SmallObjectsScope {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+pub struct SmallObjectsGuard<'a> {
+    scope: Option<&'a SmallObjectsScope>,
+    on_this_task: PhantomData<*const ()>,
+}
+
+impl Drop for SmallObjectsGuard<'_> {
+    fn drop(&mut self) {
+        if let Some(scope) = self.scope {
+            scope.owner.store(NO_TASK, Relaxed);
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -118,12 +161,34 @@ impl Default for HeapLedger {
     }
 }
 
+static SMALL_OBJECTS: SmallObjectsScope = SmallObjectsScope::new();
+
+#[must_use]
+pub fn small_objects_in_psram() -> SmallObjectsGuard<'static> {
+    SMALL_OBJECTS.open(current_task())
+}
+
+pub fn small_objects_go_to_psram_here() -> bool {
+    SMALL_OBJECTS.covers(current_task)
+}
+
 #[cfg(target_os = "espidf")]
 pub use esp::{figures, CountingAllocator};
+
+#[cfg(target_os = "espidf")]
+use esp::current_task;
 
 #[cfg(not(target_os = "espidf"))]
 pub fn figures() -> RustHeapFigures {
     RustHeapFigures::default()
+}
+
+#[cfg(not(target_os = "espidf"))]
+fn current_task() -> u32 {
+    thread_local! {
+        static HERE: u32 = const { 0 };
+    }
+    HERE.with(|here| core::ptr::from_ref(here) as usize as u32)
 }
 
 #[cfg(target_os = "espidf")]
@@ -132,15 +197,28 @@ mod esp {
 
     use esp_idf_svc::sys::{
         heap_caps_aligned_alloc, heap_caps_aligned_calloc, heap_caps_calloc, heap_caps_malloc,
-        heap_caps_realloc, MALLOC_CAP_8BIT, MALLOC_CAP_SPIRAM, SOC_EXTRAM_HIGH, SOC_EXTRAM_LOW,
+        heap_caps_realloc, xTaskGetCurrentTaskHandle, MALLOC_CAP_8BIT, MALLOC_CAP_SPIRAM, SOC_EXTRAM_HIGH,
+        SOC_EXTRAM_LOW,
     };
 
-    use super::{placement_of, prefers_psram, psram_first_active, HeapLedger, Placement, RustHeapFigures};
+    use super::{
+        placement_of, prefers_psram, psram_first_active, small_objects_go_to_psram_here, HeapLedger, Placement,
+        RustHeapFigures,
+    };
 
     const PSRAM_CAPS: u32 = MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT;
     const HEAP_ALIGN: usize = 4;
 
     static LEDGER: HeapLedger = HeapLedger::new();
+
+    pub(super) fn current_task() -> u32 {
+        // SAFETY: returns the running task's handle, a word; nothing is dereferenced.
+        unsafe { xTaskGetCurrentTaskHandle() as u32 }
+    }
+
+    fn goes_to_psram(size: usize) -> bool {
+        prefers_psram(size, psram_first_active(), small_objects_go_to_psram_here)
+    }
 
     pub fn figures() -> RustHeapFigures {
         LEDGER.figures()
@@ -166,7 +244,7 @@ mod esp {
     }
 
     fn place(layout: Layout, zeroed: bool) -> *mut u8 {
-        if prefers_psram(layout.size(), psram_first_active()) {
+        if goes_to_psram(layout.size()) {
             let ptr = psram_alloc(layout, zeroed);
             if !ptr.is_null() {
                 return ptr;
@@ -234,7 +312,7 @@ mod esp {
         }
 
         unsafe fn realloc(&self, ptr: *mut u8, layout: Layout, new_size: usize) -> *mut u8 {
-            if prefers_psram(new_size, psram_first_active()) {
+            if goes_to_psram(new_size) {
                 // SAFETY: the caller's `GlobalAlloc::realloc` contract is forwarded unchanged.
                 return unsafe { self.move_to_psram(ptr, layout, new_size) };
             }
@@ -277,10 +355,59 @@ mod tests {
 
     #[test]
     fn only_objects_from_the_threshold_prefer_psram_and_only_while_active() {
-        assert!(!prefers_psram(PSRAM_FIRST_FROM_BYTES - 1, true));
-        assert!(prefers_psram(PSRAM_FIRST_FROM_BYTES, true));
-        assert!(!prefers_psram(1 << 20, false));
+        let general = || false;
+        assert!(!prefers_psram(PSRAM_FIRST_FROM_BYTES - 1, true, general));
+        assert!(prefers_psram(PSRAM_FIRST_FROM_BYTES, true, general));
+        assert!(!prefers_psram(1 << 20, false, general));
         assert!(!psram_first_active());
+    }
+
+    const MAIN: u32 = 0x4FF2_5A14;
+    const WORKER: u32 = 0x4FF3_E404;
+
+    #[test]
+    fn a_small_object_prefers_psram_only_inside_the_scope_and_only_while_active() {
+        assert!(prefers_psram(1, true, || true));
+        assert!(!prefers_psram(1, false, || true));
+    }
+
+    #[test]
+    fn the_scope_covers_the_task_that_opened_it_until_its_guard_goes() {
+        let scope = SmallObjectsScope::new();
+        assert!(!scope.covers(|| MAIN));
+        let guard = scope.open(MAIN);
+        assert!(scope.covers(|| MAIN));
+        assert!(!scope.covers(|| WORKER));
+        drop(guard);
+        assert!(!scope.covers(|| MAIN));
+    }
+
+    #[test]
+    fn a_closed_scope_never_asks_which_task_is_running() {
+        let scope = SmallObjectsScope::new();
+        assert!(!scope.covers(|| panic!("asked for the running task")));
+    }
+
+    #[test]
+    fn a_scope_inside_a_scope_ends_with_the_outer_one() {
+        let scope = SmallObjectsScope::new();
+        let outer = scope.open(MAIN);
+        drop(scope.open(MAIN));
+        assert!(scope.covers(|| MAIN));
+        drop(outer);
+        assert!(!scope.covers(|| MAIN));
+    }
+
+    #[test]
+    fn a_second_task_neither_takes_the_scope_nor_closes_it() {
+        let scope = SmallObjectsScope::new();
+        let first = scope.open(MAIN);
+        let second = scope.open(WORKER);
+        assert!(!scope.covers(|| WORKER));
+        drop(second);
+        assert!(scope.covers(|| MAIN));
+        drop(first);
+        assert!(!scope.covers(|| WORKER));
     }
 
     #[test]

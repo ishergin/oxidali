@@ -1,6 +1,7 @@
 use core::sync::atomic::Ordering::Relaxed;
 use std::sync::Arc;
 
+use dali2rust_bsp::rust_heap::small_objects_in_psram;
 use dali2rust_button_update_runtime::package::PackageInfo;
 use dali2rust_button_update_runtime::record::{ButtonProgress, UpdateRecord};
 use dali2rust_button_update_runtime::shared::{ButtonUpdates, Progress, UpdateOrder};
@@ -337,6 +338,7 @@ pub(crate) fn wire_registry_http_ports(
     c: &Arc<RegistryWorkerCounters>,
     transfer: TransferSeams,
 ) -> RegistryHttpPorts {
+    let _http_side = small_objects_in_psram();
     let (role_port, cluster) = role_and_cluster(&http_read, c);
     let placement: Arc<dyn HaPlacementReadPort> = Arc::clone(&store) as _;
     RegistryHttpPorts {
