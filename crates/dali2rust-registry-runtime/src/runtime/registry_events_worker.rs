@@ -11,7 +11,7 @@ use crate::runtime::registry::key_actions::SAVE_DROPPED;
 use crate::runtime::registry::{ForeignGroupWrite, ForeignReach, ForeignSceneWrite, RegistryStore};
 use crate::runtime::registry_worker::RegistryEventsCounters;
 use dali2rust_bus::{BusFrame, BusId, BusPublisher};
-use dali2rust_contracts::msg::{BusEventPayload, Dali103KeySavedEvent, ErrorCode, LevelTransition, OperationWorkerSignal};
+use dali2rust_contracts::msg::{BusEventPayload, Dali103KeySavedEvent, ErrorCode, LevelSource, LevelTransition, OperationWorkerSignal};
 use dali2rust_domain::key_actions::KeyActionsReadPort;
 use dali2rust_domain::registry::SCENE_COUNT;
 
@@ -157,7 +157,7 @@ dali2rust_contracts::dispatch_bus_events! {
             body.registry_adapter_id,
             body.scope,
             body.group_id,
-            Some(&body.setpoint),
+            Some(&body.setpoint).filter(|_| body.level_source != LevelSource::OutsideTheRooms),
         );
     },
     DaliLevelTransitionAppliedEvent(body) => {

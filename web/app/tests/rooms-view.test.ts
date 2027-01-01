@@ -29,7 +29,7 @@ import { ALONE, UNSENSED } from './room-fixtures.js'
 const lamp = (id: number) => ({ scope: 'virtual_lamp' as const, adapter_id: 0, id })
 const group = (id: number) => ({ scope: 'group' as const, adapter_id: 0, id })
 const channel = (id: number) => ({ scope: 'cluster_channel' as const, id })
-const row = (target: RoomRowRead['target'], more: Partial<RoomRowRead> = {}): RoomRowRead => ({ target, usual: 200, night: null, pause_ms: null, nightlight: false, ...ALONE, missing: false, elsewhere: [], ...more })
+const row = (target: RoomRowRead['target'], more: Partial<RoomRowRead> = {}): RoomRowRead => ({ target, usual: 200, night: null, pause_ms: null, nightlight: false, ...ALONE, missing: false, elsewhere: [], hcl_says: [], hcl_leads_all: false, ...more })
 const room = (id: number, name: string, rows: RoomRowRead[] = []): Room => ({ id, revision: id * 10, name, off_order: 'reversed', pause_ms: 0, night: { begins: 'with_the_house' }, ...UNSENSED, rows, keys: [] })
 
 const names = {

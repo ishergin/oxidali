@@ -1,7 +1,7 @@
 use crate::dali::types::DaliAddress;
 
 use super::night::RoomSet;
-use super::{Column, Placement, RoomLamp, RoomLamps, RoomLight, Rooms};
+use super::{level_said_of, Brightness, Column, Placement, RoomLamp, RoomLamps, RoomLight, Rooms, ScheduleSays};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SwitchOn {
@@ -22,6 +22,7 @@ pub struct ToldLight {
 pub enum ToldAs {
     Lit,
     Dark,
+    Moved,
     Scene(u8),
 }
 
@@ -48,6 +49,8 @@ pub enum TableLight {
 
 pub trait TableLightReadPort: Send + Sync {
     fn light_of(&self, switch_on: SwitchOn, just_told: &[ToldLight]) -> TableLight;
+    fn outside_the_rooms(&self, adapter_id: u8, address: DaliAddress) -> Option<Vec<ReachedGear>>;
+    fn is_left_at(&self, level: u8, gear: (u8, DaliAddress), just_told: &[ToldLight]) -> bool;
 }
 
 pub struct NoTable;
@@ -56,17 +59,41 @@ impl TableLightReadPort for NoTable {
     fn light_of(&self, _switch_on: SwitchOn, _just_told: &[ToldLight]) -> TableLight {
         TableLight::AsTold
     }
+
+    fn outside_the_rooms(&self, _adapter_id: u8, _address: DaliAddress) -> Option<Vec<ReachedGear>> {
+        None
+    }
+
+    fn is_left_at(&self, _level: u8, _gear: (u8, DaliAddress), _just_told: &[ToldLight]) -> bool {
+        true
+    }
 }
 
 impl Rooms {
     #[must_use]
-    pub fn light_of(&self, (lamps, at_night): (&RoomLamps, RoomSet), switch_on: SwitchOn, reached: &[ReachedGear]) -> TableLight {
+    pub fn left_outside(&self, lamps: &RoomLamps, adapter_id: u8, reached: &[ReachedGear]) -> Option<Vec<ReachedGear>> {
+        let in_rooms = self.lamps_in_rooms(lamps);
+        let is_outside = |gear: &&ReachedGear| !gear.virtual_lamp.is_some_and(|id| in_rooms.contains(RoomLamp { adapter_id, id }));
+        let outside: Vec<ReachedGear> = reached.iter().filter(is_outside).copied().collect();
+        (outside.len() < reached.len()).then_some(outside)
+    }
+
+    #[must_use]
+    pub fn light_of(
+        &self,
+        (lamps, at_night, says): (&RoomLamps, RoomSet, &[ScheduleSays]),
+        switch_on: SwitchOn,
+        reached: &[ReachedGear],
+    ) -> TableLight {
         let SwitchOn { adapter_id, states_color, .. } = switch_on;
         let placement = Placement::of(self, lamps);
         let column = |room| if at_night.contains(room) { Column::Night } else { Column::Usual };
         let of_a_room = self.iter().flat_map(|one| RoomLight::levels_in(column(one.id), &one.room, placement.lamps_of(one.id), lamps));
-        let levels: Vec<(RoomLamp, u8)> = of_a_room.collect();
-        let of_the_table = |id| levels.iter().find(|(lamp, _)| *lamp == RoomLamp { adapter_id, id }).map(|(_, level)| *level);
+        let levels: Vec<(RoomLamp, Brightness)> = of_a_room.collect();
+        let of_the_table = |id| {
+            let (lamp, level) = levels.iter().find(|(lamp, _)| *lamp == RoomLamp { adapter_id, id })?;
+            Some(level.when_said(level_said_of(says, *lamp)))
+        };
         let own = |gear: &ReachedGear| OwnLight {
             short_address: gear.short_address,
             virtual_lamp: gear.virtual_lamp,
@@ -93,7 +120,7 @@ mod tests {
     const NO_LAMP_HERE: u8 = 60;
 
     fn row(target: RoomTarget, usual: Option<u8>) -> RoomRow {
-        RoomRow { target, usual, night: Some(1), pause_ms: None, is_nightlight: false, with: ComesOnWith::default() }
+        RoomRow { target, usual, night: Some(1), pause_ms: None, is_nightlight: false, is_by_hcl: false, with: ComesOnWith::default() }
     }
 
     const fn lamp(id: u8) -> RoomTarget {
@@ -125,11 +152,27 @@ mod tests {
     }
 
     fn light_in((told, at_night): (SwitchOn, RoomSet), rows: Vec<RoomRow>, reached: &[ReachedGear]) -> TableLight {
+        hall(rows).light_of((&two_adapters(), at_night, &[]), told, reached)
+    }
+
+    fn two_adapters() -> RoomLamps {
         let mut lamps = AdapterLamps { known: u64::MAX, ..AdapterLamps::default() };
         lamps.groups[usize::from(HALL_GROUP)] = 0b1110;
+        RoomLamps { adapters: vec![lamps, lamps] }
+    }
+
+    fn hall(rows: Vec<RoomRow>) -> Rooms {
         let hall = HeldRoom { id: FIRST_ROOM_ID, room: Room { rows, ..Room::named("Hall") }, lamps: LampSet::default() };
-        let rooms = Rooms::from_held(vec![hall], NightSettings::default()).expect("a room");
-        rooms.light_of((&RoomLamps { adapters: vec![lamps, lamps] }, at_night), told, reached)
+        Rooms::from_held(vec![hall], NightSettings::default()).expect("a room")
+    }
+
+    fn by_hcl(target: RoomTarget, in_silence: u8) -> RoomRow {
+        RoomRow { is_by_hcl: true, ..row(target, Some(in_silence)) }
+    }
+
+    fn says(id: u8, level: Option<u8>) -> ScheduleSays {
+        let lamps = LampSet::one(RoomLamp { adapter_id: 0, id });
+        ScheduleSays { schedule_id: format!("of lamp {id}"), is_enabled: true, lamps, held: LampSet::default(), level }
     }
 
     fn light(rows: Vec<RoomRow>, reached: &[ReachedGear]) -> TableLight {
@@ -178,6 +221,28 @@ mod tests {
         assert_eq!(light(vec![group(80)], &[dark(1), dark(9)]), each(&[(1, Some(80)), (9, None)]));
         let own = row(lamp(2), Some(40));
         assert_eq!(light(vec![group(80), own], &[dark(1), dark(2)]), each(&[(1, Some(80)), (2, Some(40))]));
+    }
+
+    #[test]
+    fn a_dark_lamp_by_the_schedule_takes_its_number_and_in_silence_or_at_night_its_own() {
+        let group = || hall(vec![by_hcl(RoomTarget::Group { adapter_id: 0, id: HALL_GROUP }, 80)]);
+        let light = |at_night: RoomSet, says: &[ScheduleSays]| group().light_of((&two_adapters(), at_night, says), switch_on(0), &[dark(1), dark(2)]);
+        let (by_day, at_night) = (RoomSet::default(), RoomSet::one(FIRST_ROOM_ID));
+        assert_eq!(light(by_day, &[says(1, Some(60)), says(2, Some(60))]), TableLight::Whole(60));
+        assert_eq!(light(by_day, &[says(1, Some(60)), says(2, None)]), each(&[(1, Some(60)), (2, Some(80))]));
+        assert_eq!(light(at_night, &[says(1, Some(60)), says(2, Some(60))]), TableLight::Whole(1));
+    }
+
+    #[test]
+    fn a_schedule_keeps_only_the_gear_no_room_has() {
+        let nobody = ReachedGear { short_address: NO_LAMP_HERE, virtual_lamp: None, is_lit: None };
+        let rooms = hall(vec![group(80), row(lamp(5), None)]);
+        let left = |adapter_id, reached: &[ReachedGear]| rooms.left_outside(&two_adapters(), adapter_id, reached);
+        assert_eq!(left(0, &[lit(1), dark(9), nobody]), Some(vec![dark(9), nobody]));
+        assert_eq!(left(0, &[lit(1), dark(5)]), Some(Vec::new()), "a light the room only puts out is of the room too");
+        assert_eq!(left(0, &[dark(9), nobody]), None, "no room is reached");
+        assert_eq!(left(1, &[lit(1), dark(9)]), None, "the lamps of another adapter are other lamps");
+        assert_eq!(left(0, &[]), None);
     }
 
     #[test]

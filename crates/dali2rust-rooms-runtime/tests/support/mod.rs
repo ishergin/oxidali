@@ -5,7 +5,7 @@ use dali2rust_bus::{BusId, CorrelationIdAllocator};
 use dali2rust_contracts::msg::{ClusterBirthMark, ClusterRecordRef, KeyAddress, KeyRoom};
 use dali2rust_domain::key_actions::KeyRoomsReadPort;
 use dali2rust_domain::rooms::sensors::SunReadPort;
-use dali2rust_domain::rooms::{LampSet, RoomLamp, RoomSightReadPort, Sight};
+use dali2rust_domain::rooms::{LampSet, RoomLamp, RoomSightReadPort, ScheduleSays, SchedulesSayReadPort, Sight};
 use dali2rust_platform::clock::Clock;
 use dali2rust_rooms_runtime::RoomLightSeams;
 use dali2rust_test_support::WallFollowing;
@@ -60,6 +60,15 @@ impl SunReadPort for Sun {
 }
 
 #[derive(Default)]
+pub struct Said(pub Mutex<Vec<Vec<ScheduleSays>>>);
+
+impl SchedulesSayReadPort for Said {
+    fn schedules_say(&self, minutes_ago: u16) -> Vec<ScheduleSays> {
+        self.0.lock().expect("said lock").get(usize::from(minutes_ago)).cloned().unwrap_or_default()
+    }
+}
+
+#[derive(Default)]
 pub struct RoomKeys {
     pub held: Mutex<Vec<(KeyAddress, KeyRoom)>>,
     pub leaving: Mutex<Vec<KeyAddress>>,
@@ -79,5 +88,5 @@ impl KeyRoomsReadPort for RoomKeys {
 
 pub fn light_of(keys: Arc<RoomKeys>, (sight, sun): (Arc<SeenLight>, Arc<Sun>), clock: Arc<dyn Clock>) -> RoomLightSeams {
     let wall = Arc::new(WallFollowing::of(Arc::clone(&clock)));
-    RoomLightSeams { keys, sight, clock, wall, sun, correlation: Arc::new(CorrelationIdAllocator::new()), bus_id: BusId(0) }
+    RoomLightSeams { keys, sight, clock, wall, sun, says: Arc::new(Said::default()), correlation: Arc::new(CorrelationIdAllocator::new()), bus_id: BusId(0) }
 }

@@ -123,6 +123,7 @@ pub fn target_state_frame(
                 color: None,
             },
             hold_hcl: true,
+            over_level: None,
         },
     ))
 }

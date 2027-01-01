@@ -18,6 +18,7 @@ import { usePoll } from '../hooks'
 import { nav } from '../router'
 import { errorMessage, mutateBusy, notify, opCommitted, trackOp } from '../toast'
 import { type CurveVertex, cctSamples, curveLines, levelSamples } from './hcl-curve'
+import { onlyColourHere } from './hcl-row-view'
 
 const POLL_MS = 5000
 const WEEKDAYS: Weekday[] = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']
@@ -115,7 +116,8 @@ function OverrideStrip({
       <span class="txt">
         Standing down{since && <> since <b>{since}</b></>} —{' '}
         <span class="g">{overrideTargetSummary(override.targets)}</span> was set by hand, so
-        this schedule stops driving it until midnight.
+        this schedule stops driving it until midnight. A lamp a room lights “by HCL” goes on
+        following it until its own brightness is set by hand.
       </span>
       <span class="spacer" />
       <button class="btn ghost" disabled={busy} onClick={onResume}>
@@ -456,7 +458,7 @@ export function HclScheduleEditor({ id }: { id: string }) {
       <PointsPanel points={s.points} onChange={(points) => edit({ points })} />
 
       <div class="hcl-grid2">
-        <TargetsPanel targets={s.targets} onChange={(targets) => edit({ targets })} />
+        <TargetsPanel schedule={id} hasColour={s.points.some((point) => point.color_temperature_kelvin !== null)} targets={s.targets} onChange={(targets) => edit({ targets })} />
         <BehaviourPanel
           schedule={s}
           needsLocation={needsLocation}
@@ -564,10 +566,31 @@ function PointsPanel({
   )
 }
 
+function OnlyColourHere({ schedule, takes }: { schedule: string; takes: 'only the colour' | 'nothing' }) {
+  const rooms = onlyColourHere(schedule, usePoll(api.rooms, POLL_MS).data?.rooms ?? [])
+  if (rooms.length === 0) return null
+  return (
+    <div class="hint">
+      The lamps of{' '}
+      {rooms.map(({ id, name }, at) => (
+        <span key={id}>
+          {at > 0 && (at === rooms.length - 1 ? ' and ' : ', ')}
+          <a href={`#/rooms/${id}`}>{name}</a>
+        </span>
+      ))}{' '}
+      take {takes} from this schedule: it neither lights them nor puts them out. Their brightness is in the room, where a light can be set “by HCL”.
+    </div>
+  )
+}
+
 function TargetsPanel({
+  schedule,
+  hasColour,
   targets,
   onChange,
 }: {
+  schedule: string
+  hasColour: boolean
   targets: HclTarget[]
   onChange: (targets: HclTarget[]) => void
 }) {
@@ -617,6 +640,7 @@ function TargetsPanel({
             Add target
           </button>
           <div class="hint">Groups and broadcast only — a schedule never addresses a single lamp.</div>
+          <OnlyColourHere schedule={schedule} takes={hasColour ? 'only the colour' : 'nothing'} />
         </div>
       </div>
     </Card>

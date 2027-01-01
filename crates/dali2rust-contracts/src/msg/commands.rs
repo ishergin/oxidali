@@ -324,6 +324,7 @@ declare_bus_payloads! {
         pub setpoint: LightSetpoint,
         pub registry_adapter_id: u8,
         pub hold_hcl: bool,
+        pub over_level: Option<u8>,
     }
     budget = DaliSetTargetStateCommand {
         scope: DaliTargetScope::AddressRange,
@@ -333,6 +334,7 @@ declare_bus_payloads! {
         setpoint: crate::msg::payload_test_samples::worst_setpoint(),
         registry_adapter_id: u8::MAX,
         hold_hcl: true,
+        over_level: Some(u8::MAX),
     };
 
     pub struct DaliWriteAttributesCommand {
@@ -2377,6 +2379,7 @@ impl DaliSetTargetStateCommand {
             setpoint: setpoint.clone(),
             registry_adapter_id,
             hold_hcl: true,
+            over_level: None,
         }
     }
 

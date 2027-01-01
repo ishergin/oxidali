@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::key_actions::{named, KeyTarget, MAX_LEVEL};
 
+mod by_hcl;
 mod fade;
 mod lamps;
 pub mod masters;
@@ -22,6 +23,7 @@ use night::NightBegins;
 use sensors::RoomSensors;
 use together::ComesOnWith;
 
+pub use by_hcl::{level_said_of, said_of, Brightness, LampsInRoomsReadPort, NoRooms, NoSchedules, ScheduleSays, SchedulesSayReadPort};
 pub use fade::{FadeOfRooms, LampFade, LampFadesReadPort, RoomFade, RoomFadeReadPort};
 pub use lamps::{AdapterLamps, LampSet, RoomLamp, RoomLamps, RoomLampsReadPort};
 pub use ordinary::{does_nothing, NoOrdinaryAction};
@@ -57,6 +59,7 @@ pub struct RoomRow {
     pub night: Option<u8>,
     pub pause_ms: Option<u16>,
     pub is_nightlight: bool,
+    pub is_by_hcl: bool,
     pub with: ComesOnWith,
 }
 
@@ -126,10 +129,11 @@ impl Room {
 }
 
 impl RoomRow {
-    const fn level(&self, column: Column) -> Option<u8> {
+    fn brightness(&self, column: Column) -> Option<Brightness> {
         match column {
-            Column::Usual => self.usual,
-            Column::Night => self.night,
+            Column::Usual if self.is_by_hcl => self.usual.map(|in_silence| Brightness::ByHcl { in_silence }),
+            Column::Usual => self.usual.map(Brightness::Level),
+            Column::Night => self.night.map(Brightness::Level),
         }
     }
 
@@ -140,6 +144,9 @@ impl RoomRow {
         }
         if !lights(self.night) {
             return Err("night");
+        }
+        if self.is_by_hcl && (self.usual.is_none() || self.target.channel().is_some()) {
+            return Err("usual_by_hcl");
         }
         self.pause_ms.is_none_or(is_a_pause).then_some(()).ok_or("pause_ms")
     }

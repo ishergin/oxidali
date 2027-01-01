@@ -6,6 +6,7 @@ use dali2rust_domain::rooms::sensors::BySensor;
 use dali2rust_domain::rooms::{Room, RoomRow};
 use dali2rust_test_support::try_wait_until;
 
+use bench::by_hcl::{led_by_hcl, says, EVENING};
 use bench::masters::{
     as_it_was, floor, goes_dark_by, house_with, light, lights_in_turn, lit_house, room, shows_the_way, with_a_night, AT_REST,
     FLOOR, KITCHEN, NIGHT_LIGHT_S, ONLY_LIGHTS, ONLY_PUTS_OUT, TURNS,
@@ -131,6 +132,32 @@ fn a_room_put_out_from_its_half_light_comes_back_as_it_burnt_before_it() {
     shows(&bench, (DARK, DARK), AT_REST + EMPTY_FOR);
     bench.press(TURNS);
     bench.sent(&["1 on 200", "2 on 120"]);
+}
+
+#[test]
+fn a_light_a_schedule_led_comes_back_from_the_half_light_as_it_burnt() {
+    let sensed_by = BySensor { half_light_s: 60, ..DOES };
+    let hall = led_by_hcl("Hall", &[lamp(1)]).sensed_by(vec![sensor(HALL_SENSOR)], Some(sensed_by));
+    let mut bench = Bench::with(&[(HALL, hall)]).at_midday();
+    bench.schedules_said(&[&[says(EVENING, &[1], Some(150))]]);
+    bench.save_master(FLOOR, &floor(vec![as_it_was(room(HALL))]));
+    bench.bind(TURNS, FLOOR, RoomVerb::Toggle);
+    sees(&bench, HALL, HALL_SENSOR, true);
+    bench.sent(&["1 on 150"]);
+    bench.burns(&[1], 150, RuntimeSource::Rooms);
+    shows(&bench, (&[1], DARK), SECOND);
+    later(&bench, 2 * SECOND);
+    sees(&bench, HALL, HALL_SENSOR, false);
+    later(&bench, 3 * SECOND + EMPTY_FOR);
+    bench.sent(&["1 on 125"]);
+    bench.burns(&[1], 125, RuntimeSource::Rooms);
+    shows(&bench, (&[1], DARK), 10 * SECOND + EMPTY_FOR);
+    bench.press(TURNS);
+    bench.sent(&["1 off"]);
+    bench.schedules_said(&[&[says(EVENING, &[1], Some(170))]]);
+    shows(&bench, (DARK, DARK), AT_REST + EMPTY_FOR);
+    bench.press(TURNS);
+    bench.sent(&["1 on 150"]);
 }
 
 #[test]

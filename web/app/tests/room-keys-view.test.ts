@@ -157,7 +157,7 @@ test('a room tells a key of its own from the key of another one', () => {
   assert.deepEqual([led.body('off'), led.isARoom], [{ room: { room_id: 1, verb: 'off' } }, true])
 })
 
-const light = (target: RoomRowRead['target'], usual: number | null): RoomRowRead => ({ target, usual, night: null, pause_ms: null, nightlight: false, ...ALONE, missing: false, elsewhere: [] })
+const light = (target: RoomRowRead['target'], usual: number | null): RoomRowRead => ({ target, usual, night: null, pause_ms: null, nightlight: false, ...ALONE, missing: false, elsewhere: [], hcl_says: [], hcl_leads_all: false })
 const lamp = (id: number) => ({ scope: 'virtual_lamp' as const, adapter_id: 0, id })
 
 test('a button holds eight lights of a room, those that come on first, and no channel', () => {

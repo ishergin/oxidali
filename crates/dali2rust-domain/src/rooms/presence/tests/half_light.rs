@@ -11,7 +11,7 @@ const fn at(id: u8) -> RoomLamp {
 }
 
 fn levels(ids: &[u8]) -> Levels {
-    Levels { lamps: ids.iter().map(|id| (at(*id), 200)).collect(), channels: Vec::new() }
+    Levels::known(ids.iter().map(|id| (at(*id), 200)))
 }
 
 fn emptied() -> Hall {

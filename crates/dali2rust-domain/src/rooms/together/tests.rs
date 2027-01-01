@@ -22,7 +22,7 @@ pub(super) fn world() -> RoomLamps {
 }
 
 pub(super) fn alone(target: RoomTarget) -> RoomRow {
-    RoomRow { target, usual: Some(200), night: Some(20), pause_ms: None, is_nightlight: false, with: ComesOnWith::default() }
+    RoomRow { target, usual: Some(200), night: Some(20), pause_ms: None, is_nightlight: false, is_by_hcl: false, with: ComesOnWith::default() }
 }
 
 pub(super) fn led(target: RoomTarget, links: &[(LightSource, LinkTime)]) -> RoomRow {

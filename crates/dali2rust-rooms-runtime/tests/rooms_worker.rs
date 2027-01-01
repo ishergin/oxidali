@@ -60,6 +60,7 @@ fn room_with(name: &str, lamps: &[u8]) -> Room {
         night: None,
         pause_ms: None,
         is_nightlight: false,
+        is_by_hcl: false,
         with: ComesOnWith::default(),
     };
     Room { rows: lamps.iter().map(row).collect(), ..Room::named(name) }

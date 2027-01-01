@@ -1,7 +1,9 @@
 use dali2rust_bsp::monotonic_clock::observation_stamp_ms;
-use dali2rust_contracts::msg::LevelSource;
+use dali2rust_contracts::msg::{DaliSetTargetStateCommand, LevelSource, PowerState};
 use dali2rust_domain::rooms::{ToldAs, ToldLight};
 
+use super::of_a_schedule::{light_of_a_schedule, light_outside_the_rooms, LightOfASchedule};
+use super::target_state::Reply;
 use super::*;
 
 const SCENE_RECALLED: &str = "scene-recalled";
@@ -210,6 +212,10 @@ pub(super) fn handle_recall_last_active_level(
     command: &DaliRecallLastActiveLevelCommand,
 ) {
     let WorkerEnv { publisher, adapter_id, counters, .. } = *env;
+    if recall_outside_the_rooms(controller, env, (correlation_id, origin), command) {
+        counters.semantic_recall_last_active_level_handled.fetch_add(1, Ordering::Relaxed);
+        return;
+    }
     match execute_recall_last_active_level(controller, env, command) {
         Ok(()) => {
             let applied = recall_last_active_applied_event(adapter_id, correlation_id, origin, command);
@@ -225,6 +231,33 @@ pub(super) fn handle_recall_last_active_level(
     counters
         .semantic_recall_last_active_level_handled
         .fetch_add(1, Ordering::Relaxed);
+}
+
+fn recall_outside_the_rooms(
+    controller: &mut impl DaliApplicationController,
+    env: &WorkerEnv<'_>,
+    (correlation_id, origin): (u64, Origin),
+    command: &DaliRecallLastActiveLevelCommand,
+) -> bool {
+    let (scope, group_id) = match (command.scope, command.group_id) {
+        (HclTargetScope::Broadcast, _) => (DaliTargetScope::Broadcast, 0),
+        (HclTargetScope::Group, Some(group_id)) => (DaliTargetScope::Group, group_id),
+        (HclTargetScope::Group, None) => return false,
+    };
+    let told = DaliSetTargetStateCommand {
+        registry_adapter_id: command.registry_adapter_id,
+        scope,
+        virtual_lamp_id: 0,
+        short_address: 0,
+        group_id,
+        setpoint: LightSetpoint { power: PowerState::On, ..LightSetpoint::default() },
+        hold_hcl: true,
+        over_level: None,
+    };
+    let LightOfASchedule::Apart(outside) = light_of_a_schedule(env, origin, &told) else { return false };
+    let reply = Reply::of(env, Answer { correlation_id, riders: &[] }, origin, told.hold_hcl);
+    light_outside_the_rooms(controller, env, &reply, &told, &outside);
+    true
 }
 
 fn recall_last_active_applied_event(

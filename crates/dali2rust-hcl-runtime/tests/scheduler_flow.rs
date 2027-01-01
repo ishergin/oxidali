@@ -19,6 +19,7 @@ use dali2rust_domain::registry::{
     GroupMembershipMatrixView, GroupReadPort, GroupView, HclHoldsPort, HclOverrideReadPort, HclOverrideView,
     HclScheduleReadPort, HclScheduleView, HclSchedulerReadPort,
 };
+use dali2rust_domain::rooms::{LampsInRoomsReadPort, NoRooms};
 use dali2rust_hcl_runtime::{
     spawn_hcl_scheduler_worker, HclConfig, HclOverrideLedgerRead, HclSchedulerCounters,
     OverrideLedger, SharedOverrideLedger, HCL_SCHEDULER_HANDLED_COMMANDS,
@@ -27,6 +28,11 @@ use dali2rust_hcl_runtime::{
 use dali2rust_platform::firmware::MaintenanceHold;
 use dali2rust_platform::wall_clock::{LocalCivilTime, TimeError, TimeSource, WallClock};
 use dali2rust_test_support::{recv_confirmation_for, try_wait_until, wait_until};
+
+mod scheduler_flow {
+    mod rooms;
+    mod says;
+}
 
 const TEST_TICK_MS: u64 = 300;
 const TEST_COMMAND_TIMEOUT_MS: u64 = 200;
@@ -458,6 +464,7 @@ struct HarnessOptions {
     maintenance: Arc<MaintenanceHold>,
     waits_for_the_peer: bool,
     tick_period_ms: u64,
+    rooms: Arc<dyn LampsInRoomsReadPort>,
 }
 
 impl Default for HarnessOptions {
@@ -471,6 +478,7 @@ impl Default for HarnessOptions {
             maintenance: Arc::new(MaintenanceHold::new()),
             waits_for_the_peer: false,
             tick_period_ms: TEST_TICK_MS,
+            rooms: Arc::new(NoRooms),
         }
     }
 }
@@ -548,6 +556,7 @@ fn spawn_harness_with(
         Arc::clone(&liveness),
         options.role,
         options.maintenance,
+        options.rooms,
     );
     Harness {
         publisher,

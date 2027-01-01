@@ -48,6 +48,7 @@ fn target_state_frame(correlation_id: u64, level: u8) -> BusFrame {
             group_id: 0,
             setpoint,
             hold_hcl: true,
+            over_level: None,
         },
     ))
 }

@@ -20,7 +20,7 @@ const names = {
   masters: new Map<number, string>(),
 }
 
-const row = (target: RoomTarget, comes_on_with: ComesOnWith, more: Partial<RoomRowRead> = {}): RoomRowRead => ({ target, usual: 200, night: null, pause_ms: null, nightlight: false, comes_on_with, missing: false, elsewhere: [], ...more })
+const row = (target: RoomTarget, comes_on_with: ComesOnWith, more: Partial<RoomRowRead> = {}): RoomRowRead => ({ target, usual: 200, night: null, pause_ms: null, nightlight: false, usual_by_hcl: false, comes_on_with, missing: false, elsewhere: [], hcl_says: [], hcl_leads_all: false, ...more })
 const room = (id: number, name: string, rows: RoomRowRead[]): Room => ({ id, revision: id, name, off_order: 'reversed', pause_ms: 0, night: { begins: 'with_the_house' }, ...UNSENSED, rows, keys: [] })
 const link = (source: LightSource, when: RoomLink['when'] = 'always'): RoomLink => ({ source, when })
 

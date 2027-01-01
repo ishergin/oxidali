@@ -55,7 +55,7 @@ test('every key of every layout can be saved as it is, and the button repeats it
 
 const lamp = (id: number): KeyTarget => ({ scope: 'virtual_lamp', adapter_id: 0, id })
 const roomOf = (id: number, name: string, rows: [KeyTarget, number | null][]) =>
-  ({ id, name, rows: rows.map(([target, usual]) => ({ target, usual, night: null, pause_ms: null, missing: false, elsewhere: [] })) }) as unknown as Room
+  ({ id, name, rows: rows.map(([target, usual]) => ({ target, usual, night: null, pause_ms: null, missing: false, elsewhere: [], hcl_says: [], hcl_leads_all: false })) }) as unknown as Room
 const bedroom = roomOf(1, 'bedroom', [[lamp(1), 200], [{ scope: 'cluster_channel', id: 2 }, 80], [lamp(3), null]])
 const cellar = roomOf(2, 'cellar', [[lamp(4), null]])
 

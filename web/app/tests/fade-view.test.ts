@@ -254,7 +254,7 @@ test('a key that dims says how fast its lamps go', () => {
 test('the room of a lamp is the one that names it, and then the one that names a group it is in', () => {
   const holds = (id: number, target: Room['rows'][number]['target']): Room => ({
     id, revision: 1, name: `room ${id}`, off_order: 'reversed', pause_ms: 0, night: { begins: 'with_the_house' }, ...UNSENSED, keys: [],
-    rows: [{ target, usual: 200, night: null, pause_ms: null, nightlight: false, ...ALONE, missing: false, elsewhere: [] }],
+    rows: [{ target, usual: 200, night: null, pause_ms: null, nightlight: false, ...ALONE, missing: false, elsewhere: [], hcl_says: [], hcl_leads_all: false }],
   })
   const rooms = [holds(1, { scope: 'group', adapter_id: 0, id: 3 }), holds(2, { scope: 'virtual_lamp', adapter_id: 0, id: 5 }), holds(3, { scope: 'cluster_channel', id: 5 }), holds(4, { scope: 'virtual_lamp', adapter_id: 1, id: 6 })]
   const roomOf = (lamps: number[], groups: number[]) => roomOfLamp(rooms, { adapter: 0, lamps, groups })?.id ?? null

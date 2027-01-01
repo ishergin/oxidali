@@ -13,13 +13,15 @@ use dali2rust_contracts::bus::{
     build_confirmation_envelope, build_confirmation_envelope_with_product_error, command_envelope,
 };
 use dali2rust_contracts::msg::{
-    BusCommandPayload, BusEventPayload, DaliRecallLastActiveLevelCommand,
+    BusCommandPayload, BusEnvelope, BusEventPayload, DaliRecallLastActiveLevelCommand,
     DaliSetTargetStateCommand, DeliveryStatus, ErrorCode, HclOverrideClearCommand,
-    HclOverrideHoldCommand, HclOverrideResumeCommand, HclScheduleChangedEvent, Origin,
+    HclOverrideHoldCommand, HclOverrideResumeCommand, HclScheduleChangedEvent, IdSet, Origin,
     RuntimeStateChangedEvent,
 };
 use dali2rust_contracts::SOURCE_ID_UNSPECIFIED;
 use dali2rust_domain::registry::{HclScheduleView, HclSchedulerReadPort};
+use dali2rust_domain::rooms::LampsInRoomsReadPort;
+use dali2rust_platform::civil_time::DAYS_PER_WEEK;
 use dali2rust_platform::small_sort::insertion_sort_by;
 use dali2rust_platform::wall_clock::{LocalCivilTime, WallClock};
 
@@ -34,10 +36,9 @@ use super::plan::{
 };
 
 pub const DEFAULT_TICK_PERIOD_MS: u64 = 60_000;
-pub const DEFAULT_COMMAND_TIMEOUT_MS: u64 = 2_000;
+pub const DEFAULT_COMMAND_TIMEOUT_MS: u64 = 4_000;
 const MAX_IDLE_WAIT: Duration = Duration::from_secs(1);
 const CONFIRMATION_POLL_SLICE: Duration = Duration::from_millis(50);
-const DAYS_PER_WEEK: u8 = 7;
 const HOLD_WITHOUT_CLOCK: &str = "time_unsynced";
 
 #[derive(Clone, Copy, Debug)]
@@ -219,6 +220,7 @@ struct SchedulerDeps {
     role: Arc<dyn dali2rust_domain::registry::DaliSettingsReadPort>,
     hold: Arc<dali2rust_platform::firmware::MaintenanceHold>,
     liveness: Arc<dali2rust_platform::liveness::LivenessBeat>,
+    rooms: Arc<dyn LampsInRoomsReadPort>,
 }
 
 #[allow(clippy::too_many_arguments, reason = "one spawn site; the deps are grouped inside")]
@@ -236,6 +238,7 @@ pub fn spawn_hcl_scheduler_worker(
     liveness: Arc<dali2rust_platform::liveness::LivenessBeat>,
     role: Arc<dyn dali2rust_domain::registry::DaliSettingsReadPort>,
     hold: Arc<dali2rust_platform::firmware::MaintenanceHold>,
+    rooms: Arc<dyn LampsInRoomsReadPort>,
 ) -> std::thread::JoinHandle<()> {
     let deps = SchedulerDeps {
         publisher,
@@ -249,6 +252,7 @@ pub fn spawn_hcl_scheduler_worker(
         role,
         hold,
         liveness,
+        rooms,
     };
     esp_thread::spawn_named_stack_in(
         c"hcl-scheduler",
@@ -305,7 +309,7 @@ fn apply_frame(state: &mut SchedulerState, deps: &SchedulerDeps, frame: &BusFram
             &envelope.payload,
             state,
             deps,
-            envelope.meta.correlation_id,
+            &envelope.meta,
         ),
         BusFrame::Confirmation(_) => {
             deps.counters.ignored_events.fetch_add(1, Ordering::Relaxed);
@@ -319,13 +323,13 @@ dali2rust_contracts::dispatch_bus_commands! {
         payload: &BusCommandPayload,
         state: &mut SchedulerState,
         deps: &SchedulerDeps,
-        correlation_id: u64,
+        meta: &BusEnvelope,
     );
     payload = payload;
     ignored = { deps.counters.ignored_commands.fetch_add(1, Ordering::Relaxed); };
-    HclOverrideClearCommand(body) => handle_override_clear(deps, correlation_id, body),
-    HclOverrideHoldCommand(body) => handle_override_hold(state, deps, correlation_id, body),
-    HclOverrideResumeCommand(body) => handle_override_resume(deps, correlation_id, body),
+    HclOverrideClearCommand(body) => handle_override_clear(deps, meta.correlation_id, body),
+    HclOverrideHoldCommand(body) => handle_override_hold(state, deps, meta, body),
+    HclOverrideResumeCommand(body) => handle_override_resume(deps, meta.correlation_id, body),
 }
 
 fn handle_override_clear(deps: &SchedulerDeps, correlation_id: u64, body: &HclOverrideClearCommand) {
@@ -353,22 +357,31 @@ fn count_lifted(deps: &SchedulerDeps, lifted: usize) {
 fn handle_override_hold(
     state: &mut SchedulerState,
     deps: &SchedulerDeps,
-    correlation_id: u64,
+    meta: &BusEnvelope,
     body: &HclOverrideHoldCommand,
 ) {
     let Some(local) = deps.clock.local() else {
-        confirm_override_command(deps, correlation_id, Some(HOLD_WITHOUT_CLOCK));
+        confirm_override_command(deps, meta.correlation_id, Some(HOLD_WITHOUT_CLOCK));
         return;
     };
     roll_over_ledger(state, deps, local.year_day);
-    hold_covered_targets(state, deps, body, local);
-    confirm_override_command(deps, correlation_id, None);
+    let is_a_word = meta.origin != Origin::Poller;
+    let hold = Hold { cause: Causes::of_hold(body.target), at_minutes: local.minutes_since_midnight, is_a_word };
+    hold_covered_targets(state, deps, (body, hold), local);
+    confirm_override_command(deps, meta.correlation_id, None);
+}
+
+#[derive(Clone, Copy)]
+struct Hold {
+    cause: Causes,
+    at_minutes: u16,
+    is_a_word: bool,
 }
 
 fn hold_covered_targets(
     state: &mut SchedulerState,
     deps: &SchedulerDeps,
-    body: &HclOverrideHoldCommand,
+    (body, hold): (&HclOverrideHoldCommand, Hold),
     local: LocalCivilTime,
 ) {
     let read_port = deps.read_port.as_ref();
@@ -378,8 +391,7 @@ fn hold_covered_targets(
         }
         for target in schedule.targets.iter().flat_map(expand_target) {
             if hold_covers_target(read_port, body.registry_adapter_id, body.target, target) {
-                let (at, cause) = (local.minutes_since_midnight, Causes::of_hold(body.target));
-                hold_target(state, deps, &schedule.schedule_id, target, at, cause);
+                hold_target(state, deps, &schedule.schedule_id, target, hold);
             }
         }
     }
@@ -390,10 +402,10 @@ fn hold_target(
     deps: &SchedulerDeps,
     schedule_id: &str,
     target: TargetKey,
-    at_minutes: u16,
-    cause: Causes,
+    Hold { cause, at_minutes, is_a_word }: Hold,
 ) {
-    if lock_ledger(&deps.overrides).suspend(schedule_id, target, at_minutes, cause) {
+    let hold = if is_a_word { OverrideLedger::hold_by_word } else { OverrideLedger::suspend };
+    if hold(&mut lock_ledger(&deps.overrides), schedule_id, target, at_minutes, cause) {
         deps.counters.overrides_started.fetch_add(1, Ordering::Relaxed);
     }
     state.stand_down(target);
@@ -455,6 +467,7 @@ fn runtime_commit(body: &RuntimeStateChangedEvent) -> RuntimeCommit {
         value_source: Some(body.commit_source),
         states: body.commit_dimensions,
         holds_hcl: body.commit_holds_hcl,
+        in_rooms: IdSet::default(),
     }
 }
 
@@ -462,15 +475,18 @@ fn suspend_hit_targets(state: &mut SchedulerState, deps: &SchedulerDeps, commit:
     if !commit.overrides() || !deps.role.dali_settings_view().application_active {
         return;
     }
-    let Some(local) = deps.clock.local() else {
-        return;
-    };
+    let Some(local) = deps.clock.local() else { return };
     roll_over_ledger(state, deps, local.year_day);
+    let mut schedules = deps.read_port.list_hcl_schedule_views();
+    schedules.retain(|schedule| runs_today(schedule, local));
+    if schedules.is_empty() {
+        return;
+    }
+    let in_rooms = IdSet::from_mask(deps.rooms.lamps_in_rooms().on_adapter(commit.adapter_id));
+    let commit = &RuntimeCommit { in_rooms, ..*commit };
     let mut split = HitSplit::default();
-    for schedule in deps.read_port.list_hcl_schedule_views() {
-        if runs_today(&schedule, local) {
-            split_targets(state, deps, commit, (&schedule, local), &mut split);
-        }
+    for schedule in &schedules {
+        split_targets(state, deps, commit, (schedule, local), &mut split);
     }
     for target in split.hit.into_iter().filter(|target| !split.spared.contains(target)) {
         state.stand_down(target);
@@ -662,13 +678,13 @@ fn desired_states(
     desired
 }
 
-fn runs_today(schedule: &HclScheduleView, local: LocalCivilTime) -> bool {
+pub(crate) fn runs_today(schedule: &HclScheduleView, local: LocalCivilTime) -> bool {
     local.weekday < DAYS_PER_WEEK
         && schedule.enabled
         && schedule.active_days_mask & (1u8 << local.weekday) != 0
 }
 
-fn desired_state(schedule: &HclScheduleView, local: LocalCivilTime) -> Option<DesiredState> {
+pub(crate) fn desired_state(schedule: &HclScheduleView, local: LocalCivilTime) -> Option<DesiredState> {
     let location =
         Location::from_microdeg(schedule.latitude_microdeg, schedule.longitude_microdeg);
     let points = effective_points(
@@ -759,6 +775,7 @@ fn command_envelope_for(
                 setpoint: setpoint.clone(),
                 registry_adapter_id: key.adapter_id,
                 hold_hcl: true,
+                over_level: None,
             },
         ),
         PlannedCommand::RecallLastActive { .. } => command_envelope(

@@ -17,7 +17,7 @@ Feature: Rooms — what a light comes on with
 
   @id:ROOM-241
   Scenario: The sources of a light are saved with its row and outlive a restart
-    Then room 2 should say {"rows":[{"target":{"scope":"virtual_lamp","adapter_id":0,"id":2},"usual":80,"night":2,"pause_ms":null,"nightlight":false,"comes_on_with":{"own":false,"others":[{"source":{"scope":"room","id":1},"when":"always","trouble":null},{"source":{"scope":"virtual_lamp","adapter_id":0,"id":9},"when":"at_night","trouble":null}]},"missing":false,"elsewhere":[]}]}
+    Then room 2 should say {"rows":[{"target":{"scope":"virtual_lamp","adapter_id":0,"id":2},"usual":80,"night":2,"pause_ms":null,"nightlight":false,"usual_by_hcl":false,"hcl_says":[],"hcl_leads_all":false,"comes_on_with":{"own":false,"others":[{"source":{"scope":"room","id":1},"when":"always","trouble":null},{"source":{"scope":"virtual_lamp","adapter_id":0,"id":9},"when":"at_night","trouble":null}]},"missing":false,"elsewhere":[]}]}
     When I export "/api/v1/config/slices/rooms" once it is stored and keep the body
     And I restart the host stack
     And I send a GET request to "/api/v1/rooms/2"

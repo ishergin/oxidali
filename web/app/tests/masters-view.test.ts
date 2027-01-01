@@ -57,7 +57,7 @@ const TABLE: MasterOn = { kind: 'by_the_table' }
 
 const row = (target: MasterTarget, more: Partial<MasterRow> = {}): MasterRow => ({ target, off: OFF, on: TABLE, pause_ms: null, missing: false, ...more })
 const master = (id: number, name: string, rows: MasterRow[], more: Partial<MasterSwitch> = {}): MasterSwitch => ({ id, revision: id, name, pause_ms: 1000, night: 'nowhere', rows, part_of: [], keys: [], ...more })
-const light = (target: RoomTarget, usual: number | null = 200, night: number | null = null): RoomRowRead => ({ target, usual, night, pause_ms: null, nightlight: false, ...ALONE, missing: false, elsewhere: [] })
+const light = (target: RoomTarget, usual: number | null = 200, night: number | null = null): RoomRowRead => ({ target, usual, night, pause_ms: null, nightlight: false, ...ALONE, missing: false, elsewhere: [], hcl_says: [], hcl_leads_all: false })
 const room = (id: number, name: string, rows: RoomRowRead[]): Room => ({ id, revision: id, name, off_order: 'reversed', pause_ms: 0, night: { begins: 'with_the_house' }, ...UNSENSED, rows, keys: [] })
 
 const ROOMS = [room(1, 'Hall', [light(lamp(1), 200, 10)]), room(2, 'Bedroom', [light(lamp(4))]), room(3, 'Kitchen', [light(spots)])]

@@ -79,7 +79,7 @@ impl RoomsHandler {
     }
 
     fn create(&self, body: &[u8]) -> Answer {
-        let body = parse_body_object(body, &["name"], &["id", "revision", "off_order", "pause_ms", "rows", "night", "sensors", "by_sensor", "keys"])?;
+        let body = parse_body_object(body, &["name"], &["id", "revision", "off_order", "pause_ms", "rows", "night", "sensors", "by_sensor", "keys", "only_colour_from"])?;
         let room = parse_new_room(&body).map_err(wrong_field)?;
         let table = read_table(&self.state)?;
         let id = table.rooms.free_id(|id| self.state.is_led_to(id)).map_err(|refusal| refused(&refusal))?;
@@ -87,7 +87,7 @@ impl RoomsHandler {
     }
 
     fn put(&self, id: u8, body: &[u8]) -> Answer {
-        let body = parse_body_object(body, ROOM_FIELDS, &["id", "keys"])?;
+        let body = parse_body_object(body, ROOM_FIELDS, &["id", "keys", "only_colour_from"])?;
         let save = parse_room_save(&body).map_err(wrong_field)?;
         let table = read_table(&self.state)?;
         let seen_revision = Some(save.revision);
