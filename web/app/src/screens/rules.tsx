@@ -70,6 +70,7 @@ import { takeRuleHandoff } from '../rule-handoff'
 import { addressHints, type AddressHint, clusterRefs, hintText } from '../rule-cluster-names'
 import { NEWLINE } from '../rule-lexis'
 import { nameQueue, type NameQueue } from '../rule-name-reads'
+import { SNIPPETS } from '../rule-snippets'
 import { useClusterNames } from './rule-cluster-feed'
 import { ruleCauseText } from './cluster-view'
 import {
@@ -131,101 +132,6 @@ const LIFECYCLE_EVENT = 'DaliInputDeviceLifecycleEvent'
 const ACTIVATION_EVENT = 'RulesActivationEvent'
 
 const UTF8 = new TextEncoder()
-
-const SNIPPETS: { label: string; code: string }[] = [
-  {
-    label: 'toggle button',
-    code: `rule "коридор: вкл/выкл" {
-  when input(dev=3, inst=0) is short_press
-  do   lamp("коридор").toggle()
-}
-
-rule "коридор: диммирование" {
-  when input(dev=3, inst=0) is long_press_repeat
-  do   lamp("коридор").dim_up()           # UP на каждом повторе
-}
-
-rule "коридор: полный свет" {
-  when input(dev=3, inst=0) is double_press
-  do   lamp("коридор").on(level=254)
-}`,
-  },
-  {
-    label: 'night light',
-    code: `def "ночной контур" {
-  scene(13).recall(group("ночь"))         # 30/254 и 2200 K одним кадром
-  timer("ночь-выкл").cancel()
-}
-
-rule "ночь: вход" {
-  when input(dev=5, inst=0) becomes occupied
-  when input(dev=3, inst=0) is short_press
-  if   time in 23:00 .. sunrise
-  do   call("ночной контур")
-}
-
-rule "ночь: погашение" {
-  when input(dev=5, inst=0) becomes vacant
-  if   time in 23:00 .. sunrise
-  do   group("ночь").level(10)   # притухли: «сейчас выключусь»
-       timer("ночь-выкл").start(30s)
-}
-
-rule "ночь: выключение" {
-  when timer("ночь-выкл") fires
-  do   group("ночь").off()
-       hcl.resume(group("ночь"))
-}`,
-  },
-  {
-    label: 'staircase timer',
-    code: `rule "лестница: свет по кнопке" {
-  when input(dev=3, inst=0) is short_press
-  do   lamp("лестница").on(level=200)
-       timer("лестница-выкл").restart(2m)   # повторное нажатие продлевает
-}
-
-rule "лестница: автовыключение" {
-  when timer("лестница-выкл") fires
-  do   lamp("лестница").off()
-}`,
-  },
-  {
-    label: 'away',
-    code: `rule "ушёл" {
-  when input(dev=3, inst=2) is long_press_start
-  do   broadcast.off()
-       var("режим").set("нет дома")
-       mqtt.publish("dali2rust/mode", "away", retain=true)
-       after 5m do { hcl.resume(broadcast) }
-}`,
-  },
-  {
-    label: 'scene panel + LEDs',
-    code: `rule "зал: сцены с панели" {
-  when input(group=4, type=button) is short_press
-  do   scene(event.option).recall(group("зал"))
-       panel_select(group=4, selected=event.option)
-}
-
-rule "зал: вернуть индикацию" {
-  when input device(dev=3) power cycled
-  do   panel_select(group=4, selected=var("зал-сцена"))
-}`,
-  },
-  {
-    label: 'LED follows a group',
-    code: `rule "индикатор: свет горит" {
-  when group("кухня") becomes any_on
-  do   input(dev=3, inst=0).feedback.on()
-}
-
-rule "индикатор: свет погашен" {
-  when group("кухня") becomes all_off
-  do   input(dev=3, inst=0).feedback.off()
-}`,
-  },
-]
 
 function ruleSummary(r: RuleJson): string {
   const n = (k: number, word: string) => `${k} ${word}${k === 1 ? '' : 's'}`
