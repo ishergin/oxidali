@@ -5,7 +5,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use dali2rust_bus::{BusChannel, BusConfig, PublishResult};
-use dali2rust_contracts::msg::LightSetpoint;
+use dali2rust_contracts::msg::{BusCommandPayload, LightSetpoint};
 use dali2rust_domain::registry::{
     CapabilityFlagsView, HaGroupView, HaInputInstanceView, HaInputView, HaSceneView,
 };
@@ -136,6 +136,26 @@ fn a_discovery_run_keeps_answering_commands_between_batches() {
         h.counters.discovery_published_total.load(Ordering::Relaxed)
     );
     assert_eq!(h.counters.discovery_failed_total.load(Ordering::Relaxed), 0);
+}
+
+#[test]
+fn a_command_the_broker_kept_is_counted_and_only_a_live_one_reaches_the_bus() {
+    const KEPT_LEVEL: u8 = 10;
+    const LIVE_LEVEL: u8 = 180;
+    let h = spawn_bridge(StubSettings::new(enabled_settings()), StubHaReadPort::with_lamp(1));
+    let counters = Arc::clone(&h.counters);
+    wait_until(move || counters.is_connected(), WAIT_S);
+    let asks = |level: u8| format!(r#"{{"state":"ON","brightness":{level}}}"#);
+    h.mock.deliver_retained("dali/ctl1/a0/vl/1/set", asks(KEPT_LEVEL).as_bytes());
+    h.mock.deliver_retained("dali/other/a0/vl/1/set", asks(KEPT_LEVEL).as_bytes());
+    h.mock.deliver("dali/ctl1/a0/vl/1/set", asks(LIVE_LEVEL).as_bytes());
+    recv_command_matching(&h.cmd_rx, WAIT_S, |payload| {
+        let BusCommandPayload::DaliSetTargetStateCommand(command) = payload else { return false };
+        assert_eq!(command.setpoint.level, Some(LIVE_LEVEL), "the kept command came first");
+        true
+    });
+    let counted = [&h.counters.commands_received_total, &h.counters.commands_retained_total, &h.counters.commands_unroutable_total];
+    assert_eq!(counted.map(|counter| counter.load(Ordering::Relaxed)), [3, 1, 1]);
 }
 
 #[test]

@@ -124,6 +124,9 @@ Home Assistant строится только в `dali2rust-views/src/ha/`, runti
   ползунок web UI обгоняет Home Assistant, а две команды Home Assistant друг друга не
   обгоняют. `switch` клавиши уходит `KeyOwnStateSetCommand` движку правил, на провод он ничего не
   кладёт, кроме кадра светодиода; переключатель «Ночь» — `NightTurnCommand` воркеру комнат, мастер-выключателя — `RoomLightCommand` ему же.
+- **Команда, которую брокер хранил** (retain) и прислал в ответ на подписку, не исполняется, своя
+  и кластера: иначе она повторялась бы при каждом подключении. Мост пишет топик в лог и считает
+  её в `mqtt_commands.retained_total` ([`/stats/causes`](../../rest-api/resources/stats-causes.md)).
 - **Триггеры правил** (`when mqtt`): топики мост читает из read-порта стора правил,
   когда сдвигается поколение документа. Сообщение на таком топике — `MqttRuleMessageEvent`
   через `publish_required`, а не команда Home Assistant; топик, который заодно командный,

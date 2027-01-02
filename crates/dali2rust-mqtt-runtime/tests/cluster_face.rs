@@ -151,6 +151,21 @@ fn a_channel_command_becomes_a_cluster_command_from_home_assistant() {
 }
 
 #[test]
+fn a_channel_command_the_broker_kept_is_counted_and_sends_nothing() {
+    let world = two_node_world();
+    let (face, _) = node_bridge(0, "ctl1", &world, ClusterFace::Publishing);
+    wait_for_any(&face.mock, CHANNEL_CONFIG);
+    face.mock.deliver_retained(&format!("{CLUSTER_ROOT}/ch/17/set"), br#"{"state":"ON"}"#);
+    face.mock.deliver(&format!("{CLUSTER_ROOT}/scene_select/set"), b"Evening");
+    recv_command_matching(&face.cmd_rx, WAIT_S, |payload| {
+        let BusCommandPayload::ClusterCommandCommand(command) = payload else { return false };
+        assert!(matches!(command.action, ClusterAction::RecallScene { .. }), "the kept word came first: {command:?}");
+        true
+    });
+    assert_eq!(face.counters.commands_retained_total.load(Ordering::Relaxed), 1);
+}
+
+#[test]
 fn a_refused_command_is_counted_and_sends_nothing() {
     let world = two_node_world();
     let (face, _) = node_bridge(0, "ctl1", &world, ClusterFace::Publishing);
@@ -315,10 +330,12 @@ fn an_offline_found_on_the_cluster_topic_is_answered_with_online() {
     let (face, _) = node_bridge(0, "ctl1", &world, ClusterFace::Publishing);
     let availability = format!("{CLUSTER_ROOT}/availability");
     wait_for_payload(&face.mock, &availability, "online");
+    let answers = |count: usize| wait_until(|| face.mock.published_on(&availability).len() == count, WAIT_S);
+    answers(1);
     face.mock.deliver(&availability, b"offline");
-    let mock = Arc::clone(&face.mock);
-    let topic = availability.clone();
-    wait_until(move || mock.published_on(&topic).len() >= 2, WAIT_S);
+    answers(2);
+    face.mock.deliver_retained(&availability, b"offline");
+    answers(3);
     assert_eq!(last_on(&face.mock, &availability).as_deref(), Some("online"));
 }
 

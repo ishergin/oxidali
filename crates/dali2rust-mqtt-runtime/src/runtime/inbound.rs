@@ -78,6 +78,14 @@ fn drop_stale(cx: &ServeTurn<'_>, message: &MqttIncoming, for_rules: bool, for_c
     }
 }
 
+pub(super) fn was_kept_by_the_broker(ports: &MqttWorkerPorts, command: &MqttIncoming) -> bool {
+    if command.retained {
+        log::warn!("mqtt: the command the broker kept on {} is not executed", command.topic);
+        bump(&ports.counters.commands_retained_total);
+    }
+    command.retained
+}
+
 fn handle_command(
     topics: &HaTopics,
     ports: &MqttWorkerPorts,
@@ -87,6 +95,9 @@ fn handle_command(
         bump(&ports.counters.commands_unroutable_total);
         return;
     };
+    if was_kept_by_the_broker(ports, message) {
+        return;
+    }
     let routed = match target {
         HaCommandTarget::VirtualLamp {
             adapter_id,

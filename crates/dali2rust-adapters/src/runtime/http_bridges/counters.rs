@@ -9,8 +9,8 @@ use dali2rust_views::http::diagnostics_state::{
     PersistenceDto, PhySnifferDto, PollerDto, ProjectorDto, RulesWorkerDto, SnifferTranslatorDto, WebSocketDto,
 };
 use dali2rust_views::http::stats_causes_state::{
-    StatsBusBusyCausesDto, StatsCrossedCommandCausesDto, StatsIgnoredEventCausesDto, StatsOperationFailureCausesDto,
-    StatsProbeEndingCausesDto, StatsRunAbortCausesDto,
+    StatsBusBusyCausesDto, StatsCrossedCommandCausesDto, StatsIgnoredEventCausesDto, StatsMqttCommandCausesDto,
+    StatsOperationFailureCausesDto, StatsProbeEndingCausesDto, StatsRunAbortCausesDto,
 };
 use dali2rust_views::http::stats_state::{
     StatsClusterDto, StatsDaliBackwardDto, StatsDaliReadbackDto, StatsHclDto, StatsMqttDto, StatsWebSocketDto,
@@ -207,6 +207,10 @@ declare_counter_mapping! {
     stats_crossed_command_causes_dto(c: ClusterCounters) -> StatsCrossedCommandCausesDto {
         overtaken_total <- commands_overtaken_total,
         run_again_total <- commands_run_again_total,
+    }
+
+    stats_mqtt_command_causes_dto(c: dali2rust_mqtt_runtime::MqttCounters) -> StatsMqttCommandCausesDto {
+        retained_total <- commands_retained_total,
     }
 
     mqtt_dto(c: dali2rust_mqtt_runtime::MqttCounters) -> MqttBridgeDto {

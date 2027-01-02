@@ -225,7 +225,7 @@ async fn a_topic_says(world: &mut DaliWorld, topic: String, message: String) {
     says(world, &topic, &message);
 }
 
-// ROOM-192 ROOM-193
+// ROOM-192 ROOM-193 MQTT-059
 #[given(regex = r#"^the broker keeps (.+) on the topic "([^"]+)"$"#)]
 async fn the_broker_keeps(world: &mut DaliWorld, message: String, topic: String) {
     world.mqtt_mock().broker_keeps(&topic, message.as_bytes());
