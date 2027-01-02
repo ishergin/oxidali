@@ -2,6 +2,7 @@ import { signal } from '@preact/signals'
 import { useState } from 'preact/hooks'
 import { api } from '../api/client'
 import type { Group, SceneRowState, Waf } from '../api/types'
+import { RGBWAF_CHANNELS } from '../components/colour-draft'
 import { Loaded } from '../components/loaded'
 import { NumberText } from '../components/number-text'
 import { RgbInputs } from '../components/rgb-inputs'
@@ -30,7 +31,6 @@ import { useDraft } from './use-draft'
 
 const SCENES_POLL_MS = 10_000
 
-const RGBWAF_CHANNELS = ['r', 'g', 'b', 'w', 'a', 'f'] as const
 const ZERO_RGB = { r: 0, g: 0, b: 0, w: 0, a: 0, f: 0 }
 
 function wafToChannels(waf: Waf | null | undefined) {

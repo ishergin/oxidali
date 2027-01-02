@@ -1,27 +1,8 @@
 import { useState } from 'preact/hooks'
 import type { CapabilityFlags, ColorTemperatureRange, RuntimeState, TargetStateRequest } from '../api/types'
-import { type RgbwafChannel, RgbInputs } from './rgb-inputs'
+import { NO_COLOUR, RGB_CHANNELS, RGBWAF_CHANNELS, colourHeld, colourShown, colourToSend, isSetOpen, typedChannel, typing } from './colour-draft'
+import { RgbInputs } from './rgb-inputs'
 import { CctSlider } from './ui'
-
-const SIX: readonly RgbwafChannel[] = ['r', 'g', 'b', 'w', 'a', 'f']
-const THREE: readonly RgbwafChannel[] = ['r', 'g', 'b']
-
-function rgbShown(state: RuntimeState): Record<RgbwafChannel, number> {
-  const { rgb, waf } = state
-  return {
-    r: rgb?.r ?? 0,
-    g: rgb?.g ?? 0,
-    b: rgb?.b ?? 0,
-    w: waf?.w ?? 0,
-    a: waf?.a ?? 0,
-    f: waf?.f ?? 0,
-  }
-}
-
-function rgbBody(six: boolean, values: number[]): TargetStateRequest {
-  const [r, g, b, w, a, f] = values
-  return six ? { color_mode: 'rgbwaf', rgbwaf: { r, g, b, w, a, f } } : { color_mode: 'rgb', rgb: { r, g, b } }
-}
 
 export function LampColour({
   capabilities,
@@ -40,13 +21,14 @@ export function LampColour({
   disabled?: boolean
   onTarget: (body: TargetStateRequest) => Promise<boolean>
 }) {
-  const [draft, setDraft] = useState<Record<RgbwafChannel, number> | null>(null)
-  const six = capabilities.rgbwaf
-  const channels = six ? SIX : THREE
-  const values = draft ?? rgbShown(state)
+  const [draft, setDraft] = useState(NO_COLOUR)
+  const isSix = capabilities.rgbwaf
+  const held = colourHeld(state)
   const applyRgb = () => {
-    setDraft(null)
-    void onTarget(rgbBody(six, channels.map((c) => values[c])))
+    const body = colourToSend(draft, held, isSix)
+    if (body === null) return
+    setDraft(NO_COLOUR)
+    void onTarget(body)
   }
   return (
     <>
@@ -61,15 +43,15 @@ export function LampColour({
         </div>
       )}
       {capabilities.rgb && (
-        <div class={block}>
+        <div class={block} onInput={() => setDraft(typing)}>
           <RgbInputs
             label="Colour"
-            values={values}
-            channels={channels}
+            values={colourShown(draft, held)}
+            channels={isSix ? RGBWAF_CHANNELS : RGB_CHANNELS}
             disabled={disabled}
-            change={(channel, value) => setDraft({ ...values, [channel]: value })}
+            typed={(channel, typed) => setDraft((now) => typedChannel(now, held, channel, typed))}
           />
-          <button class={compact ? 'btn sm' : 'btn'} disabled={disabled} onClick={applyRgb}>
+          <button class={compact ? 'btn sm' : 'btn'} disabled={disabled || !isSetOpen(draft, held, isSix)} onClick={applyRgb}>
             Set
           </button>
         </div>

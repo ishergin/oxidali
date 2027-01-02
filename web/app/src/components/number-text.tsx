@@ -5,15 +5,20 @@ import { type Typed, typedNumber, typedTime } from '../typed'
 import { FieldError } from './notice'
 import { EditableText } from './ui'
 
-function useRefusal<T>(held: T, read: (raw: string) => Typed<T>, change: (value: T) => void) {
+function useRefusal<T>(held: T, read: (raw: string) => Typed<T>, change: (value: T) => void, heard?: (typed: Typed<T> | null) => void) {
   const [refused, setRefused] = useState<{ held: T; text: string } | null>(null)
   const take = (raw: string) => {
     const typed = read(raw)
     setRefused('refusal' in typed ? { held, text: typed.refusal } : null)
+    heard?.(typed)
     if ('value' in typed) change(typed.value)
   }
+  const forget = () => {
+    setRefused(null)
+    heard?.(null)
+  }
   const note: ComponentChildren = refused?.held === held && <FieldError>{refused.text}</FieldError>
-  return { take, note, forget: () => setRefused(null) }
+  return { take, note, forget }
 }
 
 function useTyped(value: string, read: (raw: string) => void, begin?: () => void) {
@@ -78,6 +83,7 @@ export function NumberText<T>({
   wide,
   inputMode = 'numeric',
   change,
+  heard,
 }: {
   label: string
   value: T
@@ -89,8 +95,9 @@ export function NumberText<T>({
   wide?: boolean
   inputMode?: 'numeric' | 'decimal'
   change: (value: T) => void
+  heard?: (typed: Typed<T> | null) => void
 }) {
-  const { take, note, forget } = useRefusal(value, read, change)
+  const { take, note, forget } = useRefusal(value, read, change, heard)
   return (
     <>
       <EditableText

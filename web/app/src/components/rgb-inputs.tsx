@@ -1,24 +1,23 @@
-import { BYTES, typedNumber } from '../typed'
+import { BYTES, type Typed, typedNumber } from '../typed'
+import { RGB_CHANNELS, type RgbwafChannel } from './colour-draft'
 import { NumberText } from './number-text'
-
-export type RgbwafChannel = 'r' | 'g' | 'b' | 'w' | 'a' | 'f'
-
-const THREE: readonly RgbwafChannel[] = ['r', 'g', 'b']
 
 export function RgbInputs({
   label,
   values,
-  channels = THREE,
+  channels = RGB_CHANNELS,
   dirty,
   disabled,
   change,
+  typed,
 }: {
   label: string
   values: Partial<Record<RgbwafChannel, number>>
   channels?: readonly RgbwafChannel[]
   dirty?: boolean
   disabled?: boolean
-  change: (channel: RgbwafChannel, value: number) => void
+  change?: (channel: RgbwafChannel, value: number) => void
+  typed?: (channel: RgbwafChannel, typed: Typed<number> | null) => void
 }) {
   const { r = 0, g = 0, b = 0 } = values
   return (
@@ -32,7 +31,8 @@ export function RgbInputs({
           read={(raw) => typedNumber(raw, BYTES)}
           dirty={dirty}
           disabled={disabled}
-          change={(value) => change(channel, value)}
+          change={(value) => change?.(channel, value)}
+          heard={(now) => typed?.(channel, now)}
         />
       ))}
     </span>
