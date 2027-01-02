@@ -91,6 +91,10 @@ input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: c
 /* The component: the line under the field. It comes last in its row, below the unit,
    whatever stands after the field. */
 .fielderr { order: 1; flex-basis: 100%; grid-column: 1 / -1; font-family: var(--font); font-size: 10.5px; color: var(--err); text-align: right; }
+.swatch { display: inline-block; flex: none; width: 14px; height: 14px; border: 1px solid var(--border-strong); border-radius: 4px; }
+.channels { --gap: 4px; display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--gap); }
+.channels .num { width: 44px; }
+.channels > .fielderr { flex: none; width: 0; min-width: 100%; margin-right: calc(-1 * var(--gap)); text-align: left; }
 .card .attr { padding: 8px 0; border-bottom: 0; }
 </style>
 </head>
@@ -127,7 +131,11 @@ input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: c
       <span class="v"><input class="num" value="1883" aria-label="Port">
         <span class="fielderr" role="alert">47,830 is not taken: a whole number, 1 to 65535</span></span>
     </div>
-    <p class="note">The line goes with the next key pressed in the field, and with any change of its value. The field itself stays calm: the number in it is a good one. A field of whole numbers refuses a comma and a point: 47,830 may be meant as thousands or as a fraction, so nothing is guessed.</p>
+    <div class="attr controls">
+      <span class="k">Colour</span>
+      <span class="v"><span class="channels"><span class="swatch" style="background:rgb(0,120,0)"></span><input class="num" value="0" aria-label="Colour, R"><input class="num" value="120" aria-label="Colour, G"><input class="num" value="0" aria-label="Colour, B"><span class="fielderr" role="alert">300 is not taken: 0 to 255</span></span></span>
+    </div>
+    <p class="note">The line goes with the next key pressed in the field, and with any change of its value. The field itself stays calm: the number in it is a good one. A field of whole numbers refuses a comma and a point: 47,830 may be meant as thousands or as a fraction, so nothing is guessed. The line stands under its fields and moves none of them sideways.</p>
   </div>
 
   <div class="card">

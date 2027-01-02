@@ -188,7 +188,7 @@ input.num { width: 64px; text-align: right; }
    widget. On the wire `rgb` and `rgbwaf` are one DALI colour type and only the
    channel count differs, so two controls would be two names for one thing. */
 .cctl.six { gap: 3px; }
-.cctl.six .channels { gap: 3px; flex-wrap: nowrap; min-width: 0; }
+.cctl.six .channels { --gap: 3px; flex-wrap: nowrap; min-width: 0; }
 .cctl.six .num { width: 32px; min-width: 0; padding: 5px 4px; }
 .cctl .swatch { flex: none; }
 .cctl .num { width: 58px; }
@@ -196,7 +196,7 @@ input.num { width: 64px; text-align: right; }
 .swatch { display: inline-block; width: 14px; height: 14px; border-radius: 4px; vertical-align: -2px;
   margin-right: 6px; border: 1px solid var(--border-strong); }
 /* Six channels in the width of the colour cell: narrower boxes with less padding. */
-.channels { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.channels { --gap: 4px; display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--gap); }
 .channels .num { width: 44px; }
 .na { color: var(--text-faint); font-size: 12px; }
 

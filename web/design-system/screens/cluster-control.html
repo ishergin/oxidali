@@ -262,7 +262,7 @@ tr.lastheard td .nm { color: var(--text-faint); font-weight: 400; }
 .cct-range { font-size: 11px; color: var(--text-faint); white-space: nowrap; }
 .swatch { display: inline-block; width: 14px; height: 14px; border-radius: 4px; vertical-align: -2px;
   margin-right: 6px; border: 1px solid var(--border-strong); }
-.channels { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.channels { --gap: 4px; display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--gap); }
 .channels .num { width: 44px; }
 
 /* A command another node may drop without an answer is followed: when the

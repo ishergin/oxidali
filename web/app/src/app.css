@@ -517,9 +517,11 @@ tr.editor-row td { background: var(--accent-soft); padding: 10px 12px; }
 .cctl.six { gap: 3px; }
 .cctl:has(.fielderr) { flex-wrap: wrap; }
 .cctl .num { width: 58px; }
-.channels { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.channels { --gap: 4px; display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--gap); }
 .channels .num { width: 44px; }
-.cctl.six .channels { gap: 3px; flex-wrap: nowrap; min-width: 0; }
+.channels > .fielderr { flex: none; width: 0; min-width: 100%; margin-right: calc(-1 * var(--gap)); }
+.cctl.six .channels { --gap: 3px; flex-wrap: nowrap; min-width: 0; }
+.cctl.six .channels:has(> .fielderr) { flex-wrap: wrap; }
 .cctl.six .num { width: 32px; min-width: 0; padding: 5px 4px; }
 .cctl .unit { font-family: var(--mono); font-size: 10px; color: var(--text-faint); flex: none; }
 
