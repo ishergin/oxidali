@@ -97,7 +97,7 @@ export async function mutateBusy(
 export async function trackOp(
   title: string,
   accepted: OperationAccepted,
-  willRetry = false,
+  willRetry: () => boolean = () => false,
 ): Promise<Operation | null> {
   const id = push({ title, status: 'accepted', detail: accepted.operation_id })
   try {
@@ -106,7 +106,7 @@ export async function trackOp(
       status: op.status,
       errorCode: op.error?.code,
       detail: isPreempted(op)
-        ? `${PREEMPTED_DETAIL}${willRetry ? ' — retrying' : ''}`
+        ? `${PREEMPTED_DETAIL}${willRetry() ? ' — retrying' : ''}`
         : ([opFailure(op), opSummary(op)].filter(Boolean).join(' · ') || accepted.operation_id),
     })
     setTimeout(
@@ -133,12 +133,13 @@ export function notifyStartFailure(title: string, e: unknown, retried: boolean) 
 
 const pause = () => new Promise<void>((r) => setTimeout(r, PREEMPT_RETRY_MS))
 
-export function runOp(title: string, start: () => Promise<OperationAccepted>): Promise<Operation | null> {
+export function runOp(title: string, start: () => Promise<OperationAccepted>, wanted: () => boolean = () => true): Promise<Operation | null> {
   const ports: RetryPorts = {
     start,
-    track: (accepted, willRetry) => trackOp(title, accepted, willRetry),
+    track: (accepted, willRetry) => trackOp(title, accepted, () => willRetry && wanted()),
     startFailed: (e, retried) => notifyStartFailure(title, e, retried),
     pause,
+    wanted,
   }
   return runWithRetries(ports, PREEMPT_RETRIES)
 }

@@ -24,6 +24,7 @@ import { Tabs } from '../components/tabs'
 import { ADAPTER, ago, daliVersion, deviceNow, hex2, pad2, registerDeviceNow } from '../format'
 import { useLastSent, useLive } from '../hooks'
 import { nav } from '../router'
+import { lastWrites } from '../last-write'
 import { mutate, notify, runOp } from '../toast'
 import { BYTES, typedNumber } from '../typed'
 import { KeysTab } from './button-keys'
@@ -234,30 +235,18 @@ function InstancePanel({
   const instanceActive =
     inst.instance_status === null ? null : (inst.instance_status & INSTANCE_ACTIVE) !== 0
 
-  const configure = (title: string, body: Parameters<typeof api.configureInputInstance>[3]) => {
-    void runOp(title, () => api.configureInputInstance(a, short, inst.instance_number, body)).then(refresh)
-  }
+  const [stamp] = useState(lastWrites)
+  const configure = (title: string, body: Parameters<typeof api.configureInputInstance>[3]) =>
+    runOp(title, () => api.configureInputInstance(a, short, inst.instance_number, body), stamp(title)).then(refresh)
+  const configureFeedback = (title: string, field: string, value: number) =>
+    runOp(title, () => api.configureInputFeedback(a, short, inst.instance_number, { [field]: value }), stamp(field)).then(refresh)
   const setInstanceEnabled = (enabled: boolean) => configure('instance enabled', { enabled })
   const ed1 = inst.feedback.opcode_map === 'ed1'
-  const commitFeedback = (field: string, value: number | null) => {
-    if (value === null) return
-    void runOp('feedback config', () =>
-      api.configureInputFeedback(a, short, inst.instance_number, { [field]: value }),
-    ).then(refresh)
-  }
-  const commitFeedbackColour = (field: string, value: number) =>
-    runOp('feedback colour', () =>
-      api.configureInputFeedback(a, short, inst.instance_number, { [field]: value }),
-    ).then(refresh)
-  const commitTiming = (next: number) =>
-    runOp('feedback timing', () =>
-      api.configureInputFeedback(a, short, inst.instance_number, { timing: next }),
-    ).then(refresh)
+  const commitFeedback = (field: string, value: number | null) => value !== null && void configureFeedback('feedback config', field, value)
+  const commitFeedbackColour = (field: string, value: number) => configureFeedback('feedback colour', field, value)
+  const commitTiming = (next: number) => configureFeedback('feedback timing', 'timing', next)
   const groups = useLastSent<GroupSlots>(inst.instance_groups.map((g) => g.value ?? null))
-  const writeGroups = (next: GroupSlots) =>
-    runOp('instance groups', () =>
-      api.configureInputInstance(a, short, inst.instance_number, { instance_groups: [...next] }),
-    ).then(refresh)
+  const writeGroups = (next: GroupSlots) => configure('instance groups', { instance_groups: [...next] })
   const putGroup = (slot: number) => (group: number | null) => groups.send((held) => withGroupIn(held, slot, group), writeGroups)
   const timerRow = (slot: number, title: string, tip: string, hint?: string) => {
     const { field, unit, unitName } = INSTANCE_TIMERS[slot]
@@ -276,10 +265,7 @@ function InstancePanel({
     )
   }
 
-  const writeFilter = (next: number[] | null) =>
-    runOp('instance config', () =>
-      api.configureInputInstance(a, short, inst.instance_number, { event_filter: next ?? undefined }),
-    ).then(refresh)
+  const writeFilter = (next: number[] | null) => configure('instance config', { event_filter: next ?? undefined })
   const toggleBit = (bit: number) =>
     events.send((held) => withEventToggled(held ?? [], bit), writeFilter)
 

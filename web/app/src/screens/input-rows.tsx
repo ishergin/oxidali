@@ -1,7 +1,10 @@
+import { useState } from 'preact/hooks'
+
 import type { ReadValue } from '../api/types'
 import { api } from '../api/client'
 import { TriSwitch } from '../components/switch'
 import { ADAPTER, ago } from '../format'
+import { lastWrites } from '../last-write'
 import { runOp } from '../toast'
 
 function Prov({ v }: { v: ReadValue<unknown> | undefined }) {
@@ -74,6 +77,7 @@ export function ApplicationControllerRow({
   redundancyPeer: boolean
   reload: () => void
 }) {
+  const [stamp] = useState(lastWrites)
   if (redundancyPeer) {
     return (
       <Row
@@ -85,9 +89,7 @@ export function ApplicationControllerRow({
     )
   }
   const set = (enabled: boolean) =>
-    void runOp('application controller', () =>
-      api.setInputApplicationController(ADAPTER, short, enabled),
-    ).then(reload)
+    void runOp('application controller', () => api.setInputApplicationController(ADAPTER, short, enabled), stamp('active')).then(reload)
   return (
     <Row
       k="Application controller"
