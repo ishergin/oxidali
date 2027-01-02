@@ -333,7 +333,7 @@ export function Lamps() {
 
       <Loaded what="the lamps" data={data} error={error}>
         <div class="table-wrap">
-          <table>
+          <table class={node !== null || haDevice.show ? 'lamptbl' : undefined}>
             <colgroup>
               <col style="width:64px" />
               {node !== null && <col style="width:86px" />}

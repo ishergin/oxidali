@@ -163,6 +163,15 @@ td .acts { display: inline-flex; gap: 6px; }
 thead .acts-col { background: var(--raised); }
 tbody tr:hover .acts-col { background: var(--raised); }
 .acts { display: inline-flex; gap: 6px; }
+@media (max-width: 1440px) {
+  .table-wrap .lamptbl th, .table-wrap .lamptbl td { padding-left: 8px; padding-right: 8px; }
+  .table-wrap .lamptbl th { white-space: normal; }
+  .lamptbl .lvlcell .slider { width: 90px; }
+  .lamptbl .acts { flex-wrap: wrap; width: 131px; }
+}
+@media (max-width: 560px) {
+  .acts-col .acts { flex-direction: column; align-items: stretch; width: auto; }
+}
 .btn.danger:hover { border-color: color-mix(in srgb, var(--err) 55%, transparent); color: var(--err); background: var(--err-soft); }
 .btn.sure { border-color: var(--err); color: var(--err); background: var(--err-soft); }
 .badge { display: inline-flex; align-items: center; padding: 2px 7px; border-radius: var(--radius-sm);
@@ -182,7 +191,7 @@ tbody tr:hover .acts-col { background: var(--raised); }
     and pushed to hardware when the lamp is bound to a short address.</p>
 
   <div class="table-wrap">
-    <table>
+    <table class="lamptbl">
       <colgroup>
         <col style="width:64px"><col style="width:86px"><col><col style="width:88px"><col style="width:96px">
         <col style="width:200px"><col style="width:110px"><col style="width:150px"><col style="width:210px"><col style="width:236px">
@@ -298,13 +307,14 @@ tbody tr:hover .acts-col { background: var(--raised); }
     </table>
   </div>
   <p class="hint"><b>Cluster</b> is the lamp's address in the cluster, <span class="vlid">N1·VL6</span>: node 1, lamp 6 — the name other nodes, their rules and the cluster's lamp list give it. The column is there only while the cluster is on; with the cluster off the table has no Cluster column at all, since the lamp has no address beyond this controller.</p>
+  <p class="hint">With the columns of the cluster or the HA device the table stays whole on a window of 1280 px: below 1440 px its cells stand closer, a heading of two words and the row’s actions take two lines. On a phone the actions stand one under another, so the name stays in sight beside them.</p>
   <p class="hint"><b>Cluster lamp:</b> other nodes may command this lamp and use it in their rules.</p>
   <p class="hint"><b>HA device:</b> where Home Assistant shows the entity — under this controller’s device or under the cluster’s.</p>
   <p class="hint">The <b>HA device</b> choice takes effect on click: Home Assistant drops the entity from one device and shows it under the other, while the row already shows the new choice. A new lamp starts with the node’s default from Settings › Home Assistant. The column is there while this node names a cluster device — the cluster on and named in Settings › Cluster — and the cluster choice carries that name.</p>
 
   <div class="state-label"><span>No cluster device — one lamp still on the cluster</span><span class="ln"></span></div>
   <div class="table-wrap">
-    <table>
+    <table class="lamptbl">
       <colgroup>
         <col style="width:64px"><col><col style="width:88px"><col style="width:96px"><col style="width:200px">
         <col style="width:150px"><col style="width:210px"><col style="width:236px">

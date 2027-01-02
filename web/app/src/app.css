@@ -359,6 +359,15 @@ thead .acts-col { background: var(--raised); }
   font-size: 11px; text-transform: uppercase; letter-spacing: .07em; color: var(--text-muted); font-weight: 600; white-space: nowrap; }
 .table-wrap tbody td { padding: 8px 12px; border-bottom: 1px solid var(--border-soft); vertical-align: middle; white-space: nowrap; font-size: 13px; }
 .table-wrap tbody:last-child tr:last-child > * { border-bottom: 0; }
+@media (max-width: 1440px) {
+  .table-wrap .lamptbl th, .table-wrap .lamptbl td { padding-left: 8px; padding-right: 8px; }
+  .table-wrap .lamptbl th { white-space: normal; }
+  .lamptbl .lvlcell .slider { width: 90px; }
+  .lamptbl .acts { flex-wrap: wrap; width: 131px; }
+}
+@media (max-width: 560px) {
+  .acts-col .acts { flex-direction: column; align-items: stretch; width: auto; }
+}
 .card > .table-wrap { border: 0; border-radius: 0; background: none; }
 .card > .table-wrap tr > :where(:first-child) { padding-left: 14px; }
 .card > .table-wrap tr > :where(:last-child) { padding-right: 14px; }
