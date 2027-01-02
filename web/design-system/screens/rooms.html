@@ -293,14 +293,14 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 16p
        said where they are met, with what to do about it. -->
 <div class="roomstrip"><b>New room</b><input class="txt" value="балкон" aria-label="Name of the room"><span class="spacer"></span><button class="btn sm ghost">Cancel</button><button class="btn sm primary">Add</button></div>
 <div class="roomstrip"><b>New room</b><input class="txt" value="Кухня" aria-label="Name of the room" aria-invalid="true"><span class="fielderr">there is a room with this name</span><span class="spacer"></span><button class="btn sm ghost">Cancel</button><button class="btn sm primary" disabled>Add</button></div>
-<div class="errbar" role="alert"None><b>32 rooms is all the controller keeps.</b> Delete one, or put the lights into a room there is.</div>
+<div class="errbar" role="alert"><b>32 rooms is all the controller keeps.</b> Delete one, or put the lights into a room there is.</div>
 
   <div class="state-label"><span>Saved in part</span><span class="ln"></span></div>
   <!-- The table is written room by room. A room that did not get through keeps its
        draft and says why; Save sends only what is left. The button by its name
        drops the draft of that room alone. -->
 <div class="head"><h1>Rooms</h1><span class="spacer"></span><span class="lost">Not saved</span><button class="btn">Add room</button><button class="btn ghost">Discard</button><button class="btn primary">Save</button></div>
-<div class="errbar" role="alert"None><div><b>1 of 2 rooms not saved.</b> кухня: the controller could not write it to flash. The table it had before is in force. <button class="btn sm ghost">Show what the controller holds</button></div><button class="btn sm">Save again</button></div>
+<div class="errbar" role="alert"><div><b>1 of 2 rooms not saved.</b> кухня: the controller could not write it to flash. The table it had before is in force. <button class="btn sm ghost">Show what the controller holds</button></div><button class="btn sm">Save again</button></div>
 <div class="table-wrap"><table class="rt"><colgroup><col style="width:32%"><col style="width:34%"><col style="width:34%"></colgroup><thead><tr><th scope="col">Light</th><th scope="col">Usual <span class="now"><span class="chip info"><span class="dot"></span>now</span></span></th><th scope="col">Night</th></tr></thead>
 <tbody><tr class="rr"><th scope="rowgroup"><a href="#room">зал</a></th><td></td><td><span class="edit"><span class="spacer"></span><a class="btn sm" href="#room" aria-label="Edit зал">Edit</a></span></td></tr>
 <tr><th scope="row" class="in"><span class="lamp on">люстра<span class="vh">, on</span></span></th><td data-c="Usual"><span class="roomlvl"><input type="range" min="0" max="254" value="210" style="--p:82.7%" aria-label="зал, люстра, usual"><input class="num" type="number" min="0" max="254" value="210" aria-label="зал, люстра, usual, 0 to 254"><span class="unit">30 %</span></span></td><td data-c="Night"><button class="off0" aria-label="зал, люстра, night: stays off, change">stays off</button></td></tr>

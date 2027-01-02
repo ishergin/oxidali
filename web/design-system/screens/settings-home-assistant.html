@@ -136,8 +136,8 @@ input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: c
    "on top of this", not a mystery seventh chip that appears later. */
 .hint { font-size: 11px; color: var(--text-faint); margin-top: 8px; }
 
-/* Edits accumulate as the operator scrolls a form with four cards, so Apply
-   has to stay reachable — a header button would scroll out of view first. */
+/* Edits gather over four cards and are saved together from the head: Save
+   counts the changed fields and its tooltip names them. */
 .btn { padding: 6px 14px; border-radius: var(--radius-sm); border: 1px solid var(--border-strong);
   background: var(--raised); color: var(--text); font-size: 12px; font-weight: 500; cursor: pointer; }
 .btn.primary { background: var(--accent-soft); border-color: rgba(240,180,41,.45); color: var(--accent-strong); }

@@ -1,4 +1,4 @@
-<!-- @dsCard group="Screens" name="Settings — Cluster" subtitle="This node in a cluster of controllers: name, number, port, the boards heard and ignored, forwarding from the operator, Home Assistant, HCL, rules and the foreign master, sharing and the DALI bus — off, running, a forgotten node, a refused Apply and the read-only standby; the This node block names the node that publishes the cluster’s channels and scenes to Home Assistant" -->
+<!-- @dsCard group="Screens" name="Settings — Cluster" subtitle="This node in a cluster of controllers: name, number, port, the boards heard and ignored, forwarding from the operator, Home Assistant, HCL, rules and the foreign master, sharing and the DALI bus — off, running, a forgotten node, a refused Save and the read-only standby; the This node block names the node that publishes the cluster’s channels and scenes to Home Assistant" -->
 <!doctype html>
 <html lang="en">
 <head>
@@ -182,9 +182,9 @@ td .acts { display: inline-flex; gap: 6px; }
 .btn.sure { color: var(--err); border-color: rgba(242,85,90,.45); background: var(--err-soft); }
 .btn:disabled { opacity: .4; cursor: default; }
 
-/* The page is long, so the Apply bar stays at the foot of the view: it
-   counts the unsaved fields and names them, so a forgotten edit three
-   panels up is visible without scrolling back to it. */
+/* Discard and Save stand in the head, as on every settings screen. Save
+   counts the unsaved fields and its tooltip names them, so an edit three
+   panels down is not forgotten; leaving the page asks about it. */
 
 /* Standby: the same page, every control inert and dimmed, under a banner
    that says where the settings come from and where to change them. */
