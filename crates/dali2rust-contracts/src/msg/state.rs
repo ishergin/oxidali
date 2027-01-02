@@ -138,7 +138,7 @@ impl LightSetpoint {
             self.power = next.power;
             self.level = next.level;
         } else if let Some(level) = next.level {
-            self.power = PowerState::for_level(level);
+            self.power = if self.power == PowerState::Unknown { self.power } else { PowerState::for_level(level) };
             self.level = next.level;
         }
         if next.states_color() || (next.color.is_some() && !self.states_color()) {
@@ -387,6 +387,14 @@ mod setpoint_wire_tests {
                 assert_eq!(merged.commanded_power(), later.commanded_power(), "{earlier:?} then level {level}");
             }
         }
+    }
+
+    #[test]
+    fn a_bare_level_over_a_bare_one_leaves_nothing_of_the_earlier() {
+        let later = setpoint(PowerState::Unknown, Some(1));
+        let mut merged = setpoint(PowerState::Unknown, Some(LEVEL));
+        merged.merge_from(&later);
+        assert_eq!(merged, later, "the earlier one is superseded, so the fold must be the later one and no more");
     }
 
     #[test]
