@@ -88,7 +88,7 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 .attr .v .picks { justify-content: flex-end; }
 .attr .v .mono { font-size: inherit; }
 .attr .v > a:not([class]) { color: inherit; text-decoration: underline; }
-.attr .k .rowhint { max-width: 62ch; }
+.attr .k .rowhint { max-width: 78ch; }
 
 .switch { position: relative; display: inline-block; box-sizing: content-box; width: 32px; height: 18px; padding: 0; border-radius: 999px;
   background: var(--raised); border: 1px solid var(--border-strong); vertical-align: middle; cursor: pointer; flex-shrink: 0; }
@@ -192,6 +192,12 @@ input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: c
 .spacer { flex: 1; }
 .btn.danger:hover { border-color: color-mix(in srgb, var(--err) 55%, transparent); color: var(--err); background: var(--err-soft); }
 .btn.sm { padding: 4px 9px; font-size: 11px; }
+.attr.below { grid-template-columns: 1fr 104px; }
+.attr.below .k { grid-column: 1; }
+.attr.below .v { grid-column: 1 / -1; justify-content: flex-start; padding-right: 0; }
+.attr.below.bare { grid-template-columns: minmax(0, 1fr); row-gap: 8px; }
+.attr .v .picks { justify-content: flex-end; }
+.attr.below .picks { justify-content: flex-start; }
 </style>
 </head>
 <body>
@@ -259,9 +265,9 @@ input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: c
 
   <div class="card">
     <header><h2>Forward group commands given by</h2></header>
-    <div class="body">
-      <div class="picks"><button class="selchip on" aria-pressed="true">Operator</button><button class="selchip on" aria-pressed="true">Home Assistant</button><button class="selchip" aria-pressed="false">HCL</button><button class="selchip on" aria-pressed="true">Rules</button><button class="selchip" aria-pressed="false">Foreign master</button></div>
-      <div class="hint">Commands to this node's own groups go to the cluster when their source is on. <b>Rules</b> forwards what this node's rules do to its own groups.</div>
+    <div class="attr below bare">
+      <div class="k">Sources<div class="rowhint">Commands to this node's own groups go to the cluster when their source is on. Rules stands for this node's rules, rooms and master switches: while it is off, what they do to its own groups stays on this node.</div></div>
+      <div class="v"><div class="picks"><button class="selchip on" aria-pressed="true">Operator</button><button class="selchip on" aria-pressed="true">Home Assistant</button><button class="selchip" aria-pressed="false">HCL</button><button class="selchip on" aria-pressed="true">Rules</button><button class="selchip" aria-pressed="false">Foreign master</button></div></div>
     </div>
   </div>
 
@@ -292,10 +298,10 @@ input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: c
   </div>
   <div class="card">
     <header><h2>Forward group commands given by</h2></header>
-    <div class="body">
-      <div class="picks"><button class="selchip on" aria-pressed="true">Operator</button><button class="selchip on" aria-pressed="true">Home Assistant</button><button class="selchip" aria-pressed="false">HCL</button><button class="selchip" aria-pressed="false">Rules</button><button class="selchip on" aria-pressed="true">Foreign master</button></div>
-      <div class="hint">Commands to this node's own groups go to the cluster when their source is on.</div>
-      <div class="hint">This node shares its DALI bus. The node that executes on it holds a foreign master's command about 70 ms, and dimming about 220 ms, before forwarding it: a neighbour's own frame for the same lamps cancels it in that time, so the light is not changed twice.</div>
+    <div class="attr below bare">
+      <div class="k">Sources<div class="rowhint">Commands to this node's own groups go to the cluster when their source is on.</div>
+      <div class="hint">This node shares its DALI bus. The node that executes on it holds a foreign master's command about 70 ms, and dimming about 220 ms, before forwarding it: a neighbour's own frame for the same lamps cancels it in that time, so the light is not changed twice.</div></div>
+      <div class="v"><div class="picks"><button class="selchip on" aria-pressed="true">Operator</button><button class="selchip on" aria-pressed="true">Home Assistant</button><button class="selchip" aria-pressed="false">HCL</button><button class="selchip" aria-pressed="false">Rules</button><button class="selchip on" aria-pressed="true">Foreign master</button></div></div>
     </div>
   </div>
   <div class="card">

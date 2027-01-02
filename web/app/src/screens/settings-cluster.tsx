@@ -378,7 +378,7 @@ function Forwarding({ s, edit, readOnly, status }: PanelProps & { status: Cluste
       <FieldRow
         stacked
         label="Sources"
-        hint="Commands to this node's own groups go to the cluster when their source is on. Rules forwards what this node's rules do to its own groups."
+        hint="Commands to this node's own groups go to the cluster when their source is on. Rules stands for this node's rules, rooms and master switches: while it is off, what they do to its own groups stays on this node."
       >
         <ChipSet
           label="Sources"
