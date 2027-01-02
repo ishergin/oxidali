@@ -38,6 +38,13 @@ test('a point of the sun is named, since the browser does not know when it comes
   assert.equal(next([point(-30, 'sunset')], at(10), ['wed']), 'We sunset −30 · 100')
 })
 
+test('a point of the sun that may be over today names the next day the schedule runs, unless it is tomorrow', () => {
+  const sunset = [point(-30, 'sunset')]
+  assert.equal(next(sunset, at(23), ['mon', 'fri']), 'today or Fr sunset −30 · 100')
+  assert.equal(next(sunset, at(23), ['mon']), 'today or Mo sunset −30 · 100')
+  assert.equal(next(sunset, at(23), ['mon', 'tue']), 'sunset −30 · 100')
+})
+
 test('without a clock no point is the next one', () => {
   assert.equal(next([point(8 * 60)], null), null)
   assert.equal(next([], at(10)), null)

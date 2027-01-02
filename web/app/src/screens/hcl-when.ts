@@ -63,8 +63,14 @@ function nextByTheClock(schedule: Days, now: LocalNow): { point: HclSchedulePoin
   return null
 }
 
-const onDay = (now: LocalNow, ahead: number, text: string) =>
-  ahead === 0 ? text : `${WEEKDAY_LABEL[WEEKDAYS[(now.weekday + ahead) % WEEKDAYS.length]]} ${text}`
+const dayName = (now: LocalNow, ahead: number) => WEEKDAY_LABEL[WEEKDAYS[(now.weekday + ahead) % WEEKDAYS.length]]
+
+const onDay = (now: LocalNow, ahead: number, text: string) => (ahead === 0 ? text : `${dayName(now, ahead)} ${text}`)
+
+function onSunDay(now: LocalNow, [first, second]: readonly number[], text: string): string {
+  const mayHavePassed = first === 0 && second > 1
+  return mayHavePassed ? `today or ${dayName(now, second)} ${text}` : onDay(now, first, text)
+}
 
 export function nextPointText(schedule: Days, now: LocalNow | null): string | null {
   if (now === null) return null
@@ -75,7 +81,7 @@ export function nextPointText(schedule: Days, now: LocalNow | null): string | nu
     const text = onDay(now, clock.ahead, describePoint(clock.point))
     return bySun.length > 0 ? `${text}, or ${sunTimes} if earlier` : text
   }
-  const [ahead] = daysAhead(schedule, now)
-  if (bySun.length === 0 || ahead === undefined) return null
-  return onDay(now, ahead, bySun.length === 1 ? describePoint(bySun[0]) : sunTimes)
+  const days = daysAhead(schedule, now)
+  if (bySun.length === 0 || days.length === 0) return null
+  return onSunDay(now, days, bySun.length === 1 ? describePoint(bySun[0]) : sunTimes)
 }
