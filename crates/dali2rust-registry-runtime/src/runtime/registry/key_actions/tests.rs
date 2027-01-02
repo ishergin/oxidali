@@ -246,6 +246,22 @@ fn a_button_that_came_back_never_fills_the_table_past_what_can_be_stored() {
 }
 
 #[test]
+fn a_button_that_came_back_to_a_full_table_takes_the_places_of_what_stood_at_its_address() {
+    for own in [1, 3] {
+        let store = store_with_a_button(OLD);
+        scanned(&store, NEW);
+        (1..=own).for_each(|instance| assert!(save(&store, at(OLD, instance, PRESS), Some(&toggle(2))).is_some()));
+        store.apply_button_read(OLD, Some(other_button()));
+        [4, 5].iter().for_each(|instance| assert!(save(&store, at(NEW, *instance, PRESS), Some(&toggle(3))).is_some()));
+        filled_up_but_for(&store, 0);
+        store.apply_button_read(NEW, Some(button(8)));
+        let at_home: Vec<KeyAction> = store.key_actions().into_iter().filter(|(key, _)| key.device() == NEW).map(|(_, action)| action).collect();
+        let expected = if own <= 2 { vec![toggle(2); usize::from(own)] } else { Vec::new() };
+        assert_eq!(at_home, expected, "{own} of its own over two of another device");
+    }
+}
+
+#[test]
 fn a_button_that_came_back_never_brings_more_indicators_than_can_be_stored() {
     for (left, comes_back) in [(1, true), (0, false)] {
         let store = store_with_a_button(OLD);

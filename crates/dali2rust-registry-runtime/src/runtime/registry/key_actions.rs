@@ -196,7 +196,11 @@ impl KeyActions {
             let keys = self.take(home);
             self.keep(gone, keys);
         }
-        let mut brought = self.returned(arrival.serial);
+        let returning = self.displaced.remove(&arrival.serial).unwrap_or_default();
+        if !returning.is_empty() {
+            self.take(home);
+        }
+        let mut brought = self.if_they_fit(arrival.serial, returning);
         for left in &arrival.left {
             brought.join(self.take(*left));
         }
@@ -207,8 +211,7 @@ impl KeyActions {
         self.held != before
     }
 
-    fn returned(&mut self, serial: ButtonSerial) -> Keys {
-        let keys = self.displaced.remove(&serial).unwrap_or_default();
+    fn if_they_fit(&self, serial: ButtonSerial, keys: Keys) -> Keys {
         let (rows, indicators) = (keys.rows.len(), keys.indicators.len());
         if rows <= self.rows_left() && indicators <= self.indicators_left() {
             return keys;
