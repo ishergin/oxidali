@@ -10,10 +10,11 @@ ROOT = Path(__file__).resolve().parent.parent
 CAPS_FILE = ROOT / "scripts" / "doc_size_caps.txt"
 DEFAULT_CAP_KB = 40
 SHINGLE_WORDS = 40
-LINK = re.compile(r"\[[^\]]*\]\(([^)\s]+)\)")
+LINK = re.compile(r"(?:\[[^\]]*\]\(\s*|^\[[^\]]+\]:\s+)([^)\s]+)", re.M)
+SHOWN_LINK = re.compile(r"`[^`\n]*\]\([^`\n]*`")
 HEADING = re.compile(r"^#{1,6}\s+(.+?)[\s#]*$")
 BACKTICKED = re.compile(r"`([^`]+)`")
-TEST_NAME = re.compile(r"(?:^|::)([a-z][a-z0-9]*(?:_[a-z0-9]+){4,})(?=$|::)")
+TEST_NAME = re.compile(r"\b[a-z][a-z0-9]*(?:_[a-z0-9]+){4,}\b")
 CODE_SUFFIXES = (".c", ".feature", ".h", ".js", ".json", ".mjs", ".py", ".rs", ".sh", ".toml", ".ts", ".tsx", ".txt", ".yml")
 ESP_IDF_PREFIXES = ("esp_", "heap_caps_", "httpd_")
 MARKDOWN_SUFFIXES = (".md", ".mdc")
@@ -74,15 +75,22 @@ def link_problem(rel, target):
     return None if unquote(anchor) in anchors_of(dest.read_text(encoding="utf-8")) else "no such heading"
 
 
-def check_links(rel, text, errors):
+def links_of(text):
+    lines = [""] * len(text.splitlines())
     for number, line in prose_lines(text):
-        for m in LINK.finditer(line):
-            target = m.group(1)
-            if target.startswith(("http://", "https://", "mailto:")):
-                continue
-            problem = link_problem(rel, target)
-            if problem:
-                errors.append(f"{rel}:{number}: {problem} -> {target}")
+        lines[number - 1] = SHOWN_LINK.sub("", line)
+    prose = "\n".join(lines)
+    for m in LINK.finditer(prose):
+        yield prose.count("\n", 0, m.start(1)) + 1, m.group(1)
+
+
+def check_links(rel, text, errors):
+    for number, target in links_of(text):
+        if target.startswith(("http://", "https://", "mailto:")):
+            continue
+        problem = link_problem(rel, target)
+        if problem:
+            errors.append(f"{rel}:{number}: {problem} -> {target}")
 
 
 def code_files():
@@ -95,8 +103,7 @@ def names_in(files):
     names = set()
     for path in files:
         names.update(re.findall(r"[A-Za-z_]\w*", path.read_text(encoding="utf-8", errors="ignore")))
-        if path.suffix == ".py":
-            names.add(path.stem)
+        names.add(path.stem)
     return names
 
 
@@ -201,7 +208,7 @@ def main():
             print(e, file=sys.stderr)
         print(f"verify_docs: {len(errors)} problem(s) in {len(texts)} documents", file=sys.stderr)
         return 1
-    print(f"verify_docs: OK ({len(texts)} documents: links and anchors resolve, cited tests exist, sizes within caps, no dated text, no repeats)")
+    print(f"verify_docs: OK ({len(texts)} documents: links and anchors resolve, long names are spelled in the code, sizes within caps, no dated text, no repeats)")
     return 0
 
 
