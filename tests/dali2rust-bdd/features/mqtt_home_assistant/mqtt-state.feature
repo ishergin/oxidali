@@ -123,7 +123,8 @@ Feature: MQTT/HA — availability and per-commit state
     And the JSON pointer "/mqtt/bus_discarded_total" at "/api/v1/diagnostics" should eventually grow past the noted value
     And MQTT should have exactly 0 publishes on "dali/ctl1/a0/vl/0/state"
     When the MQTT broker accepts sessions again
-    Then the MQTT payload on "dali/ctl1/a0/vl/0/state" should eventually have string field "state" = "ON"
+    Then the JSON pointer "/mqtt/connected" at "/api/v1/stats" should eventually be "true"
+    And the MQTT payload on "dali/ctl1/a0/vl/0/state" should eventually have string field "state" = "ON"
     And the MQTT payload on "dali/ctl1/a0/vl/0/state" should have numeric field "brightness" = 180
     And MQTT should have exactly 1 publish on "dali/ctl1/a0/vl/0/state"
 
@@ -143,7 +144,8 @@ Feature: MQTT/HA — availability and per-commit state
     Then the JSON pointer "/mqtt/bus_discarded_total" at "/api/v1/diagnostics" should eventually grow past the noted value
     And MQTT should have exactly 0 publishes on "dali/ctl1/a0/in/0/1/state"
     When the MQTT broker accepts sessions again
-    Then MQTT should have a retained "ON" on "dali/ctl1/a0/in/0/1/state"
+    Then the JSON pointer "/mqtt/connected" at "/api/v1/stats" should eventually be "true"
+    And MQTT should have a retained "ON" on "dali/ctl1/a0/in/0/1/state"
     And MQTT should have exactly 1 publish on "dali/ctl1/a0/in/0/1/state"
     And MQTT should have exactly 1 publish on "dali/ctl1/a0/in/0/0/state"
 

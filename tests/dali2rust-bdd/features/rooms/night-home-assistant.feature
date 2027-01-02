@@ -100,4 +100,5 @@ Feature: Night — the switch in Home Assistant
     And I begin the night in the house
     Then it should be night everywhere
     When the MQTT broker accepts sessions again
-    Then MQTT should have a retained "ON" on "dali/ctl1/house/night/state"
+    Then the JSON pointer "/mqtt/connected" at "/api/v1/stats" should eventually be "true"
+    And MQTT should have a retained "ON" on "dali/ctl1/house/night/state"
