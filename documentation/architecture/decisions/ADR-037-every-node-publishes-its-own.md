@@ -42,7 +42,9 @@ device, `DALI cluster {name}`, identified by `dali-cluster-{tag:08x}`, with two 
 entity:
 
 - a channel, a `light` whose `unique_id` carries the channel's number and birth mark, with
-  brightness and colour; an unknown state is `{"state":null}`, never off;
+  brightness and colour; an unknown state is `{"state":null}`, never off; a channel of kind
+  `switch` is a Home Assistant `switch` instead
+  ([ADR-039](ADR-039-a-cluster-channel-without-lamps.md));
 - the cluster's scene select, one `select` of the cluster's scenes.
 
 Their topics live under `{state_topic_prefix}/dali-cluster-{tag:08x}/`, their availability

@@ -66,8 +66,8 @@ change checklist → [`contract-stability-checklist.md`](../product-design/contr
 - A changed field of any kind is a new version; a new kind is not. The version is per
   kind: a kind that grows a field is written in its new version only where the field
   means something, and the decoder still reads every older version of that kind. A
-  command of the rules class is version 2, which carries the chain depth after the
-  version-1 body; every other command stays version 1. A pulse that carries its node's
+  command is written in `COMMAND_ORDER_VERSION`, which carries its chain depth and its place
+  in the order after the version-1 body; the older command versions are still read. A pulse that carries its node's
   flags — has a cluster lamp, shares input events — is version 2, the flags after the
   version-1 body; a version-1 pulse decodes with the flags not known, never as yes. Lamp
   info is version 2, each lamp's cluster-lamp flag at the tail of its element, and only

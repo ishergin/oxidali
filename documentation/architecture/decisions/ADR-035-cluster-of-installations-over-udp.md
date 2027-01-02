@@ -350,10 +350,10 @@ What stays open:
 ### What is forwarded
 
 Group and broadcast commands of every source and every verb. Out of the box the operator
-and Home Assistant are forwarded; HCL and the foreign master are switched on by the
-operator. Commands of rules become forwardable only with the rules stage: an executed fact
-carries no chain depth, so a rule answering a forwarded command would loop between nodes
-unseen. A forwarded HCL tick keeps on the receiving node the wire priority an HCL tick has
+and Home Assistant are forwarded; HCL, the foreign master and the rules are switched on by
+the operator. The rooms and the master switches share the switch of the rules
+([ADR-040](ADR-040-one-table-of-brightness-for-rooms.md)). A forwarded command of that class
+carries its chain depth, without which a rule answering it would loop between nodes unseen. A forwarded HCL tick keeps on the receiving node the wire priority an HCL tick has
 at home, not that of a cluster command, for which the contract gets a second cluster
 origin. `UP` and `DOWN` travel as the dim command, a step as the step command and a stopped
 fade by its applied fact, and the operator gives them through the `dim` verb of a group's
@@ -367,9 +367,10 @@ transition, `UP` and `DOWN` as a dimming observation, a `DAPC` of MASK as a stop
 a scene recall as its recalled fact — and the cluster worker forwards it under the foreign
 master's switch, with the source class foreign master and this node's wire stamped as
 executed, so no node on that wire executes it again. Only the wire's owner forwards; a
-command to one lamp and a fact of cluster origin never go. The sniffer hears no frame of
-its own: the interrupt pushes only receptions into its ring, and a frame of ours is the
-session's transmit event, so everything it publishes is foreign.
+command to one lamp and a fact of cluster origin never go. The receiver hears no frame of
+its own: the interrupt pushes only receptions into the sniffer's ring, and a frame of ours is
+the session's transmit event. The transport hands our frames to the translator for its own
+memory alone, so everything it publishes is foreign.
 
 A neighbour on the wire executes its own command at once and sends it to the cluster
 behind its line, so the owner also hears that frame as foreign. The owner therefore holds
@@ -492,12 +493,12 @@ face in force is the lowest live node whose flag is on.
 - The cluster's counters are a block in `/api/v1/stats`, and its worker one more command,
   event and confirmation subscriber in `/api/v1/diagnostics`, as the rules worker is one
   more confirmation subscriber for the refusals the cluster worker answers later. The
-  WebSocket snapshot ceilings carry them: `STATS_SNAPSHOT_CEILING_BYTES` 8832 against a
-  measured worst case of 8775 with the relay's four counters, the rules' cluster commands
-  and the face's refused commands — the smallest 8768 + 64·k that holds it, k = 1 —
-  `DIAGNOSTICS_SNAPSHOT_CEILING_BYTES` 9116, the measured worst case itself, with the rooms
-  worker ([ADR-040](ADR-040-one-table-of-brightness-for-rooms.md)) among the subscribers it
-  counts and the pace of the told states ([ADR-041](ADR-041-one-message-for-many-lamps.md)). The status resource goes out
+  WebSocket snapshot ceilings carry them: `STATS_SNAPSHOT_CEILING_BYTES`, which also holds
+  the processor load of `controller.cpu`, and `DIAGNOSTICS_SNAPSHOT_CEILING_BYTES`, sized
+  with the rooms worker ([ADR-040](ADR-040-one-table-of-brightness-for-rooms.md)) among the
+  subscribers it counts and with the pace of the told states
+  ([ADR-041](ADR-041-one-message-for-many-lamps.md)); the test beside each constant holds the
+  measured worst case. The status resource goes out
   whole in one `ClusterStatus` frame, whose ceiling is 16384 against a measured worst case
   of 16321: eight nodes with the flags their pulses announce and 24 ignored boards, every
   text at its widest. The ceiling cannot grow: it equals the byte budget of one WebSocket
