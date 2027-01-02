@@ -6,7 +6,6 @@ import type {
   RuleRuntime,
   RulesDocument,
   RulesDocumentJson,
-  RulesParseResult,
 } from '../api/types'
 import { Loaded } from '../components/loaded'
 import { Notice } from '../components/notice'
@@ -73,6 +72,15 @@ import { NEWLINE } from '../rule-lexis'
 import { nameQueue, type NameQueue } from '../rule-name-reads'
 import { useClusterNames } from './rule-cluster-feed'
 import { ruleCauseText } from './cluster-view'
+import {
+  type Check,
+  CHECK_FAILED,
+  checked,
+  checkingAgain,
+  dryRunOf,
+  NOT_CHECKED,
+  verdictOf,
+} from './rules-check'
 import {
   isOvertaken,
   onBase,
@@ -557,8 +565,7 @@ export function RulesScreen() {
   })
   const draft = edits?.text ?? null
   const [refused, setRefused] = useState(false)
-  const [parse, setParse] = useState<RulesParseResult | null>(null)
-  const [checking, setChecking] = useState(false)
+  const [check, setCheck] = useState<Check>(NOT_CHECKED)
   const [scrollTop, setScrollTop] = useState(0)
   const [scrollLeft, setScrollLeft] = useState(0)
   const [scope, setScope] = useState<RuleScope | null>(null)
@@ -570,29 +577,27 @@ export function RulesScreen() {
   const names = useRegistryNames(nameReadQueue)
   const completion = useNameCompletion(taRef, names.data, names.refresh)
 
-  const parseErr = parse !== null && 'error' in parse ? parse : null
+  const parseErr = check.result !== null && 'error' in check.result ? check.result : null
+
+  const checkText = async (source: string, failed: (e: unknown) => void) => {
+    const seq = ++parseSeq.current
+    const isLast = () => parseSeq.current === seq
+    setCheck(checkingAgain)
+    try {
+      const result = await api.parseRules(source)
+      if (isLast()) setCheck(checked(result))
+    } catch (e) {
+      if (!isLast()) return
+      setCheck(CHECK_FAILED)
+      failed(e)
+    }
+  }
 
   useEffect(() => {
-    if (draft === null) {
-      setParse(null)
-      setChecking(false)
-      return
-    }
-    setChecking(true)
-    const seq = ++parseSeq.current
-    const id = setTimeout(() => {
-      void api
-        .parseRules(draft)
-        .then((r) => {
-          if (parseSeq.current === seq) {
-            setParse(r)
-            setChecking(false)
-          }
-        })
-        .catch(() => {
-          if (parseSeq.current === seq) setChecking(false)
-        })
-    }, PARSE_DEBOUNCE_MS)
+    parseSeq.current++
+    if (draft === null) return setCheck(NOT_CHECKED)
+    setCheck(checkingAgain)
+    const id = setTimeout(() => void checkText(draft, () => undefined), PARSE_DEBOUNCE_MS)
     return () => clearTimeout(id)
   }, [draft])
 
@@ -672,30 +677,13 @@ export function RulesScreen() {
     setRefused(false)
   }
 
-  const check = () => {
-    setChecking(true)
-    const seq = ++parseSeq.current
-    void api
-      .parseRules(full)
-      .then((r) => {
-        if (parseSeq.current === seq) {
-          setParse(r)
-          setChecking(false)
-        }
-      })
-      .catch((e) => {
-        if (parseSeq.current === seq) {
-          setChecking(false)
-          notify('Rules parse', 'failed', errorMessage(e))
-        }
-      })
-  }
+  const checkNow = () => void checkText(full, (e) => notify('Rules parse', 'failed', errorMessage(e)))
 
   const saveFailed = (e: unknown) => {
     if (!(e instanceof ApiError && e.code === 'parse_error' && isRulesParseError(e.body))) {
       return notify('Rules document', 'failed', errorMessage(e))
     }
-    setParse(e.body)
+    setCheck(checked(e.body))
     notify('Rules document', 'failed', `parse error at ${e.body.line}:${e.body.column}`)
   }
 
@@ -713,7 +701,7 @@ export function RulesScreen() {
 
   const reloadTheirs = () => {
     discard()
-    setParse(null)
+    setCheck(NOT_CHECKED)
     doc.reload()
   }
 
@@ -744,15 +732,16 @@ export function RulesScreen() {
     if (taRef.current) taRef.current.scrollTop = 0
   }
 
-  const state = checking
-    ? { cls: '', label: '… checking' }
-    : parse !== null
-      ? 'ok' in parse
-        ? { cls: 'state-ok', label: `✓ ok · ${parse.rules.length} rule${parse.rules.length === 1 ? '' : 's'}` }
-        : { cls: 'state-err', label: '✗ parse error' }
-      : text.diagnostic
-        ? { cls: 'state-err', label: '✗ document inactive' }
-        : { cls: 'state-ok', label: `✓ ${text.rule_count} rule${text.rule_count === 1 ? '' : 's'}` }
+  const state = verdictOf(check, text)
+  const dryRun = dryRunOf(dirty, current?.name ?? null, rules?.map(({ name }) => name) ?? [])
+  const runDry = async (name: string) => {
+    try {
+      await trackOp(`Dry run «${name}»`, await api.runRule(name, true))
+      void doc.reload()
+    } catch (e) {
+      notify(`Dry run «${name}»`, 'failed', errorMessage(e))
+    }
+  }
 
   return (
     <div class="rules">
@@ -760,17 +749,14 @@ export function RulesScreen() {
       <div class="head">
         <h1>Rules</h1>
         <span class="spacer" />
-        <button class="btn" disabled={busy} onClick={check}>
+        <button class="btn" disabled={busy} onClick={checkNow}>
           Check
         </button>
         <button
           class="btn"
-          disabled={busy || parse === null || 'error' in parse || parse.rules.length === 0}
-          title="Evaluate the first parsed rule on the device without executing anything"
-          onClick={() => {
-            const name = parse !== null && !('error' in parse) ? parse.rules[0]?.name : undefined
-            if (name) void mutate('Dry run', () => api.runRule(name, true), doc.reload)
-          }}
+          disabled={busy || dryRun.name === null}
+          title={dryRun.why}
+          onClick={() => dryRun.name !== null && void runDry(dryRun.name)}
         >
           Dry-run
         </button>

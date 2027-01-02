@@ -190,7 +190,7 @@
     <h1>Rules</h1>
     <span class="spacer"></span>
     <button class="btn">Check</button>
-    <button class="btn" disabled title="Evaluate the first parsed rule on the device without executing anything">Dry-run</button>
+    <button class="btn" disabled title="Save first: a dry run goes over the rule as the controller holds it">Dry-run</button>
     <button class="btn ghost">Cancel</button>
     <button class="btn primary">Save</button>
   </div>
@@ -367,6 +367,12 @@
   budget and chain-depth causes say which limit stopped it. The rule list shows the last cause beside
   the last firing, and the live feed shows it on the firing's line. A cause the page has no words
   for, such as <span class="badge">action_failed</span>, is shown as the device names it.</p>
+
+  <p class="hint"><b>The verdict and the dry run are about the text on the screen.</b> A check that
+  did not come back reads <span class="badge">not checked</span> in the editor bar, in the plain
+  colour: the verdict of the text before it says nothing of this one. A dry run goes over the rule
+  the controller holds, the open one or the first, so Dry-run is closed while the text is unsaved
+  and its tooltip says so.</p>
 
   <p class="hint"><b>Someone else saved.</b> When the device holds another text than the one the
   draft started from, this banner sits between the intro and the editor; a Save the device
