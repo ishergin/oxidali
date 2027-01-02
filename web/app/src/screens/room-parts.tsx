@@ -3,13 +3,13 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 
 import { ApiError, controllerRole } from '../api/client'
 import type { Room, RoomList, RoomRowRead } from '../api/types'
-import { LEVEL_MAX } from '../format'
+import { LEVEL_MAX, lightShare } from '../format'
 import { errorMessage } from '../toast'
 import { StandbyBanner, usePeerUrl } from './cluster-shared'
 import { Num, useTyped } from './key-fields'
 import type { Lights } from './key-names'
 import { type KeyNames, targetName } from './key-view'
-import { type Column, DIAGNOSTICS, START_LEVEL, badgeOf, lightShare, pauseOf, pauseText, refusal, refusedBy, rowNotes } from './rooms-view'
+import { type Column, DIAGNOSTICS, START_LEVEL, badgeOf, pauseOf, pauseText, refusal, refusedBy, rowNotes } from './rooms-view'
 
 export const useStandby = () => controllerRole.value === 'standby'
 

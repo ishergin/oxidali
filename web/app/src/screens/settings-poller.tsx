@@ -1,7 +1,8 @@
 import { api } from '../api/client'
 import type { AttributeGroup } from '../api/types'
+import { clampInt } from '../format'
 import { notifyPollerSettingsChanged } from '../observation'
-import { Card, clampInt, EditableText, FieldRow, SelChip, Switch } from '../components/ui'
+import { Card, EditableText, FieldRow, SelChip, Switch } from '../components/ui'
 import { SettingsActions, useFieldSettings } from './field-settings'
 import { POLLER_GROUPS, POLLER_GROUP_LABEL, withGroupToggled } from './poller-groups'
 

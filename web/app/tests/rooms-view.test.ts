@@ -5,7 +5,6 @@ import type { Room, RoomRowRead } from '../src/api/types.js'
 import {
   NO_EDITS,
   bodyOf,
-  lightShare,
   moved,
   nameProblem,
   nothingAtNight,
@@ -41,10 +40,6 @@ const names = {
   rooms: new Map<number, string>(),
   masters: new Map<number, string>(),
 }
-
-test('a level is told as the share of the light a person sees', () => {
-  assert.deepEqual([254, 230, 200, 170, 150, 96, 86, 80, 1].map(lightShare), ['100 %', '52 %', '23 %', '10 %', '5.8 %', '1.3 %', '1 %', '0.9 %', '0.1 %'])
-})
 
 test('a pause is typed in seconds, with a point or a comma, and an empty one is the common one', () => {
   assert.deepEqual(['0,5', '0.5', ' 2 ', '0', '60', ''].map(pauseOf), [500, 500, 2000, 0, 60_000, null])

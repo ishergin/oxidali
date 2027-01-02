@@ -2,9 +2,9 @@ import type { ComponentChildren } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { ApiError, api } from '../api/client'
 import { Chip } from '../components/ui'
+import { LEVEL_MAX } from '../format'
 import { errorMessage } from '../toast'
 import { type Option, type Refusal, type RefusalScope, type Tone, type Verdict, refusalOf } from './cluster-view'
-import { LEVEL_TOP } from './cluster-records'
 
 export function refusalFrom(e: unknown, scope: RefusalScope = 'settings'): Refusal {
   if (e instanceof ApiError) return refusalOf(e.status, e.code, e.message, scope)
@@ -103,7 +103,7 @@ export function BlindLevel({ label, off, onLevel }: { label: string; off: boolea
       class="slider mini blind"
       type="range"
       min="0"
-      max={LEVEL_TOP}
+      max={LEVEL_MAX}
       defaultValue="0"
       disabled={off}
       aria-label={`Level of ${label}`}

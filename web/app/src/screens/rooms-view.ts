@@ -14,18 +14,9 @@ export const START_LEVEL: Readonly<Record<Column, number>> = { usual: 200, night
 
 export const NAME_MOST_BYTES = 64
 
-const LEVELS_PER_DECADE = 253 / 3
-const FULL_LEVEL = 254
-const FULL_SHARE = 100
-const WHOLE_PERCENT_FROM = 9.95
 const PAUSE_MOST_MS = 60_000
 const PAUSE_STEP_MS = 100
 const MS_PER_SECOND = 1000
-
-export function lightShare(level: number): string {
-  const share = FULL_SHARE * 10 ** ((level - FULL_LEVEL) / LEVELS_PER_DECADE)
-  return `${share < WHOLE_PERCENT_FROM ? Number(share.toFixed(1)) : Math.round(share)} %`
-}
 
 export const pauseText = (ms: number | null) => (ms === null ? '' : String(ms / MS_PER_SECOND))
 

@@ -256,11 +256,6 @@ export function LampState({ state }: { state: RuntimeState }) {
   )
 }
 
-export function clampInt(raw: string, lo: number, hi: number, fallback: number): number {
-  const n = Number.parseInt(raw, 10)
-  return Number.isNaN(n) ? fallback : Math.min(hi, Math.max(lo, n))
-}
-
 export function Src({ ov }: { ov: ObservedValue<unknown> | undefined }) {
   if (!ov) {
     return (

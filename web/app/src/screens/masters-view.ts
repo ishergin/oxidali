@@ -1,8 +1,8 @@
 import type { KeyTarget, LightSource, MasterBody, MasterNight, MasterOff, MasterOn, MasterRow, MasterSwitch, MasterTarget, Room, RoomTarget } from '../api/types.js'
 import { sourceKey, sourceKind, sourceName } from './company-view.js'
 import { type KeyNames, masterCalled, timeText } from './key-view.js'
-import { ADAPTER } from '../format.js'
-import { type NameProblem, START_LEVEL, lightShare, pauseText } from './rooms-view.js'
+import { ADAPTER, lightShare } from '../format.js'
+import { type NameProblem, START_LEVEL, pauseText } from './rooms-view.js'
 
 const MS_PER_SECOND = 1000
 const SECONDS_PER_MINUTE = 60

@@ -22,6 +22,20 @@ export const PERMILLE_FULL = 1000
 
 const INTERNAL_PRESSURE_ALERT_BYTES = 12 * 1024
 
+const LEVELS_PER_DECADE = 253 / 3
+const FULL_SHARE = 100
+const WHOLE_PERCENT_FROM = 9.95
+
+export function lightShare(level: number): string {
+  const share = FULL_SHARE * 10 ** ((level - LEVEL_MAX) / LEVELS_PER_DECADE)
+  return `${share < WHOLE_PERCENT_FROM ? Number(share.toFixed(1)) : Math.round(share)} %`
+}
+
+export function clampInt(raw: string, lo: number, hi: number, fallback: number): number {
+  const n = Number.parseInt(raw, 10)
+  return Number.isNaN(n) ? fallback : Math.min(hi, Math.max(lo, n))
+}
+
 export const percentOf = (permille: number) => Math.round(permille / 10)
 
 export const kib = (bytes: number) => (bytes / 1024).toFixed(1)

@@ -1,6 +1,6 @@
 import { useState } from 'preact/hooks'
 import { api } from '../api/client'
-import { ADAPTER } from '../format'
+import { ADAPTER, clampInt, GROUP_COUNT, LEVEL_MAX } from '../format'
 import type {
   ControllerTime,
   HclAlgorithm,
@@ -26,21 +26,14 @@ const WEEKDAY_LABEL: Record<Weekday, string> = {
   mon: 'Mo', tue: 'Tu', wed: 'We', thu: 'Th', fri: 'Fr', sat: 'Sa', sun: 'Su',
 }
 const MINUTES_PER_DAY = 1440
-const DALI_GROUP_COUNT = 16
 const MAX_TARGETS = 16
 const MAX_POINTS = 24
-const MAX_LEVEL = 254
 const CURVE_W = 720
 const CURVE_H = 168
 const CURVE_TOP = 10
 const CURVE_BASE = 130
 const CCT_FLOOR_K = 2000
 const CCT_SPAN_K = 3000
-
-const clampInt = (raw: string, lo: number, hi: number, fallback: number) => {
-  const n = Number.parseInt(raw, 10)
-  return Number.isNaN(n) ? fallback : Math.min(hi, Math.max(lo, n))
-}
 
 export function hhmm(minutes: number): string {
   const m = ((minutes % MINUTES_PER_DAY) + MINUTES_PER_DAY) % MINUTES_PER_DAY
@@ -324,7 +317,7 @@ function DayCurve({ points, algorithm }: { points: HclSchedulePoint[]; algorithm
     .sort((a, b) => a.offset_minutes - b.offset_minutes)
   const x = (minutes: number) => (minutes / MINUTES_PER_DAY) * CURVE_W
   const yLevel = (level: number) =>
-    CURVE_BASE - (level / MAX_LEVEL) * (CURVE_BASE - CURVE_TOP)
+    CURVE_BASE - (level / LEVEL_MAX) * (CURVE_BASE - CURVE_TOP)
   const yCct = (kelvin: number) =>
     CURVE_BASE -
     (Math.min(Math.max(kelvin - CCT_FLOOR_K, 0), CCT_SPAN_K) / CCT_SPAN_K) *
@@ -527,7 +520,7 @@ function PointsPanel({
                 <EditableText cls="inp" disabled={p.level_mode !== 'absolute'} inputMode="numeric"
                   value={p.level_mode === 'absolute' ? String(p.level ?? 0) : '—'}
                   onCommit={(raw) =>
-                    replace(i, { level: clampInt(raw, 0, MAX_LEVEL, p.level ?? 0) })
+                    replace(i, { level: clampInt(raw, 0, LEVEL_MAX, p.level ?? 0) })
                   }
                 />
               </td>
@@ -620,7 +613,7 @@ function TargetsPanel({
             </select>
             {t.scope === 'group' ? (
               <span class="chips">
-                {Array.from({ length: DALI_GROUP_COUNT }, (_, g) => (
+                {Array.from({ length: GROUP_COUNT }, (_, g) => (
                   <SelChip key={g} on={(t.group_ids ?? []).includes(g)} onClick={() => toggleGroup(i, g)}>
                     {String(g)}
                   </SelChip>

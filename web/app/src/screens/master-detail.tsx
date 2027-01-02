@@ -3,7 +3,7 @@ import { useEffect, useState } from 'preact/hooks'
 import { ApiError, api } from '../api/client'
 import type { MasterNight, MasterRow, MasterSwitch, MasterTarget } from '../api/types'
 import { useConfirmTap } from '../components/ui'
-import { LEVEL_MAX } from '../format'
+import { LEVEL_MAX, lightShare } from '../format'
 import { usePoll } from '../hooks'
 import { holdRoute, nav } from '../router'
 import { errorMessage } from '../toast'
@@ -43,7 +43,7 @@ import {
 import { KeysCard, useRoomKeys } from './room-keys'
 import { devicesInRoom, ledMaster, silentKeys } from './room-keys-view'
 import { Pause, ShowHeld, Strip, TableNotes, useStandby } from './room-parts'
-import { lightShare, nameProblem, pauseText, refusedBy, sentence } from './rooms-view'
+import { nameProblem, pauseText, refusedBy, sentence } from './rooms-view'
 
 const DELETE_CONFIRM_MS = 10_000
 
