@@ -556,7 +556,7 @@ export function RulesScreen() {
     if (!same) setHovered(hint === null ? null : { row: hint.ref.row, from: hint.ref.from })
   }
   const dirty = edits !== null
-  const drift = isOvertaken(edits, text)
+  const drift = isOvertaken(edits, text, busy)
   const bytes = UTF8.encode(full).length
   const suggestAt =
     completion.list !== null && completion.items.length > 0 && taRef.current !== null

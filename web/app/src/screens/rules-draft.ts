@@ -29,8 +29,8 @@ export function rulesToSave(now: RulesDraft | null, latest: RulesBase): RulesDra
   return isSameText ? onBase(now, latest) : now
 }
 
-export const isOvertaken = (now: RulesDraft | null, latest: RulesBase) =>
-  now !== null && latest.revision > now.base.revision && latest.source !== now.base.source
+export const isOvertaken = (now: RulesDraft | null, latest: RulesBase, isSaving: boolean) =>
+  !isSaving && now !== null && latest.revision > now.base.revision && latest.source !== now.base.source
 
 export type PutOutcome = 'saved' | 'conflict' | 'failed'
 
