@@ -1,6 +1,6 @@
 use std::collections::VecDeque;
 
-use dali2rust_domain::rooms::{Brightness, RoomLamp, RoomTarget, TimedCommand};
+use dali2rust_domain::rooms::{Brightness, Column, RoomLamp, RoomTarget, TimedCommand};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Way {
@@ -12,6 +12,7 @@ pub(crate) enum Way {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Walk {
     pub(crate) way: Way,
+    pub(crate) column: Option<Column>,
     pub(crate) cause: Option<u64>,
 }
 
@@ -40,7 +41,7 @@ pub(crate) struct Passes {
 
 impl Walk {
     pub(crate) const fn of(way: Way, cause: Option<u64>) -> Self {
-        Self { way, cause }
+        Self { way, column: None, cause }
     }
 }
 
@@ -81,7 +82,12 @@ impl Passes {
         self.own.retain(|pass| !pass.left.is_empty());
     }
 
-    pub(crate) fn lost_a_step(&self, room: u8) -> bool {
+    pub(crate) fn goes_on(&self, room: u8, walk: Walk) -> bool {
+        let is_the_same = |pass: &Pass| (pass.walk.way, pass.walk.column) == (walk.way, walk.column);
+        self.of(room).is_some_and(is_the_same) && !self.lost_a_step(room)
+    }
+
+    fn lost_a_step(&self, room: u8) -> bool {
         self.of(room).is_some_and(|pass| pass.lost_a_step)
     }
 

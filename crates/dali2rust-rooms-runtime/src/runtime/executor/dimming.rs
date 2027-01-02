@@ -29,7 +29,8 @@ impl Executor {
     fn start_dimming(&mut self, key: KeyAddress, verb: RoomVerb, seen: &Seen) {
         self.holds.begin((key, seen.room), verb, seen.is_lit(), seen.now_ms);
         if verb == RoomVerb::DimAlternate && !seen.is_lit() {
-            self.passes.begin(seen.room, Walk::of(Way::On, None), self.lit_up(verb, seen), seen.now_ms);
+            let (column, commands) = self.lit_up(verb, seen);
+            self.passes.begin(seen.room, Walk { way: Way::On, column, cause: None }, commands, seen.now_ms);
         }
         if self.passes.running(seen.room) == Some(Way::On) {
             self.passes.hurry(seen.room);

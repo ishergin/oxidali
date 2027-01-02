@@ -253,3 +253,23 @@ Feature: Night — the keys that begin and end it, and what lights at night
     Then it should stay night nowhere for 2500 ms
     When it gets 02:45
     Then it should stay night nowhere for 2500 ms
+
+  @id:NIGHT-091
+  Scenario: The usual light asked for while the night one is still coming on takes its place
+    Given lamps 1 to 2 and a panel are on the line
+    And another master has set lamps 1, 2 to level 0
+    And it is 23:30 on a Wednesday
+    And room 1 "Hall" is lit by
+      | light  | usual | night | pause |
+      | lamp 1 | 100   | 3     | 30000 |
+      | lamp 2 | 80    | 5     | 30000 |
+    And key 1 leads room 1: toggle
+    And key 2 leads room 1: usual_on
+    And the night has begun in the house
+    When key 1 is pressed
+    Then the lamps should be told "0003" and nothing more
+    When key 2 is pressed
+    Then the lamps should be told "0003, 0064, 0250" and nothing more
+    When 30 s pass
+    Then the lamps should be told "0003, 0064, 0250" and nothing more
+    And it should be night everywhere

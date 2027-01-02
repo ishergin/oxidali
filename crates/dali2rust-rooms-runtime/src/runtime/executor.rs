@@ -19,7 +19,7 @@ use dali2rust_domain::rooms::masters::is_a_master_id;
 use dali2rust_domain::rooms::night::NightCause;
 use dali2rust_domain::rooms::sensors::SunReadPort;
 use dali2rust_domain::rooms::{
-    LampSet, RoomLampsReadPort, RoomLight, RoomSightReadPort, RoomTarget, Rooms, RoomsReadPort, SchedulesSayReadPort, Sight, TimedCommand,
+    Column, LampSet, RoomLampsReadPort, RoomLight, RoomSightReadPort, RoomTarget, Rooms, RoomsReadPort, SchedulesSayReadPort, Sight, TimedCommand,
 };
 use dali2rust_platform::clock::Clock;
 use dali2rust_platform::wall_clock::WallClock;
@@ -300,29 +300,30 @@ impl Executor {
             _ => Way::On,
         };
         let is_half_lit = self.is_half_lit(seen.room);
-        let commands = self.commands_of((verb, way), seen);
+        let (column, commands) = self.commands_of((verb, way), seen);
         self.a_hand_moved(seen.room, way, seen.now_ms);
         self.the_company_sees_a_hand(way, &targets_lit_by(&commands), seen);
-        let goes_on = running == Some(way) && !self.passes.lost_a_step(seen.room);
-        if verb != RoomVerb::Toggle && goes_on && !is_half_lit {
+        let walk = Walk { way, column, cause };
+        if verb != RoomVerb::Toggle && !is_half_lit && self.passes.goes_on(seen.room, walk) {
             return way;
         }
         self.holds.put_aside(seen.room);
-        self.passes.begin(seen.room, Walk::of(way, cause), commands, seen.now_ms);
+        self.passes.begin(seen.room, walk, commands, seen.now_ms);
         way
     }
 
-    fn commands_of(&mut self, (verb, way): (RoomVerb, Way), seen: &Seen) -> Vec<TimedCommand> {
+    fn commands_of(&mut self, (verb, way): (RoomVerb, Way), seen: &Seen) -> (Option<Column>, Vec<TimedCommand>) {
         let half_light = if verb == RoomVerb::Toggle { self.the_light_before_the_half(seen) } else { None };
         match way {
-            Way::On => half_light.unwrap_or_else(|| self.lit_up(verb, seen)),
-            Way::OffInAnyCase => seen.light.turned_off_in_any_case(&seen.sight),
-            Way::Off => seen.light.turned_off(&seen.sight),
+            Way::On => half_light.map_or_else(|| self.lit_up(verb, seen), |levels| (None, levels)),
+            Way::OffInAnyCase => (None, seen.light.turned_off_in_any_case(&seen.sight)),
+            Way::Off => (None, seen.light.turned_off(&seen.sight)),
         }
     }
 
-    fn lit_up(&self, verb: RoomVerb, seen: &Seen) -> Vec<TimedCommand> {
-        seen.light.turned_on(self.column(&seen.light, seen.room, verb), &seen.sight)
+    fn lit_up(&self, verb: RoomVerb, seen: &Seen) -> (Option<Column>, Vec<TimedCommand>) {
+        let column = self.column(&seen.light, seen.room, verb);
+        (Some(column), seen.light.turned_on(column, &seen.sight))
     }
 
     fn send_told(&mut self, (target, setpoint): (RoomTarget, LightSetpoint), cause: Option<u64>, now_ms: u64) {

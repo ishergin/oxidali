@@ -7,11 +7,11 @@ use dali2rust_contracts::msg::{
 use dali2rust_contracts::{rules_chain_correlation, rules_echo_correlation, CORRELATION_NONE, SOURCE_ID_UNSPECIFIED};
 use dali2rust_domain::dali::dev103::ButtonEvent;
 use dali2rust_domain::rooms::night::{NightBegins, NightCause, NightClock, NightReadPort, NightSettings, OwnNight};
-use dali2rust_domain::rooms::{Room, RoomsReadPort, Sight, WHOLE_HOUSE};
+use dali2rust_domain::rooms::{Room, RoomRow, RoomsReadPort, Sight, WHOLE_HOUSE};
 use dali2rust_rooms_runtime::RoomsStore;
 use dali2rust_test_support::{publish_queued, remains_false_for, try_wait_until};
 
-use bench::{lamp, lamps, room_of, Bench, BATH, BRIGHTER, DEADLINE, DIMMER, HALL, HOLD, ONLY_OFF, QUIET, TOGGLE};
+use bench::{lamp, lamps, room_of, row, Bench, BATH, BRIGHTER, DEADLINE, DIMMER, HALL, HOLD, LEVEL, ONLY_OFF, QUIET, TOGGLE};
 
 #[allow(dead_code, reason = "each test crate that includes this module drives a part of it")]
 mod bench;
@@ -483,4 +483,43 @@ fn the_first_room_and_the_last_one_to_go_are_news_and_the_second_is_not() {
         bench.done();
         assert_eq!(news_until_it_is_quiet(&bench) != 0, is_news, "room {room_id} gone");
     }
+}
+
+const USUAL_LIGHT: u8 = 9;
+const LIGHT: u8 = 10;
+const PAUSE: u64 = 1_000;
+
+fn a_room_of_two_columns() -> Bench {
+    let rows = (1..=3).map(|id| RoomRow { night: Some(3), ..row(lamp(id)) }).collect();
+    let bench = Bench::with(&[(HALL, Room { rows, ..room_of("Hall", PAUSE as u16, &[]) })]);
+    bench.bind(USUAL_LIGHT, HALL, RoomVerb::UsualOn);
+    bench.bind(LIGHT, HALL, RoomVerb::On);
+    bench
+}
+
+#[test]
+fn a_light_asked_for_while_another_column_comes_on_takes_its_place() {
+    for (first, then, from, to) in [(TOGGLE, USUAL_LIGHT, 3, LEVEL), (USUAL_LIGHT, LIGHT, LEVEL, 3)] {
+        let mut bench = a_room_of_two_columns();
+        told(&mut bench, true, NightScope::House);
+        bench.press(first);
+        bench.sent(&[&format!("1 on {from}")]);
+        bench.press(then);
+        bench.sent(&[&format!("1 on {to}"), &format!("2 on {to}")]);
+        bench.press(then);
+        bench.sent_no_more();
+        bench.at(PAUSE);
+        bench.sent(&[&format!("3 on {to}")]);
+        bench.sent_no_more();
+    }
+}
+
+#[test]
+fn a_light_asked_for_after_the_night_began_on_the_way_is_that_of_the_night() {
+    let mut bench = a_room_of_two_columns();
+    bench.press(LIGHT);
+    bench.sent(&[&format!("1 on {LEVEL}")]);
+    told(&mut bench, true, NightScope::House);
+    bench.press(LIGHT);
+    bench.sent(&["1 on 3", "2 on 3"]);
 }
