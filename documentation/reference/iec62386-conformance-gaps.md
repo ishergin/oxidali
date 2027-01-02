@@ -211,7 +211,8 @@ supersedes both.
 | 302, 304 | Input values travel as the raw 10-bit magnitude: the scaling (103 AMD1 §9.8.2) is not available. |
 | DiiA 341, 342 | Bluetooth Mesh and Zigbee gateways: relevant only if the controller becomes a gateway. |
 | DiiA 351 | Luminaire-mounted control devices: not implemented as a device; the controller answers their arbitration probe (§8). |
-| 104, 105, DiiA 150 | Not needed: alternative media, firmware update over DALI, auxiliary supply. |
+| 104, DiiA 150 | Not needed: alternative media, auxiliary supply. |
+| 105 | §8.1. |
 
 ## 10. DiiA(SW)098bp — open requirements
 

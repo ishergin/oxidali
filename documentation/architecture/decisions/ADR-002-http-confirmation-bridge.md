@@ -1,6 +1,6 @@
 # ADR-002: HTTP confirmation bridge
 
-Status: Accepted
+Status: Accepted, amended by [ADR-034](ADR-034-the-websocket-socket-belongs-to-a-worker.md)
 Date: 2026-06-04
 
 ## Context

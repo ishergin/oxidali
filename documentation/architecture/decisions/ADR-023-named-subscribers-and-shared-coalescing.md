@@ -1,6 +1,7 @@
 # ADR-023: Bus subscribers have names, and the coalescing key is shared
 
-Status: Accepted, amended by [ADR-041](ADR-041-one-message-for-many-lamps.md)
+Status: Accepted, amended by [ADR-034](ADR-034-the-websocket-socket-belongs-to-a-worker.md) and
+[ADR-041](ADR-041-one-message-for-many-lamps.md)
 Date: 2026-09-07
 
 ## Context

@@ -14,7 +14,7 @@ whose internal RAM is the scarce resource.
 
 - **One contract crate.** Canonical bus and shared message types live in
   `dali2rust-contracts::msg`. No other crate keeps a parallel DTO for them; API-side
-  wrappers live in `dali2rust-api` and map to and from these types in one place.
+  wrappers live in `dali2rust-views` and map to and from these types in one place.
 - **Typed envelopes only.** Production code publishes `CommandEnvelope`,
   `EventEnvelope` and `ConfirmationEnvelope` values, never hand-built byte buffers.
 - **`postcard` is the bus wire codec.** Frame sizes are measured in `postcard`

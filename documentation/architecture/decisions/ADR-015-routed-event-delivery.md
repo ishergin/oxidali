@@ -32,7 +32,7 @@ display.
 3. **Every declaring subscriber receives the event** — broadcast within the declaring
    set. Several workers declare `RuntimeStateChangedEvent`, and each of them gets it.
 4. **The WebSocket and MQTT workers are declared consumers.** `WS_PROJECTED_EVENTS` sits
-   beside the projection match in `dali2rust-api` and is held to it by tests. The MQTT
+   beside the projection match in `dali2rust-views` and is held to it by tests. The MQTT
    bridge declares the kinds it consumes: runtime state, input events, and the registry
    changed-events that re-announce discovery configs. `HomeAssistantSettingsChangedEvent`
    stays undeclared on purpose: the bridge re-reads its settings from the read port, so

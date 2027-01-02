@@ -92,7 +92,7 @@ BDD conventions → [05](05-testing-and-bdd.md); DALI rules → [09](09-dali-pro
    the receiver to `ServiceChannels` (`workers.rs`). List the worker's consts in
    `COMMAND_OWNERS` / `EVENT_CONSUMERS` of `adapters/tests/bus_payload_ownership.rs`,
    an event subscriber's name in `NAMED_EVENT_SUBSCRIBERS` (`bus_host.rs`), and move the
-   channel's `WORST_*_SUBSCRIBERS` count (`api/src/http/diagnostics_state.rs`); the
+   channel's `WORST_*_SUBSCRIBERS` count (`views/src/http/diagnostics_state.rs`); the
    composed-bus tests in `bus_host.rs` fail on the last two.
 3. Spawn it from `spawn_service_workers` (`workers.rs`); the compiler then leads through
    `SpawnedWorkers` and `collect_spawned`, and for counters through
@@ -147,10 +147,13 @@ BDD conventions → [05](05-testing-and-bdd.md); DALI rules → [09](09-dali-pro
 
 - **A counter**: an `AtomicU32` in the runtime, then DTO, mapping, worst-case sample and
   the web UI's type mirror; it goes to `/api/v1/stats` unless the periodic diagnostics
-  frame is argued for ([04](04-contracts-and-api-bridge.md)).
+  frame is argued for, and one that splits an existing count by cause goes to
+  `/api/v1/stats/causes` ([04](04-contracts-and-api-bridge.md)).
 - **A persisted field**: bump only its own slice's version and say what the bump resets;
-  a physical-device slice bump costs every virtual-lamp binding
+  a slice that grows at its tail, such as the DALI settings, is not bumped; a
+  physical-device slice bump costs every virtual-lamp binding
   ([06](06-registry-and-persistence.md)).
-- **A build-time knob**: an `option_env!` read in the firmware crate; add its row to
+- **A build-time knob**: an `option_env!` read in the crate that uses it; add its row to
   [10](10-build-release-and-tooling.md).
-- **A UI change**: the design card first, pushed ([10](10-build-release-and-tooling.md)).
+- **A UI change**: the design card in the same pull request; the push of the cards is the
+  maintainer's sync ([10](10-build-release-and-tooling.md)).

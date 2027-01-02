@@ -112,7 +112,7 @@ The record is versioned and has a CRC and a generation counter. It is committed 
 - Short addresses, configuration and other NVM variables survive the update (105 §9.6.3).
 - A block is programmed only while STORE is above its threshold. Flash erase and program currents must be measured against the 3 mA budget.
 
-The system controller performs the update. Before the transfer it stops its own background traffic (poller, HCL, rules). It also puts the other control devices in quiescent mode and renews the mode before its 15 min expiry (103 §9.9.3, 105 §9.6.5).
+The controller's side: [firmware-update.md](../../../../documentation/product-design/runtime-modules/dali-button/firmware-update.md).
 
 ### Over NFC
 
