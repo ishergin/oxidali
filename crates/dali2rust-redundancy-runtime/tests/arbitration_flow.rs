@@ -441,6 +441,20 @@ fn switched_off_it_publishes_nothing_however_silent_the_bus_is() {
 }
 
 #[test]
+fn switched_off_while_it_leads_it_leads_on_and_nobody_is_told_otherwise() {
+    let rig = rig(false);
+    registry_shows(&rig, true);
+    let mut state = WorkerStateHandle::new();
+    run_turn(&mut state, &rig.deps, 0);
+    run_turn(&mut state, &rig.deps, 1_000);
+    let led = vec![(TransitionReason::Boot.code(), true)];
+    assert_eq!(reasons(&rig), led);
+    rig.settings.enabled.store(false, Ordering::Relaxed);
+    run_turn(&mut state, &rig.deps, 1_250);
+    assert_eq!((state.state(), reasons(&rig)), (ArbitrationState::Disabled, led));
+}
+
+#[test]
 fn the_transition_log_keeps_the_most_recent_entries_rather_than_the_first() {
     let rig = rig(true);
     let mut state = WorkerStateHandle::new();

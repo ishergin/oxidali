@@ -162,7 +162,7 @@ fn record_followed(
         && !matches!(next, ArbitrationState::Listening { .. } | ArbitrationState::Disabled);
     let reason = if settled {
         TransitionReason::Boot
-    } else if is_active(prev) == is_active(next) {
+    } else if next == ArbitrationState::Disabled || is_active(prev) == is_active(next) {
         return;
     } else if state.0.handover_sent || moved_by == ApplicationActiveMover::Wire {
         TransitionReason::Handover
