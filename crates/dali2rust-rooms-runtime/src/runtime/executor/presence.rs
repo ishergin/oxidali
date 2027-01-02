@@ -324,8 +324,8 @@ impl Executor {
         }
     }
 
-    pub(super) fn a_toggle_keeps_the_light(&mut self, seen: &Seen) -> bool {
-        self.watch.of(seen.room).is_some_and(|Watched { presence, .. }| presence.guards_the_light(seen.now_ms) || presence.is_half_lit())
+    pub(super) fn guards_the_light(&mut self, seen: &Seen) -> bool {
+        self.watch.of(seen.room).is_some_and(|watched| watched.presence.guards_the_light(seen.now_ms))
     }
 
     pub(super) fn the_light_before_the_half(&mut self, seen: &Seen) -> Option<Vec<TimedCommand>> {

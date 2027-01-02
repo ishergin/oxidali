@@ -232,6 +232,19 @@ fn whoever_comes_back_within_a_minute_has_the_light_that_burnt() {
     bench.sent(&["1 on 200", "2 on 200"]);
 }
 
+#[test]
+fn a_press_right_after_the_light_came_back_leaves_it_as_it_was() {
+    let bench = put_out();
+    later(&bench, HALVED + HALF + 50 * SECOND);
+    tells(&bench, HALL_SENSOR, (true, false));
+    bench.sent(&["1 on 200", "2 on 120"]);
+    shows(&bench, (&[1, 2], DARK), HALVED + HALF + 51 * SECOND);
+    bench.press(TOGGLE);
+    bench.sent_no_more();
+    bench.press(TOGGLE);
+    bench.sent(&["2 off"]);
+}
+
 fn left_the_house() -> Bench {
     let bench = lit_by_the_sensor();
     bench.leaves_by(LEAVES);

@@ -291,15 +291,15 @@ impl Executor {
     }
 
     fn switch(&mut self, verb: RoomVerb, seen: &Seen, cause: Option<u64>) -> Way {
-        let running = self.passes.running(seen.room);
-        let column = self.column(&seen.light, seen.room, verb);
-        let is_on = running.map_or_else(|| seen.light.is_on(column, &seen.sight), |way| way == Way::On);
+        let is_half_lit = self.is_half_lit(seen.room);
         let way = match verb {
             RoomVerb::Off => Way::OffInAnyCase,
-            RoomVerb::Toggle if is_on && !self.a_toggle_keeps_the_light(seen) => Way::Off,
+            RoomVerb::Toggle if !is_half_lit && self.is_on(seen) => Way::Off,
             _ => Way::On,
         };
-        let is_half_lit = self.is_half_lit(seen.room);
+        if verb == RoomVerb::Toggle && way == Way::Off && self.guards_the_light(seen) {
+            return self.leave_the_light(seen);
+        }
         let (column, commands) = self.commands_of((verb, way), seen);
         self.a_hand_moved(seen.room, way, seen.now_ms);
         self.the_company_sees_a_hand(way, &targets_lit_by(&commands), seen);
@@ -310,6 +310,17 @@ impl Executor {
         self.holds.put_aside(seen.room);
         self.passes.begin(seen.room, walk, commands, seen.now_ms);
         way
+    }
+
+    fn is_on(&self, seen: &Seen) -> bool {
+        let is_lit = || seen.light.is_on(self.column(&seen.light, seen.room, RoomVerb::Toggle), &seen.sight);
+        self.passes.running(seen.room).map_or_else(is_lit, |way| way == Way::On)
+    }
+
+    fn leave_the_light(&mut self, seen: &Seen) -> Way {
+        self.a_hand_moved(seen.room, Way::On, seen.now_ms);
+        self.the_company_sees_a_hand(Way::On, &seen.light.lit_targets(&seen.sight), seen);
+        Way::On
     }
 
     fn commands_of(&mut self, (verb, way): (RoomVerb, Way), seen: &Seen) -> (Option<Column>, Vec<TimedCommand>) {

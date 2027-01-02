@@ -145,3 +145,17 @@ Feature: Rooms — half the light before a sensor puts the room out
     Given the DALI mock transport trace is cleared
     When 3600 s pass
     Then no lamp should be spoken to for 1500 ms
+
+  @id:ROOM-213
+  Scenario: A press just after the light came back leaves it as it was, and the next one puts it out
+    Given another master has set lamps 1, 2 to level 90
+    When sensor 6 sees nobody
+    And 1800 s pass
+    Then the lamps should end on "0041, 0241"
+    Given the DALI mock transport trace is cleared
+    When sensor 6 sees somebody
+    And key 1 is pressed
+    Then the lamps should be told "005A, 025A" and nothing more
+    Given the DALI mock transport trace is cleared
+    When key 1 is pressed
+    Then the lamps should be told "0200, 0000" and nothing more

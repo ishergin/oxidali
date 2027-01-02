@@ -40,7 +40,7 @@ fn a_room_that_is_lit_and_a_room_already_lit_by_the_sensor_are_told_nothing() {
 fn a_press_right_after_the_sensor_leaves_the_light_and_a_later_one_puts_it_out() {
     let bench = lit_by_the_sensor();
     bench.press(TOGGLE);
-    bench.sent(&["1 on 200", "2 on 200"]);
+    bench.sent_no_more();
     let bench = lit_by_the_sensor();
     later(&bench, 5 * SECOND);
     bench.press(TOGGLE);
