@@ -9,6 +9,8 @@ export function gearDiffers(row: MembershipRow): boolean {
   return row.desired.some((wanted, group) => wanted !== row.applied[group])
 }
 
+export const isPopoverLeft = (isNameTyped: boolean, isFocusInside: boolean): boolean => !isNameTyped && !isFocusInside
+
 export interface GroupLock {
   channel: number
   name: string

@@ -1,5 +1,5 @@
 import type { ComponentChildren, RefObject } from 'preact'
-import { useEffect, useRef, useState } from 'preact/hooks'
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import type { ObservedValue, RuntimeState } from '../api/types'
 import { ago, hex2, lampState, LEVEL_MAX, type OpOutcome, opStatusChip, opStatusLabel } from '../format'
 import { useVerifying } from '../observation'
@@ -189,7 +189,7 @@ export function EditableName({
   title,
   onCommit,
   onCancel,
-  onDismiss,
+  onTyped,
 }: {
   value: string
   cls?: string
@@ -199,12 +199,13 @@ export function EditableName({
   title?: string
   onCommit: (v: string) => void
   onCancel?: () => void
-  onDismiss?: () => void
+  onTyped?: (isTyped: boolean) => void
 }) {
   const [draft, setDraft] = useState<string | null>(null)
   const didAutoFocus = useRef(false)
   const dirty = draft !== null && draft !== value
   const klass = cls ?? 'name-edit'
+  useLayoutEffect(() => onTyped?.(dirty), [dirty])
 
   const commit = () => {
     const next = draft === null ? null : draft.trim()
@@ -239,10 +240,7 @@ export function EditableName({
           if (e.key === 'Escape') cancel()
         }}
         onBlur={() => {
-          if (!dirty) {
-            setDraft(null)
-            onDismiss?.()
-          }
+          if (!dirty) setDraft(null)
         }}
       />
       {dirty && (

@@ -1,4 +1,5 @@
-import { useState } from 'preact/hooks'
+import type { ComponentChildren, TargetedFocusEvent } from 'preact'
+import { useRef, useState } from 'preact/hooks'
 import { api } from '../api/client'
 import type { GroupMembershipMatrix, HaDevice } from '../api/types'
 import { Loaded } from '../components/loaded'
@@ -22,6 +23,7 @@ import {
   cellsToSave,
   gearDiffers,
   groupLocks,
+  isPopoverLeft,
   linkedRefusal,
   lockHint,
   lockHref,
@@ -57,6 +59,15 @@ async function readLocks(): Promise<LocksRead> {
 function useGroupLocks(): LocksRead {
   const { data } = useLive(readLocks, ['cluster'], { intervalMs: MATRIX_POLL_MS, onEvent: statusOnly })
   return data ?? NO_LOCKS
+}
+
+function HeadButton({ g, open, children }: { g: number; open: boolean; children: ComponentChildren }) {
+  return (
+    <button type="button" class="ghead" aria-expanded={open}>
+      G{g}
+      <span class="cnt">{children}</span>
+    </button>
+  )
 }
 
 interface HeadDevice {
@@ -118,10 +129,9 @@ function LockedHead(p: {
 }) {
   return (
     <th class="gname locked" title={`${p.lock.taken ? 'Taken for' : 'Linked to'} ${lockLabel(p.lock)}: click for the channel`} onClick={p.onOpen}>
-      G{p.g}
-      <span class="cnt">
+      <HeadButton g={p.g} open={p.open}>
         CH{p.lock.channel} · {p.count}
-      </span>
+      </HeadButton>
       {p.open && <LockedPop g={p.g} lock={p.lock} ha={p.ha} onHa={p.onHa} device={p.device} />}
     </th>
   )
@@ -166,7 +176,7 @@ function RefusalLine({ refusal }: { refusal: Refusal | null }) {
   )
 }
 
-function OpenHead(p: {
+interface OpenHeadProps {
   g: number
   grp: GroupMembershipMatrix['groups'][number]
   count: number
@@ -177,33 +187,35 @@ function OpenHead(p: {
   onName: (name: string) => void
   onClose: () => void
   onHa: () => void
-}) {
+}
+
+function NamePop({ g, grp, ha, device, onName, onClose, onHa }: OpenHeadProps) {
+  const isNameTyped = useRef(false)
+  const closeWhenLeft = (e: TargetedFocusEvent<HTMLElement>) => {
+    if (isPopoverLeft(isNameTyped.current, e.currentTarget.contains(e.relatedTarget as Node | null))) onClose()
+  }
+  return (
+    <span class="pop" onClick={(e) => e.stopPropagation()} onFocusOut={closeWhenLeft}>
+      <span class="ph">Group G{g}</span>
+      <span class="pb">
+        <EditableName autoFocus value={grp.name ?? ''} placeholder="unnamed" onCommit={onName} onCancel={onClose} onTyped={(isTyped) => (isNameTyped.current = isTyped)} />
+        <span class="prow" onMouseDown={(e) => e.preventDefault()}>
+          <span class="pl">Home Assistant</span>
+          <Switch label="Home Assistant" on={ha} onToggle={onHa} />
+        </span>
+        <DeviceRow device={device} />
+      </span>
+    </span>
+  )
+}
+
+function OpenHead(p: OpenHeadProps) {
   return (
     <th class={`gname${p.grp.dirty ? ' dirty' : ''}`} title="Click to rename" onClick={p.onOpen}>
-      G{p.g}
-      <span class="cnt">
+      <HeadButton g={p.g} open={p.open}>
         {p.grp.name || '—'} · {p.count}
-      </span>
-      {p.open && (
-        <span class="pop" onClick={(e) => e.stopPropagation()}>
-          <span class="ph">Group G{p.g}</span>
-          <span class="pb">
-            <EditableName
-              autoFocus
-              value={p.grp.name ?? ''}
-              placeholder={`unnamed`}
-              onCommit={p.onName}
-              onCancel={p.onClose}
-              onDismiss={p.onClose}
-            />
-            <span class="prow" onMouseDown={(e) => e.preventDefault()}>
-              <span class="pl">Home Assistant</span>
-              <Switch label="Home Assistant" on={p.ha} onToggle={p.onHa} />
-            </span>
-            <DeviceRow device={p.device} />
-          </span>
-        </span>
-      )}
+      </HeadButton>
+      {p.open && <NamePop {...p} />}
     </th>
   )
 }

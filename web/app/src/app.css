@@ -562,6 +562,7 @@ tr.editor-row td { background: var(--accent-soft); padding: 10px 12px; }
 .matrix-wrap thead th { position: sticky; top: 0; background: var(--raised); z-index: 2;
   padding: 8px 4px 6px; border-bottom: 1px solid var(--border); }
 .matrix-wrap thead th.gname { font-family: var(--mono); font-size: 10px; color: var(--text-muted); font-weight: 500; min-width: 42px; cursor: pointer; }
+.matrix-wrap thead .ghead { display: block; width: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; letter-spacing: inherit; text-transform: inherit; text-align: inherit; cursor: inherit; }
 .matrix-wrap thead th.gname .cnt { display: block; font-size: 9px; color: var(--text-faint); font-weight: 400;
   max-width: 64px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin: 0 auto; }
 .matrix-wrap thead th.gname.dirty { color: var(--dirty); }

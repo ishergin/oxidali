@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { cellsToSave, dropLocked, gearDiffers, groupLocks, linkedRefusal, lockHint, lockHref, lockLabel, lockNote } from '../src/screens/groups-view.js'
+import { cellsToSave, dropLocked, gearDiffers, groupLocks, isPopoverLeft, linkedRefusal, lockHint, lockHref, lockLabel, lockNote } from '../src/screens/groups-view.js'
 
 test('a row differs from its gear when any group does', () => {
   assert.equal(gearDiffers({ desired: [true, false, true], applied: [true, false, true] }), false)
@@ -75,4 +75,10 @@ test('a tick the matrix already holds is no edit, and one in a closed column is 
     ['7:3', true],
   ])
   assert.deepEqual([...cellsToSave(edits, rows, locks)], [['7:1', true]])
+})
+
+test('the popover of a group stays open while the focus is in it or a name is half typed', () => {
+  assert.equal(isPopoverLeft(false, true), false)
+  assert.equal(isPopoverLeft(true, false), false)
+  assert.equal(isPopoverLeft(false, false), true)
 })

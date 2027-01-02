@@ -82,6 +82,7 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 .matrix-wrap thead th { position: sticky; top: 0; background: var(--raised); z-index: 2;
   padding: 8px 4px 6px; border-bottom: 1px solid var(--border); }
 .matrix-wrap thead th.gname { font-family: var(--mono); font-size: 10px; color: var(--text-muted); font-weight: 500; min-width: 42px; cursor: pointer; }
+.matrix-wrap thead .ghead { display: block; width: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; letter-spacing: inherit; text-transform: inherit; text-align: inherit; cursor: inherit; }
 .matrix-wrap thead th.gname .cnt { display: block; font-size: 9px; color: var(--text-faint); font-weight: 400;
   max-width: 64px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin: 0 auto; }
 .matrix-wrap thead th.gname.dirty { color: var(--dirty); }
@@ -134,7 +135,9 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 .footacts { display: flex; gap: 8px; margin-left: auto; }
 
 /* ── Rename popover (shown open on G1) ───────────────────────────────────
-   A click on a group header opens it. It says the three things a form has to
+   The head of a column is a button and opens it. Tab walks the name, the switch
+   and the device; the popover goes when the focus leaves it, unless a name is
+   half typed. It says the three things a form has to
    say: WHAT it edits (the heading, plus the arrow that anchors the panel to its
    column), WHAT the control does (a settings row with the same `Switch` the
    settings screens use), and HOW to leave (✓ / Enter, ✕ / Esc — blur does not
@@ -160,8 +163,8 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 .pop .prow { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .pop .prow .pl { font-size: 12px; color: var(--text-muted); }
 /* HA device: the same two-way choice as on Virtual lamps, in the info tint.
-   Buttons, not a select: the popover swallows mousedown so the name field's
-   blur cannot close it first, and a native select would not open. */
+   Buttons, not a select: the popover swallows mousedown so a press
+   keeps the focus in the name field, and a native select would not open. */
 .selchip { font: 11px var(--font); padding: 3px 9px; border-radius: 999px; border: 1px solid var(--border);
   background: var(--raised); color: var(--text-muted); cursor: pointer; }
 .selchip.on { background: var(--info-soft); border-color: color-mix(in srgb, var(--info) 40%, transparent); color: var(--info); }
@@ -245,8 +248,8 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
       <thead>
         <tr>
           <th class="lamp">Virtual lamp</th>
-          <th class="gname" title="Click to rename">G0<span class="cnt">Hall · 5</span></th>
-          <th class="gname dirty" title="Click to rename">G1<span class="cnt">Kitchen · 3</span>
+          <th class="gname" title="Click to rename"><button type="button" class="ghead">G0<span class="cnt">Hall · 5</span></button></th>
+          <th class="gname dirty" title="Click to rename"><button type="button" class="ghead">G1<span class="cnt">Kitchen · 3</span></button>
             <!-- Click a group header → rename popover. The HA opt-out lives
                  here (`ha_entity_enabled`, default on) with the HA device
                  choice (`ha_device`): both are group metadata, so they ride
@@ -272,20 +275,20 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
               </span>
             </span>
           </th>
-          <th class="gname" title="Click to rename">G2<span class="cnt">— · 0</span></th>
-          <th class="gname locked" title="Taken for CH2 · Corridor: click for the channel">G3<span class="cnt">CH2 · 2</span></th>
-          <th class="gname" title="Click to rename">G4<span class="cnt">— · 1</span></th>
-          <th class="gname locked" title="Linked to CH5 · Hall: click for the channel">G5<span class="cnt">CH5 · 0</span></th>
-          <th class="gname" title="Click to rename">G6<span class="cnt">— · 5</span></th>
-          <th class="gname" title="Click to rename">G7<span class="cnt">— · 0</span></th>
-          <th class="gname" title="Click to rename">G8<span class="cnt">— · 0</span></th>
-          <th class="gname" title="Click to rename">G9<span class="cnt">— · 0</span></th>
-          <th class="gname" title="Click to rename">G10<span class="cnt">— · 0</span></th>
-          <th class="gname" title="Click to rename">G11<span class="cnt">— · 0</span></th>
-          <th class="gname" title="Click to rename">G12<span class="cnt">— · 0</span></th>
-          <th class="gname" title="Click to rename">G13<span class="cnt">— · 0</span></th>
-          <th class="gname" title="Click to rename">G14<span class="cnt">— · 0</span></th>
-          <th class="gname" title="Click to rename">G15<span class="cnt">— · 0</span></th>
+          <th class="gname" title="Click to rename"><button type="button" class="ghead">G2<span class="cnt">— · 0</span></button></th>
+          <th class="gname locked" title="Taken for CH2 · Corridor: click for the channel"><button type="button" class="ghead">G3<span class="cnt">CH2 · 2</span></button></th>
+          <th class="gname" title="Click to rename"><button type="button" class="ghead">G4<span class="cnt">— · 1</span></button></th>
+          <th class="gname locked" title="Linked to CH5 · Hall: click for the channel"><button type="button" class="ghead">G5<span class="cnt">CH5 · 0</span></button></th>
+          <th class="gname" title="Click to rename"><button type="button" class="ghead">G6<span class="cnt">— · 5</span></button></th>
+          <th class="gname" title="Click to rename"><button type="button" class="ghead">G7<span class="cnt">— · 0</span></button></th>
+          <th class="gname" title="Click to rename"><button type="button" class="ghead">G8<span class="cnt">— · 0</span></button></th>
+          <th class="gname" title="Click to rename"><button type="button" class="ghead">G9<span class="cnt">— · 0</span></button></th>
+          <th class="gname" title="Click to rename"><button type="button" class="ghead">G10<span class="cnt">— · 0</span></button></th>
+          <th class="gname" title="Click to rename"><button type="button" class="ghead">G11<span class="cnt">— · 0</span></button></th>
+          <th class="gname" title="Click to rename"><button type="button" class="ghead">G12<span class="cnt">— · 0</span></button></th>
+          <th class="gname" title="Click to rename"><button type="button" class="ghead">G13<span class="cnt">— · 0</span></button></th>
+          <th class="gname" title="Click to rename"><button type="button" class="ghead">G14<span class="cnt">— · 0</span></button></th>
+          <th class="gname" title="Click to rename"><button type="button" class="ghead">G15<span class="cnt">— · 0</span></button></th>
         </tr>
       </thead>
       <tbody>
@@ -390,7 +393,7 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
       <thead>
         <tr>
           <th class="lamp">Virtual lamp</th>
-          <th class="gname locked" title="Taken for CH2 · Corridor: click for the channel">G3<span class="cnt">CH2 · 2</span>
+          <th class="gname locked" title="Taken for CH2 · Corridor: click for the channel"><button type="button" class="ghead">G3<span class="cnt">CH2 · 2</span></button>
             <span class="pop">
               <span class="ph">Group G3 · taken for CH2</span>
               <span class="pb">
@@ -415,7 +418,7 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
       <thead>
         <tr>
           <th class="lamp">Virtual lamp</th>
-          <th class="gname locked" title="Linked to CH5 · Hall: click for the channel">G5<span class="cnt">CH5 · 0</span>
+          <th class="gname locked" title="Linked to CH5 · Hall: click for the channel"><button type="button" class="ghead">G5<span class="cnt">CH5 · 0</span></button>
             <span class="pop">
               <span class="ph">Group G5 · linked to CH5</span>
               <span class="pb">
@@ -442,7 +445,7 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
       <thead>
         <tr>
           <th class="lamp">Virtual lamp</th>
-          <th class="gname" title="Click to rename">G0<span class="cnt">Hall · 5</span>
+          <th class="gname" title="Click to rename"><button type="button" class="ghead">G0<span class="cnt">Hall · 5</span></button>
             <span class="pop">
               <span class="ph">Group G0</span>
               <span class="pb">
