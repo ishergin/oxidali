@@ -241,8 +241,8 @@ tr.lastheard td .nm { color: var(--text-faint); font-weight: 400; }
    lamp's state and level. A level that is not known gets the dashed slider
    that holds no position, never a thumb at 0. */
 .ctable td.pick { width: 22px; padding-right: 0; }
-.lampctl { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
-.lampctl + .lampctl { margin-top: 6px; }
+.lampctl { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.lampctl + .lampctl, .lampctl + .btn { margin-top: 6px; }
 .lampctl .lvlcell { width: 150px; }
 .lampctl .kelvin { font-size: 12px; min-width: 52px; }
 .lvlcell { display: flex; align-items: center; gap: 8px; min-width: 0; }
