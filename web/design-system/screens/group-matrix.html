@@ -127,14 +127,12 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 .lockhint { font-size: 12px; color: var(--text-faint); margin: 10px 2px 0; max-width: 90ch; line-height: 1.5; }
 
 /* Apply bar */
-.applybar { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%);
-  display: flex; align-items: center; gap: 14px; background: var(--overlay);
-  border: 1px solid var(--border-strong); border-radius: 12px; padding: 10px 14px;
-  box-shadow: var(--shadow); z-index: 40; }
-.applybar .txt { font-size: 13px; }
-.applybar .txt b { color: var(--text); }
-.btn.apply { background: var(--accent); border-color: var(--accent); color: var(--accent-contrast); font-weight: 600; padding: 7px 18px; }
-.btn.discard { color: var(--text-muted); }
+.footer-bar { position: sticky; bottom: 0; display: flex; align-items: center; gap: 10px; padding: 11px 15px;
+  background: var(--overlay); border: 1px solid var(--border-strong); border-radius: var(--radius);
+  box-shadow: var(--shadow); z-index: 30; }
+.footer-bar .n { font-size: 12px; color: var(--text-muted); min-width: 0; }
+.footer-bar .n b { color: var(--text); }
+.footacts { display: flex; gap: 8px; margin-left: auto; }
 
 /* ── Rename popover (shown open on G1) ───────────────────────────────────
    A click on a group header opens it. It says the three things a form has to
@@ -217,6 +215,8 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 .bar .fill { height: 100%; width: 54%; background: var(--info); border-radius: 2px; }
 .bar.indet .fill { width: 30%; animation: slide 1.4s ease-in-out infinite; }
 @keyframes slide { 0% { transform: translateX(-100%); } 100% { transform: translateX(340%); } }
+.btn.ghost { border-color: var(--border); color: var(--text-muted); background: transparent; }
+.btn.primary { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 40%, transparent); color: var(--accent-strong); }
 </style>
 </head>
 <body>
@@ -372,11 +372,7 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
   <!-- With unsaved edits the apply bar counts those edits alone, and Discard
        clears exactly what it counts. With none, it stays while a bound row
        differs from its gear, and offers only the apply (shown below). -->
-  <div class="applybar">
-    <span class="txt"><b>3 pending edits</b> — 2 add · 1 remove</span>
-    <button class="btn discard">Discard</button>
-    <button class="btn apply">Apply to bus</button>
-  </div>
+  <div class="footer-bar"><span class="n"><b>3 pending edits</b> — 2 add · 1 remove</span><span class="footacts"><button class="btn ghost">Discard</button><button class="btn primary">Apply</button></span></div>
 
   <div class="state-label"><span>The cluster's channel parts could not be read</span><span class="ln"></span></div>
   <p class="lockhint">The cluster’s channel parts could not be read, so a column whose group is in a cluster channel is not marked here.</p>
@@ -513,14 +509,11 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
   <div class="state-label"><span>Rows differ from the gear, nothing edited</span><span class="ln"></span></div>
   <!--
     With no edits, the bar counts the bound rows whose gear differs from them
-    and offers only Apply to bus: there is nothing to discard, and the apply
+    and offers only Apply: there is nothing to discard, and the apply
     programs those rows again. It is how the two rows the failed apply above
     leaves dirty are retried. An unbound row never counts: it has no gear.
   -->
-  <div class="applybar" style="position: static; transform: none; display: inline-flex;">
-    <span class="txt"><b>2 rows</b> differ from the gear</span>
-    <button class="btn apply">Apply to bus</button>
-  </div>
+  <div class="footer-bar"><span class="n"><b>2 rows</b> differ from the gear</span><span class="footacts"><button class="btn primary">Apply</button></span></div>
 </div>
 </body>
 </html>

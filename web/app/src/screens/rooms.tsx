@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 
 import { api } from '../api/client'
 import type { Night, Room } from '../api/types'
+import { SaveActions } from '../components/save-bar'
 import { usePoll } from '../hooks'
 import { nav } from '../router'
 import { ButtonsToClear, ButtonsToWrite } from './button-copies'
@@ -324,12 +325,7 @@ export function RoomsScreen() {
         <button class="btn" disabled={locked || adding || !data} onClick={() => setAdding(true)}>
           Add room
         </button>
-        <button class="btn ghost" disabled={!isEdited || busy} onClick={drop}>
-          Cancel
-        </button>
-        <button class="btn primary" disabled={!isEdited || locked} onClick={() => void save()}>
-          Save
-        </button>
+        <SaveActions busy={busy} unsaved={isEdited} closed={!isEdited || locked} discard={drop} save={() => void save()} />
       </div>
       <RoomTabs active="rooms" />
       <TableNotes list={data} standby={standby} />

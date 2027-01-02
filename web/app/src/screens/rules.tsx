@@ -10,6 +10,7 @@ import type {
 import { Loaded } from '../components/loaded'
 import { Notice } from '../components/notice'
 import { connection, subscribe, type WsChannel, type WsEvent } from '../api/ws'
+import { SaveActions } from '../components/save-bar'
 import { Switch } from '../components/switch'
 import { ADAPTER, deviceClock, isRuleSetConflict, timestamp, UNANCHORED_CLOCK_HINT } from '../format'
 import { freshSource, settle } from '../fresh-source'
@@ -667,14 +668,7 @@ export function RulesScreen() {
         >
           Dry-run
         </button>
-        {draft !== null && (
-          <button class="btn ghost" disabled={busy} onClick={discard}>
-            Cancel
-          </button>
-        )}
-        <button class="btn primary" disabled={busy || !dirty} onClick={() => void save(write)}>
-          Save
-        </button>
+        <SaveActions busy={busy} unsaved={draft !== null} closed={!dirty} discard={discard} save={() => void save(write)} />
       </div>
       <p class="sub">
         One document, plain text — the device stores your bytes, comments included. Validation

@@ -5,6 +5,7 @@ import type { Group, SceneRowState, Waf } from '../api/types'
 import { Loaded } from '../components/loaded'
 import { NumberText } from '../components/number-text'
 import { RgbInputs } from '../components/rgb-inputs'
+import { ApplyBar } from '../components/save-bar'
 import { Select } from '../components/select'
 import { SwitchLine } from '../components/switch'
 import { Chip, EditableName } from '../components/ui'
@@ -12,7 +13,7 @@ import { ADAPTER, kelvinCss, LEVEL_MAX, pad2 } from '../format'
 import { useLive } from '../hooks'
 import { type ApplyOutcome, errorMessage, mutate, notify, saveThenApply } from '../toast'
 import { KELVINS, LEVELS, SHARES, typedDecimal, typedNumber } from '../typed'
-import { applyBar, boundLamps } from './apply-bar'
+import { applyBar, barCount, boundLamps, differ } from './apply-bar'
 import { entryDraft } from './draft-flow'
 import {
   DEFAULT_SCENE_CCT_K,
@@ -365,31 +366,9 @@ export function Scenes({ sceneId }: { sceneId: number }) {
 
       {leaveBar}
       {bar && !leaveBar && (
-        <div class="applybar">
-          {bar.kind === 'edits' ? (
-            <span class="txt">
-              <b>
-                {bar.count} pending edit{bar.count === 1 ? '' : 's'}
-              </b>{' '}
-              in scene {sceneId}
-            </span>
-          ) : (
-            <span class="txt">
-              <b>
-                {bar.count} row{bar.count === 1 ? '' : 's'}
-              </b>{' '}
-              of scene {sceneId} {bar.count === 1 ? 'differs' : 'differ'} from the gear
-            </span>
-          )}
-          {bar.kind === 'edits' && (
-            <button class="btn discard" onClick={discard} disabled={busy}>
-              Discard
-            </button>
-          )}
-          <button class="btn apply" onClick={() => void save(write)} disabled={busy}>
-            Apply to bus
-          </button>
-        </div>
+        <ApplyBar busy={busy} unsaved discard={bar.kind === 'edits' ? discard : undefined} save={() => void save(write)}>
+          <b>{barCount(bar)}</b> {bar.kind === 'edits' ? `in scene ${sceneId}` : `of scene ${sceneId} ${differ(bar.count)} from the gear`}
+        </ApplyBar>
       )}
       {serverDirty > 0 && (
         <Chip cls="warn">

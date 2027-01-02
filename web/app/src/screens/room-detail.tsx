@@ -5,6 +5,7 @@ import type { Night, Room, RoomList, RoomRow, RoomRowRead, RoomTarget } from '..
 import { useConfirmTap } from '../components/ui'
 import { Num } from '../components/number-text'
 import type { Option } from '../components/options'
+import { SaveActions } from '../components/save-bar'
 import { Select } from '../components/select'
 import { LEVEL_MAX } from '../format'
 import { usePoll } from '../hooks'
@@ -352,12 +353,7 @@ export function RoomScreen({ id }: { id: number }) {
         <button class={`btn ${confirming === 'delete' ? 'sure' : 'ghost'}`} disabled={locked} onClick={() => tap('delete', () => void remove())}>
           {confirming === 'delete' ? 'Sure?' : 'Delete room'}
         </button>
-        <button class="btn ghost" disabled={!edit || busy} onClick={drop}>
-          Cancel
-        </button>
-        <button class="btn primary" disabled={!edit || locked || problem !== null} onClick={() => void save()}>
-          Save
-        </button>
+        <SaveActions busy={busy} unsaved={edit !== null} closed={!edit || locked || problem !== null} discard={drop} save={() => void save()} />
       </div>
       <TableNotes list={data} standby={standby} />
       <ButtonsToWrite place={`room ${id}`} copies={copiesOfRooms([polled ?? held])} wall={wall} locked={locked} changed={reread} />

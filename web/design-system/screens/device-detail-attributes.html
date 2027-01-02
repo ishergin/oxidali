@@ -127,7 +127,7 @@ input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: c
 /* The value column of a row with a list is as wide as its longest choice, so the
    choice is read whole. On a narrow card the column gives way before the label
    does, and the list ends its text with an ellipsis. */
-.attr:has(.attr-enum) { grid-template-columns: minmax(84px, 1fr) minmax(116px, auto) 104px; }
+.attr:has(.attr-enum) { grid-template-columns: minmax(84px, 1fr) minmax(116px, auto) minmax(104px, auto); }
 .attr .v:has(> .attr-enum) { min-width: 0; }
 .attr .v:has(> .attr-enum) .unit:empty { display: none; }
 @media (max-width: 560px) {
@@ -186,6 +186,11 @@ input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: c
 .empty .btn { margin-top: 10px; }
 .crumbs { font-size: 12px; color: var(--text-faint); margin-bottom: 10px; }
 .crumbs a { color: var(--text-muted); text-decoration: none; }
+.footacts { display: flex; gap: 8px; margin-left: auto; }
+.card .foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 14px; font-size: 11.5px; color: var(--text-muted); }
+.card .foot > span:first-child:not(.footacts) { flex: 1 1 200px; min-width: 0; }
+.btn.ghost { border-color: var(--border); color: var(--text-muted); background: transparent; }
+.btn.primary { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 40%, transparent); color: var(--accent-strong); }
 </style>
 </head>
 <body>
@@ -206,7 +211,7 @@ input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: c
 
   <div class="grid">
     <div class="card">
-      <header><h3>Fading &amp; arc levels</h3><button class="act">Write changes</button></header>
+      <header><h3>Fading &amp; arc levels</h3></header>
       <div class="attr"><span class="k">Power-on level</span><span class="v"><input class="num" value="254"><span class="unit"></span></span><span class="src readback"><span class="dot"></span>readback · 12 s</span></div>
       <div class="attr"><span class="k">System failure level</span><span class="v"><input class="num" value="254"><span class="unit"></span></span><span class="src readback"><span class="dot"></span>readback · 12 s</span></div>
       <!-- IEC 62386-102 Table 4 gives `fadeTime` sixteen values and nothing
@@ -243,6 +248,7 @@ input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: c
            before the operator commits. -->
       <div class="attr"><span class="k">Tc limit, cool end</span><span class="v"><input class="num" value="200"><span class="unit">mirek</span></span><span class="src readback"><span class="dot"></span>readback · 12 s</span><span class="note">5000 K · bounded by physical 153</span></div>
       <div class="attr"><span class="k">Tc limit, warm end</span><span class="v"><input class="num" value="350"><span class="unit">mirek</span></span><span class="src readback"><span class="dot"></span>readback · 12 s</span><span class="note">2857 K · a write under the active Tc snaps the light, no fade</span></div>
+      <div class="foot"><span class="footacts"><button class="btn ghost" disabled>Discard</button><button class="btn primary" disabled>Apply</button></span></div>
     </div>
 
     <!-- LED driver (IEC 62386-207). Shown only for a device whose declared
@@ -257,10 +263,11 @@ input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: c
          this gear means, scenes and power-on level included. The note says so
          where the operator is about to commit, not in a tooltip. -->
     <div class="card">
-      <header><h3>LED driver</h3><span class="badge">DT6</span><button class="act">Write changes</button></header>
+      <header><h3>LED driver</h3><span class="badge">DT6</span></header>
       <div class="attr"><span class="k">Dimming curve</span><span class="v"><select class="sel attr-enum"><option selected>0 &mdash; standard logarithmic</option><option>1 &mdash; linear</option></select></span><span class="src readback"><span class="dot"></span>readback · 12 s</span><span class="note">changes what every stored level means, scenes included</span></div>
       <div class="attr"><span class="k">Gear type</span><span class="v plain">0x01</span><span class="src readback"><span class="dot"></span>readback · 2 h</span></div>
       <div class="attr"><span class="k">Fast fade time</span><span class="v plain">0</span><span class="src readback"><span class="dot"></span>readback · 2 h</span></div>
+      <div class="foot"><span class="footacts"><button class="btn ghost" disabled>Discard</button><button class="btn primary" disabled>Apply</button></span></div>
     </div>
 
     <!-- The same card after a write. `written` provenance is the whole point:
@@ -268,10 +275,11 @@ input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: c
          leaves the row on `readback` and the operator can see that the write
          did not land, instead of being told it did. -->
     <div class="card">
-      <header><h3>LED driver</h3><span class="badge declared">DT6</span><button class="act">Write changes</button></header>
+      <header><h3>LED driver</h3><span class="badge declared">DT6</span></header>
       <div class="attr"><span class="k">Dimming curve</span><span class="v"><select class="sel attr-enum"><option>0 &mdash; standard logarithmic</option><option selected>1 &mdash; linear</option></select></span><span class="src written"><span class="dot"></span>written · 3 s</span></div>
       <div class="attr"><span class="k">Gear type</span><span class="v plain">0x01</span><span class="src readback"><span class="dot"></span>readback · 2 h</span></div>
       <div class="attr"><span class="k">Fast fade time</span><span class="v plain">0</span><span class="src readback"><span class="dot"></span>readback · 2 h</span></div>
+      <div class="foot"><span class="footacts"><button class="btn ghost" disabled>Discard</button><button class="btn primary" disabled>Apply</button></span></div>
     </div>
 
     <!-- DT8 colour engine. Shown only for a DT8 device.

@@ -192,7 +192,7 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 16p
 </head>
 <body>
 <div class="page rooms">
-<div class="head"><h1>Rooms</h1><span class="spacer"></span><button class="btn">Add room</button><button class="btn ghost" disabled>Cancel</button><button class="btn primary" disabled>Save</button></div>
+<div class="head"><h1>Rooms</h1><span class="spacer"></span><button class="btn">Add room</button><button class="btn ghost" disabled>Discard</button><button class="btn primary" disabled>Save</button></div>
 <div class="ptabs"><a class="ptab" href="#rooms" aria-current="page">Rooms</a><a class="ptab" href="#masters">Master switches</a></div>
 <div class="ptabline"></div>
 <div class="cols nightly"><section class="card"><div class="nowbox"><b>Usual light</b><span>The night waits for the last lamp to go off after 21:30. Lit: зал, 2 lights.</span><button class="btn sm">Begin the night now</button></div></section>
@@ -263,7 +263,7 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 16p
 
   <div class="state-label"><span>No rooms yet</span><span class="ln"></span></div>
   <!-- The night has nothing to choose between yet, so its panel is not shown. -->
-<div class="head"><h1>Rooms</h1><span class="spacer"></span><button class="btn">Add room</button><button class="btn ghost" disabled>Cancel</button><button class="btn primary" disabled>Save</button></div>
+<div class="head"><h1>Rooms</h1><span class="spacer"></span><button class="btn">Add room</button><button class="btn ghost" disabled>Discard</button><button class="btn primary" disabled>Save</button></div>
 <div class="card"><div class="empty"><b>No rooms yet</b>A room keeps two brightnesses for each of its lights: the usual one and the one for the night.<br>It starts with its name; the lights and the keys are added on its page.<br><button class="btn primary">Add room</button></div></div>
 
   <div class="state-label"><span>Adding a room</span><span class="ln"></span></div>
@@ -277,7 +277,7 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 16p
   <!-- The table is written room by room. A room that did not get through keeps its
        draft and says why; Save sends only what is left. The button by its name
        drops the draft of that room alone. -->
-<div class="head"><h1>Rooms</h1><span class="spacer"></span><span class="lost">Not saved</span><button class="btn">Add room</button><button class="btn ghost">Cancel</button><button class="btn primary">Save</button></div>
+<div class="head"><h1>Rooms</h1><span class="spacer"></span><span class="lost">Not saved</span><button class="btn">Add room</button><button class="btn ghost">Discard</button><button class="btn primary">Save</button></div>
 <div class="roomstrip err" role="alert"><b>1 of 2 rooms not saved</b><span>кухня: the controller could not write it to flash. The table it had before is in force. <button class="btn sm ghost">Show what the controller holds</button></span><span class="spacer"></span><button class="btn sm">Save again</button></div>
 <div class="card rtw"><table class="rt"><colgroup><col style="width:32%"><col style="width:34%"><col style="width:34%"></colgroup><thead><tr><th scope="col">Light</th><th scope="col">Usual <span class="now">now</span></th><th scope="col">Night</th></tr></thead>
 <tbody><tr class="rr"><th scope="rowgroup"><a href="#room">зал</a></th><td></td><td><span class="edit"><span class="spacer"></span><a class="btn sm" href="#room" aria-label="Edit зал">Edit</a></span></td></tr>

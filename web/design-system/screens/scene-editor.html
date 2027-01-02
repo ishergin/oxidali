@@ -213,14 +213,12 @@ input.num { width: 64px; text-align: right; }
 .chip.spin .dot, .chip.run .dot { animation: pulse 1.2s ease-in-out infinite; }
 @keyframes pulse { 50% { opacity: .25; } }
 
-.btn.apply { background: var(--accent); border-color: var(--accent); color: var(--accent-contrast); font-weight: 600; padding: 7px 18px; }
-.btn.discard { color: var(--text-muted); }
-.applybar { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%);
-  display: flex; align-items: center; gap: 14px; background: var(--overlay);
-  border: 1px solid var(--border-strong); border-radius: 12px; padding: 10px 14px;
-  box-shadow: var(--shadow); z-index: 40; }
-.applybar .txt { font-size: 13px; }
-.applybar .txt b { color: var(--text); }
+.footer-bar { position: sticky; bottom: 0; display: flex; align-items: center; gap: 10px; padding: 11px 15px;
+  background: var(--overlay); border: 1px solid var(--border-strong); border-radius: var(--radius);
+  box-shadow: var(--shadow); z-index: 30; }
+.footer-bar .n { font-size: 12px; color: var(--text-muted); min-width: 0; }
+.footer-bar .n b { color: var(--text); }
+.footacts { display: flex; gap: 8px; margin-left: auto; }
 
 /* A demo of a state with no place in the screen above gets its own heading. */
 .state-label { display: flex; align-items: center; gap: 8px; margin: 36px 0 14px; }
@@ -240,6 +238,8 @@ input.num { width: 64px; text-align: right; }
 .bar .fill { height: 100%; width: 54%; background: var(--info); border-radius: 2px; }
 .bar.indet .fill { width: 30%; animation: slide 1.4s ease-in-out infinite; }
 @keyframes slide { 0% { transform: translateX(-100%); } 100% { transform: translateX(340%); } }
+.btn.ghost { border-color: var(--border); color: var(--text-muted); background: transparent; }
+.btn.primary { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 40%, transparent); color: var(--accent-strong); }
 </style>
 </head>
 <body>
@@ -405,11 +405,7 @@ input.num { width: 64px; text-align: right; }
        edited row — and Discard clears exactly what it counts. With none, it
        comes back only after an apply of the scene did not succeed, and offers
        only the apply (shown below). -->
-  <div class="applybar">
-    <span class="txt"><b>3 pending edits</b> in scene 2</span>
-    <button class="btn discard">Discard</button>
-    <button class="btn apply">Apply to bus</button>
-  </div>
+  <div class="footer-bar"><span class="n"><b>3 pending edits</b> in scene 2</span><span class="footacts"><button class="btn ghost">Discard</button><button class="btn primary">Apply</button></span></div>
   <!-- TWO numbers, never summed. This chip, under the matrix, is the GEAR's
        condition: rows whose desired != applied, healed only by an apply the
        gear confirms. It takes the warn tone that desired ≠ applied shares.
@@ -461,7 +457,7 @@ input.num { width: 64px; text-align: right; }
   <!--
     After an apply of this scene that did not succeed, the bar stays with no
     edits until an apply of it succeeds or the page reloads: it counts the bound
-    rows whose gear differs and offers only Apply to bus, which is how the
+    rows whose gear differs and offers only Apply, which is how the
     failed apply is retried. Here VL 01, which the apply failed, and VL 02, whose
     gear holds its clamped colour — a row Apply does not heal, since the gear
     keeps what it can. Only a failed apply brings the bar back: until the gear's
@@ -470,10 +466,7 @@ input.num { width: 64px; text-align: right; }
     otherwise keep reading as different. An unbound row never counts: it has no
     gear.
   -->
-  <div class="applybar" style="position: static; transform: none; display: inline-flex;">
-    <span class="txt"><b>2 rows</b> of scene 2 differ from the gear</span>
-    <button class="btn apply">Apply to bus</button>
-  </div>
+  <div class="footer-bar"><span class="n"><b>2 rows</b> of scene 2 differ from the gear</span><span class="footacts"><button class="btn primary">Apply</button></span></div>
 </div>
 </body>
 </html>

@@ -113,6 +113,7 @@ input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: c
   font-size: 12px; line-height: 1.5; color: var(--warn); }
 .hint { font-size: 11.5px; color: var(--text-faint); margin: 10px 0 0; max-width: 74ch; }
 .hint b { color: var(--text-muted); font-weight: 550; }
+.btn.ghost { border-color: var(--border); color: var(--text-muted); background: transparent; }
 </style>
 </head>
 <body>
@@ -123,8 +124,8 @@ input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: c
     <h1>Time</h1>
     <span class="crumb">Settings</span>
     <span class="spacer"></span>
-    <button class="btn" disabled>Discard</button>
-    <button class="btn primary" disabled>Apply</button>
+    <button class="btn ghost" disabled>Discard</button>
+    <button class="btn primary" disabled>Save</button>
   </div>
   <p class="sub">The controller's wall clock and zone. HCL schedules and time-of-day rule conditions run only on an anchored clock, in local time of this zone.</p>
 
@@ -166,13 +167,13 @@ input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: c
 </div>
 
 <div class="page">
-  <div class="state-label"><span>Set manually — zone edited, Apply armed</span><span class="ln"></span></div>
+  <div class="state-label"><span>Set manually — zone edited, Save armed</span><span class="ln"></span></div>
   <div class="head">
     <h1>Time</h1>
     <span class="crumb">Settings</span>
     <span class="spacer"></span>
-    <button class="btn">Discard</button>
-    <button class="btn primary">Apply</button>
+    <button class="btn ghost">Discard</button>
+    <button class="btn primary">Save</button>
   </div>
   <p class="sub">The controller's wall clock and zone. HCL schedules and time-of-day rule conditions run only on an anchored clock, in local time of this zone.</p>
 
@@ -219,8 +220,8 @@ input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: c
     <h1>Time</h1>
     <span class="crumb">Settings</span>
     <span class="spacer"></span>
-    <button class="btn">Discard</button>
-    <button class="btn primary">Apply</button>
+    <button class="btn ghost">Discard</button>
+    <button class="btn primary">Save</button>
   </div>
   <p class="sub">The controller's wall clock and zone. HCL schedules and time-of-day rule conditions run only on an anchored clock, in local time of this zone.</p>
 

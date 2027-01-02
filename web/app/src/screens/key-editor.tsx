@@ -6,6 +6,7 @@ import { Notice } from '../components/notice'
 import { Chips } from '../components/chips'
 import { Clock, Num } from '../components/number-text'
 import { LevelField } from '../components/level-field'
+import { SaveFoot } from '../components/save-bar'
 import { Select } from '../components/select'
 import { Switch } from '../components/switch'
 import { ADAPTER, SCENE_COUNT } from '../format'
@@ -861,19 +862,11 @@ export function KeyEditor({
           </button>
         </Field>
       )}
-      <div class="foot">
+      <SaveFoot busy={busy} unsaved={unsaved} closed={locked || (!unsaved && debt === null) || problem !== null} discard={done} save={() => void save()}>
         {!alone && !unsaved && row?.action && row.room === null && row.master === null && <RuleTurn place={place} row={row} busy={busy || locked} run={run} />}
         {unsaved && <span class="lost">{problem ?? 'Not saved'}</span>}
         {debt && <span class="lost">{debt}</span>}
-        <span class="footacts">
-          <button class="btn ghost" disabled={busy || !unsaved} onClick={done}>
-            Cancel
-          </button>
-          <button class="btn primary" disabled={busy || locked || (!unsaved && debt === null) || problem !== null} onClick={() => void save()}>
-            {busy ? 'Saving…' : 'Save'}
-          </button>
-        </span>
-      </div>
+      </SaveFoot>
     </aside>
   )
 }

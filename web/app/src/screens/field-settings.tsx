@@ -1,8 +1,18 @@
 import { useEffect, useState } from 'preact/hooks'
+import { SaveActions } from '../components/save-bar'
 import { useSettingsDraft } from '../hooks'
 import { fieldsOnScreen } from './field-edits'
 import { SETTINGS_DRAFT, useLeaveGuard } from './leave-guard'
 import { applyDraft, editDraft, pendingFields, type FieldDraft, type SettingsSelection } from './settings-draft'
+
+interface SettingsActionsProps {
+  busy: boolean
+  dirty: number
+  discard: () => void
+  apply: () => void
+  blocked?: boolean
+  fields?: string
+}
 
 export function useFieldSettings<T extends object>(
   title: string,
@@ -37,26 +47,10 @@ export function useFieldSettings<T extends object>(
   return { shown, error, edit, leaveBar, actions: { busy, dirty, discard, apply } }
 }
 
-interface SettingsActionsProps {
-  busy: boolean
-  dirty: number
-  discard: () => void
-  apply: () => void
-  blocked?: boolean
-}
-
-export function SettingsActions({ busy, dirty, discard, apply, blocked }: SettingsActionsProps) {
-  const disabled = busy || !dirty
-  const label = dirty ? `Apply (${dirty})` : 'Apply'
+export function SettingsActions({ busy, dirty, discard, apply, blocked = false, fields }: SettingsActionsProps) {
   return (
-    <>
-      <span class="spacer" />
-      <button class="btn" disabled={disabled} onClick={discard}>
-        Discard
-      </button>
-      <button class="btn primary" disabled={disabled || blocked} onClick={apply} aria-live="polite">
-        {busy ? 'Applying…' : label}
-      </button>
-    </>
+    <span class="footacts">
+      <SaveActions busy={busy} unsaved={dirty > 0} closed={!dirty || blocked} count={dirty} why={dirty > 0 ? fields : undefined} discard={discard} save={apply} />
+    </span>
   )
 }

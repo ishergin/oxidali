@@ -4,6 +4,7 @@ import { api } from '../api/client'
 import type { ButtonMode, ButtonRecord, ButtonSettings, InputButton, InputDeviceDetail, OperationAccepted } from '../api/types'
 import { Chips } from '../components/chips'
 import { Notice } from '../components/notice'
+import { SaveFoot } from '../components/save-bar'
 import { TriSwitch } from '../components/switch'
 import { Card } from '../components/ui'
 import { ADAPTER, ago } from '../format'
@@ -148,17 +149,9 @@ function EditFoot({
   save: () => void
 }) {
   return (
-    <div class="foot">
+    <SaveFoot busy={busy} unsaved closed={blocked} word={draft.edits.port_mode === undefined ? 'Apply' : 'Change'} discard={cancel} save={save}>
       <span>{busy ? 'Writing to the button…' : unsavedButtonLine(draft)}</span>
-      <span class="footacts">
-        <button class="btn ghost" disabled={busy} onClick={cancel}>
-          Cancel
-        </button>
-        <button class="btn primary" disabled={busy || blocked} onClick={save}>
-          {draft.edits.port_mode === undefined ? 'Save' : 'Change'}
-        </button>
-      </span>
-    </div>
+    </SaveFoot>
   )
 }
 
@@ -386,17 +379,9 @@ function ModeChoice({
       {wanted && (
         <>
           <ModeCost short={short} instances={device.instances} held={held} mode={wanted} />
-          <div class="foot">
+          <SaveFoot busy={busy} unsaved closed={silent} word="Change" away="Cancel" discard={() => ask(null)} save={() => void change(wanted)}>
             <span>{busy ? 'Writing to the button…' : 'Not saved'}</span>
-            <span class="footacts">
-              <button class="btn ghost" disabled={busy} onClick={() => ask(null)}>
-                Cancel
-              </button>
-              <button class="btn primary" disabled={busy || silent} onClick={() => void change(wanted)}>
-                Change
-              </button>
-            </span>
-          </div>
+          </SaveFoot>
         </>
       )}
     </>

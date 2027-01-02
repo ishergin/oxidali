@@ -131,6 +131,7 @@ input.num:disabled, input.txt:disabled { color: var(--text-faint); background: t
 .warnbar { background: var(--warn-soft); border: 1px solid rgba(227,160,8,.35); border-radius: var(--radius-sm);
   padding: 9px 12px; font-size: 11.5px; color: var(--warn); margin: 0 0 14px; }
 .warnbar .mono { font-family: var(--mono); }
+.btn.ghost { border-color: var(--border); color: var(--text-muted); background: transparent; }
 </style>
 </head>
 <body>
@@ -143,8 +144,8 @@ input.num:disabled, input.txt:disabled { color: var(--text-faint); background: t
     <span class="crumb">Settings</span>
     <span class="spacer"></span>
     <span class="btnbar">
-      <button class="btn" disabled>Discard</button>
-      <button class="btn primary" disabled>Apply</button>
+      <button class="btn ghost" disabled>Discard</button>
+      <button class="btn primary" disabled>Save</button>
     </span>
   </div>
   <p class="sub">What a luminaire does when the bus falls silent or mains returns. These are the gear&rsquo;s own NVM variables, not settings of ours.</p>
@@ -214,8 +215,8 @@ input.num:disabled, input.txt:disabled { color: var(--text-faint); background: t
     <span class="crumb">Settings</span>
     <span class="spacer"></span>
     <span class="btnbar">
-      <button class="btn">Discard</button>
-      <button class="btn primary">Apply (1)</button>
+      <button class="btn ghost">Discard</button>
+      <button class="btn primary">Save (1)</button>
     </span>
   </div>
   <p class="sub">What a luminaire does when the bus falls silent or mains returns. These are the gear&rsquo;s own NVM variables, not settings of ours.</p>
@@ -251,7 +252,7 @@ input.num:disabled, input.txt:disabled { color: var(--text-faint); background: t
        registry record it names, so it moves with an address change and leaves
        with a forgotten device. An entry whose address holds no device is kept
        until the operator removes it, and says so rather than looking like a
-       named device. Apply re-reads the policy and sends only what the operator
+       named device. Save re-reads the policy and sends only what the operator
        changed against that read: a field left alone shows what the controller
        holds, and an exception edit is replayed as additions and removals on the
        list just read, sorted by address as the controller stores it. -->
@@ -305,8 +306,8 @@ input.num:disabled, input.txt:disabled { color: var(--text-faint); background: t
   <div class="head">
     <h1>Policies</h1>
     <span class="spacer"></span>
-    <button class="btn" disabled>Discard</button>
-    <button class="btn primary" disabled aria-live="polite">Applying…</button>
+    <button class="btn ghost" disabled>Discard</button>
+    <button class="btn primary" disabled aria-live="polite">Saving…</button>
   </div>
   <div class="state-label"><span>Writing the saved policy — new edits stay in the draft for the next write</span><span class="ln"></span></div>
   <div class="panel">

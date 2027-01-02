@@ -14,6 +14,7 @@ import {
 } from '../time-zone'
 import { errorMessage, notify } from '../toast'
 import { TEXT_DRAFT } from './draft-flow'
+import { SettingsActions } from './field-settings'
 import { SETTINGS_DRAFT } from './leave-guard'
 import { useDraft } from './use-draft'
 
@@ -85,17 +86,7 @@ export function SettingsTime() {
           The controller's wall clock and zone. HCL schedules and time-of-day rule conditions
           run only on an anchored clock, in local time of this zone.
         </span>
-        <span class="spacer" />
-        <button class="btn" disabled={busy || !isDirty} onClick={discard}>
-          Discard
-        </button>
-        <button
-          class="btn primary"
-          disabled={busy || !isDirty || zone.trim() === ''}
-          onClick={() => void save(() => write('Time zone', { timezone: zone.trim() }))}
-        >
-          Apply
-        </button>
+        <SettingsActions busy={busy} dirty={isDirty ? 1 : 0} blocked={zone.trim() === ''} discard={discard} apply={() => void save(() => write('Time zone', { timezone: zone.trim() }))} />
       </div>
 
       {!time.synced && (

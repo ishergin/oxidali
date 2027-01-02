@@ -140,6 +140,7 @@ td.mono { font-family: var(--mono); color: var(--text); }
    no separation. Must come after the shorthand: same specificity, and
    `margin: 0 0 14px` resets `margin-top`. */
 * + .warnbar { margin-top: 14px; }
+.btn.ghost { border-color: var(--border); color: var(--text-muted); background: transparent; }
 </style>
 </head>
 <body>
@@ -152,8 +153,8 @@ td.mono { font-family: var(--mono); color: var(--text); }
     <span class="crumb">Settings</span>
     <span class="spacer"></span>
     <span class="btnbar">
-      <button class="btn" disabled>Discard</button>
-      <button class="btn primary" disabled>Apply</button>
+      <button class="btn ghost" disabled>Discard</button>
+      <button class="btn primary" disabled>Save</button>
     </span>
   </div>
   <p class="sub">A second controller on this segment, silent while the first is alive. The wire decides which is which; the network never does.</p>
@@ -464,8 +465,8 @@ td.mono { font-family: var(--mono); color: var(--text); }
   <div class="head">
     <h1>Redundancy</h1>
     <span class="spacer"></span>
-    <button class="btn" disabled>Discard</button>
-    <button class="btn primary" disabled aria-live="polite">Applying…</button>
+    <button class="btn ghost" disabled>Discard</button>
+    <button class="btn primary" disabled aria-live="polite">Saving…</button>
   </div>
 </div>
 </body>

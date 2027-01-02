@@ -187,6 +187,10 @@ input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: c
 .attr ~ .hintbox { margin-top: 12px; }
 .crumbs { font-size: 12px; color: var(--text-faint); margin-bottom: 10px; }
 .crumbs a { color: var(--text-muted); text-decoration: none; }
+.footacts { display: flex; gap: 8px; margin-left: auto; }
+.card .foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 14px; font-size: 11.5px; color: var(--text-muted); }
+.card .foot > span:first-child:not(.footacts) { flex: 1 1 200px; min-width: 0; }
+.btn.primary { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 40%, transparent); color: var(--accent-strong); }
 </style>
 </head>
 <body>
@@ -298,15 +302,15 @@ input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: c
        because the bus command carries one.
 
        A field joins the draft at its first keystroke and the draft wins over
-       the poll. Write sends every field touched in this draft, with the dirty
+       the poll. Apply sends every field touched in this draft, with the dirty
        border, even one equal to the screen ("Power at minimum" below): after
        an outcome that is not known the screen may be stale, and a diff
        against it would silently drop a revert to the old value. An emptied
-       number blocks Write; an emptied text is sent empty. Discard drops the
+       number blocks Apply; an emptied text is sent empty. Discard drops the
        draft and closes the editor. -->
   <div class="grid">
     <div class="card" style="grid-column: span 2;">
-      <header><h3>Luminaire data</h3><span class="btns"><button class="btn sm ghost">Discard</button><button class="btn sm">Write</button></span></header>
+      <header><h3>Luminaire data</h3></header>
       <div class="attr"><span class="k">Manufactured (year)</span><span class="v"><input class="num" value="23"><span class="unit"></span></span><span class="src readback"><span class="dot"></span>readback · 4 m</span></div>
       <div class="attr"><span class="k">Manufactured (week)</span><span class="v"><input class="num" value=""><span class="unit"></span></span><span class="src readback"><span class="dot"></span>readback · 4 m</span></div>
       <div class="attr"><span class="k">Nominal input power</span><span class="v"><input class="num dirty" value="35"><span class="unit">W</span></span><span class="src readback"><span class="dot"></span>readback · 4 m</span></div>
@@ -315,36 +319,39 @@ input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: c
       <div class="attr"><span class="k">Light distribution type</span><span class="v"><input class="num" value="2"><span class="unit"></span></span><span class="src readback"><span class="dot"></span>readback · 4 m</span></div>
       <div class="attr text"><span class="k">Luminaire identification</span><span class="src readback"><span class="dot"></span>readback · 4 m</span><span class="v"><input class="txt dirty" value="DALI2RUST BENCH LUMINAIRE 0002"></span></div>
       <div class="attr text"><span class="k">Luminaire colour</span><span class="src readback"><span class="dot"></span>readback · 4 m</span><span class="v"><input class="txt" value="warm white"></span></div>
+      <div class="foot"><span class="footacts"><button class="btn ghost">Discard</button><button class="btn primary">Apply</button></span></div>
     </div>
 
-    <!-- A draft the client will not send: Write is disabled and each reason
+    <!-- A draft the client will not send: Apply is disabled and each reason
          is one line under the rows. -->
     <div class="card" style="grid-column: span 2;">
-      <header><h3>Luminaire data</h3><span class="btns"><button class="btn sm ghost">Discard</button><button class="btn sm" disabled>Write</button></span></header>
+      <header><h3>Luminaire data</h3></header>
       <div class="attr"><span class="k">Nominal minimum mains voltage</span><span class="v"><input class="num dirty" aria-invalid="true" value="8,5"><span class="unit">V</span></span><span class="src readback"><span class="dot"></span>readback · 4 m</span></div>
       <div class="attr text"><span class="k">Luminaire identification</span><span class="src readback"><span class="dot"></span>readback · 4 m</span><span class="v"><input class="txt dirty" value="DALI2RUST BENCH LUMINAIRE 0002"></span></div>
       <div class="attr text"><span class="k">Luminaire colour</span><span class="src readback"><span class="dot"></span>readback · 4 m</span><span class="v"><input class="txt dirty" value="neutral white"></span></div>
       <p class="hint">A number here is whole, non-negative and decimal.</p>
       <p class="hint">One text field per write: the controller takes one per request.</p>
+      <div class="foot"><span class="footacts"><button class="btn ghost">Discard</button><button class="btn primary" disabled>Apply</button></span></div>
     </div>
   </div>
 
   <div class="taglabel">Identity · Luminaire data — the write running</div>
-  <!-- Write is one PATCH on the app's generic operation path, the one every
+  <!-- Apply is one PATCH on the app's generic operation path, the one every
        202 screen uses: the operation toast carries its progress, and a run
        that stands down for an operator command is sent again up to three
        times, as everywhere. While that path runs, the inputs, Discard and
-       Write lock. When it returns, a success closes the editor at once, so the
+       Apply lock. When it returns, a success closes the editor at once, so the
        draft just written cannot be sent again; any other end unlocks the form.
        Either way the device is read again. Nothing outlives the request: no
        lock, no state per device, nothing outside the card; leaving the page
        drops the draft. -->
   <div class="grid">
     <div class="card" style="grid-column: span 2;">
-      <header><h3>Luminaire data</h3><span class="btns"><button class="btn sm ghost" disabled>Discard</button><button class="btn sm" disabled>Writing…</button></span></header>
+      <header><h3>Luminaire data</h3></header>
       <div class="attr"><span class="k">Nominal input power</span><span class="v"><input class="num dirty" value="35" disabled><span class="unit">W</span></span><span class="src readback"><span class="dot"></span>readback · 4 m</span></div>
       <div class="attr"><span class="k">Power at minimum</span><span class="v"><input class="num dirty" value="3" disabled><span class="unit">W</span></span><span class="src readback"><span class="dot"></span>readback · 4 m</span></div>
       <div class="attr text"><span class="k">Luminaire identification</span><span class="src readback"><span class="dot"></span>readback · 4 m</span><span class="v"><input class="txt dirty" value="DALI2RUST BENCH LUMINAIRE 0002" disabled></span></div>
+      <div class="foot"><span class="footacts"><button class="btn ghost" disabled>Discard</button><button class="btn primary" disabled>Applying…</button></span></div>
     </div>
   </div>
 
@@ -364,35 +371,39 @@ input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: c
 
        Anything whose end is not known — no answer, a 5xx such as 504, a follow
        that lost the operation or gave up, timed_out, cancelled, or a refusal
-       after an earlier attempt of the same Write was accepted — says so and
+       after an earlier attempt of the same Apply was accepted — says so and
        points at the read, in the warn hue because the gear may now differ from
        the screen. A write that stood down for an operator command says the
-       gear may hold part of it. Write stays allowed: the read is the operator's call, not a
+       gear may hold part of it. Apply stays allowed: the read is the operator's call, not a
        lock. The toast of such a run never says failed, so the two surfaces
        agree. -->
   <div class="grid">
     <div class="card" style="grid-column: span 2;">
-      <header><h3>Luminaire data</h3><span class="btns"><button class="btn sm ghost">Discard</button><button class="btn sm">Write</button></span></header>
+      <header><h3>Luminaire data</h3></header>
       <div class="attr"><span class="k">Nominal input power</span><span class="v"><input class="num dirty" value="35"><span class="unit">W</span></span><span class="src readback"><span class="dot"></span>readback · 4 m</span></div>
       <div class="err-box">409 conflict — bank1_not_read</div>
+      <div class="foot"><span class="footacts"><button class="btn ghost">Discard</button><button class="btn primary">Apply</button></span></div>
     </div>
 
     <div class="card" style="grid-column: span 2;">
-      <header><h3>Luminaire data</h3><span class="btns"><button class="btn sm ghost">Discard</button><button class="btn sm">Write</button></span></header>
+      <header><h3>Luminaire data</h3></header>
       <div class="attr"><span class="k">Nominal input power</span><span class="v"><input class="num dirty" value="35"><span class="unit">W</span></span><span class="src readback"><span class="dot"></span>readback · 4 m</span></div>
       <div class="err-box">verify_failed — nominal_input_power_w</div>
+      <div class="foot"><span class="footacts"><button class="btn ghost">Discard</button><button class="btn primary">Apply</button></span></div>
     </div>
 
     <div class="card" style="grid-column: span 2;">
-      <header><h3>Luminaire data</h3><span class="btns"><button class="btn sm ghost">Discard</button><button class="btn sm">Write</button></span></header>
+      <header><h3>Luminaire data</h3></header>
       <div class="attr"><span class="k">Nominal input power</span><span class="v"><input class="num dirty" value="35"><span class="unit">W</span></span><span class="src readback"><span class="dot"></span>readback · 4 m</span></div>
       <div class="err-box">verify_failed — the bank 1 lock byte did not read back as the write found it, and the fields may be held — read bank 1</div>
+      <div class="foot"><span class="footacts"><button class="btn ghost">Discard</button><button class="btn primary">Apply</button></span></div>
     </div>
 
     <div class="card" style="grid-column: span 2;">
-      <header><h3>Luminaire data</h3><span class="btns"><button class="btn sm ghost">Discard</button><button class="btn sm">Write</button></span></header>
+      <header><h3>Luminaire data</h3></header>
       <div class="attr"><span class="k">Nominal input power</span><span class="v"><input class="num dirty" value="35"><span class="unit">W</span></span><span class="src readback"><span class="dot"></span>readback · 4 m</span></div>
       <div class="hintbox">Outcome not known. Read bank 1 to see what the gear holds.</div>
+      <div class="foot"><span class="footacts"><button class="btn ghost">Discard</button><button class="btn primary">Apply</button></span></div>
     </div>
   </div>
 

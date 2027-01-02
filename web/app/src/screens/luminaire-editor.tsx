@@ -2,6 +2,7 @@ import { useState } from 'preact/hooks'
 import { api } from '../api/client'
 import type { LuminaireNumberKey, LuminaireTextKey, MemoryLuminaire } from '../api/types'
 import { Notice } from '../components/notice'
+import { SaveFoot } from '../components/save-bar'
 import { Card, Src } from '../components/ui'
 import { ADAPTER, lightDistributionLabel, pad2 } from '../format'
 import { failureOf, runOp } from '../toast'
@@ -73,31 +74,17 @@ export function LuminaireEditor({ lum, short, reload, onClose }: EditorProps) {
   const [outcome, setOutcome] = useState<WriteOutcome | null>(null)
   const [, leaveBar] = useLeaveGuard(isTouched(draft) ? 'A change to the luminaire data' : null, onClose)
   const write = () => void writeBank1(draft, { ...wireSteps(short), setBusy, setOutcome, reload, onClose })
-  const actions = <EditorActions busy={busy} writable={canWrite(draft)} onDiscard={onClose} onWrite={write} />
   return (
-    <Card title="Luminaire data" span2 action={actions}>
+    <Card title="Luminaire data" span2>
       <NumberInputRows lum={lum} draft={draft} busy={busy} setDraft={setDraft} />
       <TextInputRows lum={lum} draft={draft} busy={busy} setDraft={setDraft} />
       {draftNotes(draft).map((note) => (
         <p class="hint" key={note}>{note}</p>
       ))}
       {outcome && <OutcomeLine outcome={outcome} />}
+      {!leaveBar && <SaveFoot busy={busy} unsaved closed={!canWrite(draft)} word="Apply" discard={onClose} save={write} />}
       {leaveBar}
     </Card>
-  )
-}
-
-function EditorActions(props: { busy: boolean; writable: boolean; onDiscard: () => void; onWrite: () => void }) {
-  const { busy, writable, onDiscard, onWrite } = props
-  return (
-    <span class="btns">
-      <button class="btn sm ghost" disabled={busy} onClick={onDiscard}>
-        Discard
-      </button>
-      <button class="btn sm" disabled={busy || !writable} onClick={onWrite}>
-        {busy ? 'Writing…' : 'Write'}
-      </button>
-    </span>
   )
 }
 

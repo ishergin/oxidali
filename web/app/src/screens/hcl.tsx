@@ -17,6 +17,7 @@ import { Chips, ChipSet } from '../components/chips'
 import { Loaded } from '../components/loaded'
 import { Clock, NumberText } from '../components/number-text'
 import type { Choice } from '../components/options'
+import { SaveActions } from '../components/save-bar'
 import { Select } from '../components/select'
 import { Switch } from '../components/switch'
 import { Card, EditableText, useConfirmTap } from '../components/ui'
@@ -421,8 +422,7 @@ export function HclScheduleEditor({ id }: { id: string }) {
         <span class="spacer" />
         <button class={armed ? 'btn sure' : 'btn ghost'} disabled={busy}
           onClick={() => confirmTap('delete', () => void remove())}>{armed ? 'Sure?' : 'Delete'}</button>
-        <button class="btn" disabled={busy || !isDirty} onClick={discard}>Cancel</button>
-        <button class="btn primary" disabled={busy || !isDirty || problem !== null} title={problem ?? undefined} onClick={() => void save(write)}>Save</button>
+        <SaveActions busy={busy} unsaved={isDirty} closed={!isDirty || problem !== null} why={problem ?? undefined} discard={discard} save={() => void save(write)} />
       </div>
 
       <OverrideStrip override={data.override} busy={busy} onResume={() => void resume()} />

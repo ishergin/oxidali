@@ -119,18 +119,19 @@ input.num::placeholder, input.txt::placeholder { color: var(--text-faint); }
 .chip.muted { color: var(--text-faint); background: var(--raised); }
 .chip.info { color: var(--info); background: var(--info-soft); }
 .mono { font-family: var(--mono); font-size: 12px; }
+.btn.ghost { border-color: var(--border); color: var(--text-muted); background: transparent; }
 </style>
 </head>
 <body>
 
 <div class="page">
-  <div class="state-label"><span>Default — every switch on, nothing to apply</span><span class="ln"></span></div>
+  <div class="state-label"><span>Default — every switch on, nothing to save</span><span class="ln"></span></div>
   <div class="head">
     <h1>DALI</h1>
     <span class="sub">How this controller drives the bus. One record for the installation; a fixture that needs an exception carries it on its own device card.</span>
     <span class="spacer"></span>
-    <button class="btn" disabled>Discard</button>
-    <button class="btn primary" disabled>Apply</button>
+    <button class="btn ghost" disabled>Discard</button>
+    <button class="btn primary" disabled>Save</button>
   </div>
 
   <div class="card">
@@ -215,8 +216,8 @@ input.num::placeholder, input.txt::placeholder { color: var(--text-faint); }
     <h1>DALI</h1>
     <span class="sub">How this controller drives the bus. One record for the installation; a fixture that needs an exception carries it on its own device card.</span>
     <span class="spacer"></span>
-    <button class="btn">Discard</button>
-    <button class="btn primary">Apply (4)</button>
+    <button class="btn ghost">Discard</button>
+    <button class="btn primary">Save (4)</button>
   </div>
 
   <div class="card">
@@ -376,8 +377,8 @@ input.num::placeholder, input.txt::placeholder { color: var(--text-faint); }
   <div class="head">
     <h1>DALI</h1>
     <span class="spacer"></span>
-    <button class="btn" disabled>Discard</button>
-    <button class="btn primary" disabled aria-live="polite">Applying…</button>
+    <button class="btn ghost" disabled>Discard</button>
+    <button class="btn primary" disabled aria-live="polite">Saving…</button>
   </div>
 </div>
 

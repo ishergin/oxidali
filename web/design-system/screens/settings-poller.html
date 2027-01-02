@@ -118,6 +118,7 @@ input.num.wide { width: 96px; }
   background: var(--raised); color: var(--text); font-size: 12px; font-weight: 500; cursor: pointer; }
 .btn.primary { background: var(--accent-soft); border-color: rgba(240,180,41,.45); color: var(--accent-strong); }
 .btn:disabled { opacity: .4; cursor: default; }
+.btn.ghost { border-color: var(--border); color: var(--text-muted); background: transparent; }
 </style>
 </head>
 <body>
@@ -128,8 +129,8 @@ input.num.wide { width: 96px; }
     <h1>Poller</h1>
     <span class="crumb">Settings</span>
     <span class="spacer"></span>
-    <button class="btn" disabled>Discard</button>
-    <button class="btn primary" disabled>Apply</button>
+    <button class="btn ghost" disabled>Discard</button>
+    <button class="btn primary" disabled>Save</button>
   </div>
   <p class="sub">Background attribute reads that keep registry runtime state fresh without manual requests.</p>
 
@@ -174,13 +175,13 @@ input.num.wide { width: 96px; }
 </div>
 
 <div class="page">
-  <div class="state-label"><span>Three edits pending — pick at least one group to apply</span><span class="ln"></span></div>
+  <div class="state-label"><span>Three edits pending — pick at least one group to save</span><span class="ln"></span></div>
   <div class="head">
     <h1>Poller</h1>
     <span class="crumb">Settings</span>
     <span class="spacer"></span>
-    <button class="btn">Discard</button>
-    <button class="btn primary" disabled>Apply (3)</button>
+    <button class="btn ghost">Discard</button>
+    <button class="btn primary" disabled>Save (3)</button>
   </div>
   <p class="sub">Background attribute reads that keep registry runtime state fresh without manual requests.</p>
 
@@ -293,8 +294,8 @@ input.num.wide { width: 96px; }
   <div class="head">
     <h1>Poller</h1>
     <span class="spacer"></span>
-    <button class="btn" disabled>Discard</button>
-    <button class="btn primary" disabled aria-live="polite">Applying…</button>
+    <button class="btn ghost" disabled>Discard</button>
+    <button class="btn primary" disabled aria-live="polite">Saving…</button>
   </div>
 </div>
 

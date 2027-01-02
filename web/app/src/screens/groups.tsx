@@ -2,13 +2,14 @@ import { useState } from 'preact/hooks'
 import { api } from '../api/client'
 import type { GroupMembershipMatrix, HaDevice } from '../api/types'
 import { Loaded } from '../components/loaded'
+import { ApplyBar } from '../components/save-bar'
 import { Switch } from '../components/switch'
 import { Chip, EditableName, MatrixCell } from '../components/ui'
 import { ADAPTER, GROUP_COUNT, pad2 } from '../format'
 import { statusOnly } from '../cluster-feed'
 import { useLive } from '../hooks'
 import { errorMessage, mutate, notify, saveThenApply, trackOp } from '../toast'
-import { applyBar, boundLamps } from './apply-bar'
+import { applyBar, barCount, boundLamps, differ } from './apply-bar'
 import { entryDraft } from './draft-flow'
 import { HaDeviceChoice, useClusterDevice } from './ha-device'
 import { haDeviceReason, haDeviceShown } from './ha-device-view'
@@ -424,31 +425,9 @@ export function Groups() {
 
       {leaveBar}
       {bar && !leaveBar && (
-        <div class="applybar">
-          {bar.kind === 'edits' ? (
-            <span class="txt">
-              <b>
-                {bar.count} pending edit{bar.count === 1 ? '' : 's'}
-              </b>{' '}
-              — {localAdd} add · {localRm} remove
-            </span>
-          ) : (
-            <span class="txt">
-              <b>
-                {bar.count} row{bar.count === 1 ? '' : 's'}
-              </b>{' '}
-              {bar.count === 1 ? 'differs' : 'differ'} from the gear
-            </span>
-          )}
-          {bar.kind === 'edits' && (
-            <button class="btn discard" onClick={discard} disabled={busy}>
-              Discard
-            </button>
-          )}
-          <button class="btn apply" onClick={() => void save(write)} disabled={busy}>
-            Apply to bus
-          </button>
-        </div>
+        <ApplyBar busy={busy} unsaved discard={bar.kind === 'edits' ? discard : undefined} save={() => void save(write)}>
+          <b>{barCount(bar)}</b> {bar.kind === 'edits' ? `— ${localAdd} add · ${localRm} remove` : `${differ(bar.count)} from the gear`}
+        </ApplyBar>
       )}
     </Loaded>
   )

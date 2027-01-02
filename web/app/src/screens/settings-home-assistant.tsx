@@ -1,3 +1,4 @@
+import type { ComponentChildren } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
 import { api, controllerRole } from '../api/client'
 import type { ClusterOwn, HomeAssistantSettings } from '../api/types'
@@ -12,8 +13,9 @@ import { ADAPTER, opEnd } from '../format'
 import { useSettingsDraft } from '../hooks'
 import { notify, notifyNotKnown, notifyStartFailure, trackOp } from '../toast'
 import { PORTS, typedNumber } from '../typed'
-import { ApplyBar, Dim, StandbyBanner, VerdictChip, usePeerUrl } from './cluster-shared'
+import { Dim, StandbyBanner, VerdictChip, usePeerUrl } from './cluster-shared'
 import { sendFieldsOnFreshRead, withoutSent } from './field-edits'
+import { SettingsActions } from './field-settings'
 import { HaDeviceChoice } from './ha-device'
 import { SETTINGS_DRAFT, useLeaveGuard } from './leave-guard'
 import {
@@ -174,7 +176,7 @@ async function republish(withBusy: (fn: () => Promise<void>) => Promise<void>) {
   })
 }
 
-function HaHead() {
+function HaHead({ children }: { children: ComponentChildren }) {
   return (
     <div class="head">
       <h1>Home Assistant</h1>
@@ -182,6 +184,7 @@ function HaHead() {
         The controller publishes itself over MQTT and Home Assistant discovers it. Nothing
         is announced while this is off.
       </span>
+      {children}
     </div>
   )
 }
@@ -194,8 +197,8 @@ export function SettingsHomeAssistant() {
   const { edits, edit, sendEdits, discard } = useHaEdits(data, standby, busy, clusterOff)
   const peerUrl = usePeerUrl(standby)
   const patch = data ? haPatch(edits, data, standby) : {}
-  const dirty = Object.keys(patch).length > 0
-  const [, leaveBar] = useLeaveGuard(dirty ? SETTINGS_DRAFT : null, discard)
+  const dirty = Object.keys(patch).length
+  const [, leaveBar] = useLeaveGuard(dirty > 0 ? SETTINGS_DRAFT : null, discard)
   if (!data) return <Loaded what="the Home Assistant settings" data={data} error={error} />
   const s = haShown(edits, data, standby)
   const idBad = !TOPIC_SAFE.test(s.controller_id) || s.controller_id.length > MAX_CONTROLLER_ID
@@ -203,7 +206,11 @@ export function SettingsHomeAssistant() {
 
   return (
     <Loaded what="the Home Assistant settings" data={data} error={error}>
-      <HaHead />
+      <HaHead>
+        {!standby && (
+          <SettingsActions busy={busy} dirty={dirty} blocked={idBad} fields={haUnsavedLine(patch)} discard={discard} apply={() => void save('Home Assistant', sendEdits)} />
+        )}
+      </HaHead>
       {standby && <StandbyBanner peerUrl={peerUrl}>{STANDBY_TEXT}</StandbyBanner>}
       <Dim on={standby}>
         <Integration {...form} data={data} />
@@ -213,16 +220,6 @@ export function SettingsHomeAssistant() {
         <Publishing {...form} busy={busy} enabled={data.enabled} withBusy={withBusy} />
       </Dim>
       {leaveBar}
-      {!standby && !leaveBar && (
-        <ApplyBar
-          line={haUnsavedLine(patch)}
-          dirty={dirty}
-          busy={busy}
-          blocked={idBad}
-          onDiscard={discard}
-          onApply={() => void save('Home Assistant', sendEdits)}
-        />
-      )}
     </Loaded>
   )
 }

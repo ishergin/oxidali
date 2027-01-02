@@ -1,3 +1,4 @@
+import type { ComponentChildren } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
 import { ApiError, api } from '../api/client'
 import type { ClusterInfo, ClusterNode, ClusterOwn, ClusterSettings, ClusterStatus } from '../api/types'
@@ -13,7 +14,7 @@ import { Switch } from '../components/switch'
 import { type SettingsDraft, useSettingsDraft, useTick } from '../hooks'
 import { errorMessage, notify } from '../toast'
 import { PORTS, typedNumber } from '../typed'
-import { ApplyBar, Dim, StandbyBanner, VerdictChip, refusalFrom, usePeerUrl } from './cluster-shared'
+import { Dim, StandbyBanner, VerdictChip, refusalFrom, usePeerUrl } from './cluster-shared'
 import {
   BLOCK_HINT,
   FOREIGN_HOLD,
@@ -48,6 +49,7 @@ import {
   wireOptions,
 } from './cluster-view'
 import { fieldPatch, withoutSent } from './field-edits'
+import { SettingsActions } from './field-settings'
 import { SETTINGS_DRAFT, useLeaveGuard } from './leave-guard'
 import { applyDraft } from './settings-draft'
 import { ownPublisherLine } from './home-assistant-view'
@@ -530,7 +532,7 @@ function useClusterDraft(
   return { draft, edit, discard: () => setDraft(NO_DRAFT), apply }
 }
 
-function ClusterHead() {
+function ClusterHead({ children }: { children: ComponentChildren }) {
   return (
     <div class="head">
       <h1>Cluster</h1>
@@ -538,6 +540,7 @@ function ClusterHead() {
         Up to eight controllers in one Ethernet segment act as one lighting system. Channels and
         scenes of the cluster live under Control; this page holds this node's own parameters.
       </span>
+      {children}
     </div>
   )
 }
@@ -552,8 +555,8 @@ export function SettingsCluster() {
   const { draft, edit, discard, apply } = useClusterDraft(data, busy, save)
   const peerUrl = usePeerUrl(data?.read_only ?? false)
   const patch = data && draft.edits && !data.read_only ? fieldPatch(draft.edits, data) : {}
-  const dirty = Object.keys(patch).length > 0
-  const [, leaveBar] = useLeaveGuard(dirty ? SETTINGS_DRAFT : null, discard)
+  const dirty = Object.keys(patch).length
+  const [, leaveBar] = useLeaveGuard(dirty > 0 ? SETTINGS_DRAFT : null, discard)
   if (!data) return <Loaded what="the cluster settings" data={data} error={error} />
   const readOnly = data.read_only
   const status = read?.status ?? null
@@ -562,11 +565,13 @@ export function SettingsCluster() {
 
   return (
     <Loaded what="the cluster settings" data={data} error={error}>
-      <ClusterHead />
+      <ClusterHead>
+        {!readOnly && <SettingsActions busy={busy} dirty={dirty} fields={unsavedLine(patch)} discard={discard} apply={apply} />}
+      </ClusterHead>
       {readOnly && <StandbyBanner peerUrl={peerUrl}>{STANDBY_TEXT}</StandbyBanner>}
       {refusal && (
         <Notice tone="error">
-          Not applied: {refusal.text}
+          Not saved: {refusal.text}
         </Notice>
       )}
       <Dim on={readOnly}>
@@ -580,15 +585,6 @@ export function SettingsCluster() {
         <DaliBus {...props} status={status} stored={data.wire_protection} />
       </Dim>
       {leaveBar}
-      {!readOnly && !leaveBar && (
-        <ApplyBar
-          line={unsavedLine(patch)}
-          dirty={dirty}
-          busy={busy}
-          onDiscard={discard}
-          onApply={apply}
-        />
-      )}
     </Loaded>
   )
 }

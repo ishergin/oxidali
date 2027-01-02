@@ -210,7 +210,7 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 16p
 <body>
 <div class="page rooms">
 <div class="crumbs"><a href="#rooms">Rooms</a> / зал</div>
-<div class="head"><input class="h1-edit" value="зал" aria-label="Name of the room"><span class="rowhint">usual light, 2 lit</span><span class="spacer"></span><button class="btn ghost">Delete room</button><button class="btn ghost" disabled>Cancel</button><button class="btn primary" disabled>Save</button></div>
+<div class="head"><input class="h1-edit" value="зал" aria-label="Name of the room"><span class="rowhint">usual light, 2 lit</span><span class="spacer"></span><button class="btn ghost">Delete room</button><button class="btn ghost" disabled>Discard</button><button class="btn primary" disabled>Save</button></div>
 <section class="card"><header><h3>Lights</h3><span class="spacer"></span><label class="lab">Pause between lights <input class="num" value="0" aria-label="Pause between lights, seconds"> s</label><label class="lab">On from the top, off <select class="sel" aria-label="Order of switching off"><option selected>from the bottom</option><option>from the top too</option></select></label><button class="btn sm" aria-expanded="false">Add light</button></header>
 <div class="rtw"><table class="rt"><colgroup><col style="width:84px"><col><col style="width:26%"><col style="width:26%"><col style="width:136px"><col style="width:48px"></colgroup><thead><tr><th scope="col">Order</th><th scope="col">Light</th><th scope="col">Usual <span class="now">now</span></th><th scope="col">Night</th><th scope="col">Pause to next</th><th scope="col"><span class="vh">Take out</span></th></tr></thead><tbody>
 <tr><td class="o"><span class="ord"><button class="btn sm ghost" aria-label="Move люстра up" disabled>&#8593;</button><button class="btn sm ghost" aria-label="Move люстра down">&#8595;</button></span></td><th scope="row"><span class="lamp on">люстра<span class="vh">, on</span></span><button class="off0 co" aria-expanded="false" aria-label="люстра comes on with this room, change">with this room</button></th><td data-c="Usual"><span class="roomlvl"><input type="range" min="0" max="254" value="200" style="--p:78.7%" aria-label="люстра, usual"><input class="num" type="number" min="0" max="254" value="200" aria-label="люстра, usual, 0 to 254"><span class="unit">23 %</span></span></td><td data-c="Night"><button class="off0" aria-label="люстра, night: stays off, change">stays off</button></td><td data-c="Pause to the next"><span class="pz"><input class="num" value="0.5" placeholder="0" aria-label="Pause between люстра and the next light, seconds; empty is the common one"><span class="unit">s</span></span></td><td class="last"><button class="x" aria-label="Take люстра out of the room">&times;</button></td></tr>
@@ -283,7 +283,7 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 16p
   <!-- The controller refuses the whole room and names the lamp and where it is. The
        draft stays, and the table it had before is in force. -->
 <div class="crumbs"><a href="#rooms">Rooms</a> / зал</div>
-<div class="head"><input class="h1-edit" value="зал" aria-label="Name of the room"><span class="rowhint">usual light</span><span class="spacer"></span><span class="lost">Not saved</span><button class="btn ghost">Delete room</button><button class="btn ghost">Cancel</button><button class="btn primary">Save</button></div>
+<div class="head"><input class="h1-edit" value="зал" aria-label="Name of the room"><span class="rowhint">usual light</span><span class="spacer"></span><span class="lost">Not saved</span><button class="btn ghost">Delete room</button><button class="btn ghost">Discard</button><button class="btn primary">Save</button></div>
 <div class="roomstrip err" role="alert"><b>Not saved</b><span>Group 6, витрина, holds the lamp стол, and стол stands in <a href="#room">кухня</a>. A lamp stands in one room.</span><span class="spacer"></span><button class="btn sm ghost">Show what the controller holds</button></div>
 
   <div class="state-label"><span>No lights yet</span><span class="ln"></span></div>
@@ -291,7 +291,7 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 16p
        is a light that comes on; a room emptied later keeps its keys, they do nothing,
        and the page says so. -->
 <div class="crumbs"><a href="#rooms">Rooms</a> / балкон</div>
-<div class="head"><input class="h1-edit" value="балкон" aria-label="Name of the room"><span class="rowhint">no lights</span><span class="spacer"></span><button class="btn ghost">Delete room</button><button class="btn ghost" disabled>Cancel</button><button class="btn primary" disabled>Save</button></div>
+<div class="head"><input class="h1-edit" value="балкон" aria-label="Name of the room"><span class="rowhint">no lights</span><span class="spacer"></span><button class="btn ghost">Delete room</button><button class="btn ghost" disabled>Discard</button><button class="btn primary" disabled>Save</button></div>
 <section class="card"><header><h3>Lights</h3></header><div class="empty"><b>No lights yet</b>Add a lamp, a DALI group or a cluster channel, and say how bright it comes on.<br>Its keys do nothing until then.<br><button class="btn primary">Add light</button></div></section>
 
   <div class="state-label"><span>Adding a key</span><span class="ln"></span></div>
@@ -420,7 +420,7 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 16p
   <!-- The second tap deletes. What changes for the people in the house is said before it:
        which keys go silent and that the lamps stay as they are. -->
 <div class="crumbs"><a href="#rooms">Rooms</a> / зал</div>
-<div class="head"><input class="h1-edit" value="зал" aria-label="Name of the room"><span class="rowhint">usual light, 2 lit</span><span class="spacer"></span><button class="btn sure">Sure?</button><button class="btn ghost" disabled>Cancel</button><button class="btn primary" disabled>Save</button></div>
+<div class="head"><input class="h1-edit" value="зал" aria-label="Name of the room"><span class="rowhint">usual light, 2 lit</span><span class="spacer"></span><button class="btn sure">Sure?</button><button class="btn ghost" disabled>Discard</button><button class="btn primary" disabled>Save</button></div>
 <div class="roomstrip"><b>3 keys will do nothing</b><span>зал, у двери, K1; зал, у дивана, K1 and K2. The buttons on the wall forget the room when they are written. The lamps stay as they are now.</span></div>
 </div>
 </body>

@@ -33,6 +33,7 @@ import { Loaded } from '../components/loaded'
 import { LampColour } from '../components/lamp-colour'
 import { NumberText } from '../components/number-text'
 import type { Choice, Option } from '../components/options'
+import { SaveFoot } from '../components/save-bar'
 import { Select } from '../components/select'
 import { SwitchLine } from '../components/switch'
 import { ensureProductsLoaded, productName } from '../products'
@@ -544,7 +545,7 @@ export function DeviceDetail({ short, tab: rawTab }: { short: number; tab?: stri
     const known = WRITABLE_FIELDS.find((wf) => wf.field === field)
     return known ? heldBy(known) : ''
   }
-  const { edits, busy, change, save, leaveBar } = useDraft({
+  const { edits, isDirty, busy, change, discard, save, leaveBar } = useDraft({
     kind: ATTRIBUTE_EDITS,
     what: 'A change to this device',
     latest: [dev, attrData],
@@ -947,14 +948,7 @@ export function DeviceDetail({ short, tab: rawTab }: { short: number; tab?: stri
             />
           </Card>
         )}
-        <Card
-          title="Fading & arc levels"
-          action={
-            <button class="act" onClick={() => void save(write)} disabled={busy || changedFields.length === 0}>
-              Write changes{changedFields.length > 0 ? ` (${changedFields.length})` : ''}
-            </button>
-          }
-        >
+        <Card title="Fading & arc levels">
           {writableFields.map((wf) => {
             const { field, label, unit } = wf
             const ov = wf.current
@@ -1029,6 +1023,7 @@ export function DeviceDetail({ short, tab: rawTab }: { short: number; tab?: stri
             v={attrNum(attrs, 'common_102', 'physical_minimum') ?? '—'}
             ov={attrOf(attrs, 'common_102', 'physical_minimum')}
           />
+          <SaveFoot busy={busy} unsaved={isDirty} closed={changedFields.length === 0} word="Apply" count={changedFields.length} discard={discard} save={() => void save(write)} />
         </Card>
 
         {gearFeatures != null && (

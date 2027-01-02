@@ -21,6 +21,7 @@ import { BlindLevel, Chip, useConfirmTap } from '../components/ui'
 import type { WsEvent } from '../api/ws'
 import { Chips } from '../components/chips'
 import type { Choice } from '../components/options'
+import { ApplyBar } from '../components/save-bar'
 import { ADAPTER } from '../format'
 import { useLive } from '../hooks'
 import { notify } from '../toast'
@@ -851,7 +852,7 @@ function EmptyRecords({ kind }: { kind: Kind }) {
   )
 }
 
-function ApplyBar({ draft, busy, onDiscard, onApply }: {
+function DraftBar({ draft, busy, onDiscard, onApply }: {
   draft: Draft
   busy: boolean
   onDiscard: () => void
@@ -860,16 +861,9 @@ function ApplyBar({ draft, busy, onDiscard, onApply }: {
   const items = draftItems(draft)
   if (items.length === 0) return null
   return (
-    <div class="footer-bar">
-      <span class="n">{draftLine(items)}</span>
-      <span class="spacer" />
-      <button class="btn ghost" disabled={busy} onClick={onDiscard}>
-        Discard
-      </button>
-      <button class="btn primary" disabled={busy} onClick={onApply}>
-        Apply
-      </button>
-    </div>
+    <ApplyBar busy={busy} unsaved discard={onDiscard} save={onApply}>
+      {draftLine(items)}
+    </ApplyBar>
   )
 }
 
@@ -1130,7 +1124,7 @@ function Loaded(p: { ctx: Ctx; view: View; rd: ReturnType<typeof useRecordDraft>
       {(view === 'channel' || view === 'scene') && <RecordsCard ctx={ctx} />}
       {rd.leaveBar}
       {!ctx.readOnly && view !== 'lamps' && !rd.leaveBar && (
-        <ApplyBar draft={rd.draft} busy={rd.busy} onDiscard={rd.discard} onApply={() => void rd.apply()} />
+        <DraftBar draft={rd.draft} busy={rd.busy} onDiscard={rd.discard} onApply={() => void rd.apply()} />
       )}
     </Page>
   )

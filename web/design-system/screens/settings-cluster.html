@@ -157,13 +157,6 @@ input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: c
 /* The page is long, so the Apply bar stays at the foot of the view: it
    counts the unsaved fields and names them, so a forgotten edit three
    panels up is visible without scrolling back to it. */
-.footer-bar { position: sticky; bottom: 0; display: flex; align-items: center; gap: 10px; padding: 11px 15px;
-  background: var(--overlay); border: 1px solid var(--border-strong); border-radius: var(--radius);
-  box-shadow: var(--shadow); z-index: 30; }
-.footer-bar.idle { position: static; background: transparent; border-color: transparent; box-shadow: none; }
-.footer-bar .n { font-size: 12px; color: var(--text-muted); min-width: 0; }
-.footer-bar .n b { color: var(--text); font-weight: 600; }
-.footer-bar .spacer { flex: 1; }
 
 /* Standby: the same page, every control inert and dimmed, under a banner
    that says where the settings come from and where to change them. */
@@ -176,13 +169,14 @@ input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: c
   padding: 8px 11px; font-size: 12px; color: var(--err); margin: 0 0 10px; }
 .note { font-size: 11.5px; color: var(--text-faint); margin: 8px 0 0; line-height: 1.5; }
 .note b { color: var(--text-muted); font-weight: 600; }
+.spacer { flex: 1; }
 </style>
 </head>
 <body>
 
 <div class="page">
   <div class="state-label"><span>Cluster off — never configured</span><span class="ln"></span></div>
-  <div class="head"><h1>Cluster</h1></div>
+  <div class="head"><h1>Cluster</h1><span class="spacer"></span><button class="btn ghost" disabled>Discard</button><button class="btn primary" disabled>Save</button></div>
   <p class="sub">Up to eight controllers in one Ethernet segment act as one lighting system. Channels and scenes of the cluster live under Control; this page holds this node's own parameters.</p>
 
   <div class="panel">
@@ -199,12 +193,11 @@ input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: c
     <h2>Nodes heard</h2>
     <div class="none">Nothing is heard while the cluster is off.</div>
   </div>
-  <div class="footer-bar idle"><span class="n">No unsaved changes</span><span class="spacer"></span><button class="btn ghost" disabled>Discard</button><button class="btn primary" disabled>Apply</button></div>
 </div>
 
 <div class="page">
   <div class="state-label"><span>Running — nodes heard, the number fixed by records</span><span class="ln"></span></div>
-  <div class="head"><h1>Cluster</h1></div>
+  <div class="head"><h1>Cluster</h1><span class="spacer"></span><button class="btn ghost" disabled>Discard</button><button class="btn primary" disabled>Save</button></div>
   <p class="sub">Up to eight controllers in one Ethernet segment act as one lighting system. Channels and scenes of the cluster live under Control; this page holds this node's own parameters.</p>
 
   <div class="panel">
@@ -272,7 +265,6 @@ input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: c
     </div>
   </div>
 
-  <div class="footer-bar idle"><span class="n">No unsaved changes</span><span class="spacer"></span><button class="btn ghost" disabled>Discard</button><button class="btn primary" disabled>Apply</button></div>
   <p class="note"><b>Open</b> goes to that node's own web UI at its address. <b>Forget</b> appears only on a silent node: a node still heard would come back with its next pulse.</p>
 </div>
 
@@ -345,8 +337,9 @@ input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: c
 </div>
 
 <div class="page">
-  <div class="state-label"><span>Editing — Apply refused, the cause beside its field</span><span class="ln"></span></div>
-  <div class="errbar">Not applied: a cluster needs a name before it can be turned on.</div>
+  <div class="state-label"><span>Editing — Save refused, the cause beside its field</span><span class="ln"></span></div>
+  <div class="head"><h1>Cluster</h1><span class="spacer"></span><button class="btn ghost">Discard</button><button class="btn primary" title="2 unsaved changes · Enabled, Node number">Save (2)</button></div>
+  <div class="errbar">Not saved: a cluster needs a name before it can be turned on.</div>
   <div class="panel">
     <h2>This node</h2>
     <div class="body">
@@ -356,8 +349,7 @@ input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: c
       <div class="srow"><div class="lbl"><div class="n">Port</div><div class="d">UDP, 1–65535, the same on every node.</div></div><div class="ctl"><input class="num wide" value="47810"></div></div>
     </div>
   </div>
-  <div class="footer-bar"><span class="n"><b>2</b> unsaved changes · Enabled, Node number</span><span class="spacer"></span><button class="btn ghost">Discard</button><button class="btn primary">Apply</button></div>
-  <p class="note">The draft survives the refusal; Discard puts the stored values back. The other causes land the same way: <b>wire_names_this_node</b> under the DALI bus select (“This node cannot name its own bus”), <b>wire_protection_required</b> under Loop protection, <b>cluster_node_number_pinned</b> under Node number. A refusal that names no field (a value out of range, a standby) stays in the bar above the panels.</p>
+  <p class="note">The draft survives the refusal; Discard puts the stored values back. The other causes land the same way: <b>wire_names_this_node</b> under the DALI bus select (“This node cannot name its own bus”), <b>wire_protection_required</b> under Loop protection, <b>cluster_node_number_pinned</b> under Node number. A refusal that names no field (a value out of range, a standby) is in the red line above the panels.</p>
 </div>
 
 <div class="page">
@@ -374,7 +366,7 @@ input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: c
       </div>
     </div>
   </div>
-  <p class="note">Nodes heard and the boards ignored stay readable; Forget is not offered here. The Apply bar is not shown.</p>
+  <p class="note">Nodes heard and the boards ignored stay readable; Forget is not offered here. Save and Discard are not shown.</p>
 </div>
 
 </body>

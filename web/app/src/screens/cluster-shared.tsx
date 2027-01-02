@@ -59,31 +59,3 @@ export function Dim({ on, children }: { on: boolean; children: ComponentChildren
   return on ? <div class="ro">{children}</div> : <>{children}</>
 }
 
-export function ApplyBar({
-  line,
-  dirty,
-  busy,
-  blocked = false,
-  onDiscard,
-  onApply,
-}: {
-  line: string
-  dirty: boolean
-  busy: boolean
-  blocked?: boolean
-  onDiscard: () => void
-  onApply: () => void
-}) {
-  return (
-    <div class={dirty ? 'footer-bar' : 'footer-bar idle'}>
-      <span class="n">{line}</span>
-      <span class="spacer" />
-      <button class="btn ghost" disabled={busy || !dirty} onClick={onDiscard}>
-        Discard
-      </button>
-      <button class="btn primary" disabled={busy || !dirty || blocked} onClick={onApply}>
-        Apply
-      </button>
-    </div>
-  )
-}

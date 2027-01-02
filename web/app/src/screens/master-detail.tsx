@@ -5,6 +5,7 @@ import type { MasterNight, MasterRow, MasterSwitch, MasterTarget } from '../api/
 import { useConfirmTap } from '../components/ui'
 import { Num } from '../components/number-text'
 import type { Option } from '../components/options'
+import { SaveActions } from '../components/save-bar'
 import { Select } from '../components/select'
 import { LEVEL_MAX, lightShare } from '../format'
 import { usePoll } from '../hooks'
@@ -364,12 +365,15 @@ export function MasterSwitchScreen({ id }: { id: number | null }) {
             {confirming === 'delete' ? 'Sure?' : 'Delete'}
           </button>
         )}
-        <button class="btn ghost" disabled={busy || (held !== null && !edit)} onClick={held === null && !edit ? () => nav('/master-switches') : drop}>
-          Cancel
-        </button>
-        <button class="btn primary" disabled={!edit || locked || problem !== null || (draft.rows.length === 0 && start.rows.length > 0) || (id === null && draft.rows.length === 0)} onClick={() => void save()}>
-          {held === null ? 'Add' : 'Save'}
-        </button>
+        <SaveActions
+          busy={busy}
+          unsaved={held === null || edit !== null}
+          closed={!edit || locked || problem !== null || (draft.rows.length === 0 && (start.rows.length > 0 || id === null))}
+          word={held === null ? 'Add' : 'Save'}
+          away={held === null ? 'Cancel' : 'Discard'}
+          discard={held === null && !edit ? () => nav('/master-switches') : drop}
+          save={() => void save()}
+        />
       </div>
       <TableNotes list={data} standby={standby} />
       {now && <ButtonsToWrite place={`master switch ${now.id}`} copies={copiesOfMasters([now])} wall={wall} locked={locked} changed={reread} />}

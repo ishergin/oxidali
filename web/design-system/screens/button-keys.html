@@ -266,7 +266,7 @@ td { padding: 8px 14px; border-bottom: 1px solid var(--border-soft); height: 40p
 <div class="attr kf"><span class="k">Without the controller<span class="rowhint">What the button does itself then.</span></span><span class="v"><button class="btn sm ghost ">The same</button>
 </span></div>
 <div class="foot"><button class="btn ghost">Turn into a rule…</button>
-<span class="lost" id="unsaved" hidden="">Not saved</span><span class="spacer"></span><button class="btn ghost">Cancel</button>
+<span class="lost" id="unsaved" hidden="">Not saved</span><span class="spacer"></span><button class="btn ghost">Discard</button>
 <button class="btn primary" id="save" disabled="">Save</button>
 </div>
 </aside>
@@ -322,7 +322,7 @@ td { padding: 8px 14px; border-bottom: 1px solid var(--border-soft); height: 40p
 </span></div>
 <div class="sent"><span>if it is on: 4 frames, about 130 ms</span><code><span>BF FE 3D</span><span>BF FE 3D</span><span>89 93</span><span>89 00</span></code></div>
 <div class="sent"><span>if it is off: 5 frames, about 160 ms</span><code><span>BF FE 3D</span><span>BF FE 3D</span><span>89 93</span><span>89 91</span><span>89 0A</span></code></div>
-<div class="foot"><span class="lost" id="unsaved" hidden="">Not saved</span><span class="spacer"></span><button class="btn ghost">Cancel</button>
+<div class="foot"><span class="lost" id="unsaved" hidden="">Not saved</span><span class="spacer"></span><button class="btn ghost">Discard</button>
 <button class="btn primary" id="save" disabled="">Save</button>
 </div>
 </aside>
@@ -364,7 +364,7 @@ td { padding: 8px 14px; border-bottom: 1px solid var(--border-soft); height: 40p
 <div class="attr kf"><span class="k">The key<span class="rowhint">Only on, in a lit room: every lamp goes back to its level in the table.</span></span><span class="v"><button class="selchip" aria-pressed="false">off if lit, on if dark</button><button class="selchip on" aria-pressed="true">only on</button><button class="selchip" aria-pressed="false">only off</button></span></div>
 <div class="attr kf"><span class="k">Light<span class="rowhint">Usual even at night always switches on.</span></span><span class="v"><button class="selchip on" aria-pressed="true">usual or night</button><button class="selchip" aria-pressed="false">usual even at night</button></span></div>
 <div class="attr kf"><span class="k">Without the controller<span class="rowhint">What the button does itself then. It holds 8 lights and reaches no cluster channel: подсветка is left out.</span></span><span class="v"><button class="btn sm ghost">The same, usual light, in one step</button></span></div>
-<div class="foot"><span class="spacer"></span><button class="btn ghost">Cancel</button>
+<div class="foot"><span class="spacer"></span><button class="btn ghost">Discard</button>
 <button class="btn primary" disabled="">Save</button>
 </div>
 </aside>
@@ -373,7 +373,7 @@ td { padding: 8px 14px; border-bottom: 1px solid var(--border-soft); height: 40p
 <div class="attr kf"><span class="k">Room<span class="rowhint">Its lit lamps. In the dark, those of the column in force, from the minimum.</span></span><span class="v"><select class="sel" aria-label="Room"><option selected="">зал</option><option>кухня</option><option>коридор</option><option>спальня</option></select></span></div>
 <div class="attr kf"><span class="k">How fast<span class="rowhint">The fade rate its lamps hold.</span></span><span class="v"><span>5.7 s from dim to full</span><a href="#room">зал</a></span></div>
 <div class="attr kf"><span class="k">Without the controller<span class="rowhint">What the button does itself then.</span></span><span class="v"><button class="btn sm ghost">The same, usual light</button></span></div>
-<div class="foot"><span class="spacer"></span><button class="btn ghost">Cancel</button>
+<div class="foot"><span class="spacer"></span><button class="btn ghost">Discard</button>
 <button class="btn primary" disabled="">Save</button>
 </div>
 </aside>
@@ -382,7 +382,7 @@ td { padding: 8px 14px; border-bottom: 1px solid var(--border-soft); height: 40p
 <div class="attr kf"><span class="k">Room<span class="rowhint">Its lit lamps, no lower than their minimum. Nothing goes out, and a dark room stays dark.</span></span><span class="v"><select class="sel" aria-label="Room"><option selected="">зал</option><option>кухня</option><option>коридор</option><option>спальня</option></select></span></div>
 <div class="attr kf"><span class="k">How fast<span class="rowhint">The fade rate its lamps hold.</span></span><span class="v"><span>5.7 s from dim to full</span><a href="#room">зал</a></span></div>
 <div class="attr kf"><span class="k">Without the controller<span class="rowhint">What the button does itself then.</span></span><span class="v"><button class="btn sm ghost">The same</button></span></div>
-<div class="foot"><span class="spacer"></span><button class="btn ghost">Cancel</button>
+<div class="foot"><span class="spacer"></span><button class="btn ghost">Discard</button>
 <button class="btn primary" disabled="">Save</button>
 </div>
 </aside>
@@ -390,7 +390,7 @@ td { padding: 8px 14px; border-bottom: 1px solid var(--border-soft); height: 40p
 <div class="attr kf"><span class="k">Action</span><span class="v"><select class="sel" aria-label="Action"><option value="none">Nothing</option><optgroup label="Room"><option value="room">Room light</option><option value="dimup">Dim up</option><option value="dimdown">Dim down</option><option value="dim">Dim, other way each time</option><option value="goodnight" selected="">Good night</option><option value="goodmorning">Good morning</option></optgroup><optgroup label="Several rooms"><option value="master">Master switch</option></optgroup><optgroup label="Actions"><option value="toggle">On / off</option><option value="level">On at a level</option><option value="off">Off</option><option value="scene">Scene</option><option value="cct">Colour temperature</option><option value="colour">Colour</option><option value="lamps-dimup">Dim up</option><option value="lamps-dimdown">Dim down</option><option value="lamps-dim">Dim, other way each time</option><option value="command">Commands…</option><option value="timer">On, then off by itself</option><option value="cycle">Next scene</option><option value="away">All off, leaving home</option></optgroup><optgroup label="Rules"><option value="own">Rule as text…</option></optgroup></select></span></div>
 <div class="attr kf"><span class="k">Where<span class="rowhint">Switches it off and begins the night there. Nightlights are left alone.</span></span><span class="v"><button class="selchip on" aria-pressed="true">the whole house</button><button class="selchip" aria-pressed="false">one room</button></span></div>
 <div class="attr kf"><span class="k">Without the controller<span class="rowhint">What the button does itself then, nightlights and lamps in no room too.</span></span><span class="v"><button class="btn sm ghost">Off, all lamps</button></span></div>
-<div class="foot"><span class="spacer"></span><button class="btn ghost">Cancel</button>
+<div class="foot"><span class="spacer"></span><button class="btn ghost">Discard</button>
 <button class="btn primary" disabled="">Save</button>
 </div>
 </aside>
@@ -406,7 +406,7 @@ td { padding: 8px 14px; border-bottom: 1px solid var(--border-soft); height: 40p
 <div class="attr kf"><span class="k">Master switch</span><span class="v"><select class="sel" aria-label="Master switch"><option>1 этаж</option><option>2 этаж</option><option selected="">весь дом</option></select></span></div>
 <div class="attr kf"><span class="k">The key<span class="rowhint">Puts its list out. Pressed again on the way, it changes nothing.</span></span><span class="v"><button class="selchip" aria-pressed="false">off if lit, on if dark</button><button class="selchip" aria-pressed="false">only on</button><button class="selchip on" aria-pressed="true">only off</button></span></div>
 <div class="attr kf"><span class="k">Without the controller<span class="rowhint">What the button does itself then: the first eight lights in one step, without pauses. It reaches no cluster channel.</span></span><span class="v"><button class="btn sm ghost">The same</button></span></div>
-<div class="foot"><span class="spacer"></span><button class="btn ghost" disabled="">Cancel</button>
+<div class="foot"><span class="spacer"></span><button class="btn ghost" disabled="">Discard</button>
 <button class="btn primary" disabled="">Save</button>
 </div>
 </aside></div>
@@ -421,7 +421,7 @@ td { padding: 8px 14px; border-bottom: 1px solid var(--border-soft); height: 40p
 <div class="attr kf"><span class="k">Lamps</span><span class="v"><span class="tg">торшер<button aria-label="Remove торшер">×</button>
 </span><select class="sel" aria-label="Add lamps"><option value="" selected="">+ add</option><optgroup label="Groups"><option value="g3">кухня</option><option value="g4">коридор</option><option value="g5">спальня</option></optgroup><optgroup label="Lamps"><option value="s1">люстра</option><option value="s8">стол</option><option value="s9">бра</option><option value="s3">ночник</option></optgroup><optgroup label="Everything"><option value="all">all lamps</option></optgroup></select></span></div>
 <div class="attr kf"><span class="k">Without the controller<span class="rowhint">What the button does itself then.</span></span><span class="v"><button class="btn sm ghost">The same</button></span></div>
-<div class="foot"><span class="spacer"></span><button class="btn ghost">Cancel</button>
+<div class="foot"><span class="spacer"></span><button class="btn ghost">Discard</button>
 <button class="btn primary" disabled="">Save</button>
 </div>
 </aside>
@@ -432,7 +432,7 @@ td { padding: 8px 14px; border-bottom: 1px solid var(--border-soft); height: 40p
 </span><select class="sel" aria-label="Add lamps"><option value="" selected="">+ add</option><optgroup label="Groups"><option value="g3">кухня</option><option value="g4">коридор</option><option value="g5">спальня</option></optgroup><optgroup label="Lamps"><option value="s1">люстра</option><option value="s8">стол</option><option value="s9">бра</option><option value="s3">ночник</option></optgroup><optgroup label="Everything"><option value="all">all lamps</option></optgroup></select></span></div>
 <div class="attr kf"><span class="k">DALI frames</span><span class="v"><button class="btn sm ghost" aria-expanded="false">Show</button>
 </span></div>
-<div class="foot"><span class="spacer"></span><button class="btn ghost">Cancel</button>
+<div class="foot"><span class="spacer"></span><button class="btn ghost">Discard</button>
 <button class="btn primary" disabled="">Save</button>
 </div>
 </aside>
@@ -478,7 +478,7 @@ td { padding: 8px 14px; border-bottom: 1px solid var(--border-soft); height: 40p
 </span></div>
 <div class="attr kf"><span class="k">DALI frames</span><span class="v"><button class="btn sm ghost" aria-expanded="false">Show</button>
 </span></div>
-<div class="foot"><span class="lost" id="unsaved" hidden="">Not saved</span><span class="spacer"></span><button class="btn ghost">Cancel</button>
+<div class="foot"><span class="lost" id="unsaved" hidden="">Not saved</span><span class="spacer"></span><button class="btn ghost">Discard</button>
 <button class="btn primary" id="save" disabled="">Save</button>
 </div>
 </aside>
@@ -491,7 +491,7 @@ td { padding: 8px 14px; border-bottom: 1px solid var(--border-soft); height: 40p
 <aside class="card"><header><h3 tabindex="-1">K3 · press</h3><span class="spacer"></span><span class="g" aria-hidden="true"><i></i></span></header>
 <div class="attr kf"><span class="k">Action<span class="rowhint">The button sends it itself, always.</span></span><span class="v"><select class="sel" aria-label="Action"><option value="none" selected="">Nothing</option><optgroup label="Actions"><option value="toggle">On / off</option><option value="level">On</option><option value="off">Off</option><option value="scene">Scene</option><option value="cct">Colour temperature</option><option value="colour">Colour</option><option value="command">Commands…</option></optgroup></select></span></div>
 <div class="hintbox">This is the last command of the button, and one that always acts itself needs at least one. Change it, give another key a command first, or choose another mode on <a href="#keys">Settings</a>.</div>
-<div class="foot"><span class="lost">The button needs at least one command.</span><span class="spacer"></span><button class="btn ghost">Cancel</button>
+<div class="foot"><span class="lost">The button needs at least one command.</span><span class="spacer"></span><button class="btn ghost">Discard</button>
 <button class="btn primary" disabled="">Save</button>
 </div>
 </aside>
@@ -508,7 +508,7 @@ td { padding: 8px 14px; border-bottom: 1px solid var(--border-soft); height: 40p
 </span></div>
 <div class="attr kf"><span class="k">DALI frames</span><span class="v"><button class="btn sm ghost" aria-expanded="false">Show</button>
 </span></div>
-<div class="foot"><span class="lost" id="unsaved" hidden="">Not saved</span><span class="spacer"></span><button class="btn ghost">Cancel</button>
+<div class="foot"><span class="lost" id="unsaved" hidden="">Not saved</span><span class="spacer"></span><button class="btn ghost">Discard</button>
 <button class="btn primary" id="save" disabled="">Save</button>
 </div>
 </aside>
@@ -535,7 +535,7 @@ td { padding: 8px 14px; border-bottom: 1px solid var(--border-soft); height: 40p
 <div class="attr kf"><span class="k">Without the controller<span class="rowhint">What the button does itself then.</span></span><span class="v"><button class="btn sm ghost ">The same</button>
 </span></div>
 <div class="foot"><button class="btn ghost">Turn into a rule…</button>
-<span class="lost" id="unsaved" hidden="">Not saved</span><span class="spacer"></span><button class="btn ghost">Cancel</button>
+<span class="lost" id="unsaved" hidden="">Not saved</span><span class="spacer"></span><button class="btn ghost">Discard</button>
 <button class="btn primary" id="save" disabled="">Save</button>
 </div>
 </aside>
@@ -550,7 +550,7 @@ td { padding: 8px 14px; border-bottom: 1px solid var(--border-soft); height: 40p
 <div class="attr kf"><span class="k">Lamps</span><span class="v"><span class="tg">all lamps<button aria-label="Remove all lamps">×</button></span><select class="sel" aria-label="Add lamps"><option>+ add</option></select></span></div>
 <div class="attr kf"><span class="k">Scene</span><span class="v"><select class="sel" aria-label="Scene"><option>вечер</option></select></span></div>
 <div class="attr kf"><span class="k">Without the controller<span class="rowhint">What the button does itself then.</span></span><span class="v"><button class="btn sm ghost">The same, once it is saved</button></span></div>
-<div class="foot"><span class="lost">Not saved</span><span class="spacer"></span><button class="btn ghost">Cancel</button>
+<div class="foot"><span class="lost">Not saved</span><span class="spacer"></span><button class="btn ghost">Discard</button>
 <button class="btn primary">Save</button>
 </div>
 </aside>
@@ -569,7 +569,7 @@ td { padding: 8px 14px; border-bottom: 1px solid var(--border-soft); height: 40p
 <div class="attr kf"><span class="k">Without the controller<span class="rowhint">What the button does itself then.</span></span><span class="v"><button class="btn sm ghost ">On / off, коридор</button>
 </span></div>
 <div class="foot"><button class="btn ghost">Turn into a rule…</button>
-<span class="lost" id="unsaved" hidden="">Not saved</span><span class="spacer"></span><button class="btn ghost">Cancel</button>
+<span class="lost" id="unsaved" hidden="">Not saved</span><span class="spacer"></span><button class="btn ghost">Discard</button>
 <button class="btn primary" id="save" disabled="">Save</button>
 </div>
 </aside>
@@ -594,7 +594,7 @@ td { padding: 8px 14px; border-bottom: 1px solid var(--border-soft); height: 40p
 <div class="attr kf"><span class="k">Repeat while held<span class="rowhint">The commands go again at every repeat of the hold, until the key is let go.</span></span><span class="v"><button class="switch on" role="switch" aria-checked="true" aria-label="Repeat while held"><span class="knob"></span></button></span></div>
 <div class="attr kf"><span class="k">DALI frames</span><span class="v"><button class="btn sm ghost" aria-expanded="false">Show</button>
 </span></div>
-<div class="foot"><span class="lost">Not saved</span><span class="spacer"></span><button class="btn ghost">Cancel</button>
+<div class="foot"><span class="lost">Not saved</span><span class="spacer"></span><button class="btn ghost">Discard</button>
 <button class="btn primary">Save</button>
 </div>
 </aside>
@@ -610,7 +610,7 @@ td { padding: 8px 14px; border-bottom: 1px solid var(--border-soft); height: 40p
 <div class="attr kf"><span class="k">Level</span><span class="v"><button class="selchip on" aria-pressed="true">Last level</button><button class="selchip" aria-pressed="false">Set level</button></span></div>
 <div class="attr kf"><span class="k">DALI frames</span><span class="v"><button class="btn sm ghost" aria-expanded="false">Show</button>
 </span></div>
-<div class="foot"><span class="lost">Not saved</span><span class="spacer"></span><button class="btn ghost">Cancel</button>
+<div class="foot"><span class="lost">Not saved</span><span class="spacer"></span><button class="btn ghost">Discard</button>
 <button class="btn primary">Save</button>
 </div>
 </aside>
@@ -636,7 +636,7 @@ td { padding: 8px 14px; border-bottom: 1px solid var(--border-soft); height: 40p
 <div class="attr kf"><span class="k">Action</span><span class="v"><select class="sel" aria-label="Action"><option>On / off</option></select></span></div>
 <div class="attr kf"><span class="k">Lamps</span><span class="v"><span class="tg">зал<button aria-label="Remove зал">×</button></span><select class="sel" aria-label="Add lamps"><option>+ add</option></select></span></div>
 <div class="attr kf"><span class="k">Without the controller<span class="rowhint">What the button does itself then.</span></span><span class="v"><button class="btn sm ghost">The same</button></span></div>
-<div class="foot"><span class="lost">Events are not set up. Save again.</span><span class="spacer"></span><button class="btn ghost" disabled>Cancel</button>
+<div class="foot"><span class="lost">Events are not set up. Save again.</span><span class="spacer"></span><button class="btn ghost" disabled>Discard</button>
 <button class="btn primary">Save</button>
 </div>
 </aside>
@@ -683,7 +683,7 @@ td { padding: 8px 14px; border-bottom: 1px solid var(--border-soft); height: 40p
 <div class="attr kf"><span class="k">Action</span><span class="v"><select class="sel" aria-label="Action"><option>On / off</option></select></span></div>
 <div class="attr kf"><span class="k">Lamps</span><span class="v"><span class="tg">зал<button aria-label="Remove зал">×</button></span><span class="tg">люстра<button aria-label="Remove люстра">×</button></span><select class="sel" aria-label="Add lamps"><option>+ add</option></select></span></div>
 <div class="attr kf"><span class="k">Without the controller<span class="rowhint">What the button does itself then.</span></span><span class="v"><button class="btn sm ghost">The same, once it is saved</button></span></div>
-<div class="foot"><span class="lost">Not saved</span><span class="spacer"></span><button class="btn ghost">Cancel</button>
+<div class="foot"><span class="lost">Not saved</span><span class="spacer"></span><button class="btn ghost">Discard</button>
 <button class="btn primary">Save</button>
 </div>
 </aside>
@@ -731,7 +731,7 @@ td { padding: 8px 14px; border-bottom: 1px solid var(--border-soft); height: 40p
 <button class="layout" aria-pressed="false"><span class="n">Up and down</span><span class="t">left keys: on and brighter, off and darker; right keys: a scene, all off</span></button>
 <button class="layout" aria-pressed="false"><span class="n">Same keys as «зал, у двери»</span><span class="t">its actions, without its rules</span></button>
 <button class="layout" aria-pressed="false"><span class="n">Instead of «гараж»</span><span class="t">it does not answer; this one takes its address, name, keys and rules</span></button>
-    <div class="foot"><span class="lost">Not saved</span><span class="spacer"></span><button class="btn ghost">Undo</button>
+    <div class="foot"><span class="lost">Not saved</span><span class="spacer"></span><button class="btn ghost">Discard</button>
 <button class="btn primary">Save</button>
 </div>
 </aside>
@@ -787,7 +787,7 @@ td { padding: 8px 14px; border-bottom: 1px solid var(--border-soft); height: 40p
 <div class="empty">A push that turns the knob is neither a press nor a hold.</div>
 <div class="attr kf"><span class="k">Without the controller<span class="rowhint">What the button does itself then.</span></span><span class="v"><button class="btn sm ghost ">The same</button>
 </span></div>
-<div class="foot"><span class="lost" id="unsaved" hidden="">Not saved</span><span class="spacer"></span><button class="btn ghost">Cancel</button>
+<div class="foot"><span class="lost" id="unsaved" hidden="">Not saved</span><span class="spacer"></span><button class="btn ghost">Discard</button>
 <button class="btn primary" id="save" disabled="">Save</button>
 </div>
 </aside>
@@ -845,7 +845,7 @@ td { padding: 8px 14px; border-bottom: 1px solid var(--border-soft); height: 40p
 <button class="selchip" aria-pressed="false">Set level</button>
 </span></div>
 <div class="foot"><button class="btn ghost">Turn into a rule…</button>
-<span class="lost" id="unsaved" hidden="">Not saved</span><span class="spacer"></span><button class="btn ghost">Cancel</button>
+<span class="lost" id="unsaved" hidden="">Not saved</span><span class="spacer"></span><button class="btn ghost">Discard</button>
 <button class="btn primary" id="save" disabled="">Save</button>
 </div>
 </aside>
