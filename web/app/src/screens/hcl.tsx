@@ -22,14 +22,10 @@ import { fieldDraft } from './draft-flow'
 import { fieldPatch, fieldsOnScreen } from './field-edits'
 import { type CurveVertex, cctSamples, curveLines, levelSamples } from './hcl-curve'
 import { onlyColourHere } from './hcl-row-view'
+import { hhmm, localNow, type LocalNow, MINUTES_PER_DAY, nextPointText, parseHhmm, WEEKDAY_LABEL, WEEKDAYS } from './hcl-when'
 import { useDraft } from './use-draft'
 
 const POLL_MS = 5000
-const WEEKDAYS: Weekday[] = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']
-const WEEKDAY_LABEL: Record<Weekday, string> = {
-  mon: 'Mo', tue: 'Tu', wed: 'We', thu: 'Th', fri: 'Fr', sat: 'Sa', sun: 'Su',
-}
-const MINUTES_PER_DAY = 1440
 const MAX_TARGETS = 16
 const MAX_POINTS = 24
 const SCHEDULE = fieldDraft<HclSchedule>()
@@ -39,42 +35,6 @@ const CURVE_TOP = 10
 const CURVE_BASE = 130
 const CCT_FLOOR_K = 2000
 const CCT_SPAN_K = 3000
-
-export function hhmm(minutes: number): string {
-  const m = ((minutes % MINUTES_PER_DAY) + MINUTES_PER_DAY) % MINUTES_PER_DAY
-  return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
-}
-
-function parseHhmm(raw: string, fallback: number): number {
-  const m = raw.match(/^(\d{1,2}):?(\d{2})$/)
-  if (!m) return clampInt(raw, 0, MINUTES_PER_DAY - 1, fallback)
-  const minutes = Number(m[1]) * 60 + Number(m[2])
-  return minutes >= 0 && minutes < MINUTES_PER_DAY ? minutes : fallback
-}
-
-export function describePoint(p: HclSchedulePoint): string {
-  const when =
-    p.time_ref === 'absolute'
-      ? hhmm(p.offset_minutes)
-      : `${p.time_ref} ${p.offset_minutes >= 0 ? '+' : '−'}${Math.abs(p.offset_minutes)}`
-  const level =
-    p.level_mode === 'absolute' ? String(p.level ?? 0)
-      : p.level_mode === 'last_active' ? 'last active'
-      : null
-  const cct = p.color_temperature_kelvin != null ? `${p.color_temperature_kelvin} K` : null
-  return [when, level, cct].filter(Boolean).join(' · ')
-}
-
-export function nextPoint(
-  points: HclSchedulePoint[],
-  nowMinutes: number | null,
-): HclSchedulePoint | null {
-  if (points.length === 0) return null
-  if (nowMinutes == null) return points[0]
-  const absolute = points.filter((p) => p.time_ref === 'absolute')
-  const upcoming = absolute.find((p) => p.offset_minutes > nowMinutes)
-  return upcoming ?? absolute[0] ?? points[0]
-}
 
 function targetSummary(targets: HclTarget[]): string {
   return targets
@@ -220,7 +180,7 @@ export function HclSchedules() {
               key={s.schedule_id}
               schedule={s}
               override={overrides.get(s.schedule_id) ?? null}
-              nowMinutes={time.synced ? time.local_minutes : null}
+              now={localNow(time)}
               busy={busy}
               onToggle={() => void toggle(s)}
               onResume={() => void resume(s.schedule_id)}
@@ -235,19 +195,19 @@ export function HclSchedules() {
 function ScheduleCard({
   schedule,
   override,
-  nowMinutes,
+  now,
   busy,
   onToggle,
   onResume,
 }: {
   schedule: HclSchedule
   override: HclOverride | null
-  nowMinutes: number | null
+  now: LocalNow | null
   busy: boolean
   onToggle: () => void
   onResume: () => void
 }) {
-  const next = nextPoint(schedule.points, nowMinutes)
+  const next = nextPointText(schedule, now)
   const suspended = override?.suspended === true
   return (
     <div class={schedule.enabled ? 'hcl-card' : 'hcl-card paused'}>
@@ -285,7 +245,7 @@ function ScheduleCard({
         <div>
           <div class="k">Next point</div>
           {schedule.enabled && next ? (
-            <div class={suspended ? 'v held' : 'v next'}>{describePoint(next)}</div>
+            <div class={suspended ? 'v held' : 'v next'}>{next}</div>
           ) : (
             <div class="v paused">{schedule.enabled ? '—' : 'disabled'}</div>
           )}

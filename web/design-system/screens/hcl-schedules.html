@@ -102,7 +102,10 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 .meta .v { font-size: 12px; color: var(--text-muted); margin-top: 1px; }
 .meta .v .g { font-family: var(--mono); color: var(--text); }
 /* The next point is the answer to "what will this thing do?" — the reason to
-   open the screen at all, so it gets the accent rather than the target list. */
+   open the screen at all, so it gets the accent rather than the target list. It
+   is the earliest one on a day the schedule runs; another day is named. A point
+   of the sun is named and not placed: the browser does not know when it comes.
+   Without a clock there is no next point, and the line is a dash. */
 .meta .v.next { color: var(--accent-strong); font-family: var(--mono); }
 .meta .v.paused { color: var(--text-faint); font-family: var(--font); font-style: italic; }
 
@@ -170,7 +173,7 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
         </div>
         <div>
           <div class="k">Next point</div>
-          <div class="v next">08:00 &middot; 200 &middot; 4000 K</div>
+          <div class="v next">Mo 08:00 &middot; 200 &middot; 4000 K, or sunset &minus;30 if earlier</div>
         </div>
       </div>
     </div>
