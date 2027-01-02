@@ -56,6 +56,19 @@ test('after a stay the first draft asks again', () => {
   assert.deepEqual(told, [])
 })
 
+test('a device moved to another address asks about the drafts of its page before the move', () => {
+  const { pages, asked, told, draft, address } = browser('#/devices/5')
+  const moved: string[] = []
+  const move = () => pages.askToLeave('/devices/6', () => moved.push('sent'))
+  pages.hold(draft('levels'))
+  move()
+  assert.deepEqual([asked.length, moved, told, address()], [1, [], [], '#/devices/5'])
+  asked[0]()
+  assert.deepEqual([moved, told, pages.isHeld()], [['sent'], ['levels'], false])
+  move()
+  assert.deepEqual([asked.length, moved], [1, ['sent', 'sent']])
+})
+
 test('a page that finished its own work leaves without asking about a draft of what is gone', () => {
   const { pages, shown, asked, draft, address } = browser('#/devices/5')
   pages.hold(draft('device'))

@@ -20,6 +20,7 @@ const pages = navigation({
 
 export const holdRoute = pages.hold
 export const nav = pages.nav
+export const askToLeave = pages.askToLeave
 export const navSettled = pages.navSettled
 
 window.addEventListener('hashchange', pages.arrived)

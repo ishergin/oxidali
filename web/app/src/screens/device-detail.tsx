@@ -76,7 +76,7 @@ import {
 } from '../format'
 import { useLive } from '../hooks'
 import { staysOn } from '../route-hold'
-import { navSettled } from '../router'
+import { askToLeave, navSettled } from '../router'
 import { errorMessage, mutate, notify, opCommitted, runOp } from '../toast'
 import { LEVELS, type NumberRange } from '../typed'
 import {
@@ -318,9 +318,11 @@ function CommissioningCard({
       api.commissioningIdentify(ADAPTER, { short_address: short }),
     )
 
-  const changeAddress = async () => {
-    if (newShort == null) return
-    const target = newShort
+  const changeAddress = () => {
+    if (newShort != null) askToLeave(`/devices/${newShort}`, () => void moveTo(newShort))
+  }
+
+  const moveTo = async (target: number) => {
     const op = await run(
       `Address change · SA ${pad2(short)} → ${pad2(target)}`,
       () =>

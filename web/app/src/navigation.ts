@@ -29,6 +29,7 @@ export function navigation(bar: AddressBar) {
       holds.askInTurn(to, () => bar.go(wanted))
     },
     nav,
+    askToLeave: (path: Path, go: () => void) => holds.askInTurn(routeOf(`#${path}`), go),
     navSettled: (path: Path) => {
       holds.clear()
       nav(path)
