@@ -8,6 +8,7 @@ import { ADAPTER, pad2 } from '../format'
 import { usePoll, useSettingsDraft } from '../hooks'
 import { runOp } from '../toast'
 import { SettingsActions } from './field-settings'
+import { useLeaveGuard } from './leave-guard'
 import {
   exceptionKey,
   policyOnScreen,
@@ -101,14 +102,15 @@ export function PoliciesScreen() {
   useEffect(() => {
     if (data) setEdits((now) => now && withEdit(now, {}, data))
   }, [data])
+  const dirty = edits && data ? Object.keys(policyPatch(edits, data)).length : 0
+  const discard = () => setEdits(null)
+  const [, leaveBar] = useLeaveGuard(dirty > 0 ? 'A change to the policies' : null, discard)
 
   if (!data) return <Loaded what="the policies" data={data} error={error} />
   const s = policyOnScreen(edits ?? {}, data)
   const edit = (change: Partial<PolicyFields>) => {
     if (!busy) setEdits((now) => withEdit(now ?? {}, change, data))
   }
-  const discard = () => setEdits(null)
-  const dirty = edits ? Object.keys(policyPatch(edits, data)).length : 0
 
   const apply = () =>
     void save('Policies', async () => {
@@ -211,6 +213,7 @@ export function PoliciesScreen() {
           Save your changes before using Apply to all. Each write uses the saved policy.
         </Notice>
       )}
+      {leaveBar}
     </Loaded>
   )
 }

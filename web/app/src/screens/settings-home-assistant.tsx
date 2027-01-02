@@ -10,6 +10,7 @@ import { notify, notifyNotKnown, notifyStartFailure, trackOp } from '../toast'
 import { ApplyBar, Dim, StandbyBanner, VerdictChip, usePeerUrl } from './cluster-shared'
 import { sendFieldsOnFreshRead, withoutSent } from './field-edits'
 import { HaDeviceChoice } from './ha-device'
+import { SETTINGS_DRAFT, useLeaveGuard } from './leave-guard'
 import {
   type HaEdits,
   type HaPatch,
@@ -192,9 +193,11 @@ export function SettingsHomeAssistant() {
   const clusterOff = read?.status.own.state === 'off'
   const { edits, edit, sendEdits, discard } = useHaEdits(data, standby, busy, clusterOff)
   const peerUrl = usePeerUrl(standby)
+  const patch = data ? haPatch(edits, data, standby) : {}
+  const dirty = Object.keys(patch).length > 0
+  const [, leaveBar] = useLeaveGuard(dirty ? SETTINGS_DRAFT : null, discard)
   if (!data) return <Loaded what="the Home Assistant settings" data={data} error={error} />
   const s = haShown(edits, data, standby)
-  const patch = haPatch(edits, data, standby)
   const idBad = !TOPIC_SAFE.test(s.controller_id) || s.controller_id.length > MAX_CONTROLLER_ID
   const form: FormProps = { s, edit, readOnly: standby }
 
@@ -209,10 +212,11 @@ export function SettingsHomeAssistant() {
         <Topics {...form} idBad={idBad} />
         <Publishing {...form} busy={busy} enabled={data.enabled} withBusy={withBusy} />
       </Dim>
-      {!standby && (
+      {leaveBar}
+      {!standby && !leaveBar && (
         <ApplyBar
           line={haUnsavedLine(patch)}
-          dirty={Object.keys(patch).length > 0}
+          dirty={dirty}
           busy={busy}
           blocked={idBad}
           onDiscard={discard}

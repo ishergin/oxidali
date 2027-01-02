@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'preact/hooks'
 import { useSettingsDraft } from '../hooks'
 import { fieldsOnScreen } from './field-edits'
+import { SETTINGS_DRAFT, useLeaveGuard } from './leave-guard'
 import { applyDraft, editDraft, pendingFields, type FieldDraft, type SettingsSelection } from './settings-draft'
 
 export function useFieldSettings<T extends object>(
@@ -23,6 +24,7 @@ export function useFieldSettings<T extends object>(
   const patch = data && draft ? pendingFields(draft, data, selection) : {}
   const dirty = Object.keys(patch).length
   const shown = data && fieldsOnScreen(patch, data)
+  const [, leaveBar] = useLeaveGuard(dirty > 0 ? SETTINGS_DRAFT : null, discard)
   const apply = () => {
     if (!draft || !dirty || busy) return
     void save(title, async () => {
@@ -32,7 +34,7 @@ export function useFieldSettings<T extends object>(
       return saved
     })
   }
-  return { shown, error, edit, actions: { busy, dirty, discard, apply } }
+  return { shown, error, edit, leaveBar, actions: { busy, dirty, discard, apply } }
 }
 
 interface SettingsActionsProps {

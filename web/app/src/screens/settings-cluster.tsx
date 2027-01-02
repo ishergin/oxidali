@@ -43,6 +43,7 @@ import {
   wireOptions,
 } from './cluster-view'
 import { fieldPatch, withoutSent } from './field-edits'
+import { SETTINGS_DRAFT, useLeaveGuard } from './leave-guard'
 import { applyDraft } from './settings-draft'
 import { ownPublisherLine } from './home-assistant-view'
 
@@ -555,11 +556,13 @@ export function SettingsCluster() {
   const { info } = useClusterInfo()
   const { draft, edit, discard, apply } = useClusterDraft(data, busy, save)
   const peerUrl = usePeerUrl(data?.read_only ?? false)
+  const patch = data && draft.edits && !data.read_only ? fieldPatch(draft.edits, data) : {}
+  const dirty = Object.keys(patch).length > 0
+  const [, leaveBar] = useLeaveGuard(dirty ? SETTINGS_DRAFT : null, discard)
   if (!data) return <Loaded what="the cluster settings" data={data} error={error} />
   const readOnly = data.read_only
   const status = read?.status ?? null
   const refusal = draft.refusal
-  const patch = draft.edits && !readOnly ? fieldPatch(draft.edits, data) : {}
   const props: PanelProps = { s: settingsShown(draft, data), edit, refusal, readOnly }
 
   return (
@@ -581,10 +584,11 @@ export function SettingsCluster() {
         <ShareAccept {...props} />
         <DaliBus {...props} status={status} stored={data.wire_protection} />
       </Dim>
-      {!readOnly && (
+      {leaveBar}
+      {!readOnly && !leaveBar && (
         <ApplyBar
           line={unsavedLine(patch)}
-          dirty={Object.keys(patch).length > 0}
+          dirty={dirty}
           busy={busy}
           onDiscard={discard}
           onApply={apply}

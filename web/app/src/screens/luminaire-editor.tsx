@@ -5,10 +5,12 @@ import { Notice } from '../components/notice'
 import { Card, Src } from '../components/ui'
 import { ADAPTER, lightDistributionLabel, pad2 } from '../format'
 import { failureOf, runOp } from '../toast'
+import { useLeaveGuard } from './leave-guard'
 import {
   canWrite,
   draftNotes,
   EMPTY_DRAFT,
+  isTouched,
   touched,
   wholeNumber,
   writeBank1,
@@ -69,6 +71,7 @@ export function LuminaireEditor({ lum, short, reload, onClose }: EditorProps) {
   const [draft, setDraft] = useState<LuminaireDraft>(EMPTY_DRAFT)
   const [busy, setBusy] = useState(false)
   const [outcome, setOutcome] = useState<WriteOutcome | null>(null)
+  const [, leaveBar] = useLeaveGuard(isTouched(draft) ? 'A change to the luminaire data' : null, onClose)
   const write = () => void writeBank1(draft, { ...wireSteps(short), setBusy, setOutcome, reload, onClose })
   const actions = <EditorActions busy={busy} writable={canWrite(draft)} onDiscard={onClose} onWrite={write} />
   return (
@@ -79,6 +82,7 @@ export function LuminaireEditor({ lum, short, reload, onClose }: EditorProps) {
         <p class="hint" key={note}>{note}</p>
       ))}
       {outcome && <OutcomeLine outcome={outcome} />}
+      {leaveBar}
     </Card>
   )
 }

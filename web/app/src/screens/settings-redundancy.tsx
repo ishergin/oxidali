@@ -10,7 +10,7 @@ import { SettingsActions, useFieldSettings } from './field-settings'
 import { askedWhom, conflictText, pendingText, refusedText, takeoverWarning } from './redundancy-view'
 
 export function SettingsRedundancy() {
-  const { shown: s, error, edit, actions } = useFieldSettings(
+  const { shown: s, error, edit, leaveBar, actions } = useFieldSettings(
     'Redundancy settings',
     api.redundancySettings,
     api.patchRedundancySettings,
@@ -138,6 +138,7 @@ export function SettingsRedundancy() {
       </Card>
 
       {state && <RedundancyState state={state} onSwitchover={switchover} busy={busy} />}
+      {leaveBar}
     </Loaded>
   )
 }

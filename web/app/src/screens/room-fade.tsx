@@ -29,6 +29,7 @@ import {
 import { Field } from './key-fields'
 import { type Lights, shortOf } from './key-names'
 import { targetName } from './key-view'
+import { useLeaveGuard } from './leave-guard'
 import { tooSlowText } from './sensors-view'
 
 const LEAVE = 'leave as it is'
@@ -106,6 +107,8 @@ export function FadeCard({ room, lights, locked, unsaved }: { room: Room; lights
   const { data: fade, error, reload } = useFade(room.id, room.revision)
   const [picked, setPicked] = useState<Partial<FadeChoice>>({})
   const [writing, setWriting] = useState<Writing | null>(null)
+  const isPicked = fade !== null && Object.keys(picked).length > 0 && requestOf(fade, { ...heldByAll(fade), ...picked }) !== null
+  const [, leaveBar] = useLeaveGuard(isPicked ? 'The fade' : null, () => setPicked({}))
   if (room.rows.length === 0) return null
   if (!fade) return <div class="card empty">{error ? `The fade could not be read: ${error}` : 'Reading the fade…'}</div>
   const chosen = { ...heldByAll(fade), ...picked }
@@ -152,6 +155,7 @@ export function FadeCard({ room, lights, locked, unsaved }: { room: Room; lights
           {done && request !== null ? 'Write again' : 'Write to all lamps'}
         </button>
       </div>
+      {leaveBar}
     </section>
   )
 }

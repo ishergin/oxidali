@@ -4,6 +4,8 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import { type AskToLeave, type Hold, staysNowhere } from '../route-hold'
 import { holdRoute } from '../router'
 
+export const SETTINGS_DRAFT = 'A change to the settings'
+
 function LeaveBar({ what, stay, leave }: { what: string; stay: () => void; leave: () => void }) {
   const first = useRef<HTMLButtonElement>(null)
   useEffect(() => first.current?.focus(), [])

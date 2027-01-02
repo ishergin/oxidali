@@ -20,7 +20,7 @@ function SetBy({ by }: { by: BusUnitSetter | null }) {
 }
 
 export function SettingsDali() {
-  const { shown: s, error, edit, actions } = useFieldSettings(
+  const { shown: s, error, edit, leaveBar, actions } = useFieldSettings(
     'DALI settings',
     api.daliSettings,
     api.patchDaliSettings,
@@ -157,6 +157,7 @@ export function SettingsDali() {
           installation whose RGBWAF linkage someone configured deliberately.
         </Notice>
       )}
+      {leaveBar}
     </Loaded>
   )
 }

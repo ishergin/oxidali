@@ -54,7 +54,7 @@ const pagesHint = (
 )
 
 export function SettingsDisplay() {
-  const { shown: s, error, edit, actions } = useFieldSettings(
+  const { shown: s, error, edit, leaveBar, actions } = useFieldSettings(
     'Display settings',
     api.displaySettings,
     api.patchDisplaySettings,
@@ -163,6 +163,7 @@ export function SettingsDisplay() {
           <span class="unit">{PAGE_SECONDS} s</span>
         </FieldRow>
       </Card>
+      {leaveBar}
     </Loaded>
   )
 }

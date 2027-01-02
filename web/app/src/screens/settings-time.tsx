@@ -13,6 +13,9 @@ import {
   utcOffsetLabel,
 } from '../time-zone'
 import { errorMessage, notify } from '../toast'
+import { TEXT_DRAFT } from './draft-flow'
+import { SETTINGS_DRAFT } from './leave-guard'
+import { useDraft } from './use-draft'
 
 const TICK_MS = 1000
 const INVALID_VALUE = 'invalid_value'
@@ -34,41 +37,44 @@ export function SettingsTime() {
     async (): Promise<TimeRead> => ({ time: await api.time(), readAtMs: Date.now() }),
   )
   const now = useTick(TICK_MS)
-  const [draft, setDraft] = useState<string | null>(null)
+  const { edits: draft, isDirty, busy, change, discard, save, leaveBar } = useDraft({
+    kind: TEXT_DRAFT,
+    what: SETTINGS_DRAFT,
+    latest: [data],
+    pending: (zone) => (zone === data?.time.timezone ? null : zone),
+    reload,
+  })
   const [refused, setRefused] = useState<string | null>(null)
-  const [busy, setBusy] = useState(false)
 
   if (!data) return <Loaded what="the time" data={data} error={error} />
   const { time, readAtMs } = data
   const zone = draft ?? time.timezone
-  const dirty = draft !== null && draft !== time.timezone
   const controllerMs = time.unix_ms === null ? null : time.unix_ms + (now - readAtMs)
   const browserZone = posixTzFromBrowser(browserUtcOffsetMinutes, now)
 
   const write = async (title: string, body: ControllerTimePut) => {
-    setBusy(true)
     try {
       await api.setTime(body)
-      setDraft(null)
       setRefused(null)
       notify(title, 'succeeded')
-      void reload()
+      return true
     } catch (e) {
       if (e instanceof ApiError && e.code === INVALID_VALUE && body.timezone !== undefined) {
         setRefused(body.timezone)
       }
       notify(title, 'failed', errorMessage(e))
-    } finally {
-      setBusy(false)
+      return false
     }
   }
 
   const takeOver = () =>
-    void write(
-      'Time from this browser',
-      time.source === 'sntp'
-        ? { timezone: browserZone }
-        : { timezone: browserZone, unix_ms: Date.now() },
+    void save(() =>
+      write(
+        'Time from this browser',
+        time.source === 'sntp'
+          ? { timezone: browserZone }
+          : { timezone: browserZone, unix_ms: Date.now() },
+      ),
     )
 
   return (
@@ -80,13 +86,13 @@ export function SettingsTime() {
           run only on an anchored clock, in local time of this zone.
         </span>
         <span class="spacer" />
-        <button class="btn" disabled={busy || !dirty} onClick={() => setDraft(null)}>
+        <button class="btn" disabled={busy || !isDirty} onClick={discard}>
           Discard
         </button>
         <button
           class="btn primary"
-          disabled={busy || !dirty || zone.trim() === ''}
-          onClick={() => void write('Time zone', { timezone: zone.trim() })}
+          disabled={busy || !isDirty || zone.trim() === ''}
+          onClick={() => void save(() => write('Time zone', { timezone: zone.trim() }))}
         >
           Apply
         </button>
@@ -104,7 +110,7 @@ export function SettingsTime() {
         controllerMs={controllerMs}
         zone={zone}
         zoneRefused={refused !== null && refused === zone}
-        onZone={(raw) => setDraft(raw.trim())}
+        onZone={(raw) => change(() => raw.trim())}
       />
       <BrowserCard
         time={time}
@@ -114,6 +120,7 @@ export function SettingsTime() {
         busy={busy}
         onTakeOver={takeOver}
       />
+      {leaveBar}
     </Loaded>
   )
 }

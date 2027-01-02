@@ -81,6 +81,8 @@ import { ClusterLampsTab } from './cluster-lamps'
 import { lampAddress, movedLampNodes } from './cluster-lamps-view'
 import { NO_REFRESH, type StateRefresh, type Timed, addRefresh, withRefresh } from './cluster-state-refresh'
 import { StandbyBanner, refusalFrom, usePeerUrl } from './cluster-shared'
+import { useLeaveGuard } from './leave-guard'
+import { staysOn } from '../route-hold'
 import { type LatestRequestGate, createLatestRequestGate, runLatestRequest } from '../latest-request'
 import { blockHolds, blockNote, channelState, channelGaps, switchState } from './cluster-state'
 import { nodeHref, nodeLine, notAppliedText, refusalOf, unknownText, unreachableText } from './cluster-view'
@@ -1090,7 +1092,8 @@ function useRecordDraft(world: World | null, reload: () => void, names: (node: n
     setErrs({})
     setOutcomes([])
   }
-  return { draft, edit, errs, setErr, outcomes, progress, busy, apply, run, discard, ports }
+  const [, leaveBar] = useLeaveGuard(draftItems(draft).length > 0 ? 'A change to the cluster' : null, discard, staysOn('cluster'))
+  return { draft, edit, errs, setErr, outcomes, progress, busy, apply, run, discard, ports, leaveBar }
 }
 
 function touched(draft: Draft): Record<Kind, number[]> {
@@ -1123,7 +1126,8 @@ function Loaded(p: { ctx: Ctx; view: View; rd: ReturnType<typeof useRecordDraft>
           channels={ctx.world.records.channel.filter(hasLamps)} addToChannel={ctx.readOnly ? null : (n, lamps) => addLamps(ctx, n, lamps)} />
       )}
       {(view === 'channel' || view === 'scene') && <RecordsCard ctx={ctx} />}
-      {!ctx.readOnly && view !== 'lamps' && (
+      {rd.leaveBar}
+      {!ctx.readOnly && view !== 'lamps' && !rd.leaveBar && (
         <ApplyBar draft={rd.draft} busy={rd.busy} onDiscard={rd.discard} onApply={() => void rd.apply()} />
       )}
     </Page>

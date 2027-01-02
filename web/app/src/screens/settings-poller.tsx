@@ -20,7 +20,7 @@ const PRESETS: { ms: number; label: string }[] = [
 ]
 
 export function SettingsPoller() {
-  const { shown: s, error, edit, actions } = useFieldSettings(
+  const { shown: s, error, edit, leaveBar, actions } = useFieldSettings(
     'Poller settings',
     api.pollerSettings,
     api.patchPollerSettings,
@@ -174,6 +174,7 @@ export function SettingsPoller() {
           />
         </FieldRow>
       </Card>
+      {leaveBar}
     </Loaded>
   )
 }

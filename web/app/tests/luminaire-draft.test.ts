@@ -8,6 +8,7 @@ import {
   canWrite,
   draftNotes,
   EMPTY_DRAFT,
+  isTouched,
   ONE_TEXT_NOTE,
   OUTCOME_NOT_KNOWN,
   patchBody,
@@ -33,6 +34,13 @@ test('a number is a whole, non-negative decimal and nothing else', () => {
   for (const raw of ['81.0', '0x51', '8,1', '-1', '', ' 81', '1e2']) {
     assert.equal(wholeNumber(raw), null, raw)
   }
+})
+
+test('a draft that cannot be written is unsaved work all the same', () => {
+  assert.equal(isTouched(EMPTY_DRAFT), false)
+  const broken = touched(EMPTY_DRAFT, 'numbers', 'cri', 'high')
+  assert.equal(canWrite(broken), false)
+  assert.equal(isTouched(broken), true)
 })
 
 test('Write sends every touched field with its typed value, even one equal to the screen', () => {
