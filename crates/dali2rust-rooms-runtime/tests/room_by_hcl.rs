@@ -53,6 +53,16 @@ fn a_group_of_one_number_is_told_once_and_a_group_of_several_lamp_by_lamp() {
 }
 
 #[test]
+fn a_level_reads_the_groups_only_where_a_light_goes_by_hcl() {
+    for (room, is_read) in [(room_of("Hall", 0, &[lamp(1)]), false), (led_by_hcl("Hall", &[lamp(1)]), true)] {
+        let bench = Bench::with(&[(HALL, room)]).at_midday();
+        let before = bench.reads_of_the_groups();
+        bench.commits(&[1], 150, RuntimeSource::Api);
+        assert_eq!(bench.reads_of_the_groups() > before, is_read);
+    }
+}
+
+#[test]
 fn a_burning_light_takes_each_new_number_once_and_a_dark_one_none() {
     let bench = lit_at(150);
     bench.in_a_minute(1, &evening(150));

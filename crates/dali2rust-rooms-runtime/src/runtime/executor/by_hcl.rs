@@ -144,7 +144,11 @@ impl Executor {
     }
 
     fn lamps_by_hcl(&self) -> LampSet {
-        self.store.rooms_table().rooms.lamps_by_hcl(&self.lamps.room_lamps(), self.keeper.rooms_at_night())
+        let table = self.store.rooms_table();
+        if !table.rooms.asks_the_schedules() {
+            return LampSet::default();
+        }
+        table.rooms.lamps_by_hcl(&self.lamps.room_lamps(), self.keeper.rooms_at_night())
     }
 
     pub(super) fn follow_no_other_lamps(&mut self) {

@@ -57,10 +57,14 @@ const KEYS_OF_THE_HALL: [(u8, RoomVerb); 6] = [
 ];
 const NO_KEY: u8 = 31;
 
-struct Lamps;
+#[derive(Default)]
+struct Lamps {
+    reads: AtomicUsize,
+}
 
 impl RoomLampsReadPort for Lamps {
     fn room_lamps(&self) -> RoomLamps {
+        self.reads.fetch_add(1, Ordering::Relaxed);
         let mut lamps = AdapterLamps { known: u64::MAX, ..AdapterLamps::default() };
         lamps.groups[usize::from(GROUP)] = 0b1111 << 20;
         lamps.in_effect = lamps.groups;
@@ -78,6 +82,7 @@ pub struct Bench {
     said: Arc<Said>,
     clock: Arc<SettableClock>,
     pub wall: Arc<dyn WallClock>,
+    lamps: Arc<Lamps>,
     pub slices: Arc<InMemorySliceStore>,
     pub commands: BusSubscriberRx,
     confirmations: BusSubscriberRx,
@@ -164,10 +169,10 @@ impl Bench {
         let light = support::light_of(Arc::clone(&keys), (Arc::clone(&seen), Arc::clone(&sun)), Arc::clone(&clock) as _);
         let light = RoomLightSeams { says: Arc::clone(&said) as _, ..light };
         let slices = Arc::new(InMemorySliceStore::new());
-        let wall = Arc::clone(&light.wall);
-        let seams = RoomsWorkerSeams { store: Arc::clone(&store), lamps: Arc::new(Lamps), slices: Some(Arc::clone(&slices) as _), light };
+        let (wall, lamps) = (Arc::clone(&light.wall), Arc::new(Lamps::default()));
+        let seams = RoomsWorkerSeams { store: Arc::clone(&store), lamps: Arc::clone(&lamps) as _, slices: Some(Arc::clone(&slices) as _), light };
         let _worker = spawn_rooms_worker(rx, publisher.clone(), seams);
-        let mut bench = Self { _host: host, publisher, store, seen, keys, sun, said, clock, wall, slices, commands, confirmations, news, next: 1, told: AtomicUsize::default() };
+        let mut bench = Self { _host: host, publisher, store, seen, keys, sun, said, clock, wall, lamps, slices, commands, confirmations, news, next: 1, told: AtomicUsize::default() };
         for (id, room) in rooms {
             bench.save(*id, room);
         }
@@ -291,6 +296,11 @@ impl Bench {
         self.press(NO_KEY);
         let told = self.told.load(Ordering::Relaxed);
         assert!(try_wait_until(|| self.keys.heard.load(Ordering::Acquire) >= told, DEADLINE), "the worker hears no more");
+    }
+
+    pub fn reads_of_the_groups(&self) -> usize {
+        self.has_heard_everything();
+        self.lamps.reads.load(Ordering::Relaxed)
     }
 
     pub fn looks_at(&self, after_ms: u64) {
