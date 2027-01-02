@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'preact/hooks'
 import { api } from '../api/client'
 import type { PhysicalDeviceSummary, Policies, PolicyException } from '../api/types'
+import { Loaded } from '../components/loaded'
+import { Notice } from '../components/notice'
 import { Card, FieldRow, Switch, EditableText } from '../components/ui'
 import { ADAPTER, pad2 } from '../format'
 import { usePoll, useSettingsDraft } from '../hooks'
@@ -92,7 +94,7 @@ function ExceptionsCard({
 }
 
 export function PoliciesScreen() {
-  const { data, busy, save } = useSettingsDraft(api.policies)
+  const { data, error, busy, save } = useSettingsDraft(api.policies)
   const { data: list } = usePoll(() => api.physicalDevices(ADAPTER))
   const [edits, setEdits] = useState<PolicyEdits | null>(null)
   const [writing, setWriting] = useState(false)
@@ -100,7 +102,7 @@ export function PoliciesScreen() {
     if (data) setEdits((now) => now && withEdit(now, {}, data))
   }, [data])
 
-  if (!data) return <div class="empty">Loading policies…</div>
+  if (!data) return <Loaded what="the policies" data={data} error={error} />
   const s = policyOnScreen(edits ?? {}, data)
   const edit = (change: Partial<PolicyFields>) => {
     if (!busy) setEdits((now) => withEdit(now ?? {}, change, data))
@@ -140,7 +142,7 @@ export function PoliciesScreen() {
   )
 
   return (
-    <div>
+    <Loaded what="the policies" data={data} error={error}>
       <div class="head">
         <h1>Policies</h1>
         <span class="sub">
@@ -198,17 +200,17 @@ export function PoliciesScreen() {
       </Card>
 
       {!data.manages_anything && (
-        <p class="warnbar">
+        <Notice tone="warning">
           Nothing is managed, so there is nothing to write. IEC 62386-102 defaults both
           variables to <span class="mono">0xFE</span> — full brightness — so an installation
           that has never been asked goes to 100 % when the bus dies or the power returns.
-        </p>
+        </Notice>
       )}
       {dirty > 0 && (
-        <p class="warnbar">
+        <Notice tone="warning">
           Save your changes before using Apply to all. Each write uses the saved policy.
-        </p>
+        </Notice>
       )}
-    </div>
+    </Loaded>
   )
 }

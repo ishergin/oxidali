@@ -1,6 +1,8 @@
 import { useState } from 'preact/hooks'
 import { api, ApiError } from '../api/client'
 import type { ControllerTime, ControllerTimePut } from '../api/types'
+import { Loaded } from '../components/loaded'
+import { Notice } from '../components/notice'
 import { Card, Chip, EditableText, FieldRow } from '../components/ui'
 import { usePoll, useTick } from '../hooks'
 import {
@@ -36,9 +38,7 @@ export function SettingsTime() {
   const [refused, setRefused] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
-  if (!data) {
-    return <div class="empty">{error ? `Time unavailable — ${error}` : 'Loading time…'}</div>
-  }
+  if (!data) return <Loaded what="the time" data={data} error={error} />
   const { time, readAtMs } = data
   const zone = draft ?? time.timezone
   const dirty = draft !== null && draft !== time.timezone
@@ -72,7 +72,7 @@ export function SettingsTime() {
     )
 
   return (
-    <div>
+    <Loaded what="the time" data={data} error={error}>
       <div class="head">
         <h1>Time</h1>
         <span class="sub">
@@ -93,10 +93,10 @@ export function SettingsTime() {
       </div>
 
       {!time.synced && (
-        <p class="warnbar">
+        <Notice tone="warning">
           The clock is not anchored: every HCL schedule and every time-of-day rule condition
           is paused until SNTP syncs or a time is set here.
-        </p>
+        </Notice>
       )}
 
       <ClockCard
@@ -114,7 +114,7 @@ export function SettingsTime() {
         busy={busy}
         onTakeOver={takeOver}
       />
-    </div>
+    </Loaded>
   )
 }
 

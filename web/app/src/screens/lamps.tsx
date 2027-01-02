@@ -1,6 +1,7 @@
 import { useState } from 'preact/hooks'
 import { api } from '../api/client'
 import type { PhysicalDeviceSummary, VirtualLamp, VirtualLampPatch } from '../api/types'
+import { Loaded } from '../components/loaded'
 import { EditableName, LampLevel, LampState, Switch, useConfirmTap } from '../components/ui'
 import { ADAPTER, pad2 } from '../format'
 import { useLive } from '../hooks'
@@ -273,7 +274,7 @@ function NewLampRow({
 }
 
 export function Lamps() {
-  const { data, reload } = useLive(async () => {
+  const { data, error, reload } = useLive(async () => {
     const [lamps, adapters, devices] = await Promise.all([
       api.virtualLamps(ADAPTER),
       api.adapters(),
@@ -352,67 +353,49 @@ export function Lamps() {
         </p>
       )}
 
-      <div class="table-wrap">
-        <table>
-          <colgroup>
-            <col style="width:64px" />
-            {node !== null && <col style="width:86px" />}
-            <col />
-            <col style="width:88px" />
-            <col style="width:96px" />
-            {haDevice.show && <col style="width:200px" />}
-            {node !== null && <col style="width:110px" />}
-            <col style="width:150px" />
-            <col style="width:210px" />
-            <col style="width:236px" />
-          </colgroup>
-          <thead>
-            <tr>
-              <th>VL</th>
-              {node !== null && <th>Cluster</th>}
-              <th>Name</th>
-              <th>Binding</th>
-              <th>HA entity</th>
-              {haDevice.show && <th>HA device</th>}
-              {node !== null && <th>Cluster lamp</th>}
-              <th>State</th>
-              <th>Level</th>
-              <th class="acts-col"></th>
-            </tr>
-          </thead>
-          <tbody>
-            {creating && (
-              <NewLampRow
-                freeIds={freeIds}
-                freeDevices={freeDevices}
-                columns={columns}
-                onCancel={() => setCreating(false)}
-                onDone={() => {
-                  setCreating(false)
-                  void reload()
-                }}
-              />
-            )}
-            {bound.map((lamp) => (
-              <LampRow
-                key={lamp.virtual_lamp_id}
-                lamp={lamp}
-                freeDevices={freeDevices}
-                node={node}
-                haDevice={haDevice}
-                onDone={rowDone}
-              />
-            ))}
-            {unbound.length > 0 && (
-              <tr class="group-row" onClick={() => setShowUnbound(!showUnbound)}>
-                <td colSpan={columns}>
-                  <span class="tri">{showUnbound ? '▾' : '▸'}</span> Unbound virtual lamps (
-                  {unbound.length})
-                </td>
+      <Loaded what="the lamps" data={data} error={error}>
+        <div class="table-wrap">
+          <table>
+            <colgroup>
+              <col style="width:64px" />
+              {node !== null && <col style="width:86px" />}
+              <col />
+              <col style="width:88px" />
+              <col style="width:96px" />
+              {haDevice.show && <col style="width:200px" />}
+              {node !== null && <col style="width:110px" />}
+              <col style="width:150px" />
+              <col style="width:210px" />
+              <col style="width:236px" />
+            </colgroup>
+            <thead>
+              <tr>
+                <th>VL</th>
+                {node !== null && <th>Cluster</th>}
+                <th>Name</th>
+                <th>Binding</th>
+                <th>HA entity</th>
+                {haDevice.show && <th>HA device</th>}
+                {node !== null && <th>Cluster lamp</th>}
+                <th>State</th>
+                <th>Level</th>
+                <th class="acts-col"></th>
               </tr>
-            )}
-            {showUnbound &&
-              unbound.map((lamp) => (
+            </thead>
+            <tbody>
+              {creating && (
+                <NewLampRow
+                  freeIds={freeIds}
+                  freeDevices={freeDevices}
+                  columns={columns}
+                  onCancel={() => setCreating(false)}
+                  onDone={() => {
+                    setCreating(false)
+                    void reload()
+                  }}
+                />
+              )}
+              {bound.map((lamp) => (
                 <LampRow
                   key={lamp.virtual_lamp_id}
                   lamp={lamp}
@@ -422,12 +405,32 @@ export function Lamps() {
                   onDone={rowDone}
                 />
               ))}
-          </tbody>
-        </table>
-        {data && lamps.length === 0 && !creating && (
-          <div class="empty">No virtual lamps configured — create one to bind a physical device.</div>
-        )}
-      </div>
+              {unbound.length > 0 && (
+                <tr class="group-row" onClick={() => setShowUnbound(!showUnbound)}>
+                  <td colSpan={columns}>
+                    <span class="tri">{showUnbound ? '▾' : '▸'}</span> Unbound virtual lamps (
+                    {unbound.length})
+                  </td>
+                </tr>
+              )}
+              {showUnbound &&
+                unbound.map((lamp) => (
+                  <LampRow
+                    key={lamp.virtual_lamp_id}
+                    lamp={lamp}
+                    freeDevices={freeDevices}
+                    node={node}
+                    haDevice={haDevice}
+                    onDone={rowDone}
+                  />
+                ))}
+            </tbody>
+          </table>
+          {data && lamps.length === 0 && !creating && (
+            <div class="empty">No virtual lamps configured — create one to bind a physical device.</div>
+          )}
+        </div>
+      </Loaded>
     </>
   )
 }

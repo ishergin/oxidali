@@ -2,6 +2,7 @@ import { useState } from 'preact/hooks'
 
 import { api } from '../api/client'
 import type { InputButton, InputDeviceDetail, OperationAccepted } from '../api/types'
+import { Notice } from '../components/notice'
 import { Card } from '../components/ui'
 import { ADAPTER, ago } from '../format'
 import { useLive } from '../hooks'
@@ -73,12 +74,12 @@ function AskReplace({ short, busy, cancel, run }: Ask) {
         </Row>
       )}
       {data && rows.length === 0 && (
-        <div class="hintbox">
+        <Notice tone="note">
           No other DB4B button is known. Wire the new one, give it an address with Commission in{' '}
           <a href="#/input-devices">Input devices</a>, scan, and come back.
-        </div>
+        </Notice>
       )}
-      {chosen && <div class="hintbox">{newcomerCost(chosen)}</div>}
+      {chosen && <Notice tone="note">{newcomerCost(chosen)}</Notice>}
       <AskFoot
         busy={busy}
         doing="Setting up the new button…"
@@ -94,10 +95,10 @@ function AskReplace({ short, busy, cancel, run }: Ask) {
 function AskReset({ short, busy, cancel, run }: Ask) {
   return (
     <>
-      <div class="hintbox">
+      <Notice tone="note">
         Every key stops doing anything, with the controller and without it. No rule starts from this button until you
         set up its events again.
-      </div>
+      </Notice>
       <AskFoot
         busy={busy}
         doing="Resetting the button…"

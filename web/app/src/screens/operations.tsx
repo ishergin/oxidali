@@ -1,5 +1,6 @@
 import { api } from '../api/client'
 import type { ApplyOutcome, Operation } from '../api/types'
+import { Loaded } from '../components/loaded'
 import { Badge, OpStatus } from '../components/ui'
 import {
   isPreempted,
@@ -178,7 +179,7 @@ function OpDetail({ op }: { op: Operation }) {
 }
 
 export function Operations({ selectedId }: { selectedId?: string }) {
-  const { data } = useLive(async () => {
+  const { data, error } = useLive(async () => {
     const list = await api.operations()
     const ops = (
       await Promise.all(
@@ -202,44 +203,46 @@ export function Operations({ selectedId }: { selectedId?: string }) {
       </div>
       <div class="head">
         <h1>Operations</h1>
-        <span class="sub">{ops.length} tracked · finished operations evict after 60 s</span>
+        <span class="sub">{data ? `${ops.length} tracked` : '…'} · finished operations evict after 60 s</span>
       </div>
 
-      {ops.length === 0 ? (
-        <div class="empty">
-          No tracked operations. Operation-backed actions (discovery, applies, attribute
-          reads/writes) appear here while running and for 60 s after they finish.
-        </div>
-      ) : (
-        <div class="panes">
-          <div class="oplist">
-            {ops.map((op) => {
-              const running = op.status === 'running' || op.status === 'accepted'
-              return (
-                <div
-                  key={op.operation_id}
-                  class={`op${selected?.operation_id === op.operation_id ? ' active' : ''}`}
-                  onClick={() => nav(`/operations/${op.operation_id}`)}
-                >
-                  <div class="row1">
-                    <span class="title">{opTitle(op)}</span>
-                    <OpStatus op={op} />
-                  </div>
-                  {running && (
-                    <div class="bar indet">
-                      <div class="fill" />
-                    </div>
-                  )}
-                  <div class="row2">
-                    <span class="id">{op.operation_id}</span>
-                  </div>
-                </div>
-              )
-            })}
+      <Loaded what="the operations" data={data} error={error}>
+        {ops.length === 0 ? (
+          <div class="empty">
+            No tracked operations. Operation-backed actions (discovery, applies, attribute
+            reads/writes) appear here while running and for 60 s after they finish.
           </div>
-          {selected && <OpDetail op={selected} />}
-        </div>
-      )}
+        ) : (
+          <div class="panes">
+            <div class="oplist">
+              {ops.map((op) => {
+                const running = op.status === 'running' || op.status === 'accepted'
+                return (
+                  <div
+                    key={op.operation_id}
+                    class={`op${selected?.operation_id === op.operation_id ? ' active' : ''}`}
+                    onClick={() => nav(`/operations/${op.operation_id}`)}
+                  >
+                    <div class="row1">
+                      <span class="title">{opTitle(op)}</span>
+                      <OpStatus op={op} />
+                    </div>
+                    {running && (
+                      <div class="bar indet">
+                        <div class="fill" />
+                      </div>
+                    )}
+                    <div class="row2">
+                      <span class="id">{op.operation_id}</span>
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+            {selected && <OpDetail op={selected} />}
+          </div>
+        )}
+      </Loaded>
     </>
   )
 }

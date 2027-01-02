@@ -3,6 +3,8 @@ import { ensureProductsLoaded, productName } from '../products'
 
 import { api } from '../api/client'
 import type { DiscoveryMode, PhysicalDeviceSummary, VirtualLamp } from '../api/types'
+import { Loaded } from '../components/loaded'
+import { Notice } from '../components/notice'
 import { Badge, Chip, LampState } from '../components/ui'
 import {
   ADAPTER,
@@ -73,7 +75,7 @@ function DeviceRow({ dev, lamp }: { dev: PhysicalDeviceSummary; lamp: VirtualLam
 
 export function Devices() {
   ensureProductsLoaded()
-  const { data, reload } = useLive(async () => {
+  const { data, error, reload } = useLive(async () => {
     const [devices, lamps] = await Promise.all([
       api.physicalDevices(ADAPTER),
       api.virtualLamps(ADAPTER),
@@ -107,10 +109,10 @@ export function Devices() {
         <a href="#/">Adapter {ADAPTER}</a> / Physical devices
       </div>
       {commissioning && (
-        <div class="warnbar">
+        <Notice tone="warning">
           Commissioning the bus — level and colour commands wait until it finishes.
           It cannot be interrupted safely.
-        </div>
+        </Notice>
       )}
       <div class="head">
         <h1>Physical devices</h1>
@@ -124,33 +126,35 @@ export function Devices() {
         </button>
       </div>
 
-      <div class="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>SA</th>
-              <th>Name</th>
-              <th>Type</th>
-              <th>State</th>
-              <th>Status</th>
-              <th>Bound VL</th>
-              <th>Last seen</th>
-            </tr>
-          </thead>
-          <tbody>
-            {data?.devices.map((dev) => (
-              <DeviceRow
-                key={dev.short_address}
-                dev={dev}
-                lamp={boundBySa.get(dev.short_address)}
-              />
-            ))}
-          </tbody>
-        </table>
-        {data && data.devices.length === 0 && (
-          <div class="empty">No devices discovered yet — run "Scan bus".</div>
-        )}
-      </div>
+      <Loaded what="the devices" data={data} error={error}>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>SA</th>
+                <th>Name</th>
+                <th>Type</th>
+                <th>State</th>
+                <th>Status</th>
+                <th>Bound VL</th>
+                <th>Last seen</th>
+              </tr>
+            </thead>
+            <tbody>
+              {data?.devices.map((dev) => (
+                <DeviceRow
+                  key={dev.short_address}
+                  dev={dev}
+                  lamp={boundBySa.get(dev.short_address)}
+                />
+              ))}
+            </tbody>
+          </table>
+          {data && data.devices.length === 0 && (
+            <div class="empty">No devices discovered yet — run "Scan bus".</div>
+          )}
+        </div>
+      </Loaded>
     </>
   )
 }

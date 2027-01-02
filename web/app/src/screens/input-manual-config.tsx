@@ -2,6 +2,7 @@ import type { ComponentChildren } from 'preact'
 
 import { api } from '../api/client'
 import type { InputDeviceDetail, InputInstance } from '../api/types'
+import { Notice } from '../components/notice'
 import { BitChips, Card } from '../components/ui'
 import { ADAPTER } from '../format'
 import { runOp } from '../toast'
@@ -115,9 +116,9 @@ export function InstanceManualConfig({
       />
       <Held k="Indicator variables" value={held.feature} bits={FEATURE_BITS} />
       {inst.manual_config_active && (
-        <div class="warnbar">
+        <Notice tone="warning">
           Variables under local control: the device discards bus writes to them, silently.
-        </div>
+        </Notice>
       )}
     </Card>
   )

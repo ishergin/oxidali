@@ -1,5 +1,7 @@
 import { api } from '../api/client'
 import type { RedundancyState as Pair } from '../api/types'
+import { Loaded } from '../components/loaded'
+import { Notice } from '../components/notice'
 import { Card, FieldRow, Switch, EditableText } from '../components/ui'
 import { uptime } from '../format'
 import { usePoll } from '../hooks'
@@ -8,7 +10,7 @@ import { SettingsActions, useFieldSettings } from './field-settings'
 import { askedWhom, conflictText, pendingText, refusedText, takeoverWarning } from './redundancy-view'
 
 export function SettingsRedundancy() {
-  const { shown: s, edit, actions } = useFieldSettings(
+  const { shown: s, error, edit, actions } = useFieldSettings(
     'Redundancy settings',
     api.redundancySettings,
     api.patchRedundancySettings,
@@ -16,7 +18,7 @@ export function SettingsRedundancy() {
   const { data: state, reload: reloadState } = usePoll(api.redundancy)
 
   const { busy } = actions
-  if (!s) return <div class="empty">Loading redundancy settings…</div>
+  if (!s) return <Loaded what="the redundancy settings" data={s} error={error} />
   const detectMs = s.takeover_after_missed * s.probe_interval_ms + 60
 
   const switchover = () =>
@@ -26,7 +28,7 @@ export function SettingsRedundancy() {
     })
 
   return (
-    <div>
+    <Loaded what="the redundancy settings" data={s} error={error}>
       <div class="head">
         <h1>Redundancy</h1>
         <span class="sub">
@@ -136,7 +138,7 @@ export function SettingsRedundancy() {
       </Card>
 
       {state && <RedundancyState state={state} onSwitchover={switchover} busy={busy} />}
-    </div>
+    </Loaded>
   )
 }
 
@@ -144,9 +146,9 @@ function TakeoverWarning({ state }: { state: Pair }) {
   const warning = takeoverWarning(state.takeover_blocked_by, state.armed_buttons, state.controllers_group)
   if (warning === null) return null
   return (
-    <div class="warnbar">
+    <Notice tone="warning">
       <b>The standby will not take over.</b> {warning}
-    </div>
+    </Notice>
   )
 }
 
@@ -157,19 +159,19 @@ function UnsettledChanges({ state }: { state: Pair }) {
   return (
     <>
       {pending && (
-        <div class="warnbar">
+        <Notice tone="warning">
           <b>Not on the other controller yet.</b> {pending}
-        </div>
+        </Notice>
       )}
       {refused && (
-        <div class="warnbar">
+        <Notice tone="warning">
           <b>Changes of the other controller are waiting.</b> {refused}
-        </div>
+        </Notice>
       )}
       {conflict && (
-        <div class="warnbar">
+        <Notice tone="warning">
           <b>A change was not kept.</b> {conflict}
-        </div>
+        </Notice>
       )}
     </>
   )
@@ -275,10 +277,10 @@ function RedundancyState({
       </Card>
 
       {!state.enabled && (
-        <p class="warnbar">
+        <Notice tone="warning">
           Redundancy is off: nothing probes and nothing takes over. Everything above is
           configuration for when it is on.
-        </p>
+        </Notice>
       )}
     </>
   )

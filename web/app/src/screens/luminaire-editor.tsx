@@ -1,6 +1,7 @@
 import { useState } from 'preact/hooks'
 import { api } from '../api/client'
 import type { LuminaireNumberKey, LuminaireTextKey, MemoryLuminaire } from '../api/types'
+import { Notice } from '../components/notice'
 import { Card, Src } from '../components/ui'
 import { ADAPTER, lightDistributionLabel, pad2 } from '../format'
 import { failureOf, runOp } from '../toast'
@@ -167,7 +168,7 @@ function DraftInput({ raw, shown, numeric, busy, onInput }: DraftInputProps) {
 
 function OutcomeLine({ outcome }: { outcome: WriteOutcome }) {
   if (outcome.kind === 'succeeded') return null
-  if (outcome.kind === 'not_known') return <div class="hintbox">{outcome.text}</div>
+  if (outcome.kind === 'not_known') return <Notice tone="note">{outcome.text}</Notice>
   return <div class="err-box">{outcome.text}</div>
 }
 

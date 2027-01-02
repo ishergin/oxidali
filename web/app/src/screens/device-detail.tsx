@@ -29,6 +29,7 @@ import {
   Src,
   useConfirmTap,
 } from '../components/ui'
+import { Loaded } from '../components/loaded'
 import { LampColour } from '../components/lamp-colour'
 import { ensureProductsLoaded, productName } from '../products'
 import {
@@ -534,7 +535,7 @@ export function DeviceDetail({ short, tab: rawTab }: { short: number; tab?: stri
     ['physical_devices'],
     { intervalMs: 10000, deps: [short] },
   )
-  const { data: dev, reload: reloadCore } = useLive(
+  const { data: dev, error: coreError, reload: reloadCore } = useLive(
     async () => {
       const d = await api.physicalDevice(ADAPTER, short)
       registerDeviceNow(d.now_ms)
@@ -543,12 +544,12 @@ export function DeviceDetail({ short, tab: rawTab }: { short: number; tab?: stri
     ['physical_devices', 'virtual_lamps'],
     { intervalMs: 5000, deps: [short] },
   )
-  const { data: attrData, reload: reloadAttrs } = useLive(
+  const { data: attrData, error: attrError, reload: reloadAttrs } = useLive(
     () => api.physicalDeviceAttributes(ADAPTER, short, sections),
     ['physical_devices'],
     { intervalMs: 5000, deps: [short, tab] },
   )
-  const { data: bankData, reload: reloadBanks } = useLive(
+  const { data: bankData, error: bankError, reload: reloadBanks } = useLive(
     () =>
       tab === 'identity'
         ? api.physicalDeviceMemoryBanks(ADAPTER, short)
@@ -559,9 +560,10 @@ export function DeviceDetail({ short, tab: rawTab }: { short: number; tab?: stri
   const reload = async () => {
     await Promise.all([reloadCore(), reloadAttrs(), reloadBanks()])
   }
+  const error = coreError ?? attrError ?? bankError
   const [edits, setEdits] = useState<Record<string, string>>({})
 
-  if (!dev) return <div class="empty">Loading device SA {pad2(short)}…</div>
+  if (!dev) return <Loaded what={`device SA ${pad2(short)}`} data={dev} error={error} />
 
   const attrs: Attributes = attrData?.attributes ?? {}
   const memoryBanks = bankData?.memory_banks ?? []
@@ -688,7 +690,7 @@ export function DeviceDetail({ short, tab: rawTab }: { short: number; tab?: stri
   const rgbwafLinked = rgbwafControl == null ? 0 : rgbwafControl & 0x3f
 
   return (
-    <>
+    <Loaded what={`device SA ${pad2(short)}`} data={dev} error={error}>
       <div class="crumbs">
         <a href="#/">Adapter {ADAPTER}</a> / <a href="#/devices">Physical devices</a> / SA{' '}
         {pad2(short)}
@@ -1368,7 +1370,7 @@ export function DeviceDetail({ short, tab: rawTab }: { short: number; tab?: stri
           />
         )}
       </div>
-    </>
+    </Loaded>
   )
 }
 

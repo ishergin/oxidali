@@ -2,6 +2,8 @@ import { useEffect, useState } from 'preact/hooks'
 import { ApiError, api } from '../api/client'
 import type { ClusterInfo, ClusterNode, ClusterOwn, ClusterSettings, ClusterStatus } from '../api/types'
 import { type StatusRead, useClusterInfo, useClusterStatus } from '../cluster-feed'
+import { Loaded } from '../components/loaded'
+import { Notice } from '../components/notice'
 import { Card, EditableText, FieldRow, SelChip, Switch, useConfirmTap } from '../components/ui'
 import { type SettingsDraft, useSettingsDraft, useTick } from '../hooks'
 import { errorMessage, notify } from '../toast'
@@ -548,12 +550,12 @@ const STANDBY_TEXT =
   'This board is the standby of its pair: the settings come from the active board and are replaced every 30 s.'
 
 export function SettingsCluster() {
-  const { data, busy, save } = useSettingsDraft(() => api.clusterSettings())
+  const { data, error, busy, save } = useSettingsDraft(() => api.clusterSettings())
   const { read, reload } = useClusterStatus()
   const { info } = useClusterInfo()
   const { draft, edit, discard, apply } = useClusterDraft(data, busy, save)
   const peerUrl = usePeerUrl(data?.read_only ?? false)
-  if (!data) return <div class="empty">Loading cluster settings…</div>
+  if (!data) return <Loaded what="the cluster settings" data={data} error={error} />
   const readOnly = data.read_only
   const status = read?.status ?? null
   const refusal = draft.refusal
@@ -561,13 +563,13 @@ export function SettingsCluster() {
   const props: PanelProps = { s: settingsShown(draft, data), edit, refusal, readOnly }
 
   return (
-    <div>
+    <Loaded what="the cluster settings" data={data} error={error}>
       <ClusterHead />
       {readOnly && <StandbyBanner peerUrl={peerUrl}>{STANDBY_TEXT}</StandbyBanner>}
       {refusal && (
-        <p class="errbar" role="alert">
+        <Notice tone="error">
           Not applied: {refusal.text}
-        </p>
+        </Notice>
       )}
       <Dim on={readOnly}>
         <ThisNode {...props} status={status} info={info} storedPort={data.port} />
@@ -588,6 +590,6 @@ export function SettingsCluster() {
           onApply={apply}
         />
       )}
-    </div>
+    </Loaded>
   )
 }

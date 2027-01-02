@@ -2,6 +2,7 @@ import { useEffect, useState } from 'preact/hooks'
 
 import { api } from '../api/client'
 import type { ButtonMode, ButtonRecord, ButtonSettings, InputButton, InputDeviceDetail, OperationAccepted } from '../api/types'
+import { Notice } from '../components/notice'
 import { Card, TriSwitch } from '../components/ui'
 import { ADAPTER, ago } from '../format'
 import { RECONCILE_MS, useLive, usePoll } from '../hooks'
@@ -127,7 +128,7 @@ function RecordRows({
 function PortChangeCost({ short }: { short: number }) {
   const { data } = usePoll(() => api.rulesJson(), RECONCILE_MS, [short])
   const rules = data?.rules ? rulesOnKeys(data.rules.rules, ADAPTER, short) : null
-  return <div class="hintbox">{portChangeCost(rules)}</div>
+  return <Notice tone="note">{portChangeCost(rules)}</Notice>
 }
 
 function ModeAfterwards({
@@ -148,10 +149,10 @@ function ModeAfterwards({
 
 function BothVersions({ held, mine }: { held: ButtonRecord; mine: ButtonRecord }) {
   return (
-    <div class="hintbox">
+    <Notice tone="note">
       The settings were changed on the button meanwhile, with a phone or by another controller. On the button:{' '}
       {recordText(held)}. Yours: {recordText(mine)}.
-    </div>
+    </Notice>
   )
 }
 
@@ -210,9 +211,9 @@ function ChoiceFoot({ busy, theirs, mine }: { busy: boolean; theirs: () => void;
 function EventsFoot({ busy, setUp }: { busy: boolean; setUp: () => void }) {
   return (
     <>
-      <div class="hintbox">
+      <Notice tone="note">
         The settings are in force on the button, but not every key sends its events yet. No rule starts from such a key.
-      </div>
+      </Notice>
       <div class="foot">
         <span class="footacts">
           <button class="btn primary" disabled={busy} onClick={setUp}>
@@ -291,7 +292,7 @@ function HeldRecord({
       )}
       {draft && !conflict && (
         <>
-          {parts !== null && <div class="hintbox">{parts}</div>}
+          {parts !== null && <Notice tone="note">{parts}</Notice>}
           {draft.edits.port_mode !== undefined && <PortChangeCost short={short} />}
           {asked && <ModeAfterwards mode={mode} disabled={busy || silent} pick={pickMode} />}
           <EditFoot
@@ -369,7 +370,7 @@ function ModeCost({
   const { data } = usePoll(() => api.keys(ADAPTER, short), RECONCILE_MS, [short])
   const rows = data?.keys ?? []
   const cells = keyCells(instances, held.settings.port_mode, rows)
-  return <div class="hintbox">{modeCost(mode, keysDoingLess(rows, cells))}</div>
+  return <Notice tone="note">{modeCost(mode, keysDoingLess(rows, cells))}</Notice>
 }
 
 function ModeChoice({
@@ -504,7 +505,7 @@ export function ButtonSettingsTab({
   return (
     <>
       {silent && (
-        <div class="warnbar">
+        <Notice tone="warning">
           The button does not answer{device.last_seen_ms !== null ? `, last heard ${ago(device.last_seen_ms)}` : ''}. Its
           settings can be changed when it answers again.
           {replaceBlock(button, settingsRead) === null && (
@@ -516,7 +517,7 @@ export function ButtonSettingsTab({
               </button>
             </>
           )}
-        </div>
+        </Notice>
       )}
       <div class="cols">
         <div class="stack">

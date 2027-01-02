@@ -2,6 +2,8 @@ import { api } from '../api/client'
 import type { AttributeGroup } from '../api/types'
 import { clampInt } from '../format'
 import { notifyPollerSettingsChanged } from '../observation'
+import { Loaded } from '../components/loaded'
+import { Notice } from '../components/notice'
 import { Card, EditableText, FieldRow, SelChip, Switch } from '../components/ui'
 import { SettingsActions, useFieldSettings } from './field-settings'
 import { POLLER_GROUPS, POLLER_GROUP_LABEL, withGroupToggled } from './poller-groups'
@@ -18,7 +20,7 @@ const PRESETS: { ms: number; label: string }[] = [
 ]
 
 export function SettingsPoller() {
-  const { shown: s, edit, actions } = useFieldSettings(
+  const { shown: s, error, edit, actions } = useFieldSettings(
     'Poller settings',
     api.pollerSettings,
     api.patchPollerSettings,
@@ -27,14 +29,14 @@ export function SettingsPoller() {
   )
 
   const { busy } = actions
-  if (!s) return <div class="empty">Loading poller settings…</div>
+  if (!s) return <Loaded what="the poller settings" data={s} error={error} />
   const groupsEmpty = s.attribute_groups_default.length === 0
 
   const toggleGroup = (g: AttributeGroup) =>
     edit({ attribute_groups_default: withGroupToggled(s.attribute_groups_default, g, POLLER_GROUPS) })
 
   return (
-    <div>
+    <Loaded what="the poller settings" data={s} error={error}>
       <div class="head">
         <h1>Poller</h1>
         <span class="sub">
@@ -44,11 +46,11 @@ export function SettingsPoller() {
         <SettingsActions {...actions} blocked={groupsEmpty} />
       </div>
 
-      <p class="warnbar">
+      <Notice tone="warning">
         The poller re-reads every known device on a fixed interval. On a busy
         DALI bus that traffic competes with commands and with any foreign
         master — start slow and widen only if the readings lag.
-      </p>
+      </Notice>
 
       <Card title="Cycle">
         <FieldRow
@@ -172,6 +174,6 @@ export function SettingsPoller() {
           />
         </FieldRow>
       </Card>
-    </div>
+    </Loaded>
   )
 }

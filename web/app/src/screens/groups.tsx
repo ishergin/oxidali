@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'preact/hooks'
 import { api } from '../api/client'
 import type { GroupMembershipMatrix, HaDevice } from '../api/types'
+import { Loaded } from '../components/loaded'
 import { Chip, EditableName, MatrixCell, Switch } from '../components/ui'
 import { ADAPTER, GROUP_COUNT, pad2 } from '../format'
 import { statusOnly } from '../cluster-feed'
@@ -201,7 +202,7 @@ function OpenHead(p: {
 }
 
 export function Groups() {
-  const { data, reload } = useLive(async () => {
+  const { data, error, reload } = useLive(async () => {
     const [matrix, lamps, groups] = await Promise.all([
       api.groupMatrix(ADAPTER),
       api.virtualLamps(ADAPTER),
@@ -228,7 +229,7 @@ export function Groups() {
   const locks = locksRead.locks
   useEffect(() => setEdits((prev) => dropLocked(prev, locks)), [locks])
 
-  if (!data) return <div class="empty">Loading group matrix…</div>
+  if (!data) return <Loaded what="the group matrix" data={data} error={error} />
   const { matrix, bound, names, shorts, haEnabled, haDevices } = data
 
   const desiredOf = (row: GroupMembershipMatrix['rows'][number], g: number) =>
@@ -331,7 +332,7 @@ export function Groups() {
   })
 
   return (
-    <>
+    <Loaded what="the group matrix" data={data} error={error}>
       <div class="crumbs">Adapter {ADAPTER} / Groups</div>
       <div class="head">
         <h1>Groups</h1>
@@ -452,6 +453,6 @@ export function Groups() {
           </button>
         </div>
       )}
-    </>
+    </Loaded>
   )
 }

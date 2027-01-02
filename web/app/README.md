@@ -51,6 +51,8 @@ plays a foreign master and a wall panel (`press`, `release`, `foreign`,
 - **Data** loads through `usePoll` (paused while the tab is hidden) or `useLive`,
   which adds WebSocket channels as refetch triggers; how the two share one data shape
   is [`web-ui/websocket.md`](../../documentation/product-design/web-ui/websocket.md).
+- **What a read shows**: `Loaded` (`src/components/loaded.tsx`) takes the `data` and the
+  `error` of the hook and says loading, failed or stale; a message is a `Notice` with its tone.
 - **Operations**: a `202 { operation_id }` is polled to a terminal state by
   `trackOp` / `runOp`, and anything that acts on the result asks `opCommitted`.
 - **Inputs over polled data** use `EditableText` / `EditableName`; the colour control

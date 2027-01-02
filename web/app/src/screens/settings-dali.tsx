@@ -1,5 +1,7 @@
 import { api } from '../api/client'
 import type { BusUnitSetter } from '../api/types'
+import { Loaded } from '../components/loaded'
+import { Notice } from '../components/notice'
 import { Card, FieldRow, Switch, EditableText } from '../components/ui'
 import { hex6 } from '../format'
 import { SettingsActions, useFieldSettings } from './field-settings'
@@ -18,17 +20,17 @@ function SetBy({ by }: { by: BusUnitSetter | null }) {
 }
 
 export function SettingsDali() {
-  const { shown: s, edit, actions } = useFieldSettings(
+  const { shown: s, error, edit, actions } = useFieldSettings(
     'DALI settings',
     api.daliSettings,
     api.patchDaliSettings,
   )
 
   const { busy } = actions
-  if (!s) return <div class="empty">Loading DALI settings…</div>
+  if (!s) return <Loaded what="the DALI settings" data={s} error={error} />
 
   return (
-    <div>
+    <Loaded what="the DALI settings" data={s} error={error}>
       <div class="head">
         <h1>DALI</h1>
         <span class="sub">
@@ -134,27 +136,27 @@ export function SettingsDali() {
       </Card>
 
       {!s.application_active && (
-        <p class="warnbar">
+        <Notice tone="warning">
           Passive: every wire command is refused as controller_passive — buttons,
           schedules and the poller all stop moving light until this is on again.
-        </p>
+        </Notice>
       )}
 
       {!s.dt8_auto_activation_repair && (
-        <p class="warnbar">
+        <Notice tone="warning">
           Off: a gear found with the bit clear keeps accepting colour writes that do
           nothing. IEC 62386-209 makes that bit's power-up value <em>set</em>, so leaving
           this on restores the standard's own default rather than imposing one — turn it
           off only for a fixture that stores the byte permanently.
-        </p>
+        </Notice>
       )}
       {!s.dt8_rgbwaf_control_assert && (
-        <p class="warnbar">
+        <Notice tone="warning">
           Off: a gear whose channels are linked keeps ignoring the colour levels every
           write stages — the standard's own power-up state. Turn this off only for an
           installation whose RGBWAF linkage someone configured deliberately.
-        </p>
+        </Notice>
       )}
-    </div>
+    </Loaded>
   )
 }

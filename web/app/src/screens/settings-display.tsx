@@ -1,5 +1,6 @@
 import { api } from '../api/client'
 import type { DisplayPage } from '../api/types'
+import { Loaded } from '../components/loaded'
 import { Card, EditableText, FieldRow, SelChip, Switch } from '../components/ui'
 import { hex2 } from '../format'
 import { SettingsActions, useFieldSettings } from './field-settings'
@@ -53,7 +54,7 @@ const pagesHint = (
 )
 
 export function SettingsDisplay() {
-  const { shown: s, edit, actions } = useFieldSettings(
+  const { shown: s, error, edit, actions } = useFieldSettings(
     'Display settings',
     api.displaySettings,
     api.patchDisplaySettings,
@@ -61,11 +62,11 @@ export function SettingsDisplay() {
   )
 
   const { busy } = actions
-  if (!s) return <div class="empty">Loading display settings…</div>
+  if (!s) return <Loaded what="the display settings" data={s} error={error} />
   const pagesEmpty = s.pages.length === 0
 
   return (
-    <div>
+    <Loaded what="the display settings" data={s} error={error}>
       <div class="head">
         <h1>Display</h1>
         <span class="sub">
@@ -162,6 +163,6 @@ export function SettingsDisplay() {
           <span class="unit">{PAGE_SECONDS} s</span>
         </FieldRow>
       </Card>
-    </div>
+    </Loaded>
   )
 }

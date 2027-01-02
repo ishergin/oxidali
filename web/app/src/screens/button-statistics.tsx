@@ -2,6 +2,7 @@ import type { ComponentChildren } from 'preact'
 
 import { api } from '../api/client'
 import type { ButtonStatistics, InputButton } from '../api/types'
+import { Notice } from '../components/notice'
 import { Card } from '../components/ui'
 import { ADAPTER, uptime } from '../format'
 import { useLive } from '../hooks'
@@ -19,9 +20,9 @@ function CountCard({ group }: { group: CountGroup }) {
         </Row>
       ))}
       {group.rows.map((row) => row.meaning && (
-        <div key={row.name} class="hintbox">
+        <Notice key={row.name} tone="note">
           {row.name}: {row.meaning}
-        </div>
+        </Notice>
       ))}
     </Card>
   )

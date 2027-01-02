@@ -2,6 +2,7 @@ import { useEffect, useState } from 'preact/hooks'
 import { api, controllerRole } from '../api/client'
 import type { ClusterOwn, HomeAssistantSettings } from '../api/types'
 import { useClusterStatus } from '../cluster-feed'
+import { Loaded } from '../components/loaded'
 import { Card, EditableText, FieldRow, Switch } from '../components/ui'
 import { ADAPTER, opEnd } from '../format'
 import { useSettingsDraft } from '../hooks'
@@ -185,20 +186,20 @@ function HaHead() {
 }
 
 export function SettingsHomeAssistant() {
-  const { data, busy, save, withBusy } = useSettingsDraft(readHa)
+  const { data, error, busy, save, withBusy } = useSettingsDraft(readHa)
   const standby = controllerRole.value === 'standby'
   const { read } = useClusterStatus()
   const clusterOff = read?.status.own.state === 'off'
   const { edits, edit, sendEdits, discard } = useHaEdits(data, standby, busy, clusterOff)
   const peerUrl = usePeerUrl(standby)
-  if (!data) return <div class="empty">Loading Home Assistant settings…</div>
+  if (!data) return <Loaded what="the Home Assistant settings" data={data} error={error} />
   const s = haShown(edits, data, standby)
   const patch = haPatch(edits, data, standby)
   const idBad = !TOPIC_SAFE.test(s.controller_id) || s.controller_id.length > MAX_CONTROLLER_ID
   const form: FormProps = { s, edit, readOnly: standby }
 
   return (
-    <div>
+    <Loaded what="the Home Assistant settings" data={data} error={error}>
       <HaHead />
       {standby && <StandbyBanner peerUrl={peerUrl}>{STANDBY_TEXT}</StandbyBanner>}
       <Dim on={standby}>
@@ -218,7 +219,7 @@ export function SettingsHomeAssistant() {
           onApply={() => void save('Home Assistant', sendEdits)}
         />
       )}
-    </div>
+    </Loaded>
   )
 }
 

@@ -5,6 +5,7 @@ import type {
   CommissioningStepRequest,
   DaliCommandResponse,
 } from '../api/types'
+import { Notice } from '../components/notice'
 import { Badge, Chip } from '../components/ui'
 import { ADAPTER, hex2, hex4, timestamp } from '../format'
 import { errorMessage } from '../toast'
@@ -341,10 +342,10 @@ export function Console() {
               <span class="ep">POST {endpoint} · JSON</span>
             </div>
           </div>
-          <div class="hintbox">
+          <Notice tone="note">
             Diagnostic path — sends raw 16-bit frames and bypasses product semantics. Registry
             runtime state is not updated by replies here.
-          </div>
+          </Notice>
           <div class="presets">
             <span class="lbl">Presets</span>
             {PRESETS.map((p) => (

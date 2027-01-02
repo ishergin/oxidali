@@ -139,13 +139,14 @@ export function useLive<T>(
 
 export interface SettingsDraft<T> {
   data: T | null
+  error: string | null
   busy: boolean
   save: (title: string, send: () => Promise<T | void>) => Promise<void>
   withBusy: (fn: () => Promise<void>) => Promise<void>
 }
 
 export function useSettingsDraft<T extends object>(fetcher: () => Promise<T>): SettingsDraft<T> {
-  const { data, reload, publish, readFailed } = usePoll(fetcher)
+  const { data, error, reload, publish, readFailed } = usePoll(fetcher)
   const [busy, setBusy] = useState(false)
 
   const save: SettingsDraft<T>['save'] = async (title, send) => {
@@ -167,6 +168,7 @@ export function useSettingsDraft<T extends object>(fetcher: () => Promise<T>): S
 
   return {
     data,
+    error,
     busy,
     save,
     withBusy,

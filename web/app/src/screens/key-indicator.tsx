@@ -3,6 +3,7 @@ import { useState } from 'preact/hooks'
 
 import { api } from '../api/client'
 import type { KeyIndicator, KeyIndicatorBody, KeyRow } from '../api/types'
+import { Notice } from '../components/notice'
 import { ADAPTER } from '../format'
 import { RECONCILE_MS, usePoll } from '../hooks'
 import { mutateBusy } from '../toast'
@@ -42,7 +43,7 @@ export function IndicatorBar({ lit }: { lit: boolean | null }) {
 }
 
 function Lost({ children }: { children: ComponentChildren }) {
-  return <div class="hintbox">{children}</div>
+  return <Notice tone="note">{children}</Notice>
 }
 
 function SilentNodes({ channel }: { channel: number }) {

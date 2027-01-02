@@ -13,6 +13,7 @@ import type {
   HclTimeRef,
   Weekday,
 } from '../api/types'
+import { Loaded } from '../components/loaded'
 import { Card, EditableText, SelChip, useConfirmTap } from '../components/ui'
 import { usePoll } from '../hooks'
 import { nav } from '../router'
@@ -150,8 +151,7 @@ export function HclSchedules() {
   }, POLL_MS)
   const [busy, setBusy] = useState(false)
 
-  if (error) return <div class="empty">Failed to load schedules: {error}</div>
-  if (!data) return <div class="empty">Loading schedules…</div>
+  if (!data) return <Loaded what="the schedules" data={data} error={error} />
   const { list, time, overrides } = data
 
   const resume = async (scheduleId: string) => {
@@ -189,7 +189,7 @@ export function HclSchedules() {
   }
 
   return (
-    <div>
+    <Loaded what="the schedules" data={data} error={error}>
       <div class="crumbs">Adapter {ADAPTER} / HCL schedules</div>
       <div class="head">
         <h1>HCL schedules</h1>
@@ -224,7 +224,7 @@ export function HclSchedules() {
           ))}
         </div>
       )}
-    </div>
+    </Loaded>
   )
 }
 
@@ -385,8 +385,7 @@ export function HclScheduleEditor({ id }: { id: string }) {
   const [busy, setBusy] = useState(false)
   const [armed, confirmTap] = useConfirmTap<'delete'>()
 
-  if (error) return <div class="empty">Failed to load schedule: {error}</div>
-  if (!data) return <div class="empty">Loading schedule…</div>
+  if (!data) return <Loaded what="the schedule" data={data} error={error} />
   const s = draft ?? data.schedule
   const edit = (patch: Partial<HclSchedule>) => setDraft({ ...s, ...patch })
 
@@ -431,7 +430,7 @@ export function HclScheduleEditor({ id }: { id: string }) {
   const needsLocation = s.points.some((p) => p.time_ref !== 'absolute') && s.location == null
 
   return (
-    <div>
+    <Loaded what="the schedule" data={data} error={error}>
       <div class="head">
         <h1>Schedule</h1>
         <span class="sid">{id}</span>
@@ -458,7 +457,7 @@ export function HclScheduleEditor({ id }: { id: string }) {
           onChange={edit}
         />
       </div>
-    </div>
+    </Loaded>
   )
 }
 

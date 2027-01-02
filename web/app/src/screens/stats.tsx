@@ -1,5 +1,6 @@
 import { api } from '../api/client'
 import type { StatsReportPayload, StatsRuleCount, StatsRules } from '../api/types'
+import { Loaded } from '../components/loaded'
 import { Badge, Card, Chip } from '../components/ui'
 import { CounterRows, type Flat, useDeltas } from '../counters'
 import { internalIsTight, kib, percentOf, uptime } from '../format'
@@ -160,8 +161,7 @@ export function StatsScreen() {
   const data = snapshot.latest ?? polled
   const deltas = useDeltas(data, data?.controller.uptime_ms ?? null, deltaView)
 
-  if (error) return <div class="empty">Stats unavailable — {error}</div>
-  if (!data) return <div class="empty">Loading stats…</div>
+  if (!data) return <Loaded what="the statistics" data={data} error={error} />
 
   const c = data.controller
   const ops = data.operations
@@ -171,7 +171,7 @@ export function StatsScreen() {
       : 'no allocator port on this build'
 
   return (
-    <>
+    <Loaded what="the statistics" data={data} error={error}>
       <div class="head">
         <h1>Stats</h1>
         <Badge>read model</Badge>
@@ -305,6 +305,6 @@ export function StatsScreen() {
           </Card>
         )}
       </div>
-    </>
+    </Loaded>
   )
 }

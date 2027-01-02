@@ -10,7 +10,7 @@ export function useFieldSettings<T extends object>(
   selection?: SettingsSelection<T>,
   onApplied?: () => void,
 ) {
-  const { data, busy, save } = useSettingsDraft(read)
+  const { data, error, busy, save } = useSettingsDraft(read)
   const [draft, setDraft] = useState<FieldDraft<T> | null>(null)
   useEffect(() => {
     if (data) setDraft((now) => now && editDraft(now, data, {}, selection))
@@ -32,7 +32,7 @@ export function useFieldSettings<T extends object>(
       return saved
     })
   }
-  return { shown, edit, actions: { busy, dirty, discard, apply } }
+  return { shown, error, edit, actions: { busy, dirty, discard, apply } }
 }
 
 interface SettingsActionsProps {

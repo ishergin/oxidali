@@ -1,6 +1,7 @@
 import { api } from '../api/client'
 import type { Diagnostics, Operation, StatsReportPayload } from '../api/types'
 import { BusLoadChart, busLoadMeasured } from '../components/bus-load'
+import { Loaded } from '../components/loaded'
 import { ControllerLoadCard } from '../components/controller-load'
 import { Badge, Card, Chip, OpStatus } from '../components/ui'
 import { ADAPTER, busHealth, opTitle, percentOf, uptime } from '../format'
@@ -12,7 +13,7 @@ const RECENT_OPS = 5
 export function Dashboard() {
   const pushedStats = useSnapshotFrames<StatsReportPayload>('StatsSnapshot')
   const pushedDiag = useSnapshotFrames<Diagnostics>('DiagnosticsSnapshot')
-  const { data, reload } = useLive(async () => {
+  const { data, error, reload } = useLive(async () => {
     const [controller, health, stats, adapters, opList, devices, diagnostics] = await Promise.all([
       api.controller(),
       api.health(),
@@ -39,7 +40,7 @@ export function Dashboard() {
     onEvent: (event) => pushedStats.consume(event) || pushedDiag.consume(event),
   })
 
-  if (!data) return <div class="empty">Loading controller…</div>
+  if (!data) return <Loaded what="the controller" data={data} error={error} />
   const { controller: c, health: h, adapter: a, ops, deviceCount } = data
   const controllerStats = pushedStats.latest ?? data.stats
   const dali = controllerStats.dali
@@ -58,7 +59,7 @@ export function Dashboard() {
   }
 
   return (
-    <>
+    <Loaded what="the controller" data={data} error={error}>
       <div class="head">
         <h1>dali2rust · Controller</h1>
         <Badge>
@@ -251,6 +252,6 @@ export function Dashboard() {
           </Card>
         </div>
       </div>
-    </>
+    </Loaded>
   )
 }

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 
 import { api } from '../api/client'
 import type { ButtonCondition, ButtonDeed, ButtonStep, KeyAction, KeyDetail, KeyIndicator, KeyMaster, KeyRoom, KeyRow, KeySaveBody, KeyStep, OperationAccepted, Room } from '../api/types'
+import { Notice } from '../components/notice'
 import { ADAPTER, SCENE_COUNT } from '../format'
 import { type AskToLeave, nav } from '../router'
 import { handOffRule, keyRuleSkeleton } from '../rule-handoff'
@@ -252,7 +253,7 @@ function writeRule({ short, instance, gesture }: KeyPlace, name: string) {
 function RulesNote({ place, row, acts }: { place: KeyPlace; row: KeyRow; acts: boolean }) {
   const one = row.rules.length === 1
   return (
-    <div class="hintbox">
+    <Notice tone="note">
       {rulesText(row.rules)} in the <a href="#/rules">rules</a> start{one ? 's' : ''} from this too
       {acts ? <span class="lost">: the action and the rule{one ? '' : 's'} both run</span> : ''}.
       {!acts && !row.events_ready && (
@@ -262,7 +263,7 @@ function RulesNote({ place, row, acts }: { place: KeyPlace; row: KeyRow; acts: b
           <a href={`#/input-devices/${place.short}/${place.instance}`}>Advanced</a>.
         </span>
       )}
-    </div>
+    </Notice>
   )
 }
 
@@ -463,10 +464,10 @@ function ActionForm({
       {action && <LampsField action={action} asList={asList} change={act} lights={lights} />}
       {action && (asList || oneWayOf(action) === null) && <Operands gesture={place.gesture} action={action} change={act} lights={lights} />}
       {hasWork(draft) && place.gesture === 'double_press' && (
-        <div class="hintbox">
+        <Notice tone="note">
           A single press of this key then waits for a possible second one. The time is on{' '}
           <a href={`#/input-devices/${place.short}/${place.instance}`}>Advanced</a>.
-        </div>
+        </Notice>
       )}
       {place.gesture === 'push_and_turn' && <div class="empty">A push that turns the knob is neither a press nor a hold.</div>}
       {row !== undefined && row.rules.length > 0 && <RulesNote place={place} row={row} acts={hasWork(draft)} />}
@@ -737,10 +738,10 @@ function RuleTurn({ place, row, busy, run }: TurnProps) {
 
 function LastCommandHint({ short }: { short: number }) {
   return (
-    <div class="hintbox">
+    <Notice tone="note">
       This is the last command of the button, and one that always acts itself needs at least one. Change it, give another
       key a command first, or choose another mode on <a href={`#/input-devices/${short}/settings`}>Settings</a>.
-    </div>
+    </Notice>
   )
 }
 

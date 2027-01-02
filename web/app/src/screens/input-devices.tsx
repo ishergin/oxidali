@@ -3,6 +3,7 @@ import { useEffect, useState } from 'preact/hooks'
 import { api } from '../api/client'
 import type { InputButton, InputDeviceSummary } from '../api/types'
 import type { WsEvent } from '../api/ws'
+import { Loaded } from '../components/loaded'
 import { Badge, Chip } from '../components/ui'
 import { ADAPTER, ago, pad2, registerDeviceNow } from '../format'
 import { useLive } from '../hooks'
@@ -89,7 +90,8 @@ export function InputDevicesScreen() {
       <div class="head">
         <h1>Input devices</h1>
         <span class="sub">
-          {rows.length} known{silentInputs(rows)}
+          {list.data ? `${rows.length} known` : '…'}
+          {silentInputs(rows)}
         </span>
         <span class="spacer" />
         <button
@@ -116,60 +118,62 @@ export function InputDevicesScreen() {
         Events drive local rules and, when exposed, Home Assistant.
       </p>
 
-      <div class="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>SA</th>
-              <th>Name</th>
-              <th>Type</th>
-              <th>State</th>
-              <th>Instances</th>
-              <th>HA</th>
-              <th>Last event</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((d) => (
-              <tr
-                key={d.short_address}
-                class={heard?.short === d.short_address ? 'click now' : 'click'}
-                onClick={() => nav(`/input-devices/${d.short_address}`)}
-              >
-                <td>
-                  <Badge cls="addr">SA {pad2(d.short_address)}</Badge>
-                </td>
-                <td>
-                  {d.name ? (
-                    <span class="nm">{d.name}</span>
-                  ) : (
-                    <span class="nm faint">— unnamed</span>
-                  )}
-                </td>
-                <td>{deviceType(d, buttons.get(d.short_address))}</td>
-                <td>
-                  <InputState device={d} button={buttons.get(d.short_address)} />
-                  {buttons.get(d.short_address)?.changed_elsewhere && (
-                    <span class="note" title="A phone or another tool changed the settings of this button after they were last saved here">
-                      changed on the button
-                    </span>
-                  )}
-                </td>
-                <td>{d.instance_count}</td>
-                <td>
-                  {d.ha_expose ? <Chip cls="ok">exposed</Chip> : <Chip cls="idle">hidden</Chip>}
-                </td>
-                <td class="faint">
-                  {lastEvent(d, buttons.get(d.short_address), heard?.short === d.short_address ? heard : null)}
-                </td>
+      <Loaded what="the input devices" data={list.data} error={list.error}>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>SA</th>
+                <th>Name</th>
+                <th>Type</th>
+                <th>State</th>
+                <th>Instances</th>
+                <th>HA</th>
+                <th>Last event</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
-        {list.data && rows.length === 0 && (
-          <div class="empty">Nothing scanned yet — run "Scan".</div>
-        )}
-      </div>
+            </thead>
+            <tbody>
+              {rows.map((d) => (
+                <tr
+                  key={d.short_address}
+                  class={heard?.short === d.short_address ? 'click now' : 'click'}
+                  onClick={() => nav(`/input-devices/${d.short_address}`)}
+                >
+                  <td>
+                    <Badge cls="addr">SA {pad2(d.short_address)}</Badge>
+                  </td>
+                  <td>
+                    {d.name ? (
+                      <span class="nm">{d.name}</span>
+                    ) : (
+                      <span class="nm faint">— unnamed</span>
+                    )}
+                  </td>
+                  <td>{deviceType(d, buttons.get(d.short_address))}</td>
+                  <td>
+                    <InputState device={d} button={buttons.get(d.short_address)} />
+                    {buttons.get(d.short_address)?.changed_elsewhere && (
+                      <span class="note" title="A phone or another tool changed the settings of this button after they were last saved here">
+                        changed on the button
+                      </span>
+                    )}
+                  </td>
+                  <td>{d.instance_count}</td>
+                  <td>
+                    {d.ha_expose ? <Chip cls="ok">exposed</Chip> : <Chip cls="idle">hidden</Chip>}
+                  </td>
+                  <td class="faint">
+                    {lastEvent(d, buttons.get(d.short_address), heard?.short === d.short_address ? heard : null)}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {list.data && rows.length === 0 && (
+            <div class="empty">Nothing scanned yet — run "Scan".</div>
+          )}
+        </div>
+      </Loaded>
     </div>
   )
 }

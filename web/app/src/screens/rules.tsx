@@ -8,6 +8,8 @@ import type {
   RulesDocumentJson,
   RulesParseResult,
 } from '../api/types'
+import { Loaded } from '../components/loaded'
+import { Notice } from '../components/notice'
 import { connection, subscribe, type WsChannel, type WsEvent } from '../api/ws'
 import { ADAPTER, deviceClock, isRuleSetConflict, timestamp, UNANCHORED_CLOCK_HINT } from '../format'
 import { freshSource, settle } from '../fresh-source'
@@ -593,7 +595,7 @@ export function RulesScreen() {
     }
   }, [errRow])
 
-  if (!doc.data) return <div class="empty">Loading rules…</div>
+  if (!doc.data) return <Loaded what="the rules" data={doc.data} error={doc.error} />
   const data = doc.data
   const text = data.text
   const rules = data.json.rules?.rules ?? null
@@ -744,6 +746,7 @@ export function RulesScreen() {
 
   return (
     <div class="rules">
+      <Loaded what="the rules" data={doc.data} error={doc.error} />
       <div class="head">
         <h1>Rules</h1>
         <span class="spacer" />
@@ -777,9 +780,9 @@ export function RulesScreen() {
       </p>
 
       {text.diagnostic && (
-        <div class="warnbar">
+        <Notice tone="warning">
           <b>Stored document is not active:</b> {text.diagnostic}
-        </div>
+        </Notice>
       )}
 
       {(refused || drift) && (

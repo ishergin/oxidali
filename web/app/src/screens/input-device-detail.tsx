@@ -13,6 +13,8 @@ import {
   TriSwitch,
   useConfirmTap,
 } from '../components/ui'
+import { Notice } from '../components/notice'
+import { Loaded } from '../components/loaded'
 import { ADAPTER, ago, daliVersion, deviceNow, hex2, pad2, registerDeviceNow } from '../format'
 import { useLive } from '../hooks'
 import { nav } from '../router'
@@ -878,7 +880,7 @@ export function InputDeviceDetailScreen({
   short: number
   instance?: string
 }) {
-  const { data: d, reload } = useLive<InputDeviceDetail>(
+  const { data: d, error, reload } = useLive<InputDeviceDetail>(
     () => api.inputDevice(ADAPTER, short).then(inDeviceTime),
     ['input'],
     { deps: [short] },
@@ -886,7 +888,7 @@ export function InputDeviceDetailScreen({
   const { buttons, reload: reloadButtons } = useButtons(d ? [d] : [])
   const afterScan = () => Promise.all([reload(), reloadButtons()])
   const [armed, confirmTap] = useConfirmTap<'forget'>()
-  if (!d) return <div class="empty">Loading control device SA {pad2(short)}…</div>
+  if (!d) return <Loaded what={`control device SA ${pad2(short)}`} data={d} error={error} />
 
   const isButton = d.product === 'db4b'
   const hasKeys = d.instances.some((one) => one.instance_type === PUSH_BUTTON)
@@ -900,6 +902,7 @@ export function InputDeviceDetailScreen({
 
   return (
     <div class="input-devices">
+      <Loaded what={`control device SA ${pad2(short)}`} data={d} error={error} />
       <div class="crumbs">
         <a href="#/">Adapter {ADAPTER}</a> / <a href="#/input-devices">Input devices</a> / SA{' '}
         {pad2(short)}
@@ -973,10 +976,10 @@ export function InputDeviceDetailScreen({
       </div>
 
       {settling && (
-        <div class="warnbar">
+        <Notice tone="warning">
           Settings settling — a config written in the last 30 s may not survive a power cycle
           yet.
-        </div>
+        </Notice>
       )}
 
       {(isButton || hasKeys) && (
