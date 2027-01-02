@@ -8,31 +8,19 @@ use esp_idf_svc::log::{EspIdfLogFilter, EspIdfLogger};
 use esp_idf_svc::sys::{esp_log_set_vprintf, va_list, vprintf_like_t};
 
 use super::console::ConsoleFillResult;
-use super::line::{split_line, trim_tail};
+use super::line::{level_of, split_line, trim_tail};
 
 unsafe extern "C" {
     fn vsnprintf(buf: *mut c_char, size: usize, format: *const c_char, args: va_list) -> c_int;
 }
 
-const ANSI_SCAN_BYTES: usize = 12;
 static PREVIOUS: OnceLock<vprintf_like_t> = OnceLock::new();
 static PROJECT_TARGETS: OnceLock<&'static [&'static str]> = OnceLock::new();
 static UART_LEVELS: EspIdfLogger<EspIdfLogFilter> = EspIdfLogger::new(EspIdfLogFilter::new());
 
-fn level_of(format: *const c_char) -> Option<LogLevel> {
-    // SAFETY: ESP-IDF provides a NUL-terminated static format string.
-    let head = unsafe { core::slice::from_raw_parts(format.cast::<u8>(), ANSI_SCAN_BYTES) };
-    if head[0] != 0x1b {
-        return LogLevel::from_esp_letter(head[0]);
-    }
-    head.iter()
-        .position(|byte| *byte == b'm')
-        .and_then(|end| head.get(end + 1).copied())
-        .and_then(LogLevel::from_esp_letter)
-}
-
 unsafe extern "C" fn capture(format: *const c_char, args: va_list) -> c_int {
-    let level = level_of(format).unwrap_or(LogLevel::Info);
+    // SAFETY: ESP-IDF passes a NUL-terminated format, and `level_of` asks for no byte behind the NUL.
+    let level = level_of(|at| unsafe { format.add(at).cast::<u8>().read() }).unwrap_or(LogLevel::Info);
     let mut rendered_len = 0usize;
     let queued = super::console::try_write(level, |buffer| {
         // SAFETY: the closure runs once with a valid slot and is the only consumer of the caller's `va_list`.
