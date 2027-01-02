@@ -194,27 +194,42 @@ pub enum Occupant<T> {
     Unread,
 }
 
-const IDENTITY_READS: u32 = 3;
+impl<T> Occupant<T> {
+    pub fn believed(self) -> Option<T> {
+        match self {
+            Self::Same(found) | Self::Another(found) => Some(found),
+            Self::Unread => None,
+        }
+    }
+}
 
-pub fn settled_identity<T, E>(
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct KnownButton {
+    pub serial: ButtonSerial,
+    pub port_mode: Option<ButtonPortMode>,
+}
+
+const READS_TO_SETTLE: u32 = 3;
+
+pub fn settled<T, K: Copy + PartialEq, E>(
     first: T,
-    (serial_of, is_known): (impl Fn(&T) -> ButtonSerial, impl Fn(ButtonSerial) -> bool),
+    (mark_of, is_known): (impl Fn(&T) -> K, impl Fn(K) -> bool),
     mut read_again: impl FnMut() -> Result<Option<T>, E>,
 ) -> Result<Occupant<T>, E> {
-    let mut stranger = serial_of(&first);
-    if is_known(stranger) {
+    let mut another = mark_of(&first);
+    if is_known(another) {
         return Ok(Occupant::Same(first));
     }
-    for _ in 1..IDENTITY_READS {
+    for _ in 1..READS_TO_SETTLE {
         let Some(found) = read_again()? else { break };
-        let serial = serial_of(&found);
-        if is_known(serial) {
+        let mark = mark_of(&found);
+        if is_known(mark) {
             return Ok(Occupant::Same(found));
         }
-        if serial == stranger {
+        if mark == another {
             return Ok(Occupant::Another(found));
         }
-        stranger = serial;
+        another = mark;
     }
     Ok(Occupant::Unread)
 }

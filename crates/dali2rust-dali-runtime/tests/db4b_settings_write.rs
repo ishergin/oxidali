@@ -50,6 +50,7 @@ const BY_DEVICE_AND_INSTANCE: Option<u8> = Some(2);
 const FACTORY_SCHEME: u8 = 0;
 const OTHER_SERIAL: [u8; 8] = [0xDB, 0x4B, 9, 9, 9, 9, 9, 9];
 const OTHER_GENERATION: u16 = 40;
+const ONE_WRONG_BIT: u8 = 0b10;
 const SCAN: u64 = 10;
 const READ: u64 = 11;
 const WRITE: u64 = 12;
@@ -99,7 +100,7 @@ impl Line {
 
 fn wrong(heard: TransferOutcome) -> TransferOutcome {
     match heard {
-        TransferOutcome::Answer(byte) => TransferOutcome::Answer(!byte),
+        TransferOutcome::Answer(byte) => TransferOutcome::Answer(byte ^ ONE_WRONG_BIT),
         other => other,
     }
 }

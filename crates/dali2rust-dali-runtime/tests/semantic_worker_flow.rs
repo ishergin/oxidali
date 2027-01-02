@@ -23,7 +23,7 @@ use dali2rust_domain::dali::pres::standard::StandardCommand;
 use dali2rust_domain::dali::ses::DaliSession;
 use dali2rust_domain::dali::types::DaliAddress;
 use dali2rust_domain::dali::dev103::instance_type;
-use dali2rust_domain::dali::db4b::ButtonSerial;
+use dali2rust_domain::dali::db4b::{ButtonSerial, KnownButton};
 use dali2rust_domain::key_actions::save::ListeningKey;
 use dali2rust_domain::registry::{
     AdapterSnapshot, ButtonSettingsCopy, InputInstanceCopy, InputInstanceTypeReadPort, RegistryReadPort, VirtualLampSnapshot,
@@ -211,7 +211,7 @@ impl RegistryReadPort for TestReadPort {
         None
     }
 
-    fn button_serial(&self, _adapter_id: u8, _short: u8) -> Option<ButtonSerial> {
+    fn known_button(&self, _adapter_id: u8, _short: u8) -> Option<KnownButton> {
         None
     }
 

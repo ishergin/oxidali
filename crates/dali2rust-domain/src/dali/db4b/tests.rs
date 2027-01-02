@@ -165,7 +165,7 @@ fn another_serial_number_is_believed_when_two_readings_in_a_row_agree() {
         let mut left = serials(readings).into_iter();
         let first = left.next().expect("one reading");
         let judge = (|serial: &ButtonSerial| *serial, |serial| serial == [KNOWN; SERIAL_LEN]);
-        let occupant = settled_identity(first, judge, || Ok::<_, ()>(left.next())).expect("the line is calm");
+        let occupant = super::settled(first, judge, || Ok::<_, ()>(left.next())).expect("the line is calm");
         (occupant, left.len())
     };
     assert_eq!(settled(&[1, 9]), (Occupant::Same([1; SERIAL_LEN]), 1), "a known one is read once");

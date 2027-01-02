@@ -47,7 +47,7 @@ pub(super) fn handle_103_scan(
             let device = (registry_adapter_id, short_address);
             recorded &= publish_verdict(publisher, (adapter_id, correlation_id), device, verdict, counters);
         };
-        let known = |short_address| read_port.button_serial(registry_adapter_id, short_address);
+        let known = |short_address| read_port.known_button(registry_adapter_id, short_address);
         recognise_buttons(controller, &single, &known, &mut on_verdict).map(|()| summary)
     });
     close_scan(publisher, adapter_id, correlation_id, (recognised, recorded), counters);

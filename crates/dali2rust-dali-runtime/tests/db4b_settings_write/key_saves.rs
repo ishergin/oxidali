@@ -1,4 +1,4 @@
-use dali2rust_contracts::msg::{BusEventPayload, Dali103KeySaveCommand, KeyActionCommitCommand, KeyActionStageCommand, KeyAddress};
+use dali2rust_contracts::msg::{BusEventPayload, ButtonReadout, Dali103KeySaveCommand, KeyActionCommitCommand, KeyActionStageCommand, KeyAddress};
 use dali2rust_domain::dali::dev103::{button_filter, ButtonEvent, ForwardFrame24};
 use dali2rust_domain::key_actions::standin::{standin_of, with_standin, Standin};
 use dali2rust_domain::key_actions::{action_bytes, action_chunks, KeyAction, KeyActionsReadPort, KeyEffect, KeyTarget};
@@ -316,17 +316,23 @@ fn a_key_whose_button_part_goes_away_still_gets_the_event_of_its_action_opened()
 }
 
 const SCAN_AGAIN: u64 = 30;
-const LAST_SERIAL_BYTE: u8 = 0x12;
+const LAST_BANK_AT: (u8, u8) = (0, 0x02);
+const LAST_SERIAL_BYTE: (u8, u8) = (0, 0x12);
+const PORT_MODE_AT: (u8, u8) = (SETTINGS_BANK, 0x10);
 
 impl Stack {
-    fn scan_struck_at(&self, at: usize) -> bool {
+    fn scan_hearing_wrong_at(&self, at: usize) -> bool {
         self.strike_at(Fault::AnswerWrong, at);
-        self.publish(SCAN_AGAIN, Dali103ScanCommand { registry_adapter_id: ADAPTER });
-        assert_eq!(self.outcome(SCAN_AGAIN), Ok(()));
+        self.scan_again();
         self.heal()
     }
 
-    fn last_serial_bytes_read(&self) -> Vec<usize> {
+    fn scan_again(&self) {
+        self.publish(SCAN_AGAIN, Dali103ScanCommand { registry_adapter_id: ADAPTER });
+        assert_eq!(self.outcome(SCAN_AGAIN), Ok(()));
+    }
+
+    fn reads_of(&self, place: (u8, u8)) -> Vec<usize> {
         let line = self.transport.lock().expect("wire lock");
         let read = Device103Command::ReadMemoryLocation.frame(Device103Address::Short(BUTTON)).as_bytes();
         let [bank, location] = [Special103Command::Dtr1, Special103Command::Dtr0].map(|register| register.frame(0).as_bytes());
@@ -338,27 +344,50 @@ impl Stack {
             } else if frame[..2] == location[..2] {
                 staged.1 = frame[2];
             } else if *frame == read {
-                found.extend((staged == (0, LAST_SERIAL_BYTE)).then_some(at));
+                found.extend((staged == place).then_some(at));
                 staged.1 += 1;
             }
         }
         found
     }
+
+    fn holds_all_it_held(&self, before: &(ButtonReadout, Option<ButtonSettingsCopy>), kept: &KeyAddress) -> bool {
+        let now = (self.store.input_device_button(ADAPTER, BUTTON), self.copy());
+        now == (Some(before.0), before.1) && self.store.key_action(kept).is_some() && self.in_flash().key_action(kept).is_some()
+    }
 }
 
 #[test]
-fn a_serial_byte_a_scan_read_wrong_once_takes_no_action_off_the_button() {
-    let stack = Stack::scanned();
-    let serial = || stack.store.input_device_button(ADAPTER, BUTTON).expect("the button").identity.serial;
-    let (known, [kept, later]) = (serial(), [ButtonEvent::ShortPress, ButtonEvent::DoublePress].map(|event| key(BUTTON, event)));
+fn a_byte_a_scan_read_wrong_once_takes_nothing_off_a_known_button() {
+    for place in [LAST_SERIAL_BYTE, PORT_MODE_AT, LAST_BANK_AT] {
+        let stack = Stack::scanned();
+        let before = (stack.store.input_device_button(ADAPTER, BUTTON).expect("the button"), stack.copy());
+        let [kept, later] = [ButtonEvent::ShortPress, ButtonEvent::DoublePress].map(|event| key(BUTTON, event));
+        stack.keep_an_action(31, BUTTON, false);
+        wait_until(|| stack.store.key_action(&kept).is_some(), WAIT);
+        assert!(!stack.scan_hearing_wrong_at(usize::MAX));
+        let [at] = stack.reads_of(place)[..] else { panic!("{place:?} of a known button is read once") };
+        assert!(stack.scan_hearing_wrong_at(at), "the scan never read {place:?}");
+        stack.commit(32, later, false);
+        wait_until(|| stack.in_flash().key_action(&later).is_some(), WAIT);
+        assert!(stack.holds_all_it_held(&before, &kept), "{place:?} took something off the button");
+    }
+}
+
+#[test]
+fn a_port_mode_a_first_scan_read_wrong_once_does_not_cost_the_actions_given_before_the_next_scan() {
+    let stack = Stack::on_the_wire();
+    stack.strike_at(Fault::AnswerWrong, usize::MAX);
+    stack.scan_again();
+    let first = stack.reads_of(PORT_MODE_AT)[0];
+    let stack = Stack::on_the_wire();
+    assert!(stack.scan_hearing_wrong_at(first), "the scan never read the port mode");
+    wait_until(|| stack.store.input_device_button(ADAPTER, BUTTON).is_some(), WAIT);
+    let kept = key(BUTTON, ButtonEvent::ShortPress);
     stack.keep_an_action(31, BUTTON, false);
     wait_until(|| stack.store.key_action(&kept).is_some(), WAIT);
-    assert!(!stack.scan_struck_at(usize::MAX));
-    let [at] = stack.last_serial_bytes_read()[..] else { panic!("a known button is read once") };
-    assert!(stack.scan_struck_at(at), "the scan never read the byte");
-    stack.commit(32, later, false);
-    wait_until(|| stack.in_flash().key_action(&later).is_some(), WAIT);
-    assert_eq!((serial(), stack.store.key_action(&kept).is_some()), (known, true));
-    assert!(stack.in_flash().key_action(&kept).is_some(), "the scan wrote the key's action away");
-    assert_eq!(stack.last_serial_bytes_read().len(), 2, "a changed number is read again");
+    stack.scan_again();
+    stack.commit(32, key(BUTTON, ButtonEvent::DoublePress), false);
+    wait_until(|| stack.store.key_action(&key(BUTTON, ButtonEvent::DoublePress)).is_some(), WAIT);
+    assert!(stack.store.key_action(&kept).is_some());
 }

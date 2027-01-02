@@ -2,7 +2,7 @@ use dali2rust_contracts::msg::{
     DeviceCommandScope, DeviceFirmwareAction, DeviceFirmwareAnswer, DeviceFirmwareStep, FirmwareBlockOutcome,
     FirmwareSessionAction,
 };
-use dali2rust_domain::dali::db4b::{settled_identity, Occupant};
+use dali2rust_domain::dali::db4b::{settled, Occupant};
 
 use crate::package::{Serial, Version};
 use crate::record::{ButtonState, Phase, UpdateRecord};
@@ -322,7 +322,7 @@ impl<'a, L: UpdateLink> Transfer<'a, L> {
         let mut identity = || read_over(link, |link| link.identity(short_address));
         let Some(first) = identity()? else { return Ok(Occupant::Unread) };
         let judge = (|found: &Found| found.serial, |serial| record.chose(short_address, serial));
-        settled_identity(first, judge, identity)
+        settled(first, judge, identity)
     }
 }
 
