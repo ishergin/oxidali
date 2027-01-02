@@ -67,7 +67,7 @@ export function SettingsDali() {
         </FieldRow>
       </Card>
 
-      <Card title="Application controller (R16-C)">
+      <Card title="Application controller">
         <FieldRow
           label="Active"
           hint="103 §9.9.1 applicationActive: off = this controller puts no forward frame on the wire — the standard's standby state. Another controller's ENABLE/DISABLE pair flips it too."
