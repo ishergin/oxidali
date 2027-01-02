@@ -226,8 +226,7 @@ td .nm { font-size: 13px; font-weight: 550; }
 
 /* The Inputs list: every node's devices, grouped by node under a group row.
    A node heard no more keeps its devices, faded, as last heard. */
-.search { padding: 6px 10px; background: var(--raised); border: 1px solid var(--border-strong);
-  border-radius: var(--radius-sm); color: var(--text); font-size: 12px; width: 200px; font-family: var(--font); }
+.search { box-sizing: border-box; width: 250px; max-width: 100%; padding: 6px 10px; background: var(--raised); border: 1px solid var(--border-strong); border-radius: var(--radius-sm); color: var(--text); font: 12px var(--font); }
 .search::placeholder { color: var(--text-faint); }
 .toolbar { display: flex; align-items: center; gap: 10px; margin: 0 0 12px; flex-wrap: wrap; }
 tr.group-row td { background: var(--raised); color: var(--text-muted); font-size: 12px; font-weight: 550; padding: 7px 12px; }
@@ -598,7 +597,7 @@ button.x:disabled { opacity: .4; cursor: default; }
   <div class="head"><h1>Cluster</h1><span class="sub">dali-cluster · Node 0 · 1 of 2 heard</span></div>
   <div class="ptabs"><a class="ptab" href="#">Channels<span class="hint">6</span></a><a class="ptab" href="#">Scenes<span class="hint">2</span></a><a class="ptab" href="#">Lamps</a><a class="ptab active" href="#">Inputs</a></div>
   <div class="ptabline"></div>
-  <div class="toolbar"><input class="search" placeholder="Search all nodes by name or address" aria-label="Search the input devices of all nodes" value=""><span class="unit">8 instances on 3 nodes</span></div>
+  <div class="toolbar"><input class="search" type="search" placeholder="Search all nodes by name or address" aria-label="Search the input devices of all nodes" value=""><span class="unit">8 instances on 3 nodes</span></div>
   <div class="card">
     <div class="table-wrap">
       <table class="ctable">
@@ -634,7 +633,7 @@ button.x:disabled { opacity: .4; cursor: default; }
   <div class="head"><h1>Cluster</h1><span class="sub">dali-cluster · Node 0 · 2 of 4 heard</span></div>
   <div class="ptabs"><a class="ptab" href="#">Channels<span class="hint">6</span></a><a class="ptab" href="#">Scenes<span class="hint">2</span></a><a class="ptab active" href="#">Lamps</a><a class="ptab" href="#">Inputs</a></div>
   <div class="ptabline"></div>
-  <div class="toolbar"><input class="search" placeholder="Search all nodes by name or address" aria-label="Search the lamps of all nodes" value=""><span class="unit">12 lamps on 3 nodes</span></div>
+  <div class="toolbar"><input class="search" type="search" placeholder="Search all nodes by name or address" aria-label="Search the lamps of all nodes" value=""><span class="unit">12 lamps on 3 nodes</span></div>
   <div class="card">
     <div class="table-wrap">
       <table class="ctable">
@@ -687,7 +686,7 @@ button.x:disabled { opacity: .4; cursor: default; }
 
 <div class="page">
   <div class="state-label"><span>Lamps — a search with no match</span><span class="ln"></span></div>
-  <div class="toolbar"><input class="search" placeholder="Search all nodes by name or address" aria-label="Search the lamps of all nodes" value="VL60"><span class="unit">0 lamps on 0 nodes</span></div>
+  <div class="toolbar"><input class="search" type="search" placeholder="Search all nodes by name or address" aria-label="Search the lamps of all nodes" value="VL60"><span class="unit">0 lamps on 0 nodes</span></div>
   <div class="card">
     <div class="table-wrap">
       <table class="ctable">
@@ -717,7 +716,7 @@ button.x:disabled { opacity: .4; cursor: default; }
   <div class="warnbar">This board is the standby of its pair: channels, scenes and lamps are shown here, not switched or edited. <a href="#">Open the active board</a> to change them.</div>
   <div class="ptabs"><a class="ptab" href="#">Channels<span class="hint">4</span></a><a class="ptab" href="#">Scenes<span class="hint">2</span></a><a class="ptab active" href="#">Lamps</a><a class="ptab" href="#">Inputs</a></div>
   <div class="ptabline"></div>
-  <div class="toolbar"><input class="search" placeholder="Search all nodes by name or address" aria-label="Search the lamps of all nodes" value=""><span class="unit">2 lamps on 1 node</span></div>
+  <div class="toolbar"><input class="search" type="search" placeholder="Search all nodes by name or address" aria-label="Search the lamps of all nodes" value=""><span class="unit">2 lamps on 1 node</span></div>
   <div class="card">
     <div class="table-wrap">
       <table class="ctable">

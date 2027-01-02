@@ -3,6 +3,7 @@ import type { ClusterLamp, ClusterNode, ClusterNodePart, ClusterRecord } from '.
 import { FieldError } from '../components/notice'
 import { Chip, type ChipTone } from '../components/ui'
 import { choicesOf } from '../components/options'
+import { Search } from '../components/search'
 import { Select } from '../components/select'
 import { SureButton } from '../components/sure-button'
 import { Switch } from '../components/switch'
@@ -203,8 +204,7 @@ function LampPicker({ ctx, node, rec, shown, onAdd, onClose }: PickerProps) {
   return (
     <div class="picker">
       <div class="ptop">
-        <input class="search" type="search" placeholder={`Find a lamp of node ${node}`} aria-label={`Find a lamp of node ${node}`}
-          value={query} onInput={(e) => setQuery(e.currentTarget.value)} />
+        <Search label={`Find a lamp of node ${node}`} placeholder={`Find a lamp of node ${node}`} value={query} change={setQuery} />
         <span class="unit">{aux.lamps === null ? `node ${node}'s lamps not read` : `${rows.length} lamps on node ${node}`}</span>
       </div>
       <div class="plist">

@@ -1,13 +1,15 @@
 import { useEffect, useState } from 'preact/hooks'
 
 import type { LogLevel } from '../api/types'
-import { connection, setLogLevel, type WsEvent } from '../api/ws'
+import { setLogLevel, type WsEvent } from '../api/ws'
 import { Chips } from '../components/chips'
 import { type Choice, FOLLOWING } from '../components/options'
+import { Search } from '../components/search'
 import { Card } from '../components/ui'
 import { deviceClock, UNANCHORED_CLOCK_HINT } from '../format'
 import { type LogBatch, type LogLine, type LogStream, NO_LOG, withLogBatch } from './log-lines'
-import { RING_CAPACITY, type StreamRow } from './stream-rows'
+import { StreamFoot, StreamSwitch } from './stream-parts'
+import { type StreamRow } from './stream-rows'
 import { type Heard, useStream } from './use-stream'
 
 const LEVELS: readonly Choice<LogLevel>[] = [
@@ -66,25 +68,15 @@ export function Logs() {
         so subscribing shows you what happened just before you looked.
       </p>
       <Card title="Log stream">
-        <div class="log-bar">
-          <button
-            class={running ? 'btn stop' : 'btn primary'}
-            onClick={() => setRunning(!running)}
-          >
-            {running ? 'Stop' : 'Start'}
-          </button>
+        <div class="stream-bar">
+          <StreamSwitch running={running} turn={() => setRunning(!running)} />
           <button class="btn ghost" onClick={clear}>
             Clear
           </button>
-          <div class="log-sep" />
+          <div class="stream-sep" />
           <Chips label="Level" choices={LEVELS} on={level} pick={setLevel} />
           <Chips label="The list" choices={FOLLOWING} on={follow} pick={setFollowing} />
-          <input
-            class="search"
-            placeholder="module / text"
-            value={needle}
-            onInput={(e) => setNeedle((e.target as HTMLInputElement).value)}
-          />
+          <Search label="Find in the list" placeholder="module / text" value={needle} change={setNeedle} />
         </div>
         {running ? (
           <LogList rendered={view.rendered} hidden={view.hidden} listRef={listRef} onScroll={onScroll} />
@@ -94,24 +86,11 @@ export function Logs() {
             start.
           </div>
         )}
-        <div class="log-foot">
+        <StreamFoot buffered={stream.rows.length} dropped={dropped} newer={view.newer} follow={follow}>
           <span>
             level <b>{level}</b>
           </span>
-          <span>
-            <b>{stream.rows.length}</b> buffered / {RING_CAPACITY}
-          </span>
-          <span class={dropped ? 'bad' : undefined}>
-            <b>{dropped}</b> dropped
-          </span>
-          {view.newer > 0 && (
-            <span>
-              <b>{view.newer}</b> newer
-            </span>
-          )}
-          <span>{follow ? 'following' : 'held'}</span>
-          {connection.value !== 'live' && <span class="bad">socket {connection.value}</span>}
-        </div>
+        </StreamFoot>
       </Card>
     </>
   )
@@ -132,9 +111,9 @@ function LogList({
     return <div class="empty">Listening — nothing at this level yet.</div>
   }
   return (
-    <div class="log-list" ref={listRef} onScroll={onScroll}>
+    <div class="stream-list" ref={listRef} onScroll={onScroll}>
       {hidden > 0 && (
-        <div class="log-replay">
+        <div class="stream-mark">
           {hidden.toLocaleString()} older line(s) held back from the view — still buffered
         </div>
       )}
@@ -146,7 +125,7 @@ function LogList({
 }
 
 function LogRow({ row }: { row: StreamRow<ShownLine> }) {
-  if (row.kind === 'mark') return <div class={row.isLoss ? 'log-gap' : 'log-restart'}>{row.text}</div>
+  if (row.kind === 'mark') return <div class={row.isLoss ? 'stream-mark err' : 'stream-mark info'}>{row.text}</div>
   const { line, time, anchored } = row.item
   return (
     <div class={`log-row${line.level === 'error' ? ' error' : ''}`}>

@@ -3,6 +3,7 @@ import { ApiError, api } from '../api/client'
 import type { ClusterLamp, ClusterLamps, ClusterLampsNode, ClusterRecordItem, ClusterStatus, TargetStateRequest } from '../api/types'
 import type { WsEvent } from '../api/ws'
 import { LampColour } from '../components/lamp-colour'
+import { Search } from '../components/search'
 import { Select } from '../components/select'
 import { BlindLevel, Chip, LampState, LevelSlider } from '../components/ui'
 import { useLive, useTick } from '../hooks'
@@ -564,13 +565,7 @@ function LampsList({ me, readOnly, status, channels, addToChannel }: TabProps) {
   return (
     <>
       <div class="toolbar">
-        <input
-          class="search"
-          placeholder="Search all nodes by name or address"
-          aria-label="Search the lamps of all nodes"
-          value={query}
-          onInput={(e) => setQuery(e.currentTarget.value)}
-        />
+        <Search label="Search the lamps of all nodes" placeholder="Search all nodes by name or address" value={query} change={setQuery} />
         <span class="unit">{lampTotals(shown)}</span>
       </div>
       <PickOutcomes outcomes={sel.outcomes} onClose={sel.close} />

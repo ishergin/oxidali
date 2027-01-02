@@ -210,7 +210,7 @@ function ColourChannels({
       write={withColourChannel}
       options={(channel) => CHANNEL_LEVELS.map((level) => [level, channelLabel(channel, level)])}
       label={(channel) => `${scope} ${CHANNEL_NAMES[channel]}`}
-      lead={(shown) => <span class="fb-swatch" style={{ background: colourCss(shown) }} />}
+      lead={(shown) => <span class="swatch" style={{ background: colourCss(shown) }} />}
       disabled={disabled}
       onCommit={onCommit}
     />
@@ -334,18 +334,16 @@ function InstancePanel({
           title="Group 0 is the Part 332 radio-button option; group 1 the panel set one SELECT frame switches. 0..31; anything else the device discards in silence."
           prov={inst.instance_groups[0]}
         >
-          <span class="gsel">
-            {groups.shown.map((group, slot) => (
-              <NumberText
-                key={slot}
-                label={`Instance group ${slot}`}
-                value={group}
-                placeholder="—"
-                read={typedGroup}
-                change={putGroup(slot)}
-              />
-            ))}
-          </span>
+          {groups.shown.map((group, slot) => (
+            <NumberText
+              key={slot}
+              label={`Instance group ${slot}`}
+              value={group}
+              placeholder="—"
+              read={typedGroup}
+              change={putGroup(slot)}
+            />
+          ))}
         </Row>
         <Row
           k="Event scheme"
@@ -444,33 +442,31 @@ function InstancePanel({
             title="Active / inactive brightness live in the panel's NVM; the lit-or-not state is re-asserted by rules after every panel power cycle."
             hint={ed1 ? '2017 opcode map: writes are refused (422)' : undefined}
           >
-            <span class="fbctl">
-              <NumberText
-                wide
-                label="Indicator, active brightness"
-                value={inst.feedback.active_brightness}
-                placeholder="active"
-                disabled={ed1}
-                read={(raw) => typedNumber(raw, BYTES)}
-                change={(value) => commitFeedback('active_brightness', value)}
-              />
-              <NumberText
-                wide
-                label="Indicator, inactive brightness"
-                value={inst.feedback.inactive_brightness}
-                placeholder="inactive"
-                disabled={ed1}
-                read={(raw) => typedNumber(raw, BYTES)}
-                change={(value) => commitFeedback('inactive_brightness', value)}
-              />
-              {inst.feedback.capability === null ? (
-                <span class="faint">capability not read</span>
-              ) : (
-                (inst.feedback.capability & FB_CAP_BRIGHTNESS) === 0 && (
-                  <Chip cls="warn">on/off only</Chip>
-                )
-              )}
-            </span>
+            <NumberText
+              wide
+              label="Indicator, active brightness"
+              value={inst.feedback.active_brightness}
+              placeholder="active"
+              disabled={ed1}
+              read={(raw) => typedNumber(raw, BYTES)}
+              change={(value) => commitFeedback('active_brightness', value)}
+            />
+            <NumberText
+              wide
+              label="Indicator, inactive brightness"
+              value={inst.feedback.inactive_brightness}
+              placeholder="inactive"
+              disabled={ed1}
+              read={(raw) => typedNumber(raw, BYTES)}
+              change={(value) => commitFeedback('inactive_brightness', value)}
+            />
+            {inst.feedback.capability === null ? (
+              <span class="faint">capability not read</span>
+            ) : (
+              (inst.feedback.capability & FB_CAP_BRIGHTNESS) === 0 && (
+                <Chip cls="warn">on/off only</Chip>
+              )
+            )}
           </FieldRow>
           {((inst.feedback.capability ?? 0) & FB_CAP_COLOUR) !== 0 && (
             <FieldRow
@@ -478,20 +474,18 @@ function InstancePanel({
               title="332 §9.5.3: two bits a channel, red in bits 1–0, green in 3–2, blue in 5–4, and the two bits above them are ignored. A channel is lit against the strongest of the three, so the three together name the hue and brightness above is what dims it. Nothing lit is not a colour."
               hint={colourHint(ed1, inst.feedback.active_colour, inst.feedback.inactive_colour)}
             >
-              <span class="fbctl">
-                <ColourChannels
-                  colour={inst.feedback.active_colour}
-                  scope="active"
-                  disabled={ed1}
-                  onCommit={(next) => commitFeedbackColour('active_colour', next)}
-                />
-                <ColourChannels
-                  colour={inst.feedback.inactive_colour}
-                  scope="inactive"
-                  disabled={ed1}
-                  onCommit={(next) => commitFeedbackColour('inactive_colour', next)}
-                />
-              </span>
+              <ColourChannels
+                colour={inst.feedback.active_colour}
+                scope="active"
+                disabled={ed1}
+                onCommit={(next) => commitFeedbackColour('active_colour', next)}
+              />
+              <ColourChannels
+                colour={inst.feedback.inactive_colour}
+                scope="inactive"
+                disabled={ed1}
+                onCommit={(next) => commitFeedbackColour('inactive_colour', next)}
+              />
             </FieldRow>
           )}
           <FieldRow
@@ -499,30 +493,28 @@ function InstancePanel({
             title="332 Table 2: the period, how much of it the indicator is active, and how many periods it runs before the panel clears feedbackActive by itself. A full duty cycle that never ends is a steady light, not a blink."
             hint={byteHint(ed1, inst.feedback.timing, 'the blink is one byte: all three before it is sent')}
           >
-            <span class="fbctl">
-              <ByteSelects
-                byte={inst.feedback.timing}
-                fields={TIMING_FIELDS}
-                read={(byte, field) => decodeTiming(byte)[field]}
-                write={(byte, field, value) =>
-                  encodeTiming({ ...decodeTiming(byte), [field]: value })
-                }
-                options={timingOptions}
-                label={(field) => field}
-                lead={(shown) => (
-                  <span class="faint">{shown === null ? '—' : timingText(shown)}</span>
-                )}
-                disabled={ed1}
-                onCommit={commitTiming}
-              />
-            </span>
+            <ByteSelects
+              byte={inst.feedback.timing}
+              fields={TIMING_FIELDS}
+              read={(byte, field) => decodeTiming(byte)[field]}
+              write={(byte, field, value) =>
+                encodeTiming({ ...decodeTiming(byte), [field]: value })
+              }
+              options={timingOptions}
+              label={(field) => field}
+              lead={(shown) => (
+                <span class="faint">{shown === null ? '—' : timingText(shown)}</span>
+              )}
+              disabled={ed1}
+              onCommit={commitTiming}
+            />
           </FieldRow>
           {inst.feedback.capability !== null && (
             <FieldRow
               label="Declared capability"
               title="What the instance answered to QUERY FEEDBACK CAPABILITY, decoded. Absent from this list is absent on the panel, not absent from the product."
             >
-              <span class="chips">
+              <span class="picks">
                 <BitChips value={inst.feedback.capability} bits={FB_CAPS} />
               </span>
             </FieldRow>
@@ -532,7 +524,7 @@ function InstancePanel({
               label="Declared colour capability"
               title="QUERY FEEDBACK COLOUR CAPABILITY, decoded — the corrected opcode map only, since the 2017 edition has no such query."
             >
-              <span class="chips">
+              <span class="picks">
                 <BitChips value={inst.feedback.colour_capability} bits={FB_COLOUR_CAPS} />
               </span>
             </FieldRow>
@@ -706,7 +698,7 @@ function AdvancedTab({
                   label="Capabilities"
                   title="103 Table 14, answered to QUERY DEVICE CAPABILITIES. Read-only — the device declares these, a controller cannot set them."
                 >
-                  <span class="chips">
+                  <span class="picks">
                     <BitChips value={d.device_capabilities} bits={DEV_CAPS} />
                   </span>
                 </FieldRow>
@@ -716,7 +708,7 @@ function AdvancedTab({
                   label="Status"
                   title="103 Table 15. Volatile by construction, never persisted — blank after a reboot until the next scan or, for a DB4B, its first answer."
                 >
-                  <span class="chips">
+                  <span class="picks">
                     <BitChips value={d.device_status} bits={DEV_STATUS} />
                   </span>
                 </FieldRow>

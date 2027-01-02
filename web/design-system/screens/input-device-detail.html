@@ -200,10 +200,7 @@ input.num:disabled, input.txt:disabled { color: var(--text-faint); background: t
 .src.stored { color: var(--text-muted); background: var(--raised); }
 .src.stale { color: var(--text-faint); background: var(--raised); }
 
-.chips { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
-.gsel { display: flex; align-items: center; justify-content: flex-end; gap: 6px; flex-wrap: wrap; }
-.fbctl { display: flex; align-items: center; justify-content: flex-end; gap: 6px; flex-wrap: wrap; }
-.fb-swatch { width: 14px; height: 14px; border-radius: 4px; flex: none; border: 1px solid var(--border-strong); }
+.swatch { display: inline-block; flex: none; width: 14px; height: 14px; border: 1px solid var(--border-strong); border-radius: 4px; }
 /* The drop-down list of components/select.html, verbatim. */
 .sel { --arrow-inset: 10px; appearance: none; box-sizing: border-box; max-width: 100%; margin: 0;
   padding: 5px calc(var(--arrow-inset) + 18px) 5px 10px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm);
@@ -311,13 +308,13 @@ input.num:disabled, input.txt:disabled { color: var(--text-faint); background: t
     <div class="card">
       <header><h3>What the device declares</h3></header>
       <div class="attr controls"><span class="k" title="103 Table 14, answered to QUERY DEVICE CAPABILITIES. Read-only.">Capabilities</span>
-        <span class="v"><span class="chips">
+        <span class="v"><span class="picks">
           <span class="chip ok"><span class="dot"></span>application controller</span>
           <span class="chip ok"><span class="dot"></span>has instances</span>
           <span class="mono faint">0x03</span>
         </span></span><span></span></div>
       <div class="attr controls"><span class="k" title="103 Table 15. Volatile by construction, never persisted — blank after a reboot until the next scan or, for a DB4B, its first answer.">Status</span>
-        <span class="v"><span class="chips">
+        <span class="v"><span class="picks">
           <span class="chip idle"><span class="dot"></span>device error</span>
           <span class="chip idle"><span class="dot"></span>quiescent</span>
           <span class="chip idle"><span class="dot"></span>address is MASK</span>
@@ -348,7 +345,7 @@ input.num:disabled, input.txt:disabled { color: var(--text-faint); background: t
            that releases its short address un-addresses itself. The redundancy
            peer gets the rows without the button. -->
       <div class="attr controls"><span class="k" title="IEC 62386-333 — a variable listed here is set on the device itself. The device discards a bus write to it, silently, until it is handed back.">Local control</span>
-        <span class="v"><span class="chips">
+        <span class="v"><span class="picks">
           <span class="chip warn"><span class="dot"></span>short address</span>
           <span class="chip idle"><span class="dot"></span>device groups</span>
           <span class="chip idle"><span class="dot"></span>operating mode</span>
@@ -383,7 +380,7 @@ input.num:disabled, input.txt:disabled { color: var(--text-faint); background: t
         <br><button class="btn">⌕ Scan</button>
       </div>
       <div class="attr controls"><span class="k">Status</span>
-        <span class="v"><span class="chips">
+        <span class="v"><span class="picks">
           <span class="chip ok"><span class="dot"></span>application active</span>
           <span class="mono faint">0x08</span>
         </span></span><span></span></div>
@@ -419,9 +416,9 @@ input.num:disabled, input.txt:disabled { color: var(--text-faint); background: t
           <button type="button" class="selchip on" aria-pressed="true">long_press_stop</button><button type="button" class="selchip" aria-pressed="false">stuck_free</button>
         </span></span></div>
       <div class="attr controls srccol"><span class="k" title="Group 0 is the Part 332 radio-button option; group 1 the panel set one SELECT frame switches.">Instance groups</span>
-        <span class="v"><span class="gsel">
+        <span class="v">
           <input class="num" value="3"><input class="num" value="" placeholder="—"><input class="num" value="" placeholder="—">
-        </span></span>
+        </span>
         <span class="src readback"><span class="dot"></span>read · 4 s</span></div>
       <div class="attr"><span class="k" title="Scheme 2 is what names the source. Scheme 0 carries no identity at all. A scan never changes it: Set up events, above, gives scheme 2 to every instance.">Event scheme</span>
         <span class="v"><input class="num" value="2"><span class="unit"></span></span>
@@ -532,9 +529,9 @@ input.num:disabled, input.txt:disabled { color: var(--text-faint); background: t
            never read says that instead, and then the colour and both declared
            rows are absent, because an unread byte declares nothing. -->
       <div class="attr controls"><span class="k" title="Active / inactive brightness live in the panel's NVM.">Brightness</span>
-        <span class="v"><span class="fbctl">
+        <span class="v">
           <input class="num" value="200"><input class="num" value="20">
-        </span></span><span></span></div>
+        </span><span></span></div>
       <!-- A channel each, not the packed byte: the byte is three two-bit fields
            and nobody reads 48 as blue. Each channel keeps its letter on the
            control, so six of them in one row stay apart, and the swatch before
@@ -554,16 +551,16 @@ input.num:disabled, input.txt:disabled { color: var(--text-faint); background: t
            not empty, on a panel whose capability byte does not declare
            colour. -->
       <div class="attr controls"><span class="k" title="332 §9.5.3: two bits a channel, red in bits 1–0, green in 3–2, blue in 5–4, and the two bits above them are ignored. A channel is lit against the strongest of the three, so the three together name the hue and brightness above is what dims it. Nothing lit is not a colour.">Colour<span class="rowhint">nothing lit is not a colour: refused (422)</span></span>
-        <span class="v"><span class="fbctl">
-          <span class="fb-swatch" style="background:rgb(255,0,0)"></span>
+        <span class="v">
+          <span class="swatch" style="background:rgb(255,0,0)"></span>
           <select class="sel sm" title="active red"><option>R3</option></select>
           <select class="sel sm" title="active green"><option>G0</option></select>
           <select class="sel sm" title="active blue"><option>B0</option></select>
-          <span class="fb-swatch" style="background:rgb(0,0,255)"></span>
+          <span class="swatch" style="background:rgb(0,0,255)"></span>
           <select class="sel sm" title="inactive red"><option>R0</option></select>
           <select class="sel sm" title="inactive green"><option>G0</option></select>
           <select class="sel sm" title="inactive blue"><option>B3</option></select>
-        </span></span><span></span></div>
+        </span><span></span></div>
       <!-- The byte is three fields, so it is three controls and not one number.
            The decoded line leads because that is what the operator is checking; a
            full duty cycle that never ends is a steady light, and says so. A byte
@@ -575,14 +572,14 @@ input.num:disabled, input.txt:disabled { color: var(--text-faint); background: t
            fields nobody chose; the `.rowhint` is there only while that is
            so. -->
       <div class="attr controls"><span class="k" title="332 Table 2: the period, how much of it the indicator is active, and how many periods it runs before the panel clears feedbackActive by itself. A full duty cycle that never ends is a steady light, not a blink.">Blink</span>
-        <span class="v"><span class="fbctl">
+        <span class="v">
           <span class="faint">1.0 s · 4/8 · 2 cycles</span>
           <select class="sel sm" title="period"><option>1.0 s</option></select>
           <select class="sel sm" title="duty"><option>4/8</option></select>
           <select class="sel sm" title="cycles"><option>2 cycles</option></select>
-        </span></span><span></span></div>
+        </span><span></span></div>
       <div class="attr controls"><span class="k" title="Absent from this list is absent on the panel, not absent from the product.">Declared capability</span>
-        <span class="v"><span class="chips">
+        <span class="v"><span class="picks">
           <span class="chip ok"><span class="dot"></span>visible</span>
           <span class="chip ok"><span class="dot"></span>brightness</span>
           <span class="chip ok"><span class="dot"></span>colour</span>
@@ -595,7 +592,7 @@ input.num:disabled, input.txt:disabled { color: var(--text-faint); background: t
       <!-- Only on a panel that declares colour: the row is absent, not empty,
            when the device answered no colour capability at all. -->
       <div class="attr controls"><span class="k" title="332 Table 7: which of the six colour channels the indicator declares.">Declared colour capability</span>
-        <span class="v"><span class="chips">
+        <span class="v"><span class="picks">
           <span class="chip ok"><span class="dot"></span>red</span>
           <span class="chip ok"><span class="dot"></span>green</span>
           <span class="chip ok"><span class="dot"></span>blue</span>
@@ -615,27 +612,27 @@ input.num:disabled, input.txt:disabled { color: var(--text-faint); background: t
     <div class="card" style="grid-column: span 2">
       <header><h3>Indicator · never written</h3></header>
       <div class="attr controls"><span class="k" title="Active / inactive brightness live in the panel's NVM.">Brightness</span>
-        <span class="v"><span class="fbctl">
+        <span class="v">
           <input class="num" value="" placeholder="—"><input class="num" value="" placeholder="—">
-        </span></span><span></span></div>
+        </span><span></span></div>
       <div class="attr controls"><span class="k" title="332 §9.5.3: two bits a channel, red in bits 1–0, green in 3–2, blue in 5–4, and the two bits above them are ignored. A channel is lit against the strongest of the three, so the three together name the hue and brightness above is what dims it. Nothing lit is not a colour.">Colour<span class="rowhint">a colour is one byte: all three before it is sent</span></span>
-        <span class="v"><span class="fbctl">
-          <span class="fb-swatch" style="background:transparent"></span>
+        <span class="v">
+          <span class="swatch" style="background:transparent"></span>
           <select class="sel sm" title="active red"><option>—</option></select>
           <select class="sel sm" title="active green"><option>—</option></select>
           <select class="sel sm" title="active blue"><option>—</option></select>
-          <span class="fb-swatch" style="background:transparent"></span>
+          <span class="swatch" style="background:transparent"></span>
           <select class="sel sm" title="inactive red"><option>—</option></select>
           <select class="sel sm" title="inactive green"><option>—</option></select>
           <select class="sel sm" title="inactive blue"><option>—</option></select>
-        </span></span><span></span></div>
+        </span><span></span></div>
       <div class="attr controls"><span class="k" title="332 Table 2: the period, how much of it the indicator is active, and how many periods it runs before the panel clears feedbackActive by itself. A full duty cycle that never ends is a steady light, not a blink.">Blink<span class="rowhint">the blink is one byte: all three before it is sent</span></span>
-        <span class="v"><span class="fbctl">
+        <span class="v">
           <span class="faint">—</span>
           <select class="sel sm" title="period"><option>—</option></select>
           <select class="sel sm" title="duty"><option>—</option></select>
           <select class="sel sm" title="cycles"><option>—</option></select>
-        </span></span><span></span></div>
+        </span><span></span></div>
     </div>
 
     <!-- A 2017-map panel, which is the same panel with every write refused, so
@@ -646,27 +643,27 @@ input.num:disabled, input.txt:disabled { color: var(--text-faint); background: t
     <div class="card" style="grid-column: span 2">
       <header><h3>Indicator · 2017 map</h3></header>
       <div class="attr controls"><span class="k" title="Active / inactive brightness live in the panel's NVM.">Brightness<span class="rowhint">2017 opcode map: writes are refused (422)</span></span>
-        <span class="v"><span class="fbctl">
+        <span class="v">
           <input class="num" value="" placeholder="—" disabled><input class="num" value="" placeholder="—" disabled>
-        </span></span><span></span></div>
+        </span><span></span></div>
       <div class="attr controls"><span class="k" title="332 §9.5.3: two bits a channel, red in bits 1–0, green in 3–2, blue in 5–4, and the two bits above them are ignored. A channel is lit against the strongest of the three, so the three together name the hue and brightness above is what dims it. Nothing lit is not a colour.">Colour</span>
-        <span class="v"><span class="fbctl">
-          <span class="fb-swatch" style="background:transparent"></span>
+        <span class="v">
+          <span class="swatch" style="background:transparent"></span>
           <select class="sel sm" title="active red" disabled><option>—</option></select>
           <select class="sel sm" title="active green" disabled><option>—</option></select>
           <select class="sel sm" title="active blue" disabled><option>—</option></select>
-          <span class="fb-swatch" style="background:transparent"></span>
+          <span class="swatch" style="background:transparent"></span>
           <select class="sel sm" title="inactive red" disabled><option>—</option></select>
           <select class="sel sm" title="inactive green" disabled><option>—</option></select>
           <select class="sel sm" title="inactive blue" disabled><option>—</option></select>
-        </span></span><span></span></div>
+        </span><span></span></div>
       <div class="attr controls"><span class="k" title="332 Table 2: the period, how much of it the indicator is active, and how many periods it runs before the panel clears feedbackActive by itself. A full duty cycle that never ends is a steady light, not a blink.">Blink</span>
-        <span class="v"><span class="fbctl">
+        <span class="v">
           <span class="faint">—</span>
           <select class="sel sm" title="period" disabled><option>—</option></select>
           <select class="sel sm" title="duty" disabled><option>—</option></select>
           <select class="sel sm" title="cycles" disabled><option>—</option></select>
-        </span></span><span></span></div>
+        </span><span></span></div>
     </div>
 
     <!-- Shown when any Part 333 byte of the instance is known: the three bytes
@@ -678,7 +675,7 @@ input.num:disabled, input.txt:disabled { color: var(--text-faint); background: t
     <div class="card" style="grid-column: span 2">
       <header><h3>Local control · Part 333</h3><button class="btn sm" title="SET MANUAL CONFIGURATION with 0 for every part that holds a variable: proved DTR0, a send-twice pair, read back.">Hand back to bus</button></header>
       <div class="attr controls"><span class="k" title="IEC 62386-333 — a variable listed here is set on the device itself. The device discards a bus write to it, silently, until it is handed back.">Part 103 variables</span>
-        <span class="v"><span class="chips">
+        <span class="v"><span class="picks">
           <span class="chip idle"><span class="dot"></span>instance group 0</span>
           <span class="chip idle"><span class="dot"></span>instance group 1</span>
           <span class="chip idle"><span class="dot"></span>instance group 2</span>
@@ -689,7 +686,7 @@ input.num:disabled, input.txt:disabled { color: var(--text-faint); background: t
           <span class="mono faint">0x60</span>
         </span></span><span></span></div>
       <div class="attr controls"><span class="k">Type variables</span>
-        <span class="v"><span class="chips">
+        <span class="v"><span class="picks">
           <span class="chip warn"><span class="dot"></span>short timer</span>
           <span class="chip idle"><span class="dot"></span>double timer</span>
           <span class="chip idle"><span class="dot"></span>repeat timer</span>

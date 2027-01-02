@@ -58,28 +58,32 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 h1 { font-size: 18px; margin: 0 0 4px; font-weight: 600; }
 .sub { color: var(--text-muted); font-size: 12px; margin: 0 0 16px; }
 
-.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden;
+  margin-bottom: 14px; }
+.card > header { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px;
+  padding: 9px 14px; background: var(--raised); border-bottom: 1px solid var(--border); }
+.card > header :is(h2, h3) { margin: 0 auto 0 0; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--text-muted); font-weight: 600; }
 
 /* --- toolbar ------------------------------------------------------------ */
-.log-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 10px 12px; border-bottom: 1px solid var(--border); }
+.stream-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 10px 14px; border-bottom: 1px solid var(--border); }
 .btn { background: var(--raised); border: 1px solid var(--border); color: var(--text); border-radius: var(--radius-sm); padding: 5px 10px; font-size: 12px; cursor: pointer; }
-.btn.primary { background: var(--ok-soft); color: var(--ok); border-color: transparent; }
-.btn.stop { background: var(--err-soft); color: var(--err); border-color: transparent; }
+.btn.primary { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 40%, transparent); color: var(--accent-strong); }
 .btn.ghost { background: transparent; color: var(--text-muted); }
-.log-sep { width: 1px; align-self: stretch; background: var(--border); margin: 0 2px; }
+.stream-sep { width: 1px; align-self: stretch; background: var(--border); margin: 0 2px; }
 .selchip { font: 11px var(--font); padding: 3px 9px; border-radius: 999px; border: 1px solid var(--border);
   background: var(--raised); color: var(--text-muted); cursor: pointer; }
 .selchip.on { background: var(--info-soft); border-color: color-mix(in srgb, var(--info) 40%, transparent); color: var(--info); }
 .selchip:disabled { cursor: default; }
 .selchip:disabled:not(.on) { opacity: .45; }
 .picks { display: inline-flex; flex-wrap: wrap; gap: 4px; }
-.search { padding: 6px 10px; background: var(--raised); border: 1px solid var(--border-strong);
-  border-radius: var(--radius-sm); color: var(--text); font-size: 12px; width: 200px; font-family: var(--font); }
+.search { box-sizing: border-box; width: 250px; max-width: 100%; padding: 6px 10px; background: var(--raised); border: 1px solid var(--border-strong); border-radius: var(--radius-sm); color: var(--text); font: 12px var(--font); }
 .search::placeholder { color: var(--text-faint); }
 
 /* --- the stream --------------------------------------------------------- */
-.log-list { font-family: var(--mono); font-size: 12px; max-height: 60vh; overflow: auto; }
-.log-row { display: grid; grid-template-columns: 92px 46px 168px 1fr; gap: 10px; padding: 3px 12px; border-bottom: 1px solid var(--border-soft); align-items: baseline; }
+.stream-list { font-family: var(--mono); font-size: 12px; max-height: 60vh; overflow: auto; }
+.stream-mark { padding: 4px 14px; border-bottom: 1px solid var(--border-soft); background: var(--raised); font: 11px var(--font); color: var(--text-faint); }
+.log-row { display: grid; grid-template-columns: 92px 46px 168px 1fr; gap: 10px;
+  padding: 3px 14px; border-bottom: 1px solid var(--border-soft); align-items: baseline; }
 .log-row:hover { background: var(--hover); }
 .log-t { color: var(--text-faint); }
 .log-lvl { font-weight: 600; text-transform: uppercase; font-size: 11px; }
@@ -93,18 +97,17 @@ h1 { font-size: 18px; margin: 0 0 4px; font-weight: 600; }
 
 /* A gap the ring could not hold — the same red as the sniffer's, because it
  * means the same thing: this is not a quiet controller, this is blindness. */
-.log-gap { padding: 4px 12px; color: var(--err); background: var(--err-soft); font-size: 11px; }
+.stream-mark.err { color: var(--err); background: var(--err-soft); }
 /* The controller started anew. Its numbers begin again from 0, so without this line the
  * first lines of a start would look like ones already seen. Calm blue: nothing is lost. */
-.log-restart { padding: 4px 12px; color: var(--info); background: var(--info-soft); font-size: 11px; }
+.stream-mark.info { color: var(--info); background: var(--info-soft); }
 /* The replayed head of the stream, marked so "old" never reads as "now". */
-.log-replay { padding: 4px 12px; color: var(--text-faint); background: var(--raised); font-size: 11px; border-bottom: 1px solid var(--border); }
 .empty { padding: 32px; text-align: center; color: var(--text-faint); font-size: 13px; }
 
 /* --- footer -------------------------------------------------------------- */
-.log-foot { display: flex; gap: 18px; align-items: center; padding: 8px 12px; border-top: 1px solid var(--border); font-size: 12px; color: var(--text-muted); }
-.log-foot b { color: var(--text); font-weight: 600; font-family: var(--mono); }
-.log-foot .bad b { color: var(--err); }
+.stream-foot { display: flex; gap: 18px; align-items: center; flex-wrap: wrap; padding: 8px 14px; border-top: 1px solid var(--border); font-size: 12px; color: var(--text-muted); }
+.stream-foot b { color: var(--text); font-weight: 600; font-family: var(--mono); }
+.stream-foot .bad, .stream-foot .bad b { color: var(--err); }
 
 </style>
 </head>
@@ -114,21 +117,22 @@ h1 { font-size: 18px; margin: 0 0 4px; font-weight: 600; }
   <p class="sub">What the controller is saying, live — including the ESP-IDF components that never reach a Rust log macro.</p>
 
   <div class="card">
-    <div class="log-bar">
-      <button class="btn stop">Stop</button>
+    <header><h2>Log stream</h2></header>
+    <div class="stream-bar">
+      <button class="btn">Stop</button>
       <button class="btn ghost">Clear</button>
-      <div class="log-sep"></div>
+      <div class="stream-sep"></div>
       <span class="picks" role="group" aria-label="Level">
         <button class="selchip" aria-pressed="false">Error</button><button class="selchip on" aria-pressed="true">Warn</button><button class="selchip" aria-pressed="false">Info</button><button class="selchip" aria-pressed="false">Debug</button>
       </span>
       <span class="picks" role="group" aria-label="The list">
         <button class="selchip on" aria-pressed="true">Follow</button><button class="selchip" aria-pressed="false">Manual</button>
       </span>
-      <input class="search" placeholder="module / text">
+      <input class="search" type="search" placeholder="module / text">
     </div>
 
-    <div class="log-list">
-      <div class="log-replay">Replayed: the 256 lines the controller kept before this tab connected</div>
+    <div class="stream-list">
+      <div class="stream-mark">Replayed: the 256 lines the controller kept before this tab connected</div>
 
       <div class="log-row">
         <span class="log-t" title="time since boot: the controller had not synced its clock (SNTP) when this was recorded">+1.949</span><span class="log-lvl warn">warn</span>
@@ -157,7 +161,7 @@ h1 { font-size: 18px; margin: 0 0 4px; font-weight: 600; }
         <span class="log-msg">exchange failed after 3 attempts: bus_busy (short 7)</span>
       </div>
 
-      <div class="log-gap">37 line(s) dropped — the ring filled faster than the socket drained it</div>
+      <div class="stream-mark err">37 line(s) dropped — the ring filled faster than the socket drained it</div>
 
       <div class="log-row">
         <span class="log-t">12:04:31.220</span><span class="log-lvl info">info</span>
@@ -165,7 +169,7 @@ h1 { font-size: 18px; margin: 0 0 4px; font-weight: 600; }
         <span class="log-msg">runtime commit: short 3 level 254 (source: api)</span>
       </div>
 
-      <div class="log-restart">The controller restarted: its log begins again</div>
+      <div class="stream-mark info">The controller restarted: its log begins again</div>
 
       <div class="log-row">
         <span class="log-t" title="time since boot: the controller had not synced its clock (SNTP) when this was recorded">+1.949</span><span class="log-lvl warn">warn</span>
@@ -174,7 +178,7 @@ h1 { font-size: 18px; margin: 0 0 4px; font-weight: 600; }
       </div>
     </div>
 
-    <div class="log-foot">
+    <div class="stream-foot">
       <span>level <b>warn</b></span>
       <span><b>1 284</b> buffered / 2 000</span>
       <span class="bad"><b>37</b> dropped</span>
@@ -203,7 +207,8 @@ h1 { font-size: 18px; margin: 0 0 4px; font-weight: 600; }
     screen costs it one atomic load per line:
   </p>
   <div class="card">
-    <div class="log-bar">
+    <header><h2>Log stream</h2></header>
+    <div class="stream-bar">
       <button class="btn primary">Start</button>
       <button class="btn ghost" disabled>Clear</button>
     </div>

@@ -4,6 +4,7 @@ import type { GroupMembershipMatrix, HaDevice } from '../api/types'
 import { Loaded } from '../components/loaded'
 import { Notice } from '../components/notice'
 import { ApplyBar } from '../components/save-bar'
+import { Search } from '../components/search'
 import { Switch } from '../components/switch'
 import { Chip, EditableName, MatrixCell } from '../components/ui'
 import { ADAPTER, GROUP_COUNT, pad2 } from '../format'
@@ -342,12 +343,7 @@ export function Groups() {
           </Chip>
         )}
         <span class="spacer" />
-        <input
-          class="search"
-          placeholder="Filter lamps…"
-          value={filter}
-          onInput={(e) => setFilter(e.currentTarget.value)}
-        />
+        <Search label="Filter lamps" placeholder="Filter lamps…" value={filter} change={setFilter} />
       </div>
 
       <div class="matrix-wrap">

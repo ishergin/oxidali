@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 
-import { connection, type WsEvent } from '../api/ws'
+import { type WsEvent } from '../api/ws'
 import { Chips } from '../components/chips'
 import { type Choice, FOLLOWING } from '../components/options'
+import { Search } from '../components/search'
 import { Card } from '../components/ui'
 import { deviceClock, UNANCHORED_CLOCK_HINT } from '../format'
-import { type Added, lossOf, RING_CAPACITY, type Stream, type StreamRow, withAdded } from './stream-rows'
+import { StreamFoot, StreamSwitch } from './stream-parts'
+import { type Added, lossOf, type Stream, type StreamRow, withAdded } from './stream-rows'
 import { type Heard, useStream } from './use-stream'
 
 const RATE_WINDOW_MS = 1000
@@ -154,16 +156,14 @@ export function Sniffer() {
         happens. Capturing costs the controller nothing while this is stopped.
       </p>
       <Card title="Bus traffic">
-        <div class="snf-bar">
-          <button
-            class={running ? 'btn stop' : 'btn primary'}
-            onClick={() => {
+        <div class="stream-bar">
+          <StreamSwitch
+            running={running}
+            turn={() => {
               if (running) resetRate()
               setRunning(!running)
             }}
-          >
-            {running ? 'Stop' : 'Start'}
-          </button>
+          />
           <button class="btn ghost" disabled={!running} onClick={() => setPaused((p) => !p)}>
             {paused ? 'Resume' : 'Pause'}
           </button>
@@ -176,17 +176,12 @@ export function Sniffer() {
           >
             Clear
           </button>
-          <div class="snf-sep" />
+          <div class="stream-sep" />
           <Chips label="Direction" choices={DIRECTIONS} on={dir} pick={setDir} />
           <Chips label="Frames" choices={FRAMES} on={hideQueries} pick={setHideQueries} />
           <Chips label="The list" choices={FOLLOWING} on={follow} pick={setFollowing} />
-          <input
-            class="search"
-            placeholder="addr / hex"
-            value={needle}
-            onInput={(e) => setNeedle((e.target as HTMLInputElement).value)}
-          />
-          <div class="snf-sep" />
+          <Search label="Find in the list" placeholder="addr / hex" value={needle} change={setNeedle} />
+          <div class="stream-sep" />
           <button
             class="btn ghost"
             disabled={!view.shown.length}
@@ -200,32 +195,19 @@ export function Sniffer() {
         ) : (
           <IdleNote />
         )}
-        <div class="snf-foot">
+        <StreamFoot buffered={stream.rows.length} dropped={dropped} newer={view.newer} follow={follow}>
           <span>
             <b>{rate}</b> frames/s
-          </span>
-          <span>
-            <b>{stream.rows.length}</b> buffered / {RING_CAPACITY}
           </span>
           {view.hidden > 0 && (
             <span>
               showing newest <b>{view.rendered.length}</b> of {view.shown.length}
             </span>
           )}
-          {view.newer > 0 && (
-            <span>
-              <b>{view.newer}</b> newer
-            </span>
-          )}
-          <span class={dropped ? 'bad' : undefined}>
-            <b>{dropped}</b> dropped
-          </span>
           <span>
             tap <b>{running ? 'on' : 'off'}</b>
           </span>
-          <span>{follow ? 'following' : 'held'}</span>
-          {connection.value !== 'live' && <span class="bad">socket {connection.value}</span>}
-        </div>
+        </StreamFoot>
       </Card>
     </>
   )
@@ -254,7 +236,7 @@ function FrameLog({
     return <div class="empty">Listening — no frames yet.</div>
   }
   return (
-    <div class="snf-log" ref={logRef} onScroll={onScroll}>
+    <div class="stream-list" ref={logRef} onScroll={onScroll}>
       <div class="snf-row snf-head">
         <span>Time</span>
         <span>+ms</span>
@@ -264,14 +246,14 @@ function FrameLog({
         <span>Target</span>
       </div>
       {hidden > 0 && (
-        <div class="snf-trunc">
+        <div class="stream-mark">
           {hidden.toLocaleString()} older matching frame(s) held back from the view — still
           buffered, and Copy takes all of them
         </div>
       )}
       {rendered.map(({ row, delta }) =>
         row.kind === 'mark' ? (
-          <div class="snf-gap" key={row.id}>
+          <div class="stream-mark err" key={row.id}>
             {row.text}
           </div>
         ) : (

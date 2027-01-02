@@ -57,7 +57,7 @@ function Held({ k, value, bits }: { k: string; value: number | null; bits: Bits 
   if (value === null) return null
   return (
     <FieldRow label={k} title={HELD_TITLE}>
-      <span class="chips">
+      <span class="picks">
         <BitChips value={value} bits={bits} />
       </span>
     </FieldRow>

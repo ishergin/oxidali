@@ -58,29 +58,33 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 h1 { font-size: 18px; margin: 0 0 4px; font-weight: 600; }
 .sub { color: var(--text-muted); font-size: 12px; margin: 0 0 16px; }
 
-.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden;
+  margin-bottom: 14px; }
+.card > header { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px;
+  padding: 9px 14px; background: var(--raised); border-bottom: 1px solid var(--border); }
+.card > header :is(h2, h3) { margin: 0 auto 0 0; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--text-muted); font-weight: 600; }
 
 /* --- toolbar ------------------------------------------------------------ */
-.snf-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 10px 12px; border-bottom: 1px solid var(--border); }
+.stream-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 10px 14px; border-bottom: 1px solid var(--border); }
 .btn { background: var(--raised); border: 1px solid var(--border); color: var(--text); border-radius: var(--radius-sm); padding: 5px 11px; font-size: 13px; cursor: pointer; }
 .btn:hover { background: var(--overlay); }
-.btn.primary { background: var(--ok-soft); border-color: rgba(70,194,106,.35); color: var(--ok); }
-.btn.stop { background: var(--err-soft); border-color: rgba(242,85,90,.35); color: var(--err); }
+.btn.primary { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 40%, transparent); color: var(--accent-strong); }
 .btn.ghost { background: transparent; color: var(--text-muted); }
-.snf-sep { width: 1px; align-self: stretch; background: var(--border); margin: 0 2px; }
+.stream-sep { width: 1px; align-self: stretch; background: var(--border); margin: 0 2px; }
 .selchip { font: 11px var(--font); padding: 3px 9px; border-radius: 999px; border: 1px solid var(--border);
   background: var(--raised); color: var(--text-muted); cursor: pointer; }
 .selchip.on { background: var(--info-soft); border-color: color-mix(in srgb, var(--info) 40%, transparent); color: var(--info); }
 .selchip:disabled { cursor: default; }
 .selchip:disabled:not(.on) { opacity: .45; }
 .picks { display: inline-flex; flex-wrap: wrap; gap: 4px; }
-.search { padding: 6px 10px; background: var(--raised); border: 1px solid var(--border-strong);
-  border-radius: var(--radius-sm); color: var(--text); font-size: 12px; width: 200px; font-family: var(--font); }
+.search { box-sizing: border-box; width: 250px; max-width: 100%; padding: 6px 10px; background: var(--raised); border: 1px solid var(--border-strong); border-radius: var(--radius-sm); color: var(--text); font: 12px var(--font); }
 .search::placeholder { color: var(--text-faint); }
 
 /* --- frame table -------------------------------------------------------- */
-.snf-log { font-family: var(--mono); font-size: 12px; max-height: 460px; overflow: auto; }
-.snf-row { display: grid; grid-template-columns: 86px 58px 24px 96px 1fr 150px; gap: 10px; padding: 3px 12px; align-items: baseline; border-bottom: 1px solid var(--border-soft); white-space: nowrap; }
+.stream-list { font-family: var(--mono); font-size: 12px; max-height: 60vh; overflow: auto; }
+.stream-mark { padding: 4px 14px; border-bottom: 1px solid var(--border-soft); background: var(--raised); font: 11px var(--font); color: var(--text-faint); }
+.snf-row { display: grid; grid-template-columns: 92px 52px 22px 92px 1fr 150px; gap: 10px;
+  padding: 3px 14px; align-items: baseline; border-bottom: 1px solid var(--border-soft); white-space: nowrap; }
 .snf-row:hover { background: var(--hover); }
 .snf-head { color: var(--text-faint); font-family: var(--font); font-size: 11px; text-transform: uppercase; letter-spacing: .06em; position: sticky; top: 0; background: var(--surface); border-bottom: 1px solid var(--border); }
 .snf-t { color: var(--text-faint); }
@@ -99,16 +103,15 @@ h1 { font-size: 18px; margin: 0 0 4px; font-weight: 600; }
 .snf-q { color: var(--info); }
 .snf-row.retry { background: rgba(227,160,8,.06); }
 .snf-retry { color: var(--warn); font-size: 11px; }
-.snf-gap { padding: 4px 12px; color: var(--err); background: var(--err-soft); border-bottom: 1px solid var(--border-soft); font-size: 11px; }
+.stream-mark.err { color: var(--err); background: var(--err-soft); }
 /* Only the newest few hundred matching rows are put in the DOM; the rest stay
  * buffered. Faint and quiet on purpose — nothing was lost, so it must not read
- * like `.snf-gap`, which means frames nobody will ever see. */
-.snf-trunc { padding: 4px 12px; color: var(--text-faint); background: var(--raised); border-bottom: 1px solid var(--border); font-size: 11px; font-family: var(--font); }
+ * like `.stream-mark.err`, which means frames nobody will ever see. */
 
 /* --- footer ------------------------------------------------------------- */
-.snf-foot { display: flex; gap: 18px; align-items: center; padding: 8px 12px; border-top: 1px solid var(--border); font-size: 12px; color: var(--text-muted); }
-.snf-foot b { color: var(--text); font-weight: 600; font-family: var(--mono); }
-.snf-foot .bad b { color: var(--err); }
+.stream-foot { display: flex; gap: 18px; align-items: center; flex-wrap: wrap; padding: 8px 14px; border-top: 1px solid var(--border); font-size: 12px; color: var(--text-muted); }
+.stream-foot b { color: var(--text); font-weight: 600; font-family: var(--mono); }
+.stream-foot .bad, .stream-foot .bad b { color: var(--err); }
 .empty { padding: 32px; text-align: center; color: var(--text-faint); font-size: 13px; }
 </style>
 </head>
@@ -118,11 +121,12 @@ h1 { font-size: 18px; margin: 0 0 4px; font-weight: 600; }
   <p class="sub">Every frame on the wire — ours, the other master's, and the answers — decoded as it happens.</p>
 
   <div class="card">
-    <div class="snf-bar">
-      <button class="btn stop">Stop</button>
+    <header><h2>Bus traffic</h2></header>
+    <div class="stream-bar">
+      <button class="btn">Stop</button>
       <button class="btn ghost">Pause</button>
       <button class="btn ghost">Clear</button>
-      <div class="snf-sep"></div>
+      <div class="stream-sep"></div>
       <span class="picks" role="group" aria-label="Direction">
         <button class="selchip on" aria-pressed="true">All</button><button class="selchip" aria-pressed="false">TX</button><button class="selchip" aria-pressed="false">RX</button><button class="selchip" aria-pressed="false">REPLY</button>
       </span>
@@ -132,17 +136,17 @@ h1 { font-size: 18px; margin: 0 0 4px; font-weight: 600; }
       <span class="picks" role="group" aria-label="The list">
         <button class="selchip on" aria-pressed="true">Follow</button><button class="selchip" aria-pressed="false">Manual</button>
       </span>
-      <input class="search" placeholder="addr / hex">
-      <div class="snf-sep"></div>
+      <input class="search" type="search" placeholder="addr / hex">
+      <div class="stream-sep"></div>
       <button class="btn ghost">Copy</button>
     </div>
 
-    <div class="snf-log">
+    <div class="stream-list">
       <div class="snf-row snf-head">
         <span>Time</span><span>+ms</span><span></span><span>Hex</span><span>Command</span><span>Target</span>
       </div>
 
-      <div class="snf-trunc">884 older matching frame(s) held back from the view — still buffered, and Copy takes all of them</div>
+      <div class="stream-mark">884 older matching frame(s) held back from the view — still buffered, and Copy takes all of them</div>
 
       <div class="snf-row">
         <span class="snf-t" title="time since boot: the controller had not synced its clock (SNTP) when this was recorded">+2.588</span><span class="snf-d">—</span>
@@ -180,7 +184,7 @@ h1 { font-size: 18px; margin: 0 0 4px; font-weight: 600; }
         <span class="snf-name">QUERY STATUS <span class="snf-q">?</span> <span class="snf-retry">retry 1</span></span>
         <span class="snf-tgt">short 0</span>
       </div>
-      <div class="snf-gap">14 frames dropped — the tap could not keep up</div>
+      <div class="stream-mark err">14 frames dropped — the tap could not keep up</div>
       <div class="snf-row">
         <span class="snf-t">12:04:32.006</span><span class="snf-d">708</span>
         <span class="snf-dir rx">↔</span><span class="snf-hex">A3 42</span>
@@ -207,7 +211,7 @@ h1 { font-size: 18px; margin: 0 0 4px; font-weight: 600; }
       </div>
     </div>
 
-    <div class="snf-foot">
+    <div class="stream-foot">
       <span><b>41</b> frames/s</span>
       <span><b>1 284</b> buffered / 2 000</span>
       <span>showing newest <b>400</b> of 1 284</span>
@@ -244,7 +248,8 @@ h1 { font-size: 18px; margin: 0 0 4px; font-weight: 600; }
     Idle state (tap stopped) replaces the table body:
   </p>
   <div class="card">
-    <div class="snf-bar">
+    <header><h2>Bus traffic</h2></header>
+    <div class="stream-bar">
       <button class="btn primary">Start</button>
       <button class="btn ghost" disabled>Pause</button>
       <button class="btn ghost" disabled>Clear</button>
@@ -256,16 +261,17 @@ h1 { font-size: 18px; margin: 0 0 4px; font-weight: 600; }
     Held still by scrolling up — the view is frozen and the arrivals are counted:
   </p>
   <div class="card">
-    <div class="snf-bar">
-      <button class="btn stop">Stop</button>
+    <header><h2>Bus traffic</h2></header>
+    <div class="stream-bar">
+      <button class="btn">Stop</button>
       <button class="btn ghost">Pause</button>
       <button class="btn ghost">Clear</button>
-      <div class="snf-sep"></div>
+      <div class="stream-sep"></div>
       <span class="picks" role="group" aria-label="Direction">
         <button class="selchip" aria-pressed="false">Follow</button><button class="selchip on" aria-pressed="true">Manual</button>
       </span>
     </div>
-    <div class="snf-foot">
+    <div class="stream-foot">
       <span><b>38</b> frames/s</span>
       <span><b>2 000</b> buffered / 2 000</span>
       <span>showing newest <b>400</b> of 2 000</span>

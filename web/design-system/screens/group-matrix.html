@@ -63,8 +63,7 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 .btn { padding: 6px 12px; border-radius: var(--radius-sm); border: 1px solid var(--border-strong);
   background: var(--raised); color: var(--text); font-size: 12px; font-weight: 500; cursor: pointer; font-family: var(--font); }
 .btn:hover { background: var(--overlay); }
-.search { padding: 6px 10px; background: var(--raised); border: 1px solid var(--border-strong);
-  border-radius: var(--radius-sm); color: var(--text); font-size: 12px; width: 200px; font-family: var(--font); }
+.search { box-sizing: border-box; width: 250px; max-width: 100%; padding: 6px 10px; background: var(--raised); border: 1px solid var(--border-strong); border-radius: var(--radius-sm); color: var(--text); font: 12px var(--font); }
 .search::placeholder { color: var(--text-faint); }
 
 .chip { display: inline-flex; align-items: center; gap: 6px; padding: 2px 9px; border-radius: 999px;
@@ -238,7 +237,7 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
          on the bar a number its Discard can only partly clear. -->
     <span class="chip warn"><span class="dot"></span>12 rows dirty on gear</span>
     <span class="spacer"></span>
-    <input class="search" placeholder="Filter lamps…">
+    <input class="search" type="search" placeholder="Filter lamps…">
   </div>
 
   <div class="matrix-wrap">
