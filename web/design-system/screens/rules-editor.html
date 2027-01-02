@@ -96,10 +96,24 @@
 .switch.on { background: var(--info-soft); border-color: color-mix(in srgb, var(--info) 50%, transparent); }
 .switch.on .knob { left: 16px; background: var(--info); }
 .switch:disabled { opacity: .5; cursor: default; }
-.tabs { display: flex; gap: 2px; padding: 0 10px; border-bottom: 1px solid var(--border); }
-.tabs .t { padding: 7px 10px; font-size: 12px; color: var(--text-muted);
-  border-bottom: 2px solid transparent; cursor: pointer; }
-.tabs .t.on { color: var(--text); border-bottom-color: var(--info); }
+.ptabs { display: flex; gap: 2px; align-items: stretch; margin-top: 16px;
+  overflow-x: auto; overflow-y: hidden; flex-wrap: nowrap;
+  scrollbar-width: none; -ms-overflow-style: none;
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
+  mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); }
+.ptabs::-webkit-scrollbar { display: none; }
+.ptab { display: flex; align-items: baseline; gap: 7px; padding: 7px 14px 8px;
+  border: 1px solid transparent; border-bottom: none;
+  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+  background: none; color: var(--text-muted); font-family: var(--font); font-size: 13px;
+  font-weight: 550; cursor: pointer; text-decoration: none; white-space: nowrap; }
+.ptab:hover { color: var(--text); background: var(--raised); }
+.ptab.active { color: var(--text); background: var(--surface); border-color: var(--border); cursor: default; }
+.ptab .hint { font-family: var(--mono); font-size: 10px; color: var(--text-faint); font-weight: 400; }
+.ptab.active .hint { color: var(--text-muted); }
+.ptabline { height: 1px; background: var(--border); margin-bottom: 14px; }
+.editor > .ptabs { margin: 10px 14px 0; }
+.editor > .ptabline { margin: 0; }
 .editor { background: var(--surface); border: 1px solid var(--border);
   border-radius: var(--radius); overflow: hidden; }
 .editor .bar { display: flex; align-items: center; gap: 8px; padding: 8px 12px;
@@ -198,10 +212,11 @@
 
   <div class="cols">
     <div class="editor">
-      <div class="tabs">
-        <span class="t">Whole document</span>
-        <span class="t on">коридор: вкл/выкл</span>
-      </div>
+      <nav class="ptabs" aria-label="What the editor shows">
+        <button class="ptab">Whole document</button>
+        <button class="ptab active" aria-current="page">коридор: вкл/выкл</button>
+      </nav>
+      <div class="ptabline"></div>
       <div class="bar">
         <span class="state-err">✗ parse error</span>
         <span>·</span>

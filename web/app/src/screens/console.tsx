@@ -9,12 +9,19 @@ import { Notice } from '../components/notice'
 import type { Choice } from '../components/options'
 import { Select } from '../components/select'
 import { SwitchLine } from '../components/switch'
+import { Tabs } from '../components/tabs'
 import { Badge, Card, Chip } from '../components/ui'
 import { ADAPTER, hex2, hex4, timestamp } from '../format'
 import { errorMessage } from '../toast'
 import { exchangeLine, isAnswered } from './console-view'
 
 type Tab = 'command' | 'level' | 'raw'
+
+const TABS: { value: Tab; text: string }[] = [
+  { value: 'command', text: 'Command' },
+  { value: 'level', text: 'Level' },
+  { value: 'raw', text: 'Raw' },
+]
 
 interface LogEntry {
   ts: string
@@ -258,14 +265,7 @@ export function Console() {
 
       <div class="panes console">
         <Card title="Send frame">
-          <div class="tabs">
-            {(['command', 'level', 'raw'] as Tab[]).map((t) => (
-              <button key={t} class={`tab${tab === t ? ' active' : ''}`} onClick={() => setTab(t)}>
-                {t.charAt(0).toUpperCase() + t.slice(1)}
-              </button>
-            ))}
-          </div>
-          <div class="tabline" />
+          <Tabs label="What to send" tabs={TABS} on={tab} pick={setTab} />
           <div class="form">
             {tab !== 'raw' && (
               <div class="field">

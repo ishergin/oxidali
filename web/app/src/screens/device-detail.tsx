@@ -37,6 +37,7 @@ import type { Choice, Option } from '../components/options'
 import { SaveFoot } from '../components/save-bar'
 import { Select } from '../components/select'
 import { SwitchLine } from '../components/switch'
+import { Tabs } from '../components/tabs'
 import { ensureProductsLoaded, productName } from '../products'
 import {
   ADAPTER,
@@ -721,19 +722,16 @@ export function DeviceDetail({ short, tab: rawTab }: { short: number; tab?: stri
         />
       </div>
 
-      <div class="ptabs">
-        {DEVICE_TABS.map((entry) => (
-          <a
-            key={entry.id}
-            class={`ptab${entry.id === tab ? ' active' : ''}`}
-            href={`#/devices/${short}${entry.id === DEFAULT_TAB ? '' : `/${entry.id}`}`}
-          >
-            {entry.label}
-            {'hint' in entry && <span class="hint">{entry.hint}</span>}
-          </a>
-        ))}
-      </div>
-      <div class="ptabline" />
+      <Tabs
+        label="Device"
+        on={tab}
+        tabs={DEVICE_TABS.map((entry) => ({
+          value: entry.id,
+          text: entry.label,
+          hint: 'hint' in entry ? entry.hint : undefined,
+          href: `#/devices/${short}${entry.id === DEFAULT_TAB ? '' : `/${entry.id}`}`,
+        }))}
+      />
 
       <div class="grid2">
         {tab === 'overview' && (

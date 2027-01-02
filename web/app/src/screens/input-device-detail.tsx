@@ -16,6 +16,7 @@ import { Loaded } from '../components/loaded'
 import { NumberText } from '../components/number-text'
 import { Select } from '../components/select'
 import { Switch, TriSwitch } from '../components/switch'
+import { Tabs } from '../components/tabs'
 import { ADAPTER, ago, daliVersion, deviceNow, hex2, pad2, registerDeviceNow } from '../format'
 import { useLastSent, useLive } from '../hooks'
 import { nav } from '../router'
@@ -571,16 +572,11 @@ function ButtonTabs({ short, tab, own, first }: { short: number; tab: DeviceTab;
     ['advanced', 'Advanced', String(first)],
   ]
   return (
-    <>
-      <div class="ptabs">
-        {tabs.map(([name, text, path]) => (
-          <a key={name} class={`ptab${tab === name ? ' active' : ''}`} href={`#/input-devices/${short}/${path}`}>
-            {text}
-          </a>
-        ))}
-      </div>
-      <div class="ptabline" />
-    </>
+    <Tabs
+      label="Input device"
+      on={tab}
+      tabs={tabs.map(([value, text, path]) => ({ value, text, href: `#/input-devices/${short}/${path}` }))}
+    />
   )
 }
 
@@ -768,19 +764,16 @@ function AdvancedTab({
 
       {d.instances.length > 0 && (
         <>
-          <div class="ptabs">
-            {d.instances.map((i) => (
-              <a
-                key={i.instance_number}
-                class={`ptab${i.instance_number === active?.instance_number ? ' active' : ''}`}
-                href={`#/input-devices/${short}/${i.instance_number}`}
-              >
-                {i.instance_type_name ?? `type ${i.instance_type ?? '?'}`}
-                <span class="hint">#{i.instance_number}</span>
-              </a>
-            ))}
-          </div>
-          <div class="ptabline" />
+          <Tabs
+            label="Instances"
+            on={active?.instance_number ?? null}
+            tabs={d.instances.map((i) => ({
+              value: i.instance_number,
+              text: i.instance_type_name ?? `type ${i.instance_type ?? '?'}`,
+              hint: `#${i.instance_number}`,
+              href: `#/input-devices/${short}/${i.instance_number}`,
+            }))}
+          />
           {active && (
             <InstancePanel
               key={active.instance_number}

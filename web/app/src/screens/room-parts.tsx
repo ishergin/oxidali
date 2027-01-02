@@ -6,6 +6,7 @@ import type { Room, RoomList, RoomRowRead } from '../api/types'
 import { LevelField } from '../components/level-field'
 import { Notice } from '../components/notice'
 import { NumberText } from '../components/number-text'
+import { Tabs } from '../components/tabs'
 import { errorMessage } from '../toast'
 import { StandbyBanner, usePeerUrl } from './cluster-shared'
 import type { Lights } from './key-names'
@@ -120,23 +121,12 @@ export function Pause({ label, value, placeholder, disabled, change }: { label: 
 }
 
 const TABS = [
-  ['rooms', 'Rooms'],
-  ['master-switches', 'Master switches'],
+  { value: 'rooms', text: 'Rooms', href: '#/rooms' },
+  { value: 'master-switches', text: 'Master switches', href: '#/master-switches' },
 ] as const
 
-export function RoomTabs({ active }: { active: (typeof TABS)[number][0] }) {
-  return (
-    <>
-      <nav class="ptabs" aria-label="Rooms and master switches">
-        {TABS.map(([tab, title]) => (
-          <a key={tab} class={`ptab${tab === active ? ' active' : ''}`} href={`#/${tab}`} aria-current={tab === active ? 'page' : undefined}>
-            {title}
-          </a>
-        ))}
-      </nav>
-      <div class="ptabline" />
-    </>
-  )
+export function RoomTabs({ active }: { active: (typeof TABS)[number]['value'] }) {
+  return <Tabs label="Rooms and master switches" tabs={TABS} on={active} />
 }
 
 export function ShowHeld({ show }: { show: () => void }) {

@@ -103,11 +103,24 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 .act { font-size: 11px; color: var(--info); background: none; border: none; cursor: pointer; font-family: var(--font); }
 
 /* Tabs */
-.tabs { display: flex; gap: 2px; padding: 10px 14px 0; }
-.tab { padding: 6px 14px; font-size: 12px; font-weight: 550; color: var(--text-muted); cursor: pointer;
-  border: 1px solid transparent; border-bottom: none; border-radius: var(--radius-sm) var(--radius-sm) 0 0; }
-.tab.active { color: var(--accent-strong); background: var(--raised); border-color: var(--border); }
-.tabline { height: 1px; background: var(--border); margin: 0 14px; }
+.ptabs { display: flex; gap: 2px; align-items: stretch; margin-top: 16px;
+  overflow-x: auto; overflow-y: hidden; flex-wrap: nowrap;
+  scrollbar-width: none; -ms-overflow-style: none;
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
+  mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); }
+.ptabs::-webkit-scrollbar { display: none; }
+.ptab { display: flex; align-items: baseline; gap: 7px; padding: 7px 14px 8px;
+  border: 1px solid transparent; border-bottom: none;
+  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+  background: none; color: var(--text-muted); font-family: var(--font); font-size: 13px;
+  font-weight: 550; cursor: pointer; text-decoration: none; white-space: nowrap; }
+.ptab:hover { color: var(--text); background: var(--raised); }
+.ptab.active { color: var(--text); background: var(--surface); border-color: var(--border); cursor: default; }
+.ptab .hint { font-family: var(--mono); font-size: 10px; color: var(--text-faint); font-weight: 400; }
+.ptab.active .hint { color: var(--text-muted); }
+.ptabline { height: 1px; background: var(--border); margin-bottom: 14px; }
+.card > .ptabs, .rules .editor > .ptabs { margin: 10px 14px 0; }
+.card > .ptabline { margin: 0 14px; }
 
 /* Form */
 .form { padding: 14px; display: grid; gap: 12px; }
@@ -179,12 +192,12 @@ input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: c
 
     <div class="card">
       <header><h3>Send frame</h3></header>
-      <div class="tabs">
-        <span class="tab active">Command</span>
-        <span class="tab">Level</span>
-        <span class="tab">Raw</span>
-      </div>
-      <div class="tabline"></div>
+      <nav class="ptabs" aria-label="What to send">
+        <button class="ptab active" aria-current="page">Command</button>
+        <button class="ptab">Level</button>
+        <button class="ptab">Raw</button>
+      </nav>
+      <div class="ptabline"></div>
       <div class="form">
         <div class="field">
           <label>wire_address</label>

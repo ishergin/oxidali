@@ -12,6 +12,7 @@ import { Notice } from '../components/notice'
 import { connection, subscribe, type WsChannel, type WsEvent } from '../api/ws'
 import { SaveActions } from '../components/save-bar'
 import { Switch } from '../components/switch'
+import { Tabs } from '../components/tabs'
 import { Card } from '../components/ui'
 import { ADAPTER, deviceClock, isRuleSetConflict, timestamp, UNANCHORED_CLOCK_HINT } from '../format'
 import { freshSource, settle } from '../fresh-source'
@@ -708,15 +709,12 @@ export function RulesScreen() {
 
       <div class="cols">
         <div class="editor">
-          <div class="tabs">
-            <span
-              class={current === null ? 't on' : 't'}
-              onClick={() => setScope(null)}
-            >
-              Whole document
-            </span>
-            {current !== null && <span class="t on">{current.name}</span>}
-          </div>
+          <Tabs
+            label="What the editor shows"
+            on={current === null ? 'document' : 'rule'}
+            tabs={[{ value: 'document', text: 'Whole document' }, ...(current === null ? [] : [{ value: 'rule', text: current.name }])]}
+            pick={(tab) => tab === 'document' && setScope(null)}
+          />
           <div class="bar">
             <span class={state.cls}>{state.label}</span>
             <span>·</span>

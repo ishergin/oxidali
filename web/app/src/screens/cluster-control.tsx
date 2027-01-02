@@ -23,6 +23,7 @@ import { Chips } from '../components/chips'
 import { FieldError, Notice } from '../components/notice'
 import type { Choice } from '../components/options'
 import { ApplyBar } from '../components/save-bar'
+import { Tabs } from '../components/tabs'
 import { ADAPTER } from '../format'
 import { useLive } from '../hooks'
 import { notify } from '../toast'
@@ -883,24 +884,23 @@ function Head({ world, status }: { world: World | null; status: ClusterStatus | 
 
 type View = Kind | 'lamps' | 'inputs'
 
-function Tabs({ view, world }: { view: View; world: World }) {
+function ClusterTabs({ view, world }: { view: View; world: World }) {
   return (
     <>
-      <div class="ptabs">
-        {(['channel', 'scene'] as const).map((k) => (
-          <a key={k} class={k === view ? 'ptab active' : 'ptab'} href={TAB_HREF[k]}>
-            {TAB_TITLE[k]}
-            <span class="hint">{world.records[k].length}</span>
-          </a>
-        ))}
-        <a class={view === 'lamps' ? 'ptab active' : 'ptab'} href={LAMPS_HREF}>
-          Lamps
-        </a>
-        <a class={view === 'inputs' ? 'ptab active' : 'ptab'} href={INPUTS_HREF}>
-          Inputs
-        </a>
-      </div>
-      <div class="ptabline" />
+      <Tabs
+        label="Cluster"
+        on={view}
+        tabs={[
+          ...(['channel', 'scene'] as const).map((kind) => ({
+            value: kind,
+            text: TAB_TITLE[kind],
+            hint: world.records[kind].length,
+            href: TAB_HREF[kind],
+          })),
+          { value: 'lamps', text: 'Lamps', href: LAMPS_HREF },
+          { value: 'inputs', text: 'Inputs', href: INPUTS_HREF },
+        ]}
+      />
     </>
   )
 }
@@ -1116,7 +1116,7 @@ function Loaded(p: { ctx: Ctx; view: View; rd: ReturnType<typeof useRecordDraft>
     <Page>
       <Head world={ctx.world} status={ctx.status} />
       <Banners world={ctx.world} peerUrl={p.peerUrl} />
-      <Tabs view={view} world={ctx.world} />
+      <ClusterTabs view={view} world={ctx.world} />
       {view === 'scene' && <p class="hint">{SCENES_HINT}</p>}
       {view === 'inputs' && <ClusterInputsTab me={ctx.me} share={settings.share_input_events} status={ctx.status} />}
       {view === 'lamps' && (
