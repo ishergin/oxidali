@@ -152,6 +152,18 @@ Feature: Every trigger of a rule is heard from what happens to the frame it puts
     Then the DALI mock transport should eventually have sent forward frame 0xFF03
     And the rule "r" should have fired 1 time
 
+  @id:RULE-138
+  Scenario: A standby that takes the bus runs its rule as the active controller
+    Given this controller has stood down
+    When I PUT JSON {"base_revision":0,"source":"rule \"r\" cooldown 0ms {\n  when controller becomes active\n  if controller is active\n  do broadcast.step_up()\n}\n"} to "/api/v1/rules"
+    Then the response status should be 202
+    And the last operation eventually succeeds
+    And the rule "r" should have fired 0 times
+    When I PATCH JSON {"enabled":true,"role":"standby","boot_listen_ms":0,"probe_interval_ms":250,"takeover_after_missed":1} to "/api/v1/settings/redundancy"
+    Then the response status should be 200
+    And the DALI mock transport should eventually have sent forward frame 0xFF03
+    And the rule "r" should have fired 1 time
+
   @id:RULE-113
   Scenario: A timer that runs out starts its rule, and a cancelled one does not
     When I PUT JSON {"base_revision":0,"source":"rule \"arm\" cooldown 0ms {\n  when http trigger\n  do timer(\"soon\").start(1s)\n}\nrule \"disarm\" cooldown 0ms {\n  when http trigger\n  do timer(\"soon\").cancel()\n     timer(\"mark\").start(1s)\n}\nrule \"mark\" cooldown 0ms {\n  when timer(\"mark\") fires\n  do log(\"m\")\n}\nrule \"r\" cooldown 0ms {\n  when timer(\"soon\") fires\n  do broadcast.step_up()\n}\n"} to "/api/v1/rules"

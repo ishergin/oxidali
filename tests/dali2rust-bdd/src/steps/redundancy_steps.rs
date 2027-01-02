@@ -201,7 +201,7 @@ async fn response_header_is(world: &mut DaliWorld, name: String, expected: Strin
     );
 }
 
-// RED-023 RED-024 RED-025 RED-030 RED-031 RED-033 SET-DALI-011 RED-034 SET-DALI-013 CLU-013 CLU-043 CLU-054 RED-038 KEYPAD-016 RED-047 KEYPAD-069 KEYPAD-135 ROOM-048 ROOM-053 ROOM-137
+// RED-023 RED-024 RED-025 RED-030 RED-031 RED-033 SET-DALI-011 RED-034 SET-DALI-013 CLU-013 CLU-043 CLU-054 RED-038 KEYPAD-016 RED-047 KEYPAD-069 KEYPAD-135 ROOM-048 ROOM-053 ROOM-137 RULE-138
 #[given("this controller has stood down")]
 async fn controller_stands_down(world: &mut DaliWorld) {
     world.send_http_request(

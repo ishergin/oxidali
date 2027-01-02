@@ -36,7 +36,7 @@ struct EmptyWorld {
     started: std::time::Instant,
     skipped_ms: Arc<std::sync::atomic::AtomicU32>,
     lamps: Vec<dali2rust_rules_runtime::runtime::engine::LampState>,
-    active: bool,
+    active: Arc<std::sync::atomic::AtomicBool>,
     lit_group: Arc<std::sync::atomic::AtomicBool>,
     overridden: Arc<std::sync::atomic::AtomicBool>,
     idle_second_schedule: bool,
@@ -139,7 +139,7 @@ impl dali2rust_rules_runtime::RulesWorldPort for EmptyWorld {
         None
     }
     fn controller_active(&self) -> bool {
-        self.active
+        self.active.load(std::sync::atomic::Ordering::Relaxed)
     }
     fn lamps(&self) -> Vec<dali2rust_rules_runtime::runtime::engine::LampState> {
         self.lamp_reads.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -314,6 +314,7 @@ fn harness_hcl(
     if !lamps.iter().any(|lamp| lamp.id == EFFECT_LAMP) {
         lamps.push(bound_lamp(EFFECT_LAMP));
     }
+    let active = Arc::new(std::sync::atomic::AtomicBool::new(active));
     let world = EmptyWorld { lamps, active, lit_group, overridden, ..empty_world() };
     world.keys.have_the_masters(&["House"]);
     harness_spawn(slices, world, Arc::new(StubResolver::permissive()))
@@ -789,77 +790,53 @@ fn recv_setpoint(h: &Harness) -> Option<(dali2rust_contracts::msg::PowerState, O
     })
 }
 
+const ROLE_RULE: &str = "rule \"роль\" {\n  when controller becomes active\n  if controller is active\n  do lamp(6).level(77)\n}\n";
+
+fn harness_in_role(label: &str, is_active: bool) -> (Harness, Arc<std::sync::atomic::AtomicBool>) {
+    let active = Arc::new(std::sync::atomic::AtomicBool::new(is_active));
+    let world = EmptyWorld { lamps: vec![bound_lamp(EFFECT_LAMP)], active: Arc::clone(&active), ..empty_world() };
+    let h = harness_spawn(Arc::new(dali2rust_test_support::fs::temp_slice_store(label)), world, Arc::new(StubResolver::permissive()));
+    publish_document(&h, 61, ROLE_RULE, 0);
+    assert!(recv_signal(&h, 61).error.is_none(), "the document must compile");
+    (h, active)
+}
+
+fn the_registry_holds_the_role(application_active: bool) -> dali2rust_contracts::msg::DaliSettingsChangedEvent {
+    dali2rust_contracts::msg::DaliSettingsChangedEvent {
+        dt8_auto_activation_repair: false,
+        dt8_rgbwaf_control_assert: false,
+        application_active,
+        application_active_moved_by: dali2rust_contracts::msg::APPLICATION_ACTIVE_MOVED_BY_COMMAND,
+    }
+}
+
 #[test]
-fn a_takeover_fires_the_controller_role_triggers() {
-    let h = harness_with(
-        Arc::new(dali2rust_test_support::fs::temp_slice_store("rules-takeover")),
-        Vec::new(),
-        false,
-    );
-    publish_document(
-        &h,
-        61,
-        "rule \"роль\" {\n  when controller becomes active\n  do lamp(6).level(77)\n}\n",
-        0,
-    );
-    let sig = recv_signal(&h, 61);
-    assert!(sig.error.is_none(), "the document must compile: {sig:?}");
-    wait_revision(&h.store, 1);
+fn a_takeover_fires_the_controller_role_triggers_once_the_registry_holds_the_role() {
+    let (h, active) = harness_in_role("rules-takeover", false);
+    let taken = dali2rust_contracts::msg::RedundancyTransitionEvent {
+        now_active: true,
+        reason: 0,
+        detected_at_ms: 1,
+        completed_at_ms: 2,
+        last_peer_answer_ms: 0,
+        missed_probes: 3,
+    };
+    publish_bus_event(&h, 62, taken);
+    run_rule(&h, 63, "nobody");
+    recv_signal(&h, 63);
+    active.store(true, std::sync::atomic::Ordering::Relaxed);
+    publish_bus_event(&h, 64, the_registry_holds_the_role(true));
 
-    publish_bus_event(
-        &h,
-        62,
-        dali2rust_contracts::msg::RedundancyTransitionEvent {
-            now_active: true,
-            reason: 0,
-            detected_at_ms: 1,
-            completed_at_ms: 2,
-            last_peer_answer_ms: 0,
-            missed_probes: 3,
-        },
-    );
-
-    let (power, level) = recv_setpoint(&h).expect("the takeover must fire the rule");
-    assert_eq!(power, dali2rust_contracts::msg::PowerState::On);
-    assert_eq!(level, Some(77));
+    let (power, level) = recv_setpoint(&h).expect("the takeover must fire the rule in the new role");
+    assert_eq!((power, level), (dali2rust_contracts::msg::PowerState::On, Some(77)));
 }
 
 #[test]
 fn the_role_that_did_not_change_fires_nothing() {
-    let h = harness_with(
-        Arc::new(dali2rust_test_support::fs::temp_slice_store("rules-role-repeat")),
-        Vec::new(),
-        true,
-    );
-    publish_document(
-        &h,
-        71,
-        "rule \"роль\" {\n  when controller becomes active\n  do lamp(6).level(77)\n}\n",
-        0,
-    );
-    let sig = recv_signal(&h, 71);
-    assert!(sig.error.is_none(), "the document must compile: {sig:?}");
-    wait_revision(&h.store, 1);
-
-    publish_bus_event(
-        &h,
-        72,
-        dali2rust_contracts::msg::RedundancyTransitionEvent {
-            now_active: true,
-            reason: 4,
-            detected_at_ms: 1,
-            completed_at_ms: 2,
-            last_peer_answer_ms: 0,
-            missed_probes: 0,
-        },
-    );
-
-    assert!(
-        recv_setpoint(&h).is_none(),
-        "an active controller told it is active has not transitioned"
-    );
+    let (h, _active) = harness_in_role("rules-role-repeat", true);
+    publish_bus_event(&h, 72, the_registry_holds_the_role(true));
+    assert!(recv_setpoint(&h).is_none(), "an active controller told it is active has not transitioned");
 }
-
 
 #[test]
 fn a_group_edge_arrives_with_the_event_that_moved_it() {
@@ -2671,7 +2648,7 @@ fn empty_world() -> EmptyWorld {
         started: std::time::Instant::now(),
         skipped_ms: Arc::default(),
         lamps: Vec::new(),
-        active: true,
+        active: Arc::new(std::sync::atomic::AtomicBool::new(true)),
         lit_group: Arc::new(std::sync::atomic::AtomicBool::new(false)),
         overridden: Arc::new(std::sync::atomic::AtomicBool::new(false)),
         idle_second_schedule: false,

@@ -210,9 +210,6 @@ impl FunnelState {
                 }]
             }
             BusEventPayload::DaliSettingsChangedEvent(_) => self.controller_edge(world),
-            BusEventPayload::RedundancyTransitionEvent(ev) => {
-                self.controller_edge_from(ev.now_active)
-            }
             BusEventPayload::MqttRuleMessageEvent(ev) => vec![EngineInput::MqttMessage {
                 topic: ev.topic.as_str(),
                 payload: ev.payload.as_slice(),
@@ -277,10 +274,6 @@ impl FunnelState {
 
     fn controller_edge<'a>(&mut self, world: &dyn RulesWorldPort) -> Vec<EngineInput<'a>> {
         let active = world.controller_active();
-        self.controller_edge_from(active)
-    }
-
-    fn controller_edge_from<'a>(&mut self, active: bool) -> Vec<EngineInput<'a>> {
         if self.active.replace(active) == Some(active) {
             return Vec::new();
         }

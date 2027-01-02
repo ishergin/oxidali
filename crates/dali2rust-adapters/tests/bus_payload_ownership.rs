@@ -155,6 +155,10 @@ const OBSERVED_ONLY_EVENTS: &[(&str, &str)] = &[
         "the policy is read from the port when it is applied, never latched from an event",
     ),
     (
+        "RedundancyTransitionEvent",
+        "the role is read from the registry once it holds it, and the log of transitions is served over REST",
+    ),
+    (
         "Dali103ApplicationControlObservedEvent",
         "retired: nothing publishes it; its slot keeps the wire order of the events after it",
     ),

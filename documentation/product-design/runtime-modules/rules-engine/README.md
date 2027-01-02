@@ -44,8 +44,8 @@
   документа; `RuleRunCommand` — ручной запуск и сухой прогон.
 - **События-триггеры**: события входа и служебные события устройств ввода,
   `RuntimeStateChangedEvent` (лампы и агрегаты групп), `DaliSceneRecalledEvent`
-  (случившийся recall — наш или чужой, увиденный сниффером), `RedundancyTransitionEvent`
-  (`controller becomes active`), `DaliSettingsChangedEvent`,
+  (случившийся recall — наш или чужой, увиденный сниффером), `DaliSettingsChangedEvent`
+  (`controller starts` и `controller becomes active`: роль читается из реестра),
   `DaliInputManualConfigEvent` (`manual config changed`: устройство само сообщило, что
   его настроили вручную, Part 333 §9.3).
 - **Сообщения брокера**: `MqttRuleMessageEvent` (`when mqtt`) публикует мост MQTT. Топики
