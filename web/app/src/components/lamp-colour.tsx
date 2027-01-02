@@ -23,7 +23,7 @@ export function LampColour({
 }) {
   const [draft, setDraft] = useState(NO_COLOUR)
   const isSix = capabilities.rgbwaf
-  const held = colourHeld(state)
+  const held = colourHeld(state, isSix)
   const applyRgb = () => {
     const body = colourToSend(draft, held, isSix)
     if (body === null) return

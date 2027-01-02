@@ -13,17 +13,23 @@ export interface ColourDraft {
   refused: Readonly<Partial<Record<RgbwafChannel, number>>>
 }
 
-export const NO_COLOUR: ColourDraft = { isTyping: false, values: null, refused: {} }
-
-export function colourHeld({ rgb, waf }: Pick<RuntimeState, 'rgb' | 'waf'>): Channels {
-  return { r: rgb?.r ?? 0, g: rgb?.g ?? 0, b: rgb?.b ?? 0, w: waf?.w ?? 0, a: waf?.a ?? 0, f: waf?.f ?? 0 }
+export interface ColourHeld {
+  values: Channels
+  isRead: boolean
 }
 
-export const colourShown = (draft: ColourDraft, held: Channels): Channels => draft.values ?? held
+export const NO_COLOUR: ColourDraft = { isTyping: false, values: null, refused: {} }
+
+export function colourHeld({ rgb, waf }: Pick<RuntimeState, 'rgb' | 'waf'>, isSix: boolean): ColourHeld {
+  const values = { r: rgb?.r ?? 0, g: rgb?.g ?? 0, b: rgb?.b ?? 0, w: waf?.w ?? 0, a: waf?.a ?? 0, f: waf?.f ?? 0 }
+  return { values, isRead: rgb != null && (!isSix || waf != null) }
+}
+
+export const colourShown = (draft: ColourDraft, held: ColourHeld): Channels => draft.values ?? held.values
 
 export const typing = (draft: ColourDraft): ColourDraft => ({ ...draft, isTyping: true })
 
-export function typedChannel(draft: ColourDraft, held: Channels, channel: RgbwafChannel, typed: Typed<number> | null): ColourDraft {
+export function typedChannel(draft: ColourDraft, held: ColourHeld, channel: RgbwafChannel, typed: Typed<number> | null): ColourDraft {
   const shown = colourShown(draft, held)
   const { [channel]: _, ...others } = draft.refused
   if (typed === null) return { ...draft, isTyping: false, refused: others }
@@ -35,11 +41,12 @@ function isRefused({ refused }: ColourDraft, shown: Channels): boolean {
   return RGBWAF_CHANNELS.some((channel) => refused[channel] === shown[channel])
 }
 
-export function colourToSend(draft: ColourDraft, held: Channels, isSix: boolean): TargetStateRequest | null {
-  if (draft.values === null || isRefused(draft, colourShown(draft, held))) return null
-  const { r, g, b, w, a, f } = draft.values
+export function colourToSend(draft: ColourDraft, held: ColourHeld, isSix: boolean): TargetStateRequest | null {
+  const shown = colourShown(draft, held)
+  if (draft.isTyping || (draft.values === null && !held.isRead) || isRefused(draft, shown)) return null
+  const { r, g, b, w, a, f } = shown
   return isSix ? { color_mode: 'rgbwaf', rgbwaf: { r, g, b, w, a, f } } : { color_mode: 'rgb', rgb: { r, g, b } }
 }
 
-export const isSetOpen = (draft: ColourDraft, held: Channels, isSix: boolean): boolean =>
+export const isSetOpen = (draft: ColourDraft, held: ColourHeld, isSix: boolean): boolean =>
   draft.isTyping || colourToSend(draft, held, isSix) !== null

@@ -4,8 +4,8 @@ import test from 'node:test'
 import { type ColourDraft, type RgbwafChannel, NO_COLOUR, colourHeld, colourToSend, isSetOpen, typedChannel, typing } from '../src/components/colour-draft.js'
 import { BYTES, typedNumber } from '../src/typed.js'
 
-const UNREAD = colourHeld({ rgb: null, waf: null })
-const AMBER = colourHeld({ rgb: { r: 200, g: 90, b: 10 }, waf: null })
+const UNREAD = colourHeld({ rgb: null, waf: null }, false)
+const AMBER = colourHeld({ rgb: { r: 200, g: 90, b: 10 }, waf: null }, false)
 
 const typed = (draft: ColourDraft, channel: RgbwafChannel, raw: string, held = UNREAD) =>
   typedChannel(typing(draft), held, channel, typedNumber(raw, BYTES))
@@ -28,9 +28,19 @@ test('a refused channel holds back the other typed ones until it is taken or giv
   assert.deepEqual(colourToSend(typedChannel(both, UNREAD, 'r', null), UNREAD, false), { color_mode: 'rgb', rgb: { r: 0, g: 120, b: 0 } })
 })
 
-test('with nothing typed there is no colour to send', () => {
-  assert.equal(colourToSend(NO_COLOUR, AMBER, false), null)
-  assert.equal(isSetOpen(NO_COLOUR, AMBER, false), false)
+test('with nothing typed Set sends a colour that was read once more, and never one that was not', () => {
+  assert.equal(isSetOpen(NO_COLOUR, UNREAD, false), false)
+  assert.equal(colourToSend(NO_COLOUR, UNREAD, false), null)
+  assert.deepEqual(colourToSend(NO_COLOUR, AMBER, false), { color_mode: 'rgb', rgb: { r: 200, g: 90, b: 10 } })
+  const retyped = typedChannel(typing(NO_COLOUR), AMBER, 'r', null)
+  assert.equal(isSetOpen(retyped, AMBER, false), true)
+})
+
+test('six channels of which three were read are not sent before one is typed', () => {
+  const half = colourHeld({ rgb: { r: 200, g: 90, b: 10 }, waf: null }, true)
+  const whole = colourHeld({ rgb: { r: 200, g: 90, b: 10 }, waf: { w: 5, a: 0, f: 0 } }, true)
+  assert.equal(isSetOpen(NO_COLOUR, half, true), false)
+  assert.deepEqual(colourToSend(NO_COLOUR, whole, true), { color_mode: 'rgbwaf', rgbwaf: { r: 200, g: 90, b: 10, w: 5, a: 0, f: 0 } })
 })
 
 test('Set is open from the first character, so one press takes the field and sends it', () => {
