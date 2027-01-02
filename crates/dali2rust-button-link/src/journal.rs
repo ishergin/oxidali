@@ -1,4 +1,4 @@
-use crate::crc::crc32_of;
+use dali2rust_button_core::crc::crc32;
 use dali2rust_button_core::settings::SETTINGS_WORDS;
 use dali2rust_button_core::variables::VARIABLE_WORDS;
 
@@ -104,7 +104,7 @@ fn copy(to: &mut [u32], from: &[u32]) {
 }
 
 fn check_word(record: &[u32]) -> u32 {
-    let check = crc32_of(core::iter::once(FORMAT_MARK).chain(record.iter().copied()));
+    let check = crc32(core::iter::once(FORMAT_MARK).chain(record.iter().copied()));
     if check == INVALID_MARK { FORMAT_MARK } else { check }
 }
 
