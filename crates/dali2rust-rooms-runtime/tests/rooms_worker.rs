@@ -1,6 +1,8 @@
 use std::sync::{Arc, Barrier, Mutex};
 use std::time::Duration;
 
+use dali2rust_bsp::slice_layout::LAYOUT_BYTES;
+use dali2rust_bsp::slice_store_core::{RawFlash, SliceStoreCore};
 use dali2rust_bsp::slice_store_files::InMemorySliceStore;
 use dali2rust_bus::{BusChannel, BusConfig, BusFrame, BusHost, BusPublisher, BusSubscriberRx};
 use dali2rust_contracts::bus::{command_envelope, event_envelope};
@@ -19,7 +21,7 @@ use dali2rust_rooms_runtime::{
     ROOMS_WORKER_HANDLED_EVENTS,
 };
 use dali2rust_test_support::{
-    publish_queued, recv_confirmation_for, wait_until, write_slice, FailingSliceWrite, SettableClock, UnreadableSlices,
+    publish_queued, recv_confirmation_for, wait_until, write_slice, FailingSliceWrite, NorFlash, SettableClock, UnreadableSlices,
 };
 
 mod support;
@@ -344,6 +346,82 @@ fn a_room_saved_before_an_import_is_announced_does_not_undo_it() {
     assert_eq!(over_the_old_one, refusal(ErrorCode::Conflict, "room_stale_revision"));
     bench.save(KITCHEN, &room_with("Kitchen", &[0])).expect("saved beside the imported room");
     assert_eq!(bench.held(HALL), Some(imported));
+}
+
+type Overtaking = Arc<Mutex<Option<(usize, Box<dyn FnOnce() + Send>)>>>;
+
+struct FlashOvertaken {
+    cells: NorFlash,
+    overtaking: Overtaking,
+}
+
+impl FlashOvertaken {
+    fn overtake_when_due(&self) {
+        let mut armed = self.overtaking.lock().expect("overtaking lock");
+        let due = match armed.as_mut() {
+            Some((1, _)) => armed.take(),
+            Some((left, _)) => {
+                *left -= 1;
+                None
+            }
+            None => None,
+        };
+        drop(armed);
+        if let Some((_, write)) = due {
+            write();
+        }
+    }
+}
+
+impl RawFlash for FlashOvertaken {
+    fn read(&self, offset: u32, buf: &mut [u8]) -> Result<(), StoreError> {
+        self.cells.read(offset, buf)?;
+        self.overtake_when_due();
+        Ok(())
+    }
+
+    fn write(&self, offset: u32, bytes: &[u8]) -> Result<(), StoreError> {
+        self.cells.write(offset, bytes)
+    }
+
+    fn erase(&self, offset: u32, len: u32) -> Result<(), StoreError> {
+        self.cells.erase(offset, len)
+    }
+
+    fn crc32(&self, seed: u32, bytes: &[u8]) -> u32 {
+        self.cells.crc32(seed, bytes)
+    }
+}
+
+const BOTH_BANK_HEADERS: usize = 2;
+
+fn bench_whose_next_read_an_import_overtakes(import: &Room) -> Bench {
+    let bytes = stored_over(&Arc::new(InMemorySliceStore::new()), import);
+    let overtaking = Overtaking::default();
+    let flash = FlashOvertaken { cells: NorFlash::of_bytes(LAYOUT_BYTES), overtaking: Arc::clone(&overtaking) };
+    let slices = Arc::new(SliceStoreCore::new(flash));
+    let mut bench = Bench::over(Arc::clone(&slices) as _);
+    bench.save(HALL, &room_with("Hall", &[0])).expect("saved");
+    let import = move || write_slice(slices.as_ref(), SliceKey::Rooms, &bytes);
+    *overtaking.lock().expect("overtaking lock") = Some((BOTH_BANK_HEADERS, Box::new(import)));
+    bench
+}
+
+#[test]
+fn a_table_overtaken_by_an_import_while_it_is_read_is_not_taken_for_an_empty_one() {
+    let corridor = room_with("Corridor", &[3]);
+    let bench = bench_whose_next_read_an_import_overtakes(&corridor);
+    bench.announce_an_import();
+    wait_until(|| bench.held(HALL) != Some(room_with("Hall", &[0])), DEADLINE);
+    assert_eq!(bench.held(HALL), Some(corridor));
+}
+
+#[test]
+fn a_room_saved_while_an_import_lands_is_written_beside_the_imported_ones() {
+    let corridor = room_with("Corridor", &[3]);
+    let mut bench = bench_whose_next_read_an_import_overtakes(&corridor);
+    bench.save(KITCHEN, &room_with("Kitchen", &[2])).expect("saved");
+    assert_eq!(bench.held(HALL), Some(corridor));
 }
 
 #[test]

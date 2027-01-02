@@ -16,6 +16,8 @@ const ERASE_SCAN_CHUNK_BYTES: usize = 256;
 
 const IO_CHUNK_BYTES: usize = 1024;
 
+const LOAD_ATTEMPTS: u32 = 3;
+
 pub trait RawFlash: Send + Sync {
     fn read(&self, offset: u32, buf: &mut [u8]) -> Result<(), StoreError>;
     fn write(&self, offset: u32, bytes: &[u8]) -> Result<(), StoreError>;
@@ -150,19 +152,45 @@ impl<F: RawFlash> SliceStoreCore<F> {
         Ok(BankHeader::decode(&raw))
     }
 
-    fn candidate_banks(&self, slot: &SlotGeometry) -> Result<Vec<(u8, BankHeader)>, StoreError> {
-        let mut found: Vec<(u8, BankHeader)> = Vec::new();
+    fn banks_that_read(&self, slot: &SlotGeometry) -> (Vec<(u8, BankHeader)>, Option<StoreError>) {
+        let (mut found, mut unread) = (Vec::new(), None);
         for bank in 0..2u8 {
-            let Some(header) = self.header(slot, bank)? else {
-                continue;
-            };
-            if header.len > slot.bank_bytes - HEADER_BYTES {
-                continue;
+            match self.header(slot, bank) {
+                Ok(Some(header)) if header.len <= slot.bank_bytes - HEADER_BYTES => found.push((bank, header)),
+                Ok(_) => {}
+                Err(error) => unread = Some(error),
             }
-            found.push((bank, header));
         }
         found.sort_unstable_by_key(|(_, header)| Reverse(header.seq));
-        Ok(found)
+        (found, unread)
+    }
+
+    fn candidate_banks(&self, slot: &SlotGeometry) -> Result<Vec<(u8, BankHeader)>, StoreError> {
+        match self.banks_that_read(slot) {
+            (_, Some(error)) => Err(error),
+            (found, None) => Ok(found),
+        }
+    }
+
+    fn payload(&self, slot: &SlotGeometry, bank: u8, len: u32) -> Result<Vec<u8>, StoreError> {
+        let mut payload = vec![0u8; len as usize];
+        let base = slot.bank_offset(bank) + HEADER_BYTES;
+        for (index, chunk) in payload.chunks_mut(IO_CHUNK_BYTES).enumerate() {
+            self.flash.read(base + (index * IO_CHUNK_BYTES) as u32, chunk)?;
+        }
+        Ok(payload)
+    }
+
+    fn newest_that_passes(&self, slot: &SlotGeometry, rejected: &mut Vec<(u8, u32)>) -> Result<(u8, Vec<u8>), StoreError> {
+        let (banks, mut unread) = self.banks_that_read(slot);
+        for (bank, header) in banks {
+            match self.payload(slot, bank, header.len) {
+                Ok(payload) if self.flash.crc32(0, &payload) == header.crc => return Ok((bank, payload)),
+                Ok(_) => rejected.push((bank, header.seq)),
+                Err(error) => unread = Some(error),
+            }
+        }
+        Err(unread.unwrap_or(StoreError::Missing))
     }
 
     fn current_bank(&self, slot: &SlotGeometry) -> Result<Option<(u8, BankHeader)>, StoreError> {
@@ -188,38 +216,24 @@ impl<F: RawFlash> SliceStoreCore<F> {
 
 impl<F: RawFlash> SliceStore for SliceStoreCore<F> {
     fn load(&self, key: SliceKey) -> Result<Vec<u8>, StoreError> {
-        let slot = slot_geometry(key).ok_or(StoreError::Missing)?;
-        let memory = self.memory(key);
-        let seen = memory.map(|m| m.served.snapshot());
-        let mut last_err = StoreError::Missing;
-        for (bank, header) in self.candidate_banks(&slot)? {
-            let mut payload = vec![0u8; header.len as usize];
-            let base = slot.bank_offset(bank) + HEADER_BYTES;
-            let mut read_failed = false;
-            for (index, chunk) in payload.chunks_mut(IO_CHUNK_BYTES).enumerate() {
-                if let Err(e) = self.flash.read(base + (index * IO_CHUNK_BYTES) as u32, chunk) {
-                    last_err = e;
-                    read_failed = true;
-                    break;
-                }
-            }
-            if read_failed {
+        let (Some(slot), Some(memory)) = (slot_geometry(key), self.memory(key)) else {
+            return Err(StoreError::Missing);
+        };
+        for _ in 0..LOAD_ATTEMPTS {
+            let (seen, mut rejected) = (memory.served.snapshot(), Vec::new());
+            let read = self.newest_that_passes(&slot, &mut rejected);
+            if read.is_err() && memory.served.snapshot() != seen {
                 continue;
             }
-            if self.flash.crc32(0, &payload) != header.crc {
-                log::warn!(
-                    "slice store: {} bank {bank} (seq {}) failed CRC; trying the older bank",
-                    key.label(),
-                    header.seq,
-                );
-                continue;
+            for (bank, seq) in rejected {
+                log::warn!("slice store: {} bank {bank} (seq {seq}) failed CRC; the other bank answers if it can", key.label());
             }
-            if let (Some(memory), Some(seen)) = (memory, seen) {
+            return read.map(|(bank, payload)| {
                 memory.served.read_unless_moved(seen, bank);
-            }
-            return Ok(payload);
+                payload
+            });
         }
-        Err(last_err)
+        Err(StoreError::Deferred)
     }
 
     fn begin_write(&self, key: SliceKey) -> Result<Box<dyn SliceWriteSession + '_>, StoreError> {

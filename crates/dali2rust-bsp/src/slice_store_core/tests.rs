@@ -9,6 +9,7 @@ struct FakeNor {
     bytes: Mutex<Vec<u8>>,
     write_budget: Mutex<Option<usize>>,
     erase_fails: Mutex<bool>,
+    unreadable: Mutex<Option<u32>>,
     read_hook: Mutex<Option<(usize, ReadHook)>>,
 }
 
@@ -18,6 +19,7 @@ impl FakeNor {
             bytes: Mutex::new(vec![ERASED_BYTE; size]),
             write_budget: Mutex::new(None),
             erase_fails: Mutex::new(false),
+            unreadable: Mutex::new(None),
             read_hook: Mutex::new(None),
         }
     }
@@ -46,6 +48,10 @@ impl FakeNor {
         *self.erase_fails.lock().unwrap() = fail;
     }
 
+    fn fail_reads_at(&self, offset: u32) {
+        *self.unreadable.lock().unwrap() = Some(offset);
+    }
+
     fn tear_after(&self, bytes: usize) {
         *self.write_budget.lock().unwrap() = Some(bytes);
     }
@@ -62,6 +68,9 @@ impl FakeNor {
 
 impl RawFlash for FakeNor {
     fn read(&self, offset: u32, buf: &mut [u8]) -> Result<(), StoreError> {
+        if *self.unreadable.lock().unwrap() == Some(offset) {
+            return Err(StoreError::Backend("read refused".to_string()));
+        }
         let guard = self.bytes.lock().unwrap();
         let start = offset as usize;
         let end = start + buf.len();
@@ -411,4 +420,59 @@ fn a_load_that_two_commits_overtook_leaves_the_served_bank_alone() {
     served.committed(0);
     served.read_unless_moved(seen, 1);
     assert_eq!(served.bank(), Some(0), "the bank is back where the load saw it, but it moved twice");
+}
+
+const ONE_HEADER_READ: usize = 1;
+const READS_OF_AN_ATTEMPT: usize = HEADER_READS + 1;
+
+fn overtake_after(store: &std::sync::Arc<SliceStoreCore<FakeNor>>, reads: usize, revisions: Vec<Vec<u8>>) {
+    let writer = std::sync::Arc::clone(store);
+    store.flash.after_reads(reads, Box::new(move || {
+        let (next, later) = revisions.split_first().expect("a revision to write");
+        write_slice(&writer, next).expect("the overtaking write");
+        if !later.is_empty() {
+            overtake_after(&writer, READS_OF_AN_ATTEMPT - 1, later.to_vec());
+        }
+    }));
+}
+
+#[test]
+fn a_load_overtaken_before_it_has_the_payload_answers_the_new_revision() {
+    let long = |byte: u8| vec![byte; IO_CHUNK_BYTES + 1];
+    let overtaken = [
+        ("between the two headers", 2, 0),
+        ("between the headers and the payload", 1, ONE_HEADER_READ),
+        ("inside a payload of two chunks", 1, HEADER_READS),
+    ];
+    for (when, revisions_before, reads) in overtaken {
+        let store = std::sync::Arc::new(store());
+        (0..revisions_before).for_each(|_| write_slice(&store, &long(1)).expect("an earlier revision"));
+        overtake_after(&store, reads, vec![long(2)]);
+        assert_eq!(store.load(KEY).expect(when), long(2), "{when}");
+        let served = store.memory(KEY).and_then(|m| m.served.bank());
+        let current = store.current_bank(&geometry()).expect("banks").map(|(bank, _)| bank);
+        assert_eq!(served, current, "{when}");
+    }
+}
+
+#[test]
+fn a_load_that_every_commit_overtakes_gives_up_and_never_calls_the_slice_missing() {
+    let store = std::sync::Arc::new(store());
+    write_slice(&store, &[0]).expect("first write");
+    let revisions = (1..=LOAD_ATTEMPTS as u8).map(|revision| vec![revision]).collect();
+    overtake_after(&store, ONE_HEADER_READ, revisions);
+    assert!(matches!(store.load(KEY), Err(StoreError::Deferred)));
+    assert_eq!(store.load(KEY).expect("nobody writes any more"), [LOAD_ATTEMPTS as u8]);
+}
+
+#[test]
+fn a_header_that_does_not_read_leaves_the_other_bank_to_answer() {
+    let store = store();
+    let slot = geometry();
+    write_slice(&store, b"one").expect("first");
+    store.flash.fail_reads_at(slot.bank_offset(1));
+    assert_eq!(store.load(KEY).expect("the bank that reads"), b"one");
+    store.flash.fail_reads_at(slot.bank_offset(0));
+    assert!(matches!(store.load(KEY), Err(StoreError::Backend(_))), "a bank nobody read is not a missing slice");
+    assert!(store.begin_write(KEY).is_err(), "a write must not guess the sequence number");
 }
