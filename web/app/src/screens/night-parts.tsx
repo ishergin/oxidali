@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import { api, ApiError } from '../api/client'
 import type { KeyAddress, Night, NightHours, NightSettings, Room } from '../api/types'
 import { subscribe } from '../api/ws'
-import { Clock, Num, useRefusal, useTyped } from '../components/number-text'
+import { Clock, Num, NumberText } from '../components/number-text'
 import { Chips } from '../components/chips'
 import { type Option } from '../components/options'
 import { Select } from '../components/select'
@@ -218,13 +218,14 @@ const WHOSE_HOURS = [
 ] as const
 
 function OwnMinutes({ value, common, change }: { value: number | null; common: number; change: (minutes: number | null) => void }) {
-  const { take, note, forget } = useRefusal(value, (raw) => typedOptional(raw, DARK_MINUTES), change)
-  const typed = useTyped(value === null ? '' : String(value), take, forget)
   return (
-    <>
-      <input class="num" inputMode="numeric" aria-label="Minutes dark; empty is as the house" placeholder={String(common)} {...typed} />
-      {note}
-    </>
+    <NumberText
+      label="Minutes dark; empty is as the house"
+      value={value}
+      read={(raw) => typedOptional(raw, DARK_MINUTES)}
+      placeholder={String(common)}
+      change={change}
+    />
   )
 }
 

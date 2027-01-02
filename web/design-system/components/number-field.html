@@ -63,8 +63,17 @@ h1 { font-size: 20px; font-weight: 650; margin: 0 0 6px; }
 
 .fieldrow { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 260px); gap: 14px; align-items: center; padding: 8px 0; font-size: 13px; }
 .fc { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px 8px; }
-.num { width: 64px; padding: 5px 8px; background: var(--raised); color: var(--text); border: 1px solid var(--border-strong);
-  border-radius: var(--radius-sm); font: 12px var(--mono); text-align: right; }
+input.num, input.txt { box-sizing: border-box; max-width: 100%; padding: 5px 8px; background: var(--raised); color: var(--text);
+  border: 1px solid var(--border-strong); border-radius: var(--radius-sm); font: 12px/16px var(--mono); }
+input.num { width: 64px; text-align: right; }
+input.num.wide { width: 96px; }
+input.num.time { width: 84px; text-align: center; }
+input.txt { width: 200px; font-family: var(--font); }
+input.txt.code { font-family: var(--mono); }
+input.num::placeholder, input.txt::placeholder { color: var(--text-faint); }
+input.num:disabled, input.txt:disabled { color: var(--text-faint); background: transparent; border-color: var(--border); cursor: default; }
+input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: color-mix(in srgb, var(--err) 55%, transparent); background: var(--err-soft); }
+.num.dirty, .txt.dirty { border-color: var(--dirty); background: var(--dirty-soft); }
 .unit { font-size: 11px; color: var(--text-faint); }
 /* The component: the line under the field. It comes last in its row, below the unit,
    whatever stands after the field. */
@@ -74,9 +83,10 @@ h1 { font-size: 20px; font-weight: 650; margin: 0 0 6px; }
 <body>
 <div class="page">
   <h1>Number field</h1>
-  <p class="lede">A number outside its range is refused in words. The field goes back to the value
-  it holds, so what is on the screen is always what will be saved, and the line under it says what
-  was typed and what it takes.</p>
+  <p class="lede">Every number in the app is typed into this one field, 64 px wide and aligned to the
+  right, and every line of text into its left-aligned sister. A number outside its range is refused in
+  words. The field goes back to the value it holds, so what is on the screen is always what will be
+  saved, and the line under it says what was typed and what it takes.</p>
 
   <div class="card">
     <h3>Held</h3>
@@ -108,6 +118,53 @@ h1 { font-size: 20px; font-weight: 650; margin: 0 0 6px; }
       <span class="fc"><input class="num" value="" placeholder="&mdash;" aria-label="Power-on level"></span>
     </div>
     <p class="note">Emptying such a field takes the value away. Where a value must be there, an emptied field is refused like any other.</p>
+  </div>
+
+  <div class="card">
+    <h3>Changed, not saved yet</h3>
+    <div class="fieldrow">
+      <span>Scene level</span>
+      <span class="fc"><input class="num dirty" value="40" aria-label="Scene level"><span class="unit">/254</span></span>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>Not to be changed now</h3>
+    <div class="fieldrow">
+      <span>Event priority</span>
+      <span class="fc"><input class="num" value="3" disabled aria-label="Event priority"></span>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>Longer numbers and times</h3>
+    <div class="fieldrow">
+      <span>Longitude</span>
+      <span class="fc"><input class="num wide" value="30.3" aria-label="Longitude"></span>
+    </div>
+    <div class="fieldrow">
+      <span>Night begins</span>
+      <span class="fc"><input class="num time" value="22:30" aria-label="Night begins"></span>
+    </div>
+    <p class="note">Settings rows and coordinates take the 96 px width. A time is centred and shows neither spinner nor clock icon.</p>
+  </div>
+
+  <div class="card">
+    <h3>Text</h3>
+    <div class="fieldrow">
+      <span>Name</span>
+      <span class="fc"><input class="txt" value="Kitchen worktop" aria-label="Name"></span>
+    </div>
+    <div class="fieldrow">
+      <span>State prefix</span>
+      <span class="fc"><input class="txt code" value="dali" aria-label="State prefix"></span>
+    </div>
+    <div class="fieldrow">
+      <span>Controller ID</span>
+      <span class="fc"><input class="txt code" value="my controller" aria-invalid="true" aria-label="Controller ID">
+        <span class="fielderr" role="alert">Letters, digits, - and _ only.</span></span>
+    </div>
+    <p class="note">Words a person writes stand in the interface font. What a machine reads &mdash; an address, a topic, a URL, hex &mdash; is in mono. A text that cannot be taken stays as typed, turns red and says why: unlike a number it is worth correcting, not retyping.</p>
   </div>
 </div>
 </body>

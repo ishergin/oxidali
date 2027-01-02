@@ -90,9 +90,14 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 .toggle.on { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 50%, transparent); }
 .toggle.on i { left: 17px; background: var(--accent); }
 
-.inp { background: var(--raised); border: 1px solid var(--border); border-radius: var(--radius-sm);
-  color: var(--text); font-size: 12px; padding: 5px 8px; font-family: var(--mono); width: 84px; text-align: right; }
-.inp.err { border-color: color-mix(in srgb, var(--err) 55%, transparent); background: var(--err-soft); }
+input.num, input.txt { box-sizing: border-box; max-width: 100%; padding: 5px 8px; background: var(--raised); color: var(--text);
+  border: 1px solid var(--border-strong); border-radius: var(--radius-sm); font: 12px/16px var(--mono); }
+input.num { width: 64px; text-align: right; }
+input.num.wide { width: 96px; }
+input.txt { width: 200px; font-family: var(--font); }
+input.txt.code { font-family: var(--mono); }
+input.num::placeholder, input.txt::placeholder { color: var(--text-faint); }
+input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: color-mix(in srgb, var(--err) 55%, transparent); background: var(--err-soft); }
 .fielderr { display: block; font-size: 10.5px; color: var(--err); margin-top: 5px; text-align: right; }
 
 /* interval_ms is a common bus interval, not a one-off number — presets cover
@@ -139,7 +144,6 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 .verdict.ok { background: var(--ok-soft); border-color: rgba(70,194,106,.4); color: var(--ok); }
 .verdict.off { color: var(--text-faint); }
 .addr { font-family: var(--mono); font-size: 11px; color: var(--text-faint); margin-top: 4px; text-align: right; }
-.inp.wide { width: 190px; text-align: left; }
 .verdict.warn { background: var(--warn-soft); border-color: rgba(227,160,8,.35); color: var(--warn); }
 .d a, .req a { color: var(--info); text-decoration: none; font-weight: 600; }
 .ro { opacity: .6; pointer-events: none; }
@@ -295,17 +299,17 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
     <h2>Broker</h2>
     <div class="body">
       <div class="srow"><div class="lbl"><div class="n">Host</div></div>
-        <div class="ctl"><input class="inp wide" value="mqtt.example.org"></div></div>
+        <div class="ctl"><input class="txt code" value="mqtt.example.org"></div></div>
       <div class="srow"><div class="lbl"><div class="n">Port</div></div>
-        <div class="ctl"><div class="numrow"><input class="inp" value="1883"></div></div></div>
+        <div class="ctl"><div class="numrow"><input class="num wide" value="1883"></div></div></div>
       <div class="srow"><div class="lbl"><div class="n">Username</div></div>
-        <div class="ctl"><input class="inp wide" value="ha-user"></div></div>
+        <div class="ctl"><input class="txt code" value="ha-user"></div></div>
       <div class="srow">
         <div class="lbl">
           <div class="n">Password</div>
           <div class="d">Stored, and never returned. Leave blank to keep it.</div>
         </div>
-        <div class="ctl"><input class="inp wide" type="password" placeholder="unchanged"></div>
+        <div class="ctl"><input class="txt code" type="password" placeholder="unchanged"></div>
       </div>
     </div>
   </div>
@@ -314,16 +318,16 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
     <h2>Topics and identity</h2>
     <div class="body">
       <div class="srow"><div class="lbl"><div class="n">Discovery prefix</div></div>
-        <div class="ctl"><input class="inp wide" value="homeassistant"></div></div>
+        <div class="ctl"><input class="txt code" value="homeassistant"></div></div>
       <div class="srow"><div class="lbl"><div class="n">State prefix</div></div>
-        <div class="ctl"><input class="inp wide" value="dali"></div></div>
+        <div class="ctl"><input class="txt code" value="dali"></div></div>
       <div class="srow">
         <div class="lbl">
           <div class="n">Controller ID</div>
           <div class="d warn">Roots every entity's identity. Changing it after publishing orphans every entity in Home Assistant.</div>
         </div>
         <div class="ctl">
-          <input class="inp wide err" value="my controller">
+          <input class="txt code" aria-invalid="true" value="my controller">
           <span class="fielderr">letters, digits, - and _ only</span>
         </div>
       </div>

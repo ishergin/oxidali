@@ -32,11 +32,6 @@ export function lightShare(level: number): string {
   return `${share < WHOLE_PERCENT_FROM ? Number(share.toFixed(1)) : Math.round(share)} %`
 }
 
-export function clampInt(raw: string, lo: number, hi: number, fallback: number): number {
-  const n = Number.parseInt(raw, 10)
-  return Number.isNaN(n) ? fallback : Math.min(hi, Math.max(lo, n))
-}
-
 export function steppedLevel(
   state: Pick<RuntimeState, 'power' | 'level'>,
   step: number,

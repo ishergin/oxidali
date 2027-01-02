@@ -1,11 +1,13 @@
 import { useState } from 'preact/hooks'
+import { NumberText } from '../components/number-text'
 
-import { useTyped } from '../components/number-text'
 import type { Choice } from '../components/options'
 import { Select } from '../components/select'
+import { typedNumber } from '../typed'
 import { EXTENDED_UNITS, MOST_TIMES, timesOf } from './fade-view'
 
 const NONE = 0
+const TIMES = { min: 1, max: MOST_TIMES }
 const UNITS: Choice<number>[] = [[NONE, 'none'], ...EXTENDED_UNITS]
 
 export function ExtendedFade({ ms, untold, dirty, change }: { ms: number | null; untold: string | null; dirty?: boolean; change: (ms: number | null) => void }) {
@@ -16,15 +18,17 @@ export function ExtendedFade({ ms, untold, dirty, change }: { ms: number | null;
     pick(next)
     change(next.times * next.unit)
   }
-  const typed = useTyped(String(times), (raw) => {
-    const count = Math.round(Number(raw))
-    if (raw.trim() !== '' && Number.isFinite(count)) set({ times: Math.min(MOST_TIMES, Math.max(1, count)), unit })
-  })
   return (
     <>
       {ms !== null && ms !== NONE && (
         <>
-          <input class={dirty ? 'num dirty' : 'num'} inputMode="numeric" aria-label={`Extended fade time, 1 to ${MOST_TIMES}`} {...typed} />
+          <NumberText
+            label="Extended fade time, how many"
+            value={times}
+            read={(raw) => typedNumber(raw, TIMES)}
+            dirty={dirty}
+            change={(count) => set({ times: count, unit })}
+          />
           <span class="unit">×</span>
         </>
       )}

@@ -134,7 +134,8 @@ function CommissioningStepsPanel({ onLog }: { onLog: (entries: LogEntry[]) => vo
           )}
           {needsShort && (
             <input
-              class="mono"
+              class="num"
+              aria-label="Short address"
               value={short}
               disabled={busy}
               onInput={(e) => setShort((e.target as HTMLInputElement).value)}
@@ -143,7 +144,8 @@ function CommissioningStepsPanel({ onLog }: { onLog: (entries: LogEntry[]) => vo
           )}
           {needsSearch && (
             <input
-              class="mono"
+              class="num wide"
+              aria-label="Search address"
               value={search}
               disabled={busy}
               onInput={(e) => setSearch((e.target as HTMLInputElement).value)}
@@ -270,7 +272,7 @@ export function Console() {
             {tab !== 'raw' && (
               <div class="field">
                 <label>wire_address</label>
-                <input type="text" value={wire} onInput={(e) => setWire(e.currentTarget.value)} />
+                <input class="txt code" aria-label="wire_address" value={wire} onInput={(e) => setWire(e.currentTarget.value)} />
                 <div class="aid">short address byte · indirect commands set bit 0 = 1</div>
               </div>
             )}
@@ -278,12 +280,12 @@ export function Console() {
               <div class="row2">
                 <div class="field">
                   <label>command</label>
-                  <input type="text" value={cmd} onInput={(e) => setCmd(e.currentTarget.value)} />
+                  <input class="txt code" aria-label="command" value={cmd} onInput={(e) => setCmd(e.currentTarget.value)} />
                   <div class="aid">opcode byte</div>
                 </div>
                 <div class="field">
                   <label>repeat_count</label>
-                  <input type="text" value={repeat} onInput={(e) => setRepeat(e.currentTarget.value)} />
+                  <input class="txt code" aria-label="repeat_count" value={repeat} onInput={(e) => setRepeat(e.currentTarget.value)} />
                   <div class="aid">send-twice = 2</div>
                 </div>
               </div>
@@ -291,7 +293,7 @@ export function Console() {
             {tab === 'level' && (
               <div class="field">
                 <label>level</label>
-                <input type="text" value={level} onInput={(e) => setLevel(e.currentTarget.value)} />
+                <input class="txt code" aria-label="level" value={level} onInput={(e) => setLevel(e.currentTarget.value)} />
                 <div class="aid">DAPC arc power 0–254</div>
               </div>
             )}
@@ -299,7 +301,7 @@ export function Console() {
               <>
                 <div class="field">
                   <label>frame</label>
-                  <input type="text" value={frame} onInput={(e) => setFrame(e.currentTarget.value)} />
+                  <input class="txt code" aria-label="frame" value={frame} onInput={(e) => setFrame(e.currentTarget.value)} />
                   <div class="aid">16-bit forward frame, hex or decimal</div>
                 </div>
                 <label class="checkline">

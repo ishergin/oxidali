@@ -87,7 +87,7 @@ export function Logs() {
             </button>
           </div>
           <input
-            class="log-search"
+            class="search"
             placeholder="module / text"
             value={needle}
             onInput={(e) => setNeedle((e.target as HTMLInputElement).value)}

@@ -114,9 +114,11 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 .selchip.on { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 40%, transparent); color: var(--accent-strong); }
 
 /* The screensaver keeps a raw field beside its presets for any other time;
-   the field is clamped to the legal range when it loses focus. */
-.num { font-family: var(--mono); font-size: 12px; padding: 5px 8px; border-radius: var(--radius-sm);
-  border: 1px solid var(--border); background: var(--raised); color: var(--text); width: 96px; text-align: right; }
+   a time outside the legal range is refused in words. */
+input.num, input.txt { box-sizing: border-box; max-width: 100%; padding: 5px 8px; background: var(--raised); color: var(--text);
+  border: 1px solid var(--border-strong); border-radius: var(--radius-sm); font: 12px/16px var(--mono); }
+input.num { width: 64px; text-align: right; }
+input.num.wide { width: 96px; }
 .unit { font-size: 11px; color: var(--text-faint); }
 
 /* An empty page set is refused by the server, so the screen says so where
@@ -170,7 +172,7 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
           <button class="selchip on">Off</button><button class="selchip">1 min</button><button class="selchip">5 min</button>
           <button class="selchip">15 min</button><button class="selchip">1 h</button>
         </div>
-        <input class="num" value="0" inputmode="numeric"><span class="unit">s</span>
+        <input class="num wide" value="0" inputmode="numeric"><span class="unit">s</span>
       </div>
     </div>
   </div>
@@ -244,7 +246,7 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
           <button class="selchip">Off</button><button class="selchip">1 min</button><button class="selchip on">5 min</button>
           <button class="selchip">15 min</button><button class="selchip">1 h</button>
         </div>
-        <input class="num" value="300" inputmode="numeric"><span class="unit">s</span>
+        <input class="num wide" value="300" inputmode="numeric"><span class="unit">s</span>
       </div>
     </div>
   </div>

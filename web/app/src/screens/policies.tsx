@@ -123,8 +123,8 @@ export function PoliciesScreen() {
     }
   }
 
-  const level = (value: number | null, set: (n: number | null) => void) => (
-    <NumberText disabled={busy} value={value} placeholder="unmanaged" read={(raw) => typedOptional(raw, LEVELS)} change={set} />
+  const level = (label: string, value: number | null, set: (n: number | null) => void) => (
+    <NumberText label={label} disabled={busy} value={value} placeholder="unmanaged" read={(raw) => typedOptional(raw, LEVELS)} change={set} />
   )
 
   return (
@@ -143,13 +143,13 @@ export function PoliciesScreen() {
           label="System failure level"
           hint="Where the gear goes when the bus has been silent for more than 500 ms (102 §9.12). Empty = unmanaged: this controller writes it on no device. 0–254."
         >
-          {level(s.system_failure_level, (n) => edit({ system_failure_level: n }))}
+          {level('System failure level', s.system_failure_level, (n) => edit({ system_failure_level: n }))}
         </FieldRow>
         <FieldRow
           label="Power-on level"
           hint="Where the gear goes when mains returns. Empty = unmanaged. 0–254."
         >
-          {level(s.power_on_level, (n) => edit({ power_on_level: n }))}
+          {level('Power-on level', s.power_on_level, (n) => edit({ power_on_level: n }))}
         </FieldRow>
         <FieldRow
           label="Write to a device as it is discovered"

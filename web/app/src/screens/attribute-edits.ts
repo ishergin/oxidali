@@ -1,4 +1,5 @@
 import type { WriteAttributesRequest } from '../api/types.js'
+import { type NumberRange, type Typed, typedOptional } from '../typed.js'
 import { type DraftKind, fieldDraft } from './draft-flow.js'
 
 export type AttributeField = keyof WriteAttributesRequest
@@ -7,6 +8,11 @@ export type AttributeEdits = Partial<Record<AttributeField, string>>
 export const ATTRIBUTE_EDITS: DraftKind<AttributeEdits> = {
   ...fieldDraft<Record<AttributeField, string>>(),
   isEmpty: (edits) => Object.values(edits).every((typed) => typed === ''),
+}
+
+export function typedAttribute(raw: string, range: NumberRange): Typed<string> {
+  const typed = typedOptional(raw, range)
+  return 'refusal' in typed ? typed : { value: typed.value === null ? '' : String(typed.value) }
 }
 
 const entriesOf = (edits: AttributeEdits) => Object.entries(edits) as [AttributeField, string][]

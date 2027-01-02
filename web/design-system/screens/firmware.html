@@ -98,9 +98,13 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 
 /* The URL is long, monospaced and typed rarely — full width, no adornment. */
 .fw-urlrow { display: flex; gap: 8px; }
-.fw-url { flex: 1; min-width: 0; background: var(--raised); border: 1px solid var(--border); border-radius: var(--radius-sm);
-  color: var(--text); font-size: 12px; padding: 6px 9px; font-family: var(--mono); }
-.fw-url.err { border-color: rgba(242,85,90,.55); background: var(--err-soft); }
+input.num, input.txt { box-sizing: border-box; max-width: 100%; padding: 5px 8px; background: var(--raised); color: var(--text);
+  border: 1px solid var(--border-strong); border-radius: var(--radius-sm); font: 12px/16px var(--mono); }
+input.txt { width: 200px; font-family: var(--font); }
+input.txt.code { font-family: var(--mono); }
+input.num:disabled, input.txt:disabled { color: var(--text-faint); background: transparent; border-color: var(--border); cursor: default; }
+input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: color-mix(in srgb, var(--err) 55%, transparent); background: var(--err-soft); }
+.fw-urlrow .txt { flex: 1; min-width: 0; }
 .btn { padding: 6px 14px; border-radius: var(--radius-sm); border: 1px solid var(--border-strong);
   background: var(--raised); color: var(--text); font-size: 12px; font-weight: 500; cursor: pointer; }
 .btn.primary { background: var(--accent-soft); border-color: rgba(240,180,41,.45); color: var(--accent-strong); }
@@ -168,7 +172,7 @@ td.mono { font-family: var(--mono); font-size: 12px; }
     <h2>Update from a URL</h2>
     <div class="body">
       <div class="fw-urlrow">
-        <input class="fw-url" value="http://192.168.13.30:8099/dali2rust.bin">
+        <input class="txt code" value="http://192.168.13.30:8099/dali2rust.bin">
         <button class="btn primary">Update</button>
       </div>
       <div class="fw-hint">http or https, up to 96 bytes. The controller downloads it, writes the other slot and reboots — about a minute.</div>
@@ -217,7 +221,7 @@ td.mono { font-family: var(--mono); font-size: 12px; }
     <h2>Update from a URL</h2>
     <div class="body">
       <div class="fw-urlrow">
-        <input class="fw-url" value="http://192.168.13.30:8099/dali2rust.bin" disabled>
+        <input class="txt code" value="http://192.168.13.30:8099/dali2rust.bin" disabled>
         <button class="btn primary" disabled>Update</button>
       </div>
     </div>
@@ -285,7 +289,7 @@ td.mono { font-family: var(--mono); font-size: 12px; }
     <h2>Update from a URL</h2>
     <div class="body">
       <div class="fw-urlrow">
-        <input class="fw-url" value="http://192.168.13.30:8099/dali2rust.bin">
+        <input class="txt code" value="http://192.168.13.30:8099/dali2rust.bin">
         <button class="btn primary">Retry</button>
       </div>
     </div>
@@ -332,7 +336,7 @@ td.mono { font-family: var(--mono); font-size: 12px; }
     <h2>Update from a URL</h2>
     <div class="body">
       <div class="fw-urlrow">
-        <input class="fw-url" aria-label="Firmware image URL" value="http://host/fw.bin" disabled>
+        <input class="txt code" aria-label="Firmware image URL" value="http://host/fw.bin" disabled>
         <button class="btn primary" disabled>Update</button>
       </div>
     </div>

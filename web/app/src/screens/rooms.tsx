@@ -83,7 +83,7 @@ function NewRoom({ rooms, names, added, close }: { rooms: readonly Room[]; names
     >
       <Strip title="New room">
         <input
-          class="num name"
+          class="txt"
           ref={field}
           value={name}
           aria-label="Name of the room"

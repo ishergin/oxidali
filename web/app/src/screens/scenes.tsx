@@ -3,11 +3,14 @@ import { useState } from 'preact/hooks'
 import { api } from '../api/client'
 import type { Group, SceneRowState, Waf } from '../api/types'
 import { Loaded } from '../components/loaded'
+import { NumberText } from '../components/number-text'
+import { RgbInputs } from '../components/rgb-inputs'
 import { Select } from '../components/select'
-import { Chip, EditableName, EditableText, RgbInputs } from '../components/ui'
+import { Chip, EditableName } from '../components/ui'
 import { ADAPTER, kelvinCss, LEVEL_MAX, pad2 } from '../format'
 import { useLive } from '../hooks'
 import { type ApplyOutcome, errorMessage, mutate, notify, saveThenApply } from '../toast'
+import { KELVINS, LEVELS, SHARES, typedDecimal, typedNumber } from '../typed'
 import { applyBar, boundLamps } from './apply-bar'
 import { entryDraft } from './draft-flow'
 import {
@@ -18,7 +21,6 @@ import {
   type RowEdits,
   rowRequest,
   rowsToSave,
-  typedLevel,
   withColourMode,
   withRowEdit,
 } from './scenes-view'
@@ -241,14 +243,12 @@ export function Scenes({ sceneId }: { sceneId: number }) {
                     <td>
                       {inc ? (
                         <span class="lvl">
-                          <EditableText
-                            cls={`num${levelDirty ? ' dirty' : ''}`}
-                            inputMode="numeric"
-                            value={String(lvl)}
-                            onCommit={(raw) => {
-                              const level = typedLevel(raw)
-                              if (level !== null) edit(vl, { level })
-                            }}
+                          <NumberText
+                            label={`Level of VL ${pad2(vl)}`}
+                            dirty={levelDirty}
+                            value={lvl}
+                            read={(raw) => typedNumber(raw, LEVELS)}
+                            change={(level) => edit(vl, { level })}
                           />
                           <span class="unit">/{LEVEL_MAX}</span>
                         </span>
@@ -285,51 +285,34 @@ export function Scenes({ sceneId }: { sceneId: number }) {
                                     class="swatch"
                                     style={`background:${kelvinCss(d.color_temperature_kelvin ?? DEFAULT_SCENE_CCT_K)}`}
                                   />
-                                  <EditableText
-                                    cls={`num${e?.color_temperature_kelvin !== undefined ? ' dirty' : ''}`}
-                                    inputMode="numeric"
-                                    value={String(d.color_temperature_kelvin ?? DEFAULT_SCENE_CCT_K)}
-                                    onCommit={(raw) => {
-                                      const n = Number(raw.trim())
-                                      if (raw.trim() === '' || !Number.isFinite(n)) return
-                                      edit(vl, {
-                                        color_mode: 'cct',
-                                        color_temperature_kelvin: Math.max(1000, Math.min(20000, Math.round(n))),
-                                      })
-                                    }}
+                                  <NumberText
+                                    label={`Colour temperature of VL ${pad2(vl)}, kelvin`}
+                                    dirty={e?.color_temperature_kelvin !== undefined}
+                                    value={d.color_temperature_kelvin ?? DEFAULT_SCENE_CCT_K}
+                                    read={(raw) => typedNumber(raw, KELVINS)}
+                                    change={(color_temperature_kelvin) => edit(vl, { color_mode: 'cct', color_temperature_kelvin })}
                                   />
                                   <span class="unit">K</span>
                                 </>
                               )}
                               {inc && active === 'rgb' && (
                                 <RgbInputs
-                                  compact
+                                  label={`Colour of VL ${pad2(vl)}`}
                                   dirty={e?.rgb !== undefined}
-                                  values={d.rgb ?? { r: 0, g: 0, b: 0 }}
-                                  onInput={(c, raw) => {
-                                    const n = Number(raw)
-                                    if (Number.isFinite(n))
-                                      edit(vl, {
-                                        color_mode: 'rgb',
-                                        rgb: {
-                                          ...(d.rgb ?? { r: 0, g: 0, b: 0 }),
-                                          [c]: Math.max(0, Math.min(255, n)),
-                                        },
-                                      })
-                                  }}
+                                  values={six}
+                                  change={(channel, value) =>
+                                    edit(vl, { color_mode: 'rgb', rgb: { r: six.r, g: six.g, b: six.b, [channel]: value } })
+                                  }
                                 />
                               )}
                               {inc && active === 'rgbwaf' && (
                                 <RgbInputs
-                                  compact
+                                  label={`Colour of VL ${pad2(vl)}`}
                                   dirty={e?.rgb !== undefined || e?.waf !== undefined}
                                   channels={RGBWAF_CHANNELS}
                                   values={six}
-                                  onInput={(c, raw) => {
-                                    const n = Number(raw)
-                                    if (!Number.isFinite(n)) return
-                                    const v = Math.max(0, Math.min(255, n))
-                                    const next = { ...six, [c]: v }
+                                  change={(channel, value) => {
+                                    const next = { ...six, [channel]: value }
                                     edit(vl, {
                                       color_mode: 'rgbwaf',
                                       rgb: { r: next.r, g: next.g, b: next.b },
@@ -341,23 +324,14 @@ export function Scenes({ sceneId }: { sceneId: number }) {
                               {inc &&
                                 active === 'xy' &&
                                 (['x', 'y'] as const).map((c) => (
-                                  <EditableText
+                                  <NumberText
                                     key={c}
-                                    cls={`rgb-in sm${e?.xy !== undefined ? ' dirty' : ''}`}
+                                    label={`Chromaticity ${c} of VL ${pad2(vl)}`}
+                                    dirty={e?.xy !== undefined}
+                                    value={d.xy?.[c] ?? 0}
+                                    read={(raw) => typedDecimal(raw, SHARES)}
                                     inputMode="decimal"
-                                    value={d.xy?.[c] == null ? '' : String(d.xy[c])}
-                                    placeholder={c}
-                                    onCommit={(raw) => {
-                                      const n = Number(raw.trim())
-                                      if (raw.trim() !== '' && Number.isFinite(n))
-                                        edit(vl, {
-                                          color_mode: 'xy',
-                                          xy: {
-                                            ...(d.xy ?? { x: 0, y: 0 }),
-                                            [c]: Math.max(0, Math.min(1, n)),
-                                          },
-                                        })
-                                    }}
+                                    change={(value) => edit(vl, { color_mode: 'xy', xy: { ...(d.xy ?? { x: 0, y: 0 }), [c]: value } })}
                                   />
                                 ))}
                             </span>

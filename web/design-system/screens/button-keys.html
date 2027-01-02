@@ -163,8 +163,14 @@ button.badge:hover { color: var(--text); border-color: var(--border-strong); }
 .sel.dirty { border-color: var(--dirty); background-color: var(--dirty-soft); }
 .sel.err, .sel[aria-invalid="true"] { border-color: color-mix(in srgb, var(--err) 55%, transparent); background-color: var(--err-soft); }
 .sel option { background: var(--raised); color: var(--text); }
-.num { padding: 5px 8px; background: var(--raised); border: 1px solid var(--border-strong); border-radius: var(--radius-sm); font: 12px var(--mono); max-width: 100%; }
-.num { width: 58px; text-align: right; } input[type="time"].num { width: 92px; }
+input.num, input.txt { box-sizing: border-box; max-width: 100%; padding: 5px 8px; background: var(--raised); color: var(--text);
+  border: 1px solid var(--border-strong); border-radius: var(--radius-sm); font: 12px/16px var(--mono); }
+input.num { width: 64px; text-align: right; }
+input.num.time { width: 84px; text-align: center; }
+input.txt { width: 200px; font-family: var(--font); }
+.num.dirty, .txt.dirty { border-color: var(--dirty); background: var(--dirty-soft); }
+input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: color-mix(in srgb, var(--err) 55%, transparent); background: var(--err-soft); }
+
 .unit { font: 11px var(--mono); color: var(--text-muted); }
 input[type="range"] { flex: 1 1 110px; height: 16px; margin: 0; background: none; appearance: none; -webkit-appearance: none; }
 input[type="range"]::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: linear-gradient(90deg, var(--accent) var(--p, 50%), var(--raised) var(--p, 50%)); }
@@ -196,7 +202,6 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 16p
 .rrow { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 13px; border: 0; border-bottom: 1px solid var(--border-soft); border-left: 2px solid transparent; background: none; font-size: 12px; text-align: left; cursor: pointer; }
 .rrow:last-child { border-bottom: 0; } .rrow:hover { background: var(--hover); } .rrow.on { background: var(--overlay); border-left-color: var(--info); }
 .rbody { flex: 1; display: flex; flex-direction: column; gap: 1px; } .rbody .n { font-weight: 550; } .rbody .t { font-size: 11px; color: var(--text-muted); }
-.num.name { width: 210px; text-align: left; font-family: var(--font); }
 table { border-collapse: collapse; width: 100%; }
 th { text-align: left; padding: 9px 14px; background: var(--raised); border-bottom: 1px solid var(--border); font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .07em; color: var(--text-muted); }
 td { padding: 8px 14px; border-bottom: 1px solid var(--border-soft); height: 40px; font-size: 13px; white-space: nowrap; } tr:last-child td { border-bottom: 0; }
@@ -547,7 +552,7 @@ td { padding: 8px 14px; border-bottom: 1px solid var(--border-soft); height: 40p
 </span><select class="sel" aria-label="Add lamps"><option value="" selected="">+ add</option><optgroup label="Groups"><option value="g1">зал</option><option value="g3">кухня</option><option value="g5">спальня</option></optgroup><optgroup label="Lamps"><option value="s1">люстра</option><option value="s6">торшер</option><option value="s8">стол</option><option value="s9">бра</option><option value="s3">ночник</option></optgroup><optgroup label="Everything"><option value="all">all lamps</option></optgroup><optgroup label="Cluster"><option value="c2">весь этаж</option></optgroup></select></span></div>
 <div class="attr sl"><span class="k">By day</span><span class="v"><input type="range" min="1" max="254" value="200" style="--p:78.74015748031496%" aria-label="By day"><input class="num" type="number" min="1" max="254" value="200" aria-label="By day"><span class="unit">/254 · <span>23 %</span></span></span></div>
 <div class="attr sl"><span class="k">By night</span><span class="v"><input type="range" min="1" max="254" value="10" style="--p:3.937007874015748%" aria-label="By night"><input class="num" type="number" min="1" max="254" value="10" aria-label="By night"><span class="unit">/254 · <span>0.1 %</span></span></span></div>
-<div class="attr kf"><span class="k">Night</span><span class="v"><input class="num" type="time" value="23:00" aria-label="Night starts at">–<input class="num" type="time" value="07:00" aria-label="Night ends at"></span></div>
+<div class="attr kf"><span class="k">Night</span><span class="v"><input class="num time" type="time" value="23:00" aria-label="Night starts at">–<input class="num time" type="time" value="07:00" aria-label="Night ends at"></span></div>
 <div class="attr kf"><span class="k">Without the controller<span class="rowhint">What the button does itself then.</span></span><span class="v"><button class="btn sm ghost ">On / off, коридор</button>
 </span></div>
 <div class="foot"><button class="btn ghost">Turn into a rule…</button>

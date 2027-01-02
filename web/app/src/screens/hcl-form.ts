@@ -1,10 +1,9 @@
 import type { HclLocation, HclSchedule, HclSchedulePoint, HclTarget, HclTimeRef } from '../api/types.js'
-import { clampInt } from '../format.js'
+import { typedNumber } from '../typed.js'
 import { MINUTES_PER_DAY, timeText } from './hcl-when.js'
 
-const COOLEST_K = 20_000
-const WARMEST_K = 1_000
 const MOST_SUN_OFFSET = 720
+const SUN_OFFSETS = { min: -MOST_SUN_OFFSET, max: MOST_SUN_OFFSET }
 const MOST_LATITUDE = 90
 const MOST_LONGITUDE = 180
 const NOON = 720
@@ -107,11 +106,4 @@ export function withTimeRef(points: readonly HclSchedulePoint[], index: number, 
   return points.map((held, at) => (at === index ? { ...held, time_ref, offset_minutes } : held))
 }
 
-export const typedSunOffset = (raw: string, held: number) =>
-  clampInt(raw.trim().replace('−', '-'), -MOST_SUN_OFFSET, MOST_SUN_OFFSET, held)
-
-export function typedKelvin(raw: string, held: number | null): number | null {
-  if (raw.trim() === '') return null
-  const typed = clampInt(raw, WARMEST_K, COOLEST_K, Number.NaN)
-  return Number.isNaN(typed) ? held : typed
-}
+export const typedSunOffset = (raw: string) => typedNumber(raw, SUN_OFFSETS)

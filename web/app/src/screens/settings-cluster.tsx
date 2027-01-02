@@ -4,11 +4,13 @@ import type { ClusterInfo, ClusterNode, ClusterOwn, ClusterSettings, ClusterStat
 import { type StatusRead, useClusterInfo, useClusterStatus } from '../cluster-feed'
 import { Loaded } from '../components/loaded'
 import { Notice } from '../components/notice'
+import { NumberText } from '../components/number-text'
 import { Card, EditableText, FieldRow, SelChip, Switch, useConfirmTap } from '../components/ui'
 import { choicesOf } from '../components/options'
 import { Select } from '../components/select'
 import { type SettingsDraft, useSettingsDraft, useTick } from '../hooks'
 import { errorMessage, notify } from '../toast'
+import { PORTS, typedNumber } from '../typed'
 import { ApplyBar, Dim, StandbyBanner, VerdictChip, refusalFrom, usePeerUrl } from './cluster-shared'
 import {
   BLOCK_HINT,
@@ -35,7 +37,6 @@ import {
   nodesEmptyText,
   nodeSummary,
   ownVerdict,
-  parsePort,
   pinReason,
   settingsShown,
   sharesWire,
@@ -89,7 +90,7 @@ function ThisNode({
         hint="Required to enable. Boards with another name are ignored, and listed below."
       >
         <EditableText
-          cls={refusal?.field === 'cluster_name' ? 'txt err' : 'txt'}
+          bad={refusal?.field === 'cluster_name'}
           value={s.cluster_name}
           label="Cluster name"
           disabled={readOnly}
@@ -189,17 +190,7 @@ function ContestRow({ status }: { status: ClusterStatus | null }) {
 function PortRow({ s, edit, readOnly }: PanelProps) {
   return (
     <FieldRow label="Port" hint="UDP, 1–65535, the same on every node.">
-      <EditableText
-        cls="num"
-        inputMode="numeric"
-        value={String(s.port)}
-        label="Port"
-        disabled={readOnly}
-        onCommit={(raw) => {
-          const port = parsePort(raw)
-          if (port !== null) edit({ port })
-        }}
-      />
+      <NumberText label="Port" value={s.port} disabled={readOnly} read={(raw) => typedNumber(raw, PORTS)} change={(port) => edit({ port })} />
     </FieldRow>
   )
 }

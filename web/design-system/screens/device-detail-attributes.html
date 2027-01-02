@@ -102,9 +102,13 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
   display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
 .attr .v.plain { padding-right: 8px; }
 .attr .v .unit { color: var(--text-faint); font-size: 11px; width: 20px; text-align: left; flex: none; }
-.attr .v input { padding: 4px 7px; background: var(--raised); color: var(--text);
-  border: 1px solid var(--border-strong); border-radius: var(--radius-sm); font-family: var(--mono);
-  font-size: 12px; text-align: right; width: 64px; flex: none; }
+input.num, input.txt { box-sizing: border-box; max-width: 100%; padding: 5px 8px; background: var(--raised); color: var(--text);
+  border: 1px solid var(--border-strong); border-radius: var(--radius-sm); font: 12px/16px var(--mono); }
+input.num { width: 64px; text-align: right; }
+input.num::placeholder, input.txt::placeholder { color: var(--text-faint); }
+input.num:disabled, input.txt:disabled { color: var(--text-faint); background: transparent; border-color: var(--border); cursor: default; }
+.num.dirty, .txt.dirty { border-color: var(--dirty); background: var(--dirty-soft); }
+input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: color-mix(in srgb, var(--err) 55%, transparent); background: var(--err-soft); }
 /* The drop-down list of components/select.html, verbatim. */
 .sel { --arrow-inset: 10px; appearance: none; box-sizing: border-box; max-width: 100%; margin: 0;
   padding: 5px calc(var(--arrow-inset) + 18px) 5px 10px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm);
@@ -131,7 +135,7 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
   .attr:has(.attr-enum) .v { grid-area: 2 / 1 / auto / -1; }
   .attr:has(.attr-enum) .note { grid-column: 1 / -1; }
 }
-.attr .v input.n { width: 44px; } .attr .by { color: var(--text-faint); font-size: 11px; }
+.attr .by { color: var(--text-faint); font-size: 11px; }
 .roomlink { color: inherit; font-family: var(--font); }
 .attr .note { grid-column: 2 / -1; font-size: 11px; color: var(--text-faint); text-align: right; }
 .attr .src { justify-self: end; }
@@ -196,8 +200,8 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
   <div class="grid">
     <div class="card">
       <header><h3>Fading &amp; arc levels</h3><button class="act">Write changes</button></header>
-      <div class="attr"><span class="k">Power-on level</span><span class="v"><input value="254"><span class="unit"></span></span><span class="src readback"><span class="dot"></span>readback · 12 s</span></div>
-      <div class="attr"><span class="k">System failure level</span><span class="v"><input value="254"><span class="unit"></span></span><span class="src readback"><span class="dot"></span>readback · 12 s</span></div>
+      <div class="attr"><span class="k">Power-on level</span><span class="v"><input class="num" value="254"><span class="unit"></span></span><span class="src readback"><span class="dot"></span>readback · 12 s</span></div>
+      <div class="attr"><span class="k">System failure level</span><span class="v"><input class="num" value="254"><span class="unit"></span></span><span class="src readback"><span class="dot"></span>readback · 12 s</span></div>
       <!-- IEC 62386-102 Table 4 gives `fadeTime` sixteen values and nothing
            between them, so this is a select and not a text box. A free field
            would accept numbers the wire cannot carry: 500 ms is sent as code 1
@@ -213,7 +217,7 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
            back. The fade rate is fifteen values and is read as the time from dim to full;
            the number stays beside it, because a sniffer and a data sheet speak in it. The
            page of a room has the same three choices. -->
-      <div class="attr"><span class="k">Extended fade time</span><span class="v"><input value="3" class="n" aria-label="Extended fade time, 1 to 16"><span class="by">&times;</span><select class="sel attr-enum" aria-label="Extended fade time, unit"><option>none</option><option selected>0.1 s</option><option>1 s</option><option>10 s</option><option>1 min</option></select></span><span class="src readback"><span class="dot"></span>readback · 12 s</span><span class="note">0.3 s · dormant while fade time ≠ 0</span></div>
+      <div class="attr"><span class="k">Extended fade time</span><span class="v"><input class="num" value="3" aria-label="Extended fade time, 1 to 16"><span class="by">&times;</span><select class="sel attr-enum" aria-label="Extended fade time, unit"><option>none</option><option selected>0.1 s</option><option>1 s</option><option>10 s</option><option>1 min</option></select></span><span class="src readback"><span class="dot"></span>readback · 12 s</span><span class="note">0.3 s · dormant while fade time ≠ 0</span></div>
       <div class="attr"><span class="k">Fade rate</span><span class="v"><select class="sel attr-enum"><option>5 &mdash; 2.8 s, dim to full</option><option>6 &mdash; 4.0 s, dim to full</option><option selected>7 &mdash; 5.7 s, dim to full</option><option>8 &mdash; 8.0 s, dim to full</option><option>&hellip;</option></select></span><span class="src readback"><span class="dot"></span>readback · 12 s</span></div>
       <!-- A lamp of a room keeps whatever is written here. The room has no fade of its own
            to compare with; its page writes all its lamps at once, and the row leads there. -->
@@ -222,16 +226,16 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
            [PHM, maxLevel], max in [minLevel, 254], so the value shown after a
            write is the CONFIRMED readback — what the gear accepted, not what
            was typed. Writing min above max is refused before the bus (422). -->
-      <div class="attr"><span class="k">Min arc level</span><span class="v"><input value="111"><span class="unit"></span></span><span class="src written"><span class="dot"></span>written · 3 s</span><span class="note">clamped into [physical 111, max]; accepted value mirrors back</span></div>
-      <div class="attr"><span class="k">Max arc level</span><span class="v"><input value="254"><span class="unit"></span></span><span class="src readback"><span class="dot"></span>readback · 2 h</span></div>
+      <div class="attr"><span class="k">Min arc level</span><span class="v"><input class="num" value="111"><span class="unit"></span></span><span class="src written"><span class="dot"></span>written · 3 s</span><span class="note">clamped into [physical 111, max]; accepted value mirrors back</span></div>
+      <div class="attr"><span class="k">Max arc level</span><span class="v"><input class="num" value="254"><span class="unit"></span></span><span class="src readback"><span class="dot"></span>readback · 2 h</span></div>
       <div class="attr"><span class="k">Physical minimum</span><span class="v plain">111</span><span class="src readback"><span class="dot"></span>readback · 2 h</span></div>
       <!-- Rendered Tc limits (IEC 62386-209 command 242). Mirek, because that
            is the wire unit the write takes; kelvin rides as a faint note.
            Narrowing a limit under the active Tc snaps the light to the boundary
            without fading (§9.13) — nothing else on the screen can say that
            before the operator commits. -->
-      <div class="attr"><span class="k">Tc limit, cool end</span><span class="v"><input value="200"><span class="unit">mirek</span></span><span class="src readback"><span class="dot"></span>readback · 12 s</span><span class="note">5000 K · bounded by physical 153</span></div>
-      <div class="attr"><span class="k">Tc limit, warm end</span><span class="v"><input value="350"><span class="unit">mirek</span></span><span class="src readback"><span class="dot"></span>readback · 12 s</span><span class="note">2857 K · a write under the active Tc snaps the light, no fade</span></div>
+      <div class="attr"><span class="k">Tc limit, cool end</span><span class="v"><input class="num" value="200"><span class="unit">mirek</span></span><span class="src readback"><span class="dot"></span>readback · 12 s</span><span class="note">5000 K · bounded by physical 153</span></div>
+      <div class="attr"><span class="k">Tc limit, warm end</span><span class="v"><input class="num" value="350"><span class="unit">mirek</span></span><span class="src readback"><span class="dot"></span>readback · 12 s</span><span class="note">2857 K · a write under the active Tc snaps the light, no fade</span></div>
     </div>
 
     <!-- LED driver (IEC 62386-207). Shown only for a device whose declared

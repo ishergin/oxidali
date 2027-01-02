@@ -87,6 +87,7 @@ export function SettingsDali() {
         >
           <SetBy by={s.set_by.device_short_address} />
           <NumberText
+            label="Device short address"
             disabled={busy}
             value={s.device_short_address}
             placeholder="—"

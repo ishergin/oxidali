@@ -112,8 +112,14 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 .form { padding: 14px; display: grid; gap: 12px; }
 .field label { display: block; font-size: 11px; text-transform: uppercase; letter-spacing: .07em;
   color: var(--text-muted); font-weight: 600; margin-bottom: 5px; }
-.field input { width: 100%; box-sizing: border-box; padding: 7px 10px; background: var(--raised); color: var(--text);
-  border: 1px solid var(--border-strong); border-radius: var(--radius-sm); font-family: var(--mono); font-size: 13px; }
+input.num, input.txt { box-sizing: border-box; max-width: 100%; padding: 5px 8px; background: var(--raised); color: var(--text);
+  border: 1px solid var(--border-strong); border-radius: var(--radius-sm); font: 12px/16px var(--mono); }
+input.num { width: 64px; text-align: right; }
+input.txt { width: 200px; font-family: var(--font); }
+input.txt.code { font-family: var(--mono); }
+input.num::placeholder, input.txt::placeholder { color: var(--text-faint); }
+input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: color-mix(in srgb, var(--err) 55%, transparent); background: var(--err-soft); }
+.field .txt { width: 100%; }
 .field .aid { font-size: 10px; color: var(--text-faint); margin-top: 4px; font-family: var(--mono); }
 .form .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .sendrow { display: flex; align-items: center; gap: 10px; }
@@ -151,10 +157,6 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 .comm-steps-body { display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
   margin-top: 8px; padding: 8px 10px; background: var(--surface);
   border: 1px solid var(--border); border-radius: var(--radius-sm); }
-.comm-steps-body input { padding: 5px 8px; background: var(--raised); color: var(--text);
-  border: 1px solid var(--border-strong); border-radius: var(--radius-sm);
-  font-family: var(--font); font-size: 12px; }
-.comm-steps-body input.mono { font-family: var(--mono); width: 150px; }
 .comm-steps-note { font-size: 11px; color: var(--text-faint); margin-top: 6px; }
 .comm-steps-note .mono { font-family: var(--mono); color: var(--text-muted); }
 </style>
@@ -184,18 +186,18 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
       <div class="form">
         <div class="field">
           <label>wire_address</label>
-          <input value="0x0B">
+          <input class="txt code" value="0x0B">
           <div class="aid">SA 5 · indirect (bit 0 = 1)</div>
         </div>
         <div class="row2">
           <div class="field">
             <label>command</label>
-            <input value="0x90">
+            <input class="txt code" value="0x90">
             <div class="aid">QueryStatus</div>
           </div>
           <div class="field">
             <label>repeat_count</label>
-            <input value="1">
+            <input class="txt code" value="1">
             <div class="aid">send-twice = 2</div>
           </div>
         </div>
@@ -287,7 +289,7 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
           <option>withdraw</option><option>terminate</option>
         </select>
         <select class="sel sm"><option>all</option><option>unaddressed</option><option>short</option></select>
-        <input type="text" class="mono" value="0xFFFFFF" placeholder="24-bit search address">
+        <input class="txt code" value="0xFFFFFF" placeholder="24-bit search address">
         <button class="btn sm">Send step</button>
       </div>
       <div class="comm-steps-note">

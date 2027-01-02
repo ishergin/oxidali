@@ -1,6 +1,6 @@
 import { useState } from 'preact/hooks'
 import { api } from '../api/client'
-import { ADAPTER, clampInt, GROUP_COUNT, LEVEL_MAX } from '../format'
+import { ADAPTER, GROUP_COUNT, LEVEL_MAX } from '../format'
 import type {
   ControllerTime,
   HclAlgorithm,
@@ -14,12 +14,14 @@ import type {
   Weekday,
 } from '../api/types'
 import { Loaded } from '../components/loaded'
+import { Clock, NumberText } from '../components/number-text'
 import type { Choice } from '../components/options'
 import { Select } from '../components/select'
 import { Card, EditableText, SelChip, useConfirmTap } from '../components/ui'
 import { usePoll } from '../hooks'
 import { nav, releaseRoute } from '../router'
 import { errorMessage, mutateBusy, notify, opCommitted, trackOp } from '../toast'
+import { KELVINS, LEVELS, typedNumber, typedOptional } from '../typed'
 import { fieldDraft } from './draft-flow'
 import { fieldPatch, fieldsOnScreen } from './field-edits'
 import { type CurveVertex, cctSamples, curveLines, levelSamples } from './hcl-curve'
@@ -32,13 +34,12 @@ import {
   type ScheduleForm,
   schedulePatch,
   typedCoordinate,
-  typedKelvin,
   typedSunOffset,
   withPoint,
   withTimeRef,
 } from './hcl-form'
 import { onlyColourHere } from './hcl-row-view'
-import { hhmm, localNow, type LocalNow, MINUTES_PER_DAY, nextPointText, parseHhmm, WEEKDAY_LABEL, WEEKDAYS } from './hcl-when'
+import { hhmm, localNow, type LocalNow, MINUTES_PER_DAY, minutesAt, nextPointText, WEEKDAY_LABEL, WEEKDAYS } from './hcl-when'
 import { useDraft } from './use-draft'
 
 const POLL_MS = 5000
@@ -481,35 +482,37 @@ function PointsPanel({
                 <Select label={`Point ${i + 1}, what its time counts from`} value={p.time_ref} choices={TIME_REFS} pick={(time_ref) => onChange(withTimeRef(points, i, time_ref))} />
               </td>
               <td>
-                <EditableText cls="inp"
-                  value={p.time_ref === 'absolute' ? hhmm(p.offset_minutes) : String(p.offset_minutes)}
-                  onCommit={(raw) =>
-                    replace(i, {
-                      offset_minutes:
-                        p.time_ref === 'absolute'
-                          ? parseHhmm(raw, p.offset_minutes)
-                          : typedSunOffset(raw, p.offset_minutes),
-                    })
-                  }
-                />
+                {p.time_ref === 'absolute' ? (
+                  <Clock label={`Point ${i + 1}, time`} value={hhmm(p.offset_minutes)} change={(time) => replace(i, { offset_minutes: minutesAt(time) })} />
+                ) : (
+                  <NumberText
+                    label={`Point ${i + 1}, minutes from ${p.time_ref}`}
+                    value={p.offset_minutes}
+                    read={typedSunOffset}
+                    change={(offset_minutes) => replace(i, { offset_minutes })}
+                  />
+                )}
               </td>
               <td>
                 <Select label={`Point ${i + 1}, level mode`} value={p.level_mode} choices={LEVEL_MODES} pick={(level_mode) => setMode(i, level_mode)} />
               </td>
               <td>
-                <EditableText cls="inp" disabled={p.level_mode !== 'absolute'} inputMode="numeric"
-                  value={p.level_mode === 'absolute' ? String(p.level ?? 0) : '—'}
-                  onCommit={(raw) =>
-                    replace(i, { level: clampInt(raw, 0, LEVEL_MAX, p.level ?? 0) })
-                  }
+                <NumberText
+                  label={`Point ${i + 1}, level`}
+                  disabled={p.level_mode !== 'absolute'}
+                  value={p.level ?? 0}
+                  text={p.level_mode === 'absolute' ? undefined : '—'}
+                  read={(raw) => typedNumber(raw, LEVELS)}
+                  change={(level) => replace(i, { level })}
                 />
               </td>
               <td>
-                <EditableText cls="inp" inputMode="numeric" placeholder="—"
-                  value={p.color_temperature_kelvin == null ? '' : String(p.color_temperature_kelvin)}
-                  onCommit={(raw) =>
-                    replace(i, { color_temperature_kelvin: typedKelvin(raw, p.color_temperature_kelvin) })
-                  }
+                <NumberText
+                  label={`Point ${i + 1}, colour temperature in kelvin`}
+                  placeholder="—"
+                  value={p.color_temperature_kelvin}
+                  read={(raw) => typedOptional(raw, KELVINS)}
+                  change={(color_temperature_kelvin) => replace(i, { color_temperature_kelvin })}
                 />
               </td>
               <td>
@@ -634,7 +637,7 @@ function BehaviourPanel({
 
   const { coordinates } = schedule
   const coordinate = (key: keyof Coordinates) => (
-    <EditableText cls="inp wide" placeholder={key} inputMode="decimal"
+    <EditableText cls="num wide" label={key === 'latitude' ? 'Latitude' : 'Longitude'} placeholder={key} inputMode="decimal"
       value={coordinates[key]}
       onCommit={(raw) => onChange({ coordinates: { ...coordinates, [key]: typedCoordinate(raw) } })} />
   )
@@ -667,8 +670,10 @@ function BehaviourPanel({
         </div>
         <div class="field">
           <div class="k">Location</div>
-          {coordinate('latitude')}
-          {coordinate('longitude')}
+          <div class="pair">
+            {coordinate('latitude')}
+            {coordinate('longitude')}
+          </div>
           {problems.location && <div class="req">{problems.location}</div>}
         </div>
       </div>

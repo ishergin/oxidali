@@ -10,7 +10,6 @@ import {
   schedulePatch,
   type ScheduleForm,
   typedCoordinate,
-  typedKelvin,
   typedSunOffset,
   withPoint,
   withTimeRef,
@@ -49,14 +48,11 @@ test('each added point takes a time no other has, up to the last one a schedule 
   assert.ok(points.every((p) => p.offset_minutes >= 0 && p.offset_minutes < 1440))
 })
 
-test('an unreadable colour temperature changes nothing, and an empty one takes it away', () => {
-  assert.equal(typedKelvin('warm', 2700), 2700)
-  assert.equal(typedKelvin('warm', null), null)
-  assert.equal(typedKelvin('', 2700), null)
-  assert.equal(typedKelvin('4000', 2700), 4000)
-  assert.equal(typedKelvin('500', 2700), 1000)
-  assert.equal(typedSunOffset('−45', 0), -45)
-  assert.equal(typedSunOffset('soon', 15), 15)
+test('minutes from the sun take either minus and are refused beyond half a day', () => {
+  assert.deepEqual(typedSunOffset('−45'), { value: -45 })
+  assert.deepEqual(typedSunOffset('-45'), { value: -45 })
+  assert.deepEqual(typedSunOffset('soon'), { refusal: 'soon is not taken: -720 to 720' })
+  assert.deepEqual(typedSunOffset('721'), { refusal: '721 is not taken: -720 to 720' })
 })
 
 test('coordinates take a decimal comma, and what cannot be read stays to be seen', () => {

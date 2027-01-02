@@ -1,4 +1,5 @@
 import type { NightBegins, Room, RoomBody, RoomList, RoomRow, RoomRowRead, RoomTarget } from '../api/types.js'
+import { notTaken, type Typed } from '../typed.js'
 import { companyToSend, linkOfField, sourceName } from './company-view.js'
 import { type KeyNames, targetName } from './key-view.js'
 import { asked } from './sensors-view.js'
@@ -26,6 +27,11 @@ export function pauseOf(typed: string): number | null | undefined {
   const steps = Math.round((Number(text) * MS_PER_SECOND) / PAUSE_STEP_MS)
   const ms = steps * PAUSE_STEP_MS
   return ms >= 0 && ms <= PAUSE_MOST_MS ? ms : undefined
+}
+
+export function typedPause(raw: string): Typed<number | null> {
+  const ms = pauseOf(raw)
+  return ms === undefined ? notTaken(raw, `0 to ${PAUSE_MOST_MS / MS_PER_SECOND} s`) : { value: ms }
 }
 
 export const rowKey = (target: RoomTarget) => JSON.stringify([target.scope, 'adapter_id' in target ? target.adapter_id : null, target.id])

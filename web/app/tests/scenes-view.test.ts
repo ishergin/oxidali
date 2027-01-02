@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 
 import type { SceneRowState } from '../src/api/types.js'
-import { mergedDesired, rowRequest, rowsToSave, typedLevel, withColourMode, withRowEdit } from '../src/screens/scenes-view.js'
+import { mergedDesired, rowRequest, rowsToSave, withColourMode, withRowEdit } from '../src/screens/scenes-view.js'
 
 const OUT: SceneRowState = {
   included: false,
@@ -19,14 +19,6 @@ const ROWS = [
   { virtual_lamp_id: 1, desired: WARM },
   { virtual_lamp_id: 2, desired: OUT },
 ]
-
-test('a typed level is a whole one within the range, and an unreadable one changes nothing', () => {
-  assert.equal(typedLevel('100.6'), 101)
-  assert.equal(typedLevel(' 300 '), 254)
-  assert.equal(typedLevel('-4'), 0)
-  assert.equal(typedLevel(''), null)
-  assert.equal(typedLevel('bright'), null)
-})
 
 test('a row edited back to what the scene holds is no edit, and edits of one row add up', () => {
   const once = withRowEdit(new Map(), 1, { level: 120 })

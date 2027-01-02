@@ -1,5 +1,6 @@
 import type { BySensor, HeardFromSensor, InputDeviceDetail, NightBegins, NightBySensor, Room, RoomSensor, RoomSensorAsked, SensorTrouble, UsualBySensor } from '../api/types.js'
 import { pad2 } from '../format.js'
+import { notTaken, type Typed } from '../typed.js'
 import { timeText } from './fade-view.js'
 import { calledBy } from './room-keys-view.js'
 
@@ -32,6 +33,11 @@ export function secondsOf(typed: string): number | null {
   const text = typed.trim().replace(',', '.')
   const seconds = Math.round(Number(text) * SECONDS_PER_MINUTE)
   return text !== '' && seconds >= HOLD_S.min && seconds <= HOLD_S.max ? seconds : null
+}
+
+export function typedHold(raw: string): Typed<number> {
+  const seconds = secondsOf(raw)
+  return seconds === null ? notTaken(raw, `${minutesText(HOLD_S.min)} to ${minutesText(HOLD_S.max)} min`) : { value: seconds }
 }
 
 export function asked(sensor: RoomSensorAsked): RoomSensorAsked {

@@ -100,8 +100,11 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 .switch.on { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 50%, transparent); }
 .switch.on .knob { left: 16px; background: var(--accent-strong); }
 
-.inp { background: var(--raised); border: 1px solid var(--border); border-radius: var(--radius-sm);
-  color: var(--text); font-size: 12px; padding: 3px 7px; width: 62px; font-family: var(--mono); }
+input.num, input.txt { box-sizing: border-box; max-width: 100%; padding: 5px 8px; background: var(--raised); color: var(--text);
+  border: 1px solid var(--border-strong); border-radius: var(--radius-sm); font: 12px/16px var(--mono); }
+input.num { width: 64px; text-align: right; }
+input.num.wide { width: 96px; }
+input.num::placeholder, input.txt::placeholder { color: var(--text-faint); }
 
 /* An off switch states its consequence below the cards, in the warn tone. */
 .warnbar { margin: 0 0 14px; padding: 9px 12px; border-radius: var(--radius-sm);
@@ -167,7 +170,7 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
         <label>Device short address</label>
         <p class="hint">Our own control-device address (0–63, empty = none). Without one, only broadcast ENABLE/DISABLE reaches us. It may not be the redundancy peer's.</p>
       </div>
-      <div class="fc"><input class="inp" value="" placeholder="—"></div>
+      <div class="fc"><input class="num wide" value="" placeholder="—"></div>
     </div>
     <div class="fieldrow">
       <div class="fl">
@@ -247,7 +250,7 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
         <label>Device short address</label>
         <p class="hint">Our own control-device address (0–63, empty = none). Without one, only broadcast ENABLE/DISABLE reaches us. It may not be the redundancy peer's.</p>
       </div>
-      <div class="fc"><input class="inp" value="12" placeholder="—"></div>
+      <div class="fc"><input class="num wide" value="12" placeholder="—"></div>
     </div>
     <div class="fieldrow">
       <div class="fl">
@@ -310,7 +313,7 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
         <label>Device short address</label>
         <p class="hint">Our own control-device address (0–63, empty = none). Without one, only broadcast ENABLE/DISABLE reaches us. It may not be the redundancy peer's.</p>
       </div>
-      <div class="fc"><span class="chip info">set by the wire</span><input class="inp" value="5" placeholder="—"></div>
+      <div class="fc"><span class="chip info">set by the wire</span><input class="num wide" value="5" placeholder="—"></div>
     </div>
     <div class="fieldrow">
       <div class="fl">

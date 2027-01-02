@@ -90,8 +90,10 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 .toggle.on { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 50%, transparent); }
 .toggle.on i { left: 17px; background: var(--accent); }
 
-.inp { background: var(--raised); border: 1px solid var(--border); border-radius: var(--radius-sm);
-  color: var(--text); font-size: 12px; padding: 5px 8px; font-family: var(--mono); width: 84px; text-align: right; }
+input.num, input.txt { box-sizing: border-box; max-width: 100%; padding: 5px 8px; background: var(--raised); color: var(--text);
+  border: 1px solid var(--border-strong); border-radius: var(--radius-sm); font: 12px/16px var(--mono); }
+input.num { width: 64px; text-align: right; }
+input.num.wide { width: 96px; }
 /* interval_ms is a common bus interval, not a one-off number — presets cover
    the actual choices operators make; the raw field stays for the rest. */
 .presets { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
@@ -220,7 +222,7 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
           </div>
         </div>
         <div class="ctl">
-          <div class="numrow"><input class="inp" value="1200"><span class="unit">ms</span></div>
+          <div class="numrow"><input class="num wide" value="1200"><span class="unit">ms</span></div>
         </div>
       </div>
       <div class="srow">

@@ -97,6 +97,7 @@ export function EditableText({
   placeholder,
   autoFocus,
   disabled,
+  bad,
   inputMode,
   label,
   onCommit,
@@ -104,6 +105,7 @@ export function EditableText({
 }: {
   value: string
   cls?: string
+  bad?: boolean
   placeholder?: string
   autoFocus?: boolean
   disabled?: boolean
@@ -112,7 +114,7 @@ export function EditableText({
   onCommit: (v: string) => void
   onCancel?: () => void
 }) {
-  const klass = cls ?? 'inp'
+  const klass = cls ?? 'txt'
   const [draft, setDraft] = useState<string | null>(null)
   const cancelled = useRef(false)
   const atFocus = useRef<string | null>(null)
@@ -125,6 +127,7 @@ export function EditableText({
       disabled={disabled}
       inputMode={inputMode}
       aria-label={label}
+      aria-invalid={bad}
       ref={(el) => {
         if (autoFocus && el && !didAutoFocus.current) {
           didAutoFocus.current = true
@@ -493,45 +496,6 @@ export function CctSlider({
           asked {clamped} K &middot; gear {clamped > max ? `max ${max}` : `min ${min}`} K
         </span>
       )}
-    </>
-  )
-}
-
-export type RgbwafChannel = 'r' | 'g' | 'b' | 'w' | 'a' | 'f'
-
-export function RgbInputs({
-  values,
-  dirty,
-  compact,
-  channels = ['r', 'g', 'b'],
-  disabled,
-  onInput,
-}: {
-  values: Partial<Record<RgbwafChannel, string | number>>
-  dirty?: boolean
-  compact?: boolean
-  disabled?: boolean
-  channels?: readonly RgbwafChannel[]
-  onInput: (channel: RgbwafChannel, raw: string) => void
-}) {
-  const num = (v: string | number | undefined) =>
-    typeof v === 'number' ? v : Number(v ?? 0) || 0
-  return (
-    <>
-      <span
-        class="swatch"
-        style={`background:rgb(${num(values.r)},${num(values.g)},${num(values.b)})`}
-      />
-      {channels.map((c) => (
-        <input
-          key={c}
-          class={`rgb-in${compact ? ' sm' : ''}${dirty ? ' dirty' : ''}`}
-          value={values[c] ?? 0}
-          title={c.toUpperCase()}
-          disabled={disabled}
-          onInput={(e) => onInput(c, e.currentTarget.value)}
-        />
-      ))}
     </>
   )
 }

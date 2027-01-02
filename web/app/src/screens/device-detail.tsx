@@ -31,6 +31,7 @@ import {
 } from '../components/ui'
 import { Loaded } from '../components/loaded'
 import { LampColour } from '../components/lamp-colour'
+import { NumberText } from '../components/number-text'
 import type { Choice, Option } from '../components/options'
 import { Select } from '../components/select'
 import { ensureProductsLoaded, productName } from '../products'
@@ -71,12 +72,14 @@ import { useLive } from '../hooks'
 import { staysOn } from '../route-hold'
 import { nav } from '../router'
 import { errorMessage, mutate, notify, opCommitted, runOp } from '../toast'
+import { LEVELS, type NumberRange } from '../typed'
 import {
   ATTRIBUTE_EDITS,
   type AttributeEdits,
   type AttributeField,
   attributeRequest,
   attributesToSave,
+  typedAttribute,
 } from './attribute-edits'
 import { productGtin } from './device-product'
 import { ExtendedFade } from './fade-fields'
@@ -206,6 +209,7 @@ interface WritableField {
   section?: string
   attrKey?: string
   current?: (dev: PhysicalDeviceCore) => number | null
+  range?: NumberRange
   tcOnly?: boolean
   dt6Only?: boolean
   options?: Option<number>[]
@@ -229,6 +233,7 @@ function attributeChoices(shown: string, options: readonly Option<number>[]): Ch
 
 const mirekOf = (kelvin: number | null | undefined): number | null =>
   kelvin == null || kelvin === 0 ? null : Math.round(1_000_000 / kelvin)
+const MIREKS: NumberRange = { min: 1, max: 65_534 }
 const WRITABLE_FIELDS: WritableField[] = [
   { field: 'power_on_level', label: 'Power-on level' },
   { field: 'system_failure_level', label: 'System failure level' },
@@ -254,6 +259,7 @@ const WRITABLE_FIELDS: WritableField[] = [
     field: 'tc_coolest_mirek',
     label: 'Tc limit, cool end',
     unit: 'mirek',
+    range: MIREKS,
     tcOnly: true,
     current: (dev) => mirekOf(dev.color_temperature_range?.max_kelvin),
   },
@@ -261,6 +267,7 @@ const WRITABLE_FIELDS: WritableField[] = [
     field: 'tc_warmest_mirek',
     label: 'Tc limit, warm end',
     unit: 'mirek',
+    range: MIREKS,
     tcOnly: true,
     current: (dev) => mirekOf(dev.color_temperature_range?.min_kelvin),
   },
@@ -982,10 +989,12 @@ export function DeviceDetail({ short, tab: rawTab }: { short: number; tab?: stri
                   ) : wf.options ? (
                     <Select label={label} dirty={dirty} value={shown} choices={attributeChoices(shown, wf.options)} pick={(raw) => edit(field, raw)} />
                   ) : (
-                    <input
-                      class={dirty ? 'dirty' : undefined}
+                    <NumberText
+                      label={label}
+                      dirty={dirty}
                       value={shown}
-                      onInput={(e) => edit(field, e.currentTarget.value)}
+                      read={(raw) => typedAttribute(raw, wf.range ?? LEVELS)}
+                      change={(typed) => edit(field, typed === '' ? server : typed)}
                     />
                   )}
                   <span class="unit">{unit ?? ''}</span>

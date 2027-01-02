@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { typedNumber, typedOptional, typedTime } from '../src/typed.js'
+import { PORTS, SHARES, typedDecimal, typedNumber, typedOptional, typedTime } from '../src/typed.js'
 
 test('a cleared time is not a time, so it is not taken', () => {
   assert.equal(typedTime(''), null)
@@ -21,6 +21,18 @@ test('a number within its range is taken whole', () => {
   assert.deepEqual(typedNumber('1', LEVELS), { value: 1 })
   assert.deepEqual(typedNumber('254', LEVELS), { value: 254 })
   assert.deepEqual(typedNumber(' 12.5 ', LEVELS), { value: 13 })
+})
+
+test('a fraction keeps its decimals, with a comma as well as with a point', () => {
+  assert.deepEqual(typedDecimal('0,3127', SHARES), { value: 0.3127 })
+  assert.deepEqual(typedDecimal('1', SHARES), { value: 1 })
+  assert.deepEqual(typedDecimal('1.01', SHARES), { refusal: '1.01 is not taken: 0 to 1' })
+  assert.deepEqual(typedDecimal('', SHARES), { refusal: 'a number is needed: 0 to 1' })
+})
+
+test('a port is a whole number of its range', () => {
+  assert.deepEqual(typedNumber('47810', PORTS), { value: 47_810 })
+  for (const raw of ['0', '65536', '12a']) assert.deepEqual(typedNumber(raw, PORTS), { refusal: `${raw} is not taken: 1 to 65535` }, raw)
 })
 
 test('an emptied field takes the number away only where there may be none', () => {

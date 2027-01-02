@@ -2,7 +2,7 @@ import { useRef, useState } from 'preact/hooks'
 
 import { api } from '../api/client'
 import type { InputDeviceDetail, InputDeviceSummary, Room, RoomSensor, RoomSensorAsked } from '../api/types'
-import { Num, useTyped } from '../components/number-text'
+import { Num, NumberText } from '../components/number-text'
 import { Select } from '../components/select'
 import { ADAPTER, pad2 } from '../format'
 import { RECONCILE_MS, usePoll } from '../hooks'
@@ -21,7 +21,7 @@ import {
   minutesText,
   mqttProblem,
   mqttSensor,
-  secondsOf,
+  typedHold,
   sensorBadge,
   sensorKey,
   sensorName,
@@ -46,7 +46,7 @@ function Word({ label, value, wide, placeholder, change }: { label: string; valu
   return (
     <label class="lab">
       {label}
-      <input class={`num ${wide ? 'topic' : 'word'}`} value={value} placeholder={placeholder} spellcheck={false} onInput={(e) => change(e.currentTarget.value)} />
+      <input class={wide ? 'txt code' : 'txt code word'} value={value} placeholder={placeholder} spellcheck={false} onInput={(e) => change(e.currentTarget.value)} />
     </label>
   )
 }
@@ -172,14 +172,10 @@ function BridgeNote() {
 }
 
 function Hold({ label, seconds, change }: { label: string; seconds: number; change: (seconds: number) => void }) {
-  const typed = useTyped(minutesText(seconds), (raw) => {
-    const next = secondsOf(raw)
-    if (next !== null) change(next)
-  })
   return (
     <span class="pz">
       off after
-      <input class="num" inputMode="decimal" aria-label={label} {...typed} />
+      <NumberText label={label} value={seconds} text={minutesText(seconds)} read={typedHold} inputMode="decimal" change={change} />
       <span class="unit">min</span>
     </span>
   )

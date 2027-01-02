@@ -123,11 +123,13 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 .sel.err, .sel[aria-invalid="true"] { border-color: color-mix(in srgb, var(--err) 55%, transparent); background-color: var(--err-soft); }
 .sel option { background: var(--raised); color: var(--text); }
 .members .sel { max-width: 240px; }
-.txt.dirty { border-color: var(--dirty); background: var(--dirty-soft); }
-.txt.err { border-color: color-mix(in srgb, var(--err) 55%, transparent); background: var(--err-soft); }
-.txt { padding: 5px 8px; background: var(--raised); color: var(--text); border: 1px solid var(--border-strong);
-  border-radius: var(--radius-sm); font-size: 12px; font-family: var(--font); width: 200px; }
-.txt.num { width: 64px; font-family: var(--mono); }
+input.num, input.txt { box-sizing: border-box; max-width: 100%; padding: 5px 8px; background: var(--raised); color: var(--text);
+  border: 1px solid var(--border-strong); border-radius: var(--radius-sm); font: 12px/16px var(--mono); }
+input.num { width: 64px; text-align: right; }
+input.txt { width: 200px; font-family: var(--font); }
+input.num::placeholder, input.txt::placeholder { color: var(--text-faint); }
+input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: color-mix(in srgb, var(--err) 55%, transparent); background: var(--err-soft); }
+.num.dirty, .txt.dirty { border-color: var(--dirty); background: var(--dirty-soft); }
 .unit { font-size: 11px; color: var(--text-faint); }
 .mono { font-family: var(--mono); font-size: 12px; }
 .faint { color: var(--text-faint); }
@@ -215,7 +217,7 @@ td .nm { font-size: 13px; font-weight: 550; }
 /* The Inputs list: every node's devices, grouped by node under a group row.
    A node heard no more keeps its devices, faded, as last heard. */
 .search { padding: 6px 10px; background: var(--raised); border: 1px solid var(--border-strong);
-  border-radius: var(--radius-sm); color: var(--text); font-size: 12px; width: 260px; font-family: var(--font); }
+  border-radius: var(--radius-sm); color: var(--text); font-size: 12px; width: 200px; font-family: var(--font); }
 .search::placeholder { color: var(--text-faint); }
 .toolbar { display: flex; align-items: center; gap: 10px; margin: 0 0 12px; flex-wrap: wrap; }
 tr.group-row td { background: var(--raised); color: var(--text-muted); font-size: 12px; font-weight: 550; padding: 7px 12px; }
@@ -246,9 +248,8 @@ tr.lastheard td .nm { color: var(--text-faint); font-weight: 400; }
 .cct-range { font-size: 11px; color: var(--text-faint); white-space: nowrap; }
 .swatch { display: inline-block; width: 14px; height: 14px; border-radius: 4px; vertical-align: -2px;
   margin-right: 6px; border: 1px solid var(--border-strong); }
-.rgb-in { box-sizing: border-box; width: 52px; padding: 4px 6px; background: var(--raised); color: var(--text);
-  border: 1px solid var(--border-strong); border-radius: var(--radius-sm); font-family: var(--mono); font-size: 12px; text-align: right; }
-.rgb-in.sm { width: 44px; margin-right: 0; }
+.channels { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.channels .num { width: 44px; }
 
 /* A command another node may drop without an answer is followed: when the
    lamp's state has not moved a few seconds after the frame left, the row says
@@ -570,7 +571,7 @@ tr.lastheard td .nm { color: var(--text-faint); font-weight: 400; }
       <table class="ctable">
         <tbody>
           <tr class="expdetail"><td class="num">CH2</td><td colspan="5"><div class="members">
-            <div class="mrow"><span class="mnode">Name</span><input class="txt err" value="Corridor east" aria-label="Name of CH2"><span class="unit">kept on this node, the home of CH2</span><span class="mgrow"></span><button class="btn sm">Delete</button><span class="fielderr">This node is still listening to its neighbours after its start; creating, renaming and deleting wait until that round ends.</span></div>
+            <div class="mrow"><span class="mnode">Name</span><input class="txt" aria-invalid="true" value="Corridor east" aria-label="Name of CH2"><span class="unit">kept on this node, the home of CH2</span><span class="mgrow"></span><button class="btn sm">Delete</button><span class="fielderr">This node is still listening to its neighbours after its start; creating, renaming and deleting wait until that round ends.</span></div>
           </div></td></tr>
         </tbody>
       </table>
@@ -634,7 +635,7 @@ tr.lastheard td .nm { color: var(--text-faint); font-weight: 400; }
           <tr class="group-row"><td colspan="6">Node 1 · dali-9b07e4<span class="unit">6 lamps · 1 lit · 1 not known · updated 3 s ago</span></td></tr>
           <tr><td class="pick"><input type="checkbox" checked aria-label="Select N1·VL0 Storage 1"></td><td class="num">N1·VL0</td><td class="nm-col"><span class="nm">Storage 1</span></td><td class="chans"><span class="chchip">CH19 <b>Storage</b></span><span class="chchip">CH5 <b>Hall</b></span></td><td class="state-col"><span class="lampstate on"><span class="lampdot" style="--lamp:rgba(240,180,41,0.81);--lamp-glow:0 0 7px rgba(240,180,41,0.45)"></span><span class="lamplv">180</span></span><span class="unit"> · 12 s ago</span></td><td class="acts-col"><span class="lampctl"><button class="btn sm">On</button><button class="btn sm">Off</button><span class="lvlcell"><input type="range" class="slider mini" min="0" max="254" value="180" style="--pct:71%" aria-label="Level of N1·VL0"><span class="lvlnum">180</span></span></span><button class="btn sm ghost">Use in a rule</button></td></tr>
           <tr><td class="pick"><input type="checkbox" checked aria-label="Select N1·VL5 Loading bay"></td><td class="num">N1·VL5</td><td class="nm-col"><span class="nm">Loading bay</span></td><td class="chans"><span class="unit">—</span></td><td class="state-col"><span class="lampstate unknown"><span class="lampdot"></span><span class="lamplv">not known</span><span class="lampcq">not observed since its node started</span></span></td><td class="acts-col"><span class="lampctl"><button class="btn sm">On</button><button class="btn sm">Off</button><input class="slider mini blind" type="range" min="0" max="254" aria-label="Level of N1·VL5"></span><button class="btn sm ghost">Use in a rule</button></td></tr>
-          <tr><td class="pick"><input type="checkbox" aria-label="Select N1·VL6 Bar"></td><td class="num">N1·VL6</td><td class="nm-col"><span class="nm">Bar</span></td><td class="chans"><span class="unit">—</span></td><td class="state-col"><span class="lampstate off"><span class="lampdot"></span><span class="lamplv">Off</span></span><span class="unit"> · 2 min ago</span></td><td class="acts-col"><span class="lampctl"><button class="btn sm">On</button><button class="btn sm">Off</button><span class="lvlcell"><input type="range" class="slider mini" min="0" max="254" value="0" style="--pct:0%" aria-label="Level of N1·VL6"><span class="lvlnum">0</span></span></span><span class="lampctl"><span class="swatch" style="background:rgb(255,64,32)"></span><input class="rgb-in sm" value="255" title="R"><input class="rgb-in sm" value="64" title="G"><input class="rgb-in sm" value="32" title="B"><button class="btn sm">Set</button></span><button class="btn sm ghost">Use in a rule</button></td></tr>
+          <tr><td class="pick"><input type="checkbox" aria-label="Select N1·VL6 Bar"></td><td class="num">N1·VL6</td><td class="nm-col"><span class="nm">Bar</span></td><td class="chans"><span class="unit">—</span></td><td class="state-col"><span class="lampstate off"><span class="lampdot"></span><span class="lamplv">Off</span></span><span class="unit"> · 2 min ago</span></td><td class="acts-col"><span class="lampctl"><button class="btn sm">On</button><button class="btn sm">Off</button><span class="lvlcell"><input type="range" class="slider mini" min="0" max="254" value="0" style="--pct:0%" aria-label="Level of N1·VL6"><span class="lvlnum">0</span></span></span><span class="lampctl"><span class="swatch" style="background:rgb(255,64,32)"></span><span class="channels"><input class="num" value="255" title="R"><input class="num" value="64" title="G"><input class="num" value="32" title="B"></span><button class="btn sm">Set</button></span><button class="btn sm ghost">Use in a rule</button></td></tr>
           <tr class="rowerr"><td></td><td colspan="5">Not sent: The lamp cannot take that colour: its capabilities do not have it.</td></tr>
           <tr><td class="pick"><input type="checkbox" aria-label="Select N1·VL12 Corridor 4"></td><td class="num">N1·VL12</td><td class="nm-col"><span class="nm">Corridor 4</span></td><td class="chans"><span class="chchip">CH2 <b>Corridor</b></span></td><td class="state-col"><span class="lampstate off"><span class="lampdot"></span><span class="lamplv">Off</span></span><span class="unit"> · 40 s ago</span></td><td class="acts-col"><span class="lampctl"><button class="btn sm">On</button><button class="btn sm">Off</button><span class="lvlcell"><input type="range" class="slider mini" min="0" max="254" value="0" style="--pct:0%" aria-label="Level of N1·VL12"><span class="lvlnum">0</span></span></span><button class="btn sm ghost">Use in a rule</button></td></tr>
           <tr class="rownote"><td></td><td colspan="5">Sent · no change seen on node 1 yet.</td></tr>
@@ -746,7 +747,7 @@ tr.lastheard td .nm { color: var(--text-faint); font-weight: 400; }
   <div class="state-label"><span>New channel — a number of another node's block, created there</span><span class="ln"></span></div>
   <div class="card">
     <header><h3>Channels</h3><span class="btns"><button class="btn sm primary">New channel</button><button class="btn sm">From this node's groups…</button></span></header>
-    <div class="newrec"><input class="txt" placeholder="Name — Channel N when empty" aria-label="Name of the new channel" value="Yard"><input class="txt num" placeholder="next" aria-label="Number of the new channel" value="20"><span class="selchip on">Lamps</span><span class="selchip">No lamps, only on / off</span><span class="unit">this node's numbers: CH0–CH15</span><span class="mgrow"></span><button class="btn sm primary">Create</button><button class="btn sm ghost">Close</button><span class="unit">CH20 is in the block of node 1: it is created there, through this node</span></div>
+    <div class="newrec"><input class="txt" placeholder="Name — Channel N when empty" aria-label="Name of the new channel" value="Yard"><input class="num" placeholder="next" aria-label="Number of the new channel" value="20"><span class="selchip on">Lamps</span><span class="selchip">No lamps, only on / off</span><span class="unit">this node's numbers: CH0–CH15</span><span class="mgrow"></span><button class="btn sm primary">Create</button><button class="btn sm ghost">Close</button><span class="unit">CH20 is in the block of node 1: it is created there, through this node</span></div>
     <div class="newrec"><span class="mout">CH20 Yard: sent to node 1, its home. The row appears when node 1 announces it.</span><span class="verdict ok">applied</span></div>
     <div class="newrec"><span class="mout">CH37 is in the block of node 2, which is silent: it can be created when node 2 answers again. <a href="#">Open node 2</a></span><span class="verdict warn">not sent</span></div>
     <div class="empty">…</div>
@@ -758,7 +759,7 @@ tr.lastheard td .nm { color: var(--text-faint); font-weight: 400; }
   <div class="state-label"><span>New channel — a switch without lamps, and its opened row</span><span class="ln"></span></div>
   <div class="card">
     <header><h3>Channels</h3><span class="btns"><button class="btn sm primary">New channel</button><button class="btn sm">From this node's groups…</button></span></header>
-    <div class="newrec"><input class="txt" placeholder="Name — Channel N when empty" aria-label="Name of the new channel" value="Movie mode"><input class="txt num" placeholder="next" aria-label="Number of the new channel"><span class="selchip">Lamps</span><span class="selchip on">No lamps, only on / off</span><span class="unit">this node's numbers: CH0–CH15</span><span class="mgrow"></span><button class="btn sm primary">Create</button><button class="btn sm ghost">Close</button></div>
+    <div class="newrec"><input class="txt" placeholder="Name — Channel N when empty" aria-label="Name of the new channel" value="Movie mode"><input class="num" placeholder="next" aria-label="Number of the new channel"><span class="selchip">Lamps</span><span class="selchip on">No lamps, only on / off</span><span class="unit">this node's numbers: CH0–CH15</span><span class="mgrow"></span><button class="btn sm primary">Create</button><button class="btn sm ghost">Close</button></div>
     <div class="members">
       <div class="mrow"><span class="mnode">Name</span><input class="txt" aria-label="Name of CH7" value="Movie mode"><span class="unit">kept on this node, the home of CH7</span><span class="mgrow"></span><button class="btn sm ghost">Use in a rule</button><button class="btn sm">Delete</button></div>
       <div class="mrow"><span class="unit">Keys of any controller share it: a key joins it on the Keys tab of its button, under «Its own on / off». It is off after all controllers restart together.</span></div>

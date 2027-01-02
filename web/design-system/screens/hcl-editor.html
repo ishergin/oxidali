@@ -108,11 +108,15 @@ tr:hover td { background: var(--hover); }
 .sel.dirty { border-color: var(--dirty); background-color: var(--dirty-soft); }
 .sel.err, .sel[aria-invalid="true"] { border-color: color-mix(in srgb, var(--err) 55%, transparent); background-color: var(--err-soft); }
 .sel option { background: var(--raised); color: var(--text); }
-.inp { background: var(--raised); border: 1px solid var(--border); border-radius: var(--radius-sm);
-  color: var(--text); font-size: 12px; padding: 3px 7px; width: 62px; font-family: var(--mono); }
+input.num, input.txt { box-sizing: border-box; max-width: 100%; padding: 5px 8px; background: var(--raised); color: var(--text);
+  border: 1px solid var(--border-strong); border-radius: var(--radius-sm); font: 12px/16px var(--mono); }
+input.num { width: 64px; text-align: right; }
+input.num.wide { width: 96px; }
+input.num.time { width: 84px; text-align: center; }
+input.num::placeholder, input.txt::placeholder { color: var(--text-faint); }
+input.num:disabled, input.txt:disabled { color: var(--text-faint); background: transparent; border-color: var(--border); cursor: default; }
 /* A field the contract forbids for this mode is shown disabled rather than
    hidden: the row keeps its shape, and the reason stays visible. */
-.inp:disabled { color: var(--text-faint); background: transparent; border-color: transparent; }
 
 .chips { display: flex; gap: 4px; flex-wrap: wrap; }
 .selchip { font-size: 11px; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--border);
@@ -132,7 +136,6 @@ tr:hover td { background: var(--hover); }
 .ropt .rd { font-size: 10.5px; color: var(--text-faint); margin-top: 1px; }
 
 .hint { font-size: 11px; color: var(--text-faint); margin-top: 6px; }
-.inp.wide { width: 96px; margin-right: 6px; }
 .panel-foot { padding: 12px 15px; border-top: 1px solid var(--border); }
 .panel-foot .hint { margin: 8px 0 0; } .hint a { color: inherit; }
 /* Location is optional until an astronomical point needs it — then the form
@@ -222,34 +225,34 @@ tr:hover td { background: var(--hover); }
       <tbody>
         <tr>
           <td><select class="sel"><option>absolute</option></select></td>
-          <td><input class="inp" value="06:00"></td>
+          <td><input class="num time" value="06:00"></td>
           <td><select class="sel"><option>absolute</option></select></td>
-          <td><input class="inp" value="80"></td>
-          <td><input class="inp" value="2700"></td>
+          <td><input class="num" value="80"></td>
+          <td><input class="num" value="2700"></td>
           <td><button class="btn sm ghost">&times;</button></td>
         </tr>
         <tr>
           <td><select class="sel"><option>absolute</option></select></td>
-          <td><input class="inp" value="08:00"></td>
+          <td><input class="num time" value="08:00"></td>
           <td><select class="sel"><option>absolute</option></select></td>
-          <td><input class="inp" value="200"></td>
-          <td><input class="inp" value="4000"></td>
+          <td><input class="num" value="200"></td>
+          <td><input class="num" value="4000"></td>
           <td><button class="btn sm ghost">&times;</button></td>
         </tr>
         <tr>
           <td><select class="sel"><option>absolute</option></select></td>
-          <td><input class="inp" value="18:00"></td>
+          <td><input class="num time" value="18:00"></td>
           <td><select class="sel"><option>absolute</option></select></td>
-          <td><input class="inp" value="254"></td>
-          <td><input class="inp" value="3000"></td>
+          <td><input class="num" value="254"></td>
+          <td><input class="num" value="3000"></td>
           <td><button class="btn sm ghost">&times;</button></td>
         </tr>
         <tr>
           <td><select class="sel"><option>sunset</option></select></td>
-          <td><input class="inp" value="-30"></td>
+          <td><input class="num" value="-30"></td>
           <td><select class="sel"><option>last active</option></select></td>
-          <td><input class="inp" value="&mdash;" disabled></td>
-          <td><input class="inp" value="2200"></td>
+          <td><input class="num" value="&mdash;" disabled></td>
+          <td><input class="num" value="2200"></td>
           <td><button class="btn sm ghost">&times;</button></td>
         </tr>
       </tbody>
@@ -312,8 +315,8 @@ tr:hover td { background: var(--hover); }
         </div>
         <div class="field">
           <div class="k">Location</div>
-          <input class="inp wide" placeholder="latitude">
-          <input class="inp wide" placeholder="longitude">
+          <input class="num wide" placeholder="latitude">
+          <input class="num wide" placeholder="longitude">
           <!-- The same strip says what is wrong with half a location, an unreadable or an
                impossible coordinate. Both fields emptied take the location away. -->
           <div class="req">Required: a sunrise/sunset point cannot be placed without one.</div>

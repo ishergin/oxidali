@@ -89,15 +89,18 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 .toggle.on { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 50%, transparent); }
 .toggle.on i { left: 17px; background: var(--accent); }
 
-.inp { background: var(--raised); border: 1px solid var(--border); border-radius: var(--radius-sm);
-  color: var(--text); font-size: 12px; padding: 5px 8px; font-family: var(--mono); width: 96px; text-align: right; }
-.inp.wide { width: 186px; text-align: left; }
-.inp.unset { color: var(--text-faint); font-family: var(--font); font-style: italic; }
+input.num, input.txt { box-sizing: border-box; max-width: 100%; padding: 5px 8px; background: var(--raised); color: var(--text);
+  border: 1px solid var(--border-strong); border-radius: var(--radius-sm); font: 12px/16px var(--mono); }
+input.num { width: 64px; text-align: right; }
+input.num.wide { width: 96px; }
+input.txt { width: 200px; font-family: var(--font); }
+input.txt.code { font-family: var(--mono); }
+input.num::placeholder, input.txt::placeholder { color: var(--text-faint); }
+.ctl.full .txt { width: 100%; }
 /* A row whose control cannot share the line with its label. */
 .srow.stacked { display: block; }
 .srow.stacked .ctl { padding-top: 8px; }
 .ctl.full { display: block; }
-.inp.url { width: 100%; text-align: left; box-sizing: border-box; }
 
 /* Amber is lamp state and levels only, so ROLE must not borrow it — a
    controller holding the bus is not a lamp. `ok` for the unit that is driving,
@@ -185,14 +188,14 @@ td.mono { font-family: var(--mono); color: var(--text); }
           <div class="n">Probe interval, ms</div>
           <div class="d">How often a standby asks whether the bus still has an owner. 250&ndash;60000. One probe is ~38&nbsp;ms of wire at the lowest priority, so 250&nbsp;ms is already about 15&nbsp;% of the bus. The primary listens for 2&nbsp;s after a boot unless the API set boot_listen_ms; that wait must span two of these intervals, or both controllers may do one press.</div>
         </div>
-        <div class="ctl"><input class="inp" value="400" readonly></div>
+        <div class="ctl"><input class="num wide" value="400"></div>
       </div>
       <div class="srow">
         <div class="lbl">
           <div class="n">Take the bus after</div>
           <div class="d">Consecutive unanswered probes. Never one by default: a missed query is indistinguishable from a NO (102 §3.13 Note&nbsp;1), so a single lost frame must not move the bus.</div>
         </div>
-        <div class="ctl"><input class="inp" value="2" readonly></div>
+        <div class="ctl"><input class="num wide" value="2"></div>
       </div>
       <!-- Computed, not quoted. The operator turns two knobs and decides on a
            third number; making them multiply it in their head hides the answer
@@ -209,7 +212,7 @@ td.mono { font-family: var(--mono); color: var(--text); }
           <div class="n">Peer short address</div>
           <div class="d">The other controller&rsquo;s address among input devices (0&ndash;63, empty = none). Needed only for a planned switchover.</div>
         </div>
-        <div class="ctl"><input class="inp" value="3" readonly></div>
+        <div class="ctl"><input class="num wide" value="3"></div>
       </div>
       <!-- Nothing to type: the group comes with the pulled configuration. A
            controller missing from it would look like a dead peer, so until
@@ -237,7 +240,7 @@ td.mono { font-family: var(--mono); color: var(--text); }
           <div class="n">Peer API address</div>
           <div class="d">http://host[:port] of the other controller. A standby pulls names, bindings, schedules and rules from it every 30&nbsp;s. What a person holds over a schedule comes along and lasts until midnight. Empty = no pull, and the standby owns an installation it knows nothing about.</div>
         </div>
-        <div class="ctl full"><input class="inp url" value="http://192.168.1.11" readonly></div>
+        <div class="ctl full"><input class="txt code" value="http://192.168.1.11"></div>
       </div>
       <!-- Stated rather than implied: intuition says the active unit hands its
            configuration over, and the truth is the exact opposite. -->

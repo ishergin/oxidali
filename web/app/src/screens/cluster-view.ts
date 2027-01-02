@@ -11,8 +11,6 @@ import { fieldsOnScreen, unsavedLineOf, withFieldEdit } from './field-edits.js'
 
 export const CLUSTER_NODE_COUNT = 8
 export const MAX_CLUSTER_NAME_BYTES = 64
-export const PORT_MIN = 1
-export const PORT_MAX = 65535
 
 export type ClusterField = Exclude<keyof ClusterSettings, 'read_only' | 'block'>
 
@@ -272,13 +270,6 @@ export function clipName(raw: string): string {
   const points = Array.from(raw.trim())
   while (utf8Bytes(points.join('')) > MAX_CLUSTER_NAME_BYTES) points.pop()
   return points.join('')
-}
-
-export function parsePort(raw: string): number | null {
-  const text = raw.trim()
-  if (!/^\d+$/.test(text)) return null
-  const port = Number(text)
-  return port >= PORT_MIN && port <= PORT_MAX ? port : null
 }
 
 export function pinReason(info: ClusterInfo | null, board: ClusterOwn | undefined): string | null {

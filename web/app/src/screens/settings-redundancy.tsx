@@ -70,6 +70,7 @@ export function SettingsRedundancy() {
           hint="How often a standby asks whether the bus still has an owner. 250–60000. One probe is ~38 ms of wire at the lowest priority, so 250 ms is already about 15 % of the bus. The primary listens for 2 s after a boot unless the API set boot_listen_ms; that wait must span two of these intervals, or both controllers may do one press."
         >
           <NumberText
+            label="Probe interval, ms"
             disabled={busy}
             value={s.probe_interval_ms}
             read={(raw) => typedNumber(raw, PROBE_INTERVAL_MS)}
@@ -81,6 +82,7 @@ export function SettingsRedundancy() {
           hint="Consecutive unanswered probes. Never one by default: a missed query is indistinguishable from a NO (102 §3.13 Note 1), so a single lost frame must not move the bus."
         >
           <NumberText
+            label="Take the bus after, missed probes"
             disabled={busy}
             value={s.takeover_after_missed}
             read={(raw) => typedNumber(raw, MISSED_PROBES)}
@@ -95,6 +97,7 @@ export function SettingsRedundancy() {
           hint="The other controller's address among input devices (0–63, empty = none). Needed only for a planned switchover."
         >
           <NumberText
+            label="Peer short address"
             disabled={busy}
             value={s.peer_device_short_address}
             placeholder="—"
@@ -112,6 +115,8 @@ export function SettingsRedundancy() {
           hint="http://host[:port] of the other controller. A standby pulls names, bindings, schedules and rules from it every 30 s. What a person holds over a schedule comes along and lasts until midnight. Empty = no pull, and the standby owns an installation it knows nothing about."
         >
           <EditableText
+            cls="txt code"
+            label="Peer API address"
             disabled={busy}
             value={s.peer_url}
             placeholder="http://192.168.1.11"

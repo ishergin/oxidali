@@ -139,9 +139,14 @@ h2:first-of-type { margin-top: 0; }
   justify-content: flex-end; gap: 6px; }
 .attr .v .unit { color: var(--text-faint); font-size: 11px; width: 20px; text-align: left; flex: none; }
 .attr .v .raw { font-family: var(--mono); font-size: 10px; color: var(--text-faint); margin-left: 6px; }
-.attr .v input { width: 64px; flex: none; padding: 4px 7px; background: var(--raised); color: var(--text);
-  border: 1px solid var(--border-strong); border-radius: var(--radius-sm); font-family: var(--mono);
-  font-size: 12px; text-align: right; }
+input.num, input.txt { box-sizing: border-box; max-width: 100%; padding: 5px 8px; background: var(--raised); color: var(--text);
+  border: 1px solid var(--border-strong); border-radius: var(--radius-sm); font: 12px/16px var(--mono); }
+input.num { width: 64px; text-align: right; }
+input.num.wide { width: 96px; }
+input.txt { width: 200px; font-family: var(--font); }
+input.num::placeholder, input.txt::placeholder { color: var(--text-faint); }
+input.num:disabled, input.txt:disabled { color: var(--text-faint); background: transparent; border-color: var(--border); cursor: default; }
+.notes-in { width: 232px; }
 /* A cluster (chips, several fields) gets its own slot and wraps inside it. */
 .attr.controls { grid-template-columns: 1fr auto 0; }
 .attr.controls .v { justify-content: flex-end; padding-right: 0; }
@@ -189,12 +194,8 @@ h2:first-of-type { margin-top: 0; }
 
 .chips { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
 .gsel { display: flex; align-items: center; justify-content: flex-end; gap: 6px; flex-wrap: wrap; }
-.gsel input { width: 46px; }
 .fbctl { display: flex; align-items: center; justify-content: flex-end; gap: 6px; flex-wrap: wrap; }
-.fbctl input { width: 60px; }
 .fb-swatch { width: 14px; height: 14px; border-radius: 4px; flex: none; border: 1px solid var(--border-strong); }
-.attr .v input.notes-in { width: 232px; text-align: left; }
-.attr .v input:disabled { color: var(--text-faint); cursor: default; }
 /* The drop-down list of components/select.html, verbatim. */
 .sel { --arrow-inset: 10px; appearance: none; box-sizing: border-box; max-width: 100%; margin: 0;
   padding: 5px calc(var(--arrow-inset) + 18px) 5px 10px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm);
@@ -288,7 +289,7 @@ h2:first-of-type { margin-top: 0; }
            wide because a note is prose, not a value, and it closes the run of
            the device's own facts rather than opening it. -->
       <div class="attr controls"><span class="k" title="Ours, not the device's: 48 bytes in the controller's own record, refused above that. It survives a reboot and is dropped when the device is forgotten.">Notes<span class="rowhint">48 bytes; a Cyrillic letter is two</span></span>
-        <span class="v"><input class="notes-in" value="under the stairs, 2 gang"></span><span></span></div>
+        <span class="v"><input class="txt notes-in" value="under the stairs, 2 gang"></span><span></span></div>
       <div class="attr"><span class="k" title="Per-device opt-in. The global switch lives in Settings · Home Assistant.">Home Assistant</span>
         <span class="v"><span class="switch on"><span class="knob"></span></span></span><span></span></div>
       <!-- HA device: where Home Assistant shows this device's entities. The row
@@ -412,14 +413,14 @@ h2:first-of-type { margin-top: 0; }
         </span></span></div>
       <div class="attr controls srccol"><span class="k" title="Group 0 is the Part 332 radio-button option; group 1 the panel set one SELECT frame switches.">Instance groups</span>
         <span class="v"><span class="gsel">
-          <input value="3"><input value="—"><input value="—">
+          <input class="num" value="3"><input class="num" value="" placeholder="—"><input class="num" value="" placeholder="—">
         </span></span>
         <span class="src readback"><span class="dot"></span>read · 4 s</span></div>
       <div class="attr"><span class="k" title="Scheme 2 is what names the source. Scheme 0 carries no identity at all. A scan never changes it: Set up events, above, gives scheme 2 to every instance.">Event scheme</span>
-        <span class="v"><input value="2"><span class="unit"></span></span>
+        <span class="v"><input class="num" value="2"><span class="unit"></span></span>
         <span class="src readback"><span class="dot"></span>read · 4 s</span></div>
       <div class="attr"><span class="k" title="103 §9.4.1 wants a slot left for the controller's own answers.">Event priority<span class="rowhint">2 is refused (422)</span></span>
-        <span class="v"><input value="3"><span class="unit"></span></span>
+        <span class="v"><input class="num" value="3"><span class="unit"></span></span>
         <span class="src stored"><span class="dot"></span>stored</span></div>
     </div>
 
@@ -429,16 +430,16 @@ h2:first-of-type { margin-top: 0; }
     <div class="card">
       <header><h3>Timing</h3></header>
       <div class="attr"><span class="k" title="Short vs long press boundary, in ms (steps of 20).">T_short</span>
-        <span class="v"><input value="300"><span class="unit">ms</span></span>
+        <span class="v"><input class="num" value="300"><span class="unit">ms</span></span>
         <span class="src readback"><span class="dot"></span>read · 4 s</span></div>
       <div class="attr"><span class="k" title="The standard has no way to tell a single click from the first of a double until this window closes.">T_double<span class="rowhint">0 = off (factory); any other value delays every single click</span></span>
-        <span class="v"><input value="0"><span class="unit">ms</span></span>
+        <span class="v"><input class="num" value="0"><span class="unit">ms</span></span>
         <span class="src readback"><span class="dot"></span>read · 4 s</span></div>
       <div class="attr"><span class="k" title="Long-press repeat interval.">T_repeat</span>
-        <span class="v"><input value="200"><span class="unit">ms</span></span>
+        <span class="v"><input class="num" value="200"><span class="unit">ms</span></span>
         <span class="src stale"><span class="dot"></span>never read</span></div>
       <div class="attr"><span class="k" title="A stuck button is a fault the panel announces, not an event to act on.">T_stuck</span>
-        <span class="v"><input value="20"><span class="unit">s</span></span>
+        <span class="v"><input class="num" value="20"><span class="unit">s</span></span>
         <span class="src stale"><span class="dot"></span>never read</span></div>
     </div>
 
@@ -489,7 +490,7 @@ h2:first-of-type { margin-top: 0; }
       <div class="attr"><span class="k" title="Bits of `inputValue` this instance reports (302/304). Read-only — a property of the sensor, not a setting.">Resolution</span>
         <span class="v">16<span class="unit">bit</span></span><span></span></div>
       <div class="attr"><span class="k" title="Scheme 2 is what names the source. Scheme 0 carries no identity at all. A scan never changes it: Set up events, above, gives scheme 2 to every instance.">Event scheme</span>
-        <span class="v"><input value="2"><span class="unit"></span></span>
+        <span class="v"><input class="num" value="2"><span class="unit"></span></span>
         <span class="src readback"><span class="dot"></span>read · 4 s</span></div>
     </div>
 
@@ -525,7 +526,7 @@ h2:first-of-type { margin-top: 0; }
            rows are absent, because an unread byte declares nothing. -->
       <div class="attr controls"><span class="k" title="Active / inactive brightness live in the panel's NVM.">Brightness</span>
         <span class="v"><span class="fbctl">
-          <input value="200"><input value="20">
+          <input class="num" value="200"><input class="num" value="20">
         </span></span><span></span></div>
       <!-- A channel each, not the packed byte: the byte is three two-bit fields
            and nobody reads 48 as blue. Each channel keeps its letter on the
@@ -608,7 +609,7 @@ h2:first-of-type { margin-top: 0; }
       <header><h3>Indicator · never written</h3></header>
       <div class="attr controls"><span class="k" title="Active / inactive brightness live in the panel's NVM.">Brightness</span>
         <span class="v"><span class="fbctl">
-          <input value="" placeholder="—"><input value="" placeholder="—">
+          <input class="num" value="" placeholder="—"><input class="num" value="" placeholder="—">
         </span></span><span></span></div>
       <div class="attr controls"><span class="k" title="332 §9.5.3: two bits a channel, red in bits 1–0, green in 3–2, blue in 5–4, and the two bits above them are ignored. A channel is lit against the strongest of the three, so the three together name the hue and brightness above is what dims it. Nothing lit is not a colour.">Colour<span class="rowhint">a colour is one byte: all three before it is sent</span></span>
         <span class="v"><span class="fbctl">
@@ -639,7 +640,7 @@ h2:first-of-type { margin-top: 0; }
       <header><h3>Indicator · 2017 map</h3></header>
       <div class="attr controls"><span class="k" title="Active / inactive brightness live in the panel's NVM.">Brightness<span class="rowhint">2017 opcode map: writes are refused (422)</span></span>
         <span class="v"><span class="fbctl">
-          <input value="" placeholder="—" disabled><input value="" placeholder="—" disabled>
+          <input class="num" value="" placeholder="—" disabled><input class="num" value="" placeholder="—" disabled>
         </span></span><span></span></div>
       <div class="attr controls"><span class="k" title="332 §9.5.3: two bits a channel, red in bits 1–0, green in 3–2, blue in 5–4, and the two bits above them are ignored. A channel is lit against the strongest of the three, so the three together name the hue and brightness above is what dims it. Nothing lit is not a colour.">Colour</span>
         <span class="v"><span class="fbctl">

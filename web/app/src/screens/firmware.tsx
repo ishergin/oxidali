@@ -114,7 +114,7 @@ function UpdateForm({
     <div class="body">
       <div class="fw-urlrow">
         <input
-          class={`fw-url${problem ? ' err' : ''}`}
+          class="txt code"
           value={draft}
           aria-label="Firmware image URL"
           aria-describedby="firmware-hint"

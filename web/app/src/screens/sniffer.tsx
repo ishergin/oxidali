@@ -190,7 +190,7 @@ export function Sniffer() {
             </button>
           </div>
           <input
-            class="snf-search"
+            class="search"
             placeholder="addr / hex"
             value={needle}
             onInput={(e) => setNeedle((e.target as HTMLInputElement).value)}

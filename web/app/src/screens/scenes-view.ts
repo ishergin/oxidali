@@ -1,5 +1,4 @@
 import type { SceneMatrixRow, SceneRowState } from '../api/types.js'
-import { LEVEL_MAX } from '../format.js'
 import { sameValue } from './field-edits.js'
 
 export const DEFAULT_SCENE_LEVEL = 254
@@ -43,12 +42,6 @@ export function rowsToSave(edits: RowEdits, rows: readonly HeldRow[]): RowEdits 
       return !row || !isHeld(row, edit)
     }),
   )
-}
-
-export function typedLevel(raw: string): number | null {
-  const text = raw.trim()
-  const typed = Number(text)
-  return text === '' || !Number.isFinite(typed) ? null : Math.min(LEVEL_MAX, Math.max(0, Math.round(typed)))
 }
 
 export function withColourMode(row: SceneRowState, color_mode: ColourMode | null): RowEdit {

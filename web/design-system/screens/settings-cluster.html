@@ -85,11 +85,14 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 .toggle.on { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 50%, transparent); }
 .toggle.on i { left: 17px; background: var(--accent); }
 
-.inp { display: inline-block; background: var(--raised); border: 1px solid var(--border); border-radius: var(--radius-sm);
-  color: var(--text); font-size: 12px; padding: 5px 8px; font-family: var(--mono); min-width: 60px; text-align: right; }
-.inp.wide { min-width: 170px; text-align: left; }
-.inp.err { border-color: color-mix(in srgb, var(--err) 55%, transparent); background: var(--err-soft); }
-.inp.dirty { border-color: var(--dirty); background: var(--dirty-soft); }
+input.num, input.txt { box-sizing: border-box; max-width: 100%; padding: 5px 8px; background: var(--raised); color: var(--text);
+  border: 1px solid var(--border-strong); border-radius: var(--radius-sm); font: 12px/16px var(--mono); }
+input.num { width: 64px; text-align: right; }
+input.num.wide { width: 96px; }
+input.txt { width: 200px; font-family: var(--font); }
+input.txt.code { font-family: var(--mono); }
+input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: color-mix(in srgb, var(--err) 55%, transparent); background: var(--err-soft); }
+.num.dirty, .txt.dirty { border-color: var(--dirty); background: var(--dirty-soft); }
 /* The drop-down list of components/select.html, verbatim. */
 .sel { --arrow-inset: 10px; appearance: none; box-sizing: border-box; max-width: 100%; margin: 0;
   padding: 5px calc(var(--arrow-inset) + 18px) 5px 10px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm);
@@ -182,9 +185,9 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
     <h2>This node</h2>
     <div class="body">
       <div class="srow"><div class="lbl"><div class="n">Enabled</div><div class="d">Off by default. Talks to the other nodes over this network; only the active board of a pair transmits.</div></div><div class="ctl"><span class="toggle"><i></i></span></div></div>
-      <div class="srow"><div class="lbl"><div class="n">Cluster name</div><div class="d">Required to enable. Boards with another name are ignored, and listed below.</div></div><div class="ctl"><span class="inp wide">&nbsp;</span></div></div>
+      <div class="srow"><div class="lbl"><div class="n">Cluster name</div><div class="d">Required to enable. Boards with another name are ignored, and listed below.</div></div><div class="ctl"><input class="txt code" value="&nbsp;"></div></div>
       <div class="srow"><div class="lbl"><div class="n">Node number</div><div class="d">0–7, one per installation. Both boards of a pair share it.</div></div><div class="ctl"><select class="sel"><option>0</option></select></div></div>
-      <div class="srow"><div class="lbl"><div class="n">Port</div><div class="d">UDP, 1–65535, the same on every node.</div></div><div class="ctl"><span class="inp">47810</span></div></div>
+      <div class="srow"><div class="lbl"><div class="n">Port</div><div class="d">UDP, 1–65535, the same on every node.</div></div><div class="ctl"><input class="num wide" value="47810"></div></div>
       <div class="srow"><div class="lbl"><div class="n">Status</div></div><div class="ctl"><span class="verdict off">off</span></div></div>
     </div>
   </div>
@@ -204,9 +207,9 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
     <h2>This node</h2>
     <div class="body">
       <div class="srow"><div class="lbl"><div class="n">Enabled</div><div class="d">Off by default. Talks to the other nodes over this network; only the active board of a pair transmits.</div></div><div class="ctl"><span class="toggle on"><i></i></span></div></div>
-      <div class="srow"><div class="lbl"><div class="n">Cluster name</div><div class="d">Required to enable. Boards with another name are ignored, and listed below.</div></div><div class="ctl"><span class="inp wide">dali-cluster</span></div></div>
+      <div class="srow"><div class="lbl"><div class="n">Cluster name</div><div class="d">Required to enable. Boards with another name are ignored, and listed below.</div></div><div class="ctl"><input class="txt code" value="dali-cluster"></div></div>
       <div class="srow"><div class="lbl"><div class="n">Node number</div><div class="d">Fixed while this node is the home of 3 channels and 3 scenes. Both boards of a pair share it.</div></div><div class="ctl"><select class="sel" disabled><option>0</option></select></div></div>
-      <div class="srow"><div class="lbl"><div class="n">Port</div><div class="d">UDP, 1–65535, the same on every node.</div></div><div class="ctl"><span class="inp">47810</span></div></div>
+      <div class="srow"><div class="lbl"><div class="n">Port</div><div class="d">UDP, 1–65535, the same on every node.</div></div><div class="ctl"><input class="num wide" value="47810"></div></div>
       <div class="srow"><div class="lbl"><div class="n">Status</div></div><div class="ctl"><span class="verdict ok">running</span><div class="addr">dali-3fa2c1</div></div></div>
       <div class="srow"><div class="lbl"><div class="n">Home Assistant publisher</div><div class="d">The node that publishes the cluster’s channels and scenes. <a href="#">Settings › Home Assistant</a>.</div></div><div class="ctl"><span class="verdict ok">This controller</span></div></div>
     </div>
@@ -344,9 +347,9 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
     <h2>This node</h2>
     <div class="body">
       <div class="srow"><div class="lbl"><div class="n">Enabled</div><div class="d">Off by default. Talks to the other nodes over this network; only the active board of a pair transmits.</div></div><div class="ctl"><span class="toggle on"><i></i></span></div></div>
-      <div class="srow"><div class="lbl"><div class="n">Cluster name</div><div class="d">Required to enable. Boards with another name are ignored, and listed below.</div></div><div class="ctl"><span class="inp wide err">&nbsp;</span><span class="fielderr">A cluster needs a name before it can be turned on.</span></div></div>
+      <div class="srow"><div class="lbl"><div class="n">Cluster name</div><div class="d">Required to enable. Boards with another name are ignored, and listed below.</div></div><div class="ctl"><input class="txt code" value="&nbsp;" aria-invalid="true"><span class="fielderr">A cluster needs a name before it can be turned on.</span></div></div>
       <div class="srow"><div class="lbl"><div class="n">Node number</div><div class="d">0–7, one per installation. Both boards of a pair share it.</div></div><div class="ctl"><select class="sel"><option>3</option></select></div></div>
-      <div class="srow"><div class="lbl"><div class="n">Port</div><div class="d">UDP, 1–65535, the same on every node.</div></div><div class="ctl"><span class="inp">47810</span></div></div>
+      <div class="srow"><div class="lbl"><div class="n">Port</div><div class="d">UDP, 1–65535, the same on every node.</div></div><div class="ctl"><input class="num wide" value="47810"></div></div>
     </div>
   </div>
   <div class="footer-bar"><span class="n"><b>2</b> unsaved changes · Enabled, Node number</span><span class="spacer"></span><button class="btn ghost">Discard</button><button class="btn primary">Apply</button></div>

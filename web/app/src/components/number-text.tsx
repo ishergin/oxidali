@@ -4,7 +4,7 @@ import { useState } from 'preact/hooks'
 import { type Typed, typedNumber, typedTime } from '../typed'
 import { EditableText } from './ui'
 
-export function useRefusal<T>(held: T, read: (raw: string) => Typed<T>, change: (value: T) => void) {
+function useRefusal<T>(held: T, read: (raw: string) => Typed<T>, change: (value: T) => void) {
   const [refused, setRefused] = useState<{ held: T; text: string } | null>(null)
   const take = (raw: string) => {
     const typed = read(raw)
@@ -19,7 +19,7 @@ export function useRefusal<T>(held: T, read: (raw: string) => Typed<T>, change: 
   return { take, note, forget: () => setRefused(null) }
 }
 
-export function useTyped(value: string, read: (raw: string) => void, begin?: () => void) {
+function useTyped(value: string, read: (raw: string) => void, begin?: () => void) {
   const [typed, type] = useState<string | null>(null)
   return {
     value: typed ?? value,
@@ -49,6 +49,7 @@ export function Num({
   min,
   max,
   step,
+  dirty,
   change,
 }: {
   label: string
@@ -56,35 +57,55 @@ export function Num({
   min: number
   max: number
   step?: number
+  dirty?: boolean
   change: (value: number) => void
 }) {
   const { take, note, forget } = useRefusal(value, (raw) => typedNumber(raw, { min, max }), change)
   const typed = useTyped(String(value), take, forget)
   return (
     <>
-      <input class="num" type="number" aria-label={label} min={min} max={max} step={step} {...typed} />
+      <input class={dirty ? 'num dirty' : 'num'} type="number" aria-label={label} min={min} max={max} step={step} {...typed} />
       {note}
     </>
   )
 }
 
-export function NumberText<T extends number | null>({
+export function NumberText<T>({
+  label,
   value,
+  text = value === null ? '' : String(value),
   read,
   placeholder,
   disabled,
+  dirty,
+  wide,
+  inputMode = 'numeric',
   change,
 }: {
+  label: string
   value: T
+  text?: string
   read: (raw: string) => Typed<T>
   placeholder?: string
   disabled?: boolean
+  dirty?: boolean
+  wide?: boolean
+  inputMode?: 'numeric' | 'decimal'
   change: (value: T) => void
 }) {
   const { take, note, forget } = useRefusal(value, read, change)
   return (
     <>
-      <EditableText disabled={disabled} value={value === null ? '' : String(value)} placeholder={placeholder} inputMode="numeric" onCommit={take} onCancel={forget} />
+      <EditableText
+        label={label}
+        cls={`num${wide ? ' wide' : ''}${dirty ? ' dirty' : ''}`}
+        disabled={disabled}
+        value={text}
+        placeholder={placeholder}
+        inputMode={inputMode}
+        onCommit={take}
+        onCancel={forget}
+      />
       {note}
     </>
   )

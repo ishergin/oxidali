@@ -89,13 +89,14 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 .toggle.on { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 50%, transparent); }
 .toggle.on i { left: 17px; background: var(--accent); }
 
-/* A level is an arc-power value and therefore amber; `unmanaged` is a
-   placeholder and stays faint, because "this controller writes nothing" is the
-   absence of a level and must not be read as one. */
-.inp { background: var(--raised); border: 1px solid var(--border); border-radius: var(--radius-sm);
-  color: var(--accent-strong); font-size: 12px; padding: 5px 8px; font-family: var(--mono);
-  width: 96px; text-align: right; }
-.inp.unset { color: var(--text-faint); font-family: var(--font); font-style: italic; }
+/* `unmanaged` is a placeholder and stays faint, because "this controller writes
+   nothing" is the absence of a level and must not be read as one. */
+input.num, input.txt { box-sizing: border-box; max-width: 100%; padding: 5px 8px; background: var(--raised); color: var(--text);
+  border: 1px solid var(--border-strong); border-radius: var(--radius-sm); font: 12px/16px var(--mono); }
+input.num { width: 64px; text-align: right; }
+input.num.wide { width: 96px; }
+input.num::placeholder, input.txt::placeholder { color: var(--text-faint); }
+input.num:disabled, input.txt:disabled { color: var(--text-faint); background: transparent; border-color: var(--border); cursor: default; }
 
 .btn { padding: 6px 14px; border-radius: var(--radius-sm); border: 1px solid var(--border-strong);
   background: var(--raised); color: var(--text); font-size: 12px; font-weight: 500; cursor: pointer; }
@@ -155,14 +156,14 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
           <div class="n">System failure level</div>
           <div class="d">Where the gear goes when the bus has been silent for more than 500&nbsp;ms (102 §9.12). Empty = unmanaged: this controller writes it on no device. 0&ndash;254.</div>
         </div>
-        <div class="ctl"><input class="inp unset" value="unmanaged" readonly></div>
+        <div class="ctl"><input class="num wide" placeholder="unmanaged"></div>
       </div>
       <div class="srow">
         <div class="lbl">
           <div class="n">Power-on level</div>
           <div class="d">Where the gear goes when mains returns. Empty = unmanaged. 0&ndash;254.</div>
         </div>
-        <div class="ctl"><input class="inp unset" value="unmanaged" readonly></div>
+        <div class="ctl"><input class="num wide" placeholder="unmanaged"></div>
       </div>
       <!-- Discovery is the only moment a new device is guaranteed to be
            addressable and idle, so the choice belongs beside the levels rather
@@ -226,14 +227,14 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
           <div class="n">System failure level</div>
           <div class="d">Where the gear goes when the bus has been silent for more than 500&nbsp;ms (102 §9.12). Empty = unmanaged: this controller writes it on no device. 0&ndash;254.</div>
         </div>
-        <div class="ctl"><input class="inp" value="128" readonly></div>
+        <div class="ctl"><input class="num wide" value="128"></div>
       </div>
       <div class="srow">
         <div class="lbl">
           <div class="n">Power-on level</div>
           <div class="d">Where the gear goes when mains returns. Empty = unmanaged. 0&ndash;254.</div>
         </div>
-        <div class="ctl"><input class="inp" value="200" readonly></div>
+        <div class="ctl"><input class="num wide" value="200"></div>
       </div>
       <div class="srow">
         <div class="lbl">

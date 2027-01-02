@@ -3,10 +3,12 @@ import { api, controllerRole } from '../api/client'
 import type { ClusterOwn, HomeAssistantSettings } from '../api/types'
 import { useClusterStatus } from '../cluster-feed'
 import { Loaded } from '../components/loaded'
+import { NumberText } from '../components/number-text'
 import { Card, EditableText, FieldRow, Switch } from '../components/ui'
 import { ADAPTER, opEnd } from '../format'
 import { useSettingsDraft } from '../hooks'
 import { notify, notifyNotKnown, notifyStartFailure, trackOp } from '../toast'
+import { PORTS, typedNumber } from '../typed'
 import { ApplyBar, Dim, StandbyBanner, VerdictChip, usePeerUrl } from './cluster-shared'
 import { sendFieldsOnFreshRead, withoutSent } from './field-edits'
 import { HaDeviceChoice } from './ha-device'
@@ -44,11 +46,6 @@ const STANDBY_TEXT =
   'This board is the standby of its pair: the Home Assistant settings come from the active board and are replaced every 30 s.'
 
 type Edit = (change: HaEdits) => void
-
-const clampPort = (raw: string, fallback: number) => {
-  const n = Number.parseInt(raw, 10)
-  return Number.isNaN(n) || n < 1 || n > 65535 ? fallback : n
-}
 
 interface FormProps {
   s: HaShown
@@ -233,24 +230,26 @@ function Broker({ s, edit, readOnly }: FormProps) {
       <FieldRow label="Host">
         <EditableText
           disabled={readOnly}
-          cls="txt"
+          cls="txt code"
+          label="Broker host"
           value={s.broker_host}
           onCommit={(raw) => edit({ broker_host: raw.slice(0, MAX_HOST) })}
         />
       </FieldRow>
       <FieldRow label="Port">
-        <EditableText
+        <NumberText
+          label="Broker port"
           disabled={readOnly}
-          cls="num"
-          inputMode="numeric"
-          value={String(s.broker_port)}
-          onCommit={(raw) => edit({ broker_port: clampPort(raw, s.broker_port) })}
+          value={s.broker_port}
+          read={(raw) => typedNumber(raw, PORTS)}
+          change={(broker_port) => edit({ broker_port })}
         />
       </FieldRow>
       <FieldRow label="Username">
         <EditableText
           disabled={readOnly}
-          cls="txt"
+          cls="txt code"
+          label="Broker username"
           value={s.broker_username}
           onCommit={(raw) => edit({ broker_username: raw.slice(0, MAX_USERNAME) })}
         />
@@ -265,7 +264,8 @@ function Broker({ s, edit, readOnly }: FormProps) {
       >
         <EditableText
           disabled={readOnly}
-          cls="txt"
+          cls="txt code"
+          label="Broker password"
           value={s.broker_password ?? ''}
           onCommit={(raw) => edit({ broker_password: raw.slice(0, MAX_PASSWORD) })}
         />
@@ -280,7 +280,8 @@ function Topics({ s, edit, readOnly, idBad }: FormProps & { idBad: boolean }) {
       <FieldRow label="Discovery prefix">
         <EditableText
           disabled={readOnly}
-          cls="txt"
+          cls="txt code"
+          label="Discovery prefix"
           value={s.discovery_prefix}
           onCommit={(raw) => edit({ discovery_prefix: raw.slice(0, MAX_PREFIX) })}
         />
@@ -288,7 +289,8 @@ function Topics({ s, edit, readOnly, idBad }: FormProps & { idBad: boolean }) {
       <FieldRow label="State prefix">
         <EditableText
           disabled={readOnly}
-          cls="txt"
+          cls="txt code"
+          label="State prefix"
           value={s.state_topic_prefix}
           onCommit={(raw) => edit({ state_topic_prefix: raw.slice(0, MAX_PREFIX) })}
         />
@@ -299,7 +301,9 @@ function Topics({ s, edit, readOnly, idBad }: FormProps & { idBad: boolean }) {
       >
         <EditableText
           disabled={readOnly}
-          cls={idBad ? 'txt err' : 'txt'}
+          cls="txt code"
+          label="Controller ID"
+          bad={idBad}
           value={s.controller_id}
           onCommit={(raw) => edit({ controller_id: raw.slice(0, MAX_CONTROLLER_ID) })}
         />

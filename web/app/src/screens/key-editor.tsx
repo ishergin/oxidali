@@ -5,6 +5,7 @@ import type { ButtonCondition, ButtonDeed, ButtonStep, KeyAction, KeyDetail, Key
 import { Notice } from '../components/notice'
 import { Chips } from '../components/chips'
 import { Clock, Num } from '../components/number-text'
+import { LevelField } from '../components/level-field'
 import { Select } from '../components/select'
 import { ADAPTER, SCENE_COUNT } from '../format'
 import type { AskToLeave } from '../route-hold'
@@ -12,7 +13,7 @@ import { nav } from '../router'
 import { handOffRule, keyRuleSkeleton } from '../rule-handoff'
 import { errorMessage, mutateBusy, notify, opCommitted, trackOp } from '../toast'
 import { Shape } from './button-keys'
-import { ColourPick, Field, KelvinOfMirek, Level, OnePlace, type Place, Places, ScenePick, Steps, YesNo } from './key-fields'
+import { ColourPick, Field, KelvinOfMirek, OnePlace, type Place, Places, ScenePick, Steps, YesNo } from './key-fields'
 import { type Dims, dimsTheRoom, oneWayAction, oneWayOf } from './key-dims'
 import {
   type Choice,
@@ -80,7 +81,7 @@ function LevelChoice({ label, level, change }: { label: string; level: number | 
           Set level
         </button>
       </span>
-      {level !== null && <Level label={label} value={level} change={change} />}
+      {level !== null && <LevelField label={label} level={level} least={1} set={change} />}
     </Field>
   )
 }
@@ -152,7 +153,7 @@ function Operands({ gesture, action, change, lights }: OperandsProps) {
     case 'on':
       return (
         <Field k="Turn on at">
-          <Level label="Turn on at" value={action.level} change={(level) => change({ ...action, level })} />
+          <LevelField label="Turn on at" level={action.level} least={1} set={(level) => change({ ...action, level })} />
         </Field>
       )
     case 'scene':
@@ -202,7 +203,7 @@ function TimedOperands({ gesture, action, change, lights }: OperandsProps) {
         <>
           <LevelChoice label="By day" level={action.level} change={(level) => change({ ...action, level })} />
           <Field k="By night">
-            <Level label="By night" value={action.night_level} change={(night_level) => change({ ...action, night_level })} />
+            <LevelField label="By night" level={action.night_level} least={1} set={(night_level) => change({ ...action, night_level })} />
           </Field>
           <Field k="Night">
             <Clock label="Night starts at" value={action.from} change={(from) => change({ ...action, from })} />

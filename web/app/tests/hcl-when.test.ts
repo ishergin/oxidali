@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 
 import type { HclSchedulePoint, HclTimeRef, Weekday } from '../src/api/types.js'
-import { describePoint, localNow, nextPointText, WEEKDAYS } from '../src/screens/hcl-when.js'
+import { describePoint, hhmm, localNow, minutesAt, nextPointText, WEEKDAYS } from '../src/screens/hcl-when.js'
 
 const point = (offset_minutes: number, time_ref: HclTimeRef = 'absolute'): HclSchedulePoint => ({
   time_ref,
@@ -55,4 +55,10 @@ test('the local day is the one of the zone, not of Greenwich', () => {
 test('a point says its time, its level and its colour', () => {
   assert.equal(describePoint({ ...point(480), color_temperature_kelvin: 3000 }), '08:00 · 100 · 3000 K')
   assert.equal(describePoint({ ...point(480), level_mode: 'last_active', level: null }), '08:00 · last active')
+})
+
+test('a time of the clock field is the minute of the day it stands for', () => {
+  assert.equal(minutesAt('00:00'), 0)
+  assert.equal(minutesAt('23:59'), 1439)
+  assert.equal(minutesAt(hhmm(405)), 405)
 })

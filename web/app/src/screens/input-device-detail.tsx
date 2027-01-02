@@ -15,18 +15,20 @@ import {
 } from '../components/ui'
 import { Notice } from '../components/notice'
 import { Loaded } from '../components/loaded'
+import { NumberText } from '../components/number-text'
 import { Select } from '../components/select'
 import { ADAPTER, ago, daliVersion, deviceNow, hex2, pad2, registerDeviceNow } from '../format'
 import { useLastSent, useLive } from '../hooks'
 import { nav } from '../router'
 import { mutate, notify, runOp } from '../toast'
+import { BYTES, typedNumber } from '../typed'
 import { KeysTab } from './button-keys'
 import { ButtonSettingsTab } from './button-settings'
 import { ButtonStatisticsTab } from './button-statistics'
 import { DeviceManualConfig, InstanceManualConfig } from './input-manual-config'
 import { ApplicationControllerRow, Row } from './input-rows'
 import { InputState } from './input-state'
-import { type GroupSlots, typedGroup, withEventToggled, withGroupIn } from './instance-edits'
+import { type GroupSlots, EVENT_PRIORITIES, EVENT_SCHEMES, INSTANCE_TIMERS, typedGroup, typedTimer, withEventToggled, withGroupIn } from './instance-edits'
 import { useButtons } from './use-buttons'
 import {
   CHANNELS,
@@ -227,15 +229,13 @@ function InstancePanel({
   const instanceActive =
     inst.instance_status === null ? null : (inst.instance_status & INSTANCE_ACTIVE) !== 0
 
-  const setInstanceEnabled = (enabled: boolean) => {
-    void runOp('instance enabled', () =>
-      api.configureInputInstance(a, short, inst.instance_number, { enabled }),
-    ).then(refresh)
+  const configure = (title: string, body: Parameters<typeof api.configureInputInstance>[3]) => {
+    void runOp(title, () => api.configureInputInstance(a, short, inst.instance_number, body)).then(refresh)
   }
+  const setInstanceEnabled = (enabled: boolean) => configure('instance enabled', { enabled })
   const ed1 = inst.feedback.opcode_map === 'ed1'
-  const commitFeedback = (raw: string, field: string) => {
-    const value = Number(raw)
-    if (!Number.isInteger(value) || value < 0 || value > 255) return
+  const commitFeedback = (field: string, value: number | null) => {
+    if (value === null) return
     void runOp('feedback config', () =>
       api.configureInputFeedback(a, short, inst.instance_number, { [field]: value }),
     ).then(refresh)
@@ -253,41 +253,23 @@ function InstancePanel({
     runOp('instance groups', () =>
       api.configureInputInstance(a, short, inst.instance_number, { instance_groups: [...next] }),
     ).then(refresh)
-  const commitGroup = (raw: string, slot: number) => {
-    const group = typedGroup(raw)
-    if (group !== undefined) groups.send((held) => withGroupIn(held, slot, group), writeGroups)
+  const putGroup = (slot: number) => (group: number | null) => groups.send((held) => withGroupIn(held, slot, group), writeGroups)
+  const timerRow = (slot: number, title: string, tip: string, hint?: string) => {
+    const { field, unit, unitName } = INSTANCE_TIMERS[slot]
+    const held = inst.timers[slot]?.value ?? null
+    return (
+      <Row k={title} title={tip} hint={hint} prov={inst.timers[slot]}>
+        <NumberText
+          label={`${title}, ${unitName}`}
+          value={held === null ? null : held * unit}
+          placeholder="—"
+          read={(raw) => typedTimer(raw, INSTANCE_TIMERS[slot])}
+          change={(value) => value !== null && configure(field, { timers: { [field]: value } })}
+        />
+        <span class="unit">{unitName}</span>
+      </Row>
+    )
   }
-  const timerRow = (
-    slot: number,
-    field: string,
-    unitMs: number,
-    unit: string,
-    title: string,
-    tip: string,
-    hint?: string,
-  ) => (
-    <Row k={title} title={tip} hint={hint} prov={inst.timers[slot]}>
-      <EditableText
-        value={
-          inst.timers[slot]?.value === null || inst.timers[slot] === undefined
-            ? ''
-            : String((inst.timers[slot].value ?? 0) * unitMs)
-        }
-        placeholder="—"
-        inputMode="numeric"
-        onCommit={(raw: string) => {
-          const v = Number(raw)
-          if (!Number.isInteger(v) || v < 0 || (v === 0 && field !== 't_double_ms')) return
-          void runOp(field, () =>
-            api.configureInputInstance(a, short, inst.instance_number, {
-              timers: { [field]: v },
-            }),
-          ).then(refresh)
-        }}
-      />
-      <span class="unit">{unit}</span>
-    </Row>
-  )
 
   const writeFilter = (next: number[] | null) =>
     runOp('instance config', () =>
@@ -354,12 +336,13 @@ function InstancePanel({
         >
           <span class="gsel">
             {groups.shown.map((group, slot) => (
-              <EditableText
+              <NumberText
                 key={slot}
-                value={group === null ? '' : String(group)}
+                label={`Instance group ${slot}`}
+                value={group}
                 placeholder="—"
-                inputMode="numeric"
-                onCommit={(raw: string) => commitGroup(raw, slot)}
+                read={typedGroup}
+                change={putGroup(slot)}
               />
             ))}
           </span>
@@ -369,17 +352,12 @@ function InstancePanel({
           title="Scheme 2 is what names the source — short address plus instance number. A scan never changes it: Set up events, above, gives it to every instance. Scheme 0 is the factory default and carries no identity at all, so no rule keyed on this panel can match its events. The device reverts to 0 silently when it loses its short address (103 §9.6.2), which is why the value shown is the read-back and not what we wrote."
           prov={inst.event_scheme}
         >
-          <EditableText
-            value={inst.event_scheme.value === null ? '' : String(inst.event_scheme.value)}
+          <NumberText
+            label="Event scheme"
+            value={inst.event_scheme.value}
             placeholder="—"
-            inputMode="numeric"
-            onCommit={(raw: string) => {
-              const v = Number(raw)
-              if (!Number.isInteger(v) || v < 0 || v > 4) return
-              void runOp('event scheme', () =>
-                api.configureInputInstance(a, short, inst.instance_number, { event_scheme: v }),
-              ).then(refresh)
-            }}
+            read={(raw) => typedNumber(raw, EVENT_SCHEMES)}
+            change={(event_scheme) => event_scheme !== null && configure('event scheme', { event_scheme })}
           />
           <span class="unit" />
         </Row>
@@ -389,17 +367,12 @@ function InstancePanel({
           hint="2 is refused (422)"
           prov={inst.event_priority}
         >
-          <EditableText
-            value={inst.event_priority.value === null ? '' : String(inst.event_priority.value)}
+          <NumberText
+            label="Event priority"
+            value={inst.event_priority.value}
             placeholder="—"
-            inputMode="numeric"
-            onCommit={(raw: string) => {
-              const v = Number(raw)
-              if (!Number.isInteger(v) || v < 3 || v > 5) return
-              void runOp('event priority', () =>
-                api.configureInputInstance(a, short, inst.instance_number, { event_priority: v }),
-              ).then(refresh)
-            }}
+            read={(raw) => typedNumber(raw, EVENT_PRIORITIES)}
+            change={(event_priority) => event_priority !== null && configure('event priority', { event_priority })}
           />
           <span class="unit" />
         </Row>
@@ -409,34 +382,22 @@ function InstancePanel({
       <Card title="Timing">
         {timerRow(
           0,
-          't_short_ms',
-          20,
-          'ms',
           'T_short',
           'Short vs long press boundary, in ms (steps of 20). Lives on the device and is adjustable there (Part 333) — never persisted here, blank until read.',
         )}
         {timerRow(
           1,
-          't_double_ms',
-          20,
-          'ms',
           'T_double',
           'The standard has no way to tell a single click from the first of a double until this window closes.',
           '0 = off (factory); any other value delays every single click',
         )}
         {timerRow(
           2,
-          't_repeat_ms',
-          20,
-          'ms',
           'T_repeat',
           'Long-press repeat interval. A rule that dims with dim_up or dim_down sends one UP or DOWN per repeat, and each frame fades the gear for 200 ms at its own rate; a longer interval makes the dimming pause between repeats.',
         )}
         {timerRow(
           3,
-          't_stuck_s',
-          1,
-          's',
           'T_stuck',
           'How long a held button counts as stuck before the panel reports it, in seconds (5–255). A stuck button is a fault the panel announces, not an event to act on.',
         )}
@@ -486,27 +447,23 @@ function InstancePanel({
             hint={ed1 ? '2017 opcode map: writes are refused (422)' : undefined}
           >
             <span class="fbctl">
-              <EditableText
-                value={
-                  inst.feedback.active_brightness === null
-                    ? ''
-                    : String(inst.feedback.active_brightness)
-                }
+              <NumberText
+                wide
+                label="Indicator, active brightness"
+                value={inst.feedback.active_brightness}
                 placeholder="active"
-                inputMode="numeric"
                 disabled={ed1}
-                onCommit={(raw) => commitFeedback(raw, 'active_brightness')}
+                read={(raw) => typedNumber(raw, BYTES)}
+                change={(value) => commitFeedback('active_brightness', value)}
               />
-              <EditableText
-                value={
-                  inst.feedback.inactive_brightness === null
-                    ? ''
-                    : String(inst.feedback.inactive_brightness)
-                }
+              <NumberText
+                wide
+                label="Indicator, inactive brightness"
+                value={inst.feedback.inactive_brightness}
                 placeholder="inactive"
-                inputMode="numeric"
                 disabled={ed1}
-                onCommit={(raw) => commitFeedback(raw, 'inactive_brightness')}
+                read={(raw) => typedNumber(raw, BYTES)}
+                change={(value) => commitFeedback('inactive_brightness', value)}
               />
               {inst.feedback.capability === null ? (
                 <span class="faint">capability not read</span>
@@ -685,7 +642,8 @@ function AdvancedTab({
             hint="48 bytes; a Cyrillic letter is two"
           >
             <EditableText
-              cls="inp notes-in"
+              cls="txt notes-in"
+              label="Notes"
               value={d.notes ?? ''}
               placeholder="—"
               inputMode="text"

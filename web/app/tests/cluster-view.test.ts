@@ -23,7 +23,6 @@ import {
   nodesEmptyText,
   nodeSummary,
   ownVerdict,
-  parsePort,
   pinReason,
   refusalOf,
   clipName,
@@ -204,11 +203,7 @@ test('the node number select names the board that holds a number', () => {
   assert.equal(labels[1], '1')
 })
 
-test('the port and the name are kept within what the controller accepts', () => {
-  assert.equal(parsePort('47810'), 47810)
-  assert.equal(parsePort('0'), null)
-  assert.equal(parsePort('65536'), null)
-  assert.equal(parsePort('12a'), null)
+test('the name is kept within what the controller accepts', () => {
   assert.equal(clipName(`  ${'ж'.repeat(40)}  `).length, 32)
 })
 

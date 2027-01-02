@@ -359,7 +359,8 @@ function NameField({ ctx, rec }: { ctx: Ctx; rec: ClusterRecord }) {
   const dirty = key in ctx.draft.names
   return (
     <input
-      class={err ? 'txt err' : dirty ? 'txt dirty' : 'txt'}
+      class={dirty ? 'txt dirty' : 'txt'}
+      aria-invalid={err !== undefined}
       value={nameShown(ctx.draft, ctx.kind, rec)}
       aria-label={`Name of ${recordLabel(ctx.kind, rec.number)}`}
       disabled={ctx.readOnly || ctx.busy}
@@ -642,7 +643,7 @@ function NewRecordStrip(p: {
     <div class="newrec">
       <input class="txt" placeholder={`Name — ${p.kind === 'channel' ? 'Channel' : 'Scene'} N when empty`}
         aria-label={`Name of the new ${noun}`} value={p.name} onInput={(e) => p.setName(e.currentTarget.value)} />
-      <input class={p.err ? 'txt num err' : 'txt num'} placeholder="next" aria-label={`Number of the new ${noun}`}
+      <input class="num" aria-invalid={p.err !== null && p.err !== undefined} placeholder="next" aria-label={`Number of the new ${noun}`}
         value={p.num} onInput={(e) => p.setNum(e.currentTarget.value)} />
       {p.kind === 'channel' &&
         HOLDS.map(([holds, text]) => (

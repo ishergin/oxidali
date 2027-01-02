@@ -93,9 +93,11 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 
 /* A POSIX TZ string is typed, not picked: the controller has no zone
    database, so the daylight-saving rule travels inside the string. */
-.inp { background: var(--raised); border: 1px solid var(--border); border-radius: var(--radius-sm);
-  color: var(--text); font-size: 12px; padding: 5px 8px; font-family: var(--mono); width: 210px; }
-.inp.err { border-color: color-mix(in srgb, var(--err) 55%, transparent); background: var(--err-soft); }
+input.num, input.txt { box-sizing: border-box; max-width: 100%; padding: 5px 8px; background: var(--raised); color: var(--text);
+  border: 1px solid var(--border-strong); border-radius: var(--radius-sm); font: 12px/16px var(--mono); }
+input.txt { width: 200px; font-family: var(--font); }
+input.txt.code { font-family: var(--mono); }
+input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: color-mix(in srgb, var(--err) 55%, transparent); background: var(--err-soft); }
 .req { flex-basis: 100%; text-align: right; background: var(--warn-soft); border: 1px solid color-mix(in srgb, var(--warn) 35%, transparent);
   border-radius: var(--radius-sm); padding: 6px 9px; font-size: 11px; color: var(--warn); margin: 6px 0 0; }
 
@@ -139,7 +141,7 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
       </div>
       <div class="srow">
         <div class="lbl"><div class="n">Zone</div><div class="d">POSIX TZ. The controller has no zone database, so the daylight-saving rule is part of the string. Stored in flash.</div></div>
-        <div class="ctl"><input class="inp" value="&lt;+03&gt;-3"></div>
+        <div class="ctl"><input class="txt code" value="&lt;+03&gt;-3"></div>
       </div>
     </div>
   </div>
@@ -187,7 +189,7 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
       </div>
       <div class="srow">
         <div class="lbl"><div class="n">Zone</div><div class="d">POSIX TZ. The controller has no zone database, so the daylight-saving rule is part of the string. Stored in flash.</div></div>
-        <div class="ctl"><input class="inp" value="&lt;+01&gt;-1&lt;+02&gt;,M3.5.0/2,M10.5.0/3"></div>
+        <div class="ctl"><input class="txt code" value="&lt;+01&gt;-1&lt;+02&gt;,M3.5.0/2,M10.5.0/3"></div>
       </div>
     </div>
   </div>
@@ -238,7 +240,7 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
       <div class="srow">
         <div class="lbl"><div class="n">Zone</div><div class="d">POSIX TZ. The controller has no zone database, so the daylight-saving rule is part of the string. Stored in flash.</div></div>
         <div class="ctl">
-          <input class="inp err" value="Europe/Berlin">
+          <input class="txt code" aria-invalid="true" value="Europe/Berlin">
           <p class="req">Refused (422): the controller takes a POSIX TZ string such as &lt;+01&gt;-1&lt;+02&gt;,M3.5.0/2,M10.5.0/3, not a zone name.</p>
         </div>
       </div>

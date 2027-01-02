@@ -160,7 +160,7 @@ interface DraftInputProps {
 function DraftInput({ raw, shown, numeric, busy, onInput }: DraftInputProps) {
   return (
     <input
-      class={raw === undefined ? undefined : 'dirty'}
+      class={`${numeric ? 'num' : 'txt'}${raw === undefined ? '' : ' dirty'}`}
       aria-invalid={numeric === true && raw !== undefined && wholeNumber(raw) === null}
       inputMode={numeric ? 'numeric' : undefined}
       value={raw ?? shown}

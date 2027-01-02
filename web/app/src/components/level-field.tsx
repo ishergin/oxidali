@@ -9,6 +9,7 @@ export function LevelField({
   least,
   set,
   slider,
+  dirty,
   unit = lightShare(level),
 }: {
   label: string
@@ -16,6 +17,7 @@ export function LevelField({
   least: number
   set: (level: number) => void
   slider?: Ref<HTMLInputElement>
+  dirty?: boolean
   unit?: string
 }) {
   return (
@@ -31,7 +33,7 @@ export function LevelField({
         style={`--pct:${(level / LEVEL_MAX) * 100}%`}
         onInput={(e) => set(Number(e.currentTarget.value))}
       />
-      <Num label={`${label}, ${least} to ${LEVEL_MAX}`} value={level} min={least} max={LEVEL_MAX} change={set} />
+      <Num label={`${label}, ${least} to ${LEVEL_MAX}`} value={level} min={least} max={LEVEL_MAX} dirty={dirty} change={set} />
       <span class="unit">{unit}</span>
     </>
   )

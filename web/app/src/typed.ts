@@ -11,15 +11,26 @@ export interface NumberRange {
 
 export const LEVELS: NumberRange = { min: 0, max: LEVEL_MAX }
 export const SHORT_ADDRESSES: NumberRange = { min: 0, max: 63 }
+export const BYTES: NumberRange = { min: 0, max: 255 }
+export const KELVINS: NumberRange = { min: 1000, max: 20_000 }
+export const PORTS: NumberRange = { min: 1, max: 65_535 }
+export const SHARES: NumberRange = { min: 0, max: 1 }
 
 export type Typed<T> = { value: T } | { refusal: string }
 
-export function typedNumber(raw: string, { min, max }: NumberRange): Typed<number> {
+export function notTaken(raw: string, takes: string): { refusal: string } {
   const text = raw.trim()
-  if (text === '') return { refusal: `a number is needed: ${min} to ${max}` }
-  const value = Math.round(Number(text))
-  return value >= min && value <= max ? { value } : { refusal: `${text} is not taken: ${min} to ${max}` }
+  return { refusal: text === '' ? `a number is needed: ${takes}` : `${text} is not taken: ${takes}` }
 }
+
+const numberOf = (raw: string) => (raw.trim() === '' ? Number.NaN : Number(raw.trim().replace(',', '.').replace('−', '-')))
+
+const within = (raw: string, value: number, { min, max }: NumberRange): Typed<number> =>
+  value >= min && value <= max ? { value } : notTaken(raw, `${min} to ${max}`)
+
+export const typedNumber = (raw: string, range: NumberRange) => within(raw, Math.round(numberOf(raw)), range)
+
+export const typedDecimal = (raw: string, range: NumberRange) => within(raw, numberOf(raw), range)
 
 export const typedOptional = (raw: string, range: NumberRange): Typed<number | null> =>
   raw.trim() === '' ? { value: null } : typedNumber(raw, range)

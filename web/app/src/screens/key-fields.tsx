@@ -4,7 +4,7 @@ import type { ButtonStep, KeyStep, KeyTarget } from '../api/types'
 import { Num } from '../components/number-text'
 import { type Choice, optionCode, type OptionGroup } from '../components/options'
 import { Select } from '../components/select'
-import { LEVEL_MAX, lightShare, SCENE_COUNT } from '../format'
+import { LEVEL_MAX, SCENE_COUNT } from '../format'
 import { KELVIN, MAX_PAUSE_MS, MAX_STEPS, OWN_STEP_CHOICES, STEP_CHOICES, hexOf, rgbOf, withCommand } from './key-form'
 import { changesSettings, isRaw, withFrame } from './key-frames'
 import { type KeyNames, kelvinOf, mirekOf, placeName, targetName } from './key-view'
@@ -98,24 +98,6 @@ export function Places<T>({
           pick={(picked) => picked !== null && change([...values, picked])}
         />
       )}
-    </>
-  )
-}
-
-export function Level({ label, value, change }: { label: string; value: number; change: (level: number) => void }) {
-  return (
-    <>
-      <input
-        class="lvl"
-        type="range"
-        min="1"
-        max={LEVEL_MAX}
-        value={value}
-        aria-label={label}
-        onChange={(e) => change(Number(e.currentTarget.value))}
-      />
-      <Num label={`${label}, level`} value={value} min={1} max={LEVEL_MAX} change={change} />
-      <span class="unit">{lightShare(value)}</span>
     </>
   )
 }

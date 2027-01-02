@@ -4,7 +4,7 @@ import test from 'node:test'
 import type { DisplaySettings } from '../src/api/types.js'
 import { fieldPatch } from '../src/screens/field-edits.js'
 import {
-  screensaverSeconds,
+  typedScreensaver,
   withPageToggled,
 } from '../src/screens/display-settings.js'
 
@@ -16,19 +16,15 @@ const stored: DisplaySettings = {
   pages: ['summary'],
 }
 
-test('a typed screensaver time lands in the domain the server accepts', () => {
-  assert.equal(screensaverSeconds('-5', 300), 0)
-  assert.equal(screensaverSeconds('0', 300), 0)
-  assert.equal(screensaverSeconds('1', 300), 10)
-  assert.equal(screensaverSeconds('9', 300), 10)
-  assert.equal(screensaverSeconds('10', 300), 10)
-  assert.equal(screensaverSeconds('86400', 300), 86_400)
-  assert.equal(screensaverSeconds('86401', 300), 86_400)
+test('a screensaver time is taken only where the server takes it', () => {
+  assert.deepEqual(['0', '10', '86400'].map(typedScreensaver), [{ value: 0 }, { value: 10 }, { value: 86_400 }])
 })
 
-test('a screensaver time that is not a number keeps the one shown', () => {
-  assert.equal(screensaverSeconds('abc', 300), 300)
-  assert.equal(screensaverSeconds('', 60), 60)
+test('any other screensaver time is refused with what it takes, never moved to the nearest one', () => {
+  for (const raw of ['-5', '1', '9', '86401', 'abc']) {
+    assert.deepEqual(typedScreensaver(raw), { refusal: `${raw} is not taken: 0 for never, or 10 to 86400` }, raw)
+  }
+  assert.deepEqual(typedScreensaver(''), { refusal: 'a number is needed: 0 for never, or 10 to 86400' })
 })
 
 test('switching a page on places it in the order the panel shows them', () => {

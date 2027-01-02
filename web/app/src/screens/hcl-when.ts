@@ -1,5 +1,4 @@
 import type { ControllerTime, HclSchedule, HclSchedulePoint, HclTimeRef, Weekday } from '../api/types.js'
-import { clampInt } from '../format.js'
 
 export const MINUTES_PER_DAY = 1440
 const MINUTES_PER_HOUR = 60
@@ -17,11 +16,9 @@ export function hhmm(minutes: number): string {
   return `${two(Math.floor(m / MINUTES_PER_HOUR))}:${two(m % MINUTES_PER_HOUR)}`
 }
 
-export function parseHhmm(raw: string, fallback: number): number {
-  const m = raw.match(/^(\d{1,2}):?(\d{2})$/)
-  if (!m) return clampInt(raw, 0, MINUTES_PER_DAY - 1, fallback)
-  const minutes = Number(m[1]) * MINUTES_PER_HOUR + Number(m[2])
-  return minutes >= 0 && minutes < MINUTES_PER_DAY ? minutes : fallback
+export function minutesAt(time: string): number {
+  const [hours, minutes] = time.split(':').map(Number)
+  return hours * MINUTES_PER_HOUR + minutes
 }
 
 export function timeText({ time_ref, offset_minutes }: { time_ref: HclTimeRef; offset_minutes: number }): string {

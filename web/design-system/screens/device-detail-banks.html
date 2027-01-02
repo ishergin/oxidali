@@ -170,15 +170,16 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 .btn.sm { padding: 4px 9px; font-size: 11px; }
 .btn.ghost { border-color: var(--border); color: var(--text-muted); background: transparent; }
 .btn:disabled { opacity: .45; cursor: default; }
-.attr .v input { width: 64px; flex: none; padding: 4px 7px; background: var(--raised); color: var(--text);
-  border: 1px solid var(--border-strong); border-radius: var(--radius-sm); font-family: var(--mono);
-  font-size: 12px; text-align: right; }
-.attr .v input.dirty { border-color: var(--dirty); background: var(--dirty-soft); }
+input.num, input.txt { box-sizing: border-box; max-width: 100%; padding: 5px 8px; background: var(--raised); color: var(--text);
+  border: 1px solid var(--border-strong); border-radius: var(--radius-sm); font: 12px/16px var(--mono); }
+input.num { width: 64px; text-align: right; }
+input.txt { width: 200px; font-family: var(--font); }
+input.num:disabled, input.txt:disabled { color: var(--text-faint); background: transparent; border-color: var(--border); cursor: default; }
+.num.dirty, .txt.dirty { border-color: var(--dirty); background: var(--dirty-soft); }
+input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: color-mix(in srgb, var(--err) 55%, transparent); background: var(--err-soft); }
+.attr.text .v .txt { flex: 1; width: auto; min-width: 0; }
 /* A number the client cannot send as typed. Red, not the dirty hue: dirty
    means "will be written", this means "cannot be written as typed". */
-.attr .v input[aria-invalid="true"] { border-color: var(--err); background: var(--err-soft); }
-.attr .v input:disabled { color: var(--text-faint); cursor: default; }
-.attr.text .v input { flex: 1; width: auto; min-width: 0; text-align: left; }
 .err-box { margin: 12px 16px; padding: 8px 10px; border-radius: var(--radius-sm);
   background: var(--err-soft); border: 1px solid rgba(242,85,90,.3); font-size: 12px; }
 .hintbox { margin: 0 14px 14px; padding: 8px 10px; border-radius: var(--radius-sm);
@@ -306,23 +307,23 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
   <div class="grid">
     <div class="card" style="grid-column: span 2;">
       <header><h3>Luminaire data</h3><span class="btns"><button class="btn sm ghost">Discard</button><button class="btn sm">Write</button></span></header>
-      <div class="attr"><span class="k">Manufactured (year)</span><span class="v"><input value="23"><span class="unit"></span></span><span class="src readback"><span class="dot"></span>readback · 4 m</span></div>
-      <div class="attr"><span class="k">Manufactured (week)</span><span class="v"><input value=""><span class="unit"></span></span><span class="src readback"><span class="dot"></span>readback · 4 m</span></div>
-      <div class="attr"><span class="k">Nominal input power</span><span class="v"><input class="dirty" value="35"><span class="unit">W</span></span><span class="src readback"><span class="dot"></span>readback · 4 m</span></div>
-      <div class="attr"><span class="k">Power at minimum</span><span class="v"><input class="dirty" value="3"><span class="unit">W</span></span><span class="src readback"><span class="dot"></span>readback · 4 m</span></div>
-      <div class="attr"><span class="k">CRI</span><span class="v"><input value="81"><span class="unit"></span></span><span class="src readback"><span class="dot"></span>readback · 4 m</span></div>
-      <div class="attr"><span class="k">Light distribution type</span><span class="v"><input value="2"><span class="unit"></span></span><span class="src readback"><span class="dot"></span>readback · 4 m</span></div>
-      <div class="attr text"><span class="k">Luminaire identification</span><span class="src readback"><span class="dot"></span>readback · 4 m</span><span class="v"><input class="dirty" value="DALI2RUST BENCH LUMINAIRE 0002"></span></div>
-      <div class="attr text"><span class="k">Luminaire colour</span><span class="src readback"><span class="dot"></span>readback · 4 m</span><span class="v"><input value="warm white"></span></div>
+      <div class="attr"><span class="k">Manufactured (year)</span><span class="v"><input class="num" value="23"><span class="unit"></span></span><span class="src readback"><span class="dot"></span>readback · 4 m</span></div>
+      <div class="attr"><span class="k">Manufactured (week)</span><span class="v"><input class="num" value=""><span class="unit"></span></span><span class="src readback"><span class="dot"></span>readback · 4 m</span></div>
+      <div class="attr"><span class="k">Nominal input power</span><span class="v"><input class="num dirty" value="35"><span class="unit">W</span></span><span class="src readback"><span class="dot"></span>readback · 4 m</span></div>
+      <div class="attr"><span class="k">Power at minimum</span><span class="v"><input class="num dirty" value="3"><span class="unit">W</span></span><span class="src readback"><span class="dot"></span>readback · 4 m</span></div>
+      <div class="attr"><span class="k">CRI</span><span class="v"><input class="num" value="81"><span class="unit"></span></span><span class="src readback"><span class="dot"></span>readback · 4 m</span></div>
+      <div class="attr"><span class="k">Light distribution type</span><span class="v"><input class="num" value="2"><span class="unit"></span></span><span class="src readback"><span class="dot"></span>readback · 4 m</span></div>
+      <div class="attr text"><span class="k">Luminaire identification</span><span class="src readback"><span class="dot"></span>readback · 4 m</span><span class="v"><input class="txt dirty" value="DALI2RUST BENCH LUMINAIRE 0002"></span></div>
+      <div class="attr text"><span class="k">Luminaire colour</span><span class="src readback"><span class="dot"></span>readback · 4 m</span><span class="v"><input class="txt" value="warm white"></span></div>
     </div>
 
     <!-- A draft the client will not send: Write is disabled and each reason
          is one line under the rows. -->
     <div class="card" style="grid-column: span 2;">
       <header><h3>Luminaire data</h3><span class="btns"><button class="btn sm ghost">Discard</button><button class="btn sm" disabled>Write</button></span></header>
-      <div class="attr"><span class="k">Nominal minimum mains voltage</span><span class="v"><input class="dirty" aria-invalid="true" value="8,5"><span class="unit">V</span></span><span class="src readback"><span class="dot"></span>readback · 4 m</span></div>
-      <div class="attr text"><span class="k">Luminaire identification</span><span class="src readback"><span class="dot"></span>readback · 4 m</span><span class="v"><input class="dirty" value="DALI2RUST BENCH LUMINAIRE 0002"></span></div>
-      <div class="attr text"><span class="k">Luminaire colour</span><span class="src readback"><span class="dot"></span>readback · 4 m</span><span class="v"><input class="dirty" value="neutral white"></span></div>
+      <div class="attr"><span class="k">Nominal minimum mains voltage</span><span class="v"><input class="num dirty" aria-invalid="true" value="8,5"><span class="unit">V</span></span><span class="src readback"><span class="dot"></span>readback · 4 m</span></div>
+      <div class="attr text"><span class="k">Luminaire identification</span><span class="src readback"><span class="dot"></span>readback · 4 m</span><span class="v"><input class="txt dirty" value="DALI2RUST BENCH LUMINAIRE 0002"></span></div>
+      <div class="attr text"><span class="k">Luminaire colour</span><span class="src readback"><span class="dot"></span>readback · 4 m</span><span class="v"><input class="txt dirty" value="neutral white"></span></div>
       <p class="hint">A number here is whole, non-negative and decimal.</p>
       <p class="hint">One text field per write: the controller takes one per request.</p>
     </div>
@@ -341,9 +342,9 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
   <div class="grid">
     <div class="card" style="grid-column: span 2;">
       <header><h3>Luminaire data</h3><span class="btns"><button class="btn sm ghost" disabled>Discard</button><button class="btn sm" disabled>Writing…</button></span></header>
-      <div class="attr"><span class="k">Nominal input power</span><span class="v"><input class="dirty" value="35" disabled><span class="unit">W</span></span><span class="src readback"><span class="dot"></span>readback · 4 m</span></div>
-      <div class="attr"><span class="k">Power at minimum</span><span class="v"><input class="dirty" value="3" disabled><span class="unit">W</span></span><span class="src readback"><span class="dot"></span>readback · 4 m</span></div>
-      <div class="attr text"><span class="k">Luminaire identification</span><span class="src readback"><span class="dot"></span>readback · 4 m</span><span class="v"><input class="dirty" value="DALI2RUST BENCH LUMINAIRE 0002" disabled></span></div>
+      <div class="attr"><span class="k">Nominal input power</span><span class="v"><input class="num dirty" value="35" disabled><span class="unit">W</span></span><span class="src readback"><span class="dot"></span>readback · 4 m</span></div>
+      <div class="attr"><span class="k">Power at minimum</span><span class="v"><input class="num dirty" value="3" disabled><span class="unit">W</span></span><span class="src readback"><span class="dot"></span>readback · 4 m</span></div>
+      <div class="attr text"><span class="k">Luminaire identification</span><span class="src readback"><span class="dot"></span>readback · 4 m</span><span class="v"><input class="txt dirty" value="DALI2RUST BENCH LUMINAIRE 0002" disabled></span></div>
     </div>
   </div>
 
@@ -372,25 +373,25 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
   <div class="grid">
     <div class="card" style="grid-column: span 2;">
       <header><h3>Luminaire data</h3><span class="btns"><button class="btn sm ghost">Discard</button><button class="btn sm">Write</button></span></header>
-      <div class="attr"><span class="k">Nominal input power</span><span class="v"><input class="dirty" value="35"><span class="unit">W</span></span><span class="src readback"><span class="dot"></span>readback · 4 m</span></div>
+      <div class="attr"><span class="k">Nominal input power</span><span class="v"><input class="num dirty" value="35"><span class="unit">W</span></span><span class="src readback"><span class="dot"></span>readback · 4 m</span></div>
       <div class="err-box">409 conflict — bank1_not_read</div>
     </div>
 
     <div class="card" style="grid-column: span 2;">
       <header><h3>Luminaire data</h3><span class="btns"><button class="btn sm ghost">Discard</button><button class="btn sm">Write</button></span></header>
-      <div class="attr"><span class="k">Nominal input power</span><span class="v"><input class="dirty" value="35"><span class="unit">W</span></span><span class="src readback"><span class="dot"></span>readback · 4 m</span></div>
+      <div class="attr"><span class="k">Nominal input power</span><span class="v"><input class="num dirty" value="35"><span class="unit">W</span></span><span class="src readback"><span class="dot"></span>readback · 4 m</span></div>
       <div class="err-box">verify_failed — nominal_input_power_w</div>
     </div>
 
     <div class="card" style="grid-column: span 2;">
       <header><h3>Luminaire data</h3><span class="btns"><button class="btn sm ghost">Discard</button><button class="btn sm">Write</button></span></header>
-      <div class="attr"><span class="k">Nominal input power</span><span class="v"><input class="dirty" value="35"><span class="unit">W</span></span><span class="src readback"><span class="dot"></span>readback · 4 m</span></div>
+      <div class="attr"><span class="k">Nominal input power</span><span class="v"><input class="num dirty" value="35"><span class="unit">W</span></span><span class="src readback"><span class="dot"></span>readback · 4 m</span></div>
       <div class="err-box">verify_failed — the bank 1 lock byte did not read back as the write found it, and the fields may be held — read bank 1</div>
     </div>
 
     <div class="card" style="grid-column: span 2;">
       <header><h3>Luminaire data</h3><span class="btns"><button class="btn sm ghost">Discard</button><button class="btn sm">Write</button></span></header>
-      <div class="attr"><span class="k">Nominal input power</span><span class="v"><input class="dirty" value="35"><span class="unit">W</span></span><span class="src readback"><span class="dot"></span>readback · 4 m</span></div>
+      <div class="attr"><span class="k">Nominal input power</span><span class="v"><input class="num dirty" value="35"><span class="unit">W</span></span><span class="src readback"><span class="dot"></span>readback · 4 m</span></div>
       <div class="hintbox">Outcome not known. Read bank 1 to see what the gear holds.</div>
     </div>
   </div>

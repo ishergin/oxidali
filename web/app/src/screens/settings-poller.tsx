@@ -1,15 +1,15 @@
 import { api } from '../api/client'
 import type { AttributeGroup } from '../api/types'
-import { clampInt } from '../format'
 import { notifyPollerSettingsChanged } from '../observation'
 import { Loaded } from '../components/loaded'
 import { Notice } from '../components/notice'
-import { Card, EditableText, FieldRow, SelChip, Switch } from '../components/ui'
+import { NumberText } from '../components/number-text'
+import { Card, FieldRow, SelChip, Switch } from '../components/ui'
+import { typedNumber } from '../typed'
 import { SettingsActions, useFieldSettings } from './field-settings'
 import { POLLER_GROUPS, POLLER_GROUP_LABEL, withGroupToggled } from './poller-groups'
 
-const MIN_INTERVAL_MS = 200
-const MAX_INTERVAL_MS = 3_600_000
+const INTERVAL_MS = { min: 200, max: 3_600_000 }
 const GROUP_SELECTION = { key: 'attribute_groups_default', order: POLLER_GROUPS } as const
 
 const PRESETS: { ms: number; label: string }[] = [
@@ -78,7 +78,7 @@ export function SettingsPoller() {
           <Switch disabled={busy} on={s.button_watch} onToggle={() => edit({ button_watch: !s.button_watch })} />
         </FieldRow>
 
-        <FieldRow label="Interval" hint={`${MIN_INTERVAL_MS} ms … 1 h between cycles.`}>
+        <FieldRow label="Interval" hint={`${INTERVAL_MS.min} ms … 1 h between cycles.`}>
           <div class="presets">
             {PRESETS.map((p) => (
               <SelChip disabled={busy} key={p.ms} on={s.interval_ms === p.ms} onClick={() => edit({ interval_ms: p.ms })}>
@@ -86,16 +86,12 @@ export function SettingsPoller() {
               </SelChip>
             ))}
           </div>
-          <EditableText
+          <NumberText
+            label="Interval, ms"
             disabled={busy}
-            cls="num"
-            inputMode="numeric"
-            value={String(s.interval_ms)}
-            onCommit={(raw) =>
-              edit({
-                interval_ms: clampInt(raw, MIN_INTERVAL_MS, MAX_INTERVAL_MS, s.interval_ms),
-              })
-            }
+            value={s.interval_ms}
+            read={(raw) => typedNumber(raw, INTERVAL_MS)}
+            change={(interval_ms) => edit({ interval_ms })}
           />
           <span class="unit">ms</span>
         </FieldRow>

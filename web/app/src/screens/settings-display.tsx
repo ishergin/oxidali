@@ -1,13 +1,14 @@
 import { api } from '../api/client'
 import type { DisplayPage } from '../api/types'
 import { Loaded } from '../components/loaded'
-import { Card, EditableText, FieldRow, SelChip, Switch } from '../components/ui'
+import { NumberText } from '../components/number-text'
+import { Card, FieldRow, SelChip, Switch } from '../components/ui'
 import { hex2 } from '../format'
 import { SettingsActions, useFieldSettings } from './field-settings'
 import {
   DISPLAY_PAGES,
   SCREENSAVER_OFF_S,
-  screensaverSeconds,
+  typedScreensaver,
   withPageToggled,
 } from './display-settings'
 
@@ -126,14 +127,12 @@ export function SettingsDisplay() {
               </SelChip>
             ))}
           </div>
-          <EditableText
+          <NumberText
+            label="Screensaver, seconds"
             disabled={busy}
-            cls="num"
-            inputMode="numeric"
-            value={String(s.screensaver_timeout_s)}
-            onCommit={(raw) =>
-              edit({ screensaver_timeout_s: screensaverSeconds(raw, s.screensaver_timeout_s) })
-            }
+            value={s.screensaver_timeout_s}
+            read={typedScreensaver}
+            change={(screensaver_timeout_s) => edit({ screensaver_timeout_s })}
           />
           <span class="unit">s</span>
         </FieldRow>

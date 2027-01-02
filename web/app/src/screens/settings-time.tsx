@@ -171,7 +171,7 @@ function ClockCard({
         label="Zone"
         hint="POSIX TZ. The controller has no zone database, so the daylight-saving rule is part of the string. Stored in flash."
       >
-        <EditableText cls={zoneRefused ? 'txt err' : 'txt'} value={zone} onCommit={onZone} />
+        <EditableText cls="txt code" label="Zone" bad={zoneRefused} value={zone} onCommit={onZone} />
         {zoneRefused && (
           <p class="req">
             Refused (422): the controller takes a POSIX TZ string such as {ZONE_EXAMPLE}, not

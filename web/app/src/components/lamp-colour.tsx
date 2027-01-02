@@ -1,21 +1,20 @@
 import { useState } from 'preact/hooks'
 import type { CapabilityFlags, ColorTemperatureRange, RuntimeState, TargetStateRequest } from '../api/types'
-import { notify } from '../toast'
-import { CctSlider, RgbInputs, type RgbwafChannel } from './ui'
+import { type RgbwafChannel, RgbInputs } from './rgb-inputs'
+import { CctSlider } from './ui'
 
-const CHANNEL_MAX = 255
 const SIX: readonly RgbwafChannel[] = ['r', 'g', 'b', 'w', 'a', 'f']
 const THREE: readonly RgbwafChannel[] = ['r', 'g', 'b']
 
-function rgbShown(state: RuntimeState): Record<RgbwafChannel, string> {
+function rgbShown(state: RuntimeState): Record<RgbwafChannel, number> {
   const { rgb, waf } = state
   return {
-    r: String(rgb?.r ?? 0),
-    g: String(rgb?.g ?? 0),
-    b: String(rgb?.b ?? 0),
-    w: String(waf?.w ?? 0),
-    a: String(waf?.a ?? 0),
-    f: String(waf?.f ?? 0),
+    r: rgb?.r ?? 0,
+    g: rgb?.g ?? 0,
+    b: rgb?.b ?? 0,
+    w: waf?.w ?? 0,
+    a: waf?.a ?? 0,
+    f: waf?.f ?? 0,
   }
 }
 
@@ -41,18 +40,13 @@ export function LampColour({
   disabled?: boolean
   onTarget: (body: TargetStateRequest) => Promise<boolean>
 }) {
-  const [draft, setDraft] = useState<Record<RgbwafChannel, string> | null>(null)
+  const [draft, setDraft] = useState<Record<RgbwafChannel, number> | null>(null)
   const six = capabilities.rgbwaf
   const channels = six ? SIX : THREE
   const values = draft ?? rgbShown(state)
   const applyRgb = () => {
-    const numbers = channels.map((c) => Number(values[c]))
-    if (numbers.some((v) => !Number.isFinite(v) || v < 0 || v > CHANNEL_MAX)) {
-      notify('Set RGB', 'failed', 'components must be 0–255')
-      return
-    }
     setDraft(null)
-    void onTarget(rgbBody(six, numbers))
+    void onTarget(rgbBody(six, channels.map((c) => values[c])))
   }
   return (
     <>
@@ -69,11 +63,11 @@ export function LampColour({
       {capabilities.rgb && (
         <div class={block}>
           <RgbInputs
+            label="Colour"
             values={values}
             channels={channels}
-            compact={compact}
             disabled={disabled}
-            onInput={(c, raw) => setDraft({ ...values, [c]: raw })}
+            change={(channel, value) => setDraft({ ...values, [channel]: value })}
           />
           <button class={compact ? 'btn sm' : 'btn'} disabled={disabled} onClick={applyRgb}>
             Set

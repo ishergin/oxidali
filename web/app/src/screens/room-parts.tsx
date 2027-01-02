@@ -4,12 +4,12 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import { ApiError, controllerRole } from '../api/client'
 import type { Room, RoomList, RoomRowRead } from '../api/types'
 import { LevelField } from '../components/level-field'
-import { useTyped } from '../components/number-text'
+import { NumberText } from '../components/number-text'
 import { errorMessage } from '../toast'
 import { StandbyBanner, usePeerUrl } from './cluster-shared'
 import type { Lights } from './key-names'
 import { type KeyNames, targetName } from './key-view'
-import { type Column, DIAGNOSTICS, START_LEVEL, badgeOf, pauseOf, pauseText, refusal, refusedBy, rowNotes } from './rooms-view'
+import { type Column, DIAGNOSTICS, START_LEVEL, badgeOf, pauseText, refusal, refusedBy, rowNotes, typedPause } from './rooms-view'
 
 export const useStandby = () => controllerRole.value === 'standby'
 
@@ -64,14 +64,14 @@ export function LevelCell({
   }
   return (
     <fieldset
-      class={`roomlvl${draft ? ' draft' : ''}`}
+      class="roomlvl"
       disabled={disabled}
       onFocusIn={() => take(true)}
       onFocusOut={(e) => {
         if (!e.currentTarget.contains(e.relatedTarget as Node | null)) take(false)
       }}
     >
-      <LevelField label={label} level={level} least={0} set={set} slider={slider} unit={value === null ? 'off' : undefined} />
+      <LevelField label={label} level={level} least={0} set={set} slider={slider} dirty={draft} unit={value === null ? 'off' : undefined} />
     </fieldset>
   )
 }
@@ -104,18 +104,16 @@ export function LightName({ row, rooms, lights }: { row: RoomRowRead; rooms: rea
 }
 
 export function Pause({ label, value, placeholder, disabled, change }: { label: string; value: number | null; placeholder?: string; disabled?: boolean; change: (ms: number | null) => void }) {
-  const typed = useTyped(pauseText(value), (raw) => {
-    const ms = pauseOf(raw)
-    if (ms !== undefined) change(ms)
-  })
   return (
-    <input
-      class="num"
+    <NumberText
+      label={label}
+      value={value}
+      text={pauseText(value)}
+      read={typedPause}
       inputMode="decimal"
-      aria-label={label}
       placeholder={placeholder}
       disabled={disabled}
-      {...typed}
+      change={change}
     />
   )
 }

@@ -9,6 +9,7 @@ import {
   nameProblem,
   nothingAtNight,
   pauseOf,
+  typedPause,
   pauseText,
   refusal,
   refusedBy,
@@ -187,4 +188,11 @@ test('the order in which the rooms taken along were picked is no change', () => 
   const by = (takes_along: number[]) => ({ ...room(1, 'Hall', [row(lamp(1))]), night: { begins: 'by_itself' as const, key: null, hours: null, dark_minutes: null, takes_along } })
   assert.equal(withEdit(new Map(), by([2, 3]), by([3, 2])).size, 0)
   assert.equal(withEdit(new Map(), by([2, 3]), by([3])).size, 1)
+})
+
+test('a pause out of its range is refused with the range', () => {
+  assert.deepEqual(typedPause('0,5'), { value: 500 })
+  assert.deepEqual(typedPause(''), { value: null })
+  assert.deepEqual(typedPause('61'), { refusal: '61 is not taken: 0 to 60 s' })
+  assert.deepEqual(typedPause('soon'), { refusal: 'soon is not taken: 0 to 60 s' })
 })
