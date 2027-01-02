@@ -41,7 +41,6 @@ class Anchors(unittest.TestCase):
         self.assertEqual(link_errors("# Here\n\n[a](#here)"), [])
         self.assertEqual(len(link_errors("# Here\n\n[a](#there)")), 1)
 
-
     def test_a_dead_anchor_is_seen_in_every_form_of_a_link(self):
         for link in ('[a](target.md#gone "why")', "[a\nb](target.md#gone)", "[a]: target.md#gone"):
             self.assertEqual(len(link_errors(link)), 1, link)
@@ -49,6 +48,9 @@ class Anchors(unittest.TestCase):
 
     def test_a_link_shown_as_code_is_no_link(self):
         self.assertEqual(link_errors("write `[a](gone.md)`"), [])
+
+    def test_a_link_between_two_code_spans_is_checked(self):
+        self.assertEqual(len(link_errors("`one` [a](gone.md) and `two`")), 1)
 
 
 class CitedTests(unittest.TestCase):

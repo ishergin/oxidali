@@ -11,7 +11,7 @@ CAPS_FILE = ROOT / "scripts" / "doc_size_caps.txt"
 DEFAULT_CAP_KB = 40
 SHINGLE_WORDS = 40
 LINK = re.compile(r"(?:\[[^\]]*\]\(\s*|^\[[^\]]+\]:\s+)([^)\s]+)", re.M)
-SHOWN_LINK = re.compile(r"`[^`\n]*\]\([^`\n]*`")
+CODE_SPAN = re.compile(r"`[^`\n]*`")
 HEADING = re.compile(r"^#{1,6}\s+(.+?)[\s#]*$")
 BACKTICKED = re.compile(r"`([^`]+)`")
 TEST_NAME = re.compile(r"\b[a-z][a-z0-9]*(?:_[a-z0-9]+){4,}\b")
@@ -78,7 +78,7 @@ def link_problem(rel, target):
 def links_of(text):
     lines = [""] * len(text.splitlines())
     for number, line in prose_lines(text):
-        lines[number - 1] = SHOWN_LINK.sub("", line)
+        lines[number - 1] = CODE_SPAN.sub(lambda span: "" if "](" in span.group() else span.group(), line)
     prose = "\n".join(lines)
     for m in LINK.finditer(prose):
         yield prose.count("\n", 0, m.start(1)) + 1, m.group(1)
