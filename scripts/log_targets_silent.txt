@@ -1,0 +1,9 @@
+# Modules whose info lines stay off the serial log: `<target> <reason>`. Everything else that logs at
+# info is in PROJECT_LOG_TARGETS of the firmware (scripts/verify_log_targets.py).
+dali2rust_dali_runtime::runtime::controller::retry a line per query that met a foreign frame; counted in the statistics
+dali2rust_dali_runtime::runtime::dali_worker::memory_bank a line per bank read that ends early, on every read of such gear; counted in the statistics
+dali2rust_dali_runtime::runtime::executor::attributes::common_102 a line per doubtful answer, on every read of such gear
+dali2rust_dali_runtime::runtime::executor::attributes::extended a line per doubtful answer, on every read of such gear
+dali2rust_dali_runtime::runtime::executor::helpers a line per contended read that is confirmed again
+dali2rust_poller_runtime::runtime::button_watch two lines per operation that takes the bus
+dali2rust_registry_runtime::runtime::registry::persistence a line per stored slice in one burst at boot, as many as the log queue holds; a slice that does not load warns

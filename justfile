@@ -108,6 +108,7 @@ verify:
     python3 scripts/verify_comments.py
     python3 scripts/verify_imports_at_module_level.py
     python3 scripts/verify_spawn_sites.py
+    python3 scripts/verify_log_targets.py
     bash scripts/verify_web_assets.sh
     python3 scripts/verify_web_classes_styled.py
     python3 scripts/verify_design_vocabulary.py
