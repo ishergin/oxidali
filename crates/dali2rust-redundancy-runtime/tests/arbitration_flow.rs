@@ -1,7 +1,7 @@
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
 
-use dali2rust_bus::{BusChannel, BusConfig, BusFrame, BusHost, BusId, PublishResult};
+use dali2rust_bus::{BusChannel, BusConfig, BusFrame, BusHost, BusId, BusSubscriberRx, PublishResult};
 use dali2rust_contracts::msg::{
     BusCommandPayload, BusEventPayload, Dali103ArbitrationProbedEvent, DaliSettingsUpdateCommand, ProbeAudience,
 };
@@ -580,19 +580,81 @@ fn a_stand_down_the_registry_is_slow_to_apply_is_counted_once() {
     assert_eq!(rig.deps.counters.stand_downs.load(Ordering::Relaxed), 1);
 }
 
+fn rig_that_hears_the_roles() -> (Rig, BusSubscriberRx) {
+    let mut rig = rig(true);
+    let roles;
+    (rig._host, rig.deps.publisher, (rig.cmd_rx, roles)) = BusHost::spawn(BusConfig::default(), |reg| {
+        (reg.subscribe_commands(64, WATCHED), reg.subscribe_events(64, &["RedundancyTransitionEvent"]))
+    });
+    (rig, roles)
+}
+
+fn next_role(roles: &BusSubscriberRx) -> bool {
+    match roles.recv_timeout(std::time::Duration::from_secs(2)).expect("a role") {
+        BusFrame::Event(ev) => match &ev.payload {
+            BusEventPayload::RedundancyTransitionEvent(moved) => moved.now_active,
+            other => panic!("not a role: {other:?}"),
+        },
+        other => panic!("not an event: {other:?}"),
+    }
+}
+
 #[test]
-fn a_role_the_registry_never_shows_is_given_up_and_asked_for_again() {
-    let rig = rig(true);
+fn a_takeover_the_registry_never_shows_is_taken_back_and_the_next_silence_asks_again() {
+    let (rig, roles) = rig_that_hears_the_roles();
     let mut state = takes_the_bus_at_1_500(&rig);
     run_turn(&mut state, &rig.deps, 1_500 + ROLE_SHOWS_WITHIN_MS - 1);
     assert_eq!(state.state(), ArbitrationState::Active);
     run_turn(&mut state, &rig.deps, 1_500 + ROLE_SHOWS_WITHIN_MS);
-    assert_eq!(state.state(), ArbitrationState::PASSIVE, "the registry is what counts");
-    for now_ms in [4_000, 4_250] {
-        state.note_verdict(false);
-        run_turn(&mut state, &rig.deps, now_ms);
-    }
-    assert_eq!(rig.deps.counters.takeovers.load(Ordering::Relaxed), 2);
+    let before = ArbitrationState::Passive { missed: 1, first_miss_ms: 1_250 + ROLE_SHOWS_WITHIN_MS };
+    assert_eq!(state.state(), before, "the silence that was counted still counts");
+    assert_eq!(reasons(&rig), [(TransitionReason::Boot.code(), false)], "the role never moved");
+    state.note_verdict(false);
+    run_turn(&mut state, &rig.deps, 3_750);
+    registry_shows(&rig, true);
+    run_turn(&mut state, &rig.deps, 4_000);
+    assert_eq!(last_reason(&rig), Some((TransitionReason::PeerSilent.code(), true)));
+    let rows = rig.deps.transitions.lock().expect("transitions");
+    assert_eq!((rows.len(), rows[1].missed_probes), (2, 2));
+    assert_eq!([(); 4].map(|()| next_role(&roles)), [false, true, false, true], "the rules hear the takeover that is real");
+}
+
+#[test]
+fn a_silence_that_comes_as_the_time_ends_asks_at_once_and_counts_every_silence() {
+    let rig = rig(true);
+    let mut state = takes_the_bus_at_1_500(&rig);
+    state.note_verdict(false);
+    let again = run_turn(&mut state, &rig.deps, 1_500 + ROLE_SHOWS_WITHIN_MS);
+    assert_eq!(again, ArbitrationAction::Claim(TransitionReason::PeerSilent));
+    assert_eq!(rig.deps.transitions.lock().expect("transitions").last().expect("a row").missed_probes, 2);
+}
+
+#[test]
+fn a_peer_that_answered_while_the_takeover_was_asked_for_is_not_taken_over_by_one_silence() {
+    let rig = rig(true);
+    let mut state = takes_the_bus_at_1_500(&rig);
+    state.note_verdict(true);
+    run_turn(&mut state, &rig.deps, 1_750);
+    run_turn(&mut state, &rig.deps, 1_500 + ROLE_SHOWS_WITHIN_MS);
+    assert_eq!(state.state(), ArbitrationState::PASSIVE);
+    state.note_verdict(false);
+    assert_eq!(run_turn(&mut state, &rig.deps, 3_750), ArbitrationAction::Probe);
+}
+
+#[test]
+fn a_stand_down_the_registry_never_shows_is_taken_back_and_the_next_answer_asks_again() {
+    let rig = rig(true);
+    rig.settings.active.store(true, Ordering::Relaxed);
+    let mut state = WorkerStateHandle::new();
+    run_turn(&mut state, &rig.deps, 1_000);
+    state.note_verdict(true);
+    run_turn(&mut state, &rig.deps, 1_250);
+    run_turn(&mut state, &rig.deps, 1_250 + ROLE_SHOWS_WITHIN_MS);
+    assert_eq!(state.state(), ArbitrationState::Active);
+    assert_eq!(reasons(&rig), [(TransitionReason::Boot.code(), true)]);
+    state.note_verdict(true);
+    let again = run_turn(&mut state, &rig.deps, 3_500);
+    assert_eq!(again, ArbitrationAction::StandDown(TransitionReason::PeerAnswered));
 }
 
 #[test]
@@ -604,6 +666,8 @@ fn a_role_asked_for_does_not_outlive_the_arbitration_that_asked() {
         rig.settings.enabled.store(enabled, Ordering::Relaxed);
         rig.settings.standby.store(standby, Ordering::Relaxed);
         assert_eq!(run_turn(&mut state, &rig.deps, 1_750), ArbitrationAction::Idle);
+        let manual = (TransitionReason::Manual.code(), false);
+        assert!(!reasons(&rig).contains(&manual), "nobody moved the role: {enabled} {standby}");
         assert!(drain_empty(&rig), "only an enabled standby probes: {enabled} {standby}");
     }
 }

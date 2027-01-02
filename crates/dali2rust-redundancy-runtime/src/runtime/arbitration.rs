@@ -26,6 +26,14 @@ pub enum ArbitrationState {
 
 impl ArbitrationState {
     pub const PASSIVE: Self = Self::Passive { missed: 0, first_miss_ms: 0 };
+
+    #[must_use]
+    pub const fn missed(self) -> u8 {
+        match self {
+            Self::Passive { missed, .. } => missed,
+            _ => 0,
+        }
+    }
 }
 
 pub const MISS_STREAK_WINDOW_INTERVALS: u32 = 2;
@@ -35,18 +43,41 @@ pub const ROLE_SHOWS_WITHIN_MS: u32 = 2_000;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct AskedRole {
     active: bool,
-    until_ms: u32,
+    asked_ms: u32,
+    before: ArbitrationState,
 }
 
 impl AskedRole {
     #[must_use]
-    pub const fn at(now_ms: u32, active: bool) -> Self {
-        Self { active, until_ms: now_ms.wrapping_add(ROLE_SHOWS_WITHIN_MS) }
+    pub const fn at(now_ms: u32, active: bool, before: ArbitrationState) -> Self {
+        Self { active, asked_ms: now_ms, before }
+    }
+
+    #[must_use]
+    pub const fn is_shown(self, application_active: bool) -> bool {
+        application_active == self.active
     }
 
     #[must_use]
     pub const fn stands(self, now_ms: u32, application_active: bool) -> bool {
-        application_active != self.active && (self.until_ms.wrapping_sub(now_ms) as i32) > 0
+        !self.is_shown(application_active) && now_ms.wrapping_sub(self.asked_ms) < ROLE_SHOWS_WITHIN_MS
+    }
+
+    pub fn hears(&mut self, verdict: Option<bool>) {
+        if verdict == Some(true) && self.before != ArbitrationState::Active {
+            self.before = ArbitrationState::PASSIVE;
+        }
+    }
+
+    #[must_use]
+    pub const fn taken_back(self, now_ms: u32) -> ArbitrationState {
+        match self.before {
+            ArbitrationState::Passive { missed: missed @ 1.., first_miss_ms } => {
+                let stood_ms = now_ms.wrapping_sub(self.asked_ms);
+                ArbitrationState::Passive { missed, first_miss_ms: first_miss_ms.wrapping_add(stood_ms) }
+            }
+            before => before,
+        }
     }
 }
 
@@ -307,7 +338,7 @@ mod tests {
     #[test]
     fn a_role_asked_for_stands_until_the_registry_shows_it_or_its_time_is_over() {
         for (asked_ms, active) in [(1_000, true), (u32::MAX - 100, false)] {
-            let asked = AskedRole::at(asked_ms, active);
+            let asked = AskedRole::at(asked_ms, active, ArbitrationState::PASSIVE);
             let last_ms = asked_ms.wrapping_add(ROLE_SHOWS_WITHIN_MS - 1);
             assert!(asked.stands(asked_ms, !active) && asked.stands(last_ms, !active));
             assert!(!asked.stands(asked_ms, active), "the registry shows it");

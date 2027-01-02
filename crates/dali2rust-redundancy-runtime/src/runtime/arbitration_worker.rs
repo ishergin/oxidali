@@ -65,10 +65,9 @@ pub struct ArbitrationWorkerDeps {
 
 struct WorkerState {
     fsm: ArbitrationState,
-    asked: Option<AskedRole>,
+    asked: Option<(AskedRole, RecordedTransition)>,
     verdict: Option<bool>,
     last_peer_answer_ms: u32,
-    missed: u8,
     last_probe_ms: Option<u32>,
     probe_pending: bool,
     handover_sent: bool,
@@ -81,7 +80,6 @@ impl WorkerState {
             asked: None,
             verdict: None,
             last_peer_answer_ms: 0,
-            missed: 0,
             last_probe_ms: None,
             probe_pending: false,
             handover_sent: false,
@@ -100,13 +98,35 @@ pub fn run_turn(state: &mut WorkerStateHandle, deps: &ArbitrationWorkerDeps, now
     if verdict == Some(true) {
         state.0.last_peer_answer_ms = now_ms;
     }
-    if settings.enabled && state.0.asked.is_some_and(|asked| asked.stands(now_ms, active)) {
+    if waits_for_its_role(state, deps, now_ms, verdict, settings.enabled, active) {
         let action = if settings.standby_role { ArbitrationAction::Probe } else { ArbitrationAction::Idle };
         act(state, deps, now_ms, action, settings.probe_interval_ms);
         return action;
     }
-    state.0.asked = None;
     decide(state, deps, now_ms, settings, (active, moved_by), verdict)
+}
+
+fn waits_for_its_role(
+    state: &mut WorkerStateHandle,
+    deps: &ArbitrationWorkerDeps,
+    now_ms: u32,
+    verdict: Option<bool>,
+    enabled: bool,
+    active: bool,
+) -> bool {
+    let Some((mut asked, row)) = state.0.asked.take() else {
+        return false;
+    };
+    asked.hears(verdict);
+    if enabled && asked.stands(now_ms, active) {
+        state.0.asked = Some((asked, row));
+        return true;
+    }
+    if !asked.is_shown(active) {
+        state.0.fsm = asked.taken_back(now_ms);
+        take_back_transition(deps, now_ms, row);
+    }
+    false
 }
 
 fn decide(
@@ -119,15 +139,9 @@ fn decide(
 ) -> ArbitrationAction {
     let probe_interval_ms = settings.probe_interval_ms;
     let (next, action) = arbitration_step(state.0.fsm, now_ms, settings, active, verdict);
-    state.0.missed = match (next, action) {
-        (_, ArbitrationAction::Claim(_)) => state.0.missed.saturating_add(1),
-        (ArbitrationState::Passive { missed, .. }, _) => missed,
-        _ => 0,
-    };
-    act(state, deps, now_ms, action, probe_interval_ms);
     let prev = state.0.fsm;
+    act(state, deps, now_ms, action, probe_interval_ms);
     if action.asks_for_a_role() {
-        state.0.missed = 0;
         state.0.fsm = if state.0.asked.is_some() { next } else { prev };
     } else {
         state.0.fsm = next;
@@ -262,15 +276,16 @@ fn set_role(
         deps.counters.role_publish_failed.fetch_add(1, Ordering::Relaxed);
         return;
     }
-    state.0.asked = Some(AskedRole::at(detected_at_ms, active));
+    let before = state.0.fsm;
     let record = RecordedTransition {
         now_active: active,
         reason: reason.code(),
         detected_at_ms,
         completed_at_ms: dali2rust_platform::liveness::monotonic_ms(),
         last_peer_answer_ms: state.0.last_peer_answer_ms,
-        missed_probes: state.0.missed,
+        missed_probes: if active { before.missed().saturating_add(1) } else { 0 },
     };
+    state.0.asked = Some((AskedRole::at(detected_at_ms, active, before), record));
     push_transition(&deps.transitions, record);
     publish_transition(deps, record);
 }
@@ -302,6 +317,14 @@ fn push_transition(log: &SharedTransitionLog, record: RecordedTransition) {
         rows.remove(0);
     }
     rows.push(record);
+}
+
+fn take_back_transition(deps: &ArbitrationWorkerDeps, now_ms: u32, row: RecordedTransition) {
+    if let Ok(mut rows) = deps.transitions.lock() {
+        rows.retain(|kept| *kept != row);
+    }
+    let back = RecordedTransition { now_active: !row.now_active, detected_at_ms: now_ms, completed_at_ms: now_ms, ..row };
+    publish_transition(deps, back);
 }
 
 fn publish_transition(deps: &ArbitrationWorkerDeps, record: RecordedTransition) {
