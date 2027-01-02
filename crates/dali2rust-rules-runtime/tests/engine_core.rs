@@ -1366,6 +1366,33 @@ fn an_alternating_hold_turns_at_each_start_and_keeps_its_way_while_it_repeats() 
 }
 
 #[test]
+fn an_alternating_hold_goes_one_way_over_a_pause_and_a_question() {
+    let asked = dali2rust_rules_model::LampRef { adapter_id: 0, id: 5 };
+    let unread = |now_ms| with_lamp(world(now_ms), asked, false, 0).with_view(|view| view.lamps[0].power_known = false);
+    for (rest, asks) in [
+        ("wait 300ms group(2).dim_alternate()", 0),
+        ("after 300ms do { group(2).dim_alternate() }", 0),
+        ("lamp(5).toggle() group(2).dim_alternate()", 1),
+    ] {
+        let src = format!("rule \"hold\" {{ when input(dev=3, inst=0) is long_press_start do group(1).dim_alternate() {rest} }}");
+        let mut eng = engine(&src, 0);
+        let mut ways = |at: u64| -> Vec<LightVerb> {
+            let mut out = eng.handle(held(InputEventKind::LongPressStart, 0x009), &unread(at));
+            assert_eq!(eng.take_asks().len(), asks, "{rest}");
+            out.extend(eng.handle(EngineInput::Tick, &unread(at + 400)));
+            let verbs = out.iter().flat_map(|outcome| &outcome.effects).filter_map(|effect| match effect {
+                Effect::Light { verb, target: LightTarget::Group(_), .. } => Some(*verb),
+                _ => None,
+            });
+            verbs.collect()
+        };
+        for (way, at) in [(LightVerb::DimUp, 1_000), (LightVerb::DimDown, 2_000), (LightVerb::DimUp, 3_000)] {
+            assert_eq!(ways(at), vec![way; 2], "{rest}: the hold at {at}");
+        }
+    }
+}
+
+#[test]
 fn an_alternating_hold_lights_a_dark_lamp_and_then_brightens_it() {
     let lamp = resolver().resolve_lamp("коридор")[0];
     let src = HOLD_TWO_GROUPS.replace("group(1)", "lamp(\"коридор\")").replace("     group(2).dim_alternate()\n", "");

@@ -1,6 +1,6 @@
 use super::activate::wake;
 use super::counters::bump;
-use super::exec::{run, ExecEnv, Job};
+use super::exec::{run, ExecEnv};
 use super::hearing::{sun_is_missed, Occasion};
 use super::outcome::ActivationOutcome;
 use super::wheel::reads_the_clock;
@@ -18,8 +18,7 @@ pub(super) fn resume_continuations(env: &mut ExecEnv<'_>, out: &mut Vec<Activati
     env.vol.wheel.serve_continuations(env.world.now_ms);
     while let Some(held) = env.vol.wheel.take_due_continuation() {
         bump(&mut env.counters.continuations_fired);
-        let job = Job::resumed(held, env);
-        out.extend(run(env, job));
+        out.extend(run(env, held));
     }
 }
 

@@ -12,6 +12,7 @@ mod group_read;
 mod hearing;
 mod indicator;
 mod input;
+mod job;
 mod knob;
 mod night;
 mod outcome;

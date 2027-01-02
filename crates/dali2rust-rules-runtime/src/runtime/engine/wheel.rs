@@ -3,9 +3,9 @@ use dali2rust_platform::small_sort::insertion_sort_by;
 use dali2rust_rules_model::{is_reserved_name, LightTarget, Rule, Trigger};
 
 use super::ask::NEWS_WITHIN_MS;
-use super::cause::{Asked, Cause};
+use super::cause::Asked;
 use super::hearing::Minutes;
-use super::steps::FlatStep;
+use super::job::Job;
 use super::world::{WallTime, WorldSnapshot};
 
 pub const MAX_PENDING_CONTINUATIONS: usize = 32;
@@ -22,20 +22,11 @@ pub(crate) struct NamedTimer {
     pub due_ms: u64,
 }
 
-#[derive(Debug, Clone)]
-pub(crate) struct Continuation {
-    pub rule: String,
-    pub cause: Cause,
-    pub budget_left: u32,
-    pub steps: Vec<FlatStep>,
-    pub overtaken: bool,
-}
-
 #[derive(Debug)]
 struct Pending {
     seq: u64,
     due_ms: u64,
-    held: Continuation,
+    held: Job,
 }
 
 impl Pending {
@@ -124,7 +115,7 @@ impl Wheel {
         self.pending.iter().filter(of_a_kind).filter(stays).count() < MAX_PENDING_CONTINUATIONS
     }
 
-    pub fn suspend(&mut self, held: Continuation, due_ms: u64) {
+    pub fn suspend(&mut self, held: Job, due_ms: u64) {
         self.seq = self.seq.wrapping_add(1);
         self.pending.push(Pending { seq: self.seq, due_ms, held });
     }
@@ -149,7 +140,7 @@ impl Wheel {
         let one_of = |rule: &str, asked: &Asked| asked.rows().any(|(target, _)| touched(rule, &target));
         self.resume_first_asked(&one_of, now_ms, &mut |held| {
             held.cause.ctx.asked = None;
-            skip_first(&mut held.steps);
+            held.skip_step();
         });
     }
 
@@ -157,7 +148,7 @@ impl Wheel {
         &mut self,
         is_meant: &dyn Fn(&str, &Asked) -> bool,
         at_ms: u64,
-        settle: &mut dyn FnMut(&mut Continuation),
+        settle: &mut dyn FnMut(&mut Job),
     ) {
         let since = |pending: &Pending| pending.asked().filter(|asked| is_meant(&pending.held.rule, asked)).map(|asked| asked.since_ms);
         let Some(earliest) = self.pending.iter().filter_map(since).min() else {
@@ -175,7 +166,7 @@ impl Wheel {
         self.serving_ms = Some(now_ms);
     }
 
-    pub fn take_due_continuation(&mut self) -> Option<Continuation> {
+    pub fn take_due_continuation(&mut self) -> Option<Job> {
         let now_ms = self.serving_ms?;
         let due = self.pending.iter().enumerate().filter(|(_, pending)| pending.due_ms <= now_ms);
         let Some((at, _)) = due.min_by_key(|(_, pending)| (pending.due_ms, pending.seq)) else {
@@ -273,15 +264,6 @@ impl Wheel {
         let poll = reads_the_clock(rules).then(|| now_ms.saturating_add(WALL_POLL_MS));
         self.deadlines().chain(poll).min()
     }
-}
-
-fn skip_first(steps: &mut Vec<FlatStep>) {
-    let with_it = match steps.first() {
-        Some(FlatStep::Branch { then_len, else_len, .. }) => 1 + then_len + else_len,
-        Some(_) => 1,
-        None => 0,
-    };
-    steps.drain(..with_it.min(steps.len()));
 }
 
 fn minute_of_the_week(wall: &WallTime) -> u32 {
