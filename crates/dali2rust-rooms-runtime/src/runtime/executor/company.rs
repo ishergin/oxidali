@@ -1,5 +1,3 @@
-use std::collections::VecDeque;
-
 use dali2rust_contracts::msg::{PowerState, RuntimeSource, RuntimeStateChangedEvent};
 use dali2rust_domain::rooms::together::{Company, Look, MovedBy, Order};
 use dali2rust_domain::rooms::{LampSet, RoomLamps, RoomLight, RoomTarget, RoomsReadPort, TimedCommand, WHOLE_HOUSE};
@@ -15,7 +13,6 @@ const LOOKS_NO_SOONER_MS: u64 = 100;
 #[derive(Default)]
 pub(super) struct Shared {
     pub(super) company: Company,
-    steps: VecDeque<(RoomTarget, Step)>,
     looked_at_ms: u64,
     is_due: bool,
     is_away: bool,
@@ -26,33 +23,22 @@ impl Shared {
         self.is_due = true;
     }
 
-    pub(super) fn stops(&mut self) {
-        self.steps.clear();
-    }
-
-    pub(super) fn has_steps(&self) -> bool {
-        !self.steps.is_empty()
-    }
-
-    pub(super) fn next_step(&mut self) -> Option<Step> {
-        self.steps.pop_front().map(|(_, step)| step)
-    }
-
     pub(super) fn next_look_at_ms(&self) -> Option<u64> {
         let after_ms = if self.is_due { LOOKS_NO_SOONER_MS } else { LOOKS_EVERY_MS };
         (!self.company.is_empty()).then_some(self.looked_at_ms + after_ms)
-    }
-
-    fn drops_what_nobody_asks_for(&mut self) {
-        let company = &self.company;
-        self.steps.retain(|(row, step)| step.level.is_none() || company.is_asked_for(step.room, *row));
     }
 }
 
 impl Executor {
     pub(super) fn follow_the_company(&mut self) {
         self.shared.company.follow(&self.store.rooms_table().rooms);
+        self.light_only_what_the_company_asks_for();
         self.shared.looks_soon();
+    }
+
+    fn light_only_what_the_company_asks_for(&mut self) {
+        let company = &self.shared.company;
+        self.passes.light_only_what_others_ask_for(|room, row| company.is_asked_for(room, row));
     }
 
     pub(super) fn light_its_room_leads(&self, room: u8) -> Option<RoomLight> {
@@ -100,7 +86,7 @@ impl Executor {
             self.keeper.forgets_what_neighbours_lit(&lamps.lit_by(command.target));
         }
         let step = |command: &TimedCommand| Step { room, target: command.target, level: command.level, cause: None };
-        self.shared.steps.extend(commands.iter().map(|command| (row, step(command))));
+        self.passes.join(row, commands.iter().map(step));
     }
 
     pub(super) fn the_company_hears(&mut self, event: &RuntimeStateChangedEvent) {
@@ -138,7 +124,7 @@ impl Executor {
                 company.wants_no_more(seen.room, MovedBy::Hand, seen.now_ms);
             }
         }
-        self.shared.drops_what_nobody_asks_for();
+        self.light_only_what_the_company_asks_for();
     }
 
     pub(super) fn the_company_sees_a_master(&mut self, way: Way, lit: &[RoomTarget], seen: &Seen) {
@@ -149,7 +135,7 @@ impl Executor {
         company.is_moved_by(seen.room, MovedBy::Hand);
         company.is_put_out_by_a_master(seen.room, seen.now_ms);
         company.wants_no_more(seen.room, MovedBy::Hand, seen.now_ms);
-        self.shared.drops_what_nobody_asks_for();
+        self.light_only_what_the_company_asks_for();
     }
 
     pub(super) fn the_company_sees_the_sensors(&mut self, lit: &[RoomTarget], seen: &Seen) {
@@ -167,7 +153,7 @@ impl Executor {
             self.shared.company.is_moved_by(one.id, MovedBy::GoodNight);
             self.shared.company.wants_no_more(one.id, MovedBy::GoodNight, now_ms);
         }
-        self.shared.drops_what_nobody_asks_for();
+        self.light_only_what_the_company_asks_for();
     }
 
     pub(super) fn the_company_was_not_told(&mut self, lamps: &LampSet) {

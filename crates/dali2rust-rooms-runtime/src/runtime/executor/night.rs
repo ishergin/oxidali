@@ -10,7 +10,7 @@ use dali2rust_domain::rooms::night::{Begun, Night, NightCause, NightPlan, NightR
 use dali2rust_domain::rooms::{Column, LampSet, RoomLamp, RoomLight, RoomsReadPort, Sight, WHOLE_HOUSE};
 use dali2rust_platform::wall_clock::{local_minute, WallClock};
 
-use super::super::passes::Way;
+use super::super::passes::{Walk, Way};
 use super::{Executor, Seen};
 
 const TICK_MS: u64 = 1_000;
@@ -333,7 +333,7 @@ impl Executor {
         self.leave_the_rooms_to_the_night(led, &lights);
         for (room, light) in lights.iter().filter(|(room, _)| led == WHOLE_HOUSE || led == *room) {
             self.holds.put_aside(*room);
-            self.passes.begin(*room, (Way::OffInAnyCase, None), light.turned_off_for_the_night(&sight), now_ms);
+            self.passes.begin(*room, Walk::of(Way::OffInAnyCase, None), light.turned_off_for_the_night(&sight), now_ms);
         }
         self.a_good_night_moved(led, now_ms);
         self.the_company_goes_dark(led, now_ms);

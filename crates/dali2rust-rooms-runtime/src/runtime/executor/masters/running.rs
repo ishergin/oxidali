@@ -3,13 +3,12 @@ use std::collections::VecDeque;
 use dali2rust_contracts::rules_chain_depth;
 use dali2rust_domain::rooms::masters::{Act, AsItWas, Due, MasterPass, Place, Stage, Stages, Was};
 use dali2rust_domain::rooms::night::{NightCause, RoomSet};
-use dali2rust_domain::rooms::{LampSet, RoomTarget};
+use dali2rust_domain::rooms::{Brightness, LampSet, RoomLamp, RoomTarget};
 
 use crate::runtime::asked::Lights;
-use crate::runtime::executor::by_hcl::Told;
+use crate::runtime::executor::by_hcl::{Light, Told};
 
 pub(in crate::runtime::executor) type Asker = (NightCause, u64);
-pub(super) type Light = (RoomTarget, Told);
 
 #[derive(Default)]
 pub(in crate::runtime::executor) struct Masters {
@@ -107,8 +106,15 @@ impl Masters {
         !self.steps.is_empty()
     }
 
-    pub(in crate::runtime::executor) fn next_step(&mut self) -> Option<(Light, Option<u64>)> {
-        self.steps.pop_front()
+    pub(in crate::runtime::executor) fn first_step(&self) -> Option<(Light, Option<u64>)> {
+        self.steps.front().copied()
+    }
+
+    pub(in crate::runtime::executor) fn the_first_is_told(&mut self, lamp_by_lamp: &[(RoomLamp, u8)]) {
+        let Some((_, cause)) = self.steps.pop_front() else { return };
+        for (lamp, level) in lamp_by_lamp.iter().rev() {
+            self.steps.push_front((((*lamp).into(), Told::At(Brightness::Level(*level))), cause));
+        }
     }
 
     pub(in crate::runtime::executor) fn next_at_ms(&self) -> Option<u64> {

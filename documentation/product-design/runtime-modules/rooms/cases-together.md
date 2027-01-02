@@ -59,3 +59,4 @@
 | 5.48 | обычный | «Спокойной ночи» источнику в десять минут после его датчика | Гаснет сразу | R20-H | ROOM-249 |
 | 5.49 | сбой | После перезагрузки в источнике горит только лампа, которую просит третья комната | Источник тёмный, лампы не гаснут | R20-H | `dali2rust-domain::a_room_lit_by_a_neighbour_before_the_start_does_not_put_out_the_light_of_another` |
 | 5.50 | обычный | «Спокойной ночи» комнате с кнопки DB4B без контроллера | Гаснет и лампа, которую комната не ведёт | R20-H | `dali2rust-domain::a_good_night_puts_out_all_but_the_nightlights_and_a_good_morning_sends_nothing` |
+| 5.51 | сбой | Комнату удалили, пока её лампы загорались вместе с другой | Оставшиеся не загораются | R20-H | `dali2rust-rooms-runtime::a_deleted_room_lights_no_more_of_what_comes_on_with_another` |

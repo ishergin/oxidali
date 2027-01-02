@@ -19,16 +19,16 @@ use dali2rust_domain::rooms::masters::is_a_master_id;
 use dali2rust_domain::rooms::night::NightCause;
 use dali2rust_domain::rooms::sensors::SunReadPort;
 use dali2rust_domain::rooms::{
-    Brightness, LampSet, RoomLampsReadPort, RoomLight, RoomSightReadPort, RoomTarget, Rooms, RoomsReadPort, SchedulesSayReadPort, Sight, TimedCommand,
+    LampSet, RoomLampsReadPort, RoomLight, RoomSightReadPort, RoomTarget, Rooms, RoomsReadPort, SchedulesSayReadPort, Sight, TimedCommand,
 };
 use dali2rust_platform::clock::Clock;
 use dali2rust_platform::wall_clock::WallClock;
 
 use super::asked::{Asked, Lights};
 use super::holds::Holds;
-use super::passes::{Passes, Way};
+use super::passes::{Passes, Walk, Way};
 use super::store::RoomsStore;
-use by_hcl::{Apart, ByHcl, Told};
+use by_hcl::{ByHcl, Told};
 use company::Shared;
 use masters::Masters;
 use night::Keeper;
@@ -204,7 +204,6 @@ impl Executor {
         if self.is_moving_the_light() && !self.seams.sight.is_the_wire_ours() {
             self.passes.stop_all();
             self.holds.stop_all();
-            self.shared.stops();
             self.masters.stop();
             self.by_hcl.stops();
         }
@@ -216,14 +215,12 @@ impl Executor {
     }
 
     fn is_moving_the_light(&self) -> bool {
-        let is_led = !self.holds.is_idle() || self.passes.next_at_ms().is_some() || self.by_hcl.has_steps();
-        is_led || self.shared.has_steps() || self.masters.are_at_work()
+        !self.holds.is_idle() || self.passes.next_at_ms().is_some() || self.by_hcl.has_steps() || self.masters.are_at_work()
     }
 
     pub(crate) fn wait(&self) -> Option<Duration> {
         let turn_ms = if self.turn.steps_left == 0 { self.turn.ends_at_ms } else { 0 };
-        let has_steps = self.shared.has_steps() || self.masters.has_steps() || self.by_hcl.has_lights_apart();
-        let dim = (!self.holds.is_idle() || has_steps).then_some(turn_ms);
+        let dim = (!self.holds.is_idle() || self.masters.has_steps()).then_some(turn_ms);
         let step = self.passes.next_at_ms().into_iter().chain(self.masters.next_at_ms()).chain(self.by_hcl.next_move_at_ms()).min().map(|at_ms| at_ms.max(turn_ms));
         let of_the_night = self.next_look_at_ms().into_iter().chain(self.next_ask_at_ms()).chain(self.shared.next_look_at_ms()).chain(self.next_minute_at_ms());
         let at_ms = step.into_iter().chain(dim).chain(self.choice_ends_at_ms).chain(of_the_night).min()?;
@@ -240,18 +237,18 @@ impl Executor {
     }
 
     fn has_a_step_due(&self, now_ms: u64) -> bool {
-        let has_steps = self.shared.has_steps() || self.masters.has_steps() || self.by_hcl.has_lights_apart();
-        has_steps || self.passes.next_at_ms().is_some_and(|at_ms| at_ms <= now_ms)
+        self.masters.has_steps() || self.passes.next_at_ms().is_some_and(|at_ms| at_ms <= now_ms)
     }
 
     fn send_next(&mut self, now_ms: u64) -> bool {
         while !self.has_a_step_due(now_ms) && self.a_master_takes_its_turn(now_ms) {}
-        if let Some(Apart { lamp, level, cause }) = self.by_hcl.next_apart() {
-            self.send_light((lamp.into(), Told::At(Brightness::Level(level))), cause, now_ms);
-        } else if let Some(step) = self.shared.next_step().or_else(|| self.passes.due(now_ms)) {
-            self.send_light((step.target, step.level.map_or(Told::Off, Told::At)), step.cause, now_ms);
-        } else if let Some((light, cause)) = self.masters.next_step() {
-            self.send_light(light, cause, now_ms);
+        if let Some(step) = self.passes.first_due(now_ms) {
+            let light = (step.target, step.level.map_or(Told::Off, Told::At));
+            let lamp_by_lamp = self.send_light_or_name_its_lamps(light, step.cause, now_ms);
+            self.passes.the_first_is_told(now_ms, &lamp_by_lamp);
+        } else if let Some((light, cause)) = self.masters.first_step() {
+            let lamp_by_lamp = self.send_light_or_name_its_lamps(light, cause, now_ms);
+            self.masters.the_first_is_told(&lamp_by_lamp);
         } else if let Some(dim) = self.holds.next() {
             self.send_dim(&dim, now_ms);
         } else if let Some(told) = self.by_hcl.next_move(now_ms) {
@@ -311,7 +308,7 @@ impl Executor {
             return way;
         }
         self.holds.put_aside(seen.room);
-        self.passes.begin(seen.room, (way, cause), commands, seen.now_ms);
+        self.passes.begin(seen.room, Walk::of(way, cause), commands, seen.now_ms);
         way
     }
 

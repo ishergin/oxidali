@@ -4,10 +4,10 @@ use dali2rust_domain::rooms::presence::Glow;
 use dali2rust_domain::rooms::{Brightness, Column, LampSet, Levels, Placement, RoomLight, RoomTarget, RoomsReadPort, Sight, TimedCommand, WHOLE_HOUSE};
 
 use super::super::asked::Lights;
-use super::super::passes::Way;
-use super::by_hcl::Told;
+use super::super::passes::{Walk, Way};
+use super::by_hcl::{Light, Told};
 use super::{targets_lit_by, Executor, Seen};
-use running::{Asker, ItsTurn, Light, Memory, Running, Reach};
+use running::{Asker, ItsTurn, Memory, Running, Reach};
 
 pub(super) use running::Masters;
 
@@ -163,7 +163,7 @@ impl Executor {
         self.a_hand_moved(room, way, seen.now_ms);
         self.the_company_sees_a_master(way, &lit, &seen);
         self.holds.put_aside(room);
-        self.passes.begin(room, (way, its.cause), commands, seen.now_ms);
+        self.passes.begin(room, Walk::of(way, its.cause), commands, seen.now_ms);
         self.passes.hurry(room);
         self.the_room_moved_otherwise(room);
     }

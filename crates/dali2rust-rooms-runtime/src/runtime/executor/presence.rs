@@ -6,7 +6,7 @@ use dali2rust_domain::rooms::presence::{Attendance, Glow, Heard, Presence, ToldL
 use dali2rust_domain::rooms::sensors::{BySensor, DaliSensor, RoomSensor};
 use dali2rust_domain::rooms::{Column, HeldRoom, LampSet, Levels, RoomLight, Rooms, RoomsReadPort, Sight, TimedCommand, WHOLE_HOUSE};
 
-use super::super::passes::Way;
+use super::super::passes::{Walk, Way};
 use super::{targets_lit_by, Executor, Seen};
 
 #[derive(Default)]
@@ -280,7 +280,7 @@ impl Executor {
     fn move_by_a_sensor(&mut self, seen: &Seen, way: Way, commands: Vec<TimedCommand>) {
         self.the_company_sees_the_sensors(&targets_lit_by(&commands), seen);
         self.holds.put_aside(seen.room);
-        self.passes.begin(seen.room, (way, None), commands, seen.now_ms);
+        self.passes.begin(seen.room, Walk::of(way, None), commands, seen.now_ms);
         self.passes.hurry(seen.room);
         self.the_room_moved_otherwise(seen.room);
     }
@@ -335,7 +335,7 @@ impl Executor {
 
     fn light_as_before(&mut self, room: u8, light: &RoomLight, levels: &Levels) {
         let still_lit = self.seams.sight.sight(&[]).lit;
-        self.passes.begin(room, (Way::On, None), light.lit_at(&levels.of(&still_lit)), self.seams.clock.monotonic_ms());
+        self.passes.begin(room, Walk::of(Way::On, None), light.lit_at(&levels.of(&still_lit)), self.seams.clock.monotonic_ms());
     }
 
     pub(super) fn the_house_is_left_or_not(&mut self, event: &DaliInputEventObservedEvent, leaves: bool, now_ms: u64) {

@@ -1,7 +1,7 @@
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
-use dali2rust_contracts::msg::{DaliTargetScope, PowerState, RoomVerb, RuntimeSource};
+use dali2rust_contracts::msg::{DaliTargetScope, PowerState, RoomDeleteCommand, RoomVerb, RuntimeSource};
 use dali2rust_domain::rooms::masters::{Master, MasterRow, MasterTarget, FIRST_MASTER_ID};
 use dali2rust_domain::rooms::night::{NightBegins, NightReadPort, OwnNight};
 use dali2rust_domain::rooms::sensors::BySensor;
@@ -455,4 +455,20 @@ fn a_room_its_sensor_puts_out_leaves_the_light_of_the_neighbour() {
     bench.sent_no_more();
     shows(&bench, (&[SHARED], DARK), 6 * SECOND + EMPTY_FOR);
     bench.sent(&["5 off"]);
+}
+
+#[test]
+fn a_deleted_room_lights_no_more_of_what_comes_on_with_another() {
+    let with_the_hall = || ComesOnWith { own: true, others: vec![Link { source: LightSource::Room(HALL), when: LinkTime::Always }] };
+    let rows = (30..42).map(|id| RoomRow { with: with_the_hall(), ..row(lamp(id)) }).collect();
+    let bath = Room { rows, ..Room::named("Bath") };
+    let mut bench = Bench::with(&[(HALL, room_of("Hall", PAUSE, &[lamp(1)])), (BATH, bath.clone())]);
+    bench.press(TOGGLE);
+    bench.sent(&["1 on 200"]);
+    later(&bench, SECOND);
+    (30..38).for_each(|id| bench.sent(&[&format!("{id} on 200")]));
+    bench.send(RoomDeleteCommand { room_id: BATH, seen_revision: bath.revision() });
+    bench.done();
+    later(&bench, 2 * SECOND);
+    bench.sent_no_more();
 }

@@ -1,12 +1,18 @@
 use std::collections::VecDeque;
 
-use dali2rust_domain::rooms::{Brightness, RoomTarget, TimedCommand};
+use dali2rust_domain::rooms::{Brightness, RoomLamp, RoomTarget, TimedCommand};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Way {
     On,
     Off,
     OffInAnyCase,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Walk {
+    pub(crate) way: Way,
+    pub(crate) cause: Option<u64>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -20,80 +26,119 @@ pub(crate) struct Step {
 #[derive(Debug)]
 struct Pass {
     room: u8,
-    way: Way,
-    cause: Option<u64>,
+    walk: Walk,
     began_ms: u64,
     left: VecDeque<TimedCommand>,
     lost_a_step: bool,
 }
 
 #[derive(Debug, Default)]
-pub(crate) struct Passes(Vec<Pass>);
+pub(crate) struct Passes {
+    own: Vec<Pass>,
+    with_others: VecDeque<(RoomTarget, Step)>,
+}
+
+impl Walk {
+    pub(crate) const fn of(way: Way, cause: Option<u64>) -> Self {
+        Self { way, cause }
+    }
+}
 
 impl Passes {
-    pub(crate) fn begin(&mut self, room: u8, (way, cause): (Way, Option<u64>), commands: Vec<TimedCommand>, now_ms: u64) {
+    pub(crate) fn begin(&mut self, room: u8, walk: Walk, commands: Vec<TimedCommand>, now_ms: u64) {
         self.stop(room);
         if !commands.is_empty() {
-            self.0.push(Pass { room, way, cause, began_ms: now_ms, left: commands.into(), lost_a_step: false });
+            self.own.push(Pass { room, walk, began_ms: now_ms, left: commands.into(), lost_a_step: false });
         }
     }
 
+    pub(crate) fn join(&mut self, row: RoomTarget, steps: impl Iterator<Item = Step>) {
+        self.with_others.extend(steps.map(|step| (row, step)));
+    }
+
     pub(crate) fn stop(&mut self, room: u8) {
-        self.0.retain(|pass| pass.room != room);
+        self.own.retain(|pass| pass.room != room);
     }
 
     pub(crate) fn stop_lighting(&mut self) {
-        self.0.retain(|pass| pass.way != Way::On);
+        self.own.retain(|pass| pass.walk.way != Way::On);
     }
 
     pub(crate) fn stop_all(&mut self) {
-        self.0.clear();
+        *self = Self::default();
+    }
+
+    pub(crate) fn light_only_what_others_ask_for(&mut self, is_asked_for: impl Fn(u8, RoomTarget) -> bool) {
+        self.with_others.retain(|(row, step)| step.level.is_none() || is_asked_for(step.room, *row));
     }
 
     pub(crate) fn leave_lit(&mut self, room: u8, targets: &[RoomTarget]) {
-        for pass in self.0.iter_mut().filter(|pass| pass.room == room) {
+        for pass in self.own.iter_mut().filter(|pass| pass.room == room) {
             let steps = pass.left.len();
             pass.left.retain(|command| command.level.is_some() || !targets.contains(&command.target));
             pass.lost_a_step |= pass.left.len() < steps;
         }
-        self.0.retain(|pass| !pass.left.is_empty());
+        self.own.retain(|pass| !pass.left.is_empty());
     }
 
     pub(crate) fn lost_a_step(&self, room: u8) -> bool {
-        self.0.iter().any(|pass| pass.room == room && pass.lost_a_step)
+        self.of(room).is_some_and(|pass| pass.lost_a_step)
     }
 
     pub(crate) fn keep(&mut self, is_as_before: impl Fn(u8) -> bool) {
-        self.0.retain(|pass| is_as_before(pass.room));
+        self.own.retain(|pass| is_as_before(pass.room));
     }
 
     pub(crate) fn running(&self, room: u8) -> Option<Way> {
-        self.0.iter().find(|pass| pass.room == room).map(|pass| pass.way)
+        self.of(room).map(|pass| pass.walk.way)
+    }
+
+    fn of(&self, room: u8) -> Option<&Pass> {
+        self.own.iter().find(|pass| pass.room == room)
     }
 
     pub(crate) fn hurry(&mut self, room: u8) {
-        for command in self.0.iter_mut().filter(|pass| pass.room == room).flat_map(|pass| &mut pass.left) {
+        for command in self.own.iter_mut().filter(|pass| pass.room == room).flat_map(|pass| &mut pass.left) {
             command.after_ms = 0;
         }
     }
 
     pub(crate) fn next_at_ms(&self) -> Option<u64> {
-        self.0.iter().filter_map(Pass::next_at_ms).min()
+        if self.with_others.is_empty() { self.own.iter().filter_map(Pass::next_at_ms).min() } else { Some(0) }
     }
 
-    pub(crate) fn due(&mut self, now_ms: u64) -> Option<Step> {
-        let first = self.0.iter_mut().filter(|pass| pass.next_at_ms().is_some_and(|at_ms| at_ms <= now_ms));
-        let pass = first.min_by_key(|pass| pass.next_at_ms())?;
-        let (room, cause) = (pass.room, pass.cause);
-        let step = pass.left.pop_front().map(|command| Step { room, target: command.target, level: command.level, cause });
-        self.0.retain(|pass| !pass.left.is_empty());
-        step
+    fn first_due_of_its_own(&self, now_ms: u64) -> Option<usize> {
+        let due = self.own.iter().enumerate().filter(|(_, pass)| pass.next_at_ms().is_some_and(|at_ms| at_ms <= now_ms));
+        due.min_by_key(|(_, pass)| pass.next_at_ms()).map(|(at, _)| at)
+    }
+
+    pub(crate) fn first_due(&self, now_ms: u64) -> Option<Step> {
+        let of_its_own = || self.own[self.first_due_of_its_own(now_ms)?].first();
+        self.with_others.front().map(|(_, step)| *step).or_else(of_its_own)
+    }
+
+    pub(crate) fn the_first_is_told(&mut self, now_ms: u64, lamp_by_lamp: &[(RoomLamp, u8)]) {
+        let apart = || lamp_by_lamp.iter().rev().map(|(lamp, level)| (RoomTarget::from(*lamp), Some(Brightness::Level(*level))));
+        if let Some((row, step)) = self.with_others.pop_front() {
+            return apart().for_each(|(target, level)| self.with_others.push_front((row, Step { target, level, ..step })));
+        }
+        let Some(at) = self.first_due_of_its_own(now_ms) else { return };
+        let left = &mut self.own[at].left;
+        if let Some(command) = left.pop_front() {
+            apart().for_each(|(target, level)| left.push_front(TimedCommand { target, level, ..command }));
+        }
+        self.own.retain(|pass| !pass.left.is_empty());
     }
 }
 
 impl Pass {
     fn next_at_ms(&self) -> Option<u64> {
         self.left.front().map(|command| self.began_ms + u64::from(command.after_ms))
+    }
+
+    fn first(&self) -> Option<Step> {
+        let TimedCommand { target, level, .. } = *self.left.front()?;
+        Some(Step { room: self.room, target, level, cause: self.walk.cause })
     }
 }
 
@@ -104,8 +149,8 @@ mod tests {
     const HALL: u8 = 1;
     const BATH: u8 = 2;
     const START: u64 = 5_000;
-    const ON: (Way, Option<u64>) = (Way::On, None);
-    const OFF: (Way, Option<u64>) = (Way::Off, None);
+    const ON: Walk = Walk::of(Way::On, None);
+    const OFF: Walk = Walk::of(Way::Off, None);
 
     const fn lamp(id: u8) -> RoomTarget {
         RoomTarget::Lamp { adapter_id: 0, id }
@@ -116,7 +161,8 @@ mod tests {
     }
 
     fn drained(passes: &mut Passes, now_ms: u64) -> Vec<(u8, RoomTarget)> {
-        std::iter::from_fn(|| passes.due(now_ms)).map(|step| (step.room, step.target)).collect()
+        let told = || passes.first_due(now_ms).inspect(|_| passes.the_first_is_told(now_ms, &[]));
+        std::iter::from_fn(told).map(|step| (step.room, step.target)).collect()
     }
 
     #[test]

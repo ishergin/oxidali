@@ -284,6 +284,38 @@ fn a_group_told_apart_stops_when_the_line_is_lost_and_when_the_house_is_left() {
     bench.sent_no_more();
 }
 
+fn a_group_told_apart_at_the_end_of_a_turn() -> Bench {
+    let bench = hall(&(1..=7).map(lamp).chain([THE_GROUP]).collect::<Vec<_>>());
+    bench.schedules_said(&[&[says(EVENING, &OF_THE_GROUP[..2], Some(150)), says("shelf", &OF_THE_GROUP[2..], Some(90))]]);
+    bench.press(TOGGLE);
+    (1..=7).for_each(|id| bench.sent(&[&format!("{id} on {LEVEL}")]));
+    bench.has_heard_everything();
+    bench
+}
+
+#[test]
+fn a_press_that_puts_the_room_out_takes_back_the_lamps_of_a_group_told_apart() {
+    let bench = a_group_told_apart_at_the_end_of_a_turn();
+    bench.press(TOGGLE);
+    bench.at(SECOND);
+    (1..=7).rev().for_each(|id| bench.sent(&[&format!("{id} off")]));
+    bench.sent_no_more();
+}
+
+#[test]
+fn a_room_edited_or_put_to_the_night_lights_no_more_lamps_of_a_group_told_apart() {
+    let mut bench = a_group_told_apart_at_the_end_of_a_turn();
+    bench.save(HALL, &room_of("Hall", 0, &[lamp(1)]));
+    bench.at(SECOND);
+    bench.sent_no_more();
+    let bench = a_group_told_apart_at_the_end_of_a_turn();
+    bench.bind(9, HALL, RoomVerb::GoodNight);
+    bench.press(9);
+    bench.at(SECOND);
+    let told: Vec<String> = std::iter::from_fn(|| bench.next_soon()).collect();
+    assert!(!told.is_empty() && told.iter().all(|told| told.ends_with("off")), "{told:?}");
+}
+
 #[test]
 fn the_usual_light_asked_for_at_night_follows_the_schedule() {
     const USUAL: u8 = 9;

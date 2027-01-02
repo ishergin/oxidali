@@ -18,12 +18,7 @@ pub(super) enum Told {
     At(Brightness),
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) struct Apart {
-    pub(super) lamp: RoomLamp,
-    pub(super) level: u8,
-    pub(super) cause: Option<u64>,
-}
+pub(super) type Light = (RoomTarget, Told);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Follower {
@@ -44,7 +39,6 @@ pub(super) struct ByHcl {
     minute: Option<u32>,
     moves: VecDeque<(RoomLamp, u8)>,
     moved_at_ms: Option<u64>,
-    apart: VecDeque<Apart>,
 }
 
 impl Told {
@@ -60,15 +54,7 @@ impl Told {
 
 impl ByHcl {
     pub(super) fn has_steps(&self) -> bool {
-        !self.apart.is_empty() || !self.moves.is_empty()
-    }
-
-    pub(super) fn has_lights_apart(&self) -> bool {
-        !self.apart.is_empty()
-    }
-
-    pub(super) fn next_apart(&mut self) -> Option<Apart> {
-        self.apart.pop_front()
+        !self.moves.is_empty()
     }
 
     pub(super) fn next_move_at_ms(&self) -> Option<u64> {
@@ -86,7 +72,6 @@ impl ByHcl {
 
     pub(super) fn stops(&mut self) {
         self.moves.clear();
-        self.apart.clear();
     }
 
     pub(super) fn leaves(&mut self, lamps: &LampSet) {
@@ -121,18 +106,24 @@ impl ByHcl {
 }
 
 impl Executor {
-    pub(super) fn send_light(&mut self, (target, told): (RoomTarget, Told), cause: Option<u64>, now_ms: u64) {
-        let Told::At(Brightness::ByHcl { in_silence }) = told else {
-            return self.send_told((target, told.setpoint()), cause, now_ms);
+    pub(super) fn send_light_or_name_its_lamps(&mut self, (target, told): Light, cause: Option<u64>, now_ms: u64) -> Vec<(RoomLamp, u8)> {
+        let told = match told {
+            Told::At(Brightness::ByHcl { in_silence }) => match self.numbers_of(target, in_silence) {
+                Ok(number) => Told::At(Brightness::Level(number)),
+                Err(lamp_by_lamp) => return lamp_by_lamp,
+            },
+            _ => told,
         };
+        self.send_told((target, told.setpoint()), cause, now_ms);
+        Vec::new()
+    }
+
+    fn numbers_of(&self, target: RoomTarget, in_silence: u8) -> Result<u8, Vec<(RoomLamp, u8)>> {
         let says = self.seams.says.schedules_say(0);
         let number = |lamp| level_said_of(&says, lamp).unwrap_or(in_silence);
         let numbers: Vec<(RoomLamp, u8)> = self.lamps.room_lamps().lit_by(target).iter().map(|lamp| (lamp, number(lamp))).collect();
         let first = numbers.first().map_or(in_silence, |(_, level)| *level);
-        if numbers.iter().any(|(_, level)| *level != first) {
-            return self.by_hcl.apart.extend(numbers.into_iter().map(|(lamp, level)| Apart { lamp, level, cause }));
-        }
-        self.send_told((target, Told::At(Brightness::Level(first)).setpoint()), cause, now_ms);
+        if numbers.iter().all(|(_, level)| *level == first) { Ok(first) } else { Err(numbers) }
     }
 
     pub(super) fn levels_now(&self, lamps: &LampSet) -> Levels {
