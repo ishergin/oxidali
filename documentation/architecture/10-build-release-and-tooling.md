@@ -40,6 +40,15 @@ BDD conventions → [05](05-testing-and-bdd.md); updates over the network →
   `embuild` below 0.33.2 cannot parse its tool list. Move it between bench experiments,
   never inside one.
 
+## ESP32-P4-ETH rev 3.x
+
+For a Waveshare ESP32-P4-ETH with 32 MiB flash and silicon revision v3.1 through
+v3.99, build with `cargo --config .cargo/eth-v3.toml fw --locked`. This layers
+`sdkconfig.eth-v3.defaults` over the normal P4 settings. Use a separate worktree
+for this profile so its generated SDK config and firmware artifacts stay together.
+The DALI GPIO assignments and the partition table are shared with the default
+ETH build.
+
 ## justfile
 
 | Group | Recipes |
