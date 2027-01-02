@@ -25,7 +25,7 @@ const FIELD_LABELS: [ClusterField, string][] = [
   ['forward_operator', 'Forward operator'],
   ['forward_home_assistant', 'Forward Home Assistant'],
   ['forward_hcl', 'Forward HCL'],
-  ['forward_rules', 'Forward rules'],
+  ['forward_rules', 'Forward rules, rooms and master switches'],
   ['forward_foreign_master', 'Forward foreign master'],
   ['send_all_lamps', 'Send “all lamps”'],
   ['accept_all_lamps', 'Accept “all lamps”'],

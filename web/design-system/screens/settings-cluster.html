@@ -1,4 +1,4 @@
-<!-- @dsCard group="Screens" name="Settings — Cluster" subtitle="This node in a cluster of controllers: name, number, port, the boards heard and ignored, forwarding from the operator, Home Assistant, HCL, rules and the foreign master, sharing and the DALI bus — off, running, a forgotten node, a refused Save and the read-only standby; the This node block names the node that publishes the cluster’s channels and scenes to Home Assistant" -->
+<!-- @dsCard group="Screens" name="Settings — Cluster" subtitle="This node in a cluster of controllers: name, number, port, the boards heard and ignored, forwarding from the operator, Home Assistant, HCL, rules with rooms and master switches and the foreign master, sharing and the DALI bus — off, running, a forgotten node, a refused Save and the read-only standby; the This node block names the node that publishes the cluster’s channels and scenes to Home Assistant" -->
 <!doctype html>
 <html lang="en">
 <head>
@@ -270,8 +270,8 @@ td .acts { display: inline-flex; gap: 6px; }
   <div class="card">
     <header><h2>Forward group commands given by</h2></header>
     <div class="attr below bare">
-      <div class="k">Sources<div class="rowhint">Commands to this node's own groups go to the cluster when their source is on. Rules stands for this node's rules, rooms and master switches: while it is off, what they do to its own groups stays on this node.</div></div>
-      <div class="v"><div class="picks"><button class="selchip on" aria-pressed="true">Operator</button><button class="selchip on" aria-pressed="true">Home Assistant</button><button class="selchip" aria-pressed="false">HCL</button><button class="selchip on" aria-pressed="true">Rules</button><button class="selchip" aria-pressed="false">Foreign master</button></div></div>
+      <div class="k">Sources<div class="rowhint">Commands to this node's own groups go to the cluster when their source is on. While one is off, what it does to these groups stays on this node.</div></div>
+      <div class="v"><div class="picks"><button class="selchip on" aria-pressed="true">Operator</button><button class="selchip on" aria-pressed="true">Home Assistant</button><button class="selchip" aria-pressed="false">HCL</button><button class="selchip on" aria-pressed="true">Rules, rooms and master switches</button><button class="selchip" aria-pressed="false">Foreign master</button></div></div>
     </div>
   </div>
 
@@ -303,9 +303,9 @@ td .acts { display: inline-flex; gap: 6px; }
   <div class="card">
     <header><h2>Forward group commands given by</h2></header>
     <div class="attr below bare">
-      <div class="k">Sources<div class="rowhint">Commands to this node's own groups go to the cluster when their source is on.</div>
+      <div class="k">Sources<div class="rowhint">Commands to this node's own groups go to the cluster when their source is on. While one is off, what it does to these groups stays on this node.</div>
       <div class="hint">This node shares its DALI bus. The node that executes on it holds a foreign master's command about 70 ms, and dimming about 220 ms, before forwarding it: a neighbour's own frame for the same lamps cancels it in that time, so the light is not changed twice.</div></div>
-      <div class="v"><div class="picks"><button class="selchip on" aria-pressed="true">Operator</button><button class="selchip on" aria-pressed="true">Home Assistant</button><button class="selchip" aria-pressed="false">HCL</button><button class="selchip" aria-pressed="false">Rules</button><button class="selchip on" aria-pressed="true">Foreign master</button></div></div>
+      <div class="v"><div class="picks"><button class="selchip on" aria-pressed="true">Operator</button><button class="selchip on" aria-pressed="true">Home Assistant</button><button class="selchip" aria-pressed="false">HCL</button><button class="selchip" aria-pressed="false">Rules, rooms and master switches</button><button class="selchip on" aria-pressed="true">Foreign master</button></div></div>
     </div>
   </div>
   <div class="card">

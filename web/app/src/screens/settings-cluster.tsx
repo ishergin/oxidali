@@ -367,7 +367,7 @@ const SOURCES: [keyof ClusterSettings & `forward_${string}`, string][] = [
   ['forward_operator', 'Operator'],
   ['forward_home_assistant', 'Home Assistant'],
   ['forward_hcl', 'HCL'],
-  ['forward_rules', 'Rules'],
+  ['forward_rules', 'Rules, rooms and master switches'],
   ['forward_foreign_master', 'Foreign master'],
 ]
 
@@ -378,7 +378,7 @@ function Forwarding({ s, edit, readOnly, status }: PanelProps & { status: Cluste
       <FieldRow
         stacked
         label="Sources"
-        hint="Commands to this node's own groups go to the cluster when their source is on. Rules stands for this node's rules, rooms and master switches: while it is off, what they do to its own groups stays on this node."
+        hint="Commands to this node's own groups go to the cluster when their source is on. While one is off, what it does to these groups stays on this node."
       >
         <ChipSet
           label="Sources"
