@@ -7,7 +7,7 @@ use dali2rust_contracts::msg::{
 use dali2rust_contracts::is_cluster_repeat;
 use dali2rust_rules_model::{GroupRef, LampRef, LightTarget};
 
-use crate::runtime::engine::{ChangeOrigin, Commander, EngineInput, GroupState, InputEventKind};
+use crate::runtime::engine::{hcl_per_target, ChangeOrigin, Commander, EngineInput, GroupState, HclTargetState, InputEventKind};
 use crate::runtime::world_port::RulesWorldPort;
 
 mod cluster;
@@ -168,7 +168,7 @@ pub(crate) struct FunnelState {
     groups: HashMap<(u8, u16), bool>,
     devices: HashMap<(u8, u8), bool>,
     active: Option<bool>,
-    hcl: HashMap<dali2rust_rules_model::LightTarget, bool>,
+    hcl: Vec<HclTargetState>,
     watch_groups: bool,
     cluster: cluster::ClusterFunnel,
     pub(crate) night: night::NightEdges,
@@ -325,17 +325,11 @@ impl FunnelState {
     }
 
     pub(crate) fn hcl_edges<'a>(&mut self, world: &dyn RulesWorldPort) -> Vec<EngineInput<'a>> {
-        let mut inputs = Vec::new();
-        for state in crate::runtime::engine::hcl_per_target(world.hcl()) {
-            let previous = self.hcl.insert(state.target, state.overridden);
-            if previous.is_some() && previous != Some(state.overridden) {
-                inputs.push(EngineInput::HclOverride {
-                    started: state.overridden,
-                    target: state.target,
-                });
-            }
-        }
-        inputs
+        let now = hcl_per_target(world.hcl());
+        let before = std::mem::replace(&mut self.hcl, now);
+        let is_overridden = |target| self.hcl.iter().any(|row| row.target == target && row.overridden);
+        let turned = before.into_iter().filter(|was| was.overridden != is_overridden(was.target));
+        turned.map(|was| EngineInput::HclOverride { started: !was.overridden, target: was.target }).collect()
     }
 
     pub(crate) fn tick_edges<'a>(

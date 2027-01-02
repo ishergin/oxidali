@@ -42,7 +42,7 @@
 | `group_becomes` | `a_group_becomes_lit_or_dark_only_when_it_was_not`; воркер — `a_group_edge_arrives_with_the_event_that_moved_it`, `a_group_trigger_takes_its_baseline_when_the_rule_loads` | `RULE-025`, `RULE-107` |
 | `scene_recalled` | `a_scene_a_device_and_an_input_device_are_heard_by_their_whole_address`; воркер — `a_recall_that_failed_wakes_no_scene_rule` | `RULE-034`, `RULE-035`, `RULE-108` |
 | `device_online_transition` | тот же | `RULE-109` |
-| `hcl_override` | `an_override_edge_is_heard_by_its_target_and_its_direction`; воркер — `an_override_edge_reaches_the_rule_that_watches_it`, `a_target_two_schedules_drive_fires_its_override_edge_once` | `RULE-061`, `RULE-110` |
+| `hcl_override` | `an_override_edge_is_heard_by_its_target_and_its_direction`; воркер — `an_override_edge_reaches_the_rule_that_watches_it`, `a_target_two_schedules_drive_fires_its_override_edge_once`, `an_override_whose_schedule_is_gone_is_cleared` | `RULE-061`, `RULE-110`, `RULE-140` |
 | `timer_fires` | `the_engine_s_own_facts_are_heard_by_their_own_triggers`, `timer_start_keeps_a_running_deadline_and_restart_rearms_it` | `RULE-113` |
 | `controller_starts` | `the_engine_s_own_facts_are_heard_by_their_own_triggers`, `boot_fires_controller_starts_and_the_active_edge_dedupes_on_cooldown` | `RULE-111` |
 | `controller_becomes_active` | те же; воркер — `a_takeover_fires_the_controller_role_triggers_once_the_registry_holds_the_role`, `the_role_that_did_not_change_fires_nothing` | `RULE-112`, `RULE-138` |

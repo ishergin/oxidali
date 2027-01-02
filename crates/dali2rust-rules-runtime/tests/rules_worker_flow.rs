@@ -40,6 +40,7 @@ struct EmptyWorld {
     active: Arc<std::sync::atomic::AtomicBool>,
     lit_group: Arc<std::sync::atomic::AtomicBool>,
     overridden: Arc<std::sync::atomic::AtomicBool>,
+    scheduled: Arc<std::sync::atomic::AtomicBool>,
     idle_second_schedule: bool,
     cluster: Option<dali2rust_rules_runtime::ClusterReader>,
     lamp_reads: Arc<std::sync::atomic::AtomicU32>,
@@ -179,6 +180,9 @@ impl dali2rust_rules_runtime::RulesWorldPort for EmptyWorld {
             enabled: true,
             overridden,
         };
+        if !self.scheduled.load(std::sync::atomic::Ordering::Relaxed) {
+            return Vec::new();
+        }
         let mut rows = vec![row(self.overridden.load(std::sync::atomic::Ordering::Relaxed))];
         if self.idle_second_schedule {
             rows.push(row(false));
@@ -1262,6 +1266,10 @@ fn a_steady_event_stream_does_not_starve_the_tick() {
 
 const OVERRIDE_WATCH: Duration = Duration::from_secs(3);
 
+const OVERRIDE_RULES: &str = "rule \"перехват\" {\n  when hcl override starts for group(2)\n  do lamp(6).level(44)\n}\n\
+                              \nrule \"возврат\" {\n  when hcl override clears for group(2)\n  do lamp(6).level(10)\n}\n\
+                              \nrule \"часы\" {\n  when at 23:00\n  do log(\"тик\")\n}\n";
+
 #[test]
 fn a_target_two_schedules_drive_fires_its_override_edge_once() {
     let overridden = Arc::new(std::sync::atomic::AtomicBool::new(false));
@@ -1275,14 +1283,7 @@ fn a_target_two_schedules_drive_fires_its_override_edge_once() {
         },
         Arc::new(StubResolver::permissive()),
     );
-    publish_document(
-        &h,
-        141,
-        "rule \"перехват\" {\n  when hcl override starts for group(2)\n  do lamp(6).level(44)\n}\n\
-         \nrule \"возврат\" {\n  when hcl override clears for group(2)\n  do lamp(6).level(10)\n}\n\
-         \nrule \"часы\" {\n  when at 23:00\n  do log(\"тик\")\n}\n",
-        0,
-    );
+    publish_document(&h, 141, OVERRIDE_RULES, 0);
     let sig = recv_signal(&h, 141);
     assert!(sig.error.is_none(), "the document must compile: {sig:?}");
     wait_revision(&h.store, 1);
@@ -1315,6 +1316,26 @@ fn a_target_two_schedules_drive_fires_its_override_edge_once() {
         vec![Some(44)],
         "one schedule overridden and one idle is one override, not an edge on every tick"
     );
+}
+
+#[test]
+fn an_override_whose_schedule_is_gone_is_cleared() {
+    let world = EmptyWorld { lamps: vec![bound_lamp(EFFECT_LAMP)], ..empty_world() };
+    let (overridden, scheduled) = (Arc::clone(&world.overridden), Arc::clone(&world.scheduled));
+    let slices = Arc::new(dali2rust_test_support::fs::temp_slice_store("rules-hcl-schedule-gone"));
+    let h = harness_spawn(slices, world, Arc::new(StubResolver::permissive()));
+    publish_document(&h, 151, OVERRIDE_RULES, 0);
+    assert!(recv_signal(&h, 151).error.is_none());
+    let ticked = |ticks| ticks >= 1;
+    dali2rust_test_support::await_counter_u32(&h.cells.ticks_time_unsynced, ticked, Duration::from_secs(3));
+
+    overridden.store(true, std::sync::atomic::Ordering::Relaxed);
+    assert_eq!(recv_setpoint(&h).map(|(_, level)| level), Some(Some(44)));
+    scheduled.store(false, std::sync::atomic::Ordering::Relaxed);
+    assert_eq!(recv_setpoint(&h).map(|(_, level)| level), Some(Some(10)), "no schedule holds the group back any more");
+    overridden.store(false, std::sync::atomic::Ordering::Relaxed);
+    scheduled.store(true, std::sync::atomic::Ordering::Relaxed);
+    assert_eq!(recv_setpoint(&h), None, "a new schedule was never overridden, so nothing is cleared again");
 }
 
 #[test]
@@ -2652,6 +2673,7 @@ fn empty_world() -> EmptyWorld {
         active: Arc::new(std::sync::atomic::AtomicBool::new(true)),
         lit_group: Arc::new(std::sync::atomic::AtomicBool::new(false)),
         overridden: Arc::new(std::sync::atomic::AtomicBool::new(false)),
+        scheduled: Arc::new(std::sync::atomic::AtomicBool::new(true)),
         idle_second_schedule: false,
         cluster: known_cluster(),
         lamp_reads: Arc::new(std::sync::atomic::AtomicU32::new(0)),
