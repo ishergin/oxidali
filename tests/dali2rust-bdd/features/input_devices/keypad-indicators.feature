@@ -138,3 +138,16 @@ Feature: The indicator of a key shows the light or an on and off of its own
     When I choose the mode "events_only" for the button at address 5
     Then the last operation eventually succeeds
     And the lit indicators of button 5 on this bus are eventually "1"
+
+  @id:KEYPAD-156
+  Scenario: A key that gave up its state while the broker was away leaves nothing of its switch there
+    Given the Home Assistant bridge is enabled with controller id "ctl1"
+    When I PATCH JSON {"expose_input_devices":true} to "/api/v1/settings/home-assistant"
+    And I set the indicator of key 2 of button 5 to {"mode":"own"}
+    Then MQTT should have a retained "OFF" on "dali/ctl1/a0/in/5/1/switch/state"
+    When the MQTT broker drops the session and refuses new ones
+    And I PUT JSON {"mode":"none"} to "/api/v1/adapters/0/input-devices/5/keys/1/indicator"
+    Then the response status should be 200
+    When the MQTT broker accepts sessions again
+    Then MQTT should have a retained "" on "homeassistant/switch/ctl1/a0_in5_1_switch/config"
+    And MQTT should have a retained "" on "dali/ctl1/a0/in/5/1/switch/state"

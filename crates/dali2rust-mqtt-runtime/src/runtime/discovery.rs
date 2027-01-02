@@ -453,8 +453,7 @@ fn build_key_switch(
     let object_id = HaTopics::key_switch_object_id(adapter_id, short_address, instance_number);
     let topic = out.topics.discovery_topic(SWITCH, &object_id);
     if !(out.settings.expose_input_devices && view.ha_expose && instance.own_switch) {
-        let stateless = !out.session.is_announced((adapter_id, Entity::KeySwitch(short_address, instance_number)));
-        return Some(Announcement { stateless, ..Announcement::retraction(topic) });
+        return Some(Announcement::retraction(topic));
     }
     let payload = key_switch_discovery_json(out.topics, &out.device(cluster), view.name.as_deref(), key);
     Some(Announcement::config(topic, payload))

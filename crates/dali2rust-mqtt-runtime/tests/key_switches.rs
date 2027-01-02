@@ -168,3 +168,18 @@ fn a_switch_refused_while_the_session_opened_is_sent_after_a_pause() {
         wait_for(&harness.mock, STATE, |last| last == "ON");
     }
 }
+
+#[test]
+fn a_key_that_gave_up_its_state_without_a_session_leaves_no_state_on_the_broker() {
+    let (harness, port) = bridge();
+    lights_up(&harness, true);
+    wait_for(&harness.mock, STATE, |last| last == "ON");
+    everything_is_told(&harness);
+    harness.mock.fail_next_connects(u32::MAX);
+    harness.mock.set_connected(false);
+    gives_up_or_takes_a_state(&harness, &port, None);
+    harness.mock.fail_next_connects(0);
+    wait_for(&harness.mock, CONFIG, str::is_empty);
+    wait_for(&harness.mock, STATE, str::is_empty);
+    assert!(harness.mock.published_on(STATE).last().is_some_and(|message| message.retain), "only a retained message clears the kept one");
+}
