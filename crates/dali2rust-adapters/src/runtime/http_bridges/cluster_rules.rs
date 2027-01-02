@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
 use dali2rust_cluster_runtime::{ClusterPresenceReadPort, command_refusal};
+use dali2rust_cluster_runtime::http_state::heard_fresh;
 use dali2rust_cluster_runtime::inputs::{CachedInstance, ClusterInputsReadPort, DEVICE_SLOTS, INSTANCE_SLOTS};
 use dali2rust_cluster_runtime::lamps::{CachedLampView, ClusterLampsReadPort};
 use dali2rust_contracts::msg::{
@@ -16,10 +17,6 @@ use dali2rust_rules_runtime::{
 use dali2rust_views::http::cluster_info_state::{ClusterInfoHttpState, ClusterView};
 use dali2rust_views::http::cluster_lamps_state::ClusterLampsHttpState;
 use dali2rust_views::http::cluster_records_state::ClusterRecordDto;
-
-pub(crate) fn heard_fresh(presence: &dyn ClusterPresenceReadPort, node: u8, mac: [u8; 6], fresh: bool) -> bool {
-    fresh && presence.heard_node(node).is_some_and(|view| view.live && view.mac == mac)
-}
 
 pub(crate) struct RulesClusterBridge {
     pub info: Arc<dyn ClusterInfoHttpState>,

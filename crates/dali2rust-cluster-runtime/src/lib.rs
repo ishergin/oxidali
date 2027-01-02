@@ -1,4 +1,5 @@
 pub mod frame;
+pub mod http_state;
 pub mod info;
 pub mod inputs;
 pub mod lamps;

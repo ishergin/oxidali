@@ -971,8 +971,7 @@ const INPUT_DEVICE_ACTION_ROUTES: [(RouteKey, InputDeviceAction); 16] = [
 
 pub(crate) struct RulesHttpDeps {
     pub state: Arc<dyn dali2rust_views::http::rules_state::RulesHttpState>,
-    pub compiler: Arc<dyn dali2rust_rules_model::RuleCompiler>,
-    pub resolver: Arc<dyn dali2rust_rules_model::NameResolver>,
+    pub language: super::RulesLanguage,
     pub keys: Arc<dyn KeyActionsHttpState>,
 }
 
@@ -980,8 +979,8 @@ pub(crate) struct RulesHttpDeps {
 fn wire_rules(builder: AppBuilder, bus: &HttpBusDispatch, deps: &RulesHttpDeps) -> AppBuilder {
     let shared = Arc::new(RulesHandlerShared::new(
         Arc::clone(&deps.state),
-        Arc::clone(&deps.compiler),
-        Arc::clone(&deps.resolver),
+        Arc::clone(&deps.language.compiler),
+        Arc::clone(&deps.language.resolver),
         bus.publisher.clone(),
         bus.bus_id,
         Arc::clone(&bus.correlation),

@@ -1,8 +1,4 @@
-mod cluster_info;
-mod cluster_inputs;
-mod cluster_lamps;
 mod cluster_rules;
-mod cluster_status;
 mod config_transfer;
 mod controller;
 mod counters;
@@ -16,11 +12,7 @@ mod rooms;
 mod rules;
 mod stats;
 
-pub(crate) use cluster_info::{ClusterInfoBridge, ClusterRegistryPorts};
-pub(crate) use cluster_inputs::ClusterInputsBridge;
-pub(crate) use cluster_lamps::{ClusterLampsBridge, OwnLampPorts};
 pub(crate) use cluster_rules::RulesClusterBridge;
-pub(crate) use cluster_status::ClusterStatusBridge;
 pub(crate) use config_transfer::{ForeignSliceBridge, OwnWritesBridge, SliceTransferBridge, TransferSeams};
 pub(crate) use controller::ControllerSummaryBridge;
 pub(crate) use diagnostics::DiagnosticsBridge;

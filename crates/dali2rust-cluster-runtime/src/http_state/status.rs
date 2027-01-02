@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
-use dali2rust_cluster_runtime::{BlockState, ClusterPresenceReadPort, IgnoredView, NodeView, OwnStatus};
-use dali2rust_cluster_runtime::presence::{IgnoredReason, MAX_HEARD_BOARDS, OwnMode, WireOwner};
+use crate::{BlockState, ClusterPresenceReadPort, IgnoredView, NodeView, OwnStatus};
+use crate::presence::{IgnoredReason, MAX_HEARD_BOARDS, OwnMode, WireOwner};
 use dali2rust_platform::net::{ipv4_text, node_name};
 use dali2rust_views::http::cluster_status_state::{
     ClusterIgnoredDto, ClusterNodeDto, ClusterOwnDto, ClusterStatusHttpState, ClusterWireOwnerDto,
@@ -10,12 +10,12 @@ use dali2rust_views::http::cluster_status_state::{
 
 const _: () = assert!(MAX_CLUSTER_STATUS_IGNORED == MAX_HEARD_BOARDS);
 
-pub(crate) struct ClusterStatusBridge {
+pub struct ClusterStatusBridge {
     port: Arc<dyn ClusterPresenceReadPort>,
 }
 
 impl ClusterStatusBridge {
-    pub(crate) fn new(port: Arc<dyn ClusterPresenceReadPort>) -> Self {
+    pub fn new(port: Arc<dyn ClusterPresenceReadPort>) -> Self {
         Self { port }
     }
 }

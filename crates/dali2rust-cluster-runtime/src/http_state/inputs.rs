@@ -1,8 +1,8 @@
 use std::sync::Arc;
 
-use dali2rust_cluster_runtime::ClusterPresenceReadPort;
-use dali2rust_cluster_runtime::inputs::{CachedInstance, ClusterInputsReadPort, HeldDevice, InputsHeldView};
-use dali2rust_cluster_runtime::presence::elapsed_ms;
+use crate::ClusterPresenceReadPort;
+use crate::inputs::{CachedInstance, ClusterInputsReadPort, HeldDevice, InputsHeldView};
+use crate::presence::elapsed_ms;
 use dali2rust_domain::registry::{
     ClusterInputReadPort, ClusterSettingsReadPort, HomeAssistantSettingsReadPort, InputDeviceView, InputInstanceView,
 };
@@ -14,14 +14,14 @@ use dali2rust_views::http::cluster_inputs_state::{
 };
 use dali2rust_views::http::input_device_state::instance_type_name;
 
-use super::cluster_rules::heard_fresh;
+use super::heard_fresh;
 
-pub(crate) struct ClusterInputsBridge {
-    pub(crate) settings: Arc<dyn ClusterSettingsReadPort>,
-    pub(crate) home_assistant: Arc<dyn HomeAssistantSettingsReadPort>,
-    pub(crate) registry: Arc<dyn ClusterInputReadPort>,
-    pub(crate) cache: Arc<dyn ClusterInputsReadPort>,
-    pub(crate) presence: Arc<dyn ClusterPresenceReadPort>,
+pub struct ClusterInputsBridge {
+    pub settings: Arc<dyn ClusterSettingsReadPort>,
+    pub home_assistant: Arc<dyn HomeAssistantSettingsReadPort>,
+    pub registry: Arc<dyn ClusterInputReadPort>,
+    pub cache: Arc<dyn ClusterInputsReadPort>,
+    pub presence: Arc<dyn ClusterPresenceReadPort>,
 }
 
 impl ClusterInputsBridge {
@@ -84,7 +84,7 @@ impl ClusterInputsBridge {
     }
 }
 
-pub(super) fn named(name: &str) -> Option<String> {
+fn named(name: &str) -> Option<String> {
     (!name.is_empty()).then(|| name.to_owned())
 }
 
@@ -116,7 +116,7 @@ fn own_instance(view: &InputInstanceView, now_ms: u32) -> ClusterInputInstanceDt
     }
 }
 
-pub(super) fn cached_instance(held: &CachedInstance) -> ClusterInputInstanceDto {
+fn cached_instance(held: &CachedInstance) -> ClusterInputInstanceDto {
     ClusterInputInstanceDto {
         instance_number: held.instance,
         instance_type: held.instance_type,

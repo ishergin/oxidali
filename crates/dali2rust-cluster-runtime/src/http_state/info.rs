@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
-use dali2rust_cluster_runtime::{BlockState, ClusterPresenceReadPort, HomeReads, RecordStanding, own_standing};
-use dali2rust_cluster_runtime::info::{ClusterInfoReadPort, InfoHeldView, Naming};
+use crate::{BlockState, ClusterPresenceReadPort, HomeReads, RecordStanding, own_standing};
+use crate::info::{ClusterInfoReadPort, InfoHeldView, Naming};
 use dali2rust_contracts::msg::{ClusterChannelKind, ClusterRecordKind, ClusterRecordRef};
 use dali2rust_domain::registry::{
     ChannelPartLit, ClusterCopyReadPort, ClusterPartKeys, ClusterPartReadPort, ClusterRecordNumbers,
@@ -16,7 +16,7 @@ use dali2rust_views::http::cluster_lamps_state::ClusterLampsHttpState;
 use dali2rust_views::http::cluster_parts_state::{ClusterPartDto, cluster_part_view_to_dto};
 use dali2rust_views::http::cluster_records_state::{ClusterRecordDto, cluster_record_view_to_dto};
 
-pub(crate) struct ClusterRegistryPorts {
+pub struct ClusterRegistryPorts {
     pub settings: Arc<dyn ClusterSettingsReadPort>,
     pub records: Arc<dyn ClusterRecordReadPort>,
     pub parts: Arc<dyn ClusterPartReadPort>,
@@ -24,7 +24,7 @@ pub(crate) struct ClusterRegistryPorts {
     pub groups: Arc<dyn dali2rust_domain::registry::ClusterGroupMapReadPort>,
 }
 
-pub(crate) struct ClusterInfoBridge {
+pub struct ClusterInfoBridge {
     registry: ClusterRegistryPorts,
     info: Arc<dyn ClusterInfoReadPort>,
     lamps: Arc<dyn ClusterLampsHttpState>,
@@ -38,7 +38,7 @@ enum Home {
 }
 
 impl ClusterInfoBridge {
-    pub(crate) fn new(
+    pub fn new(
         registry: ClusterRegistryPorts,
         (info, lamps): (Arc<dyn ClusterInfoReadPort>, Arc<dyn ClusterLampsHttpState>),
         (presence, switches): (Arc<dyn ClusterPresenceReadPort>, Arc<dyn ClusterSwitchReadPort>),
@@ -251,7 +251,7 @@ const fn record_write_block(block: BlockState, block_node: u8, numbered: u8) -> 
 
 #[cfg(test)]
 mod tests {
-    use dali2rust_cluster_runtime::BlockState;
+    use crate::BlockState;
     use dali2rust_views::http::cluster_info_state::{CLUSTER_BLOCK_UNSETTLED, CLUSTER_NODE_CONTESTED, ClusterInfoSource};
 
     use super::{neighbour_source, record_write_block};

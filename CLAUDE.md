@@ -84,8 +84,8 @@ Detail: [01](documentation/architecture/01-overview.md).
 - `dali2rust-button-update-runtime` — the package of the buttons' firmware, its place in
   flash, and the worker that sends it over the bus.
 - `dali2rust-cluster-runtime` — the cluster's datagram frames, their codec, the
-  duplicate window, presence, the caches of other nodes, the sender and receiver
-  workers and the relay (ADR-035).
+  duplicate window, presence, the caches of other nodes and what HTTP shows of them, the
+  sender and receiver workers and the relay (ADR-035).
 - `dali2rust-bsp` — board support: spawner, stack classes, `PsramBox`, flash binding.
 - `dali2rust-test-support` — shared host test helpers and port doubles.
 - `dali2rust-firmware` — the binary and the only production composition root.

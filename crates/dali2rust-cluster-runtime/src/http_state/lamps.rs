@@ -1,9 +1,9 @@
 use std::sync::Arc;
 
-use dali2rust_cluster_runtime::{ClusterPresenceReadPort, command_refusal};
-use dali2rust_cluster_runtime::frame::{LampCapabilities, LampState};
-use dali2rust_cluster_runtime::info::ClusterInfoReadPort;
-use dali2rust_cluster_runtime::lamps::{CachedLampView, ClusterLampsReadPort, HeldLampInfo, observation_age_ms};
+use crate::{ClusterPresenceReadPort, command_refusal};
+use crate::frame::{LampCapabilities, LampState};
+use crate::info::ClusterInfoReadPort;
+use crate::lamps::{CachedLampView, ClusterLampsReadPort, HeldLampInfo, observation_age_ms};
 use dali2rust_contracts::msg::{
     ClusterChannelKind, ClusterRecordKind, ClusterRecordRef, ClusterSourceClass, ErrorCode,
 };
@@ -21,20 +21,20 @@ use dali2rust_views::http::cluster_lamps_state::{
 use dali2rust_views::http::physical_device_state::XY_FULL_SCALE;
 use dali2rust_views::http::virtual_lamp_state::{VirtualLampDto, virtual_lamp_view_to_dto};
 
-use super::cluster_rules::heard_fresh;
+use super::heard_fresh;
 
-const LAMP_ADAPTER: u8 = dali2rust_cluster_runtime::lamps::LAMP_ADAPTERS - 1;
+const LAMP_ADAPTER: u8 = crate::lamps::LAMP_ADAPTERS - 1;
 
 const UNKNOWN_LAMP_TEXT: &str = "unknown";
 
-pub(crate) struct OwnLampPorts {
+pub struct OwnLampPorts {
     pub settings: Arc<dyn ClusterSettingsReadPort>,
     pub lamps: Arc<dyn ClusterLampReadPort>,
     pub virtual_lamps: Arc<dyn VirtualLampReadPort>,
     pub parts: Arc<dyn ClusterPartReadPort>,
 }
 
-pub(crate) struct ClusterLampsBridge {
+pub struct ClusterLampsBridge {
     own: OwnLampPorts,
     cache: Arc<dyn ClusterLampsReadPort>,
     info: Arc<dyn ClusterInfoReadPort>,
@@ -42,7 +42,7 @@ pub(crate) struct ClusterLampsBridge {
 }
 
 impl ClusterLampsBridge {
-    pub(crate) fn new(
+    pub fn new(
         own: OwnLampPorts,
         (cache, info): (Arc<dyn ClusterLampsReadPort>, Arc<dyn ClusterInfoReadPort>),
         presence: Arc<dyn ClusterPresenceReadPort>,
