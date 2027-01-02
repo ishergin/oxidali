@@ -2,6 +2,7 @@ mod support;
 
 use std::sync::Arc;
 
+use dali2rust_bsp::log_ring::host_logger;
 use dali2rust_bus::BusId;
 use dali2rust_contracts::bus::command_envelope;
 use dali2rust_contracts::msg::{
@@ -15,7 +16,7 @@ use dali2rust_registry_runtime::{
     encode_persistence_blob, slice_key_from_name, PersistablePollerSettingsSlice,
     PersistenceEnvelope, RegistryStore, StagedSlice, POLLER_SETTINGS_SLICE_VERSION,
 };
-use dali2rust_test_support::{recv_event_matching, temp_slice_store, wait_until, write_slice, FailingSliceWrite};
+use dali2rust_test_support::{recv_event_matching, temp_slice_store, wait_until, write_slice, FailingSliceWrite, UnreadableSlices};
 use support::{
     publish_cmd, spawn_registry_stack_with, RegistryStackOptions, RegistryTestStack,
     CONFIRMATION_DEADLINE,
@@ -350,6 +351,28 @@ fn a_manifest_says_which_slices_are_stored_and_which_are_simply_absent() {
         rows.iter().any(|r| r.bytes.is_none()),
         "a fresh controller stores almost nothing; the manifest must say so"
     );
+}
+
+#[test]
+fn a_slice_that_does_not_read_is_named_when_the_manifest_lists_it_as_absent() {
+    const EXPORTS_TO_LOG: usize = 1_000;
+    let slices = UnreadableSlices::default();
+    let store = RegistryStore::with_adapter_count(ADAPTERS);
+    write_slice(&slices, SliceKey::PollerSettings, &[1, 2, 3]);
+    host_logger::install();
+    let line = "poller_settings could not be read and is offered as absent";
+    let poller = || {
+        let rows = store.slice_manifest(&slices, ADAPTERS);
+        rows.iter().find(|row| row.key == SliceKey::PollerSettings).expect("poller row").bytes
+    };
+    assert_eq!((poller(), host_logger::holds(line)), (Some(3), false));
+    slices.fail_reads_of(SliceKey::PollerSettings);
+    let named = (0..EXPORTS_TO_LOG).any(|_| {
+        assert_eq!(poller(), None);
+        host_logger::holds(line)
+    });
+    assert!(named, "a slice the flash holds left the export unnamed");
+    assert!(!host_logger::holds("hcl_schedules could not be read"), "a slice never written is no fault");
 }
 
 fn slices_load(slices: &dyn SliceStore, key: SliceKey) -> Vec<u8> {
