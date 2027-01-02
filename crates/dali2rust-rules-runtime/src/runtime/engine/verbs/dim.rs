@@ -24,17 +24,16 @@ pub(super) fn alternated(env: &mut ExecEnv<'_>, job: &mut Job, op: &LightOp, tar
     if *op != LightOp::DimAlternate {
         return None;
     }
-    if let Some(decided) = job.dim {
-        return Some(decided);
-    }
-    let lit = lit_of_the_first_known(env.world, std::iter::once(target).chain(job.dimmed_next()));
+    let from_dark = job.dims_from_dark.unwrap_or_else(|| {
+        let targets = std::iter::once(target).chain(job.dimmed_next());
+        lit_of_the_first_known(env.world, targets) == Some(false)
+    });
+    job.dims_from_dark = Some(from_dark);
     let starts = job.cause.ctx.value == Some(i64::from(ButtonEvent::LongPressStart.code()));
-    let verb = match env.vol.next_dim(&job.rule, starts.then_some(lit), job.cause.is_dry()) {
-        DimDirection::Up if lit == Some(false) => LightVerb::Step(StepKind::OnAndUp),
+    Some(match env.vol.next_dim(job, starts.then_some(from_dark)) {
+        DimDirection::Up if from_dark => LightVerb::Step(StepKind::OnAndUp),
         direction => held(direction),
-    };
-    job.dim = Some(verb);
-    job.dim
+    })
 }
 
 fn lit_of_the_first_known(world: &WorldSnapshot, targets: impl Iterator<Item = AskedTarget>) -> Option<bool> {

@@ -72,3 +72,18 @@ Feature: Rules dim a held button's light as an IEC command iteration
     Then the response status should be 202
     And the DALI mock transport forward trace should eventually be exactly "8F02, 0191, 0190, 01A0, 01C2, 01C3, 01C4"
     And virtual lamp 1 on adapter 0 should eventually report level 128 from value_source "poller"
+
+  @id:RULE-142
+  Scenario: One hold dims its groups one way, the one that waits included, and the next hold the other way
+    Given the mock bus answers 24-bit query "0B FE 35" with "01"
+    And the mock bus answers 24-bit query "0B 00 80" with "01"
+    When input devices are scanned on adapter 0 and the scan succeeds
+    And I PUT JSON {"base_revision":0,"source":"rule \"hold\" {\n  when input(dev=5, inst=0) is long_press_start\n  do after 300ms do { group(7).dim_alternate() }\n     group(8).dim_alternate()\n}\n"} to "/api/v1/rules"
+    Then the response status should be 202
+    And the last operation eventually succeeds
+    Given the DALI mock transport trace is cleared
+    When a 24-bit input event frame 0A 80 09 is observed on the bus
+    Then the DALI mock transport forward trace should eventually be exactly "9101, 8F01"
+    Given the DALI mock transport trace is cleared
+    When a 24-bit input event frame 0A 80 09 is observed on the bus
+    Then the DALI mock transport forward trace should eventually be exactly "9102, 8F02"

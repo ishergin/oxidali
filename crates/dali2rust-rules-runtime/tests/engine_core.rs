@@ -1382,16 +1382,18 @@ fn an_alternating_hold_turns_at_each_start_and_keeps_its_way_while_it_repeats() 
 fn an_alternating_hold_goes_one_way_over_a_pause_and_a_question() {
     let asked = dali2rust_rules_model::LampRef { adapter_id: 0, id: 5 };
     let unread = |now_ms| with_lamp(world(now_ms), asked, false, 0).with_view(|view| view.lamps[0].power_known = false);
-    for (rest, asks) in [
-        ("wait 300ms group(2).dim_alternate()", 0),
-        ("after 300ms do { group(2).dim_alternate() }", 0),
-        ("lamp(5).toggle() group(2).dim_alternate()", 1),
+    for (actions, asks) in [
+        ("group(1).dim_alternate() wait 300ms group(2).dim_alternate()", 0),
+        ("group(1).dim_alternate() after 300ms do { group(2).dim_alternate() }", 0),
+        ("group(1).dim_alternate() lamp(5).toggle() group(2).dim_alternate()", 1),
+        ("after 300ms do { group(2).dim_alternate() } group(1).dim_alternate()", 0),
+        ("after 300ms do { group(1).dim_alternate() } after 350ms do { group(2).dim_alternate() }", 0),
     ] {
-        let src = format!("rule \"hold\" {{ when input(dev=3, inst=0) is long_press_start do group(1).dim_alternate() {rest} }}");
+        let src = format!("rule \"hold\" {{ when input(dev=3, inst=0) is long_press_start do {actions} }}");
         let mut eng = engine(&src, 0);
         let mut ways = |at: u64| -> Vec<LightVerb> {
             let mut out = eng.handle(held(InputEventKind::LongPressStart, 0x009), &unread(at));
-            assert_eq!(eng.take_asks().len(), asks, "{rest}");
+            assert_eq!(eng.take_asks().len(), asks, "{actions}");
             out.extend(eng.handle(EngineInput::Tick, &unread(at + 400)));
             let verbs = out.iter().flat_map(|outcome| &outcome.effects).filter_map(|effect| match effect {
                 Effect::Light { verb, target: LightTarget::Group(_), .. } => Some(*verb),
@@ -1400,7 +1402,49 @@ fn an_alternating_hold_goes_one_way_over_a_pause_and_a_question() {
             verbs.collect()
         };
         for (way, at) in [(LightVerb::DimUp, 1_000), (LightVerb::DimDown, 2_000), (LightVerb::DimUp, 3_000)] {
-            assert_eq!(ways(at), vec![way; 2], "{rest}: the hold at {at}");
+            assert_eq!(ways(at), vec![way; 2], "{actions}: the hold at {at}");
+        }
+    }
+}
+
+fn alternated(eng: &mut Engine, input: EngineInput<'_>, world: &WorldSnapshot) -> Vec<LightVerb> {
+    let effects = eng.handle(input, world).into_iter().flat_map(|outcome| outcome.effects);
+    let verbs = effects.filter_map(|effect| if let Effect::Light { verb, .. } = effect { Some(verb) } else { None });
+    verbs.filter(|verb| matches!(verb, LightVerb::DimUp | LightVerb::DimDown | LightVerb::Step(_))).collect()
+}
+
+#[test]
+fn what_an_older_hold_left_for_later_follows_the_newest_hold_and_turns_nothing() {
+    let src = r#"rule "hold" cooldown 0ms { when input(dev=3, inst=0) is long_press_start do after 300ms do { group(2).dim_alternate() } group(1).dim_alternate() }"#;
+    let mut eng = engine(src, 0);
+    let start = || held(InputEventKind::LongPressStart, 0x009);
+    let mut ways = |input, at| alternated(&mut eng, input, &world(at));
+    assert_eq!(ways(start(), 1_000), [LightVerb::DimUp]);
+    assert_eq!(ways(start(), 1_200), [LightVerb::DimDown]);
+    assert_eq!(ways(EngineInput::Tick, 1_300), [LightVerb::DimDown], "the second group of the first hold");
+    assert_eq!(ways(EngineInput::Tick, 1_500), [LightVerb::DimDown], "the second group of the second one");
+    assert_eq!(ways(start(), 2_000), [LightVerb::DimUp]);
+}
+
+#[test]
+fn an_alternating_hold_lights_only_what_is_dark_when_its_step_comes() {
+    let lamp = |id| dali2rust_rules_model::LampRef { adapter_id: 0, id };
+    let seen = |at, is_lit| {
+        let unread = with_lamp(world(at), lamp(5), false, 0).with_view(|view| view.lamps[0].power_known = false);
+        with_lamp(unread, lamp(4), is_lit, 80)
+    };
+    let lights = LightVerb::Step(dali2rust_contracts::msg::StepKind::OnAndUp);
+    for (was_lit, is_lit, verbs) in [
+        (false, true, [lights, LightVerb::DimUp]),
+        (false, false, [lights, lights]),
+        (true, false, [LightVerb::DimUp, lights]),
+    ] {
+        for between in ["wait 400ms", "lamp(5).toggle()"] {
+            let src = format!("rule \"hold\" {{ when input(dev=3, inst=0) is long_press_start do repeat 2 {{ lamp(4).dim_alternate() {between} }} }}");
+            let mut eng = engine(&src, 0);
+            let first = alternated(&mut eng, held(InputEventKind::LongPressStart, 0x009), &seen(1_000, was_lit));
+            let second = alternated(&mut eng, EngineInput::Tick, &seen(1_400, is_lit));
+            assert_eq!([first, second].concat(), verbs, "{between}: lit {was_lit}, then {is_lit}");
         }
     }
 }

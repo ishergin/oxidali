@@ -4,7 +4,6 @@ use dali2rust_rules_model::limits::MAX_ACTIONS_EXPANDED;
 use dali2rust_rules_model::{Action, AskedTarget, DefBlock, LightOp, Rule};
 
 use super::cause::{Asked, Cause};
-use super::outcome::LightVerb;
 use super::steps::{flatten, FlatStep};
 
 #[derive(Debug)]
@@ -12,19 +11,21 @@ pub(crate) struct Job {
     pub rule: String,
     pub cause: Cause,
     pub hold_hcl: bool,
-    pub dim: Option<LightVerb>,
+    pub activation: u64,
+    pub dims_from_dark: Option<bool>,
     pub overtaken: bool,
     budget_left: u32,
     steps: VecDeque<FlatStep>,
 }
 
 impl Job {
-    pub fn of(rule: &Rule, cause: Cause, blocks: &[DefBlock]) -> Job {
+    pub fn of(rule: &Rule, cause: Cause, activation: u64, blocks: &[DefBlock]) -> Job {
         Job {
             rule: rule.name.clone(),
             cause,
             hold_hcl: rule.hold_hcl,
-            dim: None,
+            activation,
+            dims_from_dark: None,
             overtaken: false,
             budget_left: MAX_ACTIONS_EXPANDED as u32,
             steps: flatten(&rule.actions, blocks),
@@ -36,7 +37,8 @@ impl Job {
             rule: self.rule.clone(),
             cause: self.cause.clone(),
             hold_hcl: self.hold_hcl,
-            dim: self.dim,
+            activation: self.activation,
+            dims_from_dark: None,
             overtaken: self.overtaken,
             budget_left: self.budget_left,
             steps,
@@ -46,6 +48,7 @@ impl Job {
     pub fn back_before(mut self, step: FlatStep, asked: Asked) -> Job {
         self.steps.push_front(step);
         self.budget_left += 1;
+        self.dims_from_dark = None;
         self.cause.ctx.asked = Some(asked);
         self
     }
