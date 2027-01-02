@@ -84,6 +84,7 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 
 /* Stat tiles — the four figures an operator scans first. */
 .tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-bottom: 14px; }
+@media (max-width: 900px) { .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .tile { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 13px 15px; }
 .tile .l { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--text-muted); font-weight: 600; }
 .tile .n { font-family: var(--mono); font-size: 25px; font-weight: 500; margin-top: 5px; letter-spacing: -0.02em; }

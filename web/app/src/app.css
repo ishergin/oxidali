@@ -1075,6 +1075,8 @@ tr.rowdirty td:first-child { box-shadow: inset 2px 0 0 var(--dirty); }
   .main { padding: 16px 14px 60px; }
   .grid2 { grid-template-columns: 1fr; }
   .grid2 .span2 { grid-column: span 1; }
+  .panes, .panes.console { grid-template-columns: minmax(0, 1fr); }
+  .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 
