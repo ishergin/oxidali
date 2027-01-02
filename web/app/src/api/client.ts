@@ -1,6 +1,7 @@
 import { signal } from '@preact/signals'
 
-import { isOver } from '../format'
+import { startRefused } from '../format'
+import { followOperation } from '../op-follow'
 import { subscribe as subscribeWs } from './ws'
 import type {
   ButtonCandidate,
@@ -119,6 +120,7 @@ const BASE = '/api/v1'
 const READ_TIMEOUT_MS = 30_000
 const OPERATION_POLL_MS = 700
 const OPERATION_POLL_TIMEOUT_MS = 120_000
+const HTTP_NOT_FOUND = 404
 
 export class ApiError extends Error {
   status: number
@@ -189,7 +191,7 @@ const PARTS: Record<ClusterRecordKind, 'channel_parts' | 'scene_parts'> = {
 }
 const partsPath = (kind: ClusterRecordKind) => (kind === 'channel' ? 'channel-parts' : 'scene-parts')
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
 
 export async function awaitOperation(
   accepted: OperationAccepted,
@@ -198,7 +200,14 @@ export async function awaitOperation(
   const deadline = Date.now() + OPERATION_POLL_TIMEOUT_MS
   const pushed = watchOperationFrames(accepted.operation_id, onUpdate)
   try {
-    return await pollOperation(accepted, deadline, onUpdate, pushed)
+    return await followOperation(accepted, deadline, {
+      read: () => readOperation(accepted.operation_id),
+      pushed: pushed.latest,
+      pause: () => sleep(OPERATION_POLL_MS),
+      now: Date.now,
+      isFinal: (e) => e instanceof ApiError && startRefused(e.status, false),
+      update: onUpdate,
+    })
   } finally {
     pushed.dispose()
   }
@@ -224,44 +233,12 @@ function watchOperationFrames(
   return { latest: () => latest, dispose }
 }
 
-async function fetchOperation(operationId: string): Promise<Operation | null> {
+async function readOperation(operationId: string): Promise<Operation | null> {
   try {
     return await get<Operation>(`/operations/${operationId}`)
-  } catch {
-    return null
-  }
-}
-
-async function pollOperation(
-  accepted: OperationAccepted,
-  deadline: number,
-  onUpdate: ((op: Operation) => void) | undefined,
-  pushed: PushedTerminal,
-): Promise<Operation> {
-  let recordSeen = false
-  for (;;) {
-    const seen = pushed.latest()
-    if (seen && isOver(seen)) {
-      const full = await fetchOperation(accepted.operation_id)
-      if (!full) return seen
-      onUpdate?.(full)
-      return full
-    }
-    await sleep(OPERATION_POLL_MS)
-    let op: Operation
-    try {
-      op = await get<Operation>(`/operations/${accepted.operation_id}`)
-      recordSeen = true
-    } catch (e) {
-      if (e instanceof ApiError && e.status === 404) {
-        if (!recordSeen && Date.now() <= deadline) continue
-        return { operation_id: accepted.operation_id, type: accepted.type, status: 'unknown' }
-      }
-      throw e
-    }
-    onUpdate?.(op)
-    if (isOver(op)) return op
-    if (Date.now() > deadline) return op
+  } catch (e) {
+    if (e instanceof ApiError && e.status === HTTP_NOT_FOUND) return null
+    throw e
   }
 }
 
