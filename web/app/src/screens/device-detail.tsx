@@ -19,6 +19,7 @@ import type {
 import {
   AttrRow,
   Badge,
+  BlindLevel,
   Card,
   Chip,
   EditableName,
@@ -58,6 +59,7 @@ import {
   SCENE_COUNT,
   SCENE_MASK,
   STATUS_FLAG_LABELS,
+  steppedLevel,
   sourceLabel,
   typeLabel,
   registerDeviceNow,
@@ -504,6 +506,21 @@ type DeviceTab = (typeof DEVICE_TABS)[number]['id']
 
 const DEFAULT_TAB: DeviceTab = 'overview'
 
+function StepButton(props: {
+  name: string
+  sign: string
+  next: number | null
+  why?: string
+  set: (level: number) => Promise<boolean>
+}) {
+  const { name, sign, next, why, set } = props
+  return (
+    <button class="btn icon" aria-label={name} title={why} disabled={next === null} onClick={() => next !== null && void set(next)}>
+      {sign}
+    </button>
+  )
+}
+
 function tabOf(raw: string | undefined): DeviceTab {
   const hit = DEVICE_TABS.find((t) => t.id === raw)
   return hit ? hit.id : DEFAULT_TAB
@@ -558,7 +575,6 @@ export function DeviceDetail({ short, tab: rawTab }: { short: number; tab?: stri
       void reload()
     })
 
-  const level = dev.state.level ?? 0
   ensureProductsLoaded()
   const gtin = productGtin(siblings?.physical_devices, short)
   const productLabel = productName(gtin)
@@ -579,8 +595,10 @@ export function DeviceDetail({ short, tab: rawTab }: { short: number; tab?: stri
   const lightSourcePacked = attrNum(attrs, 'common_102', 'light_source_types')
   const minLevel = attrNum(attrs, 'common_102', 'min_level') ?? 1
   const maxLevel = attrNum(attrs, 'common_102', 'max_level') ?? LEVEL_MAX
-  const nudge = (delta: number) =>
-    setTarget({ power: 'on', level: Math.min(LEVEL_MAX, Math.max(0, level + delta)) })
+  const dimmer = steppedLevel(dev.state, -LEVEL_STEP, minLevel, maxLevel)
+  const brighter = steppedLevel(dev.state, LEVEL_STEP, minLevel, maxLevel)
+  const noBase = dev.state.level === null ? 'The level is not known: set one first' : undefined
+  const setLevel = (level: number) => setTarget(level === 0 ? { power: 'off' } : { power: 'on', level })
 
   const saveName = async (name: string) => {
     if (name === dev.name) return
@@ -706,23 +724,20 @@ export function DeviceDetail({ short, tab: rawTab }: { short: number; tab?: stri
 
       <div class="strip">
         <div class="level-num">
-          {level}
+          {dev.state.level ?? '—'}
           <span class="max"> /{LEVEL_MAX}</span>
         </div>
-        <LevelSlider
-          value={level}
-          onCommit={(lv) => setTarget(lv === 0 ? { power: 'off' } : { power: 'on', level: lv })}
-        />
+        {dev.state.level === null ? (
+          <BlindLevel label={`SA ${pad2(short)}`} mini={false} onLevel={(level) => void setLevel(level)} />
+        ) : (
+          <LevelSlider value={dev.state.level} label={`Level of SA ${pad2(short)}`} onCommit={setLevel} />
+        )}
         <div class="btns">
           <button class="btn" onClick={() => setTarget({ power: 'off' })}>
             Off
           </button>
-          <button class="btn icon" onClick={() => nudge(-LEVEL_STEP)}>
-            −
-          </button>
-          <button class="btn icon" onClick={() => nudge(LEVEL_STEP)}>
-            +
-          </button>
+          <StepButton name="Dimmer" sign="−" next={dimmer} why={noBase} set={setLevel} />
+          <StepButton name="Brighter" sign="+" next={brighter} why={noBase} set={setLevel} />
           <button class="btn" onClick={() => setTarget({ power: 'on', level: minLevel })}>
             Min
           </button>

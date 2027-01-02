@@ -1,7 +1,7 @@
 import { useState } from 'preact/hooks'
 import { api } from '../api/client'
 import type { PhysicalDeviceSummary, VirtualLamp, VirtualLampPatch } from '../api/types'
-import { EditableName, LampState, LevelSlider, Switch, useConfirmTap } from '../components/ui'
+import { EditableName, LampLevel, LampState, Switch, useConfirmTap } from '../components/ui'
 import { ADAPTER, pad2 } from '../format'
 import { useLive } from '../hooks'
 import { clusterStatus } from '../cluster-feed'
@@ -184,7 +184,7 @@ function LampRow({
         <LampState state={lamp.state} />
       </td>
       <td>
-        <LevelSlider readout mini value={lamp.state.level ?? 0} onCommit={setLevel} />
+        <LampLevel lamp={`VL ${pad2(id)}`} level={lamp.state.level} onCommit={setLevel} />
       </td>
       <td class="acts-col">
         <span class="acts">

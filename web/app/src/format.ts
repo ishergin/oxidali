@@ -37,6 +37,19 @@ export function clampInt(raw: string, lo: number, hi: number, fallback: number):
   return Number.isNaN(n) ? fallback : Math.min(hi, Math.max(lo, n))
 }
 
+export function steppedLevel(
+  state: Pick<RuntimeState, 'power' | 'level'>,
+  step: number,
+  least: number,
+  most: number,
+): number | null {
+  if (state.level === null) return null
+  const from = state.power === 'off' ? 0 : state.level
+  if (from === 0 && step < 0) return null
+  const next = Math.min(most, Math.max(least, from + step))
+  return (next - from) * step > 0 ? next : null
+}
+
 export const percentOf = (permille: number) => Math.round(permille / 10)
 
 export const kib = (bytes: number) => (bytes / 1024).toFixed(1)

@@ -390,6 +390,70 @@ export function LevelSlider({
   )
 }
 
+export function BlindLevel({
+  label,
+  off = false,
+  mini = true,
+  onLevel,
+}: {
+  label: string
+  off?: boolean
+  mini?: boolean
+  onLevel: (level: number) => void
+}) {
+  const sendLevel = (el: HTMLInputElement) => {
+    const level = Number(el.value)
+    el.value = '0'
+    onLevel(level)
+  }
+  return (
+    <input
+      class={`slider${mini ? ' mini' : ''} blind`}
+      type="range"
+      min="0"
+      max={LEVEL_MAX}
+      defaultValue="0"
+      disabled={off}
+      aria-label={`Level of ${label}`}
+      title="Drag and release to send; with the keyboard, move and press Enter"
+      onPointerDown={(e) => {
+        e.currentTarget.dataset.drag = '1'
+      }}
+      onChange={(e) => {
+        const el = e.currentTarget
+        if (el.dataset.drag !== '1') return
+        delete el.dataset.drag
+        sendLevel(el)
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') sendLevel(e.currentTarget)
+      }}
+      onBlur={(e) => {
+        e.currentTarget.value = '0'
+        delete e.currentTarget.dataset.drag
+      }}
+    />
+  )
+}
+
+export function LampLevel({
+  lamp,
+  level,
+  onCommit,
+}: {
+  lamp: string
+  level: number | null
+  onCommit: (level: number) => Promise<boolean>
+}) {
+  if (level !== null) return <LevelSlider readout mini label={`Level of ${lamp}`} value={level} onCommit={onCommit} />
+  return (
+    <span class="lvlcell">
+      <BlindLevel label={lamp} onLevel={(next) => void onCommit(next)} />
+      <span class="lvlnum">—</span>
+    </span>
+  )
+}
+
 export function CctSlider({
   kelvin,
   onCommit,

@@ -2,7 +2,6 @@ import type { ComponentChildren } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { ApiError, api } from '../api/client'
 import { Chip } from '../components/ui'
-import { LEVEL_MAX } from '../format'
 import { errorMessage } from '../toast'
 import { type Option, type Refusal, type RefusalScope, type Tone, type Verdict, refusalOf } from './cluster-view'
 
@@ -90,42 +89,6 @@ export function useNewNodes(nodes: number[], onNew: (fresh: number[]) => void) {
     const fresh = before ? nodes.filter((n) => !before.has(n)) : []
     if (fresh.length > 0) onNew(fresh)
   }, [key])
-}
-
-export function BlindLevel({ label, off, onLevel }: { label: string; off: boolean; onLevel: (level: number) => void }) {
-  const sendLevel = (el: HTMLInputElement) => {
-    const level = Number(el.value)
-    el.value = '0'
-    onLevel(level)
-  }
-  return (
-    <input
-      class="slider mini blind"
-      type="range"
-      min="0"
-      max={LEVEL_MAX}
-      defaultValue="0"
-      disabled={off}
-      aria-label={`Level of ${label}`}
-      title="Drag and release to send; with the keyboard, move and press Enter"
-      onPointerDown={(e) => {
-        e.currentTarget.dataset.drag = '1'
-      }}
-      onChange={(e) => {
-        const el = e.currentTarget
-        if (el.dataset.drag !== '1') return
-        delete el.dataset.drag
-        sendLevel(el)
-      }}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter') sendLevel(e.currentTarget)
-      }}
-      onBlur={(e) => {
-        e.currentTarget.value = '0'
-        delete e.currentTarget.dataset.drag
-      }}
-    />
-  )
 }
 
 const CHIP: Record<Tone, string> = { plain: 'muted', ok: 'ok', warn: 'warn', err: 'err' }

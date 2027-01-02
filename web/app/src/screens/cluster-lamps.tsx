@@ -3,7 +3,7 @@ import { ApiError, api } from '../api/client'
 import type { ClusterLamp, ClusterLamps, ClusterLampsNode, ClusterRecordItem, ClusterStatus, TargetStateRequest } from '../api/types'
 import type { WsEvent } from '../api/ws'
 import { LampColour } from '../components/lamp-colour'
-import { Chip, LampState, LevelSlider } from '../components/ui'
+import { BlindLevel, Chip, LampState, LevelSlider } from '../components/ui'
 import { useLive, useTick } from '../hooks'
 import { ObservedElsewhere } from '../observation'
 import { coalesced, newerRead } from './cluster-inputs-view'
@@ -34,7 +34,7 @@ import {
   sendLamp,
   skipWhy,
 } from './cluster-lamps-view'
-import { BlindLevel, useNewNodes } from './cluster-shared'
+import { useNewNodes } from './cluster-shared'
 import { RuleButton } from './rule-button'
 import { nav } from '../router'
 

@@ -69,6 +69,7 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 .track .thumb { position: absolute; top: 50%; left: 70%; width: 16px; height: 16px; border-radius: 50%;
   transform: translate(-50%, -50%); background: var(--accent-strong); border: 2px solid #0e1116;
   box-shadow: 0 0 0 1px var(--accent), 0 0 10px var(--accent-glow); }
+.track.blind { background: repeating-linear-gradient(90deg, var(--overlay) 0 6px, transparent 6px 10px); }
 .track .tick { position: absolute; top: 10px; width: 1px; height: 4px; background: var(--border-strong); }
 .minmax { display: flex; justify-content: space-between; font-family: var(--mono); font-size: 10px; color: var(--text-faint); margin-top: 8px; }
 
@@ -78,6 +79,7 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 .btn:hover { background: var(--overlay); }
 .btn.primary { background: var(--accent-soft); border-color: rgba(240,180,41,.4); color: var(--accent-strong); }
 .btn.ghost-off { color: var(--text-muted); }
+.btn:disabled { opacity: .45; cursor: default; }
 .btn.icon { font-family: var(--mono); min-width: 34px; text-align: center; }
 .spacer { flex: 1; }
 
@@ -133,7 +135,26 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
       <span class="spacer"></span>
       <button class="btn">Identify</button>
     </div>
-    <div class="hint">Slider sends DAPC on release; min/max ticks come from the device's arc limits.</div>
+    <div class="hint">Slider sends DAPC on release; min/max ticks come from the device's arc limits. “−” and “+” stop at them, and “−” never lights a dark lamp.</div>
+  </div>
+
+  <!-- A level nobody has read or commanded since boot. A zero would claim the
+       lamp is dark, and a step from it would send a level out of nowhere, so the
+       number is a dash, the track has no thumb and the steps are off. The slider
+       still takes a drag: a level set by hand makes it known again. -->
+  <div class="card">
+    <h3>Brightness — level not known</h3>
+    <div class="level-row">
+      <div class="level-num">—<span class="max"> /254</span></div>
+      <div class="track blind"></div>
+    </div>
+    <div class="btns">
+      <button class="btn ghost-off">Off</button>
+      <button class="btn icon" disabled>−</button>
+      <button class="btn icon" disabled>+</button>
+      <button class="btn">Min</button>
+      <button class="btn primary">Max</button>
+    </div>
   </div>
 
   <!-- A write refused. The slider keeps its draft until the polled level

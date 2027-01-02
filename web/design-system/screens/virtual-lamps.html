@@ -145,6 +145,11 @@ td .acts { display: inline-flex; gap: 6px; }
 .slider.mini { min-width: 90px; height: 4px; }
 .slider.mini::-webkit-slider-thumb { width: 12px; height: 12px; }
 .slider.mini::-moz-range-thumb { width: 12px; height: 12px; }
+/* A level nobody knows has no thumb and no number: a slider at 0 would claim
+   the lamp is dark. Dragging it still sends a level. */
+.slider.blind { background: repeating-linear-gradient(90deg, var(--overlay) 0 6px, transparent 6px 10px); }
+.slider.blind::-webkit-slider-thumb { opacity: 0; }
+.slider.blind::-moz-range-thumb { opacity: 0; }
 .lvlcell { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .lvlcell .slider { min-width: 0; }
 .lvlnum { font-family: var(--mono); font-size: 12px; color: var(--text-muted);
@@ -270,7 +275,7 @@ tbody tr:hover .acts-col { background: var(--raised); }
           <td><span class="hadev"><button class="selchip on">Controller</button><button class="selchip">Cluster “hall”</button></span></td>
           <td><span class="switch"><span class="knob"></span></span></td>
           <td><span class="lampstate unknown"><span class="lampdot"></span><span class="lamplv">unknown</span></span></td>
-          <td><span class="lvlcell"><input type="range" class="slider mini" min="0" max="254" value="0" style="--pct:0%"><span class="lvlnum">0</span></span></td>
+          <td><span class="lvlcell"><input type="range" class="slider mini blind" min="0" max="254" value="0"><span class="lvlnum">—</span></span></td>
           <td class="acts-col"><span class="acts"><button class="btn sm ghost">Bind…</button><button class="btn sm ghost danger">Delete</button></span></td>
         </tr>
         <tr>
@@ -282,7 +287,7 @@ tbody tr:hover .acts-col { background: var(--raised); }
           <td><span class="hadev"><button class="selchip on">Controller</button><button class="selchip">Cluster “hall”</button></span></td>
           <td><span class="switch"><span class="knob"></span></span></td>
           <td><span class="lampstate unknown"><span class="lampdot"></span><span class="lamplv">unknown</span></span></td>
-          <td><span class="lvlcell"><input type="range" class="slider mini" min="0" max="254" value="0" style="--pct:0%"><span class="lvlnum">0</span></span></td>
+          <td><span class="lvlcell"><input type="range" class="slider mini blind" min="0" max="254" value="0"><span class="lvlnum">—</span></span></td>
           <td class="acts-col"><span class="acts"><button class="btn sm ghost">Bind…</button><button class="btn sm ghost danger sure">Sure?</button></span></td>
         </tr>
       </tbody>

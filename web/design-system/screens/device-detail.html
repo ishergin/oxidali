@@ -280,7 +280,10 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
        attribute sections and no bank coverage, so it stays small enough to
        keep its 5 s poll without holding the single httpd task. Min and Max
        send the gear's own min and max arc levels, from `common_102` — the one
-       section every tab's attribute fetch includes. -->
+       section every tab's attribute fetch includes. "−" and "+" move the level
+       by 16 and stop at those two; "−" is off on a dark lamp, which a step down
+       must never light. Both are off while the level is not known: the number is
+       then a dash and the slider has no thumb (components/level-control). -->
   <div class="strip">
     <div class="level-num">200<span class="max"> /254</span></div>
     <input type="range" class="slider" min="0" max="254" value="200" style="--pct:78.74%">
