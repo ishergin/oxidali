@@ -16,7 +16,8 @@ pub(super) fn handle_button_identity_read(
     &Dali103ButtonIdentityReadCommand { registry_adapter_id, short_address }: &Dali103ButtonIdentityReadCommand,
 ) {
     let mut found = ButtonVerdict::NotAButton;
-    let read = recognise_buttons(controller, &[short_address], &mut |_, verdict| found = verdict);
+    let known = |short_address| env.read_port.button_serial(registry_adapter_id, short_address);
+    let read = recognise_buttons(controller, &[short_address], &known, &mut |_, verdict| found = verdict);
     if let Err(error) = read {
         return end_unanswered(env.publisher, correlation_id, error, env.counters);
     }

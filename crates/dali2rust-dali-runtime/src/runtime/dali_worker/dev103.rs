@@ -28,12 +28,11 @@ use crate::runtime::executor::dev103_feedback::{
 
 pub(super) fn handle_103_scan(
     controller: &mut impl DaliApplicationController,
-    publisher: &BusPublisher,
-    adapter_id: BusId,
+    env: &WorkerEnv<'_>,
     correlation_id: u64,
     cmd: &Dali103ScanCommand,
-    counters: &DaliWorkerCounters,
 ) {
+    let WorkerEnv { publisher, adapter_id, counters, read_port, .. } = *env;
     publish_scan_started(publisher, adapter_id, correlation_id, cmd.registry_adapter_id, counters);
     let registry_adapter_id = cmd.registry_adapter_id;
     let mut single = Vec::new();
@@ -48,7 +47,8 @@ pub(super) fn handle_103_scan(
             let device = (registry_adapter_id, short_address);
             recorded &= publish_verdict(publisher, (adapter_id, correlation_id), device, verdict, counters);
         };
-        recognise_buttons(controller, &single, &mut on_verdict).map(|()| summary)
+        let known = |short_address| read_port.button_serial(registry_adapter_id, short_address);
+        recognise_buttons(controller, &single, &known, &mut on_verdict).map(|()| summary)
     });
     close_scan(publisher, adapter_id, correlation_id, (recognised, recorded), counters);
 }

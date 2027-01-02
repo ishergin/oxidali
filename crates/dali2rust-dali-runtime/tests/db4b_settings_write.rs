@@ -61,6 +61,7 @@ enum Fault {
     FrameLost,
     AnswerLost,
     AnswerGarbled,
+    AnswerWrong,
     ForeignFrame,
     OperatorArrives,
     FirstReturns,
@@ -96,6 +97,13 @@ impl Line {
     }
 }
 
+fn wrong(heard: TransferOutcome) -> TransferOutcome {
+    match heard {
+        TransferOutcome::Answer(byte) => TransferOutcome::Answer(!byte),
+        other => other,
+    }
+}
+
 impl DaliTransport for Line {
     type Error = ();
 
@@ -128,6 +136,7 @@ impl DaliTransport for Line {
         Ok(match struck {
             Some(Fault::AnswerLost) => TransferOutcome::NoAnswer,
             Some(Fault::AnswerGarbled) => TransferOutcome::CorruptedInWindow,
+            Some(Fault::AnswerWrong) => wrong(heard),
             _ => heard,
         })
     }

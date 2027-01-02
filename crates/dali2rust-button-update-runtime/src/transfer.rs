@@ -2,6 +2,7 @@ use dali2rust_contracts::msg::{
     DeviceCommandScope, DeviceFirmwareAction, DeviceFirmwareAnswer, DeviceFirmwareStep, FirmwareBlockOutcome,
     FirmwareSessionAction,
 };
+use dali2rust_domain::dali::db4b::{settled_identity, Occupant};
 
 use crate::package::{Serial, Version};
 use crate::record::{ButtonState, Phase, UpdateRecord};
@@ -17,7 +18,6 @@ const ASK_TRIES: u32 = 5;
 const ASK_RETRY_MS: u32 = 100;
 const CANCEL_ROUNDS: u32 = 3;
 const TAKE_BACK_ROUNDS: u32 = 3;
-const SERIAL_READS: u32 = 3;
 const RESUME_PATIENCE_MS: u32 = 60_000;
 const RESUME_RETRY_MS: u32 = 1_000;
 
@@ -44,13 +44,6 @@ impl<T> Reading<T> {
 pub struct Found {
     pub serial: Serial,
     pub version: Version,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Occupant {
-    Chosen(Version),
-    Stranger,
-    Unread,
 }
 
 pub trait UpdateLink {
@@ -223,8 +216,8 @@ impl<'a, L: UpdateLink> Transfer<'a, L> {
     fn take_the_image_back(&mut self) -> Result<(), Passive> {
         for short_address in self.in_state(ButtonState::Ready) {
             match self.occupant(short_address)? {
-                Occupant::Chosen(_) => self.wipe_the_image(short_address)?,
-                Occupant::Stranger => self.mark(short_address, ButtonState::Replaced),
+                Occupant::Same(_) => self.wipe_the_image(short_address)?,
+                Occupant::Another(_) => self.mark(short_address, ButtonState::Replaced),
                 Occupant::Unread => {}
             }
         }
@@ -321,30 +314,29 @@ impl<'a, L: UpdateLink> Transfer<'a, L> {
     }
 
     fn read<T>(&mut self, ask: impl Fn(&mut L) -> Result<Reading<T>, Passive>) -> Result<Option<T>, Passive> {
-        for _ in 0..ASK_TRIES {
-            match ask(self.link)? {
-                Reading::NotAsked => self.link.wait(ASK_RETRY_MS)?,
-                reading => return Ok(reading.got()),
-            }
-        }
-        Ok(None)
+        read_over(self.link, ask)
     }
 
-    fn occupant(&mut self, short_address: u8) -> Result<Occupant, Passive> {
-        let mut stranger = None;
-        for _ in 0..SERIAL_READS {
-            let Some(found) = self.read(|link| link.identity(short_address))? else {
-                break;
-            };
-            if self.record.chose(short_address, found.serial) {
-                return Ok(Occupant::Chosen(found.version));
-            }
-            if stranger.replace(found.serial) == Some(found.serial) {
-                return Ok(Occupant::Stranger);
-            }
-        }
-        Ok(Occupant::Unread)
+    fn occupant(&mut self, short_address: u8) -> Result<Occupant<Found>, Passive> {
+        let (link, record) = (&mut *self.link, &self.record);
+        let mut identity = || read_over(link, |link| link.identity(short_address));
+        let Some(first) = identity()? else { return Ok(Occupant::Unread) };
+        let judge = (|found: &Found| found.serial, |serial| record.chose(short_address, serial));
+        settled_identity(first, judge, identity)
     }
+}
+
+fn read_over<L: UpdateLink, T>(
+    link: &mut L,
+    ask: impl Fn(&mut L) -> Result<Reading<T>, Passive>,
+) -> Result<Option<T>, Passive> {
+    for _ in 0..ASK_TRIES {
+        match ask(link)? {
+            Reading::NotAsked => link.wait(ASK_RETRY_MS)?,
+            reading => return Ok(reading.got()),
+        }
+    }
+    Ok(None)
 }
 
 pub fn close_the_left_session(link: &mut impl UpdateLink, record: &UpdateRecord) -> bool {

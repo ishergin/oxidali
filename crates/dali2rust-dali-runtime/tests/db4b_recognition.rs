@@ -138,7 +138,7 @@ fn judge(hold: impl FnOnce(&MockDaliTransport), shorts: &[u8], disturb: Disturba
     let wire = Arc::new(Mutex::new(Wire { mock, reads: 0, disturb }));
     let mut controller = DaliController::new(Arc::clone(&wire), Box::new(StoppedClock::at(0)));
     let mut verdicts = Vec::new();
-    let outcome = recognise_buttons(&mut controller, shorts, &mut |short, verdict| verdicts.push((short, verdict)));
+    let outcome = recognise_buttons(&mut controller, shorts, &|_| Some(SERIAL), &mut |short, verdict| verdicts.push((short, verdict)));
     let frames = wire.lock().expect("wire lock").mock.sent_frames24();
     (outcome, verdicts, frames)
 }
@@ -433,7 +433,7 @@ fn an_operator_ends_the_read_and_nothing_is_said_of_the_device() {
     let lease = WireLease::new(gate, WirePriority::Attended, YieldGranularity::Frame);
     let mut verdicts = Vec::new();
     let outcome = controller.with_wire_lease(lease, |controller| {
-        recognise_buttons(controller, &[BUTTON, PANEL], &mut |short, verdict| verdicts.push((short, verdict)))
+        recognise_buttons(controller, &[BUTTON, PANEL], &|_| None, &mut |short, verdict| verdicts.push((short, verdict)))
     });
     assert_eq!(outcome, Err(SemanticDaliError::OperationFailed(PREEMPTED_MESSAGE)));
     assert_eq!(verdicts, Vec::new());

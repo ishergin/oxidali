@@ -187,6 +187,38 @@ pub fn parse_identity(bytes: &[u8]) -> Option<ButtonIdentity> {
     })
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Occupant<T> {
+    Same(T),
+    Another(T),
+    Unread,
+}
+
+const IDENTITY_READS: u32 = 3;
+
+pub fn settled_identity<T, E>(
+    first: T,
+    (serial_of, is_known): (impl Fn(&T) -> ButtonSerial, impl Fn(ButtonSerial) -> bool),
+    mut read_again: impl FnMut() -> Result<Option<T>, E>,
+) -> Result<Occupant<T>, E> {
+    let mut stranger = serial_of(&first);
+    if is_known(stranger) {
+        return Ok(Occupant::Same(first));
+    }
+    for _ in 1..IDENTITY_READS {
+        let Some(found) = read_again()? else { break };
+        let serial = serial_of(&found);
+        if is_known(serial) {
+            return Ok(Occupant::Same(found));
+        }
+        if serial == stranger {
+            return Ok(Occupant::Another(found));
+        }
+        stranger = serial;
+    }
+    Ok(Occupant::Unread)
+}
+
 fn unmasked<const N: usize>(bytes: &[u8; N]) -> Option<[u8; N]> {
     (*bytes != [MASK; N]).then_some(*bytes)
 }

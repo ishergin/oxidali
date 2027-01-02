@@ -238,7 +238,7 @@ impl Harness {
     fn installed_version(&self) -> Option<[u8; 2]> {
         let mut controller = DaliController::new(Arc::clone(&self.wire), Box::new(StdClock::new()));
         let mut version = None;
-        recognise_buttons(&mut controller, &[BUTTON], &mut |_, verdict| {
+        recognise_buttons(&mut controller, &[BUTTON], &|_| None, &mut |_, verdict| {
             if let ButtonVerdict::Button(readout) = verdict {
                 version = readout.identity.firmware;
             }

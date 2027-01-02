@@ -4,7 +4,7 @@ use dali2rust_domain::dali::dev103::{Device103Address, Device103Command, ShortAd
 use dali2rust_domain::dali::pres::DaliResponse;
 
 use super::dev103::{send, send_twice, stage_dtr0};
-use super::dev103_button::read_serial;
+use super::dev103_button::answers_as;
 use super::helpers::VERIFY_FAILED_MESSAGE;
 use crate::runtime::executor::SemanticDaliError;
 
@@ -22,8 +22,8 @@ pub fn holds_the_address_already(
     let query = Device103Command::QueryNumberOfInstances.frame(Device103Address::Short(short_address));
     for _ in 0..SILENCES_OF_A_GONE_BUTTON {
         if send(controller, query, true)? != DaliResponse::NoAnswer {
-            let found = read_serial(controller, short_address)?;
-            return if found == Some(newcomer) { Ok(true) } else { Err(SemanticDaliError::Conflict(OLD_BUTTON_ANSWERS)) };
+            let moved = answers_as(controller, short_address, newcomer)?;
+            return if moved { Ok(true) } else { Err(SemanticDaliError::Conflict(OLD_BUTTON_ANSWERS)) };
         }
     }
     Ok(false)
@@ -42,10 +42,8 @@ pub fn move_button(
         stage_dtr0(c, address, operand.as_byte())?;
         send_twice(c, Device103Command::SetShortAddress.frame(address))
     })?;
-    match read_serial(controller, to)? {
-        Some(found) if found == serial => Ok(()),
-        _ => Err(SemanticDaliError::OperationFailed(VERIFY_FAILED_MESSAGE)),
-    }
+    let moved = answers_as(controller, to, serial)?;
+    if moved { Ok(()) } else { Err(SemanticDaliError::OperationFailed(VERIFY_FAILED_MESSAGE)) }
 }
 
 // IEC 62386-103 §9.11.1

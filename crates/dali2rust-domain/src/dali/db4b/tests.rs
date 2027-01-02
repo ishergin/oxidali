@@ -156,3 +156,22 @@ fn a_chunk_that_belongs_nowhere_completes_nothing() {
     assembly.put(0, &short);
     assert_eq!(assembly.whole(), None);
 }
+
+#[test]
+fn another_serial_number_is_believed_when_two_readings_in_a_row_agree() {
+    const KNOWN: u8 = 1;
+    let serials = |bytes: &[u8]| -> Vec<ButtonSerial> { bytes.iter().map(|byte| [*byte; SERIAL_LEN]).collect() };
+    let settled = |readings: &[u8]| {
+        let mut left = serials(readings).into_iter();
+        let first = left.next().expect("one reading");
+        let judge = (|serial: &ButtonSerial| *serial, |serial| serial == [KNOWN; SERIAL_LEN]);
+        let occupant = settled_identity(first, judge, || Ok::<_, ()>(left.next())).expect("the line is calm");
+        (occupant, left.len())
+    };
+    assert_eq!(settled(&[1, 9]), (Occupant::Same([1; SERIAL_LEN]), 1), "a known one is read once");
+    assert_eq!(settled(&[2, 1, 9]), (Occupant::Same([1; SERIAL_LEN]), 1));
+    assert_eq!(settled(&[2, 2, 9]), (Occupant::Another([2; SERIAL_LEN]), 1));
+    assert_eq!(settled(&[2, 3, 3]), (Occupant::Another([3; SERIAL_LEN]), 0));
+    assert_eq!(settled(&[2, 3, 2]), (Occupant::Unread, 0));
+    assert_eq!(settled(&[2]), (Occupant::Unread, 0), "silence proves nothing");
+}

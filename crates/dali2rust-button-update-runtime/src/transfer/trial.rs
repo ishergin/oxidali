@@ -1,6 +1,6 @@
 use dali2rust_contracts::msg::DeviceFirmwareAction;
 
-use super::{device, elapsed, Occupant, Passive, Transfer, UpdateLink};
+use super::{device, elapsed, Found, Occupant, Passive, Transfer, UpdateLink};
 use crate::record::{ButtonState, Phase};
 
 // IEC 62386-105 §11.3.1.2
@@ -79,9 +79,9 @@ impl<L: UpdateLink> Transfer<'_, L> {
 
     fn meet(&mut self, short_address: u8) -> Result<(), Passive> {
         match self.occupant(short_address)? {
-            Occupant::Chosen(version) if version == self.record.version => self.mark(short_address, ButtonState::Trying),
-            Occupant::Chosen(_) => self.restart(short_address)?,
-            Occupant::Stranger => self.mark(short_address, ButtonState::Replaced),
+            Occupant::Same(Found { version, .. }) if version == self.record.version => self.mark(short_address, ButtonState::Trying),
+            Occupant::Same(_) => self.restart(short_address)?,
+            Occupant::Another(_) => self.mark(short_address, ButtonState::Replaced),
             Occupant::Unread => {}
         }
         Ok(())
@@ -102,13 +102,13 @@ impl<L: UpdateLink> Transfer<'_, L> {
         let occupant = self.occupant(short_address)?;
         let order = core::mem::take(&mut self.attendance[at].restart);
         Ok(match (occupant, order) {
-            (Occupant::Stranger, _) => ButtonState::Replaced,
-            (Occupant::Chosen(version), _) if version == self.record.version => ButtonState::Trying,
-            (Occupant::Chosen(_), RestartOrder::GivenToTheImage) if self.holds_the_image(short_address)? => ButtonState::NotStarted,
-            (Occupant::Chosen(_), RestartOrder::GivenToTheImage) => ButtonState::WentBack,
+            (Occupant::Another(_), _) => ButtonState::Replaced,
+            (Occupant::Same(Found { version, .. }), _) if version == self.record.version => ButtonState::Trying,
+            (Occupant::Same(_), RestartOrder::GivenToTheImage) if self.holds_the_image(short_address)? => ButtonState::NotStarted,
+            (Occupant::Same(_), RestartOrder::GivenToTheImage) => ButtonState::WentBack,
             (Occupant::Unread, RestartOrder::GivenToTheImage | RestartOrder::Unknown) => ButtonState::Trying,
             (Occupant::Unread, RestartOrder::NotGiven) => self.untried_and_unread(at),
-            (Occupant::Chosen(_), RestartOrder::NotGiven | RestartOrder::Unknown) => self.untried(),
+            (Occupant::Same(_), RestartOrder::NotGiven | RestartOrder::Unknown) => self.untried(),
         })
     }
 
@@ -146,9 +146,9 @@ impl<L: UpdateLink> Transfer<'_, L> {
     fn judge(&mut self, short_address: u8) -> ButtonState {
         for _ in 0..VERDICT_TRIES {
             match self.occupant(short_address) {
-                Ok(Occupant::Chosen(version)) if version == self.record.version => return ButtonState::Updated,
-                Ok(Occupant::Chosen(_)) => return ButtonState::WentBack,
-                Ok(Occupant::Stranger) => return ButtonState::Replaced,
+                Ok(Occupant::Same(Found { version, .. })) if version == self.record.version => return ButtonState::Updated,
+                Ok(Occupant::Same(_)) => return ButtonState::WentBack,
+                Ok(Occupant::Another(_)) => return ButtonState::Replaced,
                 Ok(Occupant::Unread) if self.link.wait(VERDICT_RETRY_MS).is_ok() => {}
                 Ok(Occupant::Unread) | Err(Passive) => return ButtonState::Unjudged,
             }

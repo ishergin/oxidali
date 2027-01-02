@@ -314,3 +314,51 @@ fn a_key_whose_button_part_goes_away_still_gets_the_event_of_its_action_opened()
     assert_eq!(saved, Ok(()));
     assert_eq!(stack.filter_on_the_wire(BUTTON), TransferOutcome::Answer(FACTORY_AND_DOUBLE));
 }
+
+const SCAN_AGAIN: u64 = 30;
+const LAST_SERIAL_BYTE: u8 = 0x12;
+
+impl Stack {
+    fn scan_struck_at(&self, at: usize) -> bool {
+        self.strike_at(Fault::AnswerWrong, at);
+        self.publish(SCAN_AGAIN, Dali103ScanCommand { registry_adapter_id: ADAPTER });
+        assert_eq!(self.outcome(SCAN_AGAIN), Ok(()));
+        self.heal()
+    }
+
+    fn last_serial_bytes_read(&self) -> Vec<usize> {
+        let line = self.transport.lock().expect("wire lock");
+        let read = Device103Command::ReadMemoryLocation.frame(Device103Address::Short(BUTTON)).as_bytes();
+        let [bank, location] = [Special103Command::Dtr1, Special103Command::Dtr0].map(|register| register.frame(0).as_bytes());
+        let mut staged = (0, 0);
+        let mut found = Vec::new();
+        for (at, frame) in line.sent[line.sent.len() - line.exchanges..].iter().enumerate() {
+            if frame[..2] == bank[..2] {
+                staged.0 = frame[2];
+            } else if frame[..2] == location[..2] {
+                staged.1 = frame[2];
+            } else if *frame == read {
+                found.extend((staged == (0, LAST_SERIAL_BYTE)).then_some(at));
+                staged.1 += 1;
+            }
+        }
+        found
+    }
+}
+
+#[test]
+fn a_serial_byte_a_scan_read_wrong_once_takes_no_action_off_the_button() {
+    let stack = Stack::scanned();
+    let serial = || stack.store.input_device_button(ADAPTER, BUTTON).expect("the button").identity.serial;
+    let (known, [kept, later]) = (serial(), [ButtonEvent::ShortPress, ButtonEvent::DoublePress].map(|event| key(BUTTON, event)));
+    stack.keep_an_action(31, BUTTON, false);
+    wait_until(|| stack.store.key_action(&kept).is_some(), WAIT);
+    assert!(!stack.scan_struck_at(usize::MAX));
+    let [at] = stack.last_serial_bytes_read()[..] else { panic!("a known button is read once") };
+    assert!(stack.scan_struck_at(at), "the scan never read the byte");
+    stack.commit(32, later, false);
+    wait_until(|| stack.in_flash().key_action(&later).is_some(), WAIT);
+    assert_eq!((serial(), stack.store.key_action(&kept).is_some()), (known, true));
+    assert!(stack.in_flash().key_action(&kept).is_some(), "the scan wrote the key's action away");
+    assert_eq!(stack.last_serial_bytes_read().len(), 2, "a changed number is read again");
+}
