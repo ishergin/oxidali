@@ -28,6 +28,13 @@ test('a row edited back to what the scene holds is no edit, and edits of one row
   assert.equal(rowsToSave(back, ROWS).size, 0)
 })
 
+test('a lamp ticked and taken out again is no edit, and one taken out of the scene is', () => {
+  const ticked = withRowEdit(new Map(), 2, { included: true, power: 'on', level: 254 })
+  assert.equal(rowsToSave(ticked, ROWS).size, 1)
+  assert.equal(rowsToSave(withRowEdit(ticked, 2, { included: false }), ROWS).size, 0)
+  assert.equal(rowsToSave(withRowEdit(new Map(), 1, { included: false }), ROWS).size, 1)
+})
+
 test('the request of a row carries its level and only the colour of its mode', () => {
   assert.deepEqual(rowRequest(OUT), { included: false })
   assert.deepEqual(rowRequest(mergedDesired(ROWS[1], { included: true })), { included: true, power: 'on', level: 254 })

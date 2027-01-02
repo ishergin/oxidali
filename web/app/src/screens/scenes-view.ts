@@ -29,6 +29,7 @@ export function mergedDesired(row: HeldRow, edit: RowEdit | undefined): SceneRow
 
 function isHeld(row: HeldRow, edit: RowEdit): boolean {
   const merged = mergedDesired(row, edit)
+  if (!merged.included && !row.desired.included) return true
   return EDITABLE_ROW_FIELDS.every((field) => sameValue(merged[field] ?? null, row.desired[field] ?? null))
 }
 
