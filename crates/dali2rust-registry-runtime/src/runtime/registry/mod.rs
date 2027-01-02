@@ -69,4 +69,5 @@ pub use persistence_slices::{
 pub use persistence::{HydrateCounts, PersistenceHydrateReport};
 pub use store::{DisplayCounts, DisplaySampleParts, PersistenceCounters, RegistryStore};
 pub(crate) use groups::{ForeignGroupWrite, ForeignReach};
+pub(crate) use replaced_slices::Announcement;
 pub(crate) use scenes::ForeignSceneWrite;

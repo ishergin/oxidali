@@ -552,6 +552,14 @@ impl RegistryStore {
         replaced.queue_into(&mut self.announcements.queue().pending);
     }
 
+    pub(crate) fn queue_rows_of_a_matrix(&self, adapter_id: u8, shorts: &[u8], matrix: Announcement) {
+        if shorts.is_empty() {
+            return;
+        }
+        let rows = shorts.iter().map(|&short_address| Announcement::Device { adapter_id, short_address });
+        self.announcements.queue().pending.extend(rows.chain([matrix]));
+    }
+
     #[inline(never)]
     pub(crate) fn announce_queued(
         &self,
