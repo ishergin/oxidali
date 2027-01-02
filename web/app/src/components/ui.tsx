@@ -21,6 +21,7 @@ export const CONFIRM_WITH_TEXT_MS = 10_000
 export function useConfirmTap<K extends string>(confirmMs = CONFIRM_MS): [K | null, (key: K, act: () => void) => void] {
   const [armed, setArmed] = useState<K | null>(null)
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const tappedAt = useRef(Number.NEGATIVE_INFINITY)
   useEffect(
     () => () => {
       if (timer.current != null) clearTimeout(timer.current)
@@ -30,7 +31,9 @@ export function useConfirmTap<K extends string>(confirmMs = CONFIRM_MS): [K | nu
   const tap = (key: K, act: () => void) => {
     if (timer.current != null) clearTimeout(timer.current)
     timer.current = null
-    const next = nextTap(armed, key)
+    const now = performance.now()
+    const next = nextTap(armed, key, now - tappedAt.current)
+    tappedAt.current = now
     setArmed(next.armed)
     if (next.act) return act()
     timer.current = setTimeout(() => setArmed(null), confirmMs)
