@@ -111,6 +111,8 @@ body {
 .hint a { color: inherit; }
 .rowhint { display: block; font-size: 11px; font-weight: 400; color: var(--text-muted); }
 .empty { padding: 32px; text-align: center; color: var(--text-faint); font-size: 13px; }
+.empty strong { display: block; margin-bottom: 4px; font-size: 14px; font-weight: 600; color: var(--text); }
+.empty .btn { margin-top: 12px; }
 
 .badge { display: inline-flex; align-items: center; padding: 2px 7px; border-radius: var(--radius-sm);
   font-family: var(--mono); font-size: 11px; background: var(--raised); color: var(--text-muted); border: 1px solid var(--border); }
@@ -911,7 +913,6 @@ table.hcl-points tr:hover td { background: var(--hover); }
   border-top: 1px solid var(--border); font-size: 12px; color: var(--text-muted); flex-wrap: wrap; }
 .snf-foot b { color: var(--text); font-weight: 600; font-family: var(--mono); }
 .snf-foot .bad, .snf-foot .bad b { color: var(--err); }
-.snf-idle { padding: 40px 14px; text-align: center; color: var(--text-faint); font-size: 13px; }
 
 
 .input-devices .evs { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 5px; }
@@ -931,7 +932,6 @@ table.hcl-points tr:hover td { background: var(--hover); }
   border: 1px solid var(--border-strong); }
 .input-devices tr.now td { background: var(--info-soft); }
 .input-devices tr.now td.faint { color: var(--info); font-weight: 600; }
-.input-devices .emptyact { margin-top: 10px; }
 .input-devices .prov { font-size: 10px; font-variant-numeric: tabular-nums; }
 .input-devices .it { font-style: italic; }
 .input-devices .cols { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 14px; align-items: start; }
@@ -1074,7 +1074,6 @@ table.hcl-points tr:hover td { background: var(--hover); }
   border: 1px solid var(--border-strong); background: var(--surface); color: var(--text-muted); }
 
 
-.rules .pempty { padding: 10px 13px; font-size: 12px; color: var(--text-faint); }
 
 .rules .rrow { display: flex; align-items: center; gap: 10px; padding: 8px 13px;
   font-size: 12px; border-bottom: 1px solid var(--border-soft); }
@@ -1170,7 +1169,6 @@ table.hcl-points tr:hover td { background: var(--hover); }
 .log-restart { padding: 4px 14px; color: var(--info); background: var(--info-soft); font-size: 11px; }
 .log-replay { padding: 4px 14px; color: var(--text-faint); background: var(--raised);
   font-size: 11px; border-bottom: 1px solid var(--border); }
-.log-idle { padding: 28px 14px; text-align: center; color: var(--text-faint); font-size: 12px; }
 
 .log-foot { display: flex; gap: 18px; align-items: center; padding: 8px 14px;
   border-top: 1px solid var(--border); font-size: 12px; color: var(--text-muted); }
@@ -1470,8 +1468,6 @@ tr.lastheard td .nm { color: var(--text-faint); font-weight: 400; }
 .rooms .lane i.idle { background: color-mix(in srgb, var(--text-faint) 25%, transparent); }
 .rooms .lane .lsays { position: absolute; left: 6px; bottom: 4px; font-size: 11px; color: var(--text-muted); }
 .rooms .txt.word { width: 104px; }
-.rooms .empty b { display: block; margin-bottom: 4px; font-size: 14px; font-weight: 600; color: var(--text); }
-.rooms .empty .btn { margin-top: 12px; }
 @media (max-width: 1160px) {
   .rooms .cols.nightly { grid-template: none / minmax(0, 1fr); }
   .rooms .cols.nightly > .card, .rooms .cols.nightly > .lights { grid-area: auto; }

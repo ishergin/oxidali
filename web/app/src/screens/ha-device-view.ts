@@ -2,7 +2,7 @@ import type { HaDevice } from '../api/types.js'
 
 export const NO_CLUSTER_DEVICE = 'No cluster device: the cluster is off or unnamed on this node.'
 
-export const READING_CLUSTER_DEVICE = 'Reading the cluster device…'
+export const READING_CLUSTER_DEVICE = 'Loading the cluster device…'
 
 export const HA_DEVICE_HINT = 'where Home Assistant shows the entity — under this controller’s device or under the cluster’s.'
 

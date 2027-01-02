@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 
 import { api } from '../api/client'
 import type { Night, Room } from '../api/types'
+import { Loaded } from '../components/loaded'
 import { FieldError, Notice } from '../components/notice'
 import { SaveActions } from '../components/save-bar'
 import { usePoll } from '../hooks'
@@ -13,7 +14,7 @@ import { companyText, isOrdinary } from './company-view'
 import { asHeard, goesByHcl } from './hcl-row-view'
 import { type KeyNames, targetName } from './key-view'
 import { useLeaveGuard } from './leave-guard'
-import { NightPanel, NightSettingsCard, useNight } from './night-parts'
+import { NightPanel, NightSettingsCard, NightUnread, useNight } from './night-parts'
 import { type SettingsEdit, columnInForce, columnOf, nightNote, settingsToSave, withSettings } from './night-view'
 import { KeysRow, useRoomKeys } from './room-keys'
 import { type DeviceLink, devicesInRoom, linksInNoRoom, linksInRoom } from './room-keys-view'
@@ -207,8 +208,8 @@ function InNoRoom({ links }: { links: readonly DeviceLink[] }) {
 
 function NoRooms({ disabled, add }: { disabled: boolean; add: () => void }) {
   return (
-    <div class="card empty">
-      <b>No rooms yet</b>
+    <div class="empty">
+      <strong>No rooms yet</strong>
       A room keeps two brightnesses for each of its lights: the usual one and the one for the night.
       <br />It starts with its name; the lights are added on its page.
       <br />
@@ -341,12 +342,12 @@ export function RoomsScreen() {
       {adding && data && rooms.length >= data.limits.rooms && <NoMoreRooms most={data.limits.rooms} close={() => setAdding(false)} />}
       {adding && data && rooms.length < data.limits.rooms && <NewRoom rooms={rooms} names={lights.names} added={added} close={() => setAdding(false)} />}
       {unsaved.length > 0 && outcome && <NotSaved unsaved={unsaved} outcome={outcome} again={() => void save()} show={show} />}
-      {!data && <div class="card empty">{error ? `The rooms could not be read: ${error}` : 'Reading the rooms…'}</div>}
+      {!data && <Loaded what="the rooms" data={data} error={error} />}
       {data && rooms.length === 0 && data.diagnostic !== 'unreadable' && <NoRooms disabled={locked} add={() => setAdding(true)} />}
       {rooms.length > 0 && (
         <div class="cols nightly">
           {night.data && <NightPanel night={night.data} rooms={rooms} lights={lights} wall={wall} locked={locked} turned={night.publish} />}
-          {!night.data && night.error && <div class="card empty">The night could not be read: {night.error}</div>}
+          {!night.data && night.error && <NightUnread error={night.error} />}
           <div class="lights">
             <div class="card rtw">
               <table class="rt">

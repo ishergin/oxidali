@@ -118,7 +118,7 @@ test('a room without keys says why', () => {
   assert.match(emptyText(roomOf([]), wall), /once the room holds a light/)
   assert.equal(emptyText(hall, wall), 'No key switches this room yet.')
   assert.match(emptyText(roomOf([light(lamp(1), null)]), wall), /only put it out or dim it/)
-  assert.equal(emptyText(hall, { ...wall, read: false }), 'Reading the buttons…')
+  assert.equal(emptyText(hall, { ...wall, read: false }), 'Loading the buttons…')
   assert.equal(emptyText(hall, { all: [], read: false, error: 'no answer' }), 'The buttons could not be read: no answer')
   assert.match(emptyText(hall, { ...wall, all: [] }), /No button is known yet/)
 })

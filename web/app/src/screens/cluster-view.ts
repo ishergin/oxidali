@@ -7,6 +7,7 @@ import type {
   ClusterSettings,
   ClusterStatus,
 } from '../api/types.js'
+import { notYetText } from '../components/loaded-view.js'
 import { fieldsOnScreen, unsavedLineOf, withFieldEdit } from './field-edits.js'
 
 export const CLUSTER_NODE_COUNT = 8
@@ -470,7 +471,7 @@ export function settingsShown(draft: Draft, data: ClusterSettings): ClusterSetti
 }
 
 export function nodesEmptyText(status: ClusterStatus | null): string {
-  if (!status) return 'Reading the cluster status…'
+  if (!status) return notYetText('the state of the cluster', null)
   return status.own.state === 'off' ? 'Nothing is heard while the cluster is off.' : 'No other node heard yet.'
 }
 

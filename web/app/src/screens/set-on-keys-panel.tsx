@@ -1,3 +1,4 @@
+import { Loaded } from '../components/loaded'
 import { Card } from '../components/ui'
 import { useLights } from './key-names'
 import { hasWork } from './key-view'
@@ -6,13 +7,13 @@ import { useWallKeys } from './wall-keys'
 
 export function SetOnKeys() {
   const lights = useLights()
-  const { data } = useWallKeys(['input'], hasWork)
+  const { data, error } = useWallKeys(['input'], hasWork)
   const keys = data && setOnKeys(data.devices, lights.names)
   const unread = data && unreadText(data.unread)
   return (
     <Card title="Set on keys">
-      {keys?.length === 0 && !unread && <div class="pempty">No action is set on a key.</div>}
-      {keys === null && <div class="pempty">Loading…</div>}
+      {keys?.length === 0 && !unread && <div class="empty">No action is set on a key.</div>}
+      {keys === null && <Loaded what="the keys" data={keys} error={error} />}
       {keys?.map(({ short, key, does }) => (
         <a class="rrow" key={key} href={`#/input-devices/${short}/keys`}>
           <span class="rbody">
@@ -21,7 +22,7 @@ export function SetOnKeys() {
           </span>
         </a>
       ))}
-      {unread && <div class="pempty">{unread}</div>}
+      {unread && <div class="empty">{unread}</div>}
     </Card>
   )
 }

@@ -236,7 +236,7 @@ export function Sniffer() {
 
 function IdleNote() {
   return (
-    <div class="snf-idle">
+    <div class="empty">
       The sniffer is off. Nothing is captured and nothing is sent until you start it.
     </div>
   )
@@ -254,7 +254,7 @@ function FrameLog({
   onScroll: (event: Event) => void
 }) {
   if (!rendered.length) {
-    return <div class="snf-idle">Listening — no frames yet.</div>
+    return <div class="empty">Listening — no frames yet.</div>
   }
   return (
     <div class="snf-log" ref={logRef} onScroll={onScroll}>

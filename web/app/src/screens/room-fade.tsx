@@ -2,6 +2,7 @@ import { useState } from 'preact/hooks'
 
 import { api, awaitOperation } from '../api/client'
 import type { LampFade, Operation, Room } from '../api/types'
+import { Loaded } from '../components/loaded'
 import type { Choice } from '../components/options'
 import { Select } from '../components/select'
 import { Card } from '../components/ui'
@@ -102,7 +103,12 @@ export function FadeCard({ room, lights, locked, unsaved }: { room: Room; lights
   const isPicked = fade !== null && Object.keys(picked).length > 0 && requestOf(fade, { ...heldByAll(fade), ...picked }) !== null
   const [, leaveBar] = useLeaveGuard(isPicked ? 'The fade' : null, () => setPicked({}))
   if (room.rows.length === 0) return null
-  if (!fade) return <div class="card empty">{error ? `The fade could not be read: ${error}` : 'Reading the fade…'}</div>
+  if (!fade)
+    return (
+      <Card as="section" title="Fade">
+        <Loaded what="the fade" data={fade} error={error} />
+      </Card>
+    )
   const chosen = { ...heldByAll(fade), ...picked }
   const request = requestOf(fade, chosen)
   const isBusy = writing?.kind === 'busy'

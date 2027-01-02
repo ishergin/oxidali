@@ -1,4 +1,5 @@
 import type { ButtonCounters, ButtonStatistics } from '../api/types.js'
+import { notYetText } from '../components/loaded-view.js'
 
 const FULL = 0xffffffff
 
@@ -15,7 +16,7 @@ export function countedMs(read: ButtonStatistics): number | null {
 }
 
 export function noCounters(read: ButtonStatistics | null, error: string | null = null): string | null {
-  if (read === null) return error === null ? 'Loading…' : `Could not load the counters: ${error}`
+  if (read === null) return notYetText('the counters', error)
   if (read.supported === false)
     return 'The firmware of this button does not count. Everything else works as before; a newer firmware adds the counters.'
   return read.counters === null ? 'The counters of this button have not been read yet.' : null

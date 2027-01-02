@@ -3,6 +3,7 @@ import { useEffect, useState } from 'preact/hooks'
 import { api } from '../api/client'
 import type { ButtonMode, ButtonRecord, ButtonSettings, InputButton, InputDeviceDetail, OperationAccepted } from '../api/types'
 import { Chips } from '../components/chips'
+import { notYetText } from '../components/loaded-view'
 import { Notice } from '../components/notice'
 import { SaveFoot } from '../components/save-bar'
 import { TriSwitch } from '../components/switch'
@@ -272,7 +273,7 @@ function HeldRecord({
 
 function notShown(read: ButtonSettings | null, error: string | null): string {
   if (read !== null) return 'The settings of this button have not been read yet.'
-  return error === null ? 'Loading…' : `Could not load the settings: ${error}`
+  return notYetText('the settings', error)
 }
 
 function ButtonCard({

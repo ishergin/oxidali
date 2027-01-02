@@ -116,7 +116,7 @@ export const FACE_HINT =
 
 export const CLUSTER_OFF_REASON = 'The cluster is off on this node. Turn it on first under'
 
-const READING_REASON = 'Reading the cluster…'
+const READING_REASON = 'Loading the cluster…'
 
 export interface ShowClusterRow {
   disabled: boolean

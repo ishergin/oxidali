@@ -185,7 +185,7 @@ test('only a button that can take the file now is offered it again', () => {
 
 test('a list not read, a list that failed and an empty one are three things', () => {
   assert.equal(emptyText(null, null), 'Loading the buttons…')
-  assert.equal(emptyText(null, 'timeout'), 'Could not read the buttons: timeout')
+  assert.equal(emptyText(null, 'timeout'), 'The buttons could not be read: timeout')
   assert.equal(emptyText([], null), 'No DB4B button is known. Scan the input devices first.')
   assert.equal(emptyText([candidate(5)], 'timeout'), null)
 })

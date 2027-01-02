@@ -150,7 +150,9 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 16p
 .tg button { width: 24px; height: 24px; border: 0; background: none; padding: 0; color: var(--text-muted); font-size: 14px; line-height: 1; } .tg button:hover { color: var(--text); }
 .foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--border); font-size: 11.5px; color: var(--text-muted); } .attr + .foot { border-top: 0; }
 .lost { color: var(--warn); }
-.empty { padding: 26px 18px; font-size: 13px; color: var(--text-muted); text-align: center; } .empty b { display: block; margin-bottom: 4px; font-size: 14px; font-weight: 600; color: var(--text); } .empty .btn { margin-top: 12px; }
+.empty { padding: 32px; text-align: center; color: var(--text-faint); font-size: 13px; }
+.empty strong { display: block; margin-bottom: 4px; font-size: 14px; font-weight: 600; color: var(--text); }
+
 .g { display: inline-flex; gap: 3px; justify-content: center; color: var(--text-muted); vertical-align: middle; }
 .g i { width: 7px; height: 7px; border-radius: 50%; background: currentColor; } .g i.long { width: 19px; border-radius: 4px; }
 .state-label { display: flex; align-items: center; gap: 10px; margin: 30px 0 12px; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--text-faint); }
@@ -299,7 +301,7 @@ button.x:disabled { opacity: .4; cursor: default; }
 <div class="crumbs"><a href="#masters">Master switches</a> / New</div>
 <div class="head"><input class="h1-edit" value="" placeholder="Name" aria-label="Name of the master switch"><span class="spacer"></span><button class="btn ghost">Discard</button><button class="btn primary" disabled>Add</button></div>
 <section class="card"><header><h3>Order</h3><label class="lab">Pause between steps <input class="num" value="1" aria-label="Pause between steps, seconds"> s</label></header>
-<div class="empty"><b>The list is empty</b>Add what goes out first, then the next one. Switching on comes back from the last row to the first.</div>
+<div class="empty"><strong>The list is empty</strong>Add what goes out first, then the next one. Switching on comes back from the last row to the first.</div>
 <div class="panel"><select class="sel" aria-label="Add a room, a light or a master switch"><option>Add a room, a light or a master switch…</option></select><span class="spacer"></span><label class="lab">Switching off begins the night <select class="sel" aria-label="Switching off begins the night"><option selected>nowhere</option><option>in its rooms</option><option>in the whole house</option></select></label></div></section>
 <p class="hint">Keys are chosen here once the master switch is added.</p>
   <div class="state-label"><span>Before it is deleted, and when it is not saved</span><span class="ln"></span></div>

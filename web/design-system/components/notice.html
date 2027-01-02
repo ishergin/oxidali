@@ -84,6 +84,9 @@ input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: c
 .card .hintbox, .card .warnbar, .card .errbar { margin: 0 0 10px; }
 .fielderr { margin-top: 4px; }
 .empty { padding: 32px; text-align: center; color: var(--text-faint); font-size: 13px; }
+.empty strong { display: block; margin-bottom: 4px; font-size: 14px; font-weight: 600; color: var(--text); }
+.empty .btn { margin-top: 12px; }
+.btn.primary { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 40%, transparent); color: var(--accent-strong); }
 </style>
 </head>
 <body>
@@ -117,7 +120,13 @@ input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: c
     <h3>The first read</h3>
     <div class="empty">Loading the group matrix…</div>
     <div class="empty">The group matrix could not be read: 503 unavailable</div>
-    <p class="note">While nothing has been read there is nothing else to show. The screen goes on asking, and the page replaces the line with the first answer.</p>
+    <p class="note">Every screen and every card uses these words: “Loading …” while it waits, “… could not be read” with the cause when it cannot. The screen goes on asking, and the page replaces the line with the first answer.</p>
+  </div>
+
+  <div class="card">
+    <h3>Nothing there</h3>
+    <div class="empty"><strong>No rooms yet</strong>It starts with its name; the lights are added on its page.<br><button class="btn primary">Add room</button></div>
+    <p class="note">A list that is empty says what belongs there and offers the first step. Inside a card or on the page, it looks the same.</p>
   </div>
 
   <div class="card">

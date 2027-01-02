@@ -2,6 +2,7 @@ import { useEffect, useState } from 'preact/hooks'
 
 import { ApiError, api } from '../api/client'
 import type { MasterNight, MasterRow, MasterSwitch, MasterTarget } from '../api/types'
+import { Loaded } from '../components/loaded'
 import { FieldError, Notice } from '../components/notice'
 import { Card, CONFIRM_WITH_TEXT_MS, useConfirmTap } from '../components/ui'
 import { Num } from '../components/number-text'
@@ -184,7 +185,7 @@ function OrderCard({ most, locked, chooseNight, ...editing }: Editing & { most: 
     >
       {draft.rows.length === 0 && (
         <div class="empty">
-          <b>The list is empty</b>
+          <strong>The list is empty</strong>
           Add what goes out first, then the next one. Switching on comes back from the last row to the first.
         </div>
       )}
@@ -292,9 +293,8 @@ export function MasterSwitchScreen({ id }: { id: number | null }) {
           <a href="#/master-switches">Master switches</a>
         </div>
         <TableNotes list={data} standby={standby} />
-        {data?.diagnostic !== 'unreadable' && (
-          <div class="card empty">{data ? 'There is no such master switch.' : error ? `The master switches could not be read: ${error}` : 'Reading the master switch…'}</div>
-        )}
+        {!data && <Loaded what="the master switches" data={data} error={error} />}
+        {data && data.diagnostic !== 'unreadable' && <div class="empty">There is no such master switch.</div>}
       </div>
     )
   }

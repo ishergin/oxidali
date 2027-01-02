@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 
 import { api, ApiError, awaitOperation } from '../api/client'
 import type { ButtonFirmware, ButtonPackage, ButtonUpdate, ChosenButton } from '../api/types'
+import { Loaded } from '../components/loaded'
 import { Badge, Chip } from '../components/ui'
 import { ADAPTER, bytes, pad2 } from '../format'
 import { useLive } from '../hooks'
@@ -286,7 +287,7 @@ export function ButtonFirmwareSection() {
       <h2 id="firmware-buttons">DB4B buttons</h2>
       <div class="card">
         {!loaded ? (
-          <div class="empty" role="status">{error ? `Could not read the button firmware: ${error}` : 'Loading…'}</div>
+          <Loaded what="the button firmware" data={null} error={error} />
         ) : update === null ? (
           <Choice held={firmware.package} rows={rows} readFor={asked ? (candidates.data?.file ?? null) : null} act={act} />
         ) : isRunning(update) ? (

@@ -99,7 +99,7 @@ h1 { font-size: 18px; margin: 0 0 4px; font-weight: 600; }
 .log-restart { padding: 4px 12px; color: var(--info); background: var(--info-soft); font-size: 11px; }
 /* The replayed head of the stream, marked so "old" never reads as "now". */
 .log-replay { padding: 4px 12px; color: var(--text-faint); background: var(--raised); font-size: 11px; border-bottom: 1px solid var(--border); }
-.log-idle { padding: 28px 12px; text-align: center; color: var(--text-faint); font-size: 12px; }
+.empty { padding: 32px; text-align: center; color: var(--text-faint); font-size: 13px; }
 
 /* --- footer -------------------------------------------------------------- */
 .log-foot { display: flex; gap: 18px; align-items: center; padding: 8px 12px; border-top: 1px solid var(--border); font-size: 12px; color: var(--text-muted); }
@@ -210,7 +210,7 @@ h1 { font-size: 18px; margin: 0 0 4px; font-weight: 600; }
       <button class="btn primary">Start</button>
       <button class="btn ghost" disabled>Clear</button>
     </div>
-    <div class="log-idle">The log is off. The controller keeps a small warn-level ring; nothing is sent until you start.</div>
+    <div class="empty">The log is off. The controller keeps a small warn-level ring; nothing is sent until you start.</div>
   </div>
 </div>
 </body>

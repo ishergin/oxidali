@@ -97,7 +97,7 @@ function FromTheLine({ wall, taken, add }: { wall: WallKeys; taken: ReadonlySet<
   const free = data?.found.filter(({ sensor }) => !taken.has(sensorKey(sensor))) ?? []
   const chosen = free.find(({ sensor }) => sensorKey(sensor) === picked) ?? free[0]
   if (wall.error !== null) return <FieldError>The input devices could not be read: {wall.error}</FieldError>
-  if (!wall.read || !data) return <span class="wide">Reading the input devices…</span>
+  if (!wall.read || !data) return <span class="wide">Loading the input devices…</span>
   return (
     <>
       <span class="addrow wide">

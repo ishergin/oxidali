@@ -20,6 +20,7 @@ import { statusOnly, useClusterStatus } from '../cluster-feed'
 import { BlindLevel, Card, Chip, useConfirmTap } from '../components/ui'
 import type { WsEvent } from '../api/ws'
 import { Chips } from '../components/chips'
+import { notYetText } from '../components/loaded-view'
 import { FieldError, Notice } from '../components/notice'
 import type { Choice } from '../components/options'
 import { ApplyBar } from '../components/save-bar'
@@ -1152,7 +1153,7 @@ function Waiting({ world, status, error }: { world: World | null; status: Cluste
       {world ? (
         <OffEmpty />
       ) : (
-        <div class="empty">{error ? `Cluster records cannot be read: ${error}` : 'Loading the cluster…'}</div>
+        <div class="empty">{notYetText('the records of the cluster', error)}</div>
       )}
     </Page>
   )

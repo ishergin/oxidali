@@ -831,13 +831,13 @@ function RulesPanel({
   return (
     <Card title="Rules">
       {rules === null ? (
-        <div class="pempty">
+        <div class="empty">
           {diagnostic
             ? 'The stored document is not active — see the banner above.'
             : 'No typed projection from the device yet.'}
         </div>
       ) : rules.length === 0 ? (
-        <div class="pempty">No rules yet — write one in the editor, or start from a snippet.</div>
+        <div class="empty">No rules yet — write one in the editor, or start from a snippet.</div>
       ) : (
         rules.map((r) => (
           <div
@@ -945,7 +945,7 @@ function LiveFeed({
       )}
       <div class="fscroll">
         {list.length === 0 ? (
-          <div class="pempty">Listening — press a button on the bus and its event lands here.</div>
+          <div class="empty">Listening — press a button on the bus and its event lands here.</div>
         ) : (
           list.map((row) => <FeedLine key={row.seq} row={row} onPrefill={onPrefill} />)
         )}

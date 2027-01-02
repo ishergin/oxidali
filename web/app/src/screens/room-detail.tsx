@@ -2,6 +2,7 @@ import { useEffect, useState } from 'preact/hooks'
 
 import { api } from '../api/client'
 import type { Night, Room, RoomList, RoomRow, RoomRowRead, RoomTarget } from '../api/types'
+import { Loaded } from '../components/loaded'
 import { FieldError, Notice } from '../components/notice'
 import { Card, CONFIRM_WITH_TEXT_MS, useConfirmTap } from '../components/ui'
 import { Num } from '../components/number-text'
@@ -20,7 +21,7 @@ import { asHeard, canGoByHcl, goesByHcl } from './hcl-row-view'
 import { type Lights, useLights } from './key-names'
 import { targetName } from './key-view'
 import { useLeaveGuard } from './leave-guard'
-import { NightHere, useNight } from './night-parts'
+import { NightHere, NightUnread, useNight } from './night-parts'
 import { columnOf, litRows } from './night-view'
 import { AlsoWithThisRoom, CompanyButton, CompanyRow } from './room-company'
 import { FadeCard } from './room-fade'
@@ -207,7 +208,7 @@ function LightsCard({ room, held, list, night, lights, locked, change }: { room:
     >
       {empty && !adding && (
         <div class="empty">
-          <b>No lights yet</b>
+          <strong>No lights yet</strong>
           Add a lamp, a DALI group or a cluster channel, and say how bright it comes on.
           {held.keys.length > 0 && ' Its keys do nothing until then.'}
           <br />
@@ -297,9 +298,8 @@ export function RoomScreen({ id }: { id: number }) {
           <a href="#/rooms">Rooms</a>
         </div>
         <TableNotes list={data} standby={standby} />
-        {data?.diagnostic !== 'unreadable' && (
-          <div class="card empty">{data ? 'There is no such room.' : error ? `The rooms could not be read: ${error}` : 'Reading the room…'}</div>
-        )}
+        {!data && <Loaded what="the rooms" data={data} error={error} />}
+        {data && data.diagnostic !== 'unreadable' && <div class="empty">There is no such room.</div>}
       </div>
     )
   }
@@ -379,7 +379,7 @@ export function RoomScreen({ id }: { id: number }) {
           {night.data && (
             <NightHere room={room} held={held} keys={(polled ?? held).keys} rooms={data.rooms} night={night.data} lights={lights} wall={wall} locked={locked} change={change} turned={night.publish} />
           )}
-          {!night.data && night.error && <div class="card empty">The night could not be read: {night.error}</div>}
+          {!night.data && night.error && <NightUnread error={night.error} />}
         </div>
       </div>
       {leaveBar}

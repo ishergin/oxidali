@@ -92,7 +92,7 @@ export function Logs() {
         {running ? (
           <LogList rendered={view.rendered} hidden={view.hidden} listRef={listRef} onScroll={onScroll} />
         ) : (
-          <div class="log-idle">
+          <div class="empty">
             The log is off. The controller keeps a small warn-level ring; nothing is sent until you
             start.
           </div>
@@ -132,7 +132,7 @@ function LogList({
   onScroll: (event: Event) => void
 }) {
   if (!rendered.length) {
-    return <div class="log-idle">Listening — nothing at this level yet.</div>
+    return <div class="empty">Listening — nothing at this level yet.</div>
   }
   return (
     <div class="log-list" ref={listRef} onScroll={onScroll}>

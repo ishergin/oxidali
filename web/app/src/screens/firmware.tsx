@@ -2,6 +2,7 @@ import { useEffect, useState } from 'preact/hooks'
 
 import { api } from '../api/client'
 import type { FirmwareState } from '../api/types'
+import { Loaded } from '../components/loaded'
 import { FieldError, Notice } from '../components/notice'
 import { Card, FieldRow } from '../components/ui'
 import { usePoll } from '../hooks'
@@ -151,8 +152,8 @@ function ControllerFirmware() {
   return (
     <section aria-labelledby="firmware-controller">
       <h2 id="firmware-controller">Controller</h2>
-      {!data && !error && <div class="empty" role="status">Loading firmware state…</div>}
-      {error && (
+      {!data && <Loaded what="the firmware state" data={data} error={error} />}
+      {data && error && (
         <Notice
           tone="warning"
           title="Could not refresh firmware status."
@@ -162,7 +163,7 @@ function ControllerFirmware() {
             </button>
           }
         >
-          {data ? 'Showing the last known state. ' : ''}Retrying automatically.
+          Showing the last known state. Retrying automatically.
         </Notice>
       )}
       {data && <FirmwareDetails data={data} offline={!!error} reload={reload} />}

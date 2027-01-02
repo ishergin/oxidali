@@ -6,6 +6,7 @@ import type { KeyAddress, Night, NightHours, NightSettings, Room } from '../api/
 import { subscribe } from '../api/ws'
 import { Clock, Num, NumberText } from '../components/number-text'
 import { Chips } from '../components/chips'
+import { Loaded } from '../components/loaded'
 import { type Option } from '../components/options'
 import { Select } from '../components/select'
 import { SwitchLine } from '../components/switch'
@@ -106,6 +107,14 @@ export function NightPanel({ night, rooms, lights, wall, locked, turned }: { nig
         )}
       </span>
     </section>
+  )
+}
+
+export function NightUnread({ error }: { error: string }) {
+  return (
+    <Card as="section" title="Night">
+      <Loaded what="the night" data={null} error={error} />
+    </Card>
   )
 }
 

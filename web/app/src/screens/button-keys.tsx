@@ -5,6 +5,7 @@ import { api } from '../api/client'
 import type { ButtonMode, InputButton, InputDeviceDetail, KeyIndicator, KeyRow, KeyTarget } from '../api/types'
 import type { WsEvent } from '../api/ws'
 import { Chips } from '../components/chips'
+import { Loaded } from '../components/loaded'
 import { Notice } from '../components/notice'
 import { Card } from '../components/ui'
 import { ADAPTER } from '../format'
@@ -357,7 +358,7 @@ export function KeysTab({
     onEvent: (event) => !KEY_EVENTS.has(event.type),
   })
   const asked = useButtonReading(short, own ? button : undefined, () => api.refreshButtonSettings(ADAPTER, short), settings.reload)
-  if (!data) return <div class="empty">{error === null ? 'Loading…' : `Could not load the keys: ${error}`}</div>
+  if (!data) return <Loaded what="the keys" data={data} error={error} />
   const read = !own || settings.data?.settings != null
   const works = settings.data?.mode ?? null
   const itself = works === 'autonomous'

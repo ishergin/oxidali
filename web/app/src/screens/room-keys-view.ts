@@ -1,4 +1,5 @@
 import type { KeyRow, KeySaveBody, MasterSwitch, Room, RoomKey, RoomVerb } from '../api/types.js'
+import { notYetText } from '../components/loaded-view.js'
 import { dimsTheRoom } from './key-dims.js'
 import { HOLD, type RoomChoice, WAYS, type Way, roomChoice, turnsTheNight, wayOf } from './key-form.js'
 import { type Gesture, type KeyNames, ROOM_TEXT, deedTargets, deedText, gestureOf, hasWork, keyTitle, masterText, rulesText, workSentence, workText } from './key-view.js'
@@ -185,7 +186,6 @@ export function ledMaster(master: MasterSwitch, masters: readonly MasterSwitch[]
 
 export function emptyText({ notYet, noKeys }: Pick<Led, 'notYet' | 'noKeys'>, wall: { all: readonly unknown[]; read: boolean; error: string | null }): string {
   if (notYet !== null) return notYet
-  if (wall.error !== null) return `The buttons could not be read: ${wall.error}`
-  if (!wall.read) return 'Reading the buttons…'
+  if (wall.error !== null || !wall.read) return notYetText('the buttons', wall.error)
   return wall.all.length === 0 ? 'No button is known yet. Find them on the page Input devices.' : noKeys
 }

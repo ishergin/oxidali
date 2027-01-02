@@ -141,7 +141,10 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 16p
 .tg button { width: 24px; height: 24px; border: 0; background: none; padding: 0; color: var(--text-muted); font-size: 14px; line-height: 1; } .tg button:hover { color: var(--text); }
 .foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--border); font-size: 11.5px; color: var(--text-muted); } .attr + .foot { border-top: 0; }
 .lost { color: var(--warn); }
-.empty { padding: 26px 18px; font-size: 13px; color: var(--text-muted); text-align: center; } .empty b { display: block; margin-bottom: 4px; font-size: 14px; font-weight: 600; color: var(--text); } .empty .btn { margin-top: 12px; }
+.empty { padding: 32px; text-align: center; color: var(--text-faint); font-size: 13px; }
+.empty strong { display: block; margin-bottom: 4px; font-size: 14px; font-weight: 600; color: var(--text); }
+.empty .btn { margin-top: 12px; }
+
 .g { display: inline-flex; gap: 3px; justify-content: center; color: var(--text-muted); vertical-align: middle; }
 .g i { width: 7px; height: 7px; border-radius: 50%; background: currentColor; } .g i.long { width: 19px; border-radius: 4px; }
 .state-label { display: flex; align-items: center; gap: 10px; margin: 30px 0 12px; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--text-faint); }
@@ -252,7 +255,7 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 16p
 <div class="ptabs"><a class="ptab" href="#rooms">Rooms</a><a class="ptab" href="#masters" aria-current="page">Master switches</a></div>
 <div class="ptabline"></div>
   <div class="state-label"><span>None yet</span><span class="ln"></span></div>
-<div class="card empty"><b>No master switches yet</b>One key for a floor or for the whole house: a list of rooms and lights that go out one after another and come on in the reverse order.<br><button class="btn primary">Add master switch</button></div>
+<div class="empty"><strong>No master switches yet</strong>One key for a floor or for the whole house: a list of rooms and lights that go out one after another and come on in the reverse order.<br><button class="btn primary">Add master switch</button></div>
 </div>
 </body>
 </html>

@@ -705,9 +705,8 @@ function AdvancedTab({
                   Only the status is read since boot. Run a scan to read the rest.
                 </>
               )}
-              <div class="emptyact">
-                <ScanInputs done={afterScan} />
-              </div>
+              <br />
+              <ScanInputs done={afterScan} />
             </div>
           )}
           {(d.device_capabilities !== null || d.device_status !== null) && (

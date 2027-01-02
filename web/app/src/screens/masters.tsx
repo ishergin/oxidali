@@ -2,6 +2,7 @@ import { useState } from 'preact/hooks'
 
 import { api } from '../api/client'
 import type { MasterRow, MasterSwitch } from '../api/types'
+import { Loaded } from '../components/loaded'
 import { usePoll } from '../hooks'
 import { nav } from '../router'
 import { mutateBusy } from '../toast'
@@ -99,8 +100,8 @@ function MasterItem({ wall, ...shown }: Shown & { wall: WallKeys }) {
 
 function NoMasters({ disabled }: { disabled: boolean }) {
   return (
-    <div class="card empty">
-      <b>No master switches yet</b>
+    <div class="empty">
+      <strong>No master switches yet</strong>
       One key for a floor or for the whole house: a list of rooms and lights that go out one after another and come on in the reverse order.
       <br />
       <button class="btn primary" disabled={disabled} onClick={() => nav('/master-switches/new')}>
@@ -133,7 +134,7 @@ export function MasterSwitchesScreen() {
       <TableNotes list={data} standby={standby} />
       <ButtonsToWrite place="every master switch" copies={copiesOfMasters(masters)} wall={wall} locked={locked} changed={reread} />
       <ButtonsToClear wall={wall} locked={locked} changed={reread} />
-      {!data && <div class="card empty">{error ? `The master switches could not be read: ${error}` : 'Reading the master switches…'}</div>}
+      {!data && <Loaded what="the master switches" data={data} error={error} />}
       {data && masters.length === 0 && data.diagnostic !== 'unreadable' && <NoMasters disabled={locked} />}
       {masters.length > 0 && (
         <>

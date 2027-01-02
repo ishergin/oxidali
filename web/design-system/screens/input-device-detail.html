@@ -253,8 +253,8 @@ input.num:disabled, input.txt:disabled { color: var(--text-faint); background: t
    Everything 103 Table 14/15 reports is volatile and never persisted, so this
    card is blank after EVERY reboot, and the empty state that says "run a scan"
    carries its own Scan button, as the header does. */
-.empty { padding: 14px; font-size: 12px; color: var(--text-faint); }
-.emptyact { margin-top: 10px; }
+.empty { padding: 32px; text-align: center; color: var(--text-faint); font-size: 13px; }
+.empty .btn { margin-top: 12px; }
 .hint a, .hintbox a, .v > a:not([class]) { color: inherit; text-decoration: underline; }
 .grid2 > .card { margin-bottom: 0; }
 </style>
@@ -367,7 +367,7 @@ input.num:disabled, input.txt:disabled { color: var(--text-faint); background: t
         Table 15 moves when another master enables the application and a mains cycle sets
         <i>power cycle seen</i>, so it is never persisted and reads blank after every reboot.
         Run a scan to fill it.
-        <div class="emptyact"><button class="btn">⌕ Scan</button></div>
+        <br><button class="btn">⌕ Scan</button>
       </div>
     </div>
     <!-- A DB4B answers for its status by itself, so its card is never wholly
@@ -378,7 +378,7 @@ input.num:disabled, input.txt:disabled { color: var(--text-faint); background: t
       <header><h3>What the device declares — a DB4B after a reboot</h3></header>
       <div class="empty">
         Only the status is read since boot. Run a scan to read the rest.
-        <div class="emptyact"><button class="btn">⌕ Scan</button></div>
+        <br><button class="btn">⌕ Scan</button>
       </div>
       <div class="attr controls"><span class="k">Status</span>
         <span class="v"><span class="chips">

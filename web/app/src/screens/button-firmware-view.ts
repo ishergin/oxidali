@@ -8,6 +8,7 @@ import type {
   ChosenButton,
   Operation,
 } from '../api/types.js'
+import { notYetText } from '../components/loaded-view.js'
 import { opFailure, pad2 } from '../format.js'
 
 export const wholeState = ({ type, payload }: { type: string; payload: unknown }): ButtonFirmware | null =>
@@ -240,7 +241,7 @@ export function retryable(update: ButtonUpdate, candidates: ButtonCandidate[], o
 }
 
 export function emptyText(candidates: ButtonCandidate[] | null, error: string | null): string | null {
-  if (candidates === null) return error === null ? 'Loading the buttons…' : `Could not read the buttons: ${error}`
+  if (candidates === null) return notYetText('the buttons', error)
   return candidates.length === 0 ? 'No DB4B button is known. Scan the input devices first.' : null
 }
 

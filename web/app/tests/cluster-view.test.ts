@@ -318,7 +318,7 @@ test('the own status names a port that is not bound, and a waiting node names th
 })
 
 test('an unread status is not drawn as a cluster that is off', () => {
-  assert.equal(nodesEmptyText(null), 'Reading the cluster status…')
+  assert.equal(nodesEmptyText(null), 'Loading the state of the cluster…')
   assert.equal(nodesEmptyText(status(own({ state: 'off' }))), 'Nothing is heard while the cluster is off.')
   assert.equal(nodesEmptyText(status(own())), 'No other node heard yet.')
 })
