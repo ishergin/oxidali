@@ -1,6 +1,6 @@
 # ADR-016: Part 103 input devices and a bounded rule engine
 
-Status: Accepted, amended by ADR-036
+Status: Accepted, amended by ADR-036 and ADR-040
 Date: 2026-08-08
 
 ## Context
@@ -130,7 +130,10 @@ slice of its own, belongs to the device's record and follows it, and the rules d
 neither contains it nor can break it. It is still executed here, because a second executor
 would be a second path to the same light:
 
-- **The engine is the only executor.** The worker converts the stored actions into the
+- **A key has one executor.** The engine executes every key action except that of a key bound
+  to a room, a master switch or the whole house that stands in the table: the rooms worker executes that one
+  ([ADR-040](ADR-040-one-table-of-brightness-for-rooms.md)), and the engine skips it.
+- **The engine's rules of keys.** The worker converts the stored actions into the
   typed model and loads them beside the compiled document. No rule text is made for them,
   and a conversion needs no compiler.
 - **The two sets do not disturb each other.** Key actions have their own bounds (128

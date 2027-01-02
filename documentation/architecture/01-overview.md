@@ -126,8 +126,8 @@ flowchart LR
 
 Composed: DALI worker, registry, operations and apply orchestrator, state fan-out and
 sniffer translator, display, HCL scheduler, poller, WebSocket, Home Assistant MQTT
-bridge, statistics, rules engine, controller redundancy, OTA, and the cluster: presence,
-its sender and receiver, and the relay. Not composed: the adapter proxy, which is designed
+bridge, statistics, rules engine, rooms worker, controller redundancy, OTA, button firmware
+update, and the cluster: presence, its sender and receiver, and the relay. Not composed: the adapter proxy, which is designed
 only ([`../product-design/runtime-modules/`](../product-design/runtime-modules/README.md)).
 Stage status: [`../product-design/status.md`](../product-design/status.md).
 

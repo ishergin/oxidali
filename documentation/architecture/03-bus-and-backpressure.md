@@ -70,15 +70,16 @@ composition subscribes (`dali2rust-adapters/src/runtime/bus_host.rs`).
 | Poller: events / confirmations | 64 / 32 |
 | Home Assistant bridge funnel | 64 |
 | WebSocket fan-out events | 128 |
-| Rules funnel | 128 |
-| Rooms funnel | 64 |
+| Rules: funnel / confirmations | 128 / 32 |
+| Rooms funnel | 128 |
+| Button update | 64 |
 | OTA commands | 2 |
 | Redundancy: arbitration / replication / supervisor events | 16 / 8 / 4 |
 | Cluster funnel / confirmations | 128 / 32 |
 
 - The 128-deep event inboxes belong to the slowest consumers (per-event JSON
-  projection, per-event rule evaluation), where a loss is visible to an operator, and to
-  the cluster worker, whose one funnel carries its commands beside the facts its lamp
+  projection, per-event rule evaluation), where a loss is visible to an operator, to the
+  rooms worker, and to the cluster worker, whose one funnel carries its commands beside the facts its lamp
   announcer wakes on: at worst one runtime commit per lamp of a scene and the paced reload
   announcements. Half the funnel holds a full line's commits, so they never crowd out a
   cluster command; a test in `bus_host.rs` holds it.

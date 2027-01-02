@@ -41,7 +41,7 @@ implement → [conformance gaps](../reference/iec62386-conformance-gaps.md).
   `Attended` (answered `202` + operation id; someone watches), `Unattended` (nobody).
   A lease is revoked only by a strictly higher arrival. `Origin` refines only kinds whose
   producers answer differently: a poller read is `Unattended`, HCL, Home Assistant and
-  cluster light commands are `Attended`, a rule's are `Interactive`. The bank 1
+  cluster light commands are `Attended`, a rule's and a room's are `Interactive`. The bank 1
   `memory_luminaire` write is `Attended` like `write-attributes`: a Home Assistant or HCL
   light command waits for all of it, as yielding between text stages empties the field.
 - `YieldGranularity` says where a sequence may stop: `Frame` for reads and the

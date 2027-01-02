@@ -110,7 +110,9 @@ Home Assistant строится только в `dali2rust-views/src/ha/`, runti
   `SceneChangedEvent` — переанонс выбора сцены;
   `NightChangedEvent` — состояние переключателя «Ночь» и его появление с первой комнатой;
   сдвиг света и таблица комнат — переключатели мастер-выключателей; свет их складывается не чаще двух
-  раз в секунду; `ClusterStateChangedEvent` будит сверку лица, а где комнаты держат канал кластера, и эту.
+  раз в секунду; `ClusterStateChangedEvent` будит сверку лица, а где комнаты держат канал кластера, и эту;
+  `ClusterSettingsChangedEvent` — заново спланировать лицо кластера;
+  `AdapterSettingsChangedEvent` — переанонс выбора сцены.
 - **Команды**: `HomeAssistantDiscoveryPublishCommand` — ручной переанонс (операция
   `ha_discovery_publish`, итог — `HomeAssistantDiscoveryPublishedEvent`);
   `MqttPublishCommand` — публикации правил, за ограничителем (четыре подряд, затем одна

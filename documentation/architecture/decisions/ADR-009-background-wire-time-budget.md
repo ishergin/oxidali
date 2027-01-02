@@ -31,7 +31,8 @@ settings say. Four invariants implement it:
   (`with_wire_lease`). The controller checks the lease before every attempt of every
   exchange and answers `Preempted`, so the retry schedule cannot stretch a yield. The
   exposure is one settle plus one exchange (`BACKGROUND_YIELD_BUDGET_MS`, 75 ms).
-  Non-yieldable work takes no lease.
+  Non-yieldable work holds a lease whose granularity allows no yield inside the unit;
+  `Interactive` work takes no lease.
 - **I3 — wire-time budget.** After background work costing `d` on the wire, the poller
   stays off the wire for `3 × d`, so background work holds at most a quarter of the wire.
   `interval_ms` is therefore a floor, not a period. Everything the poller transmits is

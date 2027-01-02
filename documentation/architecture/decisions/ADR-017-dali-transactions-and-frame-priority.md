@@ -44,7 +44,7 @@ one a foreign `SEND TESTFRAME` asks for
 The class is the fourth column of `WIRE_CLASSES`
 ([ADR-013](ADR-013-wire-priority-and-yield-granularity.md)'s table); how that table is
 kept and which purpose each kind announces are in [09](../09-dali-protocol-rules.md).
-`Origin` refines the class only for an HCL setpoint (`Automatic`). A Home Assistant
+`Origin` refines the class only for an HCL setpoint, a neighbour's included (`Automatic`). A Home Assistant
 command keeps its class even though its `WirePriority` differs — the two axes answer
 different questions. The raw diagnostic path is one exception: its class is refined from
 the decoded opcode, because there the opcode is all the information there is. A foreign

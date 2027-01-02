@@ -133,7 +133,7 @@ unless named.
 | `OTA_UPDATE_STACK` | 16 KiB | One update, spawned fallibly when it starts |
 | `COMMAND_WORKER_STACK` | 12 KiB | Deep executors: DALI worker, rules worker, rooms worker |
 | `STATE_WORKER_STACK` | 10 KiB | Workers that own state and build views: registry, operation tracker |
-| `EVENT_WORKER_STACK` | 8 KiB | Workers that route small payloads: projector, sniffer translator, apply orchestrator, HCL, poller, WebSocket, MQTT, replication, the cluster's `cluster_tx` and `cluster_rx`, whose datagram buffers are in PSRAM, and its `cluster_relay` runner, started at the first relayed write and kept; the boot verifier; the `ws-client` senders of the WebSocket clients ([02](02-runtime-and-threading.md)), up to 64 KiB under the four-client cap and kept once started |
+| `EVENT_WORKER_STACK` | 8 KiB | Workers that route small payloads: projector, sniffer translator, apply orchestrator, HCL, poller, WebSocket, MQTT, replication, `button-update`, the cluster's `cluster_tx` and `cluster_rx`, whose datagram buffers are in PSRAM, and its `cluster_relay` runner, started at the first relayed write and kept; the boot verifier; the `ws-client` senders (`SENDERS_PER_CLIENT_SLOT` for each client slot) and `ws-reader` runners (one for each client slot and `READER_SLOT_HEADROOM` more) of the WebSocket clients ([02](02-runtime-and-threading.md)), kept once started |
 | `RING_CONSUMER_STACK` | 8 KiB | Ring and driver pollers: `dali-sniff`, IP watcher |
 | `DISPLAY_WORKER` | 6 KiB | Display worker, SNTP watcher |
 | `ARBITRATION_WORKER_STACK` | 4 KiB | Arbitration probe worker |
@@ -158,10 +158,11 @@ unless named.
 - A mark only grows while its task lives, so a long boot reads deeper than a short one and a
   budget taken from a run is the deepest seen, never the task's peak: a later breach by tens
   of bytes is first read as a deeper run, not as a change in the code.
-- `StackLowWater` (`dali2rust-bsp::stack_probe`) names the path the census cannot: the
-  registry worker samples once per turn, tagged with the payload kind that just ran, and
-  the WebSocket worker after each branch it ran: the event fan-out, the cluster frames, the
-  sniffer and log flushes and each snapshot, tagged with its channel.
+- `StackLowWater` (`dali2rust-bsp::stack_probe`) names the path the census cannot: a
+  worker that holds one samples it as it runs and tags the sample with what just ran. The
+  registry worker tags a turn with its payload kind; the WebSocket worker tags each branch:
+  the event fan-out, the cluster frames, the sniffer and log flushes and each snapshot, with
+  its channel.
 - The census line (`task stack hwm (B free…): <task>=<bytes> …`), the boot-stage lines
   (`boot heap [<stage>]: internal free=…`, `internal heap before httpd: free=…`) and the
   heap-census lines (`boot heap census|sizes|top|spans|rust|large [<stage>] …`) are parsed by the

@@ -14,7 +14,7 @@
 | [`api-gateway`](api-gateway/README.md) | `dali2rust-api` | HTTP: валидация, публикация команд, ответ; реестр не мутирует |
 | [`registry`](registry/README.md) ([read-port](registry/read-port.md)) | `dali2rust-registry-runtime` | Единственный писатель состояния: конфигурация, доказательства, runtime, персист |
 | [`operation-tracker`](operation-tracker/README.md) | `dali2rust-operations-runtime` | Жизненный цикл долгих операций и их read-модель |
-| [`apply-orchestrator`](apply-orchestrator/README.md) | `dali2rust-operations-runtime` | Развёртка и пейсинг массового применения: матрицы групп и сцен, политики |
+| [`apply-orchestrator`](apply-orchestrator/README.md) | `dali2rust-operations-runtime` | Развёртка и пейсинг массового применения: матрицы групп и сцен, политики, плавность комнаты, лампы каналов |
 | [`dali-worker`](dali-worker/README.md) | `dali2rust-dali-runtime` | Единственный владелец провода: исполнение семантических команд, приоритет, транзакции |
 | [`sniffer-translator`](sniffer-translator/README.md) | `dali2rust-fanout-runtime` | Сырые чужие кадры → типизированные наблюдения и события входа |
 | [`state-fanout`](state-fanout/README.md) | `dali2rust-fanout-runtime` | Единственный издатель runtime-коммитов реестра |

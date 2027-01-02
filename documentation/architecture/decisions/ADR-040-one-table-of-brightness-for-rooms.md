@@ -112,5 +112,6 @@ Forces:
   action is one it knows. No new kind of action is added to the stored key actions, because an
   image that cannot decode one of them starts over with none.
 - A schedule that carries a level gives the lamps of the rooms only its colour, so it neither
-  lights them nor puts them out, whatever it did before they stood in a room. Its page names
-  those rooms, and the lamps outside them are led as before.
+  lights them nor puts them out, whatever it did before they stood in a room. Where the usual
+  column is in force and says "by HCL", it also moves the brightness of a lamp that is already
+  lit. Its page names those rooms, and the lamps outside them are led as before.
