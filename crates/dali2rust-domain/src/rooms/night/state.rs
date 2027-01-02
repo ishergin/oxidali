@@ -148,7 +148,6 @@ impl Night {
                 watch.reads_a_new_clock();
             }
         }
-        self.plan = plan;
     }
 
     #[must_use]
@@ -329,17 +328,18 @@ impl Night {
     }
 
     pub fn begin_where_it_is_evening(&mut self, within: NightScope, by: NightCause, now: Now) -> Begun {
-        let within = match within {
-            NightScope::Rooms(rooms) => {
-                let of_the_evening: RoomSet = RoomSet::from_mask(rooms).iter().filter(|room| self.is_evening_in(*room, now)).collect();
-                NightScope::Rooms(of_the_evening.mask())
-            }
-            _ if self.is_evening(Scope::House, now) => within,
-            _ => return Begun::default(),
-        };
+        let Some(within) = self.where_it_is_evening(within, now) else { return Begun::default() };
         let (rooms, house) = (self.rooms(), self.house.is_some());
         self.begin(within, by, now);
         Begun { house: self.house.is_some() && !house, rooms: self.rooms().without(rooms) }
+    }
+
+    fn where_it_is_evening(&self, within: NightScope, now: Now) -> Option<NightScope> {
+        let NightScope::Rooms(rooms) = within else {
+            return self.is_evening(Scope::House, now).then_some(within);
+        };
+        let of_the_evening: RoomSet = RoomSet::from_mask(rooms).iter().filter(|room| self.is_evening_in(*room, now)).collect();
+        (!of_the_evening.is_empty()).then_some(NightScope::Rooms(of_the_evening.mask()))
     }
 
     fn is_evening(&self, scope: Scope, now: Now) -> bool {

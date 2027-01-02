@@ -344,6 +344,17 @@ fn without_a_clock_night_comes_only_by_hand() {
 }
 
 #[test]
+fn a_master_pressed_before_the_clock_is_set_leaves_the_night_of_a_restart() {
+    for within in [only(&EVERYWHERE), NightScope::House] {
+        let night = Night::new(NightPlan::of(&rooms_of(&[])), 0);
+        let mut house = House { night, lit: RoomSet::default(), now: Now { mono_ms: 5_000, local_minute: None } };
+        assert!(house.begins_by_a_master(within).is_nothing());
+        house.is_told(TUESDAY, hm(2, 0));
+        assert_eq!((house.at_night(), house.cause()), (EVERYWHERE.to_vec(), Some(NightCause::Restart)), "{within:?}");
+    }
+}
+
+#[test]
 fn a_restart_takes_the_night_for_granted_only_after_the_latest_hour() {
     for (at, cause) in [(hm(2, 0), Some(NightCause::Restart)), (hm(23, 30), None), (hm(8, 0), None), (hm(1, 0), Some(NightCause::Restart))] {
         assert_eq!(House::usual(TUESDAY, at).cause(), cause, "restarted at {at}");
@@ -779,19 +790,6 @@ fn a_first_room_made_after_the_latest_hour_is_not_at_night() {
     assert_eq!(house.at_night(), NOWHERE);
 }
 
-#[test]
-fn a_clock_that_names_an_unknown_night_is_news_and_the_minutes_after_it_are_not() {
-    let mut night = Night::new(NightPlan::of(&rooms_of(&[])), 0);
-    let at = |mono_ms, local_minute| Now { mono_ms, local_minute };
-    let unknown = night.report(at(0, None));
-    let noon = MONDAY * DAY + u32::from(hm(12, 0));
-    night.on_time(at(1, Some(noon)));
-    let known = night.report(at(1, Some(noon)));
-    assert!(!unknown.says_the_same(&known), "{known:?}");
-    night.on_time(at(2, Some(noon + 1)));
-    assert!(known.says_the_same(&night.report(at(2, Some(noon + 1)))));
-}
-
 fn without_rooms_since_yesterday() -> House {
     let mut night = Night::new(NightPlan::of(&Rooms::default()), 0);
     night.starts_without_rooms();
@@ -829,6 +827,19 @@ fn a_first_room_put_out_at_night_is_at_night_after_its_dark_minutes() {
     house.goes_out(&[HALL]);
     house.pass(3);
     assert_eq!(house.cause(), Some(NightCause::Dark));
+}
+
+#[test]
+fn a_clock_that_names_an_unknown_night_is_news_and_the_minutes_after_it_are_not() {
+    let mut night = Night::new(NightPlan::of(&rooms_of(&[])), 0);
+    let at = |mono_ms, local_minute| Now { mono_ms, local_minute };
+    let unknown = night.report(at(0, None));
+    let noon = MONDAY * DAY + u32::from(hm(12, 0));
+    night.on_time(at(1, Some(noon)));
+    let known = night.report(at(1, Some(noon)));
+    assert!(!unknown.says_the_same(&known), "{known:?}");
+    night.on_time(at(2, Some(noon + 1)));
+    assert!(known.says_the_same(&night.report(at(2, Some(noon + 1)))));
 }
 
 #[test]
