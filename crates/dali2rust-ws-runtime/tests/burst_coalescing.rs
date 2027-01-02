@@ -608,7 +608,8 @@ struct SteppedSink {
 
 impl WsSink for SteppedSink {
     fn send_batch(&self, frames: &[Arc<str>]) -> Result<(), WsSinkError> {
-        if self.steps.lock().expect("steps").recv().is_err() {
+        let tells_states = frames.iter().any(|frame| frame.contains("RuntimeStateChangedEvent"));
+        if tells_states && self.steps.lock().expect("steps").recv().is_err() {
             return Ok(());
         }
         self.frames.lock().expect("frames").extend(frames.iter().map(|frame| frame.to_string()));
@@ -624,7 +625,6 @@ const A_LINE_READ_SLOWLY: Duration = Duration::from_secs(8);
 fn a_page_that_reads_slowly_is_waited_for_before_every_portion_of_a_long_line() {
     let (read_on, steps) = sync_channel(1);
     let h = spawn_harness_with(WsHubConfig::default(), |frames| Box::new(SteppedSink { frames, steps: Mutex::new(steps) }));
-    read_on.try_send(()).expect("the answer to the subscription is read at once");
     h.subscribe(r#""virtual_lamps","physical_devices""#);
     commit_each(&h, 0..A_LINE, 1);
     let is_dropped = || WsCounters::load(&h.counters.events_dropped_total) > 0;
