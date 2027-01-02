@@ -753,12 +753,10 @@ mod tests {
     fn heard_of_a_matrix(events: &Receiver<BusFrame>) -> (BTreeSet<u8>, usize) {
         let (mut rows, mut matrices) = (BTreeSet::new(), 0);
         while let Ok(frame) = events.recv_timeout(SETTLED) {
-            match frame {
-                BusFrame::Event(event) => match &event.payload {
-                    BusEventPayload::PhysicalDeviceChangedEvent(ev) => assert!(rows.insert(ev.short_address)),
-                    BusEventPayload::GroupMatrixChangedEvent(_) => matrices += 1,
-                    _ => {}
-                },
+            let BusFrame::Event(event) = frame else { continue };
+            match &event.payload {
+                BusEventPayload::PhysicalDeviceChangedEvent(ev) => assert!(rows.insert(ev.short_address)),
+                BusEventPayload::GroupMatrixChangedEvent(_) => matrices += 1,
                 _ => {}
             }
         }
