@@ -1,11 +1,11 @@
 use std::sync::Arc;
 
-use dali2rust_platform::slice_store::{SliceKey, SliceStore};
+use dali2rust_platform::slice_store::{SliceKey, SliceStore, StoreError};
 use dali2rust_registry_runtime::{
     CopyRefusal, ForeignSliceOwner, ImportStageRefusal, RefusedCopy, RegistryStore, StagedSlice,
 };
 use dali2rust_views::http::redundancy_state as rs;
-use dali2rust_views::http::config_transfer::{ImportRefusal, SliceManifestEntry, SliceVersion};
+use dali2rust_views::http::config_transfer::{ExportRefusal, ImportRefusal, SliceManifestEntry, SliceVersion};
 
 #[derive(Clone)]
 pub(crate) struct TransferSeams {
@@ -91,12 +91,15 @@ impl dali2rust_views::http::config_transfer::ConfigTransferPort for SliceTransfe
         manifest_entries(&self.store, &self.transfer)
     }
 
-    fn export_slice(&self, name: &str) -> Option<Vec<u8>> {
-        let slices = self.transfer.slices.as_ref()?;
-        let key = self.key(name)?;
-        let bytes = self.store.export_slice(slices.as_ref(), key)?;
+    fn export_slice(&self, name: &str) -> Result<Vec<u8>, ExportRefusal> {
+        let stored = self.transfer.slices.as_ref().zip(self.key(name));
+        let (slices, key) = stored.ok_or(ExportRefusal::NoSuchSlice)?;
+        let bytes = self.store.export_slice(slices.as_ref(), key).map_err(|error| match error {
+            StoreError::Missing => ExportRefusal::NoSuchSlice,
+            _ => ExportRefusal::Unreadable,
+        })?;
         self.transfer.persisted.edits.note_served(name, &bytes);
-        Some(bytes)
+        Ok(bytes)
     }
 
     fn stage_import(

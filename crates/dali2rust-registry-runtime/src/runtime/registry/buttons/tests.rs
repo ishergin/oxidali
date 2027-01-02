@@ -140,7 +140,7 @@ pub(crate) fn held_by_a_standby(active: &RegistryStore, standby: RegistryStore) 
     active.flush_dirty_slices(&of_active);
     let staged: Vec<StagedSlice> = transferable_slices(1)
         .into_iter()
-        .filter_map(|key| active.export_slice(&of_active, key).map(|bytes| StagedSlice { key, bytes }))
+        .filter_map(|key| active.export_slice(&of_active, key).ok().map(|bytes| StagedSlice { key, bytes }))
         .collect();
     let keys: Vec<SliceKey> = staged.iter().map(|slice| slice.key).collect();
     let (decodable, refused) = standby.keep_decodable(staged, &RegistryOwnedOnly);

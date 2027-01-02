@@ -1,8 +1,14 @@
 pub trait ConfigTransferPort: Send + Sync {
     fn slice_manifest(&self) -> Vec<SliceManifestEntry>;
-    fn export_slice(&self, name: &str) -> Option<Vec<u8>>;
+    fn export_slice(&self, name: &str) -> Result<Vec<u8>, ExportRefusal>;
     fn stage_import(&self, workflow: u64, name: &str, bytes: &[u8]) -> Result<(), ImportRefusal>;
     fn discard_import(&self, workflow: u64);
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ExportRefusal {
+    NoSuchSlice,
+    Unreadable,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

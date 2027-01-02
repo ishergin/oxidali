@@ -14,7 +14,7 @@ use crate::http::handlers::operation_dispatch::publish_begin_then_semantic_comma
 use crate::http::handlers::resource_surface::declare_handler_shell;
 use dali2rust_views::http::types::{HttpBody, HttpResponse};
 use dali2rust_views::http::config_transfer::{
-    ConfigTransferPort, ImportRefusal,
+    ConfigTransferPort, ExportRefusal, ImportRefusal,
 };
 
 declare_handler_shell! {
@@ -50,13 +50,14 @@ declare_handler_shell! {
 impl ConfigSliceHandler {
     fn export(&self, name: &str) -> HttpResponse {
         match self.transfer.export_slice(name) {
-            Some(bytes) => HttpResponse {
+            Ok(bytes) => HttpResponse {
                 status: 200,
                 content_type: "application/octet-stream",
                 extra_headers: dali2rust_views::http::types::NO_EXTRA_HEADERS,
                 body: HttpBody::Buffered(bytes),
             },
-            None => json_err(404, "not_found"),
+            Err(ExportRefusal::NoSuchSlice) => json_err(404, "not_found"),
+            Err(ExportRefusal::Unreadable) => json_err(503, "store_failed"),
         }
     }
 
@@ -148,8 +149,8 @@ mod manifest_tests {
             ]
         }
 
-        fn export_slice(&self, _name: &str) -> Option<Vec<u8>> {
-            None
+        fn export_slice(&self, _name: &str) -> Result<Vec<u8>, ExportRefusal> {
+            Err(ExportRefusal::NoSuchSlice)
         }
 
         fn stage_import(&self, _workflow: u64, _name: &str, _bytes: &[u8]) -> Result<(), ImportRefusal> {

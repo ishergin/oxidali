@@ -34,6 +34,18 @@ Feature: Configuration slices — export and import
     Then the response status should be 404
     And the JSON error should be "not_found"
 
+  @id:CFG-014
+  Scenario: A slice whose stored copy cannot be read is refused as unread, never as absent
+    When I PATCH JSON {"interval_ms":60000} to "/api/v1/settings/poller"
+    Then the response status should be 200
+    When I export "/api/v1/config/slices/poller_settings" once it is stored and keep the body
+    Given reads of the stored "poller_settings" slice fail
+    When I send a GET request to "/api/v1/config/slices/poller_settings"
+    Then the response status should be 503
+    And the JSON error should be "store_failed"
+    Given reads of the stored slices succeed again
+    Then the export of "/api/v1/config/slices/poller_settings" should be the kept body
+
   @id:CFG-004
   Scenario: A slice that is deliberately not transferable is not found either
     When I send a GET request to "/api/v1/config/slices/dali_settings"
