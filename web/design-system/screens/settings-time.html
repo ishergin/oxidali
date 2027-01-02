@@ -72,13 +72,20 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 .card > header :is(h2, h3) { margin: 0 auto 0 0; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--text-muted); font-weight: 600; }
 .card .body { padding: 4px 15px; }
 
-.srow { display: flex; align-items: flex-start; gap: 14px; padding: 10px 0; }
-.srow + .srow { border-top: 1px solid rgba(42,51,64,.5); }
-.srow .lbl { flex: 1; }
-.srow .lbl .n { font-size: 13px; color: var(--text); font-weight: 500; }
-.srow .lbl .d { font-size: 11.5px; color: var(--text-faint); margin-top: 2px; }
-.srow .ctl { flex: none; padding-top: 1px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
-  justify-content: flex-end; max-width: 58%; }
+.rowhint { display: block; font-size: 11px; font-weight: 400; color: var(--text-muted); }
+.attr { display: grid; grid-template-columns: 1fr 116px 104px; column-gap: 12px; row-gap: 3px;
+  align-items: center; padding: 8px 14px; border-bottom: 1px solid var(--border); }
+.attr:last-child { border-bottom: none; }
+.attr .k { color: var(--text-muted); font-size: 13px; }
+.attr .v { font-family: var(--mono); font-size: 13px;
+  display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
+.attr .v .unit { color: var(--text-faint); font-size: 11px; width: 20px; text-align: left; flex: none; }
+.attr.controls { grid-template-columns: minmax(84px, 1fr) minmax(0, auto); }
+.attr.controls .v, .attr.below.bare .v { flex-wrap: wrap; min-width: 0; padding-right: 0; font-family: var(--font); }
+.attr.controls .v .unit, .attr.below.bare .v .unit { width: auto; }
+.attr .v .mono { font-size: inherit; }
+.attr .v > a:not([class]) { color: inherit; text-decoration: underline; }
+.attr .k .rowhint { max-width: 62ch; }
 
 /* Controller time is a reading, not a level: mono and neutral, never the
    lamp accent. The offset beside it is the zone's answer for this instant. */
@@ -131,37 +138,33 @@ input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: c
 
   <div class="card">
     <header><h2>Controller clock</h2></header>
-    <div class="body">
-      <div class="srow">
-        <div class="lbl"><div class="n">Local time</div><div class="d">In the controller's zone, advancing from the last read.</div></div>
-        <div class="ctl"><span class="mono">2026-09-25 12:04:31</span><span class="unit">UTC+03:00</span></div>
-      </div>
-      <div class="srow">
-        <div class="lbl"><div class="n">Source</div><div class="d">SNTP anchors the clock; a manual time is replaced by the next successful sync.</div></div>
-        <div class="ctl"><span class="chip ok"><span class="dot"></span>synced by SNTP</span></div>
-      </div>
-      <div class="srow">
-        <div class="lbl"><div class="n">Zone</div><div class="d">POSIX TZ. The controller has no zone database, so the daylight-saving rule is part of the string. Stored in flash.</div></div>
-        <div class="ctl"><input class="txt code" value="&lt;+03&gt;-3"></div>
-      </div>
+    <div class="attr controls">
+      <div class="k">Local time<div class="rowhint">In the controller's zone, advancing from the last read.</div></div>
+      <div class="v"><span class="mono">2026-09-25 12:04:31</span><span class="unit">UTC+03:00</span></div>
+    </div>
+    <div class="attr controls">
+      <div class="k">Source<div class="rowhint">SNTP anchors the clock; a manual time is replaced by the next successful sync.</div></div>
+      <div class="v"><span class="chip ok"><span class="dot"></span>synced by SNTP</span></div>
+    </div>
+    <div class="attr controls">
+      <div class="k">Zone<div class="rowhint">POSIX TZ. The controller has no zone database, so the daylight-saving rule is part of the string. Stored in flash.</div></div>
+      <div class="v"><input class="txt code" value="&lt;+03&gt;-3"></div>
     </div>
   </div>
 
   <div class="card">
     <header><h2>This browser</h2></header>
-    <div class="body">
-      <div class="srow">
-        <div class="lbl"><div class="n">Browser time</div><div class="d">Europe/Moscow</div></div>
-        <div class="ctl"><span class="mono">2026-09-25 12:04:31</span><span class="unit">in step</span></div>
-      </div>
-      <div class="srow">
-        <div class="lbl"><div class="n">Zone as POSIX TZ</div><div class="d">Derived from this browser's UTC offsets over the current year, not from a zone name.</div></div>
-        <div class="ctl"><span class="mono">&lt;+03&gt;-3</span></div>
-      </div>
-      <div class="srow">
-        <div class="lbl"><div class="n">Take over</div><div class="d">SNTP keeps the time; only the zone would be sent, and it already matches.</div></div>
-        <div class="ctl"><button class="btn primary" disabled>Use this browser's zone</button></div>
-      </div>
+    <div class="attr controls">
+      <div class="k">Browser time<div class="rowhint">Europe/Moscow</div></div>
+      <div class="v"><span class="mono">2026-09-25 12:04:31</span><span class="unit">in step</span></div>
+    </div>
+    <div class="attr controls">
+      <div class="k">Zone as POSIX TZ<div class="rowhint">Derived from this browser's UTC offsets over the current year, not from a zone name.</div></div>
+      <div class="v"><span class="mono">&lt;+03&gt;-3</span></div>
+    </div>
+    <div class="attr controls">
+      <div class="k">Take over<div class="rowhint">SNTP keeps the time; only the zone would be sent, and it already matches.</div></div>
+      <div class="v"><button class="btn primary" disabled>Use this browser's zone</button></div>
     </div>
   </div>
 </div>
@@ -178,37 +181,33 @@ input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: c
 
   <div class="card">
     <header><h2>Controller clock</h2></header>
-    <div class="body">
-      <div class="srow">
-        <div class="lbl"><div class="n">Local time</div><div class="d">In the controller's zone, advancing from the last read.</div></div>
-        <div class="ctl"><span class="mono">2026-09-25 09:04:28</span><span class="unit">UTC+00:00</span></div>
-      </div>
-      <div class="srow">
-        <div class="lbl"><div class="n">Source</div><div class="d">SNTP anchors the clock; a manual time is replaced by the next successful sync.</div></div>
-        <div class="ctl"><span class="chip info"><span class="dot"></span>set manually</span></div>
-      </div>
-      <div class="srow">
-        <div class="lbl"><div class="n">Zone</div><div class="d">POSIX TZ. The controller has no zone database, so the daylight-saving rule is part of the string. Stored in flash.</div></div>
-        <div class="ctl"><input class="txt code" value="&lt;+01&gt;-1&lt;+02&gt;,M3.5.0/2,M10.5.0/3"></div>
-      </div>
+    <div class="attr controls">
+      <div class="k">Local time<div class="rowhint">In the controller's zone, advancing from the last read.</div></div>
+      <div class="v"><span class="mono">2026-09-25 09:04:28</span><span class="unit">UTC+00:00</span></div>
+    </div>
+    <div class="attr controls">
+      <div class="k">Source<div class="rowhint">SNTP anchors the clock; a manual time is replaced by the next successful sync.</div></div>
+      <div class="v"><span class="chip info"><span class="dot"></span>set manually</span></div>
+    </div>
+    <div class="attr controls">
+      <div class="k">Zone<div class="rowhint">POSIX TZ. The controller has no zone database, so the daylight-saving rule is part of the string. Stored in flash.</div></div>
+      <div class="v"><input class="txt code" value="&lt;+01&gt;-1&lt;+02&gt;,M3.5.0/2,M10.5.0/3"></div>
     </div>
   </div>
 
   <div class="card">
     <header><h2>This browser</h2></header>
-    <div class="body">
-      <div class="srow">
-        <div class="lbl"><div class="n">Browser time</div><div class="d">Europe/Berlin</div></div>
-        <div class="ctl"><span class="mono">2026-09-25 11:04:31</span><span class="unit">controller 3 s behind</span></div>
-      </div>
-      <div class="srow">
-        <div class="lbl"><div class="n">Zone as POSIX TZ</div><div class="d">Derived from this browser's UTC offsets over the current year, not from a zone name.</div></div>
-        <div class="ctl"><span class="mono">&lt;+01&gt;-1&lt;+02&gt;,M3.5.0/2,M10.5.0/3</span></div>
-      </div>
-      <div class="srow">
-        <div class="lbl"><div class="n">Take over</div><div class="d">Sends this browser's clock and zone in one write.</div></div>
-        <div class="ctl"><button class="btn primary">Use this browser's time and zone</button></div>
-      </div>
+    <div class="attr controls">
+      <div class="k">Browser time<div class="rowhint">Europe/Berlin</div></div>
+      <div class="v"><span class="mono">2026-09-25 11:04:31</span><span class="unit">controller 3 s behind</span></div>
+    </div>
+    <div class="attr controls">
+      <div class="k">Zone as POSIX TZ<div class="rowhint">Derived from this browser's UTC offsets over the current year, not from a zone name.</div></div>
+      <div class="v"><span class="mono">&lt;+01&gt;-1&lt;+02&gt;,M3.5.0/2,M10.5.0/3</span></div>
+    </div>
+    <div class="attr controls">
+      <div class="k">Take over<div class="rowhint">Sends this browser's clock and zone in one write.</div></div>
+      <div class="v"><button class="btn primary">Use this browser's time and zone</button></div>
     </div>
   </div>
 </div>
@@ -227,40 +226,36 @@ input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: c
 
   <div class="card">
     <header><h2>Controller clock</h2></header>
-    <div class="body">
-      <div class="srow">
-        <div class="lbl"><div class="n">Local time</div><div class="d">Milliseconds since boot are not a time of day, so none is shown.</div></div>
-        <div class="ctl"><span class="chip warn"><span class="dot"></span>not set</span></div>
-      </div>
-      <div class="srow">
-        <div class="lbl"><div class="n">Source</div><div class="d">SNTP anchors the clock; a manual time is replaced by the next successful sync.</div></div>
-        <div class="ctl"><span class="chip warn"><span class="dot"></span>unset</span></div>
-      </div>
-      <div class="srow">
-        <div class="lbl"><div class="n">Zone</div><div class="d">POSIX TZ. The controller has no zone database, so the daylight-saving rule is part of the string. Stored in flash.</div></div>
-        <div class="ctl">
-          <input class="txt code" aria-invalid="true" value="Europe/Berlin">
-          <span class="fielderr">Refused (422): the controller takes a POSIX TZ string such as &lt;+01&gt;-1&lt;+02&gt;,M3.5.0/2,M10.5.0/3, not a zone name.</span>
-        </div>
+    <div class="attr controls">
+      <div class="k">Local time<div class="rowhint">Milliseconds since boot are not a time of day, so none is shown.</div></div>
+      <div class="v"><span class="chip warn"><span class="dot"></span>not set</span></div>
+    </div>
+    <div class="attr controls">
+      <div class="k">Source<div class="rowhint">SNTP anchors the clock; a manual time is replaced by the next successful sync.</div></div>
+      <div class="v"><span class="chip warn"><span class="dot"></span>unset</span></div>
+    </div>
+    <div class="attr controls">
+      <div class="k">Zone<div class="rowhint">POSIX TZ. The controller has no zone database, so the daylight-saving rule is part of the string. Stored in flash.</div></div>
+      <div class="v">
+        <input class="txt code" aria-invalid="true" value="Europe/Berlin">
+        <span class="fielderr">Refused (422): the controller takes a POSIX TZ string such as &lt;+01&gt;-1&lt;+02&gt;,M3.5.0/2,M10.5.0/3, not a zone name.</span>
       </div>
     </div>
   </div>
 
   <div class="card">
     <header><h2>This browser</h2></header>
-    <div class="body">
-      <div class="srow">
-        <div class="lbl"><div class="n">Browser time</div><div class="d">Europe/Berlin</div></div>
-        <div class="ctl"><span class="mono">2026-09-25 11:04:31</span></div>
-      </div>
-      <div class="srow">
-        <div class="lbl"><div class="n">Zone as POSIX TZ</div><div class="d">Derived from this browser's UTC offsets over the current year, not from a zone name.</div></div>
-        <div class="ctl"><span class="mono">&lt;+01&gt;-1&lt;+02&gt;,M3.5.0/2,M10.5.0/3</span></div>
-      </div>
-      <div class="srow">
-        <div class="lbl"><div class="n">Take over</div><div class="d">Sends this browser's clock and zone in one write.</div></div>
-        <div class="ctl"><button class="btn primary">Use this browser's time and zone</button></div>
-      </div>
+    <div class="attr controls">
+      <div class="k">Browser time<div class="rowhint">Europe/Berlin</div></div>
+      <div class="v"><span class="mono">2026-09-25 11:04:31</span></div>
+    </div>
+    <div class="attr controls">
+      <div class="k">Zone as POSIX TZ<div class="rowhint">Derived from this browser's UTC offsets over the current year, not from a zone name.</div></div>
+      <div class="v"><span class="mono">&lt;+01&gt;-1&lt;+02&gt;,M3.5.0/2,M10.5.0/3</span></div>
+    </div>
+    <div class="attr controls">
+      <div class="k">Take over<div class="rowhint">Sends this browser's clock and zone in one write.</div></div>
+      <div class="v"><button class="btn primary">Use this browser's time and zone</button></div>
     </div>
   </div>
 

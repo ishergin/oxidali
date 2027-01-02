@@ -11,6 +11,7 @@ import {
   Chip,
   EditableName,
   EditableText,
+  FieldRow,
   useConfirmTap,
 } from '../components/ui'
 import { Notice } from '../components/notice'
@@ -408,9 +409,8 @@ function InstancePanel({
           <span class="mono">{inst.runtime.event_count}</span>
           <span class="unit" />
         </Row>
-        <Row
-          controls
-          k="Last event"
+        <FieldRow
+          label="Last event"
           title="What this instance last sent: our name for the event, then the code the device numbered it with. 103 names an event by its instance type and this code together, so a code no table of ours covers leaves the code standing alone."
         >
           {inst.runtime.last_event !== null && (
@@ -423,7 +423,7 @@ function InstancePanel({
             {inst.runtime.last_event_at_ms === null ? '—' : ago(inst.runtime.last_event_at_ms)}
           </span>
           <span class="unit" />
-        </Row>
+        </FieldRow>
         {carriesInputValue(inst.instance_type_name) && (
           <Row
             k="Input value"
@@ -439,9 +439,8 @@ function InstancePanel({
 
       {inst.feedback.present && (
         <Card title="Indicator · Part 332" span2>
-          <Row
-            controls
-            k="Brightness"
+          <FieldRow
+            label="Brightness"
             title="Active / inactive brightness live in the panel's NVM; the lit-or-not state is re-asserted by rules after every panel power cycle."
             hint={ed1 ? '2017 opcode map: writes are refused (422)' : undefined}
           >
@@ -472,11 +471,10 @@ function InstancePanel({
                 )
               )}
             </span>
-          </Row>
+          </FieldRow>
           {((inst.feedback.capability ?? 0) & FB_CAP_COLOUR) !== 0 && (
-            <Row
-              controls
-              k="Colour"
+            <FieldRow
+              label="Colour"
               title="332 §9.5.3: two bits a channel, red in bits 1–0, green in 3–2, blue in 5–4, and the two bits above them are ignored. A channel is lit against the strongest of the three, so the three together name the hue and brightness above is what dims it. Nothing lit is not a colour."
               hint={colourHint(ed1, inst.feedback.active_colour, inst.feedback.inactive_colour)}
             >
@@ -494,11 +492,10 @@ function InstancePanel({
                   onCommit={(next) => commitFeedbackColour('inactive_colour', next)}
                 />
               </span>
-            </Row>
+            </FieldRow>
           )}
-          <Row
-            controls
-            k="Blink"
+          <FieldRow
+            label="Blink"
             title="332 Table 2: the period, how much of it the indicator is active, and how many periods it runs before the panel clears feedbackActive by itself. A full duty cycle that never ends is a steady light, not a blink."
             hint={byteHint(ed1, inst.feedback.timing, 'the blink is one byte: all three before it is sent')}
           >
@@ -519,28 +516,26 @@ function InstancePanel({
                 onCommit={commitTiming}
               />
             </span>
-          </Row>
+          </FieldRow>
           {inst.feedback.capability !== null && (
-            <Row
-              controls
-              k="Declared capability"
+            <FieldRow
+              label="Declared capability"
               title="What the instance answered to QUERY FEEDBACK CAPABILITY, decoded. Absent from this list is absent on the panel, not absent from the product."
             >
               <span class="chips">
                 <BitChips value={inst.feedback.capability} bits={FB_CAPS} />
               </span>
-            </Row>
+            </FieldRow>
           )}
           {inst.feedback.colour_capability !== null && (
-            <Row
-              controls
-              k="Declared colour capability"
+            <FieldRow
+              label="Declared colour capability"
               title="QUERY FEEDBACK COLOUR CAPABILITY, decoded — the corrected opcode map only, since the 2017 edition has no such query."
             >
               <span class="chips">
                 <BitChips value={inst.feedback.colour_capability} bits={FB_COLOUR_CAPS} />
               </span>
-            </Row>
+            </FieldRow>
           )}
         </Card>
       )}
@@ -631,9 +626,8 @@ function AdvancedTab({
             </span>
             <span class="unit" />
           </Row>
-          <Row
-            controls
-            k="Notes"
+          <FieldRow
+            label="Notes"
             title="Ours, not the device's: 48 bytes in the controller's own record, refused above that. It survives a reboot and is dropped when the device is forgotten."
             hint="48 bytes; a Cyrillic letter is two"
           >
@@ -652,7 +646,7 @@ function AdvancedTab({
                 )
               }}
             />
-          </Row>
+          </FieldRow>
           <Row
             k="Home Assistant"
             title="Per-device opt-in. The global switch lives in Settings · Home Assistant."
@@ -669,9 +663,8 @@ function AdvancedTab({
             />
           </Row>
           {haDeviceShown(cluster, [d.ha_device]) && (
-            <Row
-              controls
-              k="HA device"
+            <FieldRow
+              label="HA device"
               title="Where Home Assistant shows this device's entities: under this controller's device or under the cluster's."
               hint={haDeviceReason(cluster) ?? undefined}
             >
@@ -682,7 +675,7 @@ function AdvancedTab({
                   void mutate('HA device', () => api.patchInputDevice(ADAPTER, short, { ha_device: next }), reload)
                 }
               />
-            </Row>
+            </FieldRow>
           )}
         </Card>
 
@@ -709,31 +702,29 @@ function AdvancedTab({
           {(d.device_capabilities !== null || d.device_status !== null) && (
             <>
               {d.device_capabilities !== null && (
-                <Row
-                  controls
-                  k="Capabilities"
+                <FieldRow
+                  label="Capabilities"
                   title="103 Table 14, answered to QUERY DEVICE CAPABILITIES. Read-only — the device declares these, a controller cannot set them."
                 >
                   <span class="chips">
                     <BitChips value={d.device_capabilities} bits={DEV_CAPS} />
                   </span>
-                </Row>
+                </FieldRow>
               )}
               {d.device_status !== null && (
-                <Row
-                  controls
-                  k="Status"
+                <FieldRow
+                  label="Status"
                   title="103 Table 15. Volatile by construction, never persisted — blank after a reboot until the next scan or, for a DB4B, its first answer."
                 >
                   <span class="chips">
                     <BitChips value={d.device_status} bits={DEV_STATUS} />
                   </span>
-                </Row>
+                </FieldRow>
               )}
               {d.product === 'db4b' && (
-                <Row controls k="Application controller" title="On in two of the three modes of the button.">
+                <FieldRow label="Application controller" title="On in two of the three modes of the button.">
                   <a href={`#/input-devices/${short}/settings`}>set by the mode on Settings</a>
-                </Row>
+                </FieldRow>
               )}
               {d.product !== 'db4b' && hasApplicationController(d) && (
                 <ApplicationControllerRow

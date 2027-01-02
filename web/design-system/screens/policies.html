@@ -76,12 +76,20 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 .card > header :is(h2, h3) { margin: 0 auto 0 0; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--text-muted); font-weight: 600; }
 .card .body { padding: 14px 15px; }
 
-.srow { display: flex; align-items: flex-start; gap: 14px; padding: 10px 0; }
-.srow + .srow { border-top: 1px solid var(--border-soft); }
-.srow .lbl { flex: 1; }
-.srow .lbl .n { font-size: 13px; color: var(--text); font-weight: 500; }
-.srow .lbl .d { font-size: 11.5px; color: var(--text-faint); margin-top: 2px; }
-.srow .ctl { flex: none; padding-top: 1px; }
+.rowhint { display: block; font-size: 11px; font-weight: 400; color: var(--text-muted); }
+.attr { display: grid; grid-template-columns: 1fr 116px 104px; column-gap: 12px; row-gap: 3px;
+  align-items: center; padding: 8px 14px; border-bottom: 1px solid var(--border); }
+.attr:last-child { border-bottom: none; }
+.attr .k { color: var(--text-muted); font-size: 13px; }
+.attr .v { font-family: var(--mono); font-size: 13px;
+  display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
+.attr .v .unit { color: var(--text-faint); font-size: 11px; width: 20px; text-align: left; flex: none; }
+.attr.controls { grid-template-columns: minmax(84px, 1fr) minmax(0, auto); }
+.attr.controls .v, .attr.below.bare .v { flex-wrap: wrap; min-width: 0; padding-right: 0; font-family: var(--font); }
+.attr.controls .v .unit, .attr.below.bare .v .unit { width: auto; }
+.attr .v .mono { font-size: inherit; }
+.attr .v > a:not([class]) { color: inherit; text-decoration: underline; }
+.attr .k .rowhint { max-width: 62ch; }
 
 .switch { position: relative; display: inline-block; box-sizing: content-box; width: 32px; height: 18px; padding: 0; border-radius: 999px;
   background: var(--raised); border: 1px solid var(--border-strong); vertical-align: middle; cursor: pointer; flex-shrink: 0; }
@@ -156,58 +164,52 @@ button.x:disabled { opacity: .4; cursor: default; }
 
   <div class="card">
     <header><h2>Fallback levels</h2></header>
-    <div class="body">
-      <div class="srow">
-        <div class="lbl">
-          <div class="n">System failure level</div>
-          <div class="d">Where the gear goes when the bus has been silent for more than 500&nbsp;ms (102 §9.12). Empty = unmanaged: this controller writes it on no device. 0&ndash;254.</div>
-        </div>
-        <div class="ctl"><input class="num wide" placeholder="unmanaged"></div>
+    <div class="attr controls">
+      <div class="k">
+        System failure level
+        <div class="rowhint">Where the gear goes when the bus has been silent for more than 500&nbsp;ms (102 §9.12). Empty = unmanaged: this controller writes it on no device. 0&ndash;254.</div>
       </div>
-      <div class="srow">
-        <div class="lbl">
-          <div class="n">Power-on level</div>
-          <div class="d">Where the gear goes when mains returns. Empty = unmanaged. 0&ndash;254.</div>
-        </div>
-        <div class="ctl"><input class="num wide" placeholder="unmanaged"></div>
+      <div class="v"><input class="num wide" placeholder="unmanaged"></div>
+    </div>
+    <div class="attr controls">
+      <div class="k">
+        Power-on level
+        <div class="rowhint">Where the gear goes when mains returns. Empty = unmanaged. 0&ndash;254.</div>
       </div>
-      <!-- Discovery is the only moment a new device is guaranteed to be
-           addressable and idle, so the choice belongs beside the levels rather
-           than on the discovery screen: it is a property of the policy, not of
-           the scan. -->
-      <div class="srow">
-        <div class="lbl">
-          <div class="n">Write to a device as it is discovered</div>
-          <div class="d">Otherwise the policy reaches a device only when you apply it below.</div>
-        </div>
-        <div class="ctl"><button class="switch" role="switch" aria-checked="false" aria-label="Write to a device as it is discovered"><span class="knob"></span></button></div>
+      <div class="v"><input class="num wide" placeholder="unmanaged"></div>
+    </div>
+    <!-- Discovery is the only moment a new device is guaranteed to be
+         addressable and idle, so the choice belongs beside the levels rather
+         than on the discovery screen: it is a property of the policy, not of
+         the scan. -->
+    <div class="attr controls">
+      <div class="k">
+        Write to a device as it is discovered
+        <div class="rowhint">Otherwise the policy reaches a device only when you apply it below.</div>
       </div>
+      <div class="v"><button class="switch" role="switch" aria-checked="false" aria-label="Write to a device as it is discovered"><span class="knob"></span></button></div>
     </div>
   </div>
 
   <div class="card">
     <header><h2>Exceptions</h2></header>
-    <div class="body">
-      <div class="srow">
-        <div class="lbl">
-          <div class="n">Except a device</div>
-          <div class="d">The policy writes nothing to it, and an apply names it as skipped. The entry follows the device to a new address and leaves with it when the device is forgotten. At most 32.</div>
-        </div>
-        <div class="ctl"><select class="sel sm"><option>device&hellip;</option></select></div>
+    <div class="attr controls">
+      <div class="k">
+        Except a device
+        <div class="rowhint">The policy writes nothing to it, and an apply names it as skipped. The entry follows the device to a new address and leaves with it when the device is forgotten. At most 32.</div>
       </div>
+      <div class="v"><select class="sel sm"><option>device&hellip;</option></select></div>
     </div>
   </div>
 
   <div class="card">
     <header><h2>Write it to the installation</h2></header>
-    <div class="body">
-      <div class="srow">
-        <div class="lbl">
-          <div class="n">Every known device</div>
-          <div class="d">One write per device, paced, skipping the exceptions. A device that confirms nothing costs one timeout and is reported &mdash; silence from a gear the registry believes is present is a fault worth seeing.</div>
-        </div>
-        <div class="ctl"><button class="btn" disabled>Apply to all</button></div>
+    <div class="attr controls">
+      <div class="k">
+        Every known device
+        <div class="rowhint">One write per device, paced, skipping the exceptions. A device that confirms nothing costs one timeout and is reported &mdash; silence from a gear the registry believes is present is a fault worth seeing.</div>
       </div>
+      <div class="v"><button class="btn" disabled>Apply to all</button></div>
     </div>
   </div>
 
@@ -226,28 +228,26 @@ button.x:disabled { opacity: .4; cursor: default; }
 
   <div class="card">
     <header><h2>Fallback levels</h2></header>
-    <div class="body">
-      <div class="srow">
-        <div class="lbl">
-          <div class="n">System failure level</div>
-          <div class="d">Where the gear goes when the bus has been silent for more than 500&nbsp;ms (102 §9.12). Empty = unmanaged: this controller writes it on no device. 0&ndash;254.</div>
-        </div>
-        <div class="ctl"><input class="num wide" value="128"></div>
+    <div class="attr controls">
+      <div class="k">
+        System failure level
+        <div class="rowhint">Where the gear goes when the bus has been silent for more than 500&nbsp;ms (102 §9.12). Empty = unmanaged: this controller writes it on no device. 0&ndash;254.</div>
       </div>
-      <div class="srow">
-        <div class="lbl">
-          <div class="n">Power-on level</div>
-          <div class="d">Where the gear goes when mains returns. Empty = unmanaged. 0&ndash;254.</div>
-        </div>
-        <div class="ctl"><input class="num wide" value="200"></div>
+      <div class="v"><input class="num wide" value="128"></div>
+    </div>
+    <div class="attr controls">
+      <div class="k">
+        Power-on level
+        <div class="rowhint">Where the gear goes when mains returns. Empty = unmanaged. 0&ndash;254.</div>
       </div>
-      <div class="srow">
-        <div class="lbl">
-          <div class="n">Write to a device as it is discovered</div>
-          <div class="d">Otherwise the policy reaches a device only when you apply it below.</div>
-        </div>
-        <div class="ctl"><button class="switch on" role="switch" aria-checked="true" aria-label="Write to a device as it is discovered"><span class="knob"></span></button></div>
+      <div class="v"><input class="num wide" value="200"></div>
+    </div>
+    <div class="attr controls">
+      <div class="k">
+        Write to a device as it is discovered
+        <div class="rowhint">Otherwise the policy reaches a device only when you apply it below.</div>
       </div>
+      <div class="v"><button class="switch on" role="switch" aria-checked="true" aria-label="Write to a device as it is discovered"><span class="knob"></span></button></div>
     </div>
   </div>
 
@@ -261,28 +261,26 @@ button.x:disabled { opacity: .4; cursor: default; }
        list just read, sorted by address as the controller stores it. -->
   <div class="card">
     <header><h2>Exceptions</h2></header>
-    <div class="body">
-      <div class="srow">
-        <div class="lbl">
-          <div class="n">SA 05</div>
-          <div class="d">Hall emergency luminaire</div>
-        </div>
-        <div class="ctl"><button class="x" aria-label="Take the device off the exceptions">&times;</button></div>
+    <div class="attr controls">
+      <div class="k">
+        SA 05
+        <div class="rowhint">Hall emergency luminaire</div>
       </div>
-      <div class="srow">
-        <div class="lbl">
-          <div class="n">SA 17</div>
-          <div class="d">No device at this address</div>
-        </div>
-        <div class="ctl"><button class="x" aria-label="Take the device off the exceptions">&times;</button></div>
+      <div class="v"><button class="x" aria-label="Take the device off the exceptions">&times;</button></div>
+    </div>
+    <div class="attr controls">
+      <div class="k">
+        SA 17
+        <div class="rowhint">No device at this address</div>
       </div>
-      <div class="srow">
-        <div class="lbl">
-          <div class="n">Except a device</div>
-          <div class="d">The policy writes nothing to it, and an apply names it as skipped. The entry follows the device to a new address and leaves with it when the device is forgotten. At most 32.</div>
-        </div>
-        <div class="ctl"><select class="sel sm"><option>device&hellip;</option></select></div>
+      <div class="v"><button class="x" aria-label="Take the device off the exceptions">&times;</button></div>
+    </div>
+    <div class="attr controls">
+      <div class="k">
+        Except a device
+        <div class="rowhint">The policy writes nothing to it, and an apply names it as skipped. The entry follows the device to a new address and leaves with it when the device is forgotten. At most 32.</div>
       </div>
+      <div class="v"><select class="sel sm"><option>device&hellip;</option></select></div>
     </div>
   </div>
 
@@ -292,14 +290,12 @@ button.x:disabled { opacity: .4; cursor: default; }
        operator can see and did not choose. -->
   <div class="card">
     <header><h2>Write it to the installation</h2></header>
-    <div class="body">
-      <div class="srow">
-        <div class="lbl">
-          <div class="n">Every known device</div>
-          <div class="d">One write per device, paced, skipping the exceptions. A device that confirms nothing costs one timeout and is reported &mdash; silence from a gear the registry believes is present is a fault worth seeing.</div>
-        </div>
-        <div class="ctl"><button class="btn" disabled>Apply to all</button></div>
+    <div class="attr controls">
+      <div class="k">
+        Every known device
+        <div class="rowhint">One write per device, paced, skipping the exceptions. A device that confirms nothing costs one timeout and is reported &mdash; silence from a gear the registry believes is present is a fault worth seeing.</div>
       </div>
+      <div class="v"><button class="btn" disabled>Apply to all</button></div>
     </div>
   </div>
 
@@ -309,14 +305,12 @@ button.x:disabled { opacity: .4; cursor: default; }
   <div class="state-label"><span>The first press of Apply to all asks, the second within 3 s acts</span><span class="ln"></span></div>
   <div class="card">
     <header><h2>Write it to the installation</h2></header>
-    <div class="body">
-      <div class="srow">
-        <div class="lbl">
-          <div class="n">Every known device</div>
-          <div class="d">One write per device, paced, skipping the exceptions. A device that confirms nothing costs one timeout and is reported &mdash; silence from a gear the registry believes is present is a fault worth seeing.</div>
-        </div>
-        <div class="ctl"><button class="btn sure">Sure?</button></div>
+    <div class="attr controls">
+      <div class="k">
+        Every known device
+        <div class="rowhint">One write per device, paced, skipping the exceptions. A device that confirms nothing costs one timeout and is reported &mdash; silence from a gear the registry believes is present is a fault worth seeing.</div>
       </div>
+      <div class="v"><button class="btn sure">Sure?</button></div>
     </div>
   </div>
 
@@ -330,11 +324,9 @@ button.x:disabled { opacity: .4; cursor: default; }
   <div class="state-label"><span>Writing the saved policy — new edits stay in the draft for the next write</span><span class="ln"></span></div>
   <div class="card">
     <header><h2>Write it to the installation</h2></header>
-    <div class="body">
-      <div class="srow">
-        <div class="lbl"><div class="n">Every known device</div></div>
-        <div class="ctl"><button class="btn" disabled>Writing to devices…</button></div>
-      </div>
+    <div class="attr controls">
+      <div class="k">Every known device</div>
+      <div class="v"><button class="btn" disabled>Writing to devices…</button></div>
     </div>
   </div>
 </div>

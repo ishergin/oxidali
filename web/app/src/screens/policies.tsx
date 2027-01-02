@@ -126,7 +126,7 @@ export function PoliciesScreen() {
   }
 
   const level = (label: string, value: number | null, set: (n: number | null) => void) => (
-    <NumberText label={label} disabled={busy} value={value} placeholder="unmanaged" read={(raw) => typedOptional(raw, LEVELS)} change={set} />
+    <NumberText wide label={label} disabled={busy} value={value} placeholder="unmanaged" read={(raw) => typedOptional(raw, LEVELS)} change={set} />
   )
 
   return (

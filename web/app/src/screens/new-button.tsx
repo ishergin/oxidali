@@ -3,12 +3,12 @@ import { useState } from 'preact/hooks'
 import { api } from '../api/client'
 import type { InputDeviceSummary } from '../api/types'
 import { SaveFoot } from '../components/save-bar'
-import { Card } from '../components/ui'
+import { Card, FieldRow } from '../components/ui'
 import { ADAPTER, pad2 } from '../format'
 import { useLive } from '../hooks'
 import { nav } from '../router'
 import { errorMessage, notify } from '../toast'
-import { Field, OnePlace } from './key-fields'
+import { OnePlace } from './key-fields'
 import { EVERYTHING } from './key-form'
 import { LAYOUTS, type Layout, type Planned, type Spot, otherButtons, planOf, roomSpots, sameKeys, twoScenes } from './key-layouts'
 import type { Lights } from './key-names'
@@ -85,7 +85,7 @@ export function NewButton({
   return (
     <Card as="aside" title="What is this button for">
       <fieldset disabled={busy}>
-        <Field k="Room">
+        <FieldRow label="Room">
           <OnePlace
             label="Room"
             value={codeOf(room.value)}
@@ -93,7 +93,7 @@ export function NewButton({
             groups={offered.map(({ label, options }) => ({ label, options: options.map((one) => ({ value: codeOf(one.value), label: one.label })) }))}
             pick={moveTo}
           />
-        </Field>
+        </FieldRow>
         {LAYOUTS.map(([layout, title, text]) => (
           <LayoutRow key={layout} on={chosen === layout} title={title} text={text} pick={() => lay(layout, room.value)} />
         ))}

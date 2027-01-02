@@ -191,7 +191,7 @@ function OrderCard({ most, locked, chooseNight, ...editing }: Editing & { most: 
         </div>
       )}
       {draft.rows.length > 0 && (
-        <fieldset class="rtw" disabled={locked}>
+        <fieldset class="table-wrap" disabled={locked}>
           <table class="rt">
             <colgroup>
               {WIDTHS.map((width, index) => (

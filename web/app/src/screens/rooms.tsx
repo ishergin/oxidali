@@ -349,7 +349,7 @@ export function RoomsScreen() {
           {night.data && <NightPanel night={night.data} rooms={rooms} lights={lights} wall={wall} locked={locked} turned={night.publish} />}
           {!night.data && night.error && <NightUnread error={night.error} />}
           <div class="lights">
-            <div class="card rtw">
+            <div class="table-wrap">
               <table class="rt">
                 <colgroup>
                   {TABLE_WIDTHS.map((width, index) => (

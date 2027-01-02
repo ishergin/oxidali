@@ -10,11 +10,11 @@ import { Loaded } from '../components/loaded'
 import { type Option } from '../components/options'
 import { Select } from '../components/select'
 import { SwitchLine } from '../components/switch'
-import { Card } from '../components/ui'
+import { Card, FieldRow } from '../components/ui'
 import { usePoll } from '../hooks'
 import { errorMessage, notify } from '../toast'
 import { typedOptional } from '../typed'
-import { Field, Places } from './key-fields'
+import { Places } from './key-fields'
 import type { NightVerb } from './key-form'
 import type { Lights } from './key-names'
 import { gestureOf, keyTitle, targetName } from './key-view'
@@ -246,7 +246,7 @@ function OwnNightFields({ night, room, held, rooms, wall, house, change }: { nig
   const free: Option<number>[] = mayTakeAlong(rooms, room).map(({ id, name }) => ({ value: id, label: name }))
   return (
     <>
-      <Field k="Switched off with" hint={night.key === null || plight === 'gone' ? EVERY_KEY : ONE_KEY}>
+      <FieldRow label="Switched off with" hint={night.key === null || plight === 'gone' ? EVERY_KEY : ONE_KEY}>
         <Select
           label="Key that ends the evening here"
           value={chosen}
@@ -254,29 +254,29 @@ function OwnNightFields({ night, room, held, rooms, wall, house, change }: { nig
           pick={(code) => change({ key: keys.find((one) => one.code === code)?.key ?? null })}
         />
         {warning && <span class="lost">{warning}</span>}
-      </Field>
-      <Field k="Dark for">
+      </FieldRow>
+      <FieldRow label="Dark for">
         <OwnMinutes value={night.dark_minutes} common={house.dark_minutes} change={(dark_minutes) => change({ dark_minutes })} />
         <span class="unit">min</span>
-      </Field>
-      <Field k="Hours">
+      </FieldRow>
+      <FieldRow label="Hours">
         <Chips label="Hours" choices={WHOSE_HOURS} on={hours === null ? 'house' : 'own'} pick={(whose) => change({ hours: whose === 'own' ? hoursOf(house) : null })} />
         {hours === null && <span>{hoursText(house)}</span>}
-      </Field>
+      </FieldRow>
       {hours !== null && (
         <>
-          <Field k="Not before, at the latest">
+          <FieldRow label="Not before, at the latest">
             <Clock label="Not before" value={hours.not_before} change={(not_before) => change({ hours: { ...hours, not_before } })} />
             <Clock label="At the latest" value={hours.at_latest} change={(at_latest) => change({ hours: { ...hours, at_latest } })} />
-          </Field>
-          <Field k="Until">
+          </FieldRow>
+          <FieldRow label="Until">
             <UntilHours hours={hours} change={(part) => change({ hours: { ...hours, ...part } })} />
-          </Field>
+          </FieldRow>
         </>
       )}
-      <Field k="Takes along" hint="The way to the bathroom.">
+      <FieldRow label="Takes along" hint="The way to the bathroom.">
         <Places label="a room" values={night.takes_along} text={nameOf} groups={[{ label: 'Rooms', options: free }]} most={rooms.length} optional change={(takes_along) => change({ takes_along })} />
-      </Field>
+      </FieldRow>
     </>
   )
 }
@@ -289,9 +289,9 @@ function Nightlights({ room, lights, change }: { room: Room; lights: Lights; cha
   }
   const options = room.rows.map(({ target }) => ({ value: target, label: targetName(target, lights.names) }))
   return (
-    <Field k="Nightlights" hint="They do not hold up the night, and “Good night” leaves them alone.">
+    <FieldRow label="Nightlights" hint="They do not hold up the night, and “Good night” leaves them alone.">
       <Places label="a nightlight" values={held} text={(target) => targetName(target, lights.names)} groups={[{ label: 'Lights', options }]} most={room.rows.length} optional change={set} />
-    </Field>
+    </FieldRow>
   )
 }
 
@@ -324,13 +324,13 @@ export function NightHere({
   const own = room.night.begins === 'by_itself' ? room.night : null
   return (
     <Card as="section" title="Night here">
-      <Field k="Now" hint="In this room only.">
+      <FieldRow label="Now" hint="In this room only.">
         <span>{roomNow(night, room.id)}</span>
         <Turn acts={[act]} locked={locked} turned={turned} />
-      </Field>
+      </FieldRow>
       <fieldset disabled={locked}>
         {leaders.length > 0 && own === null ? (
-          <Field k="Begins" hint={`${sentence(listText(leaders.map(({ name }) => name)))} ${leaders.length > 1 ? 'take' : 'takes'} this room along. Change it there.`}>
+          <FieldRow label="Begins" hint={`${sentence(listText(leaders.map(({ name }) => name)))} ${leaders.length > 1 ? 'take' : 'takes'} this room along. Change it there.`}>
             <span>
               With{' '}
               {leaders.map(({ id, name }, index) => (
@@ -341,20 +341,20 @@ export function NightHere({
               ))}
               , or with the whole house if that comes first
             </span>
-          </Field>
+          </FieldRow>
         ) : (
-          <Field k="Begins" hint={own ? 'When its last lamp has gone off.' : 'When the last lamp of the house has gone off.'}>
+          <FieldRow label="Begins" hint={own ? 'When its last lamp has gone off.' : 'When the last lamp of the house has gone off.'}>
             <Chips label="Begins" choices={WAYS} on={room.night.begins} pick={(way) => change({ ...room, night: begins(way, held.night) })} />
-          </Field>
+          </FieldRow>
         )}
         {own ? (
           <OwnNightFields night={own} room={room} held={keys} rooms={rooms} wall={wall} house={night.settings} change={(part) => change({ ...room, night: { ...own, ...part } })} />
         ) : (
           leaders.length === 0 && (
-            <Field k="Hours">
+            <FieldRow label="Hours">
               <span>{hoursText(night.settings)}</span>
               <a href="#/rooms">Rooms</a>
-            </Field>
+            </FieldRow>
           )
         )}
         <Nightlights room={room} lights={lights} change={change} />

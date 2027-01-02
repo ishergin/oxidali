@@ -7,7 +7,7 @@ import { notYetText } from '../components/loaded-view'
 import { Notice } from '../components/notice'
 import { SaveFoot } from '../components/save-bar'
 import { TriSwitch } from '../components/switch'
-import { Card } from '../components/ui'
+import { Card, FieldRow } from '../components/ui'
 import { ADAPTER, ago } from '../format'
 import { RECONCILE_MS, useLive, usePoll } from '../hooks'
 import { opCommitted, runOp } from '../toast'
@@ -45,7 +45,6 @@ import {
   modeCost,
   modeWork,
 } from './button-view'
-import { Row } from './input-rows'
 import { keyCells, keysDoingLess } from './key-view'
 import { useLeaveGuard } from './leave-guard'
 
@@ -65,7 +64,7 @@ function RecordRows({
 }) {
   return (
     <>
-      <Row controls k="Connected">
+      <FieldRow label="Connected">
         <Chips
           label="Connected"
           choices={PORT_MODE_CHOICES}
@@ -73,9 +72,9 @@ function RecordRows({
           disabled={disabled}
           pick={(port_mode) => edit({ port_mode })}
         />
-      </Row>
+      </FieldRow>
       {hasKnob(record.port_mode) && (
-        <Row controls k="Turning right">
+        <FieldRow label="Turning right">
           <Chips
             label="Turning right"
             choices={DIRECTIONS}
@@ -83,15 +82,15 @@ function RecordRows({
             disabled={disabled}
             pick={(way) => edit({ encoder_reversed: way === 'less' })}
           />
-        </Row>
+        </FieldRow>
       )}
-      <Row controls k="Indicator LEDs" hint="On when the board has them.">
+      <FieldRow label="Indicator LEDs" hint="On when the board has them.">
         <TriSwitch label="Indicator LEDs"
           on={record.indicators_fitted}
           set={(indicators_fitted) => edit({ indicators_fitted })}
           disabled={disabled}
         />
-      </Row>
+      </FieldRow>
     </>
   )
 }
@@ -112,9 +111,9 @@ function ModeAfterwards({
   pick: (mode: ButtonMode) => void
 }) {
   return (
-    <Row below k="At a press the button" hint={modeAfterwards(mode)}>
+    <FieldRow stacked label="At a press the button" hint={modeAfterwards(mode)}>
       <Chips label="At a press the button then" choices={MODES_WITHOUT_COMMANDS} on={mode} disabled={disabled} pick={pick} />
-    </Row>
+    </FieldRow>
   )
 }
 
@@ -367,7 +366,7 @@ function ModeChoice({
   }
   return (
     <>
-      <Row below k="At a press the button" hint={modeWork(wanted ?? read.mode)}>
+      <FieldRow stacked label="At a press the button" hint={modeWork(wanted ?? read.mode)}>
         <Chips
           label="At a press the button"
           choices={MODE_CHOICES}
@@ -376,7 +375,7 @@ function ModeChoice({
           blocked={(mode) => modeBlock(mode, read)}
           pick={ask}
         />
-      </Row>
+      </FieldRow>
       {wanted && (
         <>
           <ModeCost short={short} instances={device.instances} held={held} mode={wanted} />
@@ -414,13 +413,12 @@ function WithoutControllerCard({
         <>
           <ModeChoice short={short} device={device} read={read} held={held} silent={silent} reload={reload} unsaved={unsaved} />
           {read.mode === 'spare' && (
-            <Row
-              controls
-              k="Whom it asks"
+            <FieldRow
+              label="Whom it asks"
               hint="The controllers, both of a pair. Never the lamps while a controller answers."
             >
               {group === null ? <span class="faint">no group yet</span> : `Device group ${group}`}
-            </Row>
+            </FieldRow>
           )}
         </>
       ) : (

@@ -87,20 +87,17 @@ h2:first-of-type { margin-top: 0; }
    smaller column, it is a broken one. Below 900 px the sidebar becomes a
    top bar and the page padding shrinks, which hands the table nearly the
    whole viewport; the table itself has no breakpoint. */
-.table-wrap { background: var(--surface); border: 1px solid var(--border);
-  border-radius: var(--radius); overflow: auto;
-  scrollbar-color: var(--border-strong) transparent; scrollbar-width: thin; }
+.table-wrap { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+  overflow: auto; scrollbar-color: var(--border-strong) transparent; scrollbar-width: thin; }
+.table-wrap table { border-collapse: collapse; width: 100%; }
+.table-wrap thead th { text-align: left; padding: 9px 12px; background: var(--raised); border-bottom: 1px solid var(--border);
+  font-size: 11px; text-transform: uppercase; letter-spacing: .07em; color: var(--text-muted); font-weight: 600; white-space: nowrap; }
+.table-wrap tbody td { padding: 8px 12px; border-bottom: 1px solid var(--border-soft); vertical-align: middle; white-space: nowrap; font-size: 13px; }
+.table-wrap tbody:last-child tr:last-child > * { border-bottom: 0; }
+.table-wrap tbody tr:hover td { background: var(--hover); }
 .table-wrap::-webkit-scrollbar { height: 8px; width: 8px; }
 .table-wrap::-webkit-scrollbar-track { background: transparent; }
 .table-wrap::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 4px; }
-.table-wrap table { border-collapse: collapse; width: 100%; }
-.table-wrap thead th { text-align: left; padding: 9px 12px; background: var(--raised);
-  border-bottom: 1px solid var(--border); font-size: 11px; text-transform: uppercase;
-  letter-spacing: .07em; color: var(--text-muted); font-weight: 600; white-space: nowrap; }
-.table-wrap tbody td { padding: 8px 12px; border-bottom: 1px solid var(--border-soft);
-  vertical-align: middle; white-space: nowrap; }
-.table-wrap tbody tr:last-child td { border-bottom: none; }
-.table-wrap tbody tr:hover td { background: var(--hover); }
 .table-wrap tbody tr.click { cursor: pointer; }
 
 /* The pinned column. `right: 0` plus an opaque fill; the rule on its left

@@ -467,57 +467,59 @@ function PointsPanel({
 
   return (
     <Card title="Points">
-      <table class="hcl-points">
-        <thead>
-          <tr><th>Time</th><th>Offset</th><th>Level mode</th><th>Level</th><th>CCT</th><th /></tr>
-        </thead>
-        <tbody>
-          {points.map((p, i) => (
-            <tr key={i}>
-              <td>
-                <Select label={`Point ${i + 1}, what its time counts from`} value={p.time_ref} choices={TIME_REFS} pick={(time_ref) => onChange(withTimeRef(points, i, time_ref))} />
-              </td>
-              <td>
-                {p.time_ref === 'absolute' ? (
-                  <Clock label={`Point ${i + 1}, time`} value={hhmm(p.offset_minutes)} change={(time) => replace(i, { offset_minutes: minutesAt(time) })} />
-                ) : (
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Time</th><th>Offset</th><th>Level mode</th><th>Level</th><th>CCT</th><th /></tr>
+          </thead>
+          <tbody>
+            {points.map((p, i) => (
+              <tr key={i}>
+                <td>
+                  <Select label={`Point ${i + 1}, what its time counts from`} value={p.time_ref} choices={TIME_REFS} pick={(time_ref) => onChange(withTimeRef(points, i, time_ref))} />
+                </td>
+                <td>
+                  {p.time_ref === 'absolute' ? (
+                    <Clock label={`Point ${i + 1}, time`} value={hhmm(p.offset_minutes)} change={(time) => replace(i, { offset_minutes: minutesAt(time) })} />
+                  ) : (
+                    <NumberText
+                      label={`Point ${i + 1}, minutes from ${p.time_ref}`}
+                      value={p.offset_minutes}
+                      read={typedSunOffset}
+                      change={(offset_minutes) => replace(i, { offset_minutes })}
+                    />
+                  )}
+                </td>
+                <td>
+                  <Select label={`Point ${i + 1}, level mode`} value={p.level_mode} choices={LEVEL_MODES} pick={(level_mode) => setMode(i, level_mode)} />
+                </td>
+                <td>
                   <NumberText
-                    label={`Point ${i + 1}, minutes from ${p.time_ref}`}
-                    value={p.offset_minutes}
-                    read={typedSunOffset}
-                    change={(offset_minutes) => replace(i, { offset_minutes })}
+                    label={`Point ${i + 1}, level`}
+                    disabled={p.level_mode !== 'absolute'}
+                    value={p.level ?? 0}
+                    text={p.level_mode === 'absolute' ? undefined : '—'}
+                    read={(raw) => typedNumber(raw, LEVELS)}
+                    change={(level) => replace(i, { level })}
                   />
-                )}
-              </td>
-              <td>
-                <Select label={`Point ${i + 1}, level mode`} value={p.level_mode} choices={LEVEL_MODES} pick={(level_mode) => setMode(i, level_mode)} />
-              </td>
-              <td>
-                <NumberText
-                  label={`Point ${i + 1}, level`}
-                  disabled={p.level_mode !== 'absolute'}
-                  value={p.level ?? 0}
-                  text={p.level_mode === 'absolute' ? undefined : '—'}
-                  read={(raw) => typedNumber(raw, LEVELS)}
-                  change={(level) => replace(i, { level })}
-                />
-              </td>
-              <td>
-                <NumberText
-                  label={`Point ${i + 1}, colour temperature in kelvin`}
-                  placeholder="—"
-                  value={p.color_temperature_kelvin}
-                  read={(raw) => typedOptional(raw, KELVINS)}
-                  change={(color_temperature_kelvin) => replace(i, { color_temperature_kelvin })}
-                />
-              </td>
-              <td>
-                <RemoveRow label={`Remove point ${i + 1}`} disabled={points.length <= 1} remove={() => onChange(points.filter((_, j) => j !== i))} />
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+                </td>
+                <td>
+                  <NumberText
+                    label={`Point ${i + 1}, colour temperature in kelvin`}
+                    placeholder="—"
+                    value={p.color_temperature_kelvin}
+                    read={(raw) => typedOptional(raw, KELVINS)}
+                    change={(color_temperature_kelvin) => replace(i, { color_temperature_kelvin })}
+                  />
+                </td>
+                <td>
+                  <RemoveRow label={`Remove point ${i + 1}`} disabled={points.length <= 1} remove={() => onChange(points.filter((_, j) => j !== i))} />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
       <div class="panel-foot">
         <button class="btn sm" disabled={points.length >= MAX_POINTS}
           onClick={() => onChange(withPoint(points))}>Add point</button>
@@ -591,19 +593,18 @@ function TargetsPanel({
             ) : (
               <span class="hint">whole bus</span>
             )}
-            <span class="spacer" />
             <RemoveRow label={`Remove target ${i + 1}`} disabled={targets.length <= 1} remove={() => onChange(targets.filter((_, j) => j !== i))} />
           </div>
         ))}
-        <div class="panel-foot">
-          <button class="btn sm" disabled={targets.length >= MAX_TARGETS}
-            onClick={() => onChange([...targets, { adapter_id: 0, scope: 'group', group_ids: [1] }])}>
-            Add target
-          </button>
-          {problem && <FieldError>{problem}</FieldError>}
-          <div class="hint">Groups and broadcast only — a schedule never addresses a single lamp.</div>
-          <OnlyColourHere schedule={schedule} takes={hasColour ? 'only the colour' : 'nothing'} />
-        </div>
+      </div>
+      <div class="panel-foot">
+        <button class="btn sm" disabled={targets.length >= MAX_TARGETS}
+          onClick={() => onChange([...targets, { adapter_id: 0, scope: 'group', group_ids: [1] }])}>
+          Add target
+        </button>
+        {problem && <FieldError>{problem}</FieldError>}
+        <div class="hint">Groups and broadcast only — a schedule never addresses a single lamp.</div>
+        <OnlyColourHere schedule={schedule} takes={hasColour ? 'only the colour' : 'nothing'} />
       </div>
     </Card>
   )

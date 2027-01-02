@@ -117,10 +117,10 @@
 .editor > .ptabline { margin: 0; }
 .editor { background: var(--surface); border: 1px solid var(--border);
   border-radius: var(--radius); overflow: hidden; }
-.editor .bar { display: flex; align-items: center; gap: 8px; padding: 8px 12px;
+.editor .edbar { display: flex; align-items: center; gap: 8px; padding: 8px 12px;
   border-bottom: 1px solid var(--border); font-size: 11.5px; color: var(--text-faint);
   font-variant-numeric: tabular-nums; }
-.editor .bar .state-err { color: var(--err); }
+.editor .edbar .state-err { color: var(--err); }
 .editwrap { position: relative; overflow: hidden; }
 .code { display: block; width: 100%; box-sizing: border-box; height: 420px;
   resize: vertical; background: transparent; color: var(--text); border: 0; outline: none;
@@ -210,7 +210,7 @@
         <button class="ptab active" aria-current="page">коридор: вкл/выкл</button>
       </nav>
       <div class="ptabline"></div>
-      <div class="bar">
+      <div class="edbar">
         <span class="state-err">✗ parse error</span>
         <span>·</span>
         <span>revision 12</span>

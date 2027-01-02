@@ -71,7 +71,6 @@ button { cursor: pointer; }
   font-size: 11px; font-weight: 500; border: 1px solid transparent; white-space: nowrap; }
 .chip .dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex-shrink: 0; }
 .chip.ok { color: var(--ok); background: var(--ok-soft); }
-.chip::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
 .btn { display: inline-flex; align-items: center; padding: 6px 12px; border-radius: var(--radius-sm); border: 1px solid var(--border-strong); background: var(--raised); color: var(--text); font: 500 12px/1.45 var(--font); white-space: nowrap; text-decoration: none; }
 .btn { flex: none; }
 .btn:hover { background: var(--overlay); } .btn:disabled { opacity: .45; cursor: default; }
@@ -104,7 +103,6 @@ button { cursor: pointer; }
 .selchip:disabled { cursor: default; }
 .selchip:disabled:not(.on) { opacity: .45; }
 .picks { display: inline-flex; flex-wrap: wrap; gap: 4px; }
-.attr .v .picks, .fieldrow .fc .picks { justify-content: flex-end; }
 
 
 

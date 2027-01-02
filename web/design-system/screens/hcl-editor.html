@@ -90,11 +90,17 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 .legend i { display: inline-block; width: 14px; height: 0; border-top: 2px solid var(--accent); margin-right: 5px; vertical-align: middle; }
 .legend i.cct { border-top: 1.5px dashed var(--text-muted); }
 
-table { border-collapse: collapse; width: 100%; }
-th { text-align: left; padding: 8px 12px; background: var(--raised); border-bottom: 1px solid var(--border);
-  font-size: 10px; color: var(--text-faint); text-transform: uppercase; letter-spacing: .07em; font-weight: 500; }
-td { padding: 6px 12px; border-bottom: 1px solid var(--border-soft); font-size: 12.5px; }
-tr:hover td { background: var(--hover); }
+.table-wrap { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+  overflow: auto; scrollbar-color: var(--border-strong) transparent; scrollbar-width: thin; }
+.table-wrap table { border-collapse: collapse; width: 100%; }
+.table-wrap thead th { text-align: left; padding: 9px 12px; background: var(--raised); border-bottom: 1px solid var(--border);
+  font-size: 11px; text-transform: uppercase; letter-spacing: .07em; color: var(--text-muted); font-weight: 600; white-space: nowrap; }
+.table-wrap tbody td { padding: 8px 12px; border-bottom: 1px solid var(--border-soft); vertical-align: middle; white-space: nowrap; font-size: 13px; }
+.table-wrap tbody:last-child tr:last-child > * { border-bottom: 0; }
+.table-wrap tbody tr:hover td { background: var(--hover); }
+.card > .table-wrap { border: 0; border-radius: 0; background: none; }
+.card > .table-wrap tr > :where(:first-child) { padding-left: 14px; }
+.card > .table-wrap tr > :where(:last-child) { padding-right: 14px; }
 /* The drop-down list of components/select.html, verbatim. */
 .sel { --arrow-inset: 10px; appearance: none; box-sizing: border-box; max-width: 100%; margin: 0;
   padding: 5px calc(var(--arrow-inset) + 18px) 5px 10px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm);
@@ -212,45 +218,47 @@ button.x:disabled { opacity: .4; cursor: default; }
 
   <div class="card">
     <header><h2>Points</h2></header>
-    <table>
-      <thead>
-        <tr><th>Time</th><th>Offset</th><th>Level mode</th><th>Level</th><th>CCT</th><th></th></tr>
-      </thead>
-      <tbody>
-        <tr>
-          <td><select class="sel"><option>absolute</option></select></td>
-          <td><input class="num time" value="06:00"></td>
-          <td><select class="sel"><option>absolute</option></select></td>
-          <td><input class="num" value="80"></td>
-          <td><input class="num" value="2700"></td>
-          <td><button class="x" aria-label="Remove point 1">&times;</button></td>
-        </tr>
-        <tr>
-          <td><select class="sel"><option>absolute</option></select></td>
-          <td><input class="num time" value="08:00"></td>
-          <td><select class="sel"><option>absolute</option></select></td>
-          <td><input class="num" value="200"></td>
-          <td><input class="num" value="4000"></td>
-          <td><button class="x" aria-label="Remove point 2">&times;</button></td>
-        </tr>
-        <tr>
-          <td><select class="sel"><option>absolute</option></select></td>
-          <td><input class="num time" value="18:00"></td>
-          <td><select class="sel"><option>absolute</option></select></td>
-          <td><input class="num" value="254"></td>
-          <td><input class="num" value="3000"></td>
-          <td><button class="x" aria-label="Remove point 3">&times;</button></td>
-        </tr>
-        <tr>
-          <td><select class="sel"><option>sunset</option></select></td>
-          <td><input class="num" value="-30"></td>
-          <td><select class="sel"><option>last active</option></select></td>
-          <td><input class="num" value="&mdash;" disabled></td>
-          <td><input class="num" value="2200"></td>
-          <td><button class="x" aria-label="Remove point 4">&times;</button></td>
-        </tr>
-      </tbody>
-    </table>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>Time</th><th>Offset</th><th>Level mode</th><th>Level</th><th>CCT</th><th></th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><select class="sel"><option>absolute</option></select></td>
+            <td><input class="num time" value="06:00"></td>
+            <td><select class="sel"><option>absolute</option></select></td>
+            <td><input class="num" value="80"></td>
+            <td><input class="num" value="2700"></td>
+            <td><button class="x" aria-label="Remove point 1">&times;</button></td>
+          </tr>
+          <tr>
+            <td><select class="sel"><option>absolute</option></select></td>
+            <td><input class="num time" value="08:00"></td>
+            <td><select class="sel"><option>absolute</option></select></td>
+            <td><input class="num" value="200"></td>
+            <td><input class="num" value="4000"></td>
+            <td><button class="x" aria-label="Remove point 2">&times;</button></td>
+          </tr>
+          <tr>
+            <td><select class="sel"><option>absolute</option></select></td>
+            <td><input class="num time" value="18:00"></td>
+            <td><select class="sel"><option>absolute</option></select></td>
+            <td><input class="num" value="254"></td>
+            <td><input class="num" value="3000"></td>
+            <td><button class="x" aria-label="Remove point 3">&times;</button></td>
+          </tr>
+          <tr>
+            <td><select class="sel"><option>sunset</option></select></td>
+            <td><input class="num" value="-30"></td>
+            <td><select class="sel"><option>last active</option></select></td>
+            <td><input class="num" value="&mdash;" disabled></td>
+            <td><input class="num" value="2200"></td>
+            <td><button class="x" aria-label="Remove point 4">&times;</button></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
     <div class="body" style="border-top:1px solid var(--border)">
       <button class="btn sm">Add point</button>
       <!-- A new point takes the next free hour after noon, so two never share a time by

@@ -6,10 +6,9 @@ import { FieldError } from '../components/notice'
 import { Num, NumberText } from '../components/number-text'
 import { RemoveRow } from '../components/remove-row'
 import { Select } from '../components/select'
-import { Badge, Card } from '../components/ui'
+import { Badge, Card, FieldRow } from '../components/ui'
 import { ADAPTER, pad2 } from '../format'
 import { RECONCILE_MS, usePoll } from '../hooks'
-import { Field } from './key-fields'
 import { EVERYBODY_LEFT } from './night-view'
 import type { WallKeys } from './room-keys'
 import {
@@ -187,18 +186,18 @@ function WhatItDoes({ room, change }: { room: Room; change: (room: Room) => void
   const put = (part: Partial<typeof does>) => change({ ...room, by_sensor: { ...does, ...part } })
   return (
     <>
-      <Field k="Usually">
+      <FieldRow label="Usually">
         <Select label="Usually, when somebody comes in" value={does.usual} choices={USUALLY} pick={(usual) => put({ usual })} />
         <Hold label="Usually, off after, minutes" seconds={does.usual_hold_s} change={(usual_hold_s) => put({ usual_hold_s })} />
-      </Field>
-      <Field k="At night">
+      </FieldRow>
+      <FieldRow label="At night">
         <Select label="At night, when somebody comes in" value={does.night} choices={AT_NIGHT} pick={(night) => put({ night })} />
         <Hold label="At night, off after, minutes" seconds={does.night_hold_s} change={(night_hold_s) => put({ night_hold_s })} />
-      </Field>
-      <Field k="Half the light before that" hint="0 for none.">
+      </FieldRow>
+      <FieldRow label="Half the light before that" hint="0 for none.">
         <Num label="Half the light, seconds" value={does.half_light_s} {...HALF_LIGHT_S} change={(half_light_s) => put({ half_light_s })} />
         <span class="unit">s</span>
-      </Field>
+      </FieldRow>
     </>
   )
 }

@@ -61,7 +61,21 @@ h1 { font-size: 20px; font-weight: 650; margin: 0 0 6px; }
 .card h3 { margin: 0 0 10px; font-size: 13px; font-weight: 600; color: var(--text-muted); }
 .note { font-size: 12px; color: var(--text-faint); margin: 12px 0 0; max-width: 62ch; }
 
-.fieldrow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px 18px; align-items: start; padding: 8px 0; font-size: 13px; }
+.rowhint { display: block; font-size: 11px; font-weight: 400; color: var(--text-muted); }
+.attr { display: grid; grid-template-columns: 1fr 116px 104px; column-gap: 12px; row-gap: 3px;
+  align-items: center; padding: 8px 14px; border-bottom: 1px solid var(--border); }
+.attr:last-child { border-bottom: none; }
+.attr .k { color: var(--text-muted); font-size: 13px; }
+.attr .v { font-family: var(--mono); font-size: 13px;
+  display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
+.attr .v .unit { color: var(--text-faint); font-size: 11px; width: 20px; text-align: left; flex: none; }
+.attr.controls { grid-template-columns: minmax(84px, 1fr) minmax(0, auto); }
+.attr.controls .v, .attr.below.bare .v { flex-wrap: wrap; min-width: 0; padding-right: 0; font-family: var(--font); }
+.attr.controls .v .unit, .attr.below.bare .v .unit { width: auto; }
+.attr .v .picks { justify-content: flex-end; }
+.attr .v .mono { font-size: inherit; }
+.attr .v > a:not([class]) { color: inherit; text-decoration: underline; }
+.attr .k .rowhint { max-width: 62ch; }
 .fc { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
 .hint { font-size: 11px; color: var(--text-faint); margin: 4px 0 0; }
 .selchip { font: 11px var(--font); padding: 3px 9px; border-radius: 999px; border: 1px solid var(--border);
@@ -70,6 +84,7 @@ h1 { font-size: 20px; font-weight: 650; margin: 0 0 6px; }
 .selchip:disabled { cursor: default; }
 .selchip:disabled:not(.on) { opacity: .45; }
 .picks { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.card .attr { padding: 8px 0; border-bottom: 0; }
 </style>
 </head>
 <body>
@@ -80,36 +95,36 @@ h1 { font-size: 20px; font-weight: 650; margin: 0 0 6px; }
 
   <div class="card">
     <h3>One of several</h3>
-    <div class="fieldrow">
-      <span>Begins</span>
-      <span class="fc"><span class="picks" role="group" aria-label="Begins"><button class="selchip on" aria-pressed="true">With the whole house</button><button class="selchip" aria-pressed="false">By itself</button></span></span>
+    <div class="attr controls">
+      <span class="k">Begins</span>
+      <span class="v"><span class="picks" role="group" aria-label="Begins"><button class="selchip on" aria-pressed="true">With the whole house</button><button class="selchip" aria-pressed="false">By itself</button></span></span>
     </div>
     <p class="note">One press chooses. Pressing the chosen one again does nothing.</p>
   </div>
 
   <div class="card">
     <h3>Several of a few</h3>
-    <div class="fieldrow">
-      <span>Active days</span>
-      <span class="fc"><span class="picks" role="group" aria-label="Active days"><button class="selchip on" aria-pressed="true">Mo</button><button class="selchip on" aria-pressed="true">Tu</button><button class="selchip on" aria-pressed="true">We</button><button class="selchip on" aria-pressed="true">Th</button><button class="selchip on" aria-pressed="true">Fr</button><button class="selchip" aria-pressed="false">Sa</button><button class="selchip" aria-pressed="false">Su</button></span></span>
+    <div class="attr controls">
+      <span class="k">Active days</span>
+      <span class="v"><span class="picks" role="group" aria-label="Active days"><button class="selchip on" aria-pressed="true">Mo</button><button class="selchip on" aria-pressed="true">Tu</button><button class="selchip on" aria-pressed="true">We</button><button class="selchip on" aria-pressed="true">Th</button><button class="selchip on" aria-pressed="true">Fr</button><button class="selchip" aria-pressed="false">Sa</button><button class="selchip" aria-pressed="false">Su</button></span></span>
     </div>
     <p class="note">Each one is pressed on and off by itself.</p>
   </div>
 
   <div class="card">
     <h3>Not to be changed now, and one that cannot be chosen</h3>
-    <div class="fieldrow">
-      <span>Home Assistant device</span>
-      <span class="fc"><span class="picks" role="group" aria-label="Home Assistant device"><button class="selchip on" aria-pressed="true" disabled>Controller</button><button class="selchip" aria-pressed="false" disabled title="No cluster device: the cluster is off or unnamed on this node.">Cluster</button></span></span>
+    <div class="attr controls">
+      <span class="k">Home Assistant device</span>
+      <span class="v"><span class="picks" role="group" aria-label="Home Assistant device"><button class="selchip on" aria-pressed="true" disabled>Controller</button><button class="selchip" aria-pressed="false" disabled title="No cluster device: the cluster is off or unnamed on this node.">Cluster</button></span></span>
     </div>
     <p class="note">The chosen one stays readable. One that cannot be chosen says why in its tooltip.</p>
   </div>
 
   <div class="card">
     <h3>With what the choice means</h3>
-    <div class="fieldrow">
-      <span>Algorithm</span>
-      <span class="fc"><span class="picks" role="group" aria-label="Algorithm"><button class="selchip on" aria-pressed="true">interpolated</button><button class="selchip" aria-pressed="false">stepped</button></span></span>
+    <div class="attr controls">
+      <span class="k">Algorithm</span>
+      <span class="v"><span class="picks" role="group" aria-label="Algorithm"><button class="selchip on" aria-pressed="true">interpolated</button><button class="selchip" aria-pressed="false">stepped</button></span></span>
     </div>
     <p class="hint">Ramps between points</p>
     <p class="note">The line under the row explains the chosen answer, not all of them.</p>

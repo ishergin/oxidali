@@ -1,6 +1,7 @@
 import { signal } from '@preact/signals'
 import { ApiError, awaitOperation } from './api/client'
 import type { Operation, OperationAccepted } from './api/types'
+import { Progress } from './components/progress'
 import { OpStatus } from './components/ui'
 import {
   isPreempted,
@@ -199,9 +200,7 @@ export function OperationToasts() {
               </button>
             </div>
             {active && (
-              <div class="bar indet">
-                <div class="fill" />
-              </div>
+              <Progress label="Running" percent={null} />
             )}
             {t.detail && <div class="detail">{t.detail}</div>}
           </div>

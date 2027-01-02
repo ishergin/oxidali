@@ -8,7 +8,7 @@ import { Loaded } from '../components/loaded'
 import { NumberText } from '../components/number-text'
 import type { Choice } from '../components/options'
 import { Switch } from '../components/switch'
-import { Card, EditableText, FieldRow } from '../components/ui'
+import { Card, Chip, EditableText, FieldRow } from '../components/ui'
 import { ADAPTER, opEnd } from '../format'
 import { useSettingsDraft } from '../hooks'
 import { notify, notifyNotKnown, notifyStartFailure, trackOp } from '../toast'
@@ -68,9 +68,7 @@ function Integration({ s, data, edit, readOnly }: FormProps & { data: HomeAssist
         <Switch label="Enabled" on={s.enabled} disabled={readOnly} onToggle={() => edit({ enabled: !s.enabled })} />
       </FieldRow>
       <FieldRow label="Connection" hint={data.broker_url_view || 'No broker configured yet.'}>
-        <span class={data.enabled ? 'chip' : 'chip off'}>
-          {data.enabled ? 'enabled' : 'disabled'}
-        </span>
+        <Chip cls={data.enabled ? 'idle' : 'muted'}>{data.enabled ? 'enabled' : 'disabled'}</Chip>
       </FieldRow>
     </Card>
   )

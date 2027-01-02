@@ -119,26 +119,26 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 /* Scene table */
 .table-wrap { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
   overflow: auto; scrollbar-color: var(--border-strong) transparent; scrollbar-width: thin; }
+.table-wrap table { border-collapse: collapse; width: 100%; }
+.table-wrap thead th { text-align: left; padding: 9px 12px; background: var(--raised); border-bottom: 1px solid var(--border);
+  font-size: 11px; text-transform: uppercase; letter-spacing: .07em; color: var(--text-muted); font-weight: 600; white-space: nowrap; }
+.table-wrap tbody td { padding: 8px 12px; border-bottom: 1px solid var(--border-soft); vertical-align: middle; white-space: nowrap; font-size: 13px; }
+.table-wrap tbody:last-child tr:last-child > * { border-bottom: 0; }
+.table-wrap tbody tr:hover td { background: var(--hover); }
 .table-wrap::-webkit-scrollbar { height: 8px; width: 8px; }
 .table-wrap::-webkit-scrollbar-track { background: transparent; }
 .table-wrap::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 4px; }
-.table-wrap table { border-collapse: collapse; width: 100%; }
 /* Fixed geometry: cell content (a colour control appearing when a lamp is
    included) must never move the columns. Widths are declared once via <col>. */
 /* `min-width` with the wrapper's `overflow: auto`: below this the matrix
    scrolls sideways rather than crushing a column to nothing, so rows keep
    scanning as a grid. Every column but the lamp name is sized. */
 .scenetbl { table-layout: fixed; min-width: 900px; }
-.table-wrap thead th { text-align: left; padding: 9px 12px; background: var(--raised); border-bottom: 1px solid var(--border);
-  font-size: 11px; text-transform: uppercase; letter-spacing: .07em; color: var(--text-muted); font-weight: 600; white-space: nowrap; }
 /* `vertical-align: middle`, because the default is `baseline` and a table row
    grows to line up the first baseline of every cell. Controls of different
    heights (a 24px level box, a 30px colour cell, a 26px checkbox) would then
    make an excluded row taller than an included one for no visible reason.
    Middle alignment makes a row exactly its tallest control plus padding. */
-.table-wrap tbody td { padding: 8px 12px; border-bottom: 1px solid var(--border-soft); vertical-align: middle; white-space: nowrap; }
-.table-wrap tbody tr:last-child td { border-bottom: none; }
-.table-wrap tbody tr:hover td { background: var(--hover); }
 td.c, th.c { text-align: center; }
 td.lamp .vl { font-family: var(--mono); font-size: 10px; color: var(--text-faint); margin-right: 8px; }
 tr.rowdirty td:first-child { box-shadow: inset 2px 0 0 var(--dirty); }
@@ -234,7 +234,7 @@ input.num { width: 64px; text-align: right; }
   overflow: hidden; text-overflow: ellipsis; }
 .toasts .op .close { background: none; border: none; color: var(--text-faint); cursor: pointer; font-size: 13px; padding: 0 2px; }
 .bar { height: 4px; border-radius: 2px; background: var(--raised); margin-top: 10px; overflow: hidden; }
-.bar .fill { height: 100%; width: 54%; background: var(--info); border-radius: 2px; }
+.bar .fill { height: 100%; background: var(--info); border-radius: 2px; }
 .bar.indet .fill { width: 30%; animation: slide 1.4s ease-in-out infinite; }
 @keyframes slide { 0% { transform: translateX(-100%); } 100% { transform: translateX(340%); } }
 .btn.ghost { border-color: var(--border); color: var(--text-muted); background: transparent; }

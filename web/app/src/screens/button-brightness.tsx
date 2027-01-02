@@ -2,10 +2,9 @@ import { useState } from 'preact/hooks'
 
 import { api } from '../api/client'
 import type { InputInstance } from '../api/types'
-import { LevelSlider } from '../components/ui'
+import { FieldRow, LevelSlider } from '../components/ui'
 import { ADAPTER } from '../format'
 import { notify, whyNotDone } from '../toast'
-import { Row } from './input-rows'
 import { BRIGHTNESS_MAX, type Brightness, brightnessText, sameOnEvery, withLeds } from './key-indicator-view'
 
 const BRIGHTNESSES: readonly (readonly [Brightness, string, string])[] = [
@@ -51,7 +50,7 @@ export function BrightnessRows({
         const held = sameOnEvery(values)
         const differ = held === null && !values.includes(null)
         return (
-          <Row controls key={which} k={title} hint={differ ? KEYS_DIFFER : hint}>
+          <FieldRow key={which} label={title} hint={differ ? KEYS_DIFFER : hint}>
             <LevelSlider
               value={held ?? values[0] ?? 0}
               max={BRIGHTNESS_MAX}
@@ -61,7 +60,7 @@ export function BrightnessRows({
               disabled={disabled || busy}
               onCommit={(value) => commit(which, title, value)}
             />
-          </Row>
+          </FieldRow>
         )
       })}
     </>

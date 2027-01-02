@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import { api, ApiError, awaitOperation } from '../api/client'
 import type { ButtonFirmware, ButtonPackage, ButtonUpdate, ChosenButton } from '../api/types'
 import { Loaded } from '../components/loaded'
+import { Progress } from '../components/progress'
 import { Badge, Chip } from '../components/ui'
 import { ADAPTER, bytes, pad2 } from '../format'
 import { useLive } from '../hooks'
@@ -81,7 +82,7 @@ interface Listed {
 function Rows({ rows, picked, toggle, waits = false }: Listed) {
   const chip = ({ state }: FirmwareRow) => <Chip cls={state.cls}>{state.text}</Chip>
   return (
-    <div class="wrap">
+    <div class="table-wrap">
       <table>
         <thead>
           <tr>
@@ -193,9 +194,7 @@ function Running({ update, rows, busy, cancel }: { update: ButtonUpdate; rows: F
         {update.percent} %
         <button class="btn ghost" disabled={busy} onClick={cancel}>Cancel</button>
       </Head>
-      <div class="prog" role="progressbar" aria-label="Sent" aria-valuemin={0} aria-valuemax={100} aria-valuenow={update.percent}>
-        <i style={{ width: `${update.percent}%` }} />
-      </div>
+      <Progress label="Sent" percent={update.percent} />
       <Rows rows={rows} />
     </>
   )

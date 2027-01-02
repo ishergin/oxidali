@@ -115,7 +115,6 @@ button { cursor: pointer; }
 .selchip:disabled { cursor: default; }
 .selchip:disabled:not(.on) { opacity: .45; }
 .picks { display: inline-flex; flex-wrap: wrap; gap: 4px; }
-.attr .v .picks, .fieldrow .fc .picks { justify-content: flex-end; }
 /* The drop-down list of components/select.html, verbatim. */
 .sel { --arrow-inset: 10px; appearance: none; box-sizing: border-box; max-width: 100%; margin: 0;
   padding: 5px calc(var(--arrow-inset) + 18px) 5px 10px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm);
@@ -157,12 +156,20 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 16p
 .g i { width: 7px; height: 7px; border-radius: 50%; background: currentColor; } .g i.long { width: 19px; border-radius: 4px; }
 .state-label { display: flex; align-items: center; gap: 10px; margin: 30px 0 12px; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--text-faint); }
 .state-label .ln { flex: 1; height: 1px; background: var(--border); }
-.rtw { overflow-x: auto; }
-.rt { border-collapse: collapse; width: 100%; table-layout: fixed; }
-.rt th { text-align: left; font-weight: 400; }
-.rt thead th { padding: 9px 14px; background: var(--raised); border-bottom: 1px solid var(--border); font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .07em; color: var(--text-muted); }
-.rt tbody th, .rt td { padding: 5px 14px; height: 40px; border-bottom: 1px solid var(--border-soft); font-size: 13px; vertical-align: middle; }
-.rt tbody:last-child tr:last-child > * { border-bottom: 0; }
+.table-wrap { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+  overflow: auto; scrollbar-color: var(--border-strong) transparent; scrollbar-width: thin; }
+.table-wrap table { border-collapse: collapse; width: 100%; }
+.table-wrap thead th { text-align: left; padding: 9px 12px; background: var(--raised); border-bottom: 1px solid var(--border);
+  font-size: 11px; text-transform: uppercase; letter-spacing: .07em; color: var(--text-muted); font-weight: 600; white-space: nowrap; }
+.table-wrap tbody td { padding: 8px 12px; border-bottom: 1px solid var(--border-soft); vertical-align: middle; white-space: nowrap; font-size: 13px; }
+.table-wrap tbody:last-child tr:last-child > * { border-bottom: 0; }
+.table-wrap tbody tr:hover td { background: var(--hover); }
+.card > .table-wrap { border: 0; border-radius: 0; background: none; }
+.card > .table-wrap tr > :where(:first-child) { padding-left: 14px; }
+.card > .table-wrap tr > :where(:last-child) { padding-right: 14px; }
+.rt { table-layout: fixed; }
+.rt tbody th { text-align: left; font-weight: 400; }
+.rt tbody th, .rt tbody td { padding: 5px 14px; height: 40px; border-bottom: 1px solid var(--border-soft); font-size: 13px; white-space: normal; vertical-align: middle; }
 .rt .away { font-size: 11px; color: var(--text-muted); }
 .roomlvl { display: grid; grid-template-columns: minmax(40px, 1fr) 64px 46px; gap: 8px; align-items: center; }
 .off0 { padding: 4px 0; border: 0; background: none; font-size: 12.5px; color: var(--text-muted); } .off0:hover { color: var(--text); text-decoration: underline; }
@@ -220,7 +227,7 @@ button.x:disabled { opacity: .4; cursor: default; }
 @media (max-width: 900px) { .runs { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 900px) { .cols.even, .pair { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 640px) { .page { padding-left: 12px; padding-right: 12px; } .rt, .rt tbody { display: block; } .rt thead, .rt colgroup { display: none; }
-  .rt tr { display: grid; grid-template-columns: 1fr 1fr; border-bottom: 1px solid var(--border-soft); padding: 4px 0; } .rt tbody th, .rt td { height: auto; padding: 6px 12px; border-bottom: 0; }
+  .rt tr { display: grid; grid-template-columns: 1fr 1fr; border-bottom: 1px solid var(--border-soft); padding: 4px 0; } 
   .rt td.o { grid-column: 2; grid-row: 1; justify-self: end; } .rt tbody th { grid-column: 1; grid-row: 1; } .rt td[data-c]::before { content: attr(data-c); display: block; font-size: 11px; color: var(--text-faint); }
   .roomlvl { grid-template-columns: 64px 1fr; } .roomlvl input[type="range"] { grid-column: 1 / -1; } .attr { grid-template-columns: minmax(0, 1fr); row-gap: 6px; } .attr .v { justify-content: flex-start; } .kline { grid-template-columns: 24px minmax(0, 1fr) auto; } .kline .how { display: none; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
@@ -230,6 +237,7 @@ button.x:disabled { opacity: .4; cursor: default; }
 .hintbox > div:first-child, .warnbar > div:first-child, .errbar > div:first-child { flex: 1 1 240px; min-width: 0; }
 .hintbox a, .warnbar a, .errbar a, .fielderr a { color: inherit; text-decoration: underline; }
 :is(.stack, .cols) > .card { margin-bottom: 0; }
+.rt thead th { white-space: normal; }
 </style>
 </head>
 <body>
@@ -238,7 +246,7 @@ button.x:disabled { opacity: .4; cursor: default; }
 <div class="head"><input class="h1-edit" value="1 этаж" placeholder="Name" aria-label="Name of the master switch"><span class="sub lamp on">lit</span><span class="spacer"></span><button class="btn sm">Switch off now</button><button class="btn ghost danger">Delete</button><button class="btn ghost" disabled>Discard</button><button class="btn primary" disabled>Save</button></div>
 <div class="stack">
 <section class="card"><header><h3>Order</h3><label class="lab">Pause between steps <input class="num" value="1.5" aria-label="Pause between steps, seconds"> s</label></header>
-<div class="rtw"><table class="rt"><colgroup><col style="width:92px"><col><col style="width:27%"><col style="width:25%"><col style="width:128px"><col style="width:54px"></colgroup><thead><tr><th scope="col">Order</th><th scope="col">Room, light or master switch</th><th scope="col">Switching off &#8595;</th><th scope="col">Switching on &#8593;</th><th scope="col">Pause to next</th><th scope="col"><span class="vh">Take out</span></th></tr></thead><tbody>
+<div class="table-wrap"><table class="rt"><colgroup><col style="width:92px"><col><col style="width:27%"><col style="width:25%"><col style="width:128px"><col style="width:54px"></colgroup><thead><tr><th scope="col">Order</th><th scope="col">Room, light or master switch</th><th scope="col">Switching off &#8595;</th><th scope="col">Switching on &#8593;</th><th scope="col">Pause to next</th><th scope="col"><span class="vh">Take out</span></th></tr></thead><tbody>
 <tr><td class="o"><span class="ord"><button class="btn sm ghost" aria-label="Move кухня up" disabled>&#8593;</button><button class="btn sm ghost" aria-label="Move кухня down">&#8595;</button></span></td><th scope="row"><a href="#room">кухня</a> <span class="badge">room</span></th><td data-c="Switching off"><span class="how2"><select class="sel" aria-label="кухня, switching off"><option selected>Off</option><option>Night light, then off</option><option>Leave alone</option></select></span></td><td data-c="Switching on"><span class="how2"><select class="sel" aria-label="кухня, switching on"><option selected>On, from the table</option><option>On, as it was</option><option>Leave alone</option></select></span></td><td data-c="Pause to the next"><span class="pz"><input class="num" value="" placeholder="1.5" aria-label="Pause between кухня and the next row, seconds; empty is the common one"><span class="unit">s</span></span></td><td class="last"><button class="x" aria-label="Take кухня out of the list">&times;</button></td></tr>
 <tr><td class="o"><span class="ord"><button class="btn sm ghost" aria-label="Move зал up">&#8593;</button><button class="btn sm ghost" aria-label="Move зал down">&#8595;</button></span></td><th scope="row"><a href="#room">зал</a> <span class="badge">room</span></th><td data-c="Switching off"><span class="how2"><select class="sel" aria-label="зал, switching off"><option selected>Off</option><option>Night light, then off</option><option>Leave alone</option></select></span></td><td data-c="Switching on"><span class="how2"><select class="sel" aria-label="зал, switching on"><option>On, from the table</option><option selected>On, as it was</option><option>Leave alone</option></select></span></td><td data-c="Pause to the next"><span class="pz"><input class="num" value="4" placeholder="1.5" aria-label="Pause between зал and the next row, seconds; empty is the common one"><span class="unit">s</span></span></td><td class="last"><button class="x" aria-label="Take зал out of the list">&times;</button></td></tr>
 <tr><td class="o"><span class="ord"><button class="btn sm ghost" aria-label="Move крыльцо up">&#8593;</button><button class="btn sm ghost" aria-label="Move крыльцо down">&#8595;</button></span></td><th scope="row">крыльцо <span class="badge">lamp</span></th><td data-c="Switching off"><span class="how2"><select class="sel" aria-label="крыльцо, switching off"><option selected>Off</option><option>Leave alone</option></select></span></td><td data-c="Switching on"><span class="how2"><select class="sel" aria-label="крыльцо, switching on"><option>On, at its last level</option><option>On, as it was</option><option selected>On, at a level</option><option>Leave alone</option></select><span class="pz"><input class="num" value="170" aria-label="крыльцо, level, 1 to 254"><span class="unit">10 %</span></span></span></td><td data-c="Pause to the next"><span class="pz"><input class="num" value="" placeholder="1.5" aria-label="Pause between крыльцо and the next row, seconds; empty is the common one"><span class="unit">s</span></span></td><td class="last"><button class="x" aria-label="Take крыльцо out of the list">&times;</button></td></tr>
@@ -270,7 +278,7 @@ button.x:disabled { opacity: .4; cursor: default; }
 <div class="head"><input class="h1-edit" value="весь дом" placeholder="Name" aria-label="Name of the master switch"><span class="sub lamp on">partly lit</span><span class="spacer"></span><button class="btn sm">Switch off now</button><button class="btn ghost danger">Delete</button><button class="btn ghost" disabled>Discard</button><button class="btn primary" disabled>Save</button></div>
 <div class="stack">
 <section class="card"><header><h3>Order</h3><label class="lab">Pause between steps <input class="num" value="1" aria-label="Pause between steps, seconds"> s</label></header>
-<div class="rtw"><table class="rt"><colgroup><col style="width:92px"><col><col style="width:27%"><col style="width:25%"><col style="width:128px"><col style="width:54px"></colgroup><thead><tr><th scope="col">Order</th><th scope="col">Room, light or master switch</th><th scope="col">Switching off &#8595;</th><th scope="col">Switching on &#8593;</th><th scope="col">Pause to next</th><th scope="col"><span class="vh">Take out</span></th></tr></thead><tbody>
+<div class="table-wrap"><table class="rt"><colgroup><col style="width:92px"><col><col style="width:27%"><col style="width:25%"><col style="width:128px"><col style="width:54px"></colgroup><thead><tr><th scope="col">Order</th><th scope="col">Room, light or master switch</th><th scope="col">Switching off &#8595;</th><th scope="col">Switching on &#8593;</th><th scope="col">Pause to next</th><th scope="col"><span class="vh">Take out</span></th></tr></thead><tbody>
 <tr><td class="o"><span class="ord"><button class="btn sm ghost" aria-label="Move 2 этаж up" disabled>&#8593;</button><button class="btn sm ghost" aria-label="Move 2 этаж down">&#8595;</button></span></td><th scope="row"><a href="#master">2 этаж</a> <span class="badge">master switch</span></th><td data-c="Switching off"><span class="how2"><select class="sel" aria-label="2 этаж, switching off"><option selected>As in 2 этаж</option><option>Leave alone</option></select></span></td><td data-c="Switching on"><span class="how2"><select class="sel" aria-label="2 этаж, switching on"><option selected>As in 2 этаж</option><option>Leave alone</option></select></span></td><td data-c="Pause to the next"><span class="pz"><input class="num" value="" placeholder="1" aria-label="Pause between 2 этаж and the next row, seconds; empty is the common one"><span class="unit">s</span></span></td><td class="last"><button class="x" aria-label="Take 2 этаж out of the list">&times;</button></td></tr>
 <tr><td class="o"><span class="ord"><button class="btn sm ghost" aria-label="Move 1 этаж up">&#8593;</button><button class="btn sm ghost" aria-label="Move 1 этаж down" disabled>&#8595;</button></span></td><th scope="row"><a href="#master">1 этаж</a> <span class="badge">master switch</span></th><td data-c="Switching off"><span class="how2"><select class="sel" aria-label="1 этаж, switching off"><option selected>As in 1 этаж</option><option>Leave alone</option></select></span></td><td data-c="Switching on"><span class="how2"><select class="sel" aria-label="1 этаж, switching on"><option selected>As in 1 этаж</option><option>Leave alone</option></select></span></td><td></td><td class="last"><button class="x" aria-label="Take 1 этаж out of the list">&times;</button></td></tr>
 </tbody></table></div>

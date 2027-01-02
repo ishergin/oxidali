@@ -4,13 +4,12 @@ import { api } from '../api/client'
 import type { InputButton, InputDeviceDetail, OperationAccepted } from '../api/types'
 import { Chips } from '../components/chips'
 import { Notice } from '../components/notice'
-import { Card } from '../components/ui'
+import { Card, FieldRow } from '../components/ui'
 import { ADAPTER, ago } from '../format'
 import { useLive } from '../hooks'
 import { opCommitted, runOp } from '../toast'
 import { type PlaceChange, newcomerCost, newcomerText, replaceBlock, resetBlock } from './button-place-view'
 import { serialText } from './button-view'
-import { Row } from './input-rows'
 import { otherButtons } from './key-layouts'
 
 function AskFoot({
@@ -58,7 +57,7 @@ function AskReplace({ short, busy, cancel, run }: Ask) {
   return (
     <>
       {rows.length > 0 && (
-        <Row controls k="New button" hint="Identify on its own page tells which one it is.">
+        <FieldRow label="New button" hint="Identify on its own page tells which one it is.">
           <Chips
             label="New button"
             choices={rows.map((row) => [row.short_address, newcomerText(row)] as const)}
@@ -66,7 +65,7 @@ function AskReplace({ short, busy, cancel, run }: Ask) {
             disabled={busy}
             pick={pick}
           />
-        </Row>
+        </FieldRow>
       )}
       {data && rows.length === 0 && (
         <Notice tone="note">
@@ -108,11 +107,11 @@ function AskReset({ short, busy, cancel, run }: Ask) {
 
 function ChangeRow({ k, hint, verb, block, open }: { k: string; hint: string; verb: string; block: string | null; open: () => void }) {
   return (
-    <Row controls k={k} hint={hint}>
+    <FieldRow label={k} hint={hint}>
       <button class="btn sm" disabled={block !== null} title={block ?? undefined} onClick={open}>
         {verb}
       </button>
-    </Row>
+    </FieldRow>
   )
 }
 
@@ -145,12 +144,12 @@ export function DeviceCard({
   const asking: Ask = { short, busy, cancel: () => ask(null), run: (title, job) => void run(title, job) }
   return (
     <Card title="Device">
-      <Row controls k="Firmware">{identity?.firmware ?? '—'}</Row>
-      <Row controls k="Board">{identity?.hardware ?? '—'}</Row>
-      <Row controls k="Serial number">
-        {identity ? serialText(identity.serial) : '—'}
-      </Row>
-      <Row controls k="Last answer">{device.last_seen_ms !== null ? ago(device.last_seen_ms) : 'not seen'}</Row>
+      <FieldRow label="Firmware"><span class="mono">{identity?.firmware ?? '—'}</span></FieldRow>
+      <FieldRow label="Board"><span class="mono">{identity?.hardware ?? '—'}</span></FieldRow>
+      <FieldRow label="Serial number">
+        <span class="mono">{identity ? serialText(identity.serial) : '—'}</span>
+      </FieldRow>
+      <FieldRow label="Last answer"><span class="mono">{device.last_seen_ms !== null ? ago(device.last_seen_ms) : 'not seen'}</span></FieldRow>
       <ChangeRow
         k="Replace"
         hint="A new button takes this address, name, keys and rules."

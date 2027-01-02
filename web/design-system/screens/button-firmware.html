@@ -79,7 +79,6 @@ button { cursor: pointer; }
 .chip.info, .chip.run { color: var(--info); background: var(--info-soft); }
 .chip.idle, .chip.stood-down { color: var(--text-muted); background: var(--raised); border-color: var(--border); }
 .chip.spin .dot, .chip.run .dot { animation: pulse 1.2s ease-in-out infinite; }
-.chip::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
 .btn { display: inline-flex; align-items: center; padding: 6px 12px; border-radius: var(--radius-sm); border: 1px solid var(--border-strong); background: var(--raised); color: var(--text); font: 500 12px/1.45 var(--font); white-space: nowrap; text-decoration: none; }
 .btn { flex: none; }
 .btn:hover { background: var(--overlay); } .btn:disabled { opacity: .45; cursor: default; }
@@ -97,17 +96,31 @@ button { cursor: pointer; }
 
 .bfw-head .v .btn { white-space: normal; flex: 0 1 auto; }
 .bfw-head .v { display: flex; flex-wrap: wrap; margin-left: auto; align-items: center; justify-content: flex-end; gap: 6px; font-family: var(--mono); font-size: 13px; }
-.wrap { border-top: 1px solid var(--border); }
-table { border-collapse: collapse; width: 100%; } .wrap { overflow-x: auto; }
-th { text-align: left; padding: 9px 14px; background: var(--raised); border-bottom: 1px solid var(--border); font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .07em; color: var(--text-muted); }
+.table-wrap { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+  overflow: auto; scrollbar-color: var(--border-strong) transparent; scrollbar-width: thin; }
+.table-wrap table { border-collapse: collapse; width: 100%; }
+.table-wrap thead th { text-align: left; padding: 9px 12px; background: var(--raised); border-bottom: 1px solid var(--border);
+  font-size: 11px; text-transform: uppercase; letter-spacing: .07em; color: var(--text-muted); font-weight: 600; white-space: nowrap; }
+.table-wrap tbody td { padding: 8px 12px; border-bottom: 1px solid var(--border-soft); vertical-align: middle; white-space: nowrap; font-size: 13px; }
+.table-wrap tbody:last-child tr:last-child > * { border-bottom: 0; }
+.table-wrap tbody tr:hover td { background: var(--hover); }
+.card > .table-wrap { border: 0; border-radius: 0; background: none; }
+.card > .table-wrap tr > :where(:first-child) { padding-left: 14px; }
+.card > .table-wrap tr > :where(:last-child) { padding-right: 14px; }
+.table-wrap { border-top: 1px solid var(--border); }
+
 .ck { display: flex; padding: 12px 14px; margin: -8px -14px; }
-td { padding: 8px 14px; border-bottom: 1px solid var(--border-soft); height: 40px; font-size: 13px; white-space: nowrap; } tr:last-child td { border-bottom: 0; } td.mono { font-family: var(--mono); font-size: 12px; }
-.prog { height: 6px; border-radius: 3px; background: var(--raised); overflow: hidden; margin: 0 14px 12px; } .prog i { display: block; height: 100%; background: var(--info); }
+
+.bar { height: 4px; border-radius: 2px; background: var(--raised); margin-top: 10px; overflow: hidden; }
+.bar .fill { height: 100%; background: var(--info); border-radius: 2px; }
+.card > .bar { margin: 0 14px 12px; }
+
 @media (max-width: 520px) { .page { padding-left: 12px; padding-right: 12px; } th, td { padding-left: 8px; padding-right: 8px; } td .narrow { display: block; margin-top: 4px; } .st { display: none; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 .state-label { display: flex; align-items: center; gap: 10px; margin: 30px 0 12px; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--text-faint); }
 .state-label .ln { flex: 1; height: 1px; background: var(--border); }
 @keyframes pulse { 50% { opacity: .25; } }
+.mono { font-family: var(--mono); font-size: 12px; }
 </style>
 </head>
 <body>
@@ -116,7 +129,7 @@ td { padding: 8px 14px; border-bottom: 1px solid var(--border-soft); height: 40p
 <div class="card"><div class="bfw-head"><span class="k">DB4B 1.1<span class="rowhint">56.0 KB, for board 4.1</span></span><span class="v"><button class="btn ghost">Other file…</button>
 <button class="btn primary">Update 3 buttons</button>
 </span></div>
-<div class="wrap"><table><thead><tr><th></th><th>Name</th><th>SA</th><th>Version</th><th class="st">State</th></tr>
+<div class="table-wrap"><table><thead><tr><th></th><th>Name</th><th>SA</th><th>Version</th><th class="st">State</th></tr>
 </thead><tbody><tr><td><label class="ck"><input type="checkbox" id="fw05" checked="" aria-label="зал, у двери" value="on"></label></td><td><label for="fw05">зал, у двери</label><span class="narrow"><span class="chip idle"><span class="dot"></span>1.1 available</span></span></td><td><span class="badge addr">SA 05</span></td><td class="mono">1.0</td><td class="st"><span class="chip idle"><span class="dot"></span>1.1 available</span></td></tr>
 <tr><td><label class="ck"><input type="checkbox" id="fw06" checked="" aria-label="зал, у окна" value="on"></label></td><td><label for="fw06">зал, у окна</label><span class="narrow"><span class="chip idle"><span class="dot"></span>1.1 available</span></span></td><td><span class="badge addr">SA 06</span></td><td class="mono">1.0</td><td class="st"><span class="chip idle"><span class="dot"></span>1.1 available</span></td></tr>
 <tr><td><label class="ck"><input type="checkbox" id="fw09" checked="" aria-label="кухня" value="on"></label></td><td><label for="fw09">кухня</label><span class="narrow"><span class="chip idle"><span class="dot"></span>1.1 available</span></span></td><td><span class="badge addr">SA 09</span></td><td class="mono">1.0</td><td class="st"><span class="chip idle"><span class="dot"></span>1.1 available</span></td></tr>
@@ -130,7 +143,7 @@ td { padding: 8px 14px; border-bottom: 1px solid var(--border-soft); height: 40p
 <h2>DB4B buttons</h2>
 <div class="card"><div class="bfw-head"><span class="k">No file yet<span class="rowhint">Choose the update file made with the firmware.</span></span><span class="v"><button class="btn ghost">Choose file…</button>
 </span></div>
-<div class="wrap"><table><thead><tr><th></th><th>Name</th><th>SA</th><th>Version</th><th class="st">State</th></tr>
+<div class="table-wrap"><table><thead><tr><th></th><th>Name</th><th>SA</th><th>Version</th><th class="st">State</th></tr>
 </thead><tbody><tr><td><label class="ck"><input type="checkbox" id="fw05n" disabled="" aria-label="зал, у двери" value="on"></label></td><td><label for="fw05n">зал, у двери</label><span class="narrow"><span class="chip idle"><span class="dot"></span>no file</span></span></td><td><span class="badge addr">SA 05</span></td><td class="mono">1.0</td><td class="st"><span class="chip idle"><span class="dot"></span>no file</span></td></tr>
 </tbody></table></div>
 </div>
@@ -139,8 +152,8 @@ td { padding: 8px 14px; border-bottom: 1px solid var(--border-soft); height: 40p
 <h2>DB4B buttons</h2>
 <div class="card"><div class="bfw-head"><span class="k">Sending 1.1<span class="rowhint">About 12 min left. The buttons and the light work as usual.</span></span><span class="v">44 % <button class="btn ghost">Cancel</button>
 </span></div>
-<div class="prog"><i style="width:44%"></i></div>
-<div class="wrap"><table><thead><tr><th>Name</th><th>SA</th><th>Version</th><th class="st">State</th></tr>
+<div class="bar" role="progressbar"><div class="fill" style="width:44%"></div></div>
+<div class="table-wrap"><table><thead><tr><th>Name</th><th>SA</th><th>Version</th><th class="st">State</th></tr>
 </thead><tbody><tr><td><label for="fw05">зал, у двери</label><span class="narrow"><span class="chip run"><span class="dot"></span>receiving</span></span></td><td><span class="badge addr">SA 05</span></td><td class="mono">1.0</td><td class="st"><span class="chip run"><span class="dot"></span>receiving</span></td></tr>
 <tr><td><label for="fw06">зал, у окна</label><span class="narrow"><span class="chip run"><span class="dot"></span>receiving</span></span></td><td><span class="badge addr">SA 06</span></td><td class="mono">1.0</td><td class="st"><span class="chip run"><span class="dot"></span>receiving</span></td></tr>
 <tr><td><label for="fw09">кухня</label><span class="narrow"><span class="chip run"><span class="dot"></span>receiving</span></span></td><td><span class="badge addr">SA 09</span></td><td class="mono">1.0</td><td class="st"><span class="chip run"><span class="dot"></span>receiving</span></td></tr>
@@ -153,8 +166,8 @@ td { padding: 8px 14px; border-bottom: 1px solid var(--border-soft); height: 40p
 <h2>DB4B buttons</h2>
 <div class="card"><div class="bfw-head"><span class="k">Waiting for гараж<span class="rowhint">It is updated if it answers within 30 min. The buttons and the light work as usual.</span></span><span class="v">100 % <button class="btn ghost">Cancel</button>
 </span></div>
-<div class="prog"><i style="width:100%"></i></div>
-<div class="wrap"><table><thead><tr><th>Name</th><th>SA</th><th>Version</th><th class="st">State</th></tr>
+<div class="bar" role="progressbar"><div class="fill" style="width:100%"></div></div>
+<div class="table-wrap"><table><thead><tr><th>Name</th><th>SA</th><th>Version</th><th class="st">State</th></tr>
 </thead><tbody><tr><td>зал, у двери<span class="narrow"><span class="chip warn"><span class="dot"></span>trying 1.1</span></span></td><td><span class="badge addr">SA 05</span></td><td class="mono">1.1</td><td class="st"><span class="chip warn"><span class="dot"></span>trying 1.1</span></td></tr>
 <tr><td>гараж<span class="narrow"><span class="chip warn"><span class="dot"></span>not answering</span></span></td><td><span class="badge addr">SA 11</span></td><td class="mono">1.0</td><td class="st"><span class="chip warn"><span class="dot"></span>not answering</span></td></tr>
 </tbody></table></div>
@@ -163,7 +176,7 @@ td { padding: 8px 14px; border-bottom: 1px solid var(--border-soft); height: 40p
   <div class="state-label"><span>On trial</span><span class="ln"></span></div>
 <h2>DB4B buttons</h2>
 <div class="card"><div class="bfw-head"><span class="k">1.1 is being tried<span class="rowhint">A button that has trouble with it goes back to its old version by itself within 30 min.</span></span><span class="v"></span></div>
-<div class="wrap"><table><thead><tr><th>Name</th><th>SA</th><th>Version</th><th class="st">State</th></tr>
+<div class="table-wrap"><table><thead><tr><th>Name</th><th>SA</th><th>Version</th><th class="st">State</th></tr>
 </thead><tbody><tr><td><label for="fw05">зал, у двери</label><span class="narrow"><span class="chip warn"><span class="dot"></span>trying 1.1</span></span></td><td><span class="badge addr">SA 05</span></td><td class="mono">1.1</td><td class="st"><span class="chip warn"><span class="dot"></span>trying 1.1</span></td></tr>
 <tr><td><label for="fw06">зал, у окна</label><span class="narrow"><span class="chip warn"><span class="dot"></span>trying 1.1</span></span></td><td><span class="badge addr">SA 06</span></td><td class="mono">1.1</td><td class="st"><span class="chip warn"><span class="dot"></span>trying 1.1</span></td></tr>
 <tr><td><label for="fw09">кухня</label><span class="narrow"><span class="chip warn"><span class="dot"></span>trying 1.1</span></span></td><td><span class="badge addr">SA 09</span></td><td class="mono">1.1</td><td class="st"><span class="chip warn"><span class="dot"></span>trying 1.1</span></td></tr>
@@ -177,7 +190,7 @@ td { padding: 8px 14px; border-bottom: 1px solid var(--border-soft); height: 40p
 <div class="card"><div class="bfw-head"><span class="k">2 updated, 1 went back<span class="rowhint">кухня works as before, on 1.0.</span></span><span class="v"><button class="btn ghost">All buttons</button>
 <button class="btn">Try кухня again</button>
 </span></div>
-<div class="wrap"><table><thead><tr><th>Name</th><th>SA</th><th>Version</th><th class="st">State</th></tr>
+<div class="table-wrap"><table><thead><tr><th>Name</th><th>SA</th><th>Version</th><th class="st">State</th></tr>
 </thead><tbody><tr><td><label for="fw05">зал, у двери</label><span class="narrow"><span class="chip ok"><span class="dot"></span>updated</span></span></td><td><span class="badge addr">SA 05</span></td><td class="mono">1.1</td><td class="st"><span class="chip ok"><span class="dot"></span>updated</span></td></tr>
 <tr><td><label for="fw06">зал, у окна</label><span class="narrow"><span class="chip ok"><span class="dot"></span>updated</span></span></td><td><span class="badge addr">SA 06</span></td><td class="mono">1.1</td><td class="st"><span class="chip ok"><span class="dot"></span>updated</span></td></tr>
 <tr><td><label for="fw09">кухня</label><span class="narrow"><span class="chip err"><span class="dot"></span>went back to 1.0</span></span></td><td><span class="badge addr">SA 09</span></td><td class="mono">1.0</td><td class="st"><span class="chip err"><span class="dot"></span>went back to 1.0</span></td></tr>
@@ -191,7 +204,7 @@ td { padding: 8px 14px; border-bottom: 1px solid var(--border-soft); height: 40p
 <div class="card"><div class="bfw-head"><span class="k">Update to 1.1 interrupted<span class="rowhint">This controller could not finish it. The buttons stay on the firmware they had. Start again when it drives the bus.</span></span><span class="v"><button class="btn ghost">All buttons</button>
 <button class="btn">Try 2 buttons again</button>
 </span></div>
-<div class="wrap"><table><thead><tr><th>Name</th><th>SA</th><th>Version</th><th class="st">State</th></tr>
+<div class="table-wrap"><table><thead><tr><th>Name</th><th>SA</th><th>Version</th><th class="st">State</th></tr>
 </thead><tbody><tr><td>зал, у двери<span class="narrow"><span class="chip warn"><span class="dot"></span>interrupted</span></span></td><td><span class="badge addr">SA 05</span></td><td class="mono">1.0</td><td class="st"><span class="chip warn"><span class="dot"></span>interrupted</span></td></tr>
 <tr><td>зал, у окна<span class="narrow"><span class="chip warn"><span class="dot"></span>interrupted</span></span></td><td><span class="badge addr">SA 06</span></td><td class="mono">1.0</td><td class="st"><span class="chip warn"><span class="dot"></span>interrupted</span></td></tr>
 </tbody></table></div>
@@ -201,7 +214,7 @@ td { padding: 8px 14px; border-bottom: 1px solid var(--border-soft); height: 40p
 <h2>DB4B buttons</h2>
 <div class="card"><div class="bfw-head"><span class="k">Update to 1.1 interrupted<span class="rowhint">This controller could not finish it. The buttons stay on the firmware they had. The controller has no file. Choose it again.</span></span><span class="v"><button class="btn ghost">All buttons</button>
 </span></div>
-<div class="wrap"><table><thead><tr><th>Name</th><th>SA</th><th>Version</th><th class="st">State</th></tr>
+<div class="table-wrap"><table><thead><tr><th>Name</th><th>SA</th><th>Version</th><th class="st">State</th></tr>
 </thead><tbody><tr><td>зал, у двери<span class="narrow"><span class="chip warn"><span class="dot"></span>interrupted</span></span></td><td><span class="badge addr">SA 05</span></td><td class="mono">1.0</td><td class="st"><span class="chip warn"><span class="dot"></span>interrupted</span></td></tr>
 <tr><td>зал, у окна<span class="narrow"><span class="chip warn"><span class="dot"></span>interrupted</span></span></td><td><span class="badge addr">SA 06</span></td><td class="mono">1.0</td><td class="st"><span class="chip warn"><span class="dot"></span>interrupted</span></td></tr>
 </tbody></table></div>
@@ -212,7 +225,7 @@ td { padding: 8px 14px; border-bottom: 1px solid var(--border-soft); height: 40p
 <div class="card"><div class="bfw-head"><span class="k">1 interrupted, 1 not confirmed<span class="rowhint">This controller could not finish it. гараж works as before, on 1.0. зал, у двери runs 1.1, but whether it stays was not read. Scan the input devices later. Start again when it drives the bus.</span></span><span class="v"><button class="btn ghost">All buttons</button>
 <button class="btn">Try гараж again</button>
 </span></div>
-<div class="wrap"><table><thead><tr><th>Name</th><th>SA</th><th>Version</th><th class="st">State</th></tr>
+<div class="table-wrap"><table><thead><tr><th>Name</th><th>SA</th><th>Version</th><th class="st">State</th></tr>
 </thead><tbody><tr><td>зал, у двери<span class="narrow"><span class="chip warn"><span class="dot"></span>1.1 not confirmed</span></span></td><td><span class="badge addr">SA 05</span></td><td class="mono">1.1</td><td class="st"><span class="chip warn"><span class="dot"></span>1.1 not confirmed</span></td></tr>
 <tr><td>гараж<span class="narrow"><span class="chip warn"><span class="dot"></span>interrupted</span></span></td><td><span class="badge addr">SA 11</span></td><td class="mono">1.0</td><td class="st"><span class="chip warn"><span class="dot"></span>interrupted</span></td></tr>
 </tbody></table></div>
@@ -223,7 +236,7 @@ td { padding: 8px 14px; border-bottom: 1px solid var(--border-soft); height: 40p
 <div class="card"><div class="bfw-head"><span class="k">1 updated, 1 did not start it, 1 already up to date, 1 replaced by another button<span class="rowhint">зал, у окна works as before, on 1.0. At SA 09 there is another button now, and nothing was sent to it. Scan the input devices.</span></span><span class="v"><button class="btn ghost">All buttons</button>
 <button class="btn">Try зал, у окна again</button>
 </span></div>
-<div class="wrap"><table><thead><tr><th>Name</th><th>SA</th><th>Version</th><th class="st">State</th></tr>
+<div class="table-wrap"><table><thead><tr><th>Name</th><th>SA</th><th>Version</th><th class="st">State</th></tr>
 </thead><tbody><tr><td>зал, у двери<span class="narrow"><span class="chip ok"><span class="dot"></span>updated</span></span></td><td><span class="badge addr">SA 05</span></td><td class="mono">1.1</td><td class="st"><span class="chip ok"><span class="dot"></span>updated</span></td></tr>
 <tr><td>зал, у окна<span class="narrow"><span class="chip err"><span class="dot"></span>did not start 1.1</span></span></td><td><span class="badge addr">SA 06</span></td><td class="mono">1.0</td><td class="st"><span class="chip err"><span class="dot"></span>did not start 1.1</span></td></tr>
 <tr><td>кухня<span class="narrow"><span class="chip warn"><span class="dot"></span>another button here</span></span></td><td><span class="badge addr">SA 09</span></td><td class="mono">1.0</td><td class="st"><span class="chip warn"><span class="dot"></span>another button here</span></td></tr>

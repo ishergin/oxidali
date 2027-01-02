@@ -2,6 +2,7 @@ import { api } from '../api/client'
 import type { ApplyOutcome, Operation } from '../api/types'
 import { Loaded } from '../components/loaded'
 import { Notice } from '../components/notice'
+import { Progress } from '../components/progress'
 import { Badge, Card, OpStatus } from '../components/ui'
 import {
   isPreempted,
@@ -103,9 +104,7 @@ function OpDetail({ op }: { op: Operation }) {
 
       {(op.status === 'running' || op.status === 'accepted') && (
         <div style="padding: 12px 16px">
-          <div class="bar indet">
-            <div class="fill" />
-          </div>
+          <Progress label="Running" percent={null} />
         </div>
       )}
 
@@ -133,34 +132,36 @@ function OpDetail({ op }: { op: Operation }) {
       )}
 
       {rows.length > 0 && (
-        <table class="otable">
-          <thead>
-            <tr>
-              <th>VL</th>
-              <th>Group</th>
-              <th>Action</th>
-              <th>SA</th>
-              <th>Reason</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((o, i) => (
-              <tr key={i}>
-                <td class="mono">{lampCell(o)}</td>
-                <td class="mono">{'group_id' in o ? `G${o.group_id}` : '—'}</td>
-                {'action' in o ? (
-                  <td class={o.action === 'remove' ? 'act-rm' : 'act-add'}>{o.action}</td>
-                ) : (
-                  <td class="mono">—</td>
-                )}
-                <td class="mono">{shortAddressCell(o)}</td>
-                <td class={`reason${o.bucket === 'skipped' ? ' skip' : ''}`}>
-                  {o.reason ? `${o.bucket} · ${o.reason}` : o.bucket === 'failed' ? o.bucket : '—'}
-                </td>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>VL</th>
+                <th>Group</th>
+                <th>Action</th>
+                <th>SA</th>
+                <th>Reason</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {rows.map((o, i) => (
+                <tr key={i}>
+                  <td class="mono">{lampCell(o)}</td>
+                  <td class="mono">{'group_id' in o ? `G${o.group_id}` : '—'}</td>
+                  {'action' in o ? (
+                    <td class={o.action === 'remove' ? 'act-rm' : 'act-add'}>{o.action}</td>
+                  ) : (
+                    <td class="mono">—</td>
+                  )}
+                  <td class="mono">{shortAddressCell(o)}</td>
+                  <td class={`reason${o.bucket === 'skipped' ? ' skip' : ''}`}>
+                    {o.reason ? `${o.bucket} · ${o.reason}` : o.bucket === 'failed' ? o.bucket : '—'}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
 
       {attrOutcomes.length > 0 && (
@@ -228,9 +229,7 @@ export function Operations({ selectedId }: { selectedId?: string }) {
                       <OpStatus op={op} />
                     </div>
                     {running && (
-                      <div class="bar indet">
-                        <div class="fill" />
-                      </div>
+                      <Progress label="Running" percent={null} />
                     )}
                     <div class="row2">
                       <span class="id">{op.operation_id}</span>

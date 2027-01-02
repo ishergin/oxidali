@@ -5,7 +5,7 @@ import { Notice } from '../components/notice'
 import { NumberText } from '../components/number-text'
 import { SureButton } from '../components/sure-button'
 import { Switch } from '../components/switch'
-import { Card, EditableText, FieldRow, useConfirmTap } from '../components/ui'
+import { Card, Chip, EditableText, FieldRow, useConfirmTap } from '../components/ui'
 import { uptime } from '../format'
 import { usePoll } from '../hooks'
 import { mutate } from '../toast'
@@ -180,9 +180,13 @@ function WhoIsAsked({ state }: { state: Pair }) {
   return (
     <FieldRow label="Who is asked" hint={hint}>
       <span class="mono">{who}</span>
-      {answer && <span class={answer === 'has answered' ? 'chip ok' : 'chip'}>{answer}</span>}
+      {answer && <Chip cls={answer === 'has answered' ? 'ok' : 'idle'}>{answer}</Chip>}
     </FieldRow>
   )
+}
+
+function YesNo({ is }: { is: boolean }) {
+  return <Chip cls={is ? 'ok' : 'idle'}>{is ? 'yes' : 'no'}</Chip>
 }
 
 function RedundancyState({
@@ -199,15 +203,13 @@ function RedundancyState({
     <>
       <Card title="Now">
         <FieldRow label="Driving the bus" hint="103 §9.9.1 applicationActive.">
-          <span class={state.active ? 'chip ok' : 'chip'}>{state.active ? 'yes' : 'no'}</span>
+          <YesNo is={state.active} />
         </FieldRow>
         <FieldRow
           label="Answering probes"
           hint="Whether this controller would answer a peer's probe right now. False on a healthy standby — and false on a primary whose watched workers stopped turning, which is the liveness lease, visible."
         >
-          <span class={state.answering ? 'chip ok' : 'chip'}>
-            {state.answering ? 'yes' : 'no'}
-          </span>
+          <YesNo is={state.answering} />
         </FieldRow>
         <FieldRow label="Lease left" hint="Renewed once a second while the watched workers turn, in both roles. Once it lapses the controller reports an application controller error (103 §9.15).">
           <span class="mono">{state.lease_remaining_ms} ms</span>

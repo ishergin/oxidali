@@ -81,16 +81,21 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 
 /* Settings row: label and hint on the left, one control on the right. */
 .hint { font-size: 12px; color: var(--text-faint); margin: 0 0 14px; }
-.fieldrow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px 18px;
-  align-items: start; padding: 12px 14px; border-bottom: 1px solid var(--border-soft); }
-.fieldrow:last-child { border-bottom: none; }
-.fieldrow .fl label { font-size: 13px; font-weight: 550; color: var(--text); }
-.fieldrow .fl .hint { margin: 3px 0 0; max-width: 62ch; }
-.fieldrow .fc { display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
-  justify-content: flex-end; }
+.rowhint { display: block; font-size: 11px; font-weight: 400; color: var(--text-muted); }
+.attr { display: grid; grid-template-columns: 1fr 116px 104px; column-gap: 12px; row-gap: 3px;
+  align-items: center; padding: 8px 14px; border-bottom: 1px solid var(--border); }
+.attr:last-child { border-bottom: none; }
+.attr .k { color: var(--text-muted); font-size: 13px; }
+.attr .v { font-family: var(--mono); font-size: 13px;
+  display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
+.attr .v .unit { color: var(--text-faint); font-size: 11px; width: 20px; text-align: left; flex: none; }
+.attr.controls { grid-template-columns: minmax(84px, 1fr) minmax(0, auto); }
+.attr.controls .v, .attr.below.bare .v { flex-wrap: wrap; min-width: 0; padding-right: 0; font-family: var(--font); }
+.attr.controls .v .unit, .attr.below.bare .v .unit { width: auto; }
+.attr .v .mono { font-size: inherit; }
+.attr .v > a:not([class]) { color: inherit; text-decoration: underline; }
+.attr .k .rowhint { max-width: 62ch; }
 @media (max-width: 720px) {
-  .fieldrow { grid-template-columns: 1fr; }
-  .fieldrow .fc { justify-content: flex-start; }
 }
 
 .switch { position: relative; display: inline-block; box-sizing: content-box; width: 32px; height: 18px; padding: 0; border-radius: 999px;
@@ -137,12 +142,12 @@ input.num::placeholder, input.txt::placeholder { color: var(--text-faint); }
 
   <div class="card">
     <header><h3>Colour</h3></header>
-    <div class="fieldrow">
-      <div class="fl">
-        <label>Restore DT8 auto activation</label>
-        <p class="hint">When a read finds a gear's Automatic Activation bit clear, put it back before the next colour write. Without it the write is accepted and the colour never moves.</p>
+    <div class="attr controls">
+      <div class="k">
+        Restore DT8 auto activation
+        <div class="rowhint">When a read finds a gear's Automatic Activation bit clear, put it back before the next colour write. Without it the write is accepted and the colour never moves.</div>
       </div>
-      <div class="fc"><button class="switch on" role="switch" aria-checked="true" aria-label="Restore DT8 auto activation"><span class="knob"></span></button></div>
+      <div class="v"><button class="switch on" role="switch" aria-checked="true" aria-label="Restore DT8 auto activation"><span class="knob"></span></button></div>
     </div>
     <!-- The second permission is a different kind of question and its
          description says so: the first RESTORES the standard's own default,
@@ -150,58 +155,58 @@ input.num::placeholder, input.txt::placeholder { color: var(--text-faint); }
          which state every RGB write is a no-op). Both are switchable
          globally and per device — the registry's contract; this screen
          carries the global switch, the device card the per-device one. -->
-    <div class="fieldrow">
-      <div class="fl">
-        <label>Assert RGBWAF channel control</label>
-        <p class="hint">Before a colour write on a six-channel gear, put the control byte into normalised colour control with the driven channels unlinked. Unlike the restore above this chooses a value — the standard's own power-up state has every write ignored.</p>
+    <div class="attr controls">
+      <div class="k">
+        Assert RGBWAF channel control
+        <div class="rowhint">Before a colour write on a six-channel gear, put the control byte into normalised colour control with the driven channels unlinked. Unlike the restore above this chooses a value — the standard's own power-up state has every write ignored.</div>
       </div>
-      <div class="fc"><button class="switch on" role="switch" aria-checked="true" aria-label="Assert RGBWAF channel control"><span class="knob"></span></button></div>
+      <div class="v"><button class="switch on" role="switch" aria-checked="true" aria-label="Assert RGBWAF channel control"><span class="knob"></span></button></div>
     </div>
   </div>
 
   <div class="card">
     <header><h3>Application controller</h3></header>
-    <div class="fieldrow">
-      <div class="fl">
-        <label>Active</label>
-        <p class="hint">103 §9.9.1 applicationActive: off = this controller puts no forward frame on the wire — the standard's standby state. Another controller's ENABLE/DISABLE pair flips it too.</p>
+    <div class="attr controls">
+      <div class="k">
+        Active
+        <div class="rowhint">103 §9.9.1 applicationActive: off = this controller puts no forward frame on the wire — the standard's standby state. Another controller's ENABLE/DISABLE pair flips it too.</div>
       </div>
-      <div class="fc"><button class="switch on" role="switch" aria-checked="true" aria-label="Active"><span class="knob"></span></button></div>
+      <div class="v"><button class="switch on" role="switch" aria-checked="true" aria-label="Active"><span class="knob"></span></button></div>
     </div>
-    <div class="fieldrow">
-      <div class="fl">
-        <label>Device short address</label>
-        <p class="hint">Our own control-device address (0–63, empty = none). Without one, only broadcast ENABLE/DISABLE reaches us. It may not be the redundancy peer's.</p>
+    <div class="attr controls">
+      <div class="k">
+        Device short address
+        <div class="rowhint">Our own control-device address (0–63, empty = none). Without one, only broadcast ENABLE/DISABLE reaches us. It may not be the redundancy peer's.</div>
       </div>
-      <div class="fc"><input class="num wide" value="" placeholder="—"></div>
+      <div class="v"><input class="num wide" value="" placeholder="—"></div>
     </div>
-    <div class="fieldrow">
-      <div class="fl">
-        <label>Power cycle notification</label>
-        <p class="hint">103 §9.12.2: after each boot, announce this controller with POWER NOTIFICATION. Off by default; another controller's ENABLE turns it on too.</p>
+    <div class="attr controls">
+      <div class="k">
+        Power cycle notification
+        <div class="rowhint">103 §9.12.2: after each boot, announce this controller with POWER NOTIFICATION. Off by default; another controller's ENABLE turns it on too.</div>
       </div>
-      <div class="fc"><button class="switch" role="switch" aria-checked="false" aria-label="Power cycle notification"><span class="knob"></span></button></div>
+      <div class="v"><button class="switch" role="switch" aria-checked="false" aria-label="Power cycle notification"><span class="knob"></span></button></div>
     </div>
-    <div class="fieldrow">
-      <div class="fl">
-        <label>Random address</label>
-        <p class="hint">Drawn when another controller sends RANDOMISE; its address search finds this controller by it.</p>
+    <div class="attr controls">
+      <div class="k">
+        Random address
+        <div class="rowhint">Drawn when another controller sends RANDOMISE; its address search finds this controller by it.</div>
       </div>
-      <div class="fc"><span class="mono">0xFFFFFF</span></div>
+      <div class="v"><span class="mono">0xFFFFFF</span></div>
     </div>
-    <div class="fieldrow">
-      <div class="fl">
-        <label>Device groups</label>
-        <p class="hint">The control-device groups this controller is in (0–31). Another controller adds it to them; the one its DB4B buttons ask it joins itself.</p>
+    <div class="attr controls">
+      <div class="k">
+        Device groups
+        <div class="rowhint">The control-device groups this controller is in (0–31). Another controller adds it to them; the one its DB4B buttons ask it joins itself.</div>
       </div>
-      <div class="fc"><span class="mono">none</span></div>
+      <div class="v"><span class="mono">none</span></div>
     </div>
-    <div class="fieldrow">
-      <div class="fl">
-        <label>Operating mode</label>
-        <p class="hint">0 is the standard's own mode; only another controller changes it.</p>
+    <div class="attr controls">
+      <div class="k">
+        Operating mode
+        <div class="rowhint">0 is the standard's own mode; only another controller changes it.</div>
       </div>
-      <div class="fc"><span class="mono">0</span></div>
+      <div class="v"><span class="mono">0</span></div>
     </div>
   </div>
 
@@ -223,65 +228,65 @@ input.num::placeholder, input.txt::placeholder { color: var(--text-faint); }
 
   <div class="card">
     <header><h3>Colour</h3></header>
-    <div class="fieldrow">
-      <div class="fl">
-        <label>Restore DT8 auto activation</label>
-        <p class="hint">When a read finds a gear's Automatic Activation bit clear, put it back before the next colour write. Without it the write is accepted and the colour never moves.</p>
+    <div class="attr controls">
+      <div class="k">
+        Restore DT8 auto activation
+        <div class="rowhint">When a read finds a gear's Automatic Activation bit clear, put it back before the next colour write. Without it the write is accepted and the colour never moves.</div>
       </div>
-      <div class="fc"><button class="switch" role="switch" aria-checked="false" aria-label="Restore DT8 auto activation"><span class="knob"></span></button></div>
+      <div class="v"><button class="switch" role="switch" aria-checked="false" aria-label="Restore DT8 auto activation"><span class="knob"></span></button></div>
     </div>
-    <div class="fieldrow">
-      <div class="fl">
-        <label>Assert RGBWAF channel control</label>
-        <p class="hint">Before a colour write on a six-channel gear, put the control byte into normalised colour control with the driven channels unlinked. Unlike the restore above this chooses a value — the standard's own power-up state has every write ignored.</p>
+    <div class="attr controls">
+      <div class="k">
+        Assert RGBWAF channel control
+        <div class="rowhint">Before a colour write on a six-channel gear, put the control byte into normalised colour control with the driven channels unlinked. Unlike the restore above this chooses a value — the standard's own power-up state has every write ignored.</div>
       </div>
-      <div class="fc"><button class="switch" role="switch" aria-checked="false" aria-label="Assert RGBWAF channel control"><span class="knob"></span></button></div>
+      <div class="v"><button class="switch" role="switch" aria-checked="false" aria-label="Assert RGBWAF channel control"><span class="knob"></span></button></div>
     </div>
   </div>
 
   <div class="card">
     <header><h3>Application controller</h3></header>
-    <div class="fieldrow">
-      <div class="fl">
-        <label>Active</label>
-        <p class="hint">103 §9.9.1 applicationActive: off = this controller puts no forward frame on the wire — the standard's standby state. Another controller's ENABLE/DISABLE pair flips it too.</p>
+    <div class="attr controls">
+      <div class="k">
+        Active
+        <div class="rowhint">103 §9.9.1 applicationActive: off = this controller puts no forward frame on the wire — the standard's standby state. Another controller's ENABLE/DISABLE pair flips it too.</div>
       </div>
-      <div class="fc"><button class="switch" role="switch" aria-checked="false" aria-label="Active"><span class="knob"></span></button></div>
+      <div class="v"><button class="switch" role="switch" aria-checked="false" aria-label="Active"><span class="knob"></span></button></div>
     </div>
-    <div class="fieldrow">
-      <div class="fl">
-        <label>Device short address</label>
-        <p class="hint">Our own control-device address (0–63, empty = none). Without one, only broadcast ENABLE/DISABLE reaches us. It may not be the redundancy peer's.</p>
+    <div class="attr controls">
+      <div class="k">
+        Device short address
+        <div class="rowhint">Our own control-device address (0–63, empty = none). Without one, only broadcast ENABLE/DISABLE reaches us. It may not be the redundancy peer's.</div>
       </div>
-      <div class="fc"><input class="num wide" value="12" placeholder="—"></div>
+      <div class="v"><input class="num wide" value="12" placeholder="—"></div>
     </div>
-    <div class="fieldrow">
-      <div class="fl">
-        <label>Power cycle notification</label>
-        <p class="hint">103 §9.12.2: after each boot, announce this controller with POWER NOTIFICATION. Off by default; another controller's ENABLE turns it on too.</p>
+    <div class="attr controls">
+      <div class="k">
+        Power cycle notification
+        <div class="rowhint">103 §9.12.2: after each boot, announce this controller with POWER NOTIFICATION. Off by default; another controller's ENABLE turns it on too.</div>
       </div>
-      <div class="fc"><button class="switch" role="switch" aria-checked="false" aria-label="Power cycle notification"><span class="knob"></span></button></div>
+      <div class="v"><button class="switch" role="switch" aria-checked="false" aria-label="Power cycle notification"><span class="knob"></span></button></div>
     </div>
-    <div class="fieldrow">
-      <div class="fl">
-        <label>Random address</label>
-        <p class="hint">Drawn when another controller sends RANDOMISE; its address search finds this controller by it.</p>
+    <div class="attr controls">
+      <div class="k">
+        Random address
+        <div class="rowhint">Drawn when another controller sends RANDOMISE; its address search finds this controller by it.</div>
       </div>
-      <div class="fc"><span class="mono">0xFFFFFF</span></div>
+      <div class="v"><span class="mono">0xFFFFFF</span></div>
     </div>
-    <div class="fieldrow">
-      <div class="fl">
-        <label>Device groups</label>
-        <p class="hint">The control-device groups this controller is in (0–31). Another controller adds it to them; the one its DB4B buttons ask it joins itself.</p>
+    <div class="attr controls">
+      <div class="k">
+        Device groups
+        <div class="rowhint">The control-device groups this controller is in (0–31). Another controller adds it to them; the one its DB4B buttons ask it joins itself.</div>
       </div>
-      <div class="fc"><span class="mono">none</span></div>
+      <div class="v"><span class="mono">none</span></div>
     </div>
-    <div class="fieldrow">
-      <div class="fl">
-        <label>Operating mode</label>
-        <p class="hint">0 is the standard's own mode; only another controller changes it.</p>
+    <div class="attr controls">
+      <div class="k">
+        Operating mode
+        <div class="rowhint">0 is the standard's own mode; only another controller changes it.</div>
       </div>
-      <div class="fc"><span class="mono">0</span></div>
+      <div class="v"><span class="mono">0</span></div>
     </div>
   </div>
 
@@ -304,69 +309,69 @@ input.num::placeholder, input.txt::placeholder { color: var(--text-faint); }
   <div class="state-label"><span>Commissioned by another controller — each value the wire set says so</span><span class="ln"></span></div>
   <div class="card">
     <header><h3>Application controller</h3></header>
-    <div class="fieldrow">
-      <div class="fl">
-        <label>Active</label>
-        <p class="hint">103 §9.9.1 applicationActive: off = this controller puts no forward frame on the wire — the standard's standby state. Another controller's ENABLE/DISABLE pair flips it too.</p>
+    <div class="attr controls">
+      <div class="k">
+        Active
+        <div class="rowhint">103 §9.9.1 applicationActive: off = this controller puts no forward frame on the wire — the standard's standby state. Another controller's ENABLE/DISABLE pair flips it too.</div>
       </div>
-      <div class="fc"><button class="switch on" role="switch" aria-checked="true" aria-label="Active"><span class="knob"></span></button></div>
+      <div class="v"><button class="switch on" role="switch" aria-checked="true" aria-label="Active"><span class="knob"></span></button></div>
     </div>
-    <div class="fieldrow">
-      <div class="fl">
-        <label>Device short address</label>
-        <p class="hint">Our own control-device address (0–63, empty = none). Without one, only broadcast ENABLE/DISABLE reaches us. It may not be the redundancy peer's.</p>
+    <div class="attr controls">
+      <div class="k">
+        Device short address
+        <div class="rowhint">Our own control-device address (0–63, empty = none). Without one, only broadcast ENABLE/DISABLE reaches us. It may not be the redundancy peer's.</div>
       </div>
-      <div class="fc"><span class="chip info"><span class="dot"></span>set by the wire</span><input class="num wide" value="5" placeholder="—"></div>
+      <div class="v"><span class="chip info"><span class="dot"></span>set by the wire</span><input class="num wide" value="5" placeholder="—"></div>
     </div>
-    <div class="fieldrow">
-      <div class="fl">
-        <label>Power cycle notification</label>
-        <p class="hint">103 §9.12.2: after each boot, announce this controller with POWER NOTIFICATION. Off by default; another controller's ENABLE turns it on too.</p>
+    <div class="attr controls">
+      <div class="k">
+        Power cycle notification
+        <div class="rowhint">103 §9.12.2: after each boot, announce this controller with POWER NOTIFICATION. Off by default; another controller's ENABLE turns it on too.</div>
       </div>
-      <div class="fc"><span class="chip muted"><span class="dot"></span>set by an operator</span><button class="switch on" role="switch" aria-checked="true" aria-label="Power cycle notification"><span class="knob"></span></button></div>
+      <div class="v"><span class="chip muted"><span class="dot"></span>set by an operator</span><button class="switch on" role="switch" aria-checked="true" aria-label="Power cycle notification"><span class="knob"></span></button></div>
     </div>
-    <div class="fieldrow">
-      <div class="fl">
-        <label>Random address</label>
-        <p class="hint">Drawn when another controller sends RANDOMISE; its address search finds this controller by it.</p>
+    <div class="attr controls">
+      <div class="k">
+        Random address
+        <div class="rowhint">Drawn when another controller sends RANDOMISE; its address search finds this controller by it.</div>
       </div>
-      <div class="fc"><span class="chip info"><span class="dot"></span>set by the wire</span><span class="mono">0x4A21C7</span></div>
+      <div class="v"><span class="chip info"><span class="dot"></span>set by the wire</span><span class="mono">0x4A21C7</span></div>
     </div>
-    <div class="fieldrow">
-      <div class="fl">
-        <label>Device groups</label>
-        <p class="hint">The control-device groups this controller is in (0–31). Another controller adds it to them; the one its DB4B buttons ask it joins itself.</p>
+    <div class="attr controls">
+      <div class="k">
+        Device groups
+        <div class="rowhint">The control-device groups this controller is in (0–31). Another controller adds it to them; the one its DB4B buttons ask it joins itself.</div>
       </div>
-      <div class="fc"><span class="chip muted"><span class="dot"></span>set by this controller</span><span class="mono">3, 31</span></div>
+      <div class="v"><span class="chip muted"><span class="dot"></span>set by this controller</span><span class="mono">3, 31</span></div>
     </div>
-    <div class="fieldrow">
-      <div class="fl">
-        <label>Operating mode</label>
-        <p class="hint">0 is the standard's own mode; only another controller changes it.</p>
+    <div class="attr controls">
+      <div class="k">
+        Operating mode
+        <div class="rowhint">0 is the standard's own mode; only another controller changes it.</div>
       </div>
-      <div class="fc"><span class="mono">0</span></div>
+      <div class="v"><span class="mono">0</span></div>
     </div>
   </div>
 
   <div class="state-label"><span>Stood down — by this controller's redundancy, or by another controller's DISABLE</span><span class="ln"></span></div>
   <div class="card">
     <header><h3>Application controller</h3></header>
-    <div class="fieldrow">
-      <div class="fl">
-        <label>Active</label>
-        <p class="hint">103 §9.9.1 applicationActive: off = this controller puts no forward frame on the wire — the standard's standby state. Another controller's ENABLE/DISABLE pair flips it too.</p>
+    <div class="attr controls">
+      <div class="k">
+        Active
+        <div class="rowhint">103 §9.9.1 applicationActive: off = this controller puts no forward frame on the wire — the standard's standby state. Another controller's ENABLE/DISABLE pair flips it too.</div>
       </div>
-      <div class="fc"><span class="chip muted"><span class="dot"></span>set by redundancy</span><button class="switch" role="switch" aria-checked="false" aria-label="Active"><span class="knob"></span></button></div>
+      <div class="v"><span class="chip muted"><span class="dot"></span>set by redundancy</span><button class="switch" role="switch" aria-checked="false" aria-label="Active"><span class="knob"></span></button></div>
     </div>
   </div>
   <div class="card">
     <header><h3>Application controller</h3></header>
-    <div class="fieldrow">
-      <div class="fl">
-        <label>Active</label>
-        <p class="hint">103 §9.9.1 applicationActive: off = this controller puts no forward frame on the wire — the standard's standby state. Another controller's ENABLE/DISABLE pair flips it too.</p>
+    <div class="attr controls">
+      <div class="k">
+        Active
+        <div class="rowhint">103 §9.9.1 applicationActive: off = this controller puts no forward frame on the wire — the standard's standby state. Another controller's ENABLE/DISABLE pair flips it too.</div>
       </div>
-      <div class="fc"><span class="chip info"><span class="dot"></span>set by the wire</span><button class="switch" role="switch" aria-checked="false" aria-label="Active"><span class="knob"></span></button></div>
+      <div class="v"><span class="chip info"><span class="dot"></span>set by the wire</span><button class="switch" role="switch" aria-checked="false" aria-label="Active"><span class="knob"></span></button></div>
     </div>
   </div>
   <p class="warnbar">

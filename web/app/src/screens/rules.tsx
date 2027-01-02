@@ -718,7 +718,7 @@ export function RulesScreen() {
             tabs={[{ value: 'document', text: 'Whole document' }, ...(current === null ? [] : [{ value: 'rule', text: current.name }])]}
             pick={(tab) => tab === 'document' && setScope(null)}
           />
-          <div class="bar">
+          <div class="edbar">
             <span class={state.cls}>{state.label}</span>
             <span>·</span>
             <span>revision {text.revision}</span>

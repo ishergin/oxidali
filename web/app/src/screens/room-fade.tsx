@@ -5,7 +5,7 @@ import type { LampFade, Operation, Room } from '../api/types'
 import { Loaded } from '../components/loaded'
 import type { Choice } from '../components/options'
 import { Select } from '../components/select'
-import { Card } from '../components/ui'
+import { Card, FieldRow } from '../components/ui'
 import { ADAPTER } from '../format'
 import { RECONCILE_MS, useLive, usePoll } from '../hooks'
 import { failureOf } from '../toast'
@@ -30,7 +30,6 @@ import {
   writtenNotes,
   writtenSoFar,
 } from './fade-view'
-import { Field } from './key-fields'
 import { type Lights, shortOf } from './key-names'
 import { targetName } from './key-view'
 import { useLeaveGuard } from './leave-guard'
@@ -83,15 +82,15 @@ function endingOf(ended: FadeEnding, lamps: string): Writing {
 function Fields({ chosen, pick }: { chosen: FadeChoice; pick: (part: Partial<FadeChoice>) => void }) {
   return (
     <>
-      <Field k="Fade time" hint="On, off and every change of level.">
+      <FieldRow label="Fade time" hint="On, off and every change of level.">
         <FadeChoice label="Fade time" value={chosen.time} choices={[[0, '0, use the extended one'], ...FADE_TIMES]} pick={(time) => pick({ time })} />
-      </Field>
-      <Field k="Extended fade time" hint={extendedHint(chosen)}>
+      </FieldRow>
+      <FieldRow label="Extended fade time" hint={extendedHint(chosen)}>
         <ExtendedFade ms={chosen.extended} untold={LEAVE} change={(extended) => pick({ extended })} />
-      </Field>
-      <Field k="Fade rate" hint={`While a key is held.${chosen.rate === null ? '' : ` DALI value ${chosen.rate}.`}`}>
+      </FieldRow>
+      <FieldRow label="Fade rate" hint={`While a key is held.${chosen.rate === null ? '' : ` DALI value ${chosen.rate}.`}`}>
         <FadeChoice label="Fade rate" value={chosen.rate} choices={FADE_RATES.map(([rate, text]) => [rate, `${text} from dim to full`] as const)} pick={(rate) => pick({ rate })} />
-      </Field>
+      </FieldRow>
     </>
   )
 }
@@ -177,9 +176,9 @@ export function RoomOfTheLamp({ short }: { short: number }) {
 export function HowFast({ roomId, name }: { roomId: number; name: string }) {
   const { data: fade } = useFade(roomId, 0)
   return (
-    <Field k="How fast" hint="The fade rate its lamps hold.">
+    <FieldRow label="How fast" hint="The fade rate its lamps hold.">
       {fade && <span>{rateOfTheRoom(fade)}</span>}
       <a href={`#/rooms/${roomId}`}>{name}</a>
-    </Field>
+    </FieldRow>
   )
 }

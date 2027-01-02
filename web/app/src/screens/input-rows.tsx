@@ -55,7 +55,7 @@ export function Row({
         {hint && <span class="rowhint">{hint}</span>}
       </span>
       <span class="v">{children}</span>
-      {sourced ? <Prov v={prov ?? undefined} /> : !below && <span />}
+      {sourced ? <Prov v={prov ?? undefined} /> : !below && !controls && <span />}
     </div>
   )
 }

@@ -87,6 +87,7 @@ export function SettingsPoller() {
           <Chips label="Interval" choices={PRESETS} on={s.interval_ms} disabled={busy} pick={(interval_ms) => edit({ interval_ms })} />
           <NumberText
             label="Interval, ms"
+            wide
             disabled={busy}
             value={s.interval_ms}
             read={(raw) => typedNumber(raw, INTERVAL_MS)}

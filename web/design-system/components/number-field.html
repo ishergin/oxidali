@@ -61,7 +61,20 @@ h1 { font-size: 20px; font-weight: 650; margin: 0 0 6px; }
 .card h3 { margin: 0 0 10px; font-size: 13px; font-weight: 600; color: var(--text-muted); }
 .note { font-size: 12px; color: var(--text-faint); margin: 12px 0 0; max-width: 62ch; }
 
-.fieldrow { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 260px); gap: 14px; align-items: center; padding: 8px 0; font-size: 13px; }
+.rowhint { display: block; font-size: 11px; font-weight: 400; color: var(--text-muted); }
+.attr { display: grid; grid-template-columns: 1fr 116px 104px; column-gap: 12px; row-gap: 3px;
+  align-items: center; padding: 8px 14px; border-bottom: 1px solid var(--border); }
+.attr:last-child { border-bottom: none; }
+.attr .k { color: var(--text-muted); font-size: 13px; }
+.attr .v { font-family: var(--mono); font-size: 13px;
+  display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
+.attr .v .unit { color: var(--text-faint); font-size: 11px; width: 20px; text-align: left; flex: none; }
+.attr.controls { grid-template-columns: minmax(84px, 1fr) minmax(0, auto); }
+.attr.controls .v, .attr.below.bare .v { flex-wrap: wrap; min-width: 0; padding-right: 0; font-family: var(--font); }
+.attr.controls .v .unit, .attr.below.bare .v .unit { width: auto; }
+.attr .v .mono { font-size: inherit; }
+.attr .v > a:not([class]) { color: inherit; text-decoration: underline; }
+.attr .k .rowhint { max-width: 62ch; }
 .fc { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px 8px; }
 input.num, input.txt { box-sizing: border-box; max-width: 100%; padding: 5px 8px; background: var(--raised); color: var(--text);
   border: 1px solid var(--border-strong); border-radius: var(--radius-sm); font: 12px/16px var(--mono); }
@@ -78,6 +91,7 @@ input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: c
 /* The component: the line under the field. It comes last in its row, below the unit,
    whatever stands after the field. */
 .fielderr { order: 1; flex-basis: 100%; grid-column: 1 / -1; font-family: var(--font); font-size: 10.5px; color: var(--err); text-align: right; }
+.card .attr { padding: 8px 0; border-bottom: 0; }
 </style>
 </head>
 <body>
@@ -90,22 +104,22 @@ input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: c
 
   <div class="card">
     <h3>Held</h3>
-    <div class="fieldrow">
-      <span>Turn on at</span>
-      <span class="fc"><input class="num" value="180" aria-label="Turn on at, level"><span class="unit">13 %</span></span>
+    <div class="attr controls">
+      <span class="k">Turn on at</span>
+      <span class="v"><input class="num" value="180" aria-label="Turn on at, level"><span class="unit">13 %</span></span>
     </div>
   </div>
 
   <div class="card">
     <h3>Refused</h3>
-    <div class="fieldrow">
-      <span>Turn on at</span>
-      <span class="fc"><input class="num" value="180" aria-label="Turn on at, level"><span class="unit">13 %</span>
+    <div class="attr controls">
+      <span class="k">Turn on at</span>
+      <span class="v"><input class="num" value="180" aria-label="Turn on at, level"><span class="unit">13 %</span>
         <span class="fielderr" role="alert">900 is not taken: 1 to 254</span></span>
     </div>
-    <div class="fieldrow">
-      <span>Off after</span>
-      <span class="fc"><input class="num" value="120" aria-label="Off after, seconds"><span class="unit">s</span>
+    <div class="attr controls">
+      <span class="k">Off after</span>
+      <span class="v"><input class="num" value="120" aria-label="Off after, seconds"><span class="unit">s</span>
         <span class="fielderr" role="alert">a number is needed: 1 to 86400</span></span>
     </div>
     <p class="note">The line goes with the next key pressed in the field, and with any change of its value. The field itself stays calm: the number in it is a good one. A fraction is rounded, not refused.</p>
@@ -113,55 +127,55 @@ input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: c
 
   <div class="card">
     <h3>May be empty</h3>
-    <div class="fieldrow">
-      <span>Power-on level</span>
-      <span class="fc"><input class="num" value="" placeholder="&mdash;" aria-label="Power-on level"></span>
+    <div class="attr controls">
+      <span class="k">Power-on level</span>
+      <span class="v"><input class="num" value="" placeholder="&mdash;" aria-label="Power-on level"></span>
     </div>
     <p class="note">Emptying such a field takes the value away. Where a value must be there, an emptied field is refused like any other.</p>
   </div>
 
   <div class="card">
     <h3>Changed, not saved yet</h3>
-    <div class="fieldrow">
-      <span>Scene level</span>
-      <span class="fc"><input class="num dirty" value="40" aria-label="Scene level"><span class="unit">/254</span></span>
+    <div class="attr controls">
+      <span class="k">Scene level</span>
+      <span class="v"><input class="num dirty" value="40" aria-label="Scene level"><span class="unit">/254</span></span>
     </div>
   </div>
 
   <div class="card">
     <h3>Not to be changed now</h3>
-    <div class="fieldrow">
-      <span>Event priority</span>
-      <span class="fc"><input class="num" value="3" disabled aria-label="Event priority"></span>
+    <div class="attr controls">
+      <span class="k">Event priority</span>
+      <span class="v"><input class="num" value="3" disabled aria-label="Event priority"></span>
     </div>
   </div>
 
   <div class="card">
     <h3>Longer numbers and times</h3>
-    <div class="fieldrow">
-      <span>Longitude</span>
-      <span class="fc"><input class="num wide" value="30.3" aria-label="Longitude"></span>
+    <div class="attr controls">
+      <span class="k">Longitude</span>
+      <span class="v"><input class="num wide" value="30.3" aria-label="Longitude"></span>
     </div>
-    <div class="fieldrow">
-      <span>Night begins</span>
-      <span class="fc"><input class="num time" value="22:30" aria-label="Night begins"></span>
+    <div class="attr controls">
+      <span class="k">Night begins</span>
+      <span class="v"><input class="num time" value="22:30" aria-label="Night begins"></span>
     </div>
     <p class="note">Settings rows and coordinates take the 96 px width. A time is centred and shows neither spinner nor clock icon.</p>
   </div>
 
   <div class="card">
     <h3>Text</h3>
-    <div class="fieldrow">
-      <span>Name</span>
-      <span class="fc"><input class="txt" value="Kitchen worktop" aria-label="Name"></span>
+    <div class="attr controls">
+      <span class="k">Name</span>
+      <span class="v"><input class="txt" value="Kitchen worktop" aria-label="Name"></span>
     </div>
-    <div class="fieldrow">
-      <span>State prefix</span>
-      <span class="fc"><input class="txt code" value="dali" aria-label="State prefix"></span>
+    <div class="attr controls">
+      <span class="k">State prefix</span>
+      <span class="v"><input class="txt code" value="dali" aria-label="State prefix"></span>
     </div>
-    <div class="fieldrow">
-      <span>Controller ID</span>
-      <span class="fc"><input class="txt code" value="my controller" aria-invalid="true" aria-label="Controller ID">
+    <div class="attr controls">
+      <span class="k">Controller ID</span>
+      <span class="v"><input class="txt code" value="my controller" aria-invalid="true" aria-label="Controller ID">
         <span class="fielderr" role="alert">Letters, digits, - and _ only.</span></span>
     </div>
     <p class="note">Words a person writes stand in the interface font. What a machine reads &mdash; an address, a topic, a URL, hex &mdash; is in mono. A text that cannot be taken stays as typed, turns red and says why: unlike a number it is worth correcting, not retyping.</p>

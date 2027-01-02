@@ -131,13 +131,26 @@ h2:first-of-type { margin-top: 0; }
 
 /* The SAME three-column grid the physical-device cards use. That is the point:
    label, value on a fixed right edge, provenance in its own slot. */
+.rowhint { display: block; font-size: 11px; font-weight: 400; color: var(--text-muted); }
 .attr { display: grid; grid-template-columns: 1fr 116px 104px; column-gap: 12px; row-gap: 3px;
   align-items: center; padding: 8px 14px; border-bottom: 1px solid var(--border); }
 .attr:last-child { border-bottom: none; }
 .attr .k { color: var(--text-muted); font-size: 13px; }
-.attr .v { font-family: var(--mono); font-size: 13px; display: flex; align-items: center;
-  justify-content: flex-end; gap: 6px; }
+.attr .v { font-family: var(--mono); font-size: 13px;
+  display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
 .attr .v .unit { color: var(--text-faint); font-size: 11px; width: 20px; text-align: left; flex: none; }
+.attr.controls { grid-template-columns: minmax(84px, 1fr) minmax(0, auto); }
+.attr.controls.srccol { grid-template-columns: 1fr minmax(0, auto) 104px; }
+.attr.below { grid-template-columns: 1fr 104px; }
+.attr.below .k { grid-column: 1; }
+.attr.below .v { grid-column: 1 / -1; justify-content: flex-start; padding-right: 0; }
+.attr.controls .v, .attr.below.bare .v { flex-wrap: wrap; min-width: 0; padding-right: 0; font-family: var(--font); }
+.attr.controls .v .unit, .attr.below.bare .v .unit { width: auto; }
+.attr .v .picks { justify-content: flex-end; }
+.attr.below .picks { justify-content: flex-start; }
+.attr .v .mono { font-size: inherit; }
+.attr .v > a:not([class]) { color: inherit; text-decoration: underline; }
+.attr .k .rowhint { max-width: 62ch; }
 .attr .v .raw { font-family: var(--mono); font-size: 10px; color: var(--text-faint); margin-left: 6px; }
 input.num, input.txt { box-sizing: border-box; max-width: 100%; padding: 5px 8px; background: var(--raised); color: var(--text);
   border: 1px solid var(--border-strong); border-radius: var(--radius-sm); font: 12px/16px var(--mono); }
@@ -148,23 +161,16 @@ input.num::placeholder, input.txt::placeholder { color: var(--text-faint); }
 input.num:disabled, input.txt:disabled { color: var(--text-faint); background: transparent; border-color: var(--border); cursor: default; }
 .notes-in { width: 232px; }
 /* A cluster (chips, several fields) gets its own slot and wraps inside it. */
-.attr.controls { grid-template-columns: 1fr auto 0; }
-.attr.controls .v { justify-content: flex-end; padding-right: 0; }
 /* A cluster whose value was read keeps the provenance slot: the chip belongs to
    the column every other row reads down, never inside the cluster. */
-.attr.controls.srccol { grid-template-columns: 1fr minmax(0, auto) 104px; }
 /* A row whose value is a wide set of chips: the label and the provenance chip
    hold the first line, the set takes the full width under them. Squeezing eight
    chips beside the label leaves the label two words wide. */
-.attr.below { grid-template-columns: 1fr 104px; }
-.attr.below .k { grid-column: 1; }
 .attr.below .src { grid-column: 2; grid-row: 1; }
-.attr.below .v { grid-column: 1 / -1; justify-content: flex-start; padding-right: 0; }
 .attr.below .evs { justify-content: flex-start; }
 
 /* The one caption kept on screen, and it is a caption: faint, small, under
    the label, never competing with it. */
-.rowhint { display: block; font-size: 11px; font-weight: 400; color: var(--text-muted); }
 
 /* HA device: the two-way choice shared with Virtual lamps and the group
    popover, in the info tint of every Home Assistant affordance. */
@@ -174,7 +180,7 @@ input.num:disabled, input.txt:disabled { color: var(--text-faint); background: t
 .selchip:disabled { cursor: default; }
 .selchip:disabled:not(.on) { opacity: .45; }
 .picks { display: inline-flex; flex-wrap: wrap; gap: 4px; }
-.attr .v .picks, .fieldrow .fc .picks { justify-content: flex-end; }
+.attr .v .picks { justify-content: flex-end; }
 
 /* Every provenance chip fills the column, so the dots make one vertical line
    down the card whatever the words are: right-anchored chips of different

@@ -1,4 +1,3 @@
-import type { ComponentChildren } from 'preact'
 
 import type { ButtonStep, KeyStep, KeyTarget } from '../api/types'
 import { Num } from '../components/number-text'
@@ -14,18 +13,6 @@ import { type KeyNames, kelvinOf, mirekOf, placeName, targetName } from './key-v
 export type Place = NonNullable<ButtonStep['target']>
 
 const SCENES = Array.from({ length: SCENE_COUNT }, (_, scene) => scene)
-
-export function Field({ k, hint, children }: { k: string; hint?: string; children: ComponentChildren }) {
-  return (
-    <div class="attr kf">
-      <span class="k">
-        {k}
-        {hint && <span class="rowhint">{hint}</span>}
-      </span>
-      <span class="v">{children}</span>
-    </div>
-  )
-}
 
 export function OnePlace<T>({
   label,

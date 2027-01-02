@@ -70,6 +70,15 @@ plays a foreign master and a wall panel (`press`, `release`, `foreign`,
   [`web-ui/README.md`](../../documentation/product-design/web-ui/README.md).
 - **No modals, no `prompt()`**: inline editors, and a `SureButton` with `useConfirmTap` for
   what cannot be taken back; a row leaves a list with `RemoveRow`.
+- **The parts of a page**: a `Card` with its title and the buttons of its head; `Tabs` for
+  views of one thing, `Crumbs` above the title of a page that has a list over it; a setting
+  is a `FieldRow` (name, hint, control), a value that was read with its source is an
+  `ObservedRow`; every table sits in a `.table-wrap`; what runs shows a `Progress`; a state
+  is a `Chip`, a fact such as an address or a type is a `Badge`.
+- **A choice** of two to five short words is `Chips`, several at once `ChipSet`, a longer
+  list a `Select`; what is chosen or on is blue, amber is the light itself.
+- **Text boxes**: `.txt` for words, `.txt.code` for an address or an identifier, `.search`
+  for a filter.
 - **Every interactive control uses a class from `app.css`** (`btn`, `sel`, `field`,
   `act`, …); a checkbox only picks rows of a
   list, what is on or off is a `Switch`. `ADAPTER = 0`: one adapter per

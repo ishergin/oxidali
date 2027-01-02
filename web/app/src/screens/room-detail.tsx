@@ -219,7 +219,7 @@ function LightsCard({ room, held, list, night, lights, locked, change }: { room:
         </div>
       )}
       {!empty && (
-        <fieldset class="rtw" disabled={locked}>
+        <fieldset class="table-wrap" disabled={locked}>
           <table class="rt">
             <colgroup>
               {LIGHT_WIDTHS.map((width, index) => (

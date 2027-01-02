@@ -95,14 +95,21 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 /* Attribute row: label | value | provenance. Fixed value column so inputs and
    read-only numbers share one right edge; a note about a value goes on a
    second grid row under the field. */
+.rowhint { display: block; font-size: 11px; font-weight: 400; color: var(--text-muted); }
 .attr { display: grid; grid-template-columns: 1fr 116px 104px; column-gap: 12px; row-gap: 3px;
   align-items: center; padding: 8px 14px; border-bottom: 1px solid var(--border); }
 .attr:last-child { border-bottom: none; }
 .attr .k { color: var(--text-muted); font-size: 13px; }
 .attr .v { font-family: var(--mono); font-size: 13px;
   display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
-.attr .v.plain { padding-right: 8px; }
 .attr .v .unit { color: var(--text-faint); font-size: 11px; width: 20px; text-align: left; flex: none; }
+.attr.controls { grid-template-columns: minmax(84px, 1fr) minmax(0, auto); }
+.attr.controls .v, .attr.below.bare .v { flex-wrap: wrap; min-width: 0; padding-right: 0; font-family: var(--font); }
+.attr.controls .v .unit, .attr.below.bare .v .unit { width: auto; }
+.attr .v .mono { font-size: inherit; }
+.attr .v > a:not([class]) { color: inherit; text-decoration: underline; }
+.attr .k .rowhint { max-width: 62ch; }
+.attr .v.plain { padding-right: 8px; }
 input.num, input.txt { box-sizing: border-box; max-width: 100%; padding: 5px 8px; background: var(--raised); color: var(--text);
   border: 1px solid var(--border-strong); border-radius: var(--radius-sm); font: 12px/16px var(--mono); }
 input.num { width: 64px; text-align: right; }
@@ -140,8 +147,6 @@ input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: c
 .roomlink { color: inherit; font-family: var(--font); }
 .attr .note { grid-column: 2 / -1; font-size: 11px; color: var(--text-faint); text-align: right; }
 .attr .src { justify-self: end; }
-.attr.controls { grid-template-columns: 1fr auto 0; }
-.attr.controls .v { justify-content: flex-end; padding-right: 0; }
 .mono { font-family: var(--mono); font-size: 12px; }
 
 .src { display: inline-flex; align-items: center; gap: 5px; font-size: 10px; padding: 2px 7px; border-radius: 999px; white-space: nowrap; }

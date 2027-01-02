@@ -75,7 +75,7 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 .selchip:disabled { cursor: default; }
 .selchip:disabled:not(.on) { opacity: .45; }
 .picks { display: inline-flex; flex-wrap: wrap; gap: 4px; }
-.attr .v .picks, .fieldrow .fc .picks { justify-content: flex-end; }
+.attr .v .picks { justify-content: flex-end; }
 
 .btn { padding: 6px 12px; border-radius: var(--radius-sm); border: 1px solid var(--border-strong);
   background: var(--raised); color: var(--text); font-size: 12px; font-weight: 500; cursor: pointer; }
@@ -89,13 +89,14 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 .chip.muted { color: var(--text-faint); background: var(--raised); }
 
 /* Table */
-.table-wrap { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: auto; }
-table { border-collapse: collapse; width: 100%; }
-thead th { text-align: left; padding: 9px 12px; background: var(--raised); border-bottom: 1px solid var(--border);
+.table-wrap { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+  overflow: auto; scrollbar-color: var(--border-strong) transparent; scrollbar-width: thin; }
+.table-wrap table { border-collapse: collapse; width: 100%; }
+.table-wrap thead th { text-align: left; padding: 9px 12px; background: var(--raised); border-bottom: 1px solid var(--border);
   font-size: 11px; text-transform: uppercase; letter-spacing: .07em; color: var(--text-muted); font-weight: 600; white-space: nowrap; }
-tbody td { padding: 8px 12px; border-bottom: 1px solid rgba(42,51,64,.5); vertical-align: middle; white-space: nowrap; }
-tbody tr:last-child td { border-bottom: none; }
-tbody tr:hover td { background: rgba(35,44,56,.5); }
+.table-wrap tbody td { padding: 8px 12px; border-bottom: 1px solid var(--border-soft); vertical-align: middle; white-space: nowrap; font-size: 13px; }
+.table-wrap tbody:last-child tr:last-child > * { border-bottom: 0; }
+.table-wrap tbody tr:hover td { background: var(--hover); }
 tr.group-row td { background: var(--raised); color: var(--text-muted); font-size: 12px; font-weight: 550;
   cursor: pointer; padding: 7px 12px; }
 tr.group-row:hover td { background: var(--overlay); }

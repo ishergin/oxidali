@@ -9,14 +9,14 @@ import { LevelField } from '../components/level-field'
 import { SaveFoot } from '../components/save-bar'
 import { Select } from '../components/select'
 import { Switch } from '../components/switch'
-import { Card } from '../components/ui'
+import { Card, FieldRow } from '../components/ui'
 import { ADAPTER, SCENE_COUNT } from '../format'
 import type { AskToLeave } from '../route-hold'
 import { nav } from '../router'
 import { handOffRule, keyRuleSkeleton } from '../rule-handoff'
 import { errorMessage, mutateBusy, notify, opCommitted, trackOp } from '../toast'
 import { Shape } from './button-keys'
-import { ColourPick, Field, KelvinOfMirek, OnePlace, type Place, Places, ScenePick, Steps } from './key-fields'
+import { ColourPick, KelvinOfMirek, OnePlace, type Place, Places, ScenePick, Steps } from './key-fields'
 import { type Dims, dimsTheRoom, oneWayAction, oneWayOf } from './key-dims'
 import {
   type Choice,
@@ -80,17 +80,17 @@ const LEVEL_CHOICES: readonly (readonly [boolean, string])[] = [
 
 function LevelChoice({ label, level, change }: { label: string; level: number | null; change: (level: number | null) => void }) {
   return (
-    <Field k={label}>
+    <FieldRow label={label}>
       <Chips label={label} choices={LEVEL_CHOICES} on={level !== null} pick={(set) => change(set ? DEFAULT_LEVEL : null)} />
       {level !== null && <LevelField label={label} level={level} least={1} set={change} />}
-    </Field>
+    </FieldRow>
   )
 }
 
 function ScenesPick({ action, lights, change }: { action: Extract<KeyAction, { kind: 'next_scene' }>; lights: Lights; change: (action: KeyAction) => void }) {
   const groups = [{ label: 'Scenes', options: Array.from({ length: SCENE_COUNT }, (_, scene) => ({ value: scene, label: lights.names.scenes.get(scene) || `scene ${scene}` })) }]
   return (
-    <Field k="Scenes" hint="A press goes to the next one, after the last comes the first.">
+    <FieldRow label="Scenes" hint="A press goes to the next one, after the last comes the first.">
       <Places
         label="scenes"
         values={action.scenes}
@@ -99,16 +99,16 @@ function ScenesPick({ action, lights, change }: { action: Extract<KeyAction, { k
         most={SCENE_COUNT}
         change={(scenes) => change({ ...action, scenes })}
       />
-    </Field>
+    </FieldRow>
   )
 }
 
 function Repeats({ gesture, value, change }: { gesture: string; value: boolean; change: (repeats: boolean) => void }) {
   if (gesture !== HOLD) return null
   return (
-    <Field k="Repeat while held" hint="The commands go again at every repeat of the hold, until the key is let go.">
+    <FieldRow label="Repeat while held" hint="The commands go again at every repeat of the hold, until the key is let go.">
       <Switch label="Repeat while held" on={value} onToggle={() => change(!value)} />
-    </Field>
+    </FieldRow>
   )
 }
 
@@ -121,7 +121,7 @@ function CommandsForm({ gesture, action, lights, change }: { gesture: string; ac
   const first = action.lit.find((step) => step.target)?.target
   return (
     <>
-      <Field k="Depends on" hint="The controller knows without asking whether it is on.">
+      <FieldRow label="Depends on" hint="The controller knows without asking whether it is on.">
         <OnePlace
           label="Depends on"
           value={action.depends_on}
@@ -130,7 +130,7 @@ function CommandsForm({ gesture, action, lights, change }: { gesture: string; ac
           none="nothing"
           pick={(depends_on) => change({ ...action, depends_on, dark: depends_on === null || action.dark.length > 0 ? action.dark : [newStep(first)] })}
         />
-      </Field>
+      </FieldRow>
       {action.depends_on !== null && <div class="branch">If it is on</div>}
       {steps('lit')}
       {action.depends_on !== null && <div class="branch">If it is off</div>}
@@ -153,32 +153,32 @@ function Operands({ gesture, action, change, lights }: OperandsProps) {
       return <LevelChoice label="Turn on at" level={action.level} change={(level) => change({ ...action, level })} />
     case 'on':
       return (
-        <Field k="Turn on at">
+        <FieldRow label="Turn on at">
           <LevelField label="Turn on at" level={action.level} least={1} set={(level) => change({ ...action, level })} />
-        </Field>
+        </FieldRow>
       )
     case 'scene':
       return (
-        <Field k="Scene">
+        <FieldRow label="Scene">
           <ScenePick value={action.scene} names={lights.names} pick={(scene) => change({ ...action, scene })} />
-        </Field>
+        </FieldRow>
       )
     case 'temperature':
       return (
         <>
-          <Field k="Colour temperature">
+          <FieldRow label="Colour temperature">
             <Num label="Colour temperature" value={action.kelvin} {...KELVIN} step={100} change={(kelvin) => change({ ...action, kelvin })} />
             <span class="unit">K</span>
-          </Field>
+          </FieldRow>
           <LevelChoice label="Level" level={action.level} change={(level) => change({ ...action, level })} />
         </>
       )
     case 'colour':
       return (
         <>
-          <Field k="Colour">
+          <FieldRow label="Colour">
             <ColourPick value={action.rgb} pick={(rgb) => change({ ...action, rgb })} />
-          </Field>
+          </FieldRow>
           <LevelChoice label="Level" level={action.level} change={(level) => change({ ...action, level })} />
         </>
       )
@@ -193,24 +193,24 @@ function TimedOperands({ gesture, action, change, lights }: OperandsProps) {
       return (
         <>
           <LevelChoice label="Turn on at" level={action.level} change={(level) => change({ ...action, level })} />
-          <Field k="Off after">
+          <FieldRow label="Off after">
             <Num label="Off after, seconds" value={action.seconds} min={1} max={MAX_SECONDS} change={(seconds) => change({ ...action, seconds })} />
             <span class="unit">s</span>
-          </Field>
+          </FieldRow>
         </>
       )
     case 'night':
       return (
         <>
           <LevelChoice label="By day" level={action.level} change={(level) => change({ ...action, level })} />
-          <Field k="By night">
+          <FieldRow label="By night">
             <LevelField label="By night" level={action.night_level} least={1} set={(night_level) => change({ ...action, night_level })} />
-          </Field>
-          <Field k="Night">
+          </FieldRow>
+          <FieldRow label="Night">
             <Clock label="Night starts at" value={action.from} change={(from) => change({ ...action, from })} />
             –
             <Clock label="Night ends at" value={action.to} change={(to) => change({ ...action, to })} />
-          </Field>
+          </FieldRow>
         </>
       )
     case 'next_scene':
@@ -219,12 +219,12 @@ function TimedOperands({ gesture, action, change, lights }: OperandsProps) {
       return <CommandsForm gesture={gesture} action={action} lights={lights} change={change} />
     case 'turn_temperature':
       return (
-        <Field k="From, to">
+        <FieldRow label="From, to">
           <Num label="From" value={action.from_kelvin} {...KELVIN} step={100} change={(from_kelvin) => change({ ...action, from_kelvin })} />
           –
           <Num label="To" value={action.to_kelvin} {...KELVIN} step={100} change={(to_kelvin) => change({ ...action, to_kelvin })} />
           <span class="unit">K</span>
-        </Field>
+        </FieldRow>
       )
     default:
       return null
@@ -238,7 +238,7 @@ function LampsField({ action, asList, change, lights }: { action: KeyAction; asL
   const scenic = action.kind === 'scene' || action.kind === 'next_scene'
   const turnsAColour = action.kind === 'turn_temperature' || action.kind === 'turn_colour'
   return (
-    <Field k="Lamps" hint={turnsAColour ? 'Lamps that cannot do it stay as they are.' : undefined}>
+    <FieldRow label="Lamps" hint={turnsAColour ? 'Lamps that cannot do it stay as they are.' : undefined}>
       <Places
         label="lamps"
         values={targets}
@@ -247,7 +247,7 @@ function LampsField({ action, asList, change, lights }: { action: KeyAction; asL
         most={action.kind === 'next_scene' ? 1 : MAX_TARGETS}
         change={(targets) => change(held ? oneWayAction(held.way, targets) : ({ ...action, targets } as KeyAction))}
       />
-    </Field>
+    </FieldRow>
   )
 }
 
@@ -292,9 +292,9 @@ function ActionPick({ gesture, draft, stored, asList, lights, pick }: ActionPick
   const does = draft.room ? roomChoice(draft.room) : draft.master ? 'master' : held
   if (isTurn(gesture)) {
     return (
-      <Field k="Changes">
+      <FieldRow label="Changes">
         <Select<Does> label="Changes" value={does} choices={[['none', 'Nothing'], ...choicesFor(gesture)]} pick={pick} />
-      </Field>
+      </FieldRow>
     )
   }
   const isThereARoom = lights.rooms.length > 0 || (draft.room?.room_id ?? null) !== null
@@ -307,9 +307,9 @@ function ActionPick({ gesture, draft, stored, asList, lights, pick }: ActionPick
     { label: 'Rules', options: listed([['rule', 'Rule as text…']]) },
   ]
   return (
-    <Field k="Action">
+    <FieldRow label="Action">
       <OnePlace<Does> label="Action" value={does === 'none' ? null : does} text={String} groups={groups} none="Nothing" pick={(picked) => pick(picked ?? 'none')} />
-    </Field>
+    </FieldRow>
   )
 }
 
@@ -357,12 +357,12 @@ function MasterForm({ master, lights, change }: { master: KeyMaster; lights: Lig
   const way = wayOf(master.verb)
   return (
     <>
-      <Field k="Master switch">
+      <FieldRow label="Master switch">
         <Select label="Master switch" value={held} choices={choices} pick={(id) => change({ ...master, master_id: Number(id) })} />
-      </Field>
-      <Field k="The key" hint={MASTER_HINTS[way]}>
+      </FieldRow>
+      <FieldRow label="The key" hint={MASTER_HINTS[way]}>
         <Chips label="The key" choices={WAYS} on={way} pick={(verb) => change({ ...master, verb })} />
-      </Field>
+      </FieldRow>
     </>
   )
 }
@@ -387,7 +387,7 @@ function NightForm({ verb, ...props }: RoomFormProps & { verb: NightVerb }) {
   const first = lights.rooms[0]?.id ?? null
   const chosen: Where = room.room_id === null ? 'house' : 'room'
   return (
-    <Field k="Where" hint={NIGHT_HINTS[verb][chosen]}>
+    <FieldRow label="Where" hint={NIGHT_HINTS[verb][chosen]}>
       <Chips
         label="Where"
         choices={WHERE}
@@ -396,7 +396,7 @@ function NightForm({ verb, ...props }: RoomFormProps & { verb: NightVerb }) {
         pick={(where) => change({ ...room, room_id: where === 'house' ? null : first })}
       />
       {room.room_id !== null && <RoomSelect {...props} />}
-    </Field>
+    </FieldRow>
   )
 }
 
@@ -408,12 +408,12 @@ function RoomForm(props: RoomFormProps) {
   const way = wayOf(room.verb)
   return (
     <>
-      <Field k="Room" hint={dims ?? undefined}>
+      <FieldRow label="Room" hint={dims ?? undefined}>
         <RoomSelect {...props} />
-      </Field>
+      </FieldRow>
       {dims !== null && room.room_id !== null && <HowFast key={room.room_id} roomId={room.room_id} name={roomCalled(room.room_id, lights.names)} />}
       {dims === null && (
-        <Field k="The key" hint={way === 'on' ? 'Only on, in a lit room: every lamp goes back to its level in the table.' : undefined}>
+        <FieldRow label="The key" hint={way === 'on' ? 'Only on, in a lit room: every lamp goes back to its level in the table.' : undefined}>
           <Chips
             label="The key"
             choices={WAYS}
@@ -421,12 +421,12 @@ function RoomForm(props: RoomFormProps) {
             blocked={(wanted) => (usual && wanted !== 'on' ? TAKEN_BY_THE_LIGHT : null)}
             pick={(verb) => change({ ...room, verb })}
           />
-        </Field>
+        </FieldRow>
       )}
       {dims === null && way !== 'off' && (
-        <Field k="Light" hint={`${TAKEN_BY_THE_LIGHT}.`}>
+        <FieldRow label="Light" hint={`${TAKEN_BY_THE_LIGHT}.`}>
           <Chips label="Light" choices={LIGHTS} on={usual ? 'usual' : 'either'} pick={(light) => change({ ...room, verb: light === 'usual' ? 'usual_on' : 'on' })} />
-        </Field>
+        </FieldRow>
       )}
     </>
   )
@@ -504,31 +504,31 @@ function DeedForm({ asList, ...props }: DeedProps & { asList: boolean }) {
   const text = (place: NonNullable<ButtonStep['target']>) => placeName(place, lights.names)
   return (
     <>
-      <Field k="Lamps">
+      <FieldRow label="Lamps">
         <Places label="lamps" values={simple.targets} text={text} groups={lights.forTheButton} most={most} change={(targets) => targets.length > 0 && put({ targets })} />
-      </Field>
+      </FieldRow>
       {simple.kind === 'toggle' && (
-        <Field k="Ask if it is on" hint={simple.ask === null ? REMEMBERED : ASKED}>
+        <FieldRow label="Ask if it is on" hint={simple.ask === null ? REMEMBERED : ASKED}>
           <OnePlace label="Ask if it is on" value={simple.ask} text={text} groups={lights.forTheButton} none="Do not ask" pick={(ask) => put({ ask })} />
-        </Field>
+        </FieldRow>
       )}
       {(simple.kind === 'toggle' || simple.kind === 'on') && <LevelChoice label="Turn on at" level={simple.level} change={(level) => put({ level })} />}
       {simple.kind === 'temperature' && (
-        <Field k="Colour temperature">
+        <FieldRow label="Colour temperature">
           <KelvinOfMirek label="Colour temperature" mirek={simple.mirek} change={(mirek) => put({ mirek })} />
           <span class="unit">K</span>
-        </Field>
+        </FieldRow>
       )}
       {simple.kind === 'colour' && (
-        <Field k="Colour">
+        <FieldRow label="Colour">
           <ColourPick value={simple.rgb} pick={(rgb) => put({ rgb })} />
-        </Field>
+        </FieldRow>
       )}
       {coloured && <LevelChoice label="Level" level={simple.level} change={(level) => put({ level })} />}
       {simple.kind === 'scene' && (
-        <Field k="Scene">
+        <FieldRow label="Scene">
           <ScenePick value={simple.scene} names={lights.names} pick={(scene) => put({ scene })} />
-        </Field>
+        </FieldRow>
       )}
     </>
   )
@@ -555,7 +555,7 @@ function DeedSteps({ gesture, deed, change, lights }: DeedProps) {
   )
   return (
     <>
-      <Field k="Depends on" hint="The button asks the lamp if it is on, or goes by its own last press, and picks one of two lists.">
+      <FieldRow label="Depends on" hint="The button asks the lamp if it is on, or goes by its own last press, and picks one of two lists.">
         <OnePlace<Place | typeof MEMORY>
           label="Depends on"
           value={askedOf(condition)}
@@ -564,7 +564,7 @@ function DeedSteps({ gesture, deed, change, lights }: DeedProps) {
           none="nothing: one list"
           pick={(asked) => change(withAsked(deed, asked))}
         />
-      </Field>
+      </FieldRow>
       {two && <div class="branch">If it is on</div>}
       {steps('lit')}
       {two && <div class="branch">If it is off</div>}
@@ -599,18 +599,18 @@ function TurnForm({ draft, hint, change, lights }: Omit<AloneProps, 'row' | 'ges
   const text = (place: Place) => placeName(place, lights.names)
   return (
     <>
-      <Field k="Changes" hint={hint}>
+      <FieldRow label="Changes" hint={hint}>
         <Select<TurnChoice> label="Changes" value={kind} choices={[['none', 'Nothing'], ...TURN_CHOICES, ...custom]} pick={(choice) => put(turnFor(choice, draft.deed))} />
-      </Field>
+      </FieldRow>
       {turn && (
-        <Field k="Lamps">
+        <FieldRow label="Lamps">
           <Places label="lamps" values={turn.targets} text={text} groups={lights.forTheButton} most={MAX_TARGETS} change={(targets) => targets.length > 0 && put(turnDeed({ ...turn, targets }))} />
-        </Field>
+        </FieldRow>
       )}
       {turn?.kind === 'turn_temperature' && (
-        <Field k="Turning right" hint="A button steps as far as each lamp can go: it knows no other limits.">
+        <FieldRow label="Turning right" hint="A button steps as far as each lamp can go: it knows no other limits.">
           <Select label="Turning right" value={turn.warms ? 'warmer' : 'cooler'} choices={TURN_WAYS} pick={(way) => put(turnDeed({ ...turn, warms: way === 'warmer' }))} />
-        </Field>
+        </FieldRow>
       )}
     </>
   )
@@ -629,9 +629,9 @@ function PressForm({ gesture, draft, hint, change, lights }: Omit<AloneProps, 'r
   }
   return (
     <>
-      <Field k="Action" hint={hint}>
+      <FieldRow label="Action" hint={hint}>
         <Select label="Action" value={asList ? 'commands' : deedChoice(draft.deed)} choices={deedChoicesFor(gesture)} pick={choose} />
-      </Field>
+      </FieldRow>
       {draft.deed && <DeedForm gesture={gesture} deed={draft.deed} asList={asList} change={put} lights={lights} />}
     </>
   )
@@ -645,9 +645,9 @@ function AloneForm({ gesture, draft, row, change, lights }: AloneProps) {
   const limited = draft.same && draft.action?.kind === 'turn_temperature'
   return (
     <>
-      <Field k="Same as with the controller" hint={hint}>
+      <FieldRow label="Same as with the controller" hint={hint}>
         <Switch label="Same as with the controller" on={draft.same} onToggle={() => change({ ...draft, same: !draft.same })} />
-      </Field>
+      </FieldRow>
       {draft.same ? (
         <div class="empty">
           {aloneSentence(draft, row, lights.names)}
@@ -858,11 +858,11 @@ export function KeyEditor({
       {(alone || itself) && !silent && draft.deed && problem === null && !followsOnceSaved(draft, row) && <SentFrames deed={draft.deed} group={group} />}
       {itself?.last && <LastCommandHint short={place.short} />}
       {!alone && ownPart && (
-        <Field k="Without the controller" hint={aloneHint(draft, lights)}>
+        <FieldRow label="Without the controller" hint={aloneHint(draft, lights)}>
           <button class="btn sm ghost" onClick={() => showAlone(true)}>
             {aloneText(draft, row, lights.names)}
           </button>
-        </Field>
+        </FieldRow>
       )}
       <SaveFoot busy={busy} unsaved={unsaved} closed={locked || (!unsaved && debt === null) || problem !== null} discard={done} save={() => void save()}>
         {!alone && !unsaved && row?.action && row.room === null && row.master === null && <RuleTurn place={place} row={row} busy={busy || locked} run={run} />}

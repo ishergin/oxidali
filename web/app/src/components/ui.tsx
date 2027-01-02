@@ -344,9 +344,9 @@ export function AttrRow({
       <span class="k">{k}</span>
       <span class={plain ? 'v plain' : 'v'}>
         {v}
-        <span class="unit" />
+        {!controls && <span class="unit" />}
       </span>
-      <span />
+      {!controls && <span />}
     </div>
   )
 }
@@ -518,21 +518,23 @@ export function CctSlider({
 export function FieldRow({
   label,
   hint,
+  title,
   stacked,
   children,
 }: {
   label: string
-  hint?: preact.ComponentChildren
+  hint?: ComponentChildren
+  title?: string
   stacked?: boolean
-  children: preact.ComponentChildren
+  children: ComponentChildren
 }) {
   return (
-    <div class={stacked ? 'fieldrow stacked' : 'fieldrow'}>
-      <div class="fl">
-        <label>{label}</label>
-        {hint ? <p class="hint">{hint}</p> : null}
+    <div class={stacked ? 'attr below bare' : 'attr controls'}>
+      <div class="k" title={title}>
+        {label}
+        {hint && <div class="rowhint">{hint}</div>}
       </div>
-      <div class="fc">{children}</div>
+      <div class="v">{children}</div>
     </div>
   )
 }

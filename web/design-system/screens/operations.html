@@ -88,7 +88,7 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 .op .age { font-size: 11px; color: var(--text-faint); }
 
 .bar { height: 4px; border-radius: 2px; background: var(--raised); margin-top: 10px; overflow: hidden; }
-.bar .fill { height: 100%; width: 54%; background: var(--info); border-radius: 2px; }
+.bar .fill { height: 100%; background: var(--info); border-radius: 2px; }
 .bar.indet .fill { width: 30%; animation: slide 1.4s ease-in-out infinite; }
 @keyframes slide { 0% { transform: translateX(-100%);} 100% { transform: translateX(340%);} }
 
@@ -109,16 +109,21 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 .bucket.fail .n { color: var(--err); }
 
 /* Outcome table */
-.otable { width: 100%; border-collapse: collapse; }
-.otable th { text-align: left; padding: 8px 16px; font-size: 11px; text-transform: uppercase; letter-spacing: .07em;
-  color: var(--text-muted); font-weight: 600; border-bottom: 1px solid var(--border); background: var(--raised); }
-.otable td { padding: 7px 16px; border-bottom: 1px solid rgba(42,51,64,.5); font-size: 13px; }
-.otable tr:last-child td { border-bottom: none; }
-.otable .mono { font-family: var(--mono); font-size: 12px; }
-.otable .act-add { color: var(--ok); font-family: var(--mono); font-size: 12px; }
-.otable .act-rm  { color: var(--warn); font-family: var(--mono); font-size: 12px; }
-.otable .reason { font-family: var(--mono); font-size: 11px; color: var(--text-faint); }
-.otable .reason.skip { color: var(--text-muted); }
+.table-wrap { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+  overflow: auto; scrollbar-color: var(--border-strong) transparent; scrollbar-width: thin; }
+.table-wrap table { border-collapse: collapse; width: 100%; }
+.table-wrap thead th { text-align: left; padding: 9px 12px; background: var(--raised); border-bottom: 1px solid var(--border);
+  font-size: 11px; text-transform: uppercase; letter-spacing: .07em; color: var(--text-muted); font-weight: 600; white-space: nowrap; }
+.table-wrap tbody td { padding: 8px 12px; border-bottom: 1px solid var(--border-soft); vertical-align: middle; white-space: nowrap; font-size: 13px; }
+.table-wrap tbody:last-child tr:last-child > * { border-bottom: 0; }
+.table-wrap tbody tr:hover td { background: var(--hover); }
+.card > .table-wrap { border: 0; border-radius: 0; background: none; }
+.card > .table-wrap tr > :where(:first-child) { padding-left: 14px; }
+.card > .table-wrap tr > :where(:last-child) { padding-right: 14px; }
+.table-wrap .act-add { color: var(--ok); font-family: var(--mono); font-size: 12px; }
+.table-wrap .act-rm  { color: var(--warn); font-family: var(--mono); font-size: 12px; }
+.table-wrap .reason { font-family: var(--mono); font-size: 11px; color: var(--text-faint); }
+.table-wrap .reason.skip { color: var(--text-muted); }
 
 .footnote { padding: 10px 16px; font-size: 11px; color: var(--text-faint); border-top: 1px solid var(--border); }
 .footnote b { color: var(--text-muted); font-weight: 550; }
@@ -203,20 +208,22 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
         <div class="bucket fail"><span class="n">0</span><span class="l">failed</span></div>
       </div>
 
-      <table class="otable">
-        <thead>
-          <tr><th>VL</th><th>Group</th><th>Action</th><th>SA</th><th>Reason</th></tr>
-        </thead>
-        <tbody>
-          <tr><td class="mono">VL 00</td><td class="mono">G1</td><td class="act-add">add</td><td class="mono">SA 05</td><td class="reason">—</td></tr>
-          <tr><td class="mono">VL 01</td><td class="mono">G1</td><td class="act-rm">remove</td><td class="mono">SA 05</td><td class="reason">—</td></tr>
-          <tr><td class="mono">VL 03</td><td class="mono">G0</td><td class="act-add">add</td><td class="mono">SA 01</td><td class="reason">—</td></tr>
-          <tr><td class="mono">VL 04</td><td class="mono">G6</td><td class="act-add">add</td><td class="mono">SA 08</td><td class="reason">—</td></tr>
-          <tr><td class="mono">VL 07</td><td class="mono">G3</td><td class="act-add">add</td><td class="mono">SA 12</td><td class="reason">—</td></tr>
-          <tr><td class="mono">VL 20</td><td class="mono">G4</td><td class="act-add">add</td><td class="mono">—</td><td class="reason skip">skipped · unbound</td></tr>
-          <tr><td class="mono">VL 21</td><td class="mono">G4</td><td class="act-add">add</td><td class="mono">—</td><td class="reason skip">skipped · unbound</td></tr>
-        </tbody>
-      </table>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>VL</th><th>Group</th><th>Action</th><th>SA</th><th>Reason</th></tr>
+          </thead>
+          <tbody>
+            <tr><td class="mono">VL 00</td><td class="mono">G1</td><td class="act-add">add</td><td class="mono">SA 05</td><td class="reason">—</td></tr>
+            <tr><td class="mono">VL 01</td><td class="mono">G1</td><td class="act-rm">remove</td><td class="mono">SA 05</td><td class="reason">—</td></tr>
+            <tr><td class="mono">VL 03</td><td class="mono">G0</td><td class="act-add">add</td><td class="mono">SA 01</td><td class="reason">—</td></tr>
+            <tr><td class="mono">VL 04</td><td class="mono">G6</td><td class="act-add">add</td><td class="mono">SA 08</td><td class="reason">—</td></tr>
+            <tr><td class="mono">VL 07</td><td class="mono">G3</td><td class="act-add">add</td><td class="mono">SA 12</td><td class="reason">—</td></tr>
+            <tr><td class="mono">VL 20</td><td class="mono">G4</td><td class="act-add">add</td><td class="mono">—</td><td class="reason skip">skipped · unbound</td></tr>
+            <tr><td class="mono">VL 21</td><td class="mono">G4</td><td class="act-add">add</td><td class="mono">—</td><td class="reason skip">skipped · unbound</td></tr>
+          </tbody>
+        </table>
+      </div>
 
       <div class="footnote">
         Showing 7 of 16 outcome rows. <b>TTL:</b> finished operations are evicted from the tracker
@@ -237,16 +244,18 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
         <div class="bucket fail"><span class="n">0</span><span class="l">failed</span></div>
       </div>
 
-      <table class="otable">
-        <thead>
-          <tr><th>VL</th><th>Group</th><th>Action</th><th>SA</th><th>Reason</th></tr>
-        </thead>
-        <tbody>
-          <tr><td class="mono">—</td><td class="mono">—</td><td class="mono">—</td><td class="mono">SA 00</td><td class="reason">—</td></tr>
-          <tr><td class="mono">—</td><td class="mono">—</td><td class="mono">—</td><td class="mono">SA 02</td><td class="reason">—</td></tr>
-          <tr><td class="mono">—</td><td class="mono">—</td><td class="mono">—</td><td class="mono">SA 01</td><td class="reason skip">skipped · policy_exception</td></tr>
-        </tbody>
-      </table>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>VL</th><th>Group</th><th>Action</th><th>SA</th><th>Reason</th></tr>
+          </thead>
+          <tbody>
+            <tr><td class="mono">—</td><td class="mono">—</td><td class="mono">—</td><td class="mono">SA 00</td><td class="reason">—</td></tr>
+            <tr><td class="mono">—</td><td class="mono">—</td><td class="mono">—</td><td class="mono">SA 02</td><td class="reason">—</td></tr>
+            <tr><td class="mono">—</td><td class="mono">—</td><td class="mono">—</td><td class="mono">SA 01</td><td class="reason skip">skipped · policy_exception</td></tr>
+          </tbody>
+        </table>
+      </div>
 
       <div class="footnote">
         A policy writes the gear itself, so its rows name devices by short address and leave

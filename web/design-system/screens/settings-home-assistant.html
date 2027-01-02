@@ -76,13 +76,21 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 
 /* Settings row: label + description on the left, one control on the right.
    Every field on this screen is exactly one of these or the groups grid. */
-.srow { display: flex; align-items: flex-start; gap: 14px; padding: 10px 0; }
-.srow + .srow { border-top: 1px solid rgba(42,51,64,.5); }
-.srow .lbl { flex: 1; }
-.srow .lbl .n { font-size: 13px; color: var(--text); font-weight: 500; }
-.srow .lbl .d { font-size: 11.5px; color: var(--text-faint); margin-top: 2px; }
-.srow .lbl .d.warn { color: var(--warn); }
-.srow .ctl { flex: none; padding-top: 1px; }
+.rowhint { display: block; font-size: 11px; font-weight: 400; color: var(--text-muted); }
+.attr { display: grid; grid-template-columns: 1fr 116px 104px; column-gap: 12px; row-gap: 3px;
+  align-items: center; padding: 8px 14px; border-bottom: 1px solid var(--border); }
+.attr:last-child { border-bottom: none; }
+.attr .k { color: var(--text-muted); font-size: 13px; }
+.attr .v { font-family: var(--mono); font-size: 13px;
+  display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
+.attr .v .unit { color: var(--text-faint); font-size: 11px; width: 20px; text-align: left; flex: none; }
+.attr.controls { grid-template-columns: minmax(84px, 1fr) minmax(0, auto); }
+.attr.controls .v, .attr.below.bare .v { flex-wrap: wrap; min-width: 0; padding-right: 0; font-family: var(--font); }
+.attr.controls .v .unit, .attr.below.bare .v .unit { width: auto; }
+.attr .v .picks { justify-content: flex-end; }
+.attr .v .mono { font-size: inherit; }
+.attr .v > a:not([class]) { color: inherit; text-decoration: underline; }
+.attr .k .rowhint { max-width: 62ch; }
 
 .switch { position: relative; display: inline-block; box-sizing: content-box; width: 32px; height: 18px; padding: 0; border-radius: 999px;
   background: var(--raised); border: 1px solid var(--border-strong); vertical-align: middle; cursor: pointer; flex-shrink: 0; }
@@ -140,7 +148,7 @@ input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: c
    lamp state and levels, and a green "connected" competing with a lamp's level
    is a design bug, not a highlight. */
 .addr { font-family: var(--mono); font-size: 11px; color: var(--text-faint); margin-top: 4px; text-align: right; }
-.d a { color: var(--info); text-decoration: none; font-weight: 600; }
+.hint a, .rowhint a { color: inherit; }
 .ro { opacity: .6; pointer-events: none; }
 .ro a { pointer-events: auto; }
 .note { font-size: 11.5px; color: var(--text-faint); margin: 8px 0 0; line-height: 1.5; }
@@ -149,6 +157,7 @@ input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: c
    lamps, the group popover and Input device detail; the cluster chip names
    the cluster device so the operator sees where the entities land. */
 .spacer { flex: 1; }
+.rowhint.warn { color: var(--warn); }
 </style>
 </head>
 <body>
@@ -163,56 +172,50 @@ input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: c
 
   <div class="card">
     <header><h2>Integration</h2></header>
-    <div class="body">
-      <div class="srow">
-        <div class="lbl">
-          <div class="n">Enabled</div>
-          <div class="d">Off by default. No entity reaches Home Assistant until a broker answers.</div>
-        </div>
-        <div class="ctl"><button class="switch" role="switch" aria-checked="false" aria-label="Enabled"><span class="knob"></span></button></div>
+    <div class="attr controls">
+      <div class="k">
+        Enabled
+        <div class="rowhint">Off by default. No entity reaches Home Assistant until a broker answers.</div>
       </div>
-      <div class="srow">
-        <div class="lbl"><div class="n">Connection</div></div>
-        <div class="ctl"><span class="chip muted"><span class="dot"></span>no broker</span></div>
-      </div>
+      <div class="v"><button class="switch" role="switch" aria-checked="false" aria-label="Enabled"><span class="knob"></span></button></div>
+    </div>
+    <div class="attr controls">
+      <div class="k">Connection</div>
+      <div class="v"><span class="chip muted"><span class="dot"></span>no broker</span></div>
     </div>
   </div>
 
   <div class="card">
     <header><h2>Cluster</h2></header>
-    <div class="body">
-      <div class="srow">
-        <div class="lbl">
-          <div class="n">Publish the cluster’s channels and scenes</div>
-          <div class="d">The cluster is off on this node. Turn it on first under <a href="#">Settings › Cluster</a>.</div>
-        </div>
-        <div class="ctl"><button class="switch" role="switch" aria-checked="false" aria-label="Publish the cluster’s channels and scenes" disabled><span class="knob"></span></button></div>
+    <div class="attr controls">
+      <div class="k">
+        Publish the cluster’s channels and scenes
+        <div class="rowhint">The cluster is off on this node. Turn it on first under <a href="#">Settings › Cluster</a>.</div>
       </div>
-      <div class="srow">
-        <div class="lbl">
-          <div class="n">Device for new entities</div>
-          <div class="d">No cluster device: the cluster is off or unnamed on this node. Turn it on and name it under <a href="#">Settings › Cluster</a>.</div>
-        </div>
-        <div class="ctl"><span class="picks" title="No cluster device: the cluster is off or unnamed on this node."><button class="selchip on" aria-pressed="true" disabled>Controller</button><button class="selchip" aria-pressed="false" disabled>Cluster</button></span></div>
+      <div class="v"><button class="switch" role="switch" aria-checked="false" aria-label="Publish the cluster’s channels and scenes" disabled><span class="knob"></span></button></div>
+    </div>
+    <div class="attr controls">
+      <div class="k">
+        Device for new entities
+        <div class="rowhint">No cluster device: the cluster is off or unnamed on this node. Turn it on and name it under <a href="#">Settings › Cluster</a>.</div>
       </div>
-      <div class="srow">
-        <div class="lbl">
-          <div class="n">Scene select device</div>
-          <div class="d">No cluster device: the cluster is off or unnamed on this node. Turn it on and name it under <a href="#">Settings › Cluster</a>.</div>
-        </div>
-        <div class="ctl"><span class="picks" title="No cluster device: the cluster is off or unnamed on this node."><button class="selchip on" aria-pressed="true" disabled>Controller</button><button class="selchip" aria-pressed="false" disabled>Cluster</button></span></div>
+      <div class="v"><span class="picks" title="No cluster device: the cluster is off or unnamed on this node."><button class="selchip on" aria-pressed="true" disabled>Controller</button><button class="selchip" aria-pressed="false" disabled>Cluster</button></span></div>
+    </div>
+    <div class="attr controls">
+      <div class="k">
+        Scene select device
+        <div class="rowhint">No cluster device: the cluster is off or unnamed on this node. Turn it on and name it under <a href="#">Settings › Cluster</a>.</div>
       </div>
+      <div class="v"><span class="picks" title="No cluster device: the cluster is off or unnamed on this node."><button class="selchip on" aria-pressed="true" disabled>Controller</button><button class="selchip" aria-pressed="false" disabled>Cluster</button></span></div>
     </div>
   </div>
 
   <div class="card" style="opacity:.5">
     <header><h2>Broker</h2></header>
-    <div class="body">
-      <div class="srow"><div class="lbl"><div class="n">Host</div></div>
-        <div class="ctl"><span class="unit">not set</span></div></div>
-      <div class="srow"><div class="lbl"><div class="n">Port</div></div>
-        <div class="ctl"><span class="unit">1883</span></div></div>
-    </div>
+    <div class="attr controls"><div class="k">Host</div>
+      <div class="v"><span class="unit">not set</span></div></div>
+    <div class="attr controls"><div class="k">Port</div>
+      <div class="v"><span class="unit">1883</span></div></div>
   </div>
 
 </div>
@@ -227,118 +230,108 @@ input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: c
 
   <div class="card">
     <header><h2>Integration</h2></header>
-    <div class="body">
-      <div class="srow">
-        <div class="lbl">
-          <div class="n">Enabled</div>
-          <div class="d">Off by default. No entity reaches Home Assistant until a broker answers.</div>
-        </div>
-        <div class="ctl"><button class="switch on" role="switch" aria-checked="true" aria-label="Enabled"><span class="knob"></span></button></div>
+    <div class="attr controls">
+      <div class="k">
+        Enabled
+        <div class="rowhint">Off by default. No entity reaches Home Assistant until a broker answers.</div>
       </div>
-      <div class="srow">
-        <div class="lbl">
-          <div class="n">Connection</div>
-          <div class="d">Asked for, and whether it happened — a broker refusing every topic still reads as “enabled”.</div>
-        </div>
-        <div class="ctl">
-          <span class="chip ok"><span class="dot"></span>connected</span>
-          <div class="addr">mqtt://mqtt.example.org:1883</div>
-        </div>
+      <div class="v"><button class="switch on" role="switch" aria-checked="true" aria-label="Enabled"><span class="knob"></span></button></div>
+    </div>
+    <div class="attr controls">
+      <div class="k">
+        Connection
+        <div class="rowhint">Asked for, and whether it happened — a broker refusing every topic still reads as “enabled”.</div>
+      </div>
+      <div class="v">
+        <span class="chip ok"><span class="dot"></span>connected</span>
+        <div class="addr">mqtt://mqtt.example.org:1883</div>
       </div>
     </div>
   </div>
 
   <div class="card">
     <header><h2>Cluster</h2></header>
-    <div class="body">
-      <div class="srow">
-        <div class="lbl">
-          <div class="n">Publish the cluster’s channels and scenes</div>
-          <div class="d">The live node with the lowest number that has this on publishes them as one device named “DALI cluster” and the cluster’s name. Every node keeps publishing its own lamps, groups, scenes and inputs.</div>
-        </div>
-        <div class="ctl"><button class="switch on" role="switch" aria-checked="true" aria-label="Publish the cluster’s channels and scenes"><span class="knob"></span></button></div>
+    <div class="attr controls">
+      <div class="k">
+        Publish the cluster’s channels and scenes
+        <div class="rowhint">The live node with the lowest number that has this on publishes them as one device named “DALI cluster” and the cluster’s name. Every node keeps publishing its own lamps, groups, scenes and inputs.</div>
       </div>
-      <div class="srow">
-        <div class="lbl"><div class="n">Publisher</div></div>
-        <div class="ctl"><span class="chip muted"><span class="dot"></span>Node 0</span></div>
+      <div class="v"><button class="switch on" role="switch" aria-checked="true" aria-label="Publish the cluster’s channels and scenes"><span class="knob"></span></button></div>
+    </div>
+    <div class="attr controls">
+      <div class="k">Publisher</div>
+      <div class="v"><span class="chip muted"><span class="dot"></span>Node 0</span></div>
+    </div>
+    <div class="attr controls">
+      <div class="k">
+        Device for new entities
+        <div class="rowhint">Where Home Assistant shows a lamp, group or input device when it is created. Changing it moves nothing that exists; each one has its own choice on its screen.</div>
       </div>
-      <div class="srow">
-        <div class="lbl">
-          <div class="n">Device for new entities</div>
-          <div class="d">Where Home Assistant shows a lamp, group or input device when it is created. Changing it moves nothing that exists; each one has its own choice on its screen.</div>
-        </div>
-        <div class="ctl"><span class="picks"><button class="selchip" aria-pressed="false">Controller</button><button class="selchip on" aria-pressed="true">Cluster “hall”</button></span></div>
+      <div class="v"><span class="picks"><button class="selchip" aria-pressed="false">Controller</button><button class="selchip on" aria-pressed="true">Cluster “hall”</button></span></div>
+    </div>
+    <div class="attr controls">
+      <div class="k">
+        Scene select device
+        <div class="rowhint">Where Home Assistant shows the adapter’s scene select.</div>
       </div>
-      <div class="srow">
-        <div class="lbl">
-          <div class="n">Scene select device</div>
-          <div class="d">Where Home Assistant shows the adapter’s scene select.</div>
-        </div>
-        <div class="ctl"><span class="picks"><button class="selchip on" aria-pressed="true">Controller</button><button class="selchip" aria-pressed="false">Cluster “hall”</button></span></div>
-      </div>
+      <div class="v"><span class="picks"><button class="selchip on" aria-pressed="true">Controller</button><button class="selchip" aria-pressed="false">Cluster “hall”</button></span></div>
     </div>
   </div>
 
   <div class="card">
     <header><h2>Broker</h2></header>
-    <div class="body">
-      <div class="srow"><div class="lbl"><div class="n">Host</div></div>
-        <div class="ctl"><input class="txt code" value="mqtt.example.org"></div></div>
-      <div class="srow"><div class="lbl"><div class="n">Port</div></div>
-        <div class="ctl"><div class="numrow"><input class="num wide" value="1883"></div></div></div>
-      <div class="srow"><div class="lbl"><div class="n">Username</div></div>
-        <div class="ctl"><input class="txt code" value="ha-user"></div></div>
-      <div class="srow">
-        <div class="lbl">
-          <div class="n">Password</div>
-          <div class="d">Stored, and never returned. Leave blank to keep it.</div>
-        </div>
-        <div class="ctl"><input class="txt code" type="password" placeholder="unchanged"></div>
+    <div class="attr controls"><div class="k">Host</div>
+      <div class="v"><input class="txt code" value="mqtt.example.org"></div></div>
+    <div class="attr controls"><div class="k">Port</div>
+      <div class="v"><div class="numrow"><input class="num wide" value="1883"></div></div></div>
+    <div class="attr controls"><div class="k">Username</div>
+      <div class="v"><input class="txt code" value="ha-user"></div></div>
+    <div class="attr controls">
+      <div class="k">
+        Password
+        <div class="rowhint">Stored, and never returned. Leave blank to keep it.</div>
       </div>
+      <div class="v"><input class="txt code" type="password" placeholder="unchanged"></div>
     </div>
   </div>
 
   <div class="card">
     <header><h2>Topics and identity</h2></header>
-    <div class="body">
-      <div class="srow"><div class="lbl"><div class="n">Discovery prefix</div></div>
-        <div class="ctl"><input class="txt code" value="homeassistant"></div></div>
-      <div class="srow"><div class="lbl"><div class="n">State prefix</div></div>
-        <div class="ctl"><input class="txt code" value="dali"></div></div>
-      <div class="srow">
-        <div class="lbl">
-          <div class="n">Controller ID</div>
-          <div class="d warn">Roots every entity's identity. Changing it after publishing orphans every entity in Home Assistant.</div>
-        </div>
-        <div class="ctl">
-          <input class="txt code" aria-invalid="true" value="my controller">
-          <span class="fielderr">letters, digits, - and _ only</span>
-        </div>
+    <div class="attr controls"><div class="k">Discovery prefix</div>
+      <div class="v"><input class="txt code" value="homeassistant"></div></div>
+    <div class="attr controls"><div class="k">State prefix</div>
+      <div class="v"><input class="txt code" value="dali"></div></div>
+    <div class="attr controls">
+      <div class="k">
+        Controller ID
+        <div class="rowhint warn">Roots every entity's identity. Changing it after publishing orphans every entity in Home Assistant.</div>
+      </div>
+      <div class="v">
+        <input class="txt code" aria-invalid="true" value="my controller">
+        <span class="fielderr">letters, digits, - and _ only</span>
       </div>
     </div>
   </div>
 
   <div class="card">
     <header><h2>Publishing</h2></header>
-    <div class="body">
-      <div class="srow">
-        <div class="lbl"><div class="n">QoS</div>
-          <div class="d">At-most-once or at-least-once. Exactly-once has no place on a bridge that republishes on every commit.</div></div>
-        <div class="ctl"><span class="picks" role="group" aria-label="QoS"><button class="selchip" aria-pressed="false">0</button><button class="selchip on" aria-pressed="true">1</button></span></div>
+    <div class="attr controls">
+      <div class="k">QoS
+        <div class="rowhint">At-most-once or at-least-once. Exactly-once has no place on a bridge that republishes on every commit.</div></div>
+      <div class="v"><span class="picks" role="group" aria-label="QoS"><button class="selchip" aria-pressed="false">0</button><button class="selchip on" aria-pressed="true">1</button></span></div>
+    </div>
+    <div class="attr controls"><div class="k">Retain state</div>
+      <div class="v"><button class="switch on" role="switch" aria-checked="true" aria-label="Retain state"><span class="knob"></span></button></div></div>
+    <div class="attr controls">
+      <div class="k">Retain discovery
+        <div class="rowhint">Entities survive a Home Assistant restart without waiting for a republish.</div></div>
+      <div class="v"><button class="switch on" role="switch" aria-checked="true" aria-label="Retain discovery"><span class="knob"></span></button></div></div>
+    <div class="attr controls">
+      <div class="k">
+        Discovery
+        <div class="rowhint">Announces every exposed entity and retracts every one that is not — the controller paces the run and reports it as an operation.</div>
       </div>
-      <div class="srow"><div class="lbl"><div class="n">Retain state</div></div>
-        <div class="ctl"><button class="switch on" role="switch" aria-checked="true" aria-label="Retain state"><span class="knob"></span></button></div></div>
-      <div class="srow">
-        <div class="lbl"><div class="n">Retain discovery</div>
-          <div class="d">Entities survive a Home Assistant restart without waiting for a republish.</div></div>
-        <div class="ctl"><button class="switch on" role="switch" aria-checked="true" aria-label="Retain discovery"><span class="knob"></span></button></div></div>
-      <div class="srow">
-        <div class="lbl">
-          <div class="n">Discovery</div>
-          <div class="d">Announces every exposed entity and retracts every one that is not — the controller paces the run and reports it as an operation.</div>
-        </div>
-        <div class="ctl"><button class="btn">Republish</button></div>
-      </div>
+      <div class="v"><button class="btn">Republish</button></div>
     </div>
   </div>
 
@@ -352,30 +345,28 @@ input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: c
 
   <div class="card">
     <header><h2>Cluster</h2></header>
-    <div class="body">
-      <div class="srow">
-        <div class="lbl">
-          <div class="n">Publish the cluster’s channels and scenes</div>
-          <div class="d">The live node with the lowest number that has this on publishes them as one device named “DALI cluster” and the cluster’s name. Every node keeps publishing its own lamps, groups, scenes and inputs.</div>
-        </div>
-        <div class="ctl"><button class="switch on" role="switch" aria-checked="true" aria-label="Publish the cluster’s channels and scenes"><span class="knob"></span></button></div>
+    <div class="attr controls">
+      <div class="k">
+        Publish the cluster’s channels and scenes
+        <div class="rowhint">The live node with the lowest number that has this on publishes them as one device named “DALI cluster” and the cluster’s name. Every node keeps publishing its own lamps, groups, scenes and inputs.</div>
       </div>
-      <div class="srow">
-        <div class="lbl"><div class="n">Publisher</div><div class="d">publishing — this node publishes the cluster’s channels and scenes</div></div>
-        <div class="ctl"><span class="chip ok"><span class="dot"></span>This controller</span></div>
-      </div>
-      <div class="srow">
-        <div class="lbl"><div class="n">Publisher</div><div class="d">another_node_publishes — node 0 publishes them, whether or not this node has the switch on</div></div>
-        <div class="ctl"><span class="chip muted"><span class="dot"></span>Node 0</span></div>
-      </div>
-      <div class="srow">
-        <div class="lbl"><div class="n">Publisher</div><div class="d">pending — just started, or a live neighbour’s switch not heard yet</div></div>
-        <div class="ctl"><span class="chip muted"><span class="dot"></span>Waiting to hear the cluster</span></div>
-      </div>
-      <div class="srow">
-        <div class="lbl"><div class="n">Publisher</div><div class="d">off — no live node has the switch on, or the one that had fell silent</div></div>
-        <div class="ctl"><span class="chip muted"><span class="dot"></span>Nobody</span></div>
-      </div>
+      <div class="v"><button class="switch on" role="switch" aria-checked="true" aria-label="Publish the cluster’s channels and scenes"><span class="knob"></span></button></div>
+    </div>
+    <div class="attr controls">
+      <div class="k">Publisher<div class="rowhint">publishing — this node publishes the cluster’s channels and scenes</div></div>
+      <div class="v"><span class="chip ok"><span class="dot"></span>This controller</span></div>
+    </div>
+    <div class="attr controls">
+      <div class="k">Publisher<div class="rowhint">another_node_publishes — node 0 publishes them, whether or not this node has the switch on</div></div>
+      <div class="v"><span class="chip muted"><span class="dot"></span>Node 0</span></div>
+    </div>
+    <div class="attr controls">
+      <div class="k">Publisher<div class="rowhint">pending — just started, or a live neighbour’s switch not heard yet</div></div>
+      <div class="v"><span class="chip muted"><span class="dot"></span>Waiting to hear the cluster</span></div>
+    </div>
+    <div class="attr controls">
+      <div class="k">Publisher<div class="rowhint">off — no live node has the switch on, or the one that had fell silent</div></div>
+      <div class="v"><span class="chip muted"><span class="dot"></span>Nobody</span></div>
     </div>
   </div>
   <p class="note">One <b>Publisher</b> row is shown at a time; the four above are its states. It follows the cluster status as it arrives, without a reload, and is absent while this node hears no cluster: the cluster is off here, or the node has no address, no port or a taken number. When the publisher falls silent, the next live node with the switch on publishes the same entities and this row names it. The switch is disabled, with the reason as its description, while the cluster is off on this node; an unsaved turn of it leaves the draft when the cluster goes off.</p>
@@ -391,23 +382,19 @@ input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: c
   <div class="ro">
     <div class="card">
       <header><h2>Integration</h2></header>
-      <div class="body">
-        <div class="srow"><div class="lbl"><div class="n">Enabled</div></div>
-          <div class="ctl"><button class="switch on" role="switch" aria-checked="true" aria-label="Enabled"><span class="knob"></span></button></div></div>
-      </div>
+      <div class="attr controls"><div class="k">Enabled</div>
+        <div class="v"><button class="switch on" role="switch" aria-checked="true" aria-label="Enabled"><span class="knob"></span></button></div></div>
     </div>
     <div class="card">
       <header><h2>Cluster</h2></header>
-      <div class="body">
-        <div class="srow"><div class="lbl"><div class="n">Publish the cluster’s channels and scenes</div><div class="d">The live node with the lowest number that has this on publishes them as one device named “DALI cluster” and the cluster’s name. Every node keeps publishing its own lamps, groups, scenes and inputs.</div></div>
-          <div class="ctl"><button class="switch on" role="switch" aria-checked="true" aria-label="Publish the cluster’s channels and scenes"><span class="knob"></span></button></div></div>
-        <div class="srow"><div class="lbl"><div class="n">Publisher</div></div>
-          <div class="ctl"><span class="chip muted"><span class="dot"></span>Node 0</span></div></div>
-        <div class="srow"><div class="lbl"><div class="n">Device for new entities</div></div>
-          <div class="ctl"><span class="picks"><button class="selchip on" aria-pressed="true" disabled>Controller</button><button class="selchip" aria-pressed="false" disabled>Cluster “hall”</button></span></div></div>
-        <div class="srow"><div class="lbl"><div class="n">Scene select device</div></div>
-          <div class="ctl"><span class="picks"><button class="selchip" aria-pressed="false" disabled>Controller</button><button class="selchip on" aria-pressed="true" disabled>Cluster “hall”</button></span></div></div>
-      </div>
+      <div class="attr controls"><div class="k">Publish the cluster’s channels and scenes<div class="rowhint">The live node with the lowest number that has this on publishes them as one device named “DALI cluster” and the cluster’s name. Every node keeps publishing its own lamps, groups, scenes and inputs.</div></div>
+        <div class="v"><button class="switch on" role="switch" aria-checked="true" aria-label="Publish the cluster’s channels and scenes"><span class="knob"></span></button></div></div>
+      <div class="attr controls"><div class="k">Publisher</div>
+        <div class="v"><span class="chip muted"><span class="dot"></span>Node 0</span></div></div>
+      <div class="attr controls"><div class="k">Device for new entities</div>
+        <div class="v"><span class="picks"><button class="selchip on" aria-pressed="true" disabled>Controller</button><button class="selchip" aria-pressed="false" disabled>Cluster “hall”</button></span></div></div>
+      <div class="attr controls"><div class="k">Scene select device</div>
+        <div class="v"><span class="picks"><button class="selchip" aria-pressed="false" disabled>Controller</button><button class="selchip on" aria-pressed="true" disabled>Cluster “hall”</button></span></div></div>
     </div>
   </div>
   <p class="note">Every field is shown as the active board sent it and takes no edit; Republish is disabled, links stay live. Save and Discard are not shown.</p>

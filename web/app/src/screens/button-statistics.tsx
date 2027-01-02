@@ -3,21 +3,20 @@ import type { ComponentChildren } from 'preact'
 import { api } from '../api/client'
 import type { ButtonStatistics, InputButton } from '../api/types'
 import { Notice } from '../components/notice'
-import { Card } from '../components/ui'
+import { Card, FieldRow } from '../components/ui'
 import { ADAPTER, uptime } from '../format'
 import { useLive } from '../hooks'
 import { ReadFoot, useButtonReading } from './button-reading'
 import { type CountGroup, countGroups, countText, countedMs, noCounters } from './button-statistics-view'
 import { BUTTON_TYPES } from './button-view'
-import { Row } from './input-rows'
 
 function CountCard({ group }: { group: CountGroup }) {
   return (
     <Card title={group.title}>
       {group.rows.map((row) => (
-        <Row key={row.name} controls k={row.name} hint={row.hint}>
+        <FieldRow key={row.name} label={row.name} hint={row.hint}>
           <span class="mono">{countText(row.value)}</span>
-        </Row>
+        </FieldRow>
       ))}
       {group.rows.map((row) => row.meaning && (
         <Notice key={row.name} tone="note">
@@ -35,9 +34,9 @@ function ReadingCard({ read, error, children }: { read: ButtonStatistics | null;
     <Card title="Reading">
       {absence !== null && <div class="empty">{absence}</div>}
       {counted !== null && (
-        <Row controls k="Counted for" hint="Since the button last started. A power cut longer than its own reserve starts every counter from zero.">
+        <FieldRow label="Counted for" hint="Since the button last started. A power cut longer than its own reserve starts every counter from zero.">
           <span class="mono">{uptime(counted)}</span>
-        </Row>
+        </FieldRow>
       )}
       {children}
     </Card>

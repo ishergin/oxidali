@@ -77,12 +77,20 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 .card > header :is(h2, h3) { margin: 0 auto 0 0; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--text-muted); font-weight: 600; }
 .card .body { padding: 14px 15px; }
 
-.srow { display: flex; align-items: flex-start; gap: 14px; padding: 10px 0; }
-.srow + .srow { border-top: 1px solid var(--border-soft); }
-.srow .lbl { flex: 1; }
-.srow .lbl .n { font-size: 13px; color: var(--text); font-weight: 500; }
-.srow .lbl .d { font-size: 11.5px; color: var(--text-faint); margin-top: 2px; }
-.srow .ctl { flex: none; padding-top: 1px; }
+.rowhint { display: block; font-size: 11px; font-weight: 400; color: var(--text-muted); }
+.attr { display: grid; grid-template-columns: 1fr 116px 104px; column-gap: 12px; row-gap: 3px;
+  align-items: center; padding: 8px 14px; border-bottom: 1px solid var(--border); }
+.attr:last-child { border-bottom: none; }
+.attr .k { color: var(--text-muted); font-size: 13px; }
+.attr .v { font-family: var(--mono); font-size: 13px;
+  display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
+.attr .v .unit { color: var(--text-faint); font-size: 11px; width: 20px; text-align: left; flex: none; }
+.attr.controls { grid-template-columns: minmax(84px, 1fr) minmax(0, auto); }
+.attr.controls .v, .attr.below.bare .v { flex-wrap: wrap; min-width: 0; padding-right: 0; font-family: var(--font); }
+.attr.controls .v .unit, .attr.below.bare .v .unit { width: auto; }
+.attr .v .mono { font-size: inherit; }
+.attr .v > a:not([class]) { color: inherit; text-decoration: underline; }
+.attr .k .rowhint { max-width: 62ch; }
 
 /* The running slot is an ADDRESS, not a name — mono, like every other address
    and hex value in this product. */
@@ -110,8 +118,9 @@ input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: c
 
 /* Progress is the whole screen while a write runs. The bar is NOT amber:
    amber is lamp state and levels only, and a firmware write is not a lamp. */
-.fw-prog { height: 6px; border-radius: 999px; background: var(--overlay); overflow: hidden; }
-.fw-prog i { display: block; height: 100%; background: var(--info); }
+.bar { height: 4px; border-radius: 2px; background: var(--raised); margin-top: 10px; overflow: hidden; }
+.bar .fill { height: 100%; background: var(--info); border-radius: 2px; }
+.card > .bar { margin: 0 14px 12px; }
 .fw-progline { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; margin-bottom: 8px; }
 .fw-progline .st { font-size: 13px; color: var(--text); font-weight: 500; }
 .fw-progline .pct { font-family: var(--mono); font-size: 12.5px; color: var(--info); }
@@ -131,19 +140,22 @@ input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: c
 .chip .dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex-shrink: 0; }
 .chip.ok { color: var(--ok); background: var(--ok-soft); }
 .chip.idle, .chip.stood-down { color: var(--text-muted); background: var(--raised); border-color: var(--border); }
-.chip::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
 .btn.ghost { background: transparent; border-color: var(--border); color: var(--text-muted); }
 .bfw-head { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; padding: 9px 14px; min-height: 42px; }
 .bfw-head .k { flex: 1 1 170px; color: var(--text-muted); font-size: 13px; }
-.rowhint { display: block; font-size: 11px; font-weight: 400; color: var(--text-muted); }
 .bfw-head .v { display: flex; flex-wrap: wrap; margin-left: auto; gap: 6px; }
-.wrap { overflow-x: auto; border-top: 1px solid var(--border); }
-table { border-collapse: collapse; width: 100%; }
-th { text-align: left; padding: 9px 14px; background: var(--raised); border-bottom: 1px solid var(--border);
-  font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .07em; color: var(--text-muted); }
-td { padding: 8px 14px; border-bottom: 1px solid var(--border-soft); height: 40px; font-size: 13px; white-space: nowrap; }
-tr:last-child td { border-bottom: 0; }
-td.mono { font-family: var(--mono); font-size: 12px; }
+.table-wrap { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+  overflow: auto; scrollbar-color: var(--border-strong) transparent; scrollbar-width: thin; }
+.table-wrap table { border-collapse: collapse; width: 100%; }
+.table-wrap thead th { text-align: left; padding: 9px 12px; background: var(--raised); border-bottom: 1px solid var(--border);
+  font-size: 11px; text-transform: uppercase; letter-spacing: .07em; color: var(--text-muted); font-weight: 600; white-space: nowrap; }
+.table-wrap tbody td { padding: 8px 12px; border-bottom: 1px solid var(--border-soft); vertical-align: middle; white-space: nowrap; font-size: 13px; }
+.table-wrap tbody:last-child tr:last-child > * { border-bottom: 0; }
+.table-wrap tbody tr:hover td { background: var(--hover); }
+.card > .table-wrap { border: 0; border-radius: 0; background: none; }
+.card > .table-wrap tr > :where(:first-child) { padding-left: 14px; }
+.card > .table-wrap tr > :where(:last-child) { padding-right: 14px; }
+.table-wrap { border-top: 1px solid var(--border); }
 .warnbar { margin: 0 0 14px; padding: 9px 12px; border-radius: var(--radius-sm);
   background: var(--warn-soft); border: 1px solid color-mix(in srgb, var(--warn) 28%, transparent);
   font-size: 12px; line-height: 1.5; color: var(--warn); max-width: 78ch; }
@@ -164,11 +176,9 @@ td.mono { font-family: var(--mono); font-size: 12px; }
 
   <div class="card">
     <header><h2>Running image</h2></header>
-    <div class="body">
-      <div class="srow">
-        <div class="lbl"><div class="n">Slot</div><div class="d">The partition running the current image.</div></div>
-        <div class="ctl"><span class="fw-slot">ota_0</span></div>
-      </div>
+    <div class="attr controls">
+      <div class="k">Slot<div class="rowhint">The partition running the current image.</div></div>
+      <div class="v"><span class="fw-slot">ota_0</span></div>
     </div>
   </div>
 
@@ -189,7 +199,7 @@ td.mono { font-family: var(--mono); font-size: 12px; }
       <span class="k">DB4B 1.1<span class="rowhint">56.0 KB, for board 4.1</span></span>
       <span class="v"><button class="btn ghost">Other file…</button><button class="btn primary">Update 2 buttons</button></span>
     </div>
-    <div class="wrap">
+    <div class="table-wrap">
       <table>
         <thead><tr><th></th><th>Name</th><th>SA</th><th>Version</th><th>State</th></tr></thead>
         <tbody>
@@ -216,7 +226,7 @@ td.mono { font-family: var(--mono); font-size: 12px; }
         <span class="spacer"></span>
         <span class="bytes">2 752 512 / 4 356 048 B</span>
       </div>
-      <div class="fw-prog"><i style="width:63%"></i></div>
+      <div class="bar" role="progressbar"><div class="fill" style="width:63%"></div></div>
       <div class="fw-hint">Background polling is held off until this finishes. The controller reboots on its own.</div>
     </div>
   </div>
@@ -246,7 +256,7 @@ td.mono { font-family: var(--mono); font-size: 12px; }
         <span class="spacer"></span>
         <span class="bytes">4 356 048 / 4 356 048 B</span>
       </div>
-      <div class="fw-prog"><i style="width:100%"></i></div>
+      <div class="bar" role="progressbar"><div class="fill" style="width:100%"></div></div>
       <div class="fw-hint">The controller drops off the network for a few seconds. This page comes back on its own.</div>
     </div>
   </div>
@@ -261,11 +271,9 @@ td.mono { font-family: var(--mono); font-size: 12px; }
 
   <div class="card">
     <header><h2>Running image</h2></header>
-    <div class="body">
-      <div class="srow">
-        <div class="lbl"><div class="n">Slot</div><div class="d">Booted from the image written a moment ago.</div></div>
-        <div class="ctl"><span class="fw-slot">ota_1</span></div>
-      </div>
+    <div class="attr controls">
+      <div class="k">Slot<div class="rowhint">Booted from the image written a moment ago.</div></div>
+      <div class="v"><span class="fw-slot">ota_1</span></div>
     </div>
   </div>
 </div>
@@ -298,18 +306,16 @@ td.mono { font-family: var(--mono); font-size: 12px; }
 
   <div class="card">
     <header><h2>Running image</h2></header>
-    <div class="body">
-      <div class="srow">
-        <div class="lbl"><div class="n">Slot</div></div>
-        <div class="ctl"><span class="fw-slot">factory</span></div>
+    <div class="attr controls">
+      <div class="k">Slot</div>
+      <div class="v"><span class="fw-slot">factory</span></div>
+    </div>
+    <div class="attr controls">
+      <div class="k">
+        Network update
+        <div class="rowhint">This controller has no inactive slot available for a network update.</div>
       </div>
-      <div class="srow">
-        <div class="lbl">
-          <div class="n">Network update</div>
-          <div class="d">This controller has no inactive slot available for a network update.</div>
-        </div>
-        <div class="ctl"><span class="fw-unavail">unavailable</span></div>
-      </div>
+      <div class="v"><span class="fw-unavail">unavailable</span></div>
     </div>
   </div>
 </div>

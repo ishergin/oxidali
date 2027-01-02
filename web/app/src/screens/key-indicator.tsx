@@ -6,14 +6,13 @@ import type { KeyIndicator, KeyIndicatorBody, KeyRow } from '../api/types'
 import { Notice } from '../components/notice'
 import { Chips } from '../components/chips'
 import { Select } from '../components/select'
-import { Card } from '../components/ui'
+import { Card, FieldRow } from '../components/ui'
 import { ADAPTER } from '../format'
 import { RECONCILE_MS, usePoll } from '../hooks'
 import { mutateBusy } from '../toast'
 import { LampName } from './button-keys'
 import { nodesTakingPart } from './cluster-records'
 import { stored } from './key-editor'
-import { Field } from './key-fields'
 import {
   EVERY_LAMP,
   INDICATOR_GESTURES,
@@ -68,11 +67,11 @@ function LitWhileOn({ row, lights }: { row: KeyRow | undefined; lights: Lights }
   if (lamps.length === 0) return <Lost>This gesture has no lamps any more, so the indicator stays dark.</Lost>
   return (
     <>
-      <Field k="Lit while on" hint={lightHint(row)}>
+      <FieldRow label="Lit while on" hint={lightHint(row)}>
         {lamps.map((lamp) =>
           lamp === EVERY_LAMP ? <span key={lamp}>all lamps</span> : <LampName key={JSON.stringify(lamp)} target={lamp} lights={lights} />,
         )}
-      </Field>
+      </FieldRow>
       {channel !== null && <SilentNodes channel={channel} />}
     </>
   )
@@ -80,14 +79,14 @@ function LitWhileOn({ row, lights }: { row: KeyRow | undefined; lights: Lights }
 
 function SharedThrough({ channel, lights, pick }: { channel: number | undefined; lights: Lights; pick: (channel: number | undefined) => void }) {
   return (
-    <Field k="Shared through" hint={channel === undefined ? NOT_SHARED : SHARED}>
+    <FieldRow label="Shared through" hint={channel === undefined ? NOT_SHARED : SHARED}>
       <Select
         label="Shared through"
         value={channel === undefined ? ONLY_THIS_KEY : String(channel)}
         choices={shareChoices(lights.switches, channel)}
         pick={(choice) => pick(choice === ONLY_THIS_KEY ? undefined : Number(choice))}
       />
-    </Field>
+    </FieldRow>
   )
 }
 
@@ -146,7 +145,7 @@ export function IndicatorCard({
       }
     >
       <fieldset disabled={busy || locked || !fitted}>
-        <Field k="Shows" hint="One LED for the whole key.">
+        <FieldRow label="Shows" hint="One LED for the whole key.">
           <Chips
             label="Shows"
             choices={INDICATOR_MODES}
@@ -154,9 +153,9 @@ export function IndicatorCard({
             blocked={noLight}
             pick={(wanted) => save(bodyFor(wanted as KeyIndicator['mode'], key, gesture))}
           />
-        </Field>
+        </FieldRow>
         {mode !== 'none' && (
-          <Field k="Goes by" hint="The other gestures do not count.">
+          <FieldRow label="Goes by" hint="The other gestures do not count.">
             <Chips
               label="Goes by"
               choices={INDICATOR_GESTURES}
@@ -164,7 +163,7 @@ export function IndicatorCard({
               blocked={mode === 'light' ? noLamps : () => null}
               pick={(wanted) => save({ mode, gesture: wanted, channel })}
             />
-          </Field>
+          </FieldRow>
         )}
         {mode === 'light' && <LitWhileOn row={rowOf(rows, instance, gesture)} lights={lights} />}
         {mode === 'own' && <SharedThrough channel={channel} lights={lights} pick={(wanted) => save({ mode, gesture, channel: wanted })} />}

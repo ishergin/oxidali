@@ -4,6 +4,7 @@ import { api } from '../api/client'
 import type { FirmwareState } from '../api/types'
 import { Loaded } from '../components/loaded'
 import { FieldError, Notice } from '../components/notice'
+import { Progress } from '../components/progress'
 import { Card, FieldRow } from '../components/ui'
 import { usePoll } from '../hooks'
 import { bytes } from '../format'
@@ -42,7 +43,7 @@ function isActive(state: FirmwareState['update']['state']): boolean {
   return state === 'downloading' || state === 'finishing' || state === 'ready_to_reboot'
 }
 
-function Progress({ update }: { update: FirmwareState['update'] }) {
+function Download({ update }: { update: FirmwareState['update'] }) {
   const pct = update.percent
   return (
     <div class="body">
@@ -58,9 +59,7 @@ function Progress({ update }: { update: FirmwareState['update'] }) {
       {pct == null ? (
         <div class="fw-hint">The server did not report the image size. Progress is shown in bytes.</div>
       ) : (
-        <div class="fw-prog" role="progressbar" aria-label="Firmware download" aria-valuenow={pct}>
-          <i style={{ width: `${pct}%` }} />
-        </div>
+        <Progress label="Firmware download" percent={pct} />
       )}
       <div class="fw-hint">
         Background polling is held off until this finishes, and the controller reboots on its
@@ -214,7 +213,7 @@ function FirmwareDetails({ data, offline, reload }: FirmwareDetailsProps) {
 
       {isActive(data.update.state) && (
         <Card level={3} title="Update in progress">
-          <Progress update={data.update} />
+          <Download update={data.update} />
         </Card>
       )}
 

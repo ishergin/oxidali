@@ -76,12 +76,25 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 .card > header :is(h2, h3) { margin: 0 auto 0 0; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--text-muted); font-weight: 600; }
 .card .body { padding: 14px 15px; }
 
-.srow { display: flex; align-items: flex-start; gap: 14px; padding: 10px 0; }
-.srow + .srow { border-top: 1px solid var(--border-soft); }
-.srow .lbl { flex: 1; }
-.srow .lbl .n { font-size: 13px; color: var(--text); font-weight: 500; }
-.srow .lbl .d { font-size: 11.5px; color: var(--text-faint); margin-top: 2px; }
-.srow .ctl { flex: none; padding-top: 1px; }
+.rowhint { display: block; font-size: 11px; font-weight: 400; color: var(--text-muted); }
+.attr { display: grid; grid-template-columns: 1fr 116px 104px; column-gap: 12px; row-gap: 3px;
+  align-items: center; padding: 8px 14px; border-bottom: 1px solid var(--border); }
+.attr:last-child { border-bottom: none; }
+.attr .k { color: var(--text-muted); font-size: 13px; }
+.attr .v { font-family: var(--mono); font-size: 13px;
+  display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
+.attr .v .unit { color: var(--text-faint); font-size: 11px; width: 20px; text-align: left; flex: none; }
+.attr.controls { grid-template-columns: minmax(84px, 1fr) minmax(0, auto); }
+.attr.below { grid-template-columns: 1fr 104px; }
+.attr.below .k { grid-column: 1; }
+.attr.below .v { grid-column: 1 / -1; justify-content: flex-start; padding-right: 0; }
+.attr.below.bare { grid-template-columns: minmax(0, 1fr); row-gap: 8px; }
+.attr.controls .v, .attr.below.bare .v { flex-wrap: wrap; min-width: 0; padding-right: 0; font-family: var(--font); }
+.attr.controls .v .unit, .attr.below.bare .v .unit { width: auto; }
+.attr.below.bare .txt { width: 100%; }
+.attr .v .mono { font-size: inherit; }
+.attr .v > a:not([class]) { color: inherit; text-decoration: underline; }
+.attr .k .rowhint { max-width: 62ch; }
 
 .switch { position: relative; display: inline-block; box-sizing: content-box; width: 32px; height: 18px; padding: 0; border-radius: 999px;
   background: var(--raised); border: 1px solid var(--border-strong); vertical-align: middle; cursor: pointer; flex-shrink: 0; }
@@ -100,8 +113,6 @@ input.txt.code { font-family: var(--mono); }
 input.num::placeholder, input.txt::placeholder { color: var(--text-faint); }
 .ctl.full .txt { width: 100%; }
 /* A row whose control cannot share the line with its label. */
-.srow.stacked { display: block; }
-.srow.stacked .ctl { padding-top: 8px; }
 .ctl.full { display: block; }
 
 /* Amber is lamp state and levels only, so ROLE must not borrow it — a
@@ -110,10 +121,11 @@ input.num::placeholder, input.txt::placeholder { color: var(--text-faint); }
    competes with a level anywhere else on screen. */
 .val { font-family: var(--mono); font-size: 12px; color: var(--text); }
 .val.faint { color: var(--text-faint); }
-.pill { font-size: 11.5px; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--border);
-  background: var(--raised); color: var(--text-muted); font-family: var(--font); }
-.pill.ok { background: var(--ok-soft); border-color: rgba(70,194,106,.4); color: var(--ok); }
-.pill.info { background: var(--info-soft); border-color: rgba(77,163,255,.4); color: var(--info); }
+.chip { display: inline-flex; align-items: center; gap: 6px; padding: 2px 9px; border-radius: 999px;
+  font-size: 11px; font-weight: 500; border: 1px solid transparent; white-space: nowrap; }
+.chip .dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex-shrink: 0; }
+.chip.ok { color: var(--ok); background: var(--ok-soft); }
+.chip.idle, .chip.stood-down { color: var(--text-muted); background: var(--raised); border-color: var(--border); }
 
 .btn { padding: 6px 14px; border-radius: var(--radius-sm); border: 1px solid var(--border-strong);
   background: var(--raised); color: var(--text); font-size: 12px; font-weight: 500; cursor: pointer; }
@@ -125,13 +137,17 @@ input.num::placeholder, input.txt::placeholder { color: var(--text-faint); }
 /* The last eight changes of hands are listed with the time each took. A table,
    because the question after an incident is "what happened, in what order" — and
    `took` is the number, so it is the one column in mono. */
-.table-wrap { overflow-x: auto; }
-table { width: 100%; border-collapse: collapse; font-size: 12px; }
-thead th { text-align: left; font-size: 10.5px; color: var(--text-faint); text-transform: uppercase;
-  letter-spacing: .06em; font-weight: 500; padding: 0 10px 7px 0; border-bottom: 1px solid var(--border); }
-tbody td { padding: 7px 10px 7px 0; border-bottom: 1px solid var(--border-soft); color: var(--text-muted); }
-tbody tr:last-child td { border-bottom: none; }
-td.mono { font-family: var(--mono); color: var(--text); }
+.table-wrap { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+  overflow: auto; scrollbar-color: var(--border-strong) transparent; scrollbar-width: thin; }
+.table-wrap table { border-collapse: collapse; width: 100%; }
+.table-wrap thead th { text-align: left; padding: 9px 12px; background: var(--raised); border-bottom: 1px solid var(--border);
+  font-size: 11px; text-transform: uppercase; letter-spacing: .07em; color: var(--text-muted); font-weight: 600; white-space: nowrap; }
+.table-wrap tbody td { padding: 8px 12px; border-bottom: 1px solid var(--border-soft); vertical-align: middle; white-space: nowrap; font-size: 13px; }
+.table-wrap tbody:last-child tr:last-child > * { border-bottom: 0; }
+.table-wrap tbody tr:hover td { background: var(--hover); }
+.card > .table-wrap { border: 0; border-radius: 0; background: none; }
+.card > .table-wrap tr > :where(:first-child) { padding-left: 14px; }
+.card > .table-wrap tr > :where(:last-child) { padding-right: 14px; }
 .hint { font-size: 11.5px; color: var(--text-faint); margin: 0; }
 
 .warnbar { background: var(--warn-soft); border: 1px solid rgba(227,160,8,.35); border-radius: var(--radius-sm);
@@ -162,157 +178,149 @@ td.mono { font-family: var(--mono); color: var(--text); }
 
   <div class="card">
     <header><h2>Role</h2></header>
-    <div class="body">
-      <div class="srow">
-        <div class="lbl">
-          <div class="n">Enabled</div>
-          <div class="d">Off: nothing probes, nothing takes over, and this controller behaves exactly as a single controller always has.</div>
-        </div>
-        <div class="ctl"><button class="switch on" role="switch" aria-checked="true" aria-label="Enabled"><span class="knob"></span></button></div>
+    <div class="attr controls">
+      <div class="k">
+        Enabled
+        <div class="rowhint">Off: nothing probes, nothing takes over, and this controller behaves exactly as a single controller always has.</div>
       </div>
-      <!-- Two values, so a switch rather than a select — but the caption has to
-           carry the asymmetry, because the two roles run different algorithms
-           and "off" is not "not a standby", it is "dominant". -->
-      <div class="srow">
-        <div class="lbl">
-          <div class="n">This controller is a standby</div>
-          <div class="d">DiiA 351 §5 gives the arbitration algorithm to type B alone. On: this unit asks. Off: it is a primary &mdash; dominant, never asks and never stands down of its own accord.</div>
-        </div>
-        <div class="ctl"><button class="switch" role="switch" aria-checked="false" aria-label="This controller is a standby"><span class="knob"></span></button></div>
+      <div class="v"><button class="switch on" role="switch" aria-checked="true" aria-label="Enabled"><span class="knob"></span></button></div>
+    </div>
+    <!-- Two values, so a switch rather than a select — but the caption has to
+         carry the asymmetry, because the two roles run different algorithms
+         and "off" is not "not a standby", it is "dominant". -->
+    <div class="attr controls">
+      <div class="k">
+        This controller is a standby
+        <div class="rowhint">DiiA 351 §5 gives the arbitration algorithm to type B alone. On: this unit asks. Off: it is a primary &mdash; dominant, never asks and never stands down of its own accord.</div>
       </div>
+      <div class="v"><button class="switch" role="switch" aria-checked="false" aria-label="This controller is a standby"><span class="knob"></span></button></div>
     </div>
   </div>
 
   <div class="card">
     <header><h2>Detection</h2></header>
-    <div class="body">
-      <div class="srow">
-        <div class="lbl">
-          <div class="n">Probe interval, ms</div>
-          <div class="d">How often a standby asks whether the bus still has an owner. 250&ndash;60000. One probe is ~38&nbsp;ms of wire at the lowest priority, so 250&nbsp;ms is already about 15&nbsp;% of the bus. The primary listens for 2&nbsp;s after a boot unless the API set boot_listen_ms; that wait must span two of these intervals, or both controllers may do one press.</div>
-        </div>
-        <div class="ctl"><input class="num wide" value="400"></div>
+    <div class="attr controls">
+      <div class="k">
+        Probe interval, ms
+        <div class="rowhint">How often a standby asks whether the bus still has an owner. 250&ndash;60000. One probe is ~38&nbsp;ms of wire at the lowest priority, so 250&nbsp;ms is already about 15&nbsp;% of the bus. The primary listens for 2&nbsp;s after a boot unless the API set boot_listen_ms; that wait must span two of these intervals, or both controllers may do one press.</div>
       </div>
-      <div class="srow">
-        <div class="lbl">
-          <div class="n">Take the bus after</div>
-          <div class="d">Consecutive unanswered probes. Never one by default: a missed query is indistinguishable from a NO (102 §3.13 Note&nbsp;1), so a single lost frame must not move the bus.</div>
-        </div>
-        <div class="ctl"><input class="num wide" value="2"></div>
+      <div class="v"><input class="num wide" value="400"></div>
+    </div>
+    <div class="attr controls">
+      <div class="k">
+        Take the bus after
+        <div class="rowhint">Consecutive unanswered probes. Never one by default: a missed query is indistinguishable from a NO (102 §3.13 Note&nbsp;1), so a single lost frame must not move the bus.</div>
       </div>
-      <!-- Computed, not quoted. The operator turns two knobs and decides on a
-           third number; making them multiply it in their head hides the answer
-           behind arithmetic. -->
-      <div class="srow">
-        <div class="lbl">
-          <div class="n">Worst-case detection</div>
-          <div class="d">Misses × interval, plus one exchange.</div>
-        </div>
-        <div class="ctl"><span class="val">0.86 s</span></div>
+      <div class="v"><input class="num wide" value="2"></div>
+    </div>
+    <!-- Computed, not quoted. The operator turns two knobs and decides on a
+         third number; making them multiply it in their head hides the answer
+         behind arithmetic. -->
+    <div class="attr controls">
+      <div class="k">
+        Worst-case detection
+        <div class="rowhint">Misses × interval, plus one exchange.</div>
       </div>
-      <div class="srow">
-        <div class="lbl">
-          <div class="n">Peer short address</div>
-          <div class="d">The other controller&rsquo;s address among input devices (0&ndash;63, empty = none). Needed only for a planned switchover.</div>
-        </div>
-        <div class="ctl"><input class="num wide" value="3"></div>
+      <div class="v"><span class="val">0.86 s</span></div>
+    </div>
+    <div class="attr controls">
+      <div class="k">
+        Peer short address
+        <div class="rowhint">The other controller&rsquo;s address among input devices (0&ndash;63, empty = none). Needed only for a planned switchover.</div>
       </div>
-      <!-- Nothing to type: the group comes with the pulled configuration. A
-           controller missing from it would look like a dead peer, so until
-           the group has answered once its silence is checked against the
-           whole segment. The pill tells of that one answer; whether the group
-           answers now is in the probe counts. -->
-      <div class="srow">
-        <div class="lbl">
-          <div class="n">Who is asked</div>
-          <div class="d">The device group that holds only the controllers; buttons ask it too. Joined by itself once a button is found.</div>
-        </div>
-        <div class="ctl"><span class="val">group 31</span> <span class="pill ok">has answered</span></div>
+      <div class="v"><input class="num wide" value="3"></div>
+    </div>
+    <!-- Nothing to type: the group comes with the pulled configuration. A
+         controller missing from it would look like a dead peer, so until
+         the group has answered once its silence is checked against the
+         whole segment. The chip tells of that one answer; whether the group
+         answers now is in the probe counts. -->
+    <div class="attr controls">
+      <div class="k">
+        Who is asked
+        <div class="rowhint">The device group that holds only the controllers; buttons ask it too. Joined by itself once a button is found.</div>
       </div>
+      <div class="v"><span class="val">group 31</span> <span class="chip ok"><span class="dot"></span>has answered</span></div>
     </div>
   </div>
 
   <div class="card">
     <header><h2>Configuration pull</h2></header>
-    <div class="body">
-      <!-- Stacked rather than a wider control column: the value is up to
-           sixty-four characters, and widening the column would squeeze the
-           label and the hint that explain the field. -->
-      <div class="srow stacked">
-        <div class="lbl">
-          <div class="n">Peer API address</div>
-          <div class="d">http://host[:port] of the other controller. A standby pulls names, bindings, schedules and rules from it every 30&nbsp;s. What a person holds over a schedule comes along and lasts until midnight. Empty = no pull, and the standby owns an installation it knows nothing about.</div>
-        </div>
-        <div class="ctl full"><input class="txt code" value="http://192.168.1.11"></div>
+    <!-- Stacked rather than a wider control column: the value is up to
+         sixty-four characters, and widening the column would squeeze the
+         label and the hint that explain the field. -->
+    <div class="attr below bare">
+      <div class="k">
+        Peer API address
+        <div class="rowhint">http://host[:port] of the other controller. A standby pulls names, bindings, schedules and rules from it every 30&nbsp;s. What a person holds over a schedule comes along and lasts until midnight. Empty = no pull, and the standby owns an installation it knows nothing about.</div>
       </div>
-      <!-- Stated rather than implied: intuition says the active unit hands its
-           configuration over, and the truth is the exact opposite. -->
-      <div class="srow">
-        <div class="lbl">
-          <div class="n">Direction</div>
-          <div class="d">A passive unit pulls from the active one. What a standby changed while it drove the bus goes the other way: the returned primary takes it, unless it has changed the same settings itself.</div>
-        </div>
-        <div class="ctl"><span class="hint">Passive pulls from the active one.</span></div>
+      <div class="ctl full"><input class="txt code" value="http://192.168.1.11"></div>
+    </div>
+    <!-- Stated rather than implied: intuition says the active unit hands its
+         configuration over, and the truth is the exact opposite. -->
+    <div class="attr controls">
+      <div class="k">
+        Direction
+        <div class="rowhint">A passive unit pulls from the active one. What a standby changed while it drove the bus goes the other way: the returned primary takes it, unless it has changed the same settings itself.</div>
       </div>
+      <div class="v"><span class="hint">Passive pulls from the active one.</span></div>
     </div>
   </div>
 
   <div class="card">
     <header><h2>Now</h2></header>
-    <div class="body">
-      <div class="srow">
-        <div class="lbl">
-          <div class="n">Driving the bus</div>
-          <div class="d">103 §9.9.1 applicationActive.</div>
-        </div>
-        <div class="ctl"><span class="pill ok">yes</span></div>
+    <div class="attr controls">
+      <div class="k">
+        Driving the bus
+        <div class="rowhint">103 §9.9.1 applicationActive.</div>
       </div>
-      <!-- "Answering" and "driving" are separate rows on purpose: on a healthy
-           standby both are no, and on a primary whose watched workers have
-           wedged the first goes false BEFORE the second. That gap is the
-           liveness lease, and it is the only place it is visible. -->
-      <div class="srow">
-        <div class="lbl">
-          <div class="n">Answering probes</div>
-          <div class="d">Whether this controller would answer a peer&rsquo;s probe right now. False on a healthy standby &mdash; and false on a primary whose watched workers stopped turning, which is the liveness lease, visible.</div>
-        </div>
-        <div class="ctl"><span class="pill ok">yes</span></div>
+      <div class="v"><span class="chip ok"><span class="dot"></span>yes</span></div>
+    </div>
+    <!-- "Answering" and "driving" are separate rows on purpose: on a healthy
+         standby both are no, and on a primary whose watched workers have
+         wedged the first goes false BEFORE the second. That gap is the
+         liveness lease, and it is the only place it is visible. -->
+    <div class="attr controls">
+      <div class="k">
+        Answering probes
+        <div class="rowhint">Whether this controller would answer a peer&rsquo;s probe right now. False on a healthy standby &mdash; and false on a primary whose watched workers stopped turning, which is the liveness lease, visible.</div>
       </div>
-      <div class="srow">
-        <div class="lbl">
-          <div class="n">Lease left</div>
-          <div class="d">Renewed once a second while the watched workers turn, in both roles. Once it lapses the controller reports an application controller error (103 §9.15).</div>
-        </div>
-        <div class="ctl"><span class="val">2740 ms</span></div>
+      <div class="v"><span class="chip ok"><span class="dot"></span>yes</span></div>
+    </div>
+    <div class="attr controls">
+      <div class="k">
+        Lease left
+        <div class="rowhint">Renewed once a second while the watched workers turn, in both roles. Once it lapses the controller reports an application controller error (103 §9.15).</div>
       </div>
-      <div class="srow">
-        <div class="lbl">
-          <div class="n">Held quiet by another controller</div>
-          <div class="d">103 §9.9.3 quiescent mode: while another controller holds it, no forward frame of ours leaves, the probe included. It ends with STOP, or on its own 15 min after the last START.</div>
-        </div>
-        <div class="ctl"><span class="val">14 m 08 s left</span></div>
+      <div class="v"><span class="val">2740 ms</span></div>
+    </div>
+    <div class="attr controls">
+      <div class="k">
+        Held quiet by another controller
+        <div class="rowhint">103 §9.9.3 quiescent mode: while another controller holds it, no forward frame of ours leaves, the probe included. It ends with STOP, or on its own 15 min after the last START.</div>
       </div>
-      <div class="srow">
-        <div class="lbl">
-          <div class="n">Probes</div>
-          <div class="d">Answered / unanswered since boot.</div>
-        </div>
-        <div class="ctl"><span class="val faint">0 owned · 0 unowned</span></div>
+      <div class="v"><span class="val">14 m 08 s left</span></div>
+    </div>
+    <div class="attr controls">
+      <div class="k">
+        Probes
+        <div class="rowhint">Answered / unanswered since boot.</div>
       </div>
-      <div class="srow">
-        <div class="lbl">
-          <div class="n">Pulled from the peer</div>
-          <div class="d">Slices written locally / passes that could not reach the peer. An unreachable peer never moves the role: the arbitration worker reads no network state at all.</div>
-        </div>
-        <div class="ctl"><span class="val faint">0 pulled · 0 unreachable</span></div>
+      <div class="v"><span class="val faint">0 owned · 0 unowned</span></div>
+    </div>
+    <div class="attr controls">
+      <div class="k">
+        Pulled from the peer
+        <div class="rowhint">Slices written locally / passes that could not reach the peer. An unreachable peer never moves the role: the arbitration worker reads no network state at all.</div>
       </div>
-      <div class="srow">
-        <div class="lbl">
-          <div class="n">Hand the bus to the peer</div>
-          <div class="d">Enables the peer, then stands this one down. The lights do not move. Only the controller holding the bus can give it away &mdash; 103 §9.9.1 leaves a passive one no legal way to take it.</div>
-        </div>
-        <div class="ctl"><button class="btn">Switch over</button></div>
+      <div class="v"><span class="val faint">0 pulled · 0 unreachable</span></div>
+    </div>
+    <div class="attr controls">
+      <div class="k">
+        Hand the bus to the peer
+        <div class="rowhint">Enables the peer, then stands this one down. The lights do not move. Only the controller holding the bus can give it away &mdash; 103 §9.9.1 leaves a passive one no legal way to take it.</div>
       </div>
+      <div class="v"><button class="btn">Switch over</button></div>
     </div>
   </div>
 
@@ -327,77 +335,73 @@ td.mono { font-family: var(--mono); color: var(--text); }
 
   <div class="card">
     <header><h2>Now</h2></header>
-    <div class="body">
-      <div class="srow">
-        <div class="lbl">
-          <div class="n">Driving the bus</div>
-          <div class="d">103 §9.9.1 applicationActive.</div>
-        </div>
-        <div class="ctl"><span class="pill">no</span></div>
+    <div class="attr controls">
+      <div class="k">
+        Driving the bus
+        <div class="rowhint">103 §9.9.1 applicationActive.</div>
       </div>
-      <div class="srow">
-        <div class="lbl">
-          <div class="n">Answering probes</div>
-          <div class="d">Whether this controller would answer a peer&rsquo;s probe right now. False on a healthy standby &mdash; and false on a primary whose watched workers stopped turning, which is the liveness lease, visible.</div>
-        </div>
-        <div class="ctl"><span class="pill">no</span></div>
+      <div class="v"><span class="chip idle"><span class="dot"></span>no</span></div>
+    </div>
+    <div class="attr controls">
+      <div class="k">
+        Answering probes
+        <div class="rowhint">Whether this controller would answer a peer&rsquo;s probe right now. False on a healthy standby &mdash; and false on a primary whose watched workers stopped turning, which is the liveness lease, visible.</div>
       </div>
-      <div class="srow">
-        <div class="lbl">
-          <div class="n">Lease left</div>
-          <div class="d">Renewed once a second while the watched workers turn, in both roles. Once it lapses the controller reports an application controller error (103 §9.15).</div>
-        </div>
-        <div class="ctl"><span class="val">2810 ms</span></div>
+      <div class="v"><span class="chip idle"><span class="dot"></span>no</span></div>
+    </div>
+    <div class="attr controls">
+      <div class="k">
+        Lease left
+        <div class="rowhint">Renewed once a second while the watched workers turn, in both roles. Once it lapses the controller reports an application controller error (103 §9.15).</div>
       </div>
-      <div class="srow">
-        <div class="lbl">
-          <div class="n">Held quiet by another controller</div>
-          <div class="d">103 §9.9.3 quiescent mode: while another controller holds it, no forward frame of ours leaves, the probe included. It ends with STOP, or on its own 15 min after the last START.</div>
-        </div>
-        <div class="ctl"><span class="val faint">no</span></div>
+      <div class="v"><span class="val">2810 ms</span></div>
+    </div>
+    <div class="attr controls">
+      <div class="k">
+        Held quiet by another controller
+        <div class="rowhint">103 §9.9.3 quiescent mode: while another controller holds it, no forward frame of ours leaves, the probe included. It ends with STOP, or on its own 15 min after the last START.</div>
       </div>
-      <div class="srow">
-        <div class="lbl">
-          <div class="n">Probes</div>
-          <div class="d">Answered / unanswered since boot.</div>
-        </div>
-        <div class="ctl"><span class="val">812 owned · 3 unowned</span></div>
+      <div class="v"><span class="val faint">no</span></div>
+    </div>
+    <div class="attr controls">
+      <div class="k">
+        Probes
+        <div class="rowhint">Answered / unanswered since boot.</div>
       </div>
-      <div class="srow">
-        <div class="lbl">
-          <div class="n">Pulled from the peer</div>
-          <div class="d">Slices written locally / passes that could not reach the peer. An unreachable peer never moves the role: the arbitration worker reads no network state at all.</div>
-        </div>
-        <div class="ctl"><span class="val">9 pulled · 2 unreachable</span></div>
+      <div class="v"><span class="val">812 owned · 3 unowned</span></div>
+    </div>
+    <div class="attr controls">
+      <div class="k">
+        Pulled from the peer
+        <div class="rowhint">Slices written locally / passes that could not reach the peer. An unreachable peer never moves the role: the arbitration worker reads no network state at all.</div>
       </div>
-      <!-- Disabled on a passive unit because the server refuses it there
-           (`not_the_active_controller`), not because it looks tidy: 103 §9.9.1
-           gives a passive controller no legal way to take the bus. -->
-      <div class="srow">
-        <div class="lbl">
-          <div class="n">Hand the bus to the peer</div>
-          <div class="d">Enables the peer, then stands this one down. The lights do not move. Only the controller holding the bus can give it away &mdash; 103 §9.9.1 leaves a passive one no legal way to take it.</div>
-        </div>
-        <div class="ctl"><button class="btn" disabled>Switch over</button></div>
+      <div class="v"><span class="val">9 pulled · 2 unreachable</span></div>
+    </div>
+    <!-- Disabled on a passive unit because the server refuses it there
+         (`not_the_active_controller`), not because it looks tidy: 103 §9.9.1
+         gives a passive controller no legal way to take the bus. -->
+    <div class="attr controls">
+      <div class="k">
+        Hand the bus to the peer
+        <div class="rowhint">Enables the peer, then stands this one down. The lights do not move. Only the controller holding the bus can give it away &mdash; 103 §9.9.1 leaves a passive one no legal way to take it.</div>
       </div>
+      <div class="v"><button class="btn" disabled>Switch over</button></div>
     </div>
   </div>
 
   <div class="card">
     <header><h2>Changes of hands</h2></header>
-    <div class="body">
-      <div class="table-wrap">
-        <table>
-          <thead>
-            <tr><th>Became</th><th>Why</th><th>Took</th><th>Missed</th></tr>
-          </thead>
-          <tbody>
-            <tr><td><span class="pill">standby</span></td><td class="mono">peer_answered</td><td class="mono">38 ms</td><td class="mono">0</td></tr>
-            <tr><td><span class="pill info">active</span></td><td class="mono">peer_silent</td><td class="mono">46 ms</td><td class="mono">2</td></tr>
-            <tr><td><span class="pill">standby</span></td><td class="mono">boot</td><td class="mono">4 ms</td><td class="mono">0</td></tr>
-          </tbody>
-        </table>
-      </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>Became</th><th>Why</th><th>Took</th><th>Missed</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>standby</td><td class="mono">peer_answered</td><td class="mono">38 ms</td><td class="mono">0</td></tr>
+          <tr><td>active</td><td class="mono">peer_silent</td><td class="mono">46 ms</td><td class="mono">2</td></tr>
+          <tr><td>standby</td><td class="mono">boot</td><td class="mono">4 ms</td><td class="mono">0</td></tr>
+        </tbody>
+      </table>
     </div>
   </div>
 
@@ -407,14 +411,12 @@ td.mono { font-family: var(--mono); color: var(--text); }
 
   <div class="card">
     <header><h2>Detection</h2></header>
-    <div class="body">
-      <div class="srow">
-        <div class="lbl">
-          <div class="n">Who is asked</div>
-          <div class="d">The controllers&rsquo; group first, then the whole segment, until the group has answered once.</div>
-        </div>
-        <div class="ctl"><span class="val">group 31</span> <span class="pill">no answer yet</span></div>
+    <div class="attr controls">
+      <div class="k">
+        Who is asked
+        <div class="rowhint">The controllers&rsquo; group first, then the whole segment, until the group has answered once.</div>
       </div>
+      <div class="v"><span class="val">group 31</span> <span class="chip idle"><span class="dot"></span>no answer yet</span></div>
     </div>
   </div>
 
@@ -447,14 +449,12 @@ td.mono { font-family: var(--mono); color: var(--text); }
 
   <div class="card">
     <header><h2>Detection</h2></header>
-    <div class="body">
-      <div class="srow">
-        <div class="lbl">
-          <div class="n">Who is asked</div>
-          <div class="d">There is no controllers&rsquo; group to ask yet: no button has been found on this bus. The answer names nobody, so a device this controller does not know would hide a dead one.</div>
-        </div>
-        <div class="ctl"><span class="val">the whole segment</span></div>
+    <div class="attr controls">
+      <div class="k">
+        Who is asked
+        <div class="rowhint">There is no controllers&rsquo; group to ask yet: no button has been found on this bus. The answer names nobody, so a device this controller does not know would hide a dead one.</div>
       </div>
+      <div class="v"><span class="val">the whole segment</span></div>
     </div>
   </div>
 
@@ -462,14 +462,12 @@ td.mono { font-family: var(--mono); color: var(--text); }
   <div class="state-label"><span>The first press of Switch over asks, the second within 3 s acts</span><span class="ln"></span></div>
   <div class="card">
     <header><h2>Now</h2></header>
-    <div class="body">
-      <div class="srow">
-        <div class="lbl">
-          <div class="n">Hand the bus to the peer</div>
-          <div class="d">Enables the peer, then stands this one down. The lights do not move. Only the controller holding the bus can give it away &mdash; 103 §9.9.1 leaves a passive one no legal way to take it.</div>
-        </div>
-        <div class="ctl"><button class="btn sure">Sure?</button></div>
+    <div class="attr controls">
+      <div class="k">
+        Hand the bus to the peer
+        <div class="rowhint">Enables the peer, then stands this one down. The lights do not move. Only the controller holding the bus can give it away &mdash; 103 §9.9.1 leaves a passive one no legal way to take it.</div>
       </div>
+      <div class="v"><button class="btn sure">Sure?</button></div>
     </div>
   </div>
 
