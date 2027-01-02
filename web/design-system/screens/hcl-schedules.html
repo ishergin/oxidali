@@ -69,13 +69,6 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
    showing that once is honest where a badge on every card would read as a
    per-schedule fault. The link goes to Settings › Time, the screen that sets
    the clock and the zone. */
-.banner { display: flex; align-items: flex-start; gap: 10px; padding: 11px 14px; margin-bottom: 16px;
-  border-radius: var(--radius); background: var(--warn-soft); border: 1px solid rgba(227,160,8,.4); }
-.banner .ico { color: var(--warn); font-size: 15px; line-height: 1.2; }
-.banner .txt { font-size: 12.5px; color: var(--text); }
-.banner .txt b { color: var(--warn); font-weight: 600; }
-.banner .sub { display: block; margin-top: 2px; font-size: 11.5px; color: var(--text-muted); }
-.banner a { color: var(--info); text-decoration: none; }
 
 .list { display: flex; flex-direction: column; gap: 10px; }
 .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 13px 15px; }
@@ -115,13 +108,6 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
    NOT the amber accent, which belongs to lamp state and levels alone.
    It is a strip rather than a chip because the operator's question is "why is
    my enabled schedule doing nothing?", and a two-word badge cannot answer it. */
-.standdown { display: flex; align-items: center; gap: 10px; margin-top: 11px;
-  padding: 8px 11px; border-radius: var(--radius-sm);
-  background: var(--info-soft); border: 1px solid rgba(77,163,255,.28); }
-.standdown .ico { color: var(--info); font-size: 13px; line-height: 1; flex: none; }
-.standdown .txt { font-size: 12px; color: var(--text-muted); }
-.standdown .txt b { color: var(--info); font-weight: 600; font-family: var(--mono); }
-.standdown .txt .g { font-family: var(--mono); color: var(--text); }
 /* A next point that will not fire must not read like one that will, so the
    accent comes off it while the schedule is standing down. */
 .meta .v.held { color: var(--text-faint); font-family: var(--mono); }
@@ -130,6 +116,15 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 .empty .big { font-size: 15px; color: var(--text-muted); margin-bottom: 6px; }
 .crumbs { font-size: 12px; color: var(--text-faint); margin-bottom: 10px; }
 .crumbs a { color: var(--text-muted); text-decoration: none; }
+.warnbar { margin: 0 0 14px; padding: 9px 12px; border-radius: var(--radius-sm);
+  background: var(--warn-soft); border: 1px solid color-mix(in srgb, var(--warn) 28%, transparent);
+  font-size: 12px; line-height: 1.5; color: var(--warn); max-width: 78ch; }
+.hintbox:has(> .btn), .warnbar:has(> .btn), .errbar:has(> .btn) { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.hintbox > div:first-child, .warnbar > div:first-child, .errbar > div:first-child { flex: 1 1 240px; min-width: 0; }
+.hintbox a, .warnbar a, .errbar a, .fielderr a { color: inherit; text-decoration: underline; }
+.head .sub { font-size: 12px; color: var(--text-faint); }
+.card > .warnbar { margin: 11px 0 0; }
+.btn.sm { padding: 4px 9px; font-size: 11px; }
 </style>
 </head>
 <body>
@@ -143,13 +138,7 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
     <button class="btn primary">New schedule</button>
   </div>
 
-  <div class="banner">
-    <span class="ico">&#9888;</span>
-    <span class="txt">
-      <b>Controller clock is not synchronised</b> — every schedule is paused.
-      <span class="sub">A schedule acts on local time of day; without an anchored clock it stays silent rather than guessing. Set the time in <a href="#/settings/time">Settings &rsaquo; Time</a> or wait for SNTP.</span>
-    </span>
-  </div>
+  <div class="warnbar"><b>Controller clock is not synchronised</b> — every schedule is paused. A schedule acts on local time of day; without an anchored clock it stays silent rather than guessing. Set the time in <a href="#/settings/time">Settings &rsaquo; Time</a> or wait for SNTP.</div>
 
   <div class="list">
     <div class="card">
@@ -204,16 +193,7 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
           <div class="v held">sunset &minus;30 &middot; last active &middot; 2200 K</div>
         </div>
       </div>
-      <div class="standdown">
-        <span class="ico">&#8214;</span>
-        <span class="txt">
-          Standing down since <b>14:21</b> — <span class="g">broadcast</span> on A0 was set by
-          hand, so this schedule stops driving it until midnight. A lamp a room lights
-          &ldquo;by HCL&rdquo; goes on following it until its own brightness is set by hand.
-        </span>
-        <span class="spacer"></span>
-        <button class="btn ghost">Resume now</button>
-      </div>
+      <div class="warnbar"><div><b>Standing down since 14:21</b> — broadcast on A0 was set by hand, so this schedule stops driving it until midnight. A lamp a room lights “by HCL” goes on following it until its own brightness is set by hand.</div><button class="btn sm">Resume now</button></div>
     </div>
 
     <div class="card paused">

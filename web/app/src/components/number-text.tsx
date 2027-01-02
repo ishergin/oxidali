@@ -2,6 +2,7 @@ import type { ComponentChildren, TargetedEvent } from 'preact'
 import { useState } from 'preact/hooks'
 
 import { type Typed, typedNumber, typedTime } from '../typed'
+import { FieldError } from './notice'
 import { EditableText } from './ui'
 
 function useRefusal<T>(held: T, read: (raw: string) => Typed<T>, change: (value: T) => void) {
@@ -11,11 +12,7 @@ function useRefusal<T>(held: T, read: (raw: string) => Typed<T>, change: (value:
     setRefused('refusal' in typed ? { held, text: typed.refusal } : null)
     if ('value' in typed) change(typed.value)
   }
-  const note: ComponentChildren = refused?.held === held && (
-    <span class="fielderr" role="alert">
-      {refused.text}
-    </span>
-  )
+  const note: ComponentChildren = refused?.held === held && <FieldError>{refused.text}</FieldError>
   return { take, note, forget: () => setRefused(null) }
 }
 

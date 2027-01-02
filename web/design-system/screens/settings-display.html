@@ -126,9 +126,8 @@ input.num.wide { width: 96px; }
 
 /* An empty page set is refused by the server, so the screen says so where
    the chips are and keeps Apply off rather than waiting for the 422. */
-.req { background: var(--warn-soft); border: 1px solid color-mix(in srgb, var(--warn) 35%, transparent); border-radius: var(--radius-sm);
-  padding: 6px 9px; font-size: 11px; color: var(--warn); margin: 6px 0 0; flex-basis: 100%; text-align: right; }
 .btn.ghost { border-color: var(--border); color: var(--text-muted); background: transparent; }
+.fielderr { display: block; order: 1; flex-basis: 100%; grid-column: 1 / -1; font-family: var(--font); font-size: 10.5px; color: var(--err); }
 </style>
 </head>
 <body>
@@ -299,7 +298,7 @@ input.num.wide { width: 96px; }
           <button class="selchip" aria-pressed="false">Summary</button><button class="selchip" aria-pressed="false">Network</button>
           <button class="selchip" aria-pressed="false">Bus</button><button class="selchip" aria-pressed="false">Activity</button>
         </div>
-        <p class="req">Pick at least one page.</p>
+        <span class="fielderr">Pick at least one page.</span>
       </div>
     </div>
     <div class="fieldrow">

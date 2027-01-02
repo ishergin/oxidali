@@ -5,6 +5,7 @@ import { api } from '../api/client'
 import type { ButtonMode, InputButton, InputDeviceDetail, KeyIndicator, KeyRow, KeyTarget } from '../api/types'
 import type { WsEvent } from '../api/ws'
 import { Chips } from '../components/chips'
+import { Notice } from '../components/notice'
 import { ADAPTER } from '../format'
 import { useLive } from '../hooks'
 import type { InputFeedPayload } from '../rule-feed'
@@ -283,12 +284,12 @@ function Hint({
         nothing.
       </p>
     )
-  if (!read) return <p class="hint w">The settings of this button have not been read yet: its keys can be set after that.</p>
+  if (!read) return <Notice tone="warning">The settings of this button have not been read yet: its keys can be set after that.</Notice>
   if (works === 'events_only')
     return (
-      <p class="hint w">
+      <Notice tone="warning">
         {MAY_NOT_ACT} It can be allowed to on <a href={`#/input-devices/${short}/settings`}>Settings</a>.
-      </p>
+      </Notice>
     )
   if (alone)
     return (
@@ -298,24 +299,27 @@ function Hint({
       </p>
     )
   const { text, warns } = aloneSummary(rows)
+  if (!warns) return <p class="hint">{text}</p>
   return (
-    <p class={`hint${warns ? ' w' : ''}`}>
-      {text}
-      {warns && (
-        <button class="btn sm ghost" onClick={show}>
+    <Notice
+      tone="warning"
+      action={
+        <button class="btn sm" onClick={show}>
           Show
         </button>
-      )}
-    </p>
+      }
+    >
+      {text}
+    </Notice>
   )
 }
 
 function NotRead({ readAt, ...asked }: { readAt: number | null; button: InputButton | undefined; reading: Reading; read: () => void }) {
   if (wasNotRead(asked.reading, readAt) === null) return null
   return (
-    <p class="hint w" role="status">
-      {readingLine(asked.reading, readAt)} <ReadAgain title="Read the settings from the button again" {...asked} />
-    </p>
+    <Notice tone="warning" action={<ReadAgain title="Read the settings from the button again" {...asked} />}>
+      <span role="status">{readingLine(asked.reading, readAt)}</span>
+    </Notice>
   )
 }
 

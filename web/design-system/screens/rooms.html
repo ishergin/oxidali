@@ -108,7 +108,9 @@ button { cursor: pointer; }
 .hint a, .foot a, .v > a:not([class]), .roomstrip a:not([class]), .rt a.away { color: inherit; text-decoration: underline; }
 .attr { display: grid; grid-template-columns: minmax(84px, 1fr) minmax(0, auto); column-gap: 14px; align-items: center; padding: 9px 14px; border-bottom: 1px solid var(--border); min-height: 42px; }
 .attr:last-child { border-bottom: none; }
-.attr .k { color: var(--text-muted); font-size: 13px; } .rowhint { display: block; font-size: 11px; color: var(--text-muted); }
+.attr .k { color: var(--text-muted); font-size: 13px; } 
+.rowhint { display: block; font-size: 11px; font-weight: 400; color: var(--text-muted); }
+
 .attr .v { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; font-size: 13px; }
 .selchip { font: 11px var(--font); padding: 3px 9px; border-radius: 999px; border: 1px solid var(--border);
   background: var(--raised); color: var(--text-muted); cursor: pointer; }
@@ -159,8 +161,8 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 16p
 .off0 { padding: 4px 0; border: 0; background: none; font-size: 12.5px; color: var(--text-muted); } .off0:hover { color: var(--text); text-decoration: underline; }
 .roomstrip { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-bottom: 14px; padding: 9px 14px; border-radius: var(--radius-sm); font-size: 12.5px; color: var(--text-muted); background: var(--surface); border: 1px solid var(--border-strong); }
 .roomstrip b { font-weight: 600; color: var(--text); }
-.roomstrip.err { background: var(--err-soft); border-color: color-mix(in srgb, var(--err) 35%, transparent); } .roomstrip.err b { color: var(--err); }
-.roomstrip.info { background: var(--info-soft); border-color: color-mix(in srgb, var(--info) 30%, transparent); } .roomstrip.info b { color: var(--info); }
+
+
 .cols { display: grid; gap: 14px; align-items: start; } .cols.nightly { grid-template: auto 1fr / minmax(0, 1fr) 308px; } .cols.nightly > .card { grid-column: 2; } .cols.nightly > .lights { grid-area: 1 / 1 / span 2 / auto; }
 .rr > * { background: var(--raised); } .rt .rr th { font-weight: 600; } .rt .rr th a { color: var(--text); text-decoration: none; } .rt .rr th a:hover { text-decoration: underline; }
 .rr .away { font-weight: 400; } .rt .away.lost { color: var(--warn); } .rr .now { margin-left: 0; } .rr .edit { display: flex; align-items: center; justify-content: flex-end; }
@@ -171,7 +173,7 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 16p
 .nowbox { display: grid; gap: 3px; padding: 12px 14px 13px; border-bottom: 1px solid var(--border); font-size: 12px; color: var(--text-muted); } .nowbox:last-child { border-bottom: 0; }
 .nowbox b { font-size: 14px; font-weight: 600; color: var(--text); } .nowbox .btn { justify-self: start; margin-top: 7px; }
 .nset { display: grid; gap: 7px; padding: 11px 14px; border-bottom: 1px solid var(--border-soft); font-size: 13px; } .nset:last-child { border-bottom: 0; }
-.nset .ln1 { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; } .pz { display: flex; align-items: center; gap: 6px; } .nset .rowhint { font-size: 11.5px; }
+.nset .ln1 { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; } .pz { display: flex; align-items: center; gap: 6px; } 
 .switch { position: relative; display: inline-block; box-sizing: content-box; width: 32px; height: 18px; padding: 0; border-radius: 999px;
   background: var(--raised); border: 1px solid var(--border-strong); vertical-align: middle; cursor: pointer; flex-shrink: 0; }
 .switch .knob { position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%;
@@ -188,6 +190,12 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 16p
   .rt tbody th, .rt td[colspan] { grid-column: 1 / -1; } .rt tbody th { padding-bottom: 0; } .rt .in { padding-left: 12px; } .rt td[data-c]::before { content: attr(data-c); display: block; font-size: 11px; color: var(--text-faint); }
   .rt .rr { display: flex; align-items: center; background: var(--raised); } .rt .rr th { flex: 1; padding-bottom: 6px; } .rr .edit { gap: 10px; } .rr .now::before { content: attr(data-c) ", "; } .roomlvl { grid-template-columns: 64px 1fr; } .roomlvl input[type="range"] { grid-column: 1 / -1; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+.errbar { margin: 0 0 14px; padding: 9px 12px; border-radius: var(--radius-sm); background: var(--err-soft);
+  border: 1px solid color-mix(in srgb, var(--err) 45%, transparent); font-size: 12px; line-height: 1.5; color: var(--err); max-width: 78ch; }
+.hintbox:has(> .btn), .warnbar:has(> .btn), .errbar:has(> .btn) { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.hintbox > div:first-child, .warnbar > div:first-child, .errbar > div:first-child { flex: 1 1 240px; min-width: 0; }
+.hintbox a, .warnbar a, .errbar a, .fielderr a { color: inherit; text-decoration: underline; }
+.fielderr { display: block; order: 1; flex-basis: 100%; grid-column: 1 / -1; font-family: var(--font); font-size: 10.5px; color: var(--err); }
 </style>
 </head>
 <body>
@@ -270,15 +278,15 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 16p
   <!-- The name is all it takes. «Add» makes the room and opens its page. The limits are
        said where they are met, with what to do about it. -->
 <div class="roomstrip"><b>New room</b><input class="txt" value="балкон" aria-label="Name of the room"><span class="spacer"></span><button class="btn sm ghost">Cancel</button><button class="btn sm primary">Add</button></div>
-<div class="roomstrip"><b>New room</b><input class="txt" value="Кухня" aria-label="Name of the room" aria-invalid="true"><span class="lost">there is a room with this name</span><span class="spacer"></span><button class="btn sm ghost">Cancel</button><button class="btn sm primary" disabled>Add</button></div>
-<div class="roomstrip err" role="alert"><b>32 rooms is all the controller keeps</b><span>Delete one, or put the lights into a room there is.</span></div>
+<div class="roomstrip"><b>New room</b><input class="txt" value="Кухня" aria-label="Name of the room" aria-invalid="true"><span class="fielderr">there is a room with this name</span><span class="spacer"></span><button class="btn sm ghost">Cancel</button><button class="btn sm primary" disabled>Add</button></div>
+<div class="errbar" role="alert"None><b>32 rooms is all the controller keeps.</b> Delete one, or put the lights into a room there is.</div>
 
   <div class="state-label"><span>Saved in part</span><span class="ln"></span></div>
   <!-- The table is written room by room. A room that did not get through keeps its
        draft and says why; Save sends only what is left. The button by its name
        drops the draft of that room alone. -->
 <div class="head"><h1>Rooms</h1><span class="spacer"></span><span class="lost">Not saved</span><button class="btn">Add room</button><button class="btn ghost">Discard</button><button class="btn primary">Save</button></div>
-<div class="roomstrip err" role="alert"><b>1 of 2 rooms not saved</b><span>кухня: the controller could not write it to flash. The table it had before is in force. <button class="btn sm ghost">Show what the controller holds</button></span><span class="spacer"></span><button class="btn sm">Save again</button></div>
+<div class="errbar" role="alert"None><div><b>1 of 2 rooms not saved.</b> кухня: the controller could not write it to flash. The table it had before is in force. <button class="btn sm ghost">Show what the controller holds</button></div><button class="btn sm">Save again</button></div>
 <div class="card rtw"><table class="rt"><colgroup><col style="width:32%"><col style="width:34%"><col style="width:34%"></colgroup><thead><tr><th scope="col">Light</th><th scope="col">Usual <span class="now">now</span></th><th scope="col">Night</th></tr></thead>
 <tbody><tr class="rr"><th scope="rowgroup"><a href="#room">зал</a></th><td></td><td><span class="edit"><span class="spacer"></span><a class="btn sm" href="#room" aria-label="Edit зал">Edit</a></span></td></tr>
 <tr><th scope="row" class="in"><span class="lamp on">люстра<span class="vh">, on</span></span></th><td data-c="Usual"><span class="roomlvl"><input type="range" min="0" max="254" value="210" style="--p:82.7%" aria-label="зал, люстра, usual"><input class="num" type="number" min="0" max="254" value="210" aria-label="зал, люстра, usual, 0 to 254"><span class="unit">30 %</span></span></td><td data-c="Night"><button class="off0" aria-label="зал, люстра, night: stays off, change">stays off</button></td></tr>

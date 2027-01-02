@@ -2,6 +2,7 @@ import { useEffect, useState } from 'preact/hooks'
 
 import { api } from '../api/client'
 import type { FirmwareState } from '../api/types'
+import { FieldError, Notice } from '../components/notice'
 import { Card, FieldRow } from '../components/ui'
 import { usePoll } from '../hooks'
 import { bytes } from '../format'
@@ -70,14 +71,9 @@ function Progress({ update }: { update: FirmwareState['update'] }) {
 
 function Failure({ code }: { code: string }) {
   return (
-    <div class="body">
-      <div class="fw-fail">
-        <div>
-          <div class="code">{code}</div>
-          <div class="why">{WHY[code] ?? 'The update did not complete.'}</div>
-        </div>
-      </div>
-    </div>
+    <Notice tone="error" title={code}>
+      {WHY[code] ?? 'The update did not complete.'}
+    </Notice>
   )
 }
 
@@ -133,9 +129,12 @@ function UpdateForm({
           {state.update.state === 'failed' ? 'Retry' : 'Update'}
         </button>
       </div>
-      <div id="firmware-hint" aria-live="polite" class={`fw-hint${problem ? ' err' : ''}`}>
-        {problem ??
-          `http or https, up to ${URL_MAX} bytes. The controller downloads it, writes the other slot and reboots — about a minute.`}
+      <div id="firmware-hint" class="fw-hint">
+        {problem ? (
+          <FieldError>{problem}</FieldError>
+        ) : (
+          `http or https, up to ${URL_MAX} bytes. The controller downloads it, writes the other slot and reboots — about a minute.`
+        )}
       </div>
     </div>
   )
@@ -154,13 +153,17 @@ function ControllerFirmware() {
       <h2 id="firmware-controller">Controller</h2>
       {!data && !error && <div class="empty" role="status">Loading firmware state…</div>}
       {error && (
-        <div class="fw-verify" role="status">
-          <span class="t">
-            <b>Could not refresh firmware status.</b> {data ? 'Showing the last known state. ' : ''}
-            Retrying automatically.
-          </span>
-          <button class="btn" onClick={() => void reload()}>Retry now</button>
-        </div>
+        <Notice
+          tone="warning"
+          title="Could not refresh firmware status."
+          action={
+            <button class="btn sm" onClick={() => void reload()}>
+              Retry now
+            </button>
+          }
+        >
+          {data ? 'Showing the last known state. ' : ''}Retrying automatically.
+        </Notice>
       )}
       {data && <FirmwareDetails data={data} offline={!!error} reload={reload} />}
     </section>
@@ -190,12 +193,9 @@ function FirmwareDetails({ data, offline, reload }: FirmwareDetailsProps) {
   return (
     <>
       {data.pending_verify && (
-        <div class="fw-verify">
-          <span class="t">
-            <b>Verifying the new image.</b> A reset before verification finishes will restore
-            the previous image.
-          </span>
-        </div>
+        <Notice tone="warning" title="Verifying the new image.">
+          A reset before verification finishes will restore the previous image.
+        </Notice>
       )}
 
       <Card title="Running image">

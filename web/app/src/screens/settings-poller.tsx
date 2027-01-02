@@ -3,7 +3,7 @@ import type { AttributeGroup } from '../api/types'
 import { Chips, ChipSet } from '../components/chips'
 import { notifyPollerSettingsChanged } from '../observation'
 import { Loaded } from '../components/loaded'
-import { Notice } from '../components/notice'
+import { FieldError, Notice } from '../components/notice'
 import { NumberText } from '../components/number-text'
 import type { Choice } from '../components/options'
 import { Switch } from '../components/switch'
@@ -109,7 +109,7 @@ export function SettingsPoller() {
           hint="Choose at least one group. DT7 switching applies only to gear that declares it. Banks 0 and 1 are never polled. Parts 252 and 253 have separate switches below."
         >
           <ChipSet label="Attribute groups" choices={GROUPS} on={s.attribute_groups_default} disabled={busy} toggle={toggleGroup} />
-          {groupsEmpty ? <p class="req">Pick at least one attribute group.</p> : null}
+          {groupsEmpty ? <FieldError>Pick at least one attribute group.</FieldError> : null}
         </FieldRow>
 
         <FieldRow

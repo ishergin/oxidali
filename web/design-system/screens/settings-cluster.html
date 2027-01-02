@@ -113,7 +113,13 @@ input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: c
 
 /* A refusal is put beside the field the server named, in words: an error
    code on a toast says what went wrong but not where to look. */
-.fielderr { display: block; font-size: 10.5px; color: var(--err); margin-top: 5px; text-align: right; max-width: 260px; margin-left: auto; }
+.warnbar { margin: 0 0 14px; padding: 9px 12px; border-radius: var(--radius-sm);
+  background: var(--warn-soft); border: 1px solid color-mix(in srgb, var(--warn) 28%, transparent);
+  font-size: 12px; line-height: 1.5; color: var(--warn); max-width: 78ch; }
+.errbar { margin: 0 0 14px; padding: 9px 12px; border-radius: var(--radius-sm); background: var(--err-soft);
+  border: 1px solid color-mix(in srgb, var(--err) 45%, transparent); font-size: 12px; line-height: 1.5; color: var(--err); max-width: 78ch; }
+.hintbox a, .warnbar a, .errbar a, .fielderr a { color: inherit; text-decoration: underline; }
+.fielderr { display: block; order: 1; flex-basis: 100%; grid-column: 1 / -1; font-family: var(--font); font-size: 10.5px; color: var(--err); }
 
 /* Verdicts are status, not lamp state: green, warn and err, never the amber. */
 .verdict { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; padding: 3px 9px;
@@ -160,13 +166,9 @@ input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: c
 
 /* Standby: the same page, every control inert and dimmed, under a banner
    that says where the settings come from and where to change them. */
-.req { background: var(--warn-soft); border: 1px solid color-mix(in srgb, var(--warn) 35%, transparent); border-radius: var(--radius-sm);
-  padding: 8px 11px; font-size: 12px; color: var(--warn); margin: 0 0 14px; }
-.req a, .d a { color: var(--info); text-decoration: none; font-weight: 600; }
+.d a { color: var(--info); text-decoration: none; font-weight: 600; }
 .ro { opacity: .6; pointer-events: none; }
 .ro a { pointer-events: auto; }
-.errbar { background: var(--err-soft); border: 1px solid color-mix(in srgb, var(--err) 45%, transparent); border-radius: var(--radius-sm);
-  padding: 8px 11px; font-size: 12px; color: var(--err); margin: 0 0 10px; }
 .note { font-size: 11.5px; color: var(--text-faint); margin: 8px 0 0; line-height: 1.5; }
 .note b { color: var(--text-muted); font-weight: 600; }
 .spacer { flex: 1; }
@@ -355,7 +357,7 @@ input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: c
 <div class="page">
   <div class="state-label"><span>Standby board — read-only</span><span class="ln"></span></div>
   <div class="head"><h1>Cluster</h1></div>
-  <div class="req">This board is the standby of its pair: the settings come from the active board and are replaced every 30 s. <a href="#">Open the active board</a> to change them.</div>
+  <div class="warnbar">This board is the standby of its pair: the settings come from the active board and are replaced every 30 s. <a href="#">Open the active board</a> to change them.</div>
   <div class="ro">
     <div class="panel">
       <h2>This node</h2>

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 
 import { api } from '../api/client'
 import type { Night, Room } from '../api/types'
+import { FieldError, Notice } from '../components/notice'
 import { SaveActions } from '../components/save-bar'
 import { usePoll } from '../hooks'
 import { nav } from '../router'
@@ -48,13 +49,17 @@ interface Unsaved {
 
 function NoMoreRooms({ most, close }: { most: number; close: () => void }) {
   return (
-    <Strip title={`${most} rooms is all the controller keeps`} error>
-      <span>Delete one, or put the lights into a room there is.</span>
-      <span class="spacer" />
-      <button class="btn sm ghost" onClick={close}>
-        Close
-      </button>
-    </Strip>
+    <Notice
+      tone="error"
+      title={`${most} rooms is all the controller keeps.`}
+      action={
+        <button class="btn sm ghost" onClick={close}>
+          Close
+        </button>
+      }
+    >
+      Delete one, or put the lights into a room there is.
+    </Notice>
   )
 }
 
@@ -94,7 +99,7 @@ function NewRoom({ rooms, names, added, close }: { rooms: readonly Room[]; names
             setWhy(null)
           }}
         />
-        {said && <span class="lost">{said}</span>}
+        {said && <FieldError>{said}</FieldError>}
         <span class="spacer" />
         <button type="button" class="btn sm ghost" onClick={close}>
           Cancel
@@ -228,19 +233,21 @@ function triedText({ rooms, night }: Outcome): string {
 function NotSaved({ unsaved, outcome, again, show }: { unsaved: readonly Unsaved[]; outcome: Outcome; again: () => void; show: (id: Unsaved['id']) => void }) {
   const tried = triedText(outcome)
   return (
-    <Strip title={outcome.night && outcome.rooms === 0 ? `${tried} not saved` : `${unsaved.length} of ${tried} not saved`} error>
-      <span>
-        {unsaved.map(({ id, name, why }) => (
-          <span class="rowhint" key={id}>
-            {name}: {why} <ShowHeld show={() => show(id)} />
-          </span>
-        ))}
-      </span>
-      <span class="spacer" />
-      <button class="btn sm" onClick={again}>
-        Save again
-      </button>
-    </Strip>
+    <Notice
+      tone="error"
+      title={outcome.night && outcome.rooms === 0 ? `${tried} not saved.` : `${unsaved.length} of ${tried} not saved.`}
+      action={
+        <button class="btn sm" onClick={again}>
+          Save again
+        </button>
+      }
+    >
+      {unsaved.map(({ id, name, why }) => (
+        <span class="rowhint" key={id}>
+          {name}: {why} <ShowHeld show={() => show(id)} />
+        </span>
+      ))}
+    </Notice>
   )
 }
 

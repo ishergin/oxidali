@@ -546,9 +546,11 @@ function InstancePanel({
       )}
       <InstanceManualConfig short={short} inst={inst} reload={refresh} />
       {schemeBad && (
-        <div class="warnbar span2">
+        <div class="span2">
+          <Notice tone="warning">
           The event scheme reverted on the device: its events no longer name it, so no rule
           keyed on this panel can match them.
+          </Notice>
         </div>
       )}
     </div>

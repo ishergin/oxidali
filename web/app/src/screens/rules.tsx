@@ -677,30 +677,32 @@ export function RulesScreen() {
       </p>
 
       {text.diagnostic && (
-        <Notice tone="warning">
-          <b>Stored document is not active:</b> {text.diagnostic}
+        <Notice tone="warning" title="Stored document is not active:">
+          {text.diagnostic}
         </Notice>
       )}
 
       {(refused || drift) && (
-        <div class="conflict">
-          <b>Document changed on the device.</b>{' '}
+        <Notice
+          tone="warning"
+          title="Document changed on the device."
+          action={
+            <>
+              <button class="btn sm" disabled={busy} onClick={reloadTheirs}>
+                Reload theirs
+              </button>
+              <button class="btn sm ghost" disabled={busy} onClick={() => void keepMine()}>
+                Keep mine
+              </button>
+            </>
+          }
+        >
           {refused
             ? 'The save was refused (409 rule_set_conflict) — your draft was built on an older revision.'
-            : `Someone saved revision ${text.revision} while you edit revision ${edits?.base.revision} — saving now would be refused (409).`}
-          <div class="acts">
-            <button class="btn sm" disabled={busy} onClick={reloadTheirs}>
-              Reload theirs
-            </button>
-            <button class="btn sm ghost" disabled={busy} onClick={() => void keepMine()}>
-              Keep mine
-            </button>
-            <span class="d">
-              Reload replaces your draft; Keep mine re-arms Save against the fresh revision —
-              the overwrite still needs a second explicit Save.
-            </span>
-          </div>
-        </div>
+            : `Someone saved revision ${text.revision} while you edit revision ${edits?.base.revision} — saving now would be refused (409).`}{' '}
+          Reload replaces your draft; Keep mine re-arms Save against the fresh revision —
+          the overwrite still needs a second explicit Save.
+        </Notice>
       )}
 
       <div class="cols">

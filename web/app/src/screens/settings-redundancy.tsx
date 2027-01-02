@@ -142,8 +142,8 @@ function TakeoverWarning({ state }: { state: Pair }) {
   const warning = takeoverWarning(state.takeover_blocked_by, state.armed_buttons, state.controllers_group)
   if (warning === null) return null
   return (
-    <Notice tone="warning">
-      <b>The standby will not take over.</b> {warning}
+    <Notice tone="warning" title="The standby will not take over.">
+      {warning}
     </Notice>
   )
 }
@@ -155,18 +155,18 @@ function UnsettledChanges({ state }: { state: Pair }) {
   return (
     <>
       {pending && (
-        <Notice tone="warning">
-          <b>Not on the other controller yet.</b> {pending}
+        <Notice tone="warning" title="Not on the other controller yet.">
+          {pending}
         </Notice>
       )}
       {refused && (
-        <Notice tone="warning">
-          <b>Changes of the other controller are waiting.</b> {refused}
+        <Notice tone="warning" title="Changes of the other controller are waiting.">
+          {refused}
         </Notice>
       )}
       {conflict && (
-        <Notice tone="warning">
-          <b>A change was not kept.</b> {conflict}
+        <Notice tone="warning" title="A change was not kept.">
+          {conflict}
         </Notice>
       )}
     </>

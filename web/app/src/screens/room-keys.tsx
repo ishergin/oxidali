@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import { ApiError, api } from '../api/client'
 import type { InputDeviceSummary, KeyRow } from '../api/types'
 import { connection, subscribe } from '../api/ws'
+import { FieldError } from '../components/notice'
 import { Select } from '../components/select'
 import { ADAPTER, pad2 } from '../format'
 import { RECONCILE_MS, usePoll, useTick } from '../hooks'
@@ -239,9 +240,7 @@ function ChosenKey({ leads, place, wall, lights, changed, done, close }: Adding 
         </span>
       )}
       {why && (
-        <span class="wide lost" role="alert">
-          Not saved: {why}
-        </span>
+        <FieldError>Not saved: {why}</FieldError>
       )}
       <span class="spacer" />
       <button class="btn sm ghost" disabled={saving} onClick={close}>

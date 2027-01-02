@@ -1,6 +1,7 @@
 import { api } from '../api/client'
 import type { ApplyOutcome, Operation } from '../api/types'
 import { Loaded } from '../components/loaded'
+import { Notice } from '../components/notice'
 import { Badge, OpStatus } from '../components/ui'
 import {
   isPreempted,
@@ -111,10 +112,9 @@ function OpDetail({ op }: { op: Operation }) {
         </div>
       ) : (
         op.error && (
-          <div class="err-box">
-            <span class="code">{op.error.code}</span>
-            {opFailureDetail(op) ? <> — {opFailureDetail(op)}</> : null}
-          </div>
+          <Notice tone="error" title={op.error.code}>
+            {opFailureDetail(op) ? `— ${opFailureDetail(op)}` : null}
+          </Notice>
         )
       )}
 

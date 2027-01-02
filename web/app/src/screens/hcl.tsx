@@ -15,6 +15,7 @@ import type {
 } from '../api/types'
 import { Chips, ChipSet } from '../components/chips'
 import { Loaded } from '../components/loaded'
+import { FieldError, Notice } from '../components/notice'
 import { Clock, NumberText } from '../components/number-text'
 import type { Choice } from '../components/options'
 import { SaveActions } from '../components/save-bar'
@@ -103,36 +104,28 @@ function OverrideStrip({
   const since =
     override.since_local_minutes === undefined ? null : hhmm(override.since_local_minutes)
   return (
-    <div class="standdown">
-      <span class="ico">‖</span>
-      <span class="txt">
-        Standing down{since && <> since <b>{since}</b></>} —{' '}
-        <span class="g">{overrideTargetSummary(override.targets)}</span> was set by hand, so
-        this schedule stops driving it until midnight. A lamp a room lights “by HCL” goes on
-        following it until its own brightness is set by hand.
-      </span>
-      <span class="spacer" />
-      <button class="btn ghost" disabled={busy} onClick={onResume}>
-        Resume now
-      </button>
-    </div>
+    <Notice
+      tone="warning"
+      action={
+        <button class="btn sm" disabled={busy} onClick={onResume}>
+          Resume now
+        </button>
+      }
+    >
+      <b>Standing down{since && ` since ${since}`}</b> — {overrideTargetSummary(override.targets)} was set by hand, so this
+      schedule stops driving it until midnight. A lamp a room lights “by HCL” goes on following it until its own brightness is
+      set by hand.
+    </Notice>
   )
 }
 
 function TimeGate({ time }: { time: ControllerTime | null }) {
   if (!time || time.synced) return null
   return (
-    <div class="banner warn">
-      <span class="ico">⚠</span>
-      <span class="txt">
-        <b>Controller clock is not synchronised</b> — every schedule is paused.
-        <span class="sub">
-          A schedule acts on local time of day; without an anchored clock it stays silent
-          rather than guessing. Set the time in{' '}
-          <a href="#/settings/time">Settings &rsaquo; Time</a> or wait for SNTP.
-        </span>
-      </span>
-    </div>
+    <Notice tone="warning">
+      <b>Controller clock is not synchronised</b> — every schedule is paused. A schedule acts on local time of day; without an anchored clock it stays silent rather than guessing. Set the time in{' '}
+      <a href="#/settings/time">Settings &rsaquo; Time</a> or wait for SNTP.
+    </Notice>
   )
 }
 
@@ -521,7 +514,7 @@ function PointsPanel({
       <div class="panel-foot">
         <button class="btn sm" disabled={points.length >= MAX_POINTS}
           onClick={() => onChange(withPoint(points))}>Add point</button>
-        {problem && <div class="req">{problem}</div>}
+        {problem && <FieldError>{problem}</FieldError>}
         <div class="hint">
           <b>last active</b> returns each gear to the brightness its user last set; the curve
           still drives colour. Transition smoothness is a per-device fade time — set it on the
@@ -601,7 +594,7 @@ function TargetsPanel({
             onClick={() => onChange([...targets, { adapter_id: 0, scope: 'group', group_ids: [1] }])}>
             Add target
           </button>
-          {problem && <div class="req">{problem}</div>}
+          {problem && <FieldError>{problem}</FieldError>}
           <div class="hint">Groups and broadcast only — a schedule never addresses a single lamp.</div>
           <OnlyColourHere schedule={schedule} takes={hasColour ? 'only the colour' : 'nothing'} />
         </div>
@@ -656,7 +649,7 @@ function BehaviourPanel({
         <div class="field">
           <div class="k">Active days</div>
           <ChipSet label="Active days" choices={DAYS} on={schedule.active_days} toggle={toggleDay} />
-          {problems.days && <div class="req">{problems.days}</div>}
+          {problems.days && <FieldError>{problems.days}</FieldError>}
         </div>
         <div class="field">
           <div class="k">Location</div>
@@ -664,7 +657,7 @@ function BehaviourPanel({
             {coordinate('latitude')}
             {coordinate('longitude')}
           </div>
-          {problems.location && <div class="req">{problems.location}</div>}
+          {problems.location && <FieldError>{problems.location}</FieldError>}
         </div>
       </div>
     </Card>

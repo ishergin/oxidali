@@ -113,16 +113,12 @@
   white-space: pre; overflow: auto; position: relative; z-index: 1; }
 .hint { font-size: 11.5px; color: var(--text-faint); margin: 10px 0 0; max-width: 74ch; }
 .hint b { color: var(--text-muted); font-weight: 550; }
-.conflict { background: var(--warn-soft);
-  border: 1px solid color-mix(in srgb, var(--warn) 45%, transparent);
-  border-radius: var(--radius-sm); padding: 8px 12px; font-size: 12px;
-  color: var(--text-muted); margin: 0 0 14px; }
-.conflict b { color: var(--warn); }
-.conflict .acts { margin-top: 6px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-.conflict .acts .d { font-size: 11px; color: var(--text-faint); }
 .warnbar { margin: 0 0 14px; padding: 9px 12px; border-radius: var(--radius-sm);
   background: var(--warn-soft); border: 1px solid color-mix(in srgb, var(--warn) 28%, transparent);
   font-size: 12px; line-height: 1.5; color: var(--warn); max-width: 78ch; }
+.hintbox:has(> .btn), .warnbar:has(> .btn), .errbar:has(> .btn) { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.hintbox > div:first-child, .warnbar > div:first-child, .errbar > div:first-child { flex: 1 1 240px; min-width: 0; }
+.hintbox a, .warnbar a, .errbar a, .fielderr a { color: inherit; text-decoration: underline; }
 * + .warnbar { margin-top: 14px; }
 .errline { position: absolute; left: 0; right: 0; height: 20px;
   background: var(--err-soft); border-bottom: 1px dotted var(--err); pointer-events: none; }
@@ -380,16 +376,7 @@
   refuses (409) raises the same banner and says so in place of the revision numbers. A rule
   switched on or off moves the revision and not the text, so it raises nothing: the draft goes on
   from the new revision.</p>
-  <div class="conflict">
-    <b>Document changed on the device.</b> Someone saved revision 13 while you edit revision 12 —
-    saving now would be refused (409).
-    <div class="acts">
-      <button class="btn sm">Reload theirs</button>
-      <button class="btn sm ghost">Keep mine</button>
-      <span class="d">Reload replaces your draft; Keep mine re-arms Save against the fresh revision —
-      the overwrite still needs a second explicit Save.</span>
-    </div>
-  </div>
+  <div class="warnbar"><div><b>Document changed on the device.</b> Someone saved revision 13 while you edit revision 12 — saving now would be refused (409). Reload replaces your draft; Keep mine re-arms Save against the fresh revision — the overwrite still needs a second explicit Save.</div><button class="btn sm">Reload theirs</button><button class="btn sm ghost">Keep mine</button></div>
 
   <p class="hint"><b>Stored document not active.</b> When the stored text does not compile on the
   device — a lamp renamed under a rule that names it — this bar sits above the editor, the editor

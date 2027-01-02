@@ -135,8 +135,6 @@ input.num:disabled, input.txt:disabled { color: var(--text-faint); background: t
 .panel-foot .hint { margin: 8px 0 0; } .hint a { color: inherit; }
 /* Location is optional until an astronomical point needs it — then the form
    says why, instead of failing at save time. */
-.req { background: var(--warn-soft); border: 1px solid color-mix(in srgb, var(--warn) 35%, transparent); border-radius: var(--radius-sm);
-  padding: 6px 9px; font-size: 11px; color: var(--warn); margin-top: 6px; }
 
 .trow { display: flex; align-items: center; gap: 8px; padding: 7px 0; border-bottom: 1px solid var(--border-soft); }
 .trow:last-of-type { border-bottom: none; }
@@ -145,13 +143,13 @@ input.num:disabled, input.txt:disabled { color: var(--text-faint); background: t
    because the curve is what the operator is about to edit and it is currently
    not being applied. `info`, never the amber accent — that belongs to lamp
    state — and never `warn`, which means dirty. */
-.standdown { display: flex; align-items: center; gap: 10px; margin-bottom: 14px;
-  padding: 9px 12px; border-radius: var(--radius-sm);
-  background: var(--info-soft); border: 1px solid rgba(77,163,255,.28); }
-.standdown .ico { color: var(--info); font-size: 13px; line-height: 1; flex: none; }
-.standdown .txt { font-size: 12px; color: var(--text-muted); }
-.standdown .txt b { color: var(--info); font-weight: 600; font-family: var(--mono); }
-.standdown .txt .g { font-family: var(--mono); color: var(--text); }
+.warnbar { margin: 0 0 14px; padding: 9px 12px; border-radius: var(--radius-sm);
+  background: var(--warn-soft); border: 1px solid color-mix(in srgb, var(--warn) 28%, transparent);
+  font-size: 12px; line-height: 1.5; color: var(--warn); max-width: 78ch; }
+.hintbox:has(> .btn), .warnbar:has(> .btn), .errbar:has(> .btn) { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.hintbox > div:first-child, .warnbar > div:first-child, .errbar > div:first-child { flex: 1 1 240px; min-width: 0; }
+.hintbox a, .warnbar a, .errbar a, .fielderr a { color: inherit; text-decoration: underline; }
+.fielderr { display: block; order: 1; flex-basis: 100%; grid-column: 1 / -1; font-family: var(--font); font-size: 10.5px; color: var(--err); }
 </style>
 </head>
 <body>
@@ -169,16 +167,7 @@ input.num:disabled, input.txt:disabled { color: var(--text-faint); background: t
     <button class="btn primary" disabled title="Required: a sunrise/sunset point cannot be placed without one.">Save</button>
   </div>
 
-  <div class="standdown">
-    <span class="ico">&#8214;</span>
-    <span class="txt">
-      Standing down since <b>14:21</b> — <span class="g">G1 on A0</span> was set by hand, so
-      this schedule stops driving it until midnight. A lamp a room lights &ldquo;by HCL&rdquo;
-      goes on following it until its own brightness is set by hand.
-    </span>
-    <span class="spacer"></span>
-    <button class="btn ghost">Resume now</button>
-  </div>
+  <div class="warnbar"><div><b>Standing down since 14:21</b> — G1 on A0 was set by hand, so this schedule stops driving it until midnight. A lamp a room lights “by HCL” goes on following it until its own brightness is set by hand.</div><button class="btn sm">Resume now</button></div>
 
   <div class="panel">
     <h2>Day curve</h2>
@@ -312,7 +301,7 @@ input.num:disabled, input.txt:disabled { color: var(--text-faint); background: t
           <input class="num wide" placeholder="longitude">
           <!-- The same strip says what is wrong with half a location, an unreadable or an
                impossible coordinate. Both fields emptied take the location away. -->
-          <div class="req">Required: a sunrise/sunset point cannot be placed without one.</div>
+          <span class="fielderr">Required: a sunrise/sunset point cannot be placed without one.</span>
         </div>
       </div>
     </div>

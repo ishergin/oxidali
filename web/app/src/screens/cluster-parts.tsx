@@ -1,5 +1,6 @@
 import { useState } from 'preact/hooks'
 import type { ClusterLamp, ClusterNode, ClusterNodePart, ClusterRecord } from '../api/types'
+import { FieldError } from '../components/notice'
 import { Chip } from '../components/ui'
 import { choicesOf } from '../components/options'
 import { Select } from '../components/select'
@@ -104,7 +105,7 @@ export function WireFault({ ctx, part }: { ctx: Ctx; part: ClusterNodePart }) {
   const sn = node === ctx.me ? null : statusNode(ctx, node)
   return (
     <div class="mrow">
-      <span class="wirefault" role="alert">
+      <FieldError>
         {text}
         {sn && (
           <>
@@ -114,7 +115,7 @@ export function WireFault({ ctx, part }: { ctx: Ctx; part: ClusterNodePart }) {
             </a>
           </>
         )}
-      </span>
+      </FieldError>
     </div>
   )
 }
@@ -370,13 +371,13 @@ function localsFor(ctx: Ctx, node: number) {
   return node === ctx.me ? ctx.world.locals[ctx.kind] : groupLocals(ctx.aux(node).map)
 }
 
-function FieldError({ ctx, err }: { ctx: Ctx; err: FieldErr | undefined }) {
+function PartError({ ctx, err }: { ctx: Ctx; err: FieldErr | undefined }) {
   if (!err) return null
   return (
-    <span class="fielderr">
+    <FieldError>
       {err.text}
       <Remedy ctx={ctx} err={err} />
-    </span>
+    </FieldError>
   )
 }
 
@@ -455,7 +456,7 @@ function EditPart(p: EditProps) {
           <a class="btn sm ghost" href={`#/scenes/${e.shown.local}`}>Edit scene</a>
         )}
         {node !== ctx.me && <OpenNode node={statusNode(ctx, node)} />}
-        <FieldError ctx={ctx} err={err} />
+        <PartError ctx={ctx} err={err} />
         {picking && (
           <LampPicker ctx={ctx} node={node} rec={rec} shown={e.lamps} onAdd={(ids) => e.editIds((now) => [...now, ...ids])} onClose={() => setPicking(false)} />
         )}

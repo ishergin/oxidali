@@ -23,7 +23,7 @@ function StepChip({ row, pause, last, lights }: { row: MasterRow; pause: number;
         <span>
           {href ? <a href={href}>{name}</a> : <b>{name}</b>} {row.target.scope !== 'room' && <span class="badge">{placeBadge(row.target)}</span>}
         </span>
-        <span class={`rowhint${row.missing ? ' warn' : ''}`}>{row.missing ? 'not there any more' : says}</span>
+        <span class={`rowhint${row.missing ? ' lost' : ''}`}>{row.missing ? 'not there any more' : says}</span>
       </span>
       {!last && (
         <span class={`arrow${row.pause_ms === null ? '' : ' own'}`}>

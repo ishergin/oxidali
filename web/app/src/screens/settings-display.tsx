@@ -2,6 +2,7 @@ import { api } from '../api/client'
 import type { DisplayPage } from '../api/types'
 import { Chips, ChipSet } from '../components/chips'
 import { Loaded } from '../components/loaded'
+import { FieldError } from '../components/notice'
 import { NumberText } from '../components/number-text'
 import type { Choice } from '../components/options'
 import { Switch } from '../components/switch'
@@ -129,7 +130,7 @@ export function SettingsDisplay() {
       <Card title="Pages">
         <FieldRow label="Pages" hint={pagesHint}>
           <ChipSet label="Pages" choices={PAGES} on={s.pages} disabled={busy} toggle={(page) => edit({ pages: withPageToggled(s.pages, page) })} />
-          {pagesEmpty ? <p class="req">Pick at least one page.</p> : null}
+          {pagesEmpty ? <FieldError>Pick at least one page.</FieldError> : null}
         </FieldRow>
 
         <FieldRow

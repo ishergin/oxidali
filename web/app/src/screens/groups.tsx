@@ -2,6 +2,7 @@ import { useState } from 'preact/hooks'
 import { api } from '../api/client'
 import type { GroupMembershipMatrix, HaDevice } from '../api/types'
 import { Loaded } from '../components/loaded'
+import { Notice } from '../components/notice'
 import { ApplyBar } from '../components/save-bar'
 import { Switch } from '../components/switch'
 import { Chip, EditableName, MatrixCell } from '../components/ui'
@@ -126,12 +127,12 @@ function LockedHead(p: {
 }
 
 function LockHint({ read: { locks, unread } }: { read: LocksRead }) {
-  if (unread) return <p class="lockhint">{LOCKS_UNREAD}</p>
+  if (unread) return <Notice tone="warning">{LOCKS_UNREAD}</Notice>
   const text = lockHint(locks)
   if (!text) return null
   const entries = [...locks.entries()].sort(([a], [b]) => a - b)
   return (
-    <p class="lockhint">
+    <p class="hint">
       {text}{' '}
       {entries.map(([g, lock], i) => (
         <span key={g}>
@@ -153,14 +154,14 @@ interface Refusal {
 function RefusalLine({ refusal }: { refusal: Refusal | null }) {
   if (!refusal) return null
   return (
-    <p class="lockhint err">
+    <Notice tone="error">
       {refusal.text}{' '}
       {refusal.channel !== null && (
         <a class="chref" href={`#/cluster/channels/${refusal.channel}`}>
           Edit CH{refusal.channel}'s lamps
         </a>
       )}
-    </p>
+    </Notice>
   )
 }
 

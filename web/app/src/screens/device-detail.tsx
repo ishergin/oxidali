@@ -31,6 +31,7 @@ import {
 } from '../components/ui'
 import { Loaded } from '../components/loaded'
 import { LampColour } from '../components/lamp-colour'
+import { Notice } from '../components/notice'
 import { NumberText } from '../components/number-text'
 import type { Choice, Option } from '../components/options'
 import { SaveFoot } from '../components/save-bar'
@@ -415,10 +416,10 @@ function CommissioningCard({
             Groups and scenes are not copied: the record shows what the new gear holds, and the
             next group and scene apply programs any difference from the lamp's rows.
           </div>
-          <div class="comm-warn">
+          <Notice tone="note">
             Remove or power down the old gear first — the handover refuses while it
             still answers.
-          </div>
+          </Notice>
         </div>
 
         <div class="comm-act">
@@ -429,7 +430,7 @@ function CommissioningCard({
             </button>
             {armed && <span class="comm-hint">Tap again to confirm</span>}
           </div>
-          <div class={absent ? 'comm-hint' : 'comm-warn'}>
+          <div class="comm-hint">
             The controller drops its record: name, notes, overrides, attributes and
             bank data. A bound virtual lamp survives but becomes unbound.
             {absent
@@ -1063,10 +1064,10 @@ export function DeviceDetail({ short, tab: rawTab }: { short: number; tab?: stri
               }
             />
             {!autoActivation && (
-              <div class="comm-warn">
+              <Notice tone="note">
                 Colour writes will not reach this gear until the bit is set. Turn this
                 off only for a fixture that stores the byte permanently.
-              </div>
+              </Notice>
             )}
             <div class="comm-hint">
               When a read finds the bit clear, set it back before the next colour write.
@@ -1107,10 +1108,10 @@ export function DeviceDetail({ short, tab: rawTab }: { short: number; tab?: stri
               }
             />
             {rgbwafLinked !== 0 && (
-              <div class="comm-warn">
+              <Notice tone="note">
                 Linked channels ignore the colour levels: a colour write here is accepted
                 and changes nothing. The next colour write will set normalised control.
-              </div>
+              </Notice>
             )}
             {rgbwafLinked === 0 && !rgbwafIsTarget(rgbwafControl) && (
               <div class="comm-hint">

@@ -2,6 +2,7 @@ import { useRef, useState } from 'preact/hooks'
 
 import { api } from '../api/client'
 import type { InputDeviceDetail, InputDeviceSummary, Room, RoomSensor, RoomSensorAsked } from '../api/types'
+import { FieldError } from '../components/notice'
 import { Num, NumberText } from '../components/number-text'
 import { Select } from '../components/select'
 import { ADAPTER, pad2 } from '../format'
@@ -65,7 +66,7 @@ function FromTheBroker({ taken, add }: { taken: ReadonlySet<string>; add: Add })
       <span class="addrow wide">
         <Word label="Somebody" value={draft.somebody} change={(somebody) => put({ somebody })} />
         <Word label="Nobody" value={draft.nobody} placeholder="never says it" change={(nobody) => put({ nobody })} />
-        {why && <span class="lost">{why}</span>}
+        {why && <FieldError>{why}</FieldError>}
       </span>
       <span class="spacer" />
       <button class="btn sm" disabled={sensor === null || why !== null} onClick={() => sensor && add(sensor)}>
@@ -93,14 +94,14 @@ function FromTheLine({ wall, taken, add }: { wall: WallKeys; taken: ReadonlySet<
   const [picked, pick] = useState('')
   const free = data?.found.filter(({ sensor }) => !taken.has(sensorKey(sensor))) ?? []
   const chosen = free.find(({ sensor }) => sensorKey(sensor) === picked) ?? free[0]
-  if (wall.error !== null) return <span class="wide lost">The input devices could not be read: {wall.error}</span>
+  if (wall.error !== null) return <FieldError>The input devices could not be read: {wall.error}</FieldError>
   if (!wall.read || !data) return <span class="wide">Reading the input devices…</span>
   return (
     <>
       <span class="addrow wide">
         {free.length === 0 && <span>{data.found.length > 0 ? 'The room listens to every sensor on the line already.' : 'No occupancy sensor is known on the line. Find it on the page Input devices.'}</span>}
         {chosen && <Select label="Sensor" value={sensorKey(chosen.sensor)} choices={free.map(({ sensor, label }) => [sensorKey(sensor), label] as const)} pick={pick} />}
-        {data.unread.length > 0 && <span class="lost">{data.unread.map((short) => `SA ${pad2(short)}`).join(', ')} could not be read.</span>}
+        {data.unread.length > 0 && <FieldError>{data.unread.map((short) => `SA ${pad2(short)}`).join(', ')} could not be read.</FieldError>}
       </span>
       <span class="spacer" />
       <button class="btn sm" disabled={!chosen} onClick={() => chosen && add(chosen.sensor)}>

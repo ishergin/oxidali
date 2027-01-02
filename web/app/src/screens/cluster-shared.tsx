@@ -1,6 +1,7 @@
 import type { ComponentChildren } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { ApiError, api } from '../api/client'
+import { Notice } from '../components/notice'
 import { Chip } from '../components/ui'
 import { errorMessage } from '../toast'
 import { type Refusal, type RefusalScope, type Tone, type Verdict, refusalOf } from './cluster-view'
@@ -12,7 +13,7 @@ export function refusalFrom(e: unknown, scope: RefusalScope = 'settings'): Refus
 
 export function StandbyBanner({ peerUrl, children }: { peerUrl: string | null; children: ComponentChildren }) {
   return (
-    <p class="req">
+    <Notice tone="warning">
       {children}{' '}
       {peerUrl ? (
         <a href={peerUrl} target="_blank" rel="noopener noreferrer">
@@ -22,7 +23,7 @@ export function StandbyBanner({ peerUrl, children }: { peerUrl: string | null; c
         'Open the active board'
       )}{' '}
       to change them.
-    </p>
+    </Notice>
   )
 }
 

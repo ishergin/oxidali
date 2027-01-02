@@ -180,10 +180,11 @@ input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: c
 .attr.text .v .txt { flex: 1; width: auto; min-width: 0; }
 /* A number the client cannot send as typed. Red, not the dirty hue: dirty
    means "will be written", this means "cannot be written as typed". */
-.err-box { margin: 12px 16px; padding: 8px 10px; border-radius: var(--radius-sm);
-  background: var(--err-soft); border: 1px solid rgba(242,85,90,.3); font-size: 12px; }
 .hintbox { margin: 0 14px 14px; padding: 8px 10px; border-radius: var(--radius-sm);
-  background: var(--warn-soft); border: 1px solid rgba(227,160,8,.28); font-size: 11px; color: var(--warn); }
+  background: var(--warn-soft); border: 1px solid color-mix(in srgb, var(--warn) 28%, transparent); font-size: 11px; color: var(--warn); }
+.errbar { margin: 0 0 14px; padding: 9px 12px; border-radius: var(--radius-sm); background: var(--err-soft);
+  border: 1px solid color-mix(in srgb, var(--err) 45%, transparent); font-size: 12px; line-height: 1.5; color: var(--err); max-width: 78ch; }
+.hintbox a, .warnbar a, .errbar a, .fielderr a { color: inherit; text-decoration: underline; }
 .attr ~ .hintbox { margin-top: 12px; }
 .crumbs { font-size: 12px; color: var(--text-faint); margin-bottom: 10px; }
 .crumbs a { color: var(--text-muted); text-decoration: none; }
@@ -381,21 +382,21 @@ input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: c
     <div class="card" style="grid-column: span 2;">
       <header><h3>Luminaire data</h3></header>
       <div class="attr"><span class="k">Nominal input power</span><span class="v"><input class="num dirty" value="35"><span class="unit">W</span></span><span class="src readback"><span class="dot"></span>readback · 4 m</span></div>
-      <div class="err-box">409 conflict — bank1_not_read</div>
+      <div class="errbar">409 conflict — bank1_not_read</div>
       <div class="foot"><span class="footacts"><button class="btn ghost">Discard</button><button class="btn primary">Apply</button></span></div>
     </div>
 
     <div class="card" style="grid-column: span 2;">
       <header><h3>Luminaire data</h3></header>
       <div class="attr"><span class="k">Nominal input power</span><span class="v"><input class="num dirty" value="35"><span class="unit">W</span></span><span class="src readback"><span class="dot"></span>readback · 4 m</span></div>
-      <div class="err-box">verify_failed — nominal_input_power_w</div>
+      <div class="errbar">verify_failed — nominal_input_power_w</div>
       <div class="foot"><span class="footacts"><button class="btn ghost">Discard</button><button class="btn primary">Apply</button></span></div>
     </div>
 
     <div class="card" style="grid-column: span 2;">
       <header><h3>Luminaire data</h3></header>
       <div class="attr"><span class="k">Nominal input power</span><span class="v"><input class="num dirty" value="35"><span class="unit">W</span></span><span class="src readback"><span class="dot"></span>readback · 4 m</span></div>
-      <div class="err-box">verify_failed — the bank 1 lock byte did not read back as the write found it, and the fields may be held — read bank 1</div>
+      <div class="errbar">verify_failed — the bank 1 lock byte did not read back as the write found it, and the fields may be held — read bank 1</div>
       <div class="foot"><span class="footacts"><button class="btn ghost">Discard</button><button class="btn primary">Apply</button></span></div>
     </div>
 

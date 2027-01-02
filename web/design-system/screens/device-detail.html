@@ -219,8 +219,6 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
  * buttons trains the eye to ignore red. `.sure` is the armed state. */
 .btn.sure { color: var(--err); border-color: color-mix(in srgb, var(--err) 45%, transparent); background: var(--err-soft); }
 .btn.danger:hover { border-color: color-mix(in srgb, var(--err) 55%, transparent); color: var(--err); background: var(--err-soft); }
-.comm-warn { font-size: 11px; color: var(--text-muted); margin-top: 6px;
-  border-left: 2px solid var(--border-strong); padding-left: 6px; }
 
 /* Attribute row: label | value | provenance, with the value column a FIXED
    width so every input and every read-only number lands on the same right
@@ -256,6 +254,10 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 .state-label { display: flex; align-items: center; gap: 8px; margin: 36px 0 14px; }
 .state-label .ln { flex: 1; height: 1px; background: var(--border); }
 .state-label span { font-size: 10.5px; color: var(--text-faint); text-transform: uppercase; letter-spacing: .08em; }
+.hintbox { margin: 0 14px 14px; padding: 8px 10px; border-radius: var(--radius-sm);
+  background: var(--warn-soft); border: 1px solid color-mix(in srgb, var(--warn) 28%, transparent); font-size: 11px; color: var(--warn); }
+.hintbox a, .warnbar a, .errbar a, .fielderr a { color: inherit; text-decoration: underline; }
+.comm-act > .hintbox { margin: 6px 0 0; }
 </style>
 </head>
 <body>
@@ -413,7 +415,7 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
             <label class="switchline"><button class="switch on" role="switch" aria-checked="true" aria-label="metadata and overrides"><span class="knob"></span></button> metadata and overrides</label>
           </div>
           <div class="comm-hint">Groups and scenes are not copied: the record shows what the new gear holds, and the next group and scene apply programs any difference from the lamp&rsquo;s rows.</div>
-          <div class="comm-warn">Remove or power down the old gear first &mdash; the handover refuses while it still answers.</div>
+          <div class="hintbox">Remove or power down the old gear first &mdash; the handover refuses while it still answers.</div>
         </div>
 
         <div class="comm-act">
@@ -421,7 +423,7 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
           <div class="comm-row">
             <button class="btn sm danger">Forget device</button>
           </div>
-          <div class="comm-warn">The controller drops its record: name, notes, overrides,
+          <div class="comm-hint">The controller drops its record: name, notes, overrides,
             attributes and bank data. A bound virtual lamp survives but becomes unbound. This
             device still answers on the wire &mdash; the next scan re-creates it blank, and
             the name and the binding do not come back.</div>
@@ -461,7 +463,7 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
           <button class="btn sm sure">Sure?</button>
           <span class="comm-hint">Tap again to confirm</span>
         </div>
-        <div class="comm-warn">The controller drops its record: name, notes, overrides,
+        <div class="comm-hint">The controller drops its record: name, notes, overrides,
           attributes and bank data. A bound virtual lamp survives but becomes unbound. This
           device still answers on the wire &mdash; the next scan re-creates it blank, and
           the name and the binding do not come back.</div>

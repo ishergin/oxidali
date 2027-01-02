@@ -2,6 +2,7 @@ import { useEffect, useState } from 'preact/hooks'
 
 import { api } from '../api/client'
 import type { Night, Room, RoomList, RoomRow, RoomRowRead, RoomTarget } from '../api/types'
+import { FieldError, Notice } from '../components/notice'
 import { useConfirmTap } from '../components/ui'
 import { Num } from '../components/number-text'
 import type { Option } from '../components/options'
@@ -346,7 +347,7 @@ export function RoomScreen({ id }: { id: number }) {
           aria-invalid={problem !== null}
           onInput={(e) => change({ ...room, name: e.currentTarget.value })}
         />
-        {problem && <span class="lost">{NAME_PROBLEMS[problem]}</span>}
+        {problem && <FieldError>{NAME_PROBLEMS[problem]}</FieldError>}
         <span class="sub">{roomSays(room, night.data, lights)}</span>
         <span class="spacer" />
         {why && <span class="lost">Not saved</span>}
@@ -365,11 +366,9 @@ export function RoomScreen({ id }: { id: number }) {
         </Strip>
       )}
       {why && (
-        <Strip title={edit ? 'Not saved' : 'Not done'} error>
-          <span>{sentence(why)}</span>
-          <span class="spacer" />
-          {edit && <ShowHeld show={drop} />}
-        </Strip>
+        <Notice tone="error" title={edit ? 'Not saved.' : 'Not done.'} action={edit && <ShowHeld show={drop} />}>
+          {sentence(why)}
+        </Notice>
       )}
       <LightsCard room={room} held={held} list={data} night={night.data} lights={lights} locked={locked} change={change} />
       <p class="hint">The order and the pauses are for a key. A sensor, a rule and “Good night” change the room in one step.</p>

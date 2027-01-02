@@ -5,7 +5,7 @@ import type { ClusterInfo, ClusterNode, ClusterOwn, ClusterSettings, ClusterStat
 import { ChipSet } from '../components/chips'
 import { type StatusRead, useClusterInfo, useClusterStatus } from '../cluster-feed'
 import { Loaded } from '../components/loaded'
-import { Notice } from '../components/notice'
+import { FieldError, Notice } from '../components/notice'
 import { NumberText } from '../components/number-text'
 import { Card, EditableText, FieldRow, useConfirmTap } from '../components/ui'
 import { choicesOf } from '../components/options'
@@ -56,13 +56,9 @@ import { ownPublisherLine } from './home-assistant-view'
 
 type Edit = (change: Partial<ClusterSettings>) => void
 
-function FieldError({ refusal, field }: { refusal: Refusal | null; field: ClusterField }) {
+function Refused({ refusal, field }: { refusal: Refusal | null; field: ClusterField }) {
   if (refusal?.field !== field) return null
-  return (
-    <span class="fielderr">
-      {refusal.text}
-    </span>
-  )
+  return <FieldError>{refusal.text}</FieldError>
 }
 
 interface PanelProps {
@@ -100,7 +96,7 @@ function ThisNode({
           disabled={readOnly}
           onCommit={(raw) => edit({ cluster_name: clipName(raw) })}
         />
-        <FieldError refusal={refusal} field="cluster_name" />
+        <Refused refusal={refusal} field="cluster_name" />
       </FieldRow>
       <NodeNumberRow s={s} edit={edit} refusal={refusal} readOnly={readOnly} status={status} info={info} />
       <ContestRow status={status} />
@@ -165,7 +161,7 @@ function NodeNumberRow({
         bad={refusal?.field === 'node_number'}
         pick={(n) => n !== null && edit({ node_number: n })}
       />
-      <FieldError refusal={refusal} field="node_number" />
+      <Refused refusal={refusal} field="node_number" />
     </FieldRow>
   )
 }
@@ -472,7 +468,7 @@ function DaliBus({
           bad={refusal?.field === 'wire_same_as'}
           pick={(wire) => edit({ wire_same_as: wire })}
         />
-        <FieldError refusal={refusal} field="wire_same_as" />
+        <Refused refusal={refusal} field="wire_same_as" />
       </FieldRow>
       <FieldRow
         label="On the shared bus"
@@ -490,7 +486,7 @@ function DaliBus({
           disabled={readOnly}
           onToggle={() => edit({ wire_protection: !s.wire_protection })}
         />
-        <FieldError refusal={refusal} field="wire_protection" />
+        <Refused refusal={refusal} field="wire_protection" />
       </FieldRow>
     </Card>
   )

@@ -52,7 +52,8 @@ plays a foreign master and a wall panel (`press`, `release`, `foreign`,
   which adds WebSocket channels as refetch triggers; how the two share one data shape
   is [`web-ui/websocket.md`](../../documentation/product-design/web-ui/websocket.md).
 - **What a read shows**: `Loaded` (`src/components/loaded.tsx`) takes the `data` and the
-  `error` of the hook and says loading, failed or stale; a message is a `Notice` with its tone.
+  `error` of the hook and says loading, failed or stale; a message is a `Notice` with its
+  tone, and what is wrong with one field is a `FieldError` under it.
 - **A typed number** goes through `Num` or `NumberText` (`src/components/number-text.tsx`),
   which say in words what they do not take; another field with a rule of its own takes the
   same line from `useRefusal`.

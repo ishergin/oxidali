@@ -163,8 +163,6 @@ input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: c
 .switch:disabled { opacity: .5; cursor: default; }
 .switchline { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text-muted); cursor: pointer; }
 .comm-hint { font-size: 11px; color: var(--text-faint); margin: 6px 14px 10px; }
-.comm-warn { font-size: 11px; color: var(--text-muted); margin: 6px 14px 10px;
-  border-left: 2px solid var(--border-strong); padding-left: 6px; }
 
 /* Groups bitmask row */
 .gbits { display: flex; gap: 5px; padding: 12px 14px; flex-wrap: wrap; }
@@ -191,6 +189,9 @@ input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: c
 .card .foot > span:first-child:not(.footacts) { flex: 1 1 200px; min-width: 0; }
 .btn.ghost { border-color: var(--border); color: var(--text-muted); background: transparent; }
 .btn.primary { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 40%, transparent); color: var(--accent-strong); }
+.hintbox { margin: 0 14px 14px; padding: 8px 10px; border-radius: var(--radius-sm);
+  background: var(--warn-soft); border: 1px solid color-mix(in srgb, var(--warn) 28%, transparent); font-size: 11px; color: var(--warn); }
+.hintbox a, .warnbar a, .errbar a, .fielderr a { color: inherit; text-decoration: underline; }
 </style>
 </head>
 <body>
@@ -309,7 +310,7 @@ input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: c
       <div class="attr"><span class="k">Auto calibration</span><span class="v plain">supported</span><span></span></div>
       <div class="attr"><span class="k">Auto calibration recovery</span><span class="v plain">not supported</span><span></span></div>
       <div class="attr controls"><span class="k">Restore auto activation</span><span class="v"><label class="switchline"><button class="switch" role="switch" aria-checked="false" aria-label="allowed"><span class="knob"></span></button> allowed</label></span></div>
-      <div class="comm-warn">Colour writes will not reach this gear until the bit is set. Turn this off only for a fixture that stores the byte permanently.</div>
+      <div class="hintbox">Colour writes will not reach this gear until the bit is set. Turn this off only for a fixture that stores the byte permanently.</div>
     </div>
 
     <!-- RGBWAF channel control. The second byte that decides whether a colour
@@ -341,7 +342,7 @@ input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: c
       <div class="attr"><span class="k">Linked channels</span><span class="v plain">R G B W A F — all six</span><span></span></div>
       <div class="attr"><span class="k">Channels</span><span class="v plain">3 (R G B)</span><span></span></div>
       <div class="attr controls"><span class="k">Assert on colour write</span><span class="v"><label class="switchline"><button class="switch on" role="switch" aria-checked="true" aria-label="allowed"><span class="knob"></span></button> allowed</label></span></div>
-      <div class="comm-warn">Linked channels ignore the colour levels: a colour write here is accepted and changes nothing. The next colour write will set normalised control.</div>
+      <div class="hintbox">Linked channels ignore the colour levels: a colour write here is accepted and changes nothing. The next colour write will set normalised control.</div>
     </div>
 
     <div class="card">

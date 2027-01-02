@@ -2,7 +2,7 @@ import { useState } from 'preact/hooks'
 import { api, ApiError } from '../api/client'
 import type { ControllerTime, ControllerTimePut } from '../api/types'
 import { Loaded } from '../components/loaded'
-import { Notice } from '../components/notice'
+import { FieldError, Notice } from '../components/notice'
 import { Card, Chip, EditableText, FieldRow } from '../components/ui'
 import { usePoll, useTick } from '../hooks'
 import {
@@ -164,10 +164,10 @@ function ClockCard({
       >
         <EditableText cls="txt code" label="Zone" bad={zoneRefused} value={zone} onCommit={onZone} />
         {zoneRefused && (
-          <p class="req">
+          <FieldError>
             Refused (422): the controller takes a POSIX TZ string such as {ZONE_EXAMPLE}, not
             a zone name.
-          </p>
+          </FieldError>
         )}
       </FieldRow>
     </Card>

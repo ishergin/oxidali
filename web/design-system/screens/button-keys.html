@@ -150,7 +150,9 @@ button.badge:hover { color: var(--text); border-color: var(--border-strong); }
 .attr.kf { grid-template-columns: minmax(84px, 1fr) minmax(0, auto); }
 .attr { display: grid; grid-template-columns: minmax(84px, 1fr) minmax(0, auto); column-gap: 14px; align-items: center; padding: 9px 14px; border-bottom: 1px solid var(--border); min-height: 42px; }
 .attr:last-child { border-bottom: none; }
-.attr .k { color: var(--text-muted); font-size: 13px; } .rowhint { display: block; font-size: 11px; color: var(--text-muted); }
+.attr .k { color: var(--text-muted); font-size: 13px; } 
+.rowhint { display: block; font-size: 11px; font-weight: 400; color: var(--text-muted); }
+
 .attr .v { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; font-family: var(--mono); font-size: 13px; }
 .attr.sl { grid-template-columns: 76px minmax(0, 1fr); } .rrow:has(+ .foot) { border-bottom: 0; }
 .attr .v [aria-invalid="true"], .step [aria-invalid="true"] { border-color: var(--err); background: var(--err-soft); }
@@ -209,7 +211,14 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 16p
 .foot a { color: inherit; text-decoration: underline; }
 .branch { display: flex; align-items: center; gap: 8px; padding: 8px 10px 6px 14px; border-bottom: 1px solid var(--border-soft); font: 600 12px var(--font); color: var(--text-muted); }
 .lost { color: var(--warn); } .hint .btn { margin-left: 8px; }
-.hintbox { margin: 10px 14px; padding: 8px 10px; border-radius: var(--radius-sm); background: var(--warn-soft); border: 1px solid color-mix(in srgb, var(--warn) 28%, transparent); font-size: 11px; color: var(--warn); }
+.hintbox { margin: 0 14px 14px; padding: 8px 10px; border-radius: var(--radius-sm);
+  background: var(--warn-soft); border: 1px solid color-mix(in srgb, var(--warn) 28%, transparent); font-size: 11px; color: var(--warn); }
+.warnbar { margin: 0 0 14px; padding: 9px 12px; border-radius: var(--radius-sm);
+  background: var(--warn-soft); border: 1px solid color-mix(in srgb, var(--warn) 28%, transparent);
+  font-size: 12px; line-height: 1.5; color: var(--warn); max-width: 78ch; }
+.hintbox:has(> .btn), .warnbar:has(> .btn), .errbar:has(> .btn) { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.hintbox > div:first-child, .warnbar > div:first-child, .errbar > div:first-child { flex: 1 1 240px; min-width: 0; }
+.hintbox a, .warnbar a, .errbar a, .fielderr a { color: inherit; text-decoration: underline; }
 .foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--border); font-size: 11.5px; color: var(--text-muted); } .attr + .foot{ border-top: 0; }
 .empty { padding: 14px; font-size: 12px; color: var(--text-muted); }
 .rrow { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 13px; border: 0; border-bottom: 1px solid var(--border-soft); border-left: 2px solid transparent; background: none; font-size: 12px; text-align: left; cursor: pointer; }
@@ -254,8 +263,7 @@ td { padding: 8px 14px; border-bottom: 1px solid var(--border-soft); height: 40p
 </section>
 </div>
 </div>
-<p class="hint w">Without the controller 1 action does nothing, 2 do something simpler.<button class="btn sm ghost">Show</button>
-</p></div>
+<div class="warnbar"><div>Without the controller 1 action does nothing, 2 do something simpler.</div><button class="btn sm">Show</button></div></div>
 <div class="stack"><aside class="card"><header><h3 tabindex="-1">K1 · press</h3><span class="spacer"></span><span class="g" aria-hidden="true"><i></i></span></header>
 <div class="attr kf"><span class="k">Action</span><span class="v"><select class="sel" aria-label="Action"><option value="none">Nothing</option><optgroup label="Room"><option value="room">Room light</option><option value="goodnight">Good night</option><option value="goodmorning">Good morning</option></optgroup><optgroup label="Several rooms"><option value="master">Master switch</option></optgroup><optgroup label="Actions"><option value="toggle" selected="">On / off</option><option value="level">On at a level</option><option value="off">Off</option><option value="scene">Scene</option><option value="cct">Colour temperature</option><option value="colour">Colour</option><option value="command">Commands…</option><option value="timer">On, then off by itself</option><option value="cycle">Next scene</option><option value="away">All off, leaving home</option></optgroup><optgroup label="Rules"><option value="own">Rule as text…</option></optgroup></select></span></div>
 <div class="attr kf"><span class="k">Lamps</span><span class="v"><span class="tg">зал<button aria-label="Remove зал">×</button>
@@ -739,12 +747,12 @@ td { padding: 8px 14px; border-bottom: 1px solid var(--border-soft); height: 40p
 
   <div class="state-label"><span>A button that may not act itself</span><span class="ln"></span></div>
   <!-- Said in both views: with the controller alive nothing else would show it -->
-<p class="hint w">This button may not act itself: without the controller its keys do nothing. It can be allowed to on <a href="#keys">Settings</a>.</p>
+<div class="warnbar">This button may not act itself: without the controller its keys do nothing. It can be allowed to on <a href="#keys">Settings</a>.</div>
 
   <div class="state-label"><span>The settings of the button could not be read</span><span class="ln"></span></div>
   <!-- The keys show the copy the controller holds; under them it is said that the
        button gave no fresher one, and why -->
-<p class="hint w">Not read: no answer — check that it has power and is on the line, then read again. Shown as it was 9 m ago. <button class="btn sm" title="Read the settings from the button again">Read again</button></p>
+<div class="warnbar"><div>Not read: no answer — check that it has power and is on the line, then read again. Shown as it was 9 m ago.</div><button class="btn sm" title="Read the settings from the button again">Read again</button></div>
 
   <div class="state-label"><span>Nobody is asked</span><span class="ln"></span></div>
 <div class="attr kf"><span class="k">Ask if it is on<span class="rowhint">The button goes by its own last press. After another switch or the controller changed the light, its first press may do nothing.</span></span><span class="v"><select class="sel" aria-label="Ask if it is on"><option value="mem" selected="">Do not ask</option></select></span></div>

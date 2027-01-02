@@ -96,7 +96,9 @@ button { cursor: pointer; }
 .hint a, .foot a, .v > a:not([class]), .roomstrip a:not([class]), .rt a.away { color: inherit; text-decoration: underline; }
 .attr { display: grid; grid-template-columns: minmax(84px, 1fr) minmax(0, auto); column-gap: 14px; align-items: center; padding: 9px 14px; border-bottom: 1px solid var(--border); min-height: 42px; }
 .attr:last-child { border-bottom: none; }
-.attr .k { color: var(--text-muted); font-size: 13px; } .rowhint { display: block; font-size: 11px; color: var(--text-muted); }
+.attr .k { color: var(--text-muted); font-size: 13px; } 
+.rowhint { display: block; font-size: 11px; font-weight: 400; color: var(--text-muted); }
+
 .attr .v { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; font-size: 13px; }
 .selchip { font: 11px var(--font); padding: 3px 9px; border-radius: 999px; border: 1px solid var(--border);
   background: var(--raised); color: var(--text-muted); cursor: pointer; }
@@ -156,8 +158,8 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 16p
 .off0 { padding: 4px 0; border: 0; background: none; font-size: 12.5px; color: var(--text-muted); } .off0:hover { color: var(--text); text-decoration: underline; }
 .roomstrip { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-bottom: 14px; padding: 9px 14px; border-radius: var(--radius-sm); font-size: 12.5px; color: var(--text-muted); background: var(--surface); border: 1px solid var(--border-strong); }
 .roomstrip b { font-weight: 600; color: var(--text); }
-.roomstrip.err { background: var(--err-soft); border-color: color-mix(in srgb, var(--err) 35%, transparent); } .roomstrip.err b { color: var(--err); }
-.roomstrip.info { background: var(--info-soft); border-color: color-mix(in srgb, var(--info) 30%, transparent); } .roomstrip.info b { color: var(--info); }
+
+
 .h1-edit { font-size: 20px; font-weight: 650; letter-spacing: -.01em; color: var(--text); padding: 2px 8px; margin-left: -9px; width: 160px; max-width: 100%; border: 1px solid transparent; border-radius: var(--radius-sm); background: transparent; font-family: var(--font); }
 .h1-edit:hover, .h1-edit:focus { border-color: var(--border-strong); background: var(--raised); outline: none; }
 .h1-edit::placeholder { color: var(--text-faint); font-style: italic; font-weight: 400; }

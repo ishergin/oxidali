@@ -110,8 +110,6 @@ input.num.wide { width: 96px; }
   background: var(--raised); color: var(--text-muted); cursor: pointer; font-family: var(--mono); }
 .chip.on { background: var(--accent-soft); border-color: rgba(240,180,41,.4); color: var(--accent-strong); }
 .hint { font-size: 11px; color: var(--text-faint); margin-top: 8px; }
-.req { background: var(--warn-soft); border: 1px solid color-mix(in srgb, var(--warn) 35%, transparent); border-radius: var(--radius-sm);
-  padding: 6px 9px; font-size: 11px; color: var(--warn); margin-top: 8px; }
 
 .spacer { flex: 1; }
 .btn { padding: 6px 14px; border-radius: var(--radius-sm); border: 1px solid var(--border-strong);
@@ -119,6 +117,7 @@ input.num.wide { width: 96px; }
 .btn.primary { background: var(--accent-soft); border-color: rgba(240,180,41,.45); color: var(--accent-strong); }
 .btn:disabled { opacity: .4; cursor: default; }
 .btn.ghost { border-color: var(--border); color: var(--text-muted); background: transparent; }
+.fielderr { display: block; order: 1; flex-basis: 100%; grid-column: 1 / -1; font-family: var(--font); font-size: 10.5px; color: var(--err); }
 </style>
 </head>
 <body>
@@ -251,7 +250,7 @@ input.num.wide { width: 96px; }
         <button class="selchip" aria-pressed="false">Extended</button>
         <button class="selchip" aria-pressed="false">DT7 switching</button>
       </div>
-      <p class="req">Pick at least one attribute group.</p>
+      <span class="fielderr">Pick at least one attribute group.</span>
       <div class="hint">Choose at least one group. DT7 switching applies only to gear that declares it. Banks 0 and 1 are never polled. Parts 252 and 253 have separate switches below.</div>
     </div>
   </div>

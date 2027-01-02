@@ -257,7 +257,7 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
     </div>
 
     <!-- A run that stood down for an operator command is routine, so it gets
-         no err-box. Only a read may say it changed nothing. Any other type may
+         no red notice. Only a read may say it changed nothing. Any other type may
          have acted before it yielded — a bank 1 write across several sessions
          keeps the fields it wrote, an input scan leaves the presence it
          cleared — so it says only that what it did is not undone, and gives no

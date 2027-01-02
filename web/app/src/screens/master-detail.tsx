@@ -2,6 +2,7 @@ import { useEffect, useState } from 'preact/hooks'
 
 import { ApiError, api } from '../api/client'
 import type { MasterNight, MasterRow, MasterSwitch, MasterTarget } from '../api/types'
+import { FieldError, Notice } from '../components/notice'
 import { useConfirmTap } from '../components/ui'
 import { Num } from '../components/number-text'
 import type { Option } from '../components/options'
@@ -68,7 +69,7 @@ function PlaceName({ row, lights }: { row: MasterRow; lights: Lights }) {
   return (
     <>
       {href ? <a href={href}>{name}</a> : name} <span class="badge">{placeBadge(target)}</span>
-      {row.missing && <span class="rowhint warn">not there any more</span>}
+      {row.missing && <span class="rowhint lost">not there any more</span>}
     </>
   )
 }
@@ -355,7 +356,7 @@ export function MasterSwitchScreen({ id }: { id: number | null }) {
           aria-invalid={problem !== null && !isUntouched}
           onInput={(e) => change({ ...draft, name: e.currentTarget.value })}
         />
-        {problem && !isUntouched && <span class="lost">{MASTER_NAME_PROBLEMS[problem]}</span>}
+        {problem && !isUntouched && <FieldError>{MASTER_NAME_PROBLEMS[problem]}</FieldError>}
         {now && !edit && <StateNow master={now} masters={masters} lights={lights} />}
         <span class="spacer" />
         {why && <span class="lost">Not saved</span>}
@@ -383,11 +384,9 @@ export function MasterSwitchScreen({ id }: { id: number | null }) {
         </Strip>
       )}
       {why && (
-        <Strip title={edit ? 'Not saved' : 'Not done'} error>
-          <span>{sentence(why)}</span>
-          <span class="spacer" />
-          {edit && held && <ShowHeld show={drop} />}
-        </Strip>
+        <Notice tone="error" title={edit ? 'Not saved.' : 'Not done.'} action={edit && held && <ShowHeld show={drop} />}>
+          {sentence(why)}
+        </Notice>
       )}
       <OrderCard
         draft={draft}

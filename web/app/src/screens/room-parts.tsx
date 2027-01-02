@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import { ApiError, controllerRole } from '../api/client'
 import type { Room, RoomList, RoomRowRead } from '../api/types'
 import { LevelField } from '../components/level-field'
+import { Notice } from '../components/notice'
 import { NumberText } from '../components/number-text'
 import { errorMessage } from '../toast'
 import { StandbyBanner, usePeerUrl } from './cluster-shared'
@@ -94,7 +95,7 @@ export function LightName({ row, rooms, lights }: { row: RoomRowRead; rooms: rea
       {badge && badge !== name && <span class="badge">{badge}</span>}
       {row.nightlight && <span class="rowhint">nightlight</span>}
       {rowNotes(row, rooms, lights.names).map((note) => (
-        <span class="rowhint warn" key={note}>
+        <span class="rowhint lost" key={note}>
           {note}
         </span>
       ))}
@@ -146,9 +147,9 @@ export function ShowHeld({ show }: { show: () => void }) {
   )
 }
 
-export function Strip({ title, error, children }: { title: string; error?: boolean; children: ComponentChildren }) {
+export function Strip({ title, children }: { title: string; children: ComponentChildren }) {
   return (
-    <div class={`roomstrip${error ? ' err' : ''}`} role={error ? 'alert' : undefined}>
+    <div class="roomstrip">
       <b>{title}</b>
       {children}
     </div>
@@ -162,9 +163,9 @@ export function TableNotes({ list, standby }: { list: Pick<RoomList, 'diagnostic
     <>
       {standby && <StandbyBanner peerUrl={peer}>This controller is the standby and copies the rooms from the other one.</StandbyBanner>}
       {trouble && (
-        <Strip title={trouble[0]} error>
-          <span>{trouble[1]}</span>
-        </Strip>
+        <Notice tone="error" title={`${trouble[0]}.`}>
+          {trouble[1]}
+        </Notice>
       )}
     </>
   )

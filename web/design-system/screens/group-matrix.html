@@ -124,7 +124,8 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 .cell.lock.on { color: var(--text-faint); border-color: var(--border); }
 .chref { color: var(--info); text-decoration: none; }
 .pop .pnote { font-size: 12px; color: var(--text-muted); line-height: 1.45; font-family: var(--font); white-space: normal; }
-.lockhint { font-size: 12px; color: var(--text-faint); margin: 10px 2px 0; max-width: 90ch; line-height: 1.5; }
+.hint { font-size: 12px; color: var(--text-faint); margin: 0 0 14px; }
+.hint b { color: var(--text-muted); font-weight: 550; }
 
 /* Apply bar */
 .footer-bar { position: sticky; bottom: 0; display: flex; align-items: center; gap: 10px; padding: 11px 15px;
@@ -217,6 +218,12 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 @keyframes slide { 0% { transform: translateX(-100%); } 100% { transform: translateX(340%); } }
 .btn.ghost { border-color: var(--border); color: var(--text-muted); background: transparent; }
 .btn.primary { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 40%, transparent); color: var(--accent-strong); }
+.warnbar { margin: 0 0 14px; padding: 9px 12px; border-radius: var(--radius-sm);
+  background: var(--warn-soft); border: 1px solid color-mix(in srgb, var(--warn) 28%, transparent);
+  font-size: 12px; line-height: 1.5; color: var(--warn); max-width: 78ch; }
+.errbar { margin: 0 0 14px; padding: 9px 12px; border-radius: var(--radius-sm); background: var(--err-soft);
+  border: 1px solid color-mix(in srgb, var(--err) 45%, transparent); font-size: 12px; line-height: 1.5; color: var(--err); max-width: 78ch; }
+.hintbox a, .warnbar a, .errbar a, .fielderr a { color: inherit; text-decoration: underline; }
 </style>
 </head>
 <body>
@@ -367,7 +374,7 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
     </table>
   </div>
 
-  <p class="lockhint">G3 was taken for cluster channel CH2 · Corridor and G5 is linked to CH5 · Hall. A group in a channel, taken or linked, is the channel's: its column is closed here — no tick changes and no rename — and a click on its header opens the channel and the Home Assistant switch, not a name field. Its lamps are changed in the channel's row on Control → Cluster. <a class="chref" href="#">Edit CH2's lamps</a> · <a class="chref" href="#">Edit CH5's lamps</a></p>
+  <p class="hint">G3 was taken for cluster channel CH2 · Corridor and G5 is linked to CH5 · Hall. A group in a channel, taken or linked, is the channel's: its column is closed here — no tick changes and no rename — and a click on its header opens the channel and the Home Assistant switch, not a name field. Its lamps are changed in the channel's row on Control → Cluster. <a class="chref" href="#">Edit CH2's lamps</a> · <a class="chref" href="#">Edit CH5's lamps</a></p>
 
   <!-- With unsaved edits the apply bar counts those edits alone, and Discard
        clears exactly what it counts. With none, it stays while a bound row
@@ -375,11 +382,11 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
   <div class="footer-bar"><span class="n"><b>3 pending edits</b> — 2 add · 1 remove</span><span class="footacts"><button class="btn ghost">Discard</button><button class="btn primary">Apply</button></span></div>
 
   <div class="state-label"><span>The cluster's channel parts could not be read</span><span class="ln"></span></div>
-  <p class="lockhint">The cluster’s channel parts could not be read, so a column whose group is in a cluster channel is not marked here.</p>
+  <div class="warnbar">The cluster’s channel parts could not be read, so a column whose group is in a cluster channel is not marked here.</div>
 
   <div class="state-label"><span>A change refused because the group is in a channel</span><span class="ln"></span></div>
-  <p class="lockhint" style="color: var(--err)">Not saved: G5 is in cluster channel CH5, so its lamps and name are changed in the channel, not here. <a class="chref" href="#">Edit CH5's lamps</a></p>
-  <p class="lockhint">When the controller refuses a rename or a tick because the group joined a channel after this page read the parts (<b>409 cluster_group_linked</b>), the toast says so in words and links the channel the answer names; the column closes on the next read.</p>
+  <div class="errbar" role="alert">Not saved: G5 is in cluster channel CH5, so its lamps and name are changed in the channel, not here. <a class="chref" href="#">Edit CH5's lamps</a></div>
+  <p class="hint">When the controller refuses a rename or a tick because the group joined a channel after this page read the parts (<b>409 cluster_group_linked</b>), the toast says so in words and links the channel the answer names; the column closes on the next read.</p>
 
   <div class="state-label"><span>A closed column — its header opened, taken and linked</span><span class="ln"></span></div>
   <div class="matrix-wrap" style="max-height: none; padding-bottom: 200px;">
@@ -466,7 +473,7 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
       </thead>
     </table>
   </div>
-  <p class="lockhint">The <b>HA device</b> row says where Home Assistant shows the group: under this controller’s device or under the cluster’s, whose name the cluster chip carries. A click moves it at once; a new group starts with the node’s default from Settings › Home Assistant. The row is there while this node names a cluster device — the cluster on and named in Settings › Cluster — or while the group is still stored on the cluster: then both chips are disabled, the stored choice stays lit, and the note under them says why. A group on the controller with no cluster device has no HA device row.</p>
+  <p class="hint">The <b>HA device</b> row says where Home Assistant shows the group: under this controller’s device or under the cluster’s, whose name the cluster chip carries. A click moves it at once; a new group starts with the node’s default from Settings › Home Assistant. The row is there while this node names a cluster device — the cluster on and named in Settings › Cluster — or while the group is still stored on the cluster: then both chips are disabled, the stored choice stays lit, and the note under them says why. A group on the controller with no cluster device has no HA device row.</p>
 
   <div class="state-label"><span>Save and apply — one toast per operation</span><span class="ln"></span></div>
   <!--

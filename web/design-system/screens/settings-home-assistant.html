@@ -99,7 +99,11 @@ input.txt { width: 200px; font-family: var(--font); }
 input.txt.code { font-family: var(--mono); }
 input.num::placeholder, input.txt::placeholder { color: var(--text-faint); }
 input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: color-mix(in srgb, var(--err) 55%, transparent); background: var(--err-soft); }
-.fielderr { display: block; font-size: 10.5px; color: var(--err); margin-top: 5px; text-align: right; }
+.warnbar { margin: 0 0 14px; padding: 9px 12px; border-radius: var(--radius-sm);
+  background: var(--warn-soft); border: 1px solid color-mix(in srgb, var(--warn) 28%, transparent);
+  font-size: 12px; line-height: 1.5; color: var(--warn); max-width: 78ch; }
+.hintbox a, .warnbar a, .errbar a, .fielderr a { color: inherit; text-decoration: underline; }
+.fielderr { display: block; order: 1; flex-basis: 100%; grid-column: 1 / -1; font-family: var(--font); font-size: 10.5px; color: var(--err); }
 
 /* interval_ms is a common bus interval, not a one-off number — presets cover
    the actual choices operators make; the raw field stays for the rest. */
@@ -121,8 +125,6 @@ input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: c
    "on top of this", not a mystery seventh chip that appears later. */
 .chip.auto { border-style: dashed; opacity: .55; cursor: default; }
 .hint { font-size: 11px; color: var(--text-faint); margin-top: 8px; }
-.req { background: var(--warn-soft); border: 1px solid color-mix(in srgb, var(--warn) 35%, transparent); border-radius: var(--radius-sm);
-  padding: 6px 9px; font-size: 11px; color: var(--warn); margin-top: 8px; }
 
 /* Edits accumulate as the operator scrolls a form with four cards, so Apply
    has to stay reachable — a header button would scroll out of view first. */
@@ -141,7 +143,7 @@ input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: c
 .verdict.off { color: var(--text-faint); }
 .addr { font-family: var(--mono); font-size: 11px; color: var(--text-faint); margin-top: 4px; text-align: right; }
 .verdict.warn { background: var(--warn-soft); border-color: rgba(227,160,8,.35); color: var(--warn); }
-.d a, .req a { color: var(--info); text-decoration: none; font-weight: 600; }
+.d a { color: var(--info); text-decoration: none; font-weight: 600; }
 .ro { opacity: .6; pointer-events: none; }
 .ro a { pointer-events: auto; }
 .note { font-size: 11.5px; color: var(--text-faint); margin: 8px 0 0; line-height: 1.5; }
@@ -392,7 +394,7 @@ input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: c
     <h1>Home Assistant</h1>
     <span class="crumb">Settings</span>
   </div>
-  <div class="req">This board is the standby of its pair: the Home Assistant settings come from the active board and are replaced every 30 s. <a href="#">Open the active board</a> to change them.</div>
+  <div class="warnbar">This board is the standby of its pair: the Home Assistant settings come from the active board and are replaced every 30 s. <a href="#">Open the active board</a> to change them.</div>
   <div class="ro">
     <div class="panel">
       <h2>Integration</h2>

@@ -20,6 +20,7 @@ import { statusOnly, useClusterStatus } from '../cluster-feed'
 import { BlindLevel, Chip, useConfirmTap } from '../components/ui'
 import type { WsEvent } from '../api/ws'
 import { Chips } from '../components/chips'
+import { FieldError, Notice } from '../components/notice'
 import type { Choice } from '../components/options'
 import { ApplyBar } from '../components/save-bar'
 import { ADAPTER } from '../format'
@@ -406,7 +407,7 @@ function NameRow({ ctx, rec }: { ctx: Ctx; rec: ClusterRecord }) {
         {home.openNode !== null && (
           <OpenNode node={statusNode(ctx, home.openNode)} label={`Open node ${home.openNode}`} />
         )}
-        {err && <span class="fielderr">{err}</span>}
+        {err && <FieldError>{err}</FieldError>}
       </div>
       <OutcomeLines ctx={ctx} keyOf={key} whats={['name']} />
     </>
@@ -659,14 +660,14 @@ function NewRecordStrip(p: {
       <button class="btn sm primary" disabled={p.busy} onClick={p.create}>Create</button>
       <button class="btn sm ghost" onClick={p.onClose}>Close</button>
       {p.err && (
-        <span class="fielderr">
+        <FieldError>
           {p.err.text}{' '}
           {node !== null && statusNode(p.ctx, node) && (
             <a href={nodeHref(statusNode(p.ctx, node) as ClusterNode)} target="_blank" rel="noopener noreferrer">
               Open node {node}
             </a>
           )}
-        </span>
+        </FieldError>
       )}
     </div>
   )
@@ -828,7 +829,7 @@ function RecordsCard({ ctx }: { ctx: Ctx }) {
           </button>
         </span>
       </header>
-      {note && <p class="req">{note}</p>}
+      {note && <Notice tone="warning">{note}</Notice>}
       {strip === 'new' && !off && <NewRecord ctx={ctx} onClose={() => setStrip(null)} />}
       {strip === 'preset' && !off && <Presets ctx={ctx} onClose={() => setStrip(null)} />}
       {empty ? <EmptyRecords kind={ctx.kind} /> : <RecordTable ctx={ctx} />}
@@ -928,10 +929,10 @@ function Banners({ world, peerUrl }: { world: World; peerUrl: string | null }) {
         </StandbyBanner>
       )}
       {!world.settings.enabled && (
-        <p class="req">
+        <Notice tone="warning">
           The cluster is off. Channels and scenes recorded on this node can still be edited; On, Off and Recall are
           refused until it is turned on in <a href={SETTINGS_HREF}>Cluster settings</a>.
-        </p>
+        </Notice>
       )}
     </>
   )

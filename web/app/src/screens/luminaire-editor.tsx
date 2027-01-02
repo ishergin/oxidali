@@ -160,7 +160,7 @@ function DraftInput({ raw, shown, numeric, busy, onInput }: DraftInputProps) {
 function OutcomeLine({ outcome }: { outcome: WriteOutcome }) {
   if (outcome.kind === 'succeeded') return null
   if (outcome.kind === 'not_known') return <Notice tone="note">{outcome.text}</Notice>
-  return <div class="err-box">{outcome.text}</div>
+  return <Notice tone="error">{outcome.text}</Notice>
 }
 
 function wireSteps(short: number): Pick<WriteSteps, 'run' | 'patch' | 'describe'> {
