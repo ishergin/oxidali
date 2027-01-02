@@ -44,7 +44,7 @@ pub(crate) use attr_merge::{
     forget_scene_level, merge_read_attr_opt, write_groups_membership_read, write_groups_membership_written,
     write_scene_level_read, write_scene_level_written,
 };
-pub(crate) use lifecycle::{ForgetOutcome, ReplacementOutcome};
+pub(crate) use lifecycle::{ForgetOutcome, ReplacementOutcome, ScanEviction};
 pub(crate) use read_port::registered_identity;
 
 pub const DISCOVERY_EVICT_MISS_THRESHOLD: u8 = 3;

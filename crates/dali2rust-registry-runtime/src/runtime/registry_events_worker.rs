@@ -4,7 +4,7 @@ use crate::runtime::registry::physical_devices::ReplacementOutcome;
 use crate::runtime::registry::publish::{
     publish_button_port_mode_changed, publish_group_matrix_changed, publish_input_device_changed, publish_key_actions_changed, publish_key_save_ending,
     publish_physical_device_changed,
-    publish_scene_matrix_changed, publish_unbound_lamps, publish_virtual_lamp_changed,
+    publish_scene_matrix_changed, publish_virtual_lamp_changed,
 };
 use crate::runtime::registry::buttons::Relisted;
 use crate::runtime::registry::key_actions::SAVE_DROPPED;
@@ -429,10 +429,7 @@ dali2rust_contracts::dispatch_bus_events! {
     DaliDiscoveryScanReconciledEvent(body) => {
         let aid = body.registry_adapter_id;
         let eviction = store.reconcile_discovery_scan(aid, body.confirmed_mask);
-        for short_address in eviction.evicted {
-            publish_physical_device_changed(publisher, corr, aid, short_address);
-        }
-        publish_unbound_lamps(publisher, corr, aid, &eviction.unbound);
+        store.queue_eviction(aid, &eviction);
         counters
             .discovery_scan_reconciled_applied
             .fetch_add(1, Ordering::Relaxed);

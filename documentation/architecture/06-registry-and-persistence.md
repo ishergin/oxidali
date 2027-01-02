@@ -510,11 +510,11 @@ record in a DT8 colour mode, and a record without colour keeps its mode.
   through the same helpers: the records the slice holds afterwards and the ones memory
   held before, so a dropped one is announced too. The slices an import wrote count, and so
   do the waiting slices the reload settled. A reload that fails announces no record.
-- The announcements are paced, because a whole-configuration import names more records
-  than the events ingress or a parked subscriber's inbox holds. The registry worker queues
-  them, one entry per record however often it is queued, settings and schedules first, and
-  drains them after its turns, the idle one included, at most `ANNOUNCEMENT_PACING` per
-  receive window however many turns fall in it, sized so that a subscriber parked for a
+- The announcements are paced, because an import, a foreign write or a scan's eviction can
+  name more records than the events ingress or a parked subscriber's inbox holds. The
+  registry worker queues them, one entry per record however often it is queued, settings
+  and schedules first, and drains them after its turns, the idle one included, at most
+  `ANNOUNCEMENT_PACING` per receive window, sized so that a subscriber parked for a
   heartbeat still has room for them. One the ingress refuses stays queued for the next
   window. Each announcement reads its record when it goes out;
   `RegistrySliceReloadedEvent` is not queued.

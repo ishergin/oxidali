@@ -221,8 +221,9 @@ composition subscribes (`dali2rust-adapters/src/runtime/bus_host.rs`).
   ([ADR-007](decisions/ADR-007-apply-orchestrator.md)): bulk expansion belongs to the
   owning worker behind flow control. The apply orchestrator paces cell commands; the
   discovery scan hands each device to a sink as the wire describes it and returns a
-  count, so publishes are an identity probe apart; the registry worker drains a reload's
-  announcements a bounded number per receive window.
+  count, so publishes are an identity probe apart; the registry worker queues
+  what a reload, a foreign write to many lamps or a scan's eviction has to tell and drains
+  it a bounded number per receive window.
 - During anyone's burst every other producer's events are collateral: a dropped applied
   fact fails an operator's request.
 
@@ -259,8 +260,8 @@ composition subscribes (`dali2rust-adapters/src/runtime/bus_host.rs`).
 - A displaced target-state setpoint of the survivor's origin gives the survivor every
   field the survivor does not state (`LightSetpoint::merge_from`); a level states the
   power too, so a later bare level is never held dark by an earlier "off". An "off" and then an
-  "on" without a level, both waiting, leave the lamp as it was: it never went out, so
-  nothing asks the table of the rooms for a level. Nothing of another
+  "on" without a level, both waiting, are one "on": a lit lamp stays as it was, since it
+  never went out. Nothing of another
   origin is folded — the survivor's envelope carries the origin, which sets its priority
   and the runtime source of its commit — and nothing is folded across a lamp-driving
   frame that reaches the wire in between. A setpoint whose fields can be neither folded

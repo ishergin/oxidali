@@ -916,16 +916,12 @@ fn publish_clean_scan(publisher: &dali2rust_bus::BusPublisher, corr: u64) {
     );
 }
 
-fn lamp_changed_seen(
-    rx: &std::sync::mpsc::Receiver<BusFrame>,
-    correlations: std::ops::Range<u64>,
-    virtual_lamp_id: u8,
-) -> bool {
+fn queued_lamp_changed_seen(rx: &std::sync::mpsc::Receiver<BusFrame>, virtual_lamp_id: u8) -> bool {
     while let Ok(frame) = rx.recv_timeout(Duration::from_millis(500)) {
         let BusFrame::Event(ev) = frame else { continue };
         if let BusEventPayload::VirtualLampChangedEvent(body) = &ev.payload {
-            let ours = correlations.contains(&ev.meta.correlation_id);
-            if body.virtual_lamp_id == virtual_lamp_id && ours {
+            let is_queued = ev.meta.correlation_id == dali2rust_contracts::CORRELATION_NONE;
+            if body.virtual_lamp_id == virtual_lamp_id && is_queued {
                 return true;
             }
         }
@@ -945,7 +941,7 @@ fn a_scan_eviction_unbinds_the_lamp_as_forget_does_and_announces_it() {
     while ev_rx.try_recv().is_ok() {}
 
     let scans = 721..721 + u64::from(DISCOVERY_EVICT_MISS_THRESHOLD);
-    for corr in scans.clone() {
+    for corr in scans {
         publish_clean_scan(&publisher, corr);
     }
     wait_until(
@@ -958,7 +954,7 @@ fn a_scan_eviction_unbinds_the_lamp_as_forget_does_and_announces_it() {
         None,
         "an evicted device must not leave its lamp bound to an address nothing answers"
     );
-    assert!(lamp_changed_seen(&ev_rx, scans, 6), "the eviction announces the unbound lamp");
+    assert!(queued_lamp_changed_seen(&ev_rx, 6), "the eviction announces the unbound lamp");
 }
 
 #[test]
