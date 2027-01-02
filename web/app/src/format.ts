@@ -27,6 +27,7 @@ const FULL_SHARE = 100
 const WHOLE_PERCENT_FROM = 9.95
 
 export function lightShare(level: number): string {
+  if (level === 0) return 'off'
   const share = FULL_SHARE * 10 ** ((level - LEVEL_MAX) / LEVELS_PER_DECADE)
   return `${share < WHOLE_PERCENT_FROM ? Number(share.toFixed(1)) : Math.round(share)} %`
 }

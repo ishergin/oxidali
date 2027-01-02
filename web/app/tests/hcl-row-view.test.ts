@@ -31,6 +31,11 @@ test('a light by HCL tells the number it would come on at now', () => {
   assert.deepEqual(byHclNow(row(), null), { number: '5.8 %', note: null, trouble: 'no schedule leads its brightness' })
 })
 
+test('a schedule that says no light is told as off', () => {
+  assert.equal(byHclNow(row({ hcl_says: [says('evening', 0)] }), null).number, 'off now')
+  assert.equal(whatTheySay(row({ hcl_says: [says('evening', 0)] })), '“evening” says off now.')
+})
+
 test('lamps of a group that hear different schedules are told each number once', () => {
   assert.equal(byHclNow(row({ hcl_says: [says('a', 200), says('b', 170), says('c', 200)] }), null).number, '23 % and 10 % now')
   assert.deepEqual(byHclNow(row({ hcl_says: [says('a', 200), says('b', null)] }), null), { number: '23 % and 5.8 % now', note: '“b” says nothing now', trouble: null })

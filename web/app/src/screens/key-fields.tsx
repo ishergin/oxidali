@@ -2,10 +2,10 @@ import type { ComponentChildren, TargetedEvent } from 'preact'
 import { useState } from 'preact/hooks'
 
 import type { ButtonStep, KeyStep, KeyTarget } from '../api/types'
-import { LEVEL_MAX, SCENE_COUNT } from '../format'
+import { LEVEL_MAX, lightShare, SCENE_COUNT } from '../format'
 import { KELVIN, MAX_PAUSE_MS, MAX_STEPS, OWN_STEP_CHOICES, STEP_CHOICES, hexOf, rgbOf, withCommand } from './key-form'
 import { changesSettings, isRaw, withFrame } from './key-frames'
-import { type KeyNames, kelvinOf, levelText, mirekOf, placeName, targetName } from './key-view'
+import { type KeyNames, kelvinOf, mirekOf, placeName, targetName } from './key-view'
 
 export type Place = NonNullable<ButtonStep['target']>
 export type Option<T> = { value: T; label: string }
@@ -251,7 +251,7 @@ export function Level({ label, value, change }: { label: string; value: number; 
         onChange={(e) => change(Number(e.currentTarget.value))}
       />
       <Num label={`${label}, level`} value={value} min={1} max={LEVEL_MAX} change={change} />
-      <span class="unit">{levelText(value)}</span>
+      <span class="unit">{lightShare(value)}</span>
     </>
   )
 }
