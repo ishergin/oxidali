@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 
 import { connection, type WsEvent } from '../api/ws'
+import { Chips } from '../components/chips'
+import { type Choice, FOLLOWING } from '../components/options'
 import { Card } from '../components/ui'
 import { deviceClock, UNANCHORED_CLOCK_HINT } from '../format'
 import { type Added, lossOf, RING_CAPACITY, type Stream, type StreamRow, withAdded } from './stream-rows'
@@ -47,6 +49,18 @@ interface RenderedRow {
 }
 
 type DirFilter = 'all' | 'tx' | 'rx' | 'reply'
+
+const DIRECTIONS: readonly Choice<DirFilter>[] = [
+  ['all', 'All'],
+  ['tx', 'TX'],
+  ['rx', 'RX'],
+  ['reply', 'REPLY'],
+]
+
+const FRAMES: readonly Choice<boolean>[] = [
+  [false, 'All frames'],
+  [true, 'Hide queries'],
+]
 
 const DIR_GLYPH: Record<string, string> = { tx: '→', rx: '↔', reply: '←' }
 
@@ -166,29 +180,9 @@ export function Sniffer() {
             Clear
           </button>
           <div class="snf-sep" />
-          <div class="snf-filter">
-            {(['all', 'tx', 'rx', 'reply'] as DirFilter[]).map((d) => (
-              <button class={dir === d ? 'on' : undefined} onClick={() => setDir(d)}>
-                {d === 'all' ? 'All' : d.toUpperCase()}
-              </button>
-            ))}
-          </div>
-          <div class="snf-filter">
-            <button class={hideQueries ? undefined : 'on'} onClick={() => setHideQueries(false)}>
-              All frames
-            </button>
-            <button class={hideQueries ? 'on' : undefined} onClick={() => setHideQueries(true)}>
-              Hide queries
-            </button>
-          </div>
-          <div class="snf-filter">
-            <button class={follow ? 'on' : undefined} onClick={() => setFollowing(true)}>
-              Follow
-            </button>
-            <button class={follow ? undefined : 'on'} onClick={() => setFollowing(false)}>
-              Manual
-            </button>
-          </div>
+          <Chips label="Direction" choices={DIRECTIONS} on={dir} pick={setDir} />
+          <Chips label="Frames" choices={FRAMES} on={hideQueries} pick={setHideQueries} />
+          <Chips label="The list" choices={FOLLOWING} on={follow} pick={setFollowing} />
           <input
             class="search"
             placeholder="addr / hex"

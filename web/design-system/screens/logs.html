@@ -67,10 +67,12 @@ h1 { font-size: 18px; margin: 0 0 4px; font-weight: 600; }
 .btn.stop { background: var(--err-soft); color: var(--err); border-color: transparent; }
 .btn.ghost { background: transparent; color: var(--text-muted); }
 .log-sep { width: 1px; align-self: stretch; background: var(--border); margin: 0 2px; }
-.log-levels { display: inline-flex; border: 1px solid var(--border); border-radius: var(--radius-sm); overflow: hidden; }
-.log-levels button { background: var(--raised); border: 0; color: var(--text-muted); padding: 5px 10px; font-size: 12px; cursor: pointer; }
-.log-levels button + button { border-left: 1px solid var(--border); }
-.log-levels button.on { background: var(--overlay); color: var(--text); }
+.selchip { font: 11px var(--font); padding: 3px 9px; border-radius: 999px; border: 1px solid var(--border);
+  background: var(--raised); color: var(--text-muted); cursor: pointer; }
+.selchip.on { background: var(--info-soft); border-color: color-mix(in srgb, var(--info) 40%, transparent); color: var(--info); }
+.selchip:disabled { cursor: default; }
+.selchip:disabled:not(.on) { opacity: .45; }
+.picks { display: inline-flex; flex-wrap: wrap; gap: 4px; }
 .search { padding: 6px 10px; background: var(--raised); border: 1px solid var(--border-strong);
   border-radius: var(--radius-sm); color: var(--text); font-size: 12px; width: 200px; font-family: var(--font); }
 .search::placeholder { color: var(--text-faint); }
@@ -119,12 +121,12 @@ h1 { font-size: 18px; margin: 0 0 4px; font-weight: 600; }
       <button class="btn stop">Stop</button>
       <button class="btn ghost">Clear</button>
       <div class="log-sep"></div>
-      <div class="log-levels">
-        <button>Error</button><button class="on">Warn</button><button>Info</button><button>Debug</button>
-      </div>
-      <div class="log-levels">
-        <button class="on">Follow</button><button>Manual</button>
-      </div>
+      <span class="picks" role="group" aria-label="Level">
+        <button class="selchip" aria-pressed="false">Error</button><button class="selchip on" aria-pressed="true">Warn</button><button class="selchip" aria-pressed="false">Info</button><button class="selchip" aria-pressed="false">Debug</button>
+      </span>
+      <span class="picks" role="group" aria-label="The list">
+        <button class="selchip on" aria-pressed="true">Follow</button><button class="selchip" aria-pressed="false">Manual</button>
+      </span>
       <input class="search" placeholder="module / text">
     </div>
 

@@ -11,6 +11,11 @@ export interface OptionGroup<T> {
   options: readonly Option<T>[]
 }
 
+export const FOLLOWING: readonly Choice<boolean>[] = [
+  [true, 'Follow'],
+  [false, 'Manual'],
+]
+
 export const optionCode = (value: unknown): string => JSON.stringify(value) ?? ''
 
 export const choicesOf = <T>(options: readonly Option<T>[]): Choice<T>[] => options.map(({ value, label }) => [value, label])

@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'preact/hooks'
 import { ApiError, api } from '../api/client'
 import type { ClusterInfo, ClusterNode, ClusterOwn, ClusterSettings, ClusterStatus } from '../api/types'
+import { ChipSet } from '../components/chips'
 import { type StatusRead, useClusterInfo, useClusterStatus } from '../cluster-feed'
 import { Loaded } from '../components/loaded'
 import { Notice } from '../components/notice'
 import { NumberText } from '../components/number-text'
-import { Card, EditableText, FieldRow, SelChip, Switch, useConfirmTap } from '../components/ui'
+import { Card, EditableText, FieldRow, Switch, useConfirmTap } from '../components/ui'
 import { choicesOf } from '../components/options'
 import { Select } from '../components/select'
 import { type SettingsDraft, useSettingsDraft, useTick } from '../hooks'
@@ -386,13 +387,13 @@ function Forwarding({ s, edit, readOnly, status }: PanelProps & { status: Cluste
         label="Sources"
         hint="Commands to this node's own groups go to the cluster when their source is on. Rules forwards what this node's rules do to its own groups."
       >
-        <div class="chips">
-          {SOURCES.map(([key, label]) => (
-            <SelChip key={key} on={s[key]} disabled={readOnly} onClick={() => edit({ [key]: !s[key] })}>
-              {label}
-            </SelChip>
-          ))}
-        </div>
+        <ChipSet
+          label="Sources"
+          choices={SOURCES}
+          on={SOURCES.map(([key]) => key).filter((key) => s[key])}
+          disabled={readOnly}
+          toggle={(key) => edit({ [key]: !s[key] })}
+        />
       </FieldRow>
       {hold && <p class="hint">{FOREIGN_HOLD}</p>}
     </Card>

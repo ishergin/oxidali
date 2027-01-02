@@ -17,8 +17,10 @@ import type {
   TargetStateRequest,
 } from '../api/types'
 import { statusOnly, useClusterStatus } from '../cluster-feed'
-import { BlindLevel, Chip, SelChip, useConfirmTap } from '../components/ui'
+import { BlindLevel, Chip, useConfirmTap } from '../components/ui'
 import type { WsEvent } from '../api/ws'
+import { Chips } from '../components/chips'
+import type { Choice } from '../components/options'
 import { ADAPTER } from '../format'
 import { useLive } from '../hooks'
 import { notify } from '../toast'
@@ -616,9 +618,14 @@ function NewRecord({ ctx, onClose }: { ctx: Ctx; onClose: () => void }) {
   )
 }
 
-const HOLDS: readonly (readonly [ClusterChannelKind, string])[] = [
+const HOLDS: readonly Choice<ClusterChannelKind>[] = [
   ['lamps', 'Lamps'],
   ['switch', 'No lamps, only on / off'],
+]
+
+const PRESETS: readonly Choice<Preset>[] = [
+  ['own', 'Own channels'],
+  ['same', 'Same numbers'],
 ]
 
 function NewRecordStrip(p: {
@@ -645,12 +652,7 @@ function NewRecordStrip(p: {
         aria-label={`Name of the new ${noun}`} value={p.name} onInput={(e) => p.setName(e.currentTarget.value)} />
       <input class="num" aria-invalid={p.err !== null && p.err !== undefined} placeholder="next" aria-label={`Number of the new ${noun}`}
         value={p.num} onInput={(e) => p.setNum(e.currentTarget.value)} />
-      {p.kind === 'channel' &&
-        HOLDS.map(([holds, text]) => (
-          <SelChip key={holds} on={p.holds === holds} onClick={() => p.setHolds(holds)}>
-            {text}
-          </SelChip>
-        ))}
+      {p.kind === 'channel' && <Chips label="The new channel holds" choices={HOLDS} on={p.holds} pick={p.setHolds} />}
       <span class="unit">{p.elsewhere ?? blockText(p.kind, p.me)}</span>
       <span class="mgrow" />
       <button class="btn sm primary" disabled={p.busy} onClick={p.create}>Create</button>
@@ -737,8 +739,7 @@ function Presets({ ctx, onClose }: { ctx: Ctx; onClose: () => void }) {
   return (
     <>
       <div class="newrec">
-        {kind === 'channel' && <SelChip on={preset === 'own'} onClick={() => pick('own')}>Own channels</SelChip>}
-        <SelChip on={preset === 'same'} onClick={() => pick('same')}>Same numbers</SelChip>
+        <Chips label="Where the groups go" choices={kind === 'channel' ? PRESETS : PRESETS.slice(1)} on={preset} pick={pick} />
         <span class="unit">{presetUnit(kind, preset, me)}</span>
       </div>
       <PlanBody rows={rows} run={run} busy={busy} ticked={ticked} tick={tick} todo={todo} kind={kind}

@@ -98,9 +98,13 @@ button { cursor: pointer; }
 .attr:last-child { border-bottom: none; }
 .attr .k { color: var(--text-muted); font-size: 13px; } .rowhint { display: block; font-size: 11px; color: var(--text-muted); }
 .attr .v { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; font-size: 13px; }
-.selchip { font: 11px var(--font); padding: 3px 9px; border-radius: 999px; border: 1px solid var(--border); background: var(--raised); color: var(--text-muted); }
-.selchip:hover { color: var(--text); }
-.selchip[aria-pressed="true"] { background: var(--info-soft); border-color: color-mix(in srgb, var(--info) 40%, transparent); color: var(--info); }
+.selchip { font: 11px var(--font); padding: 3px 9px; border-radius: 999px; border: 1px solid var(--border);
+  background: var(--raised); color: var(--text-muted); cursor: pointer; }
+.selchip.on { background: var(--info-soft); border-color: color-mix(in srgb, var(--info) 40%, transparent); color: var(--info); }
+.selchip:disabled { cursor: default; }
+.selchip:disabled:not(.on) { opacity: .45; }
+.picks { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.attr .v .picks, .fieldrow .fc .picks { justify-content: flex-end; }
 /* The drop-down list of components/select.html, verbatim. */
 .sel { --arrow-inset: 10px; appearance: none; box-sizing: border-box; max-width: 100%; margin: 0;
   padding: 5px calc(var(--arrow-inset) + 18px) 5px 10px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm);
@@ -196,7 +200,7 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 16p
 .step a, .step b { font-weight: 550; color: var(--text); text-decoration: none; }
 .step a:hover { text-decoration: underline; }
 .arrow { font: 11px var(--mono); color: var(--text-muted); white-space: nowrap; }
-.arrow.own { color: var(--accent); }
+.arrow.own { color: var(--text); }
 .sub { font-size: 13px; color: var(--text-muted); }
 .devs { display: flex; flex-wrap: wrap; gap: 5px; }
 .dev { display: inline-flex; gap: 6px; padding: 1px 9px; border-radius: 999px; border: 1px solid var(--border); background: var(--raised); font-size: 12px; color: var(--text); text-decoration: none; } .dev span { color: var(--text-muted); } .dev:hover { border-color: var(--border-strong); }

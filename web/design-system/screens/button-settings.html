@@ -96,10 +96,14 @@ button { cursor: pointer; }
 .attr:last-child { border-bottom: none; }
 .attr .k { color: var(--text-muted); font-size: 13px; } .rowhint { display: block; font-size: 11px; color: var(--text-muted); }
 .attr .v { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; font-family: var(--mono); font-size: 13px; }
-.picks { display: inline-flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; }
-.selchip { font: 11px var(--font); padding: 3px 9px; border-radius: 999px; border: 1px solid var(--border); background: var(--raised); color: var(--text-muted); }
-.selchip:disabled { cursor: default; } .selchip:disabled:not(.on) { opacity: .45; }
+.selchip { font: 11px var(--font); padding: 3px 9px; border-radius: 999px; border: 1px solid var(--border);
+  background: var(--raised); color: var(--text-muted); cursor: pointer; }
 .selchip.on { background: var(--info-soft); border-color: color-mix(in srgb, var(--info) 40%, transparent); color: var(--info); }
+.selchip:disabled { cursor: default; }
+.selchip:disabled:not(.on) { opacity: .45; }
+.picks { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.attr .v .picks, .fieldrow .fc .picks { justify-content: flex-end; }
+
 /* The brightness of the LEDs is one for the button: a slider writes it to every key at
    once. A key that has to differ is set on Advanced, and then the row says so. */
 .slider { -webkit-appearance: none; appearance: none; width: 150px; height: 6px; margin: 0; border-radius: 3px; background: linear-gradient(90deg, var(--accent) var(--pct, 50%), var(--raised) var(--pct, 50%)); }

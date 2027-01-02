@@ -118,22 +118,17 @@ input.num:disabled, input.txt:disabled { color: var(--text-faint); background: t
 /* A field the contract forbids for this mode is shown disabled rather than
    hidden: the row keeps its shape, and the reason stays visible. */
 
-.chips { display: flex; gap: 4px; flex-wrap: wrap; }
-.selchip { font-size: 11px; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--border);
-  background: var(--raised); color: var(--text-muted); cursor: pointer; font-family: var(--mono); }
-.selchip.on { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 40%, transparent); color: var(--accent-strong); }
+.selchip { font: 11px var(--font); padding: 3px 9px; border-radius: 999px; border: 1px solid var(--border);
+  background: var(--raised); color: var(--text-muted); cursor: pointer; }
+.selchip.on { background: var(--info-soft); border-color: color-mix(in srgb, var(--info) 40%, transparent); color: var(--info); }
+.selchip:disabled { cursor: default; }
+.selchip:disabled:not(.on) { opacity: .45; }
+.picks { display: inline-flex; flex-wrap: wrap; gap: 4px; }
 
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
 .field { margin-bottom: 12px; }
 .field:last-child { margin-bottom: 0; }
 .field .k { font-size: 10px; color: var(--text-faint); text-transform: uppercase; letter-spacing: .07em; margin-bottom: 5px; }
-.radio { display: flex; gap: 8px; }
-.ropt { flex: 1; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--raised);
-  padding: 7px 10px; cursor: pointer; }
-.ropt.on { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 40%, transparent); }
-.ropt .rn { font-size: 12px; color: var(--text); font-weight: 500; }
-.ropt.on .rn { color: var(--accent-strong); }
-.ropt .rd { font-size: 10.5px; color: var(--text-faint); margin-top: 1px; }
 
 .hint { font-size: 11px; color: var(--text-faint); margin-top: 6px; }
 .panel-foot { padding: 12px 15px; border-top: 1px solid var(--border); }
@@ -274,8 +269,8 @@ input.num:disabled, input.txt:disabled { color: var(--text-faint); background: t
       <div class="body">
         <div class="trow">
           <select class="sel"><option>group</option></select>
-          <span class="chips">
-            <span class="selchip">0</span><span class="selchip on">1</span><span class="selchip">2</span><span class="selchip">3</span><span class="selchip">4</span><span class="selchip on">5</span><span class="selchip">6</span><span class="selchip">7</span><span class="selchip">8</span><span class="selchip">9</span><span class="selchip">10</span><span class="selchip">11</span><span class="selchip">12</span><span class="selchip">13</span><span class="selchip">14</span><span class="selchip">15</span>
+          <span class="picks">
+            <button class="selchip" aria-pressed="false">0</button><button class="selchip on" aria-pressed="true">1</button><button class="selchip" aria-pressed="false">2</button><button class="selchip" aria-pressed="false">3</button><button class="selchip" aria-pressed="false">4</button><button class="selchip on" aria-pressed="true">5</button><button class="selchip" aria-pressed="false">6</button><button class="selchip" aria-pressed="false">7</button><button class="selchip" aria-pressed="false">8</button><button class="selchip" aria-pressed="false">9</button><button class="selchip" aria-pressed="false">10</button><button class="selchip" aria-pressed="false">11</button><button class="selchip" aria-pressed="false">12</button><button class="selchip" aria-pressed="false">13</button><button class="selchip" aria-pressed="false">14</button><button class="selchip" aria-pressed="false">15</button>
           </span>
           <span class="spacer"></span>
           <button class="btn sm ghost">&times;</button>
@@ -302,15 +297,13 @@ input.num:disabled, input.txt:disabled { color: var(--text-faint); background: t
       <div class="body">
         <div class="field">
           <div class="k">Algorithm</div>
-          <div class="radio">
-            <div class="ropt on"><div class="rn">interpolated</div><div class="rd">Ramps between points</div></div>
-            <div class="ropt"><div class="rn">stepped</div><div class="rd">Holds each point</div></div>
-          </div>
+          <span class="picks" role="group" aria-label="Algorithm"><button class="selchip on" aria-pressed="true">interpolated</button><button class="selchip" aria-pressed="false">stepped</button></span>
+          <p class="hint">Ramps between points</p>
         </div>
         <div class="field">
           <div class="k">Active days</div>
-          <div class="chips">
-            <span class="selchip on">Mo</span><span class="selchip on">Tu</span><span class="selchip on">We</span><span class="selchip on">Th</span><span class="selchip on">Fr</span><span class="selchip">Sa</span><span class="selchip">Su</span>
+          <div class="picks">
+            <button class="selchip on" aria-pressed="true">Mo</button><button class="selchip on" aria-pressed="true">Tu</button><button class="selchip on" aria-pressed="true">We</button><button class="selchip on" aria-pressed="true">Th</button><button class="selchip on" aria-pressed="true">Fr</button><button class="selchip" aria-pressed="false">Sa</button><button class="selchip" aria-pressed="false">Su</button>
           </div>
         </div>
         <div class="field">

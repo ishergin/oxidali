@@ -4,6 +4,7 @@ import { useMemo, useRef, useState } from 'preact/hooks'
 import { api } from '../api/client'
 import type { ButtonMode, InputButton, InputDeviceDetail, KeyIndicator, KeyRow, KeyTarget } from '../api/types'
 import type { WsEvent } from '../api/ws'
+import { Chips } from '../components/chips'
 import { ADAPTER } from '../format'
 import { useLive } from '../hooks'
 import type { InputFeedPayload } from '../rule-feed'
@@ -173,7 +174,7 @@ function KeyLine({
   pick: () => void
 }) {
   const empty = row === undefined || (!hasWork(row) && row.rules.length === 0 && !onlyAlone(row))
-  const look = [on && 'on', empty && 'none', unsaved && 'draft', cell.knob && 'one'].filter(Boolean).map((one) => ` ${one}`)
+  const look = [on && 'on', empty && 'none', unsaved && 'dirty', cell.knob && 'one'].filter(Boolean).map((one) => ` ${one}`)
   return (
     <button class={`krow${look.join('')}`} aria-current={on ? 'true' : undefined} onClick={pick}>
       {!cell.knob && <Shape shape={shape} />}
@@ -255,18 +256,6 @@ function KeyGrid({
         ),
       )}
     </div>
-  )
-}
-
-function ViewPick({ alone, show }: { alone: boolean; show: (alone: boolean) => void }) {
-  return (
-    <span class="picks" role="group" aria-label="Show">
-      {VIEWS.map(([view, text]) => (
-        <button key={text} class={`selchip${view === alone ? ' on' : ''}`} aria-pressed={view === alone} onClick={() => show(view)}>
-          {text}
-        </button>
-      ))}
-    </span>
   )
 }
 
@@ -479,7 +468,7 @@ function KeysWork({
           <header>
             <h3>{own ? 'Keys' : 'Buttons'}</h3>
             <span class="spacer" />
-            {own && !itself && <ViewPick alone={alone} show={setAlone} />}
+            {own && !itself && <Chips label="Show" choices={VIEWS} on={alone} pick={setAlone} />}
           </header>
           <KeyGrid
             cells={cells}

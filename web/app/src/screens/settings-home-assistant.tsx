@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'preact/hooks'
 import { api, controllerRole } from '../api/client'
 import type { ClusterOwn, HomeAssistantSettings } from '../api/types'
+import { Chips } from '../components/chips'
 import { useClusterStatus } from '../cluster-feed'
 import { Loaded } from '../components/loaded'
 import { NumberText } from '../components/number-text'
+import type { Choice } from '../components/options'
 import { Card, EditableText, FieldRow, Switch } from '../components/ui'
 import { ADAPTER, opEnd } from '../format'
 import { useSettingsDraft } from '../hooks'
@@ -312,6 +314,11 @@ function Topics({ s, edit, readOnly, idBad }: FormProps & { idBad: boolean }) {
   )
 }
 
+const QOS: readonly Choice<number>[] = [
+  [0, '0'],
+  [1, '1'],
+]
+
 function Publishing({
   s,
   edit,
@@ -327,13 +334,7 @@ function Publishing({
   return (
     <Card title="Publishing">
       <FieldRow label="QoS" hint="0 or 1; exactly-once has no place on a bridge that republishes state on every commit.">
-        <EditableText
-          disabled={readOnly}
-          cls="num"
-          inputMode="numeric"
-          value={String(s.publish_qos)}
-          onCommit={(raw) => edit({ publish_qos: raw.trim() === '0' ? 0 : 1 })}
-        />
+        <Chips label="QoS" choices={QOS} on={s.publish_qos} disabled={readOnly} pick={(publish_qos) => edit({ publish_qos })} />
       </FieldRow>
       <FieldRow label="Retain state">
         <Switch on={s.retain_state} disabled={readOnly} onToggle={() => edit({ retain_state: !s.retain_state })} />

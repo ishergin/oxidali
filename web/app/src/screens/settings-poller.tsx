@@ -1,10 +1,12 @@
 import { api } from '../api/client'
 import type { AttributeGroup } from '../api/types'
+import { Chips, ChipSet } from '../components/chips'
 import { notifyPollerSettingsChanged } from '../observation'
 import { Loaded } from '../components/loaded'
 import { Notice } from '../components/notice'
 import { NumberText } from '../components/number-text'
-import { Card, FieldRow, SelChip, Switch } from '../components/ui'
+import type { Choice } from '../components/options'
+import { Card, FieldRow, Switch } from '../components/ui'
 import { typedNumber } from '../typed'
 import { SettingsActions, useFieldSettings } from './field-settings'
 import { POLLER_GROUPS, POLLER_GROUP_LABEL, withGroupToggled } from './poller-groups'
@@ -12,12 +14,14 @@ import { POLLER_GROUPS, POLLER_GROUP_LABEL, withGroupToggled } from './poller-gr
 const INTERVAL_MS = { min: 200, max: 3_600_000 }
 const GROUP_SELECTION = { key: 'attribute_groups_default', order: POLLER_GROUPS } as const
 
-const PRESETS: { ms: number; label: string }[] = [
-  { ms: 1000, label: '1 s' },
-  { ms: 5000, label: '5 s' },
-  { ms: 30_000, label: '30 s' },
-  { ms: 300_000, label: '5 min' },
+const PRESETS: readonly Choice<number>[] = [
+  [1000, '1 s'],
+  [5000, '5 s'],
+  [30_000, '30 s'],
+  [300_000, '5 min'],
 ]
+
+const GROUPS: readonly Choice<(typeof POLLER_GROUPS)[number]>[] = POLLER_GROUPS.map((group) => [group, POLLER_GROUP_LABEL[group]])
 
 export function SettingsPoller() {
   const { shown: s, error, edit, leaveBar, actions } = useFieldSettings(
@@ -79,13 +83,7 @@ export function SettingsPoller() {
         </FieldRow>
 
         <FieldRow label="Interval" hint={`${INTERVAL_MS.min} ms … 1 h between cycles.`}>
-          <div class="presets">
-            {PRESETS.map((p) => (
-              <SelChip disabled={busy} key={p.ms} on={s.interval_ms === p.ms} onClick={() => edit({ interval_ms: p.ms })}>
-                {p.label}
-              </SelChip>
-            ))}
-          </div>
+          <Chips label="Interval" choices={PRESETS} on={s.interval_ms} disabled={busy} pick={(interval_ms) => edit({ interval_ms })} />
           <NumberText
             label="Interval, ms"
             disabled={busy}
@@ -109,18 +107,7 @@ export function SettingsPoller() {
           label="Attribute groups"
           hint="Choose at least one group. DT7 switching applies only to gear that declares it. Banks 0 and 1 are never polled. Parts 252 and 253 have separate switches below."
         >
-          <div class="presets">
-            {POLLER_GROUPS.map((g) => (
-              <SelChip
-                disabled={busy}
-                key={g}
-                on={s.attribute_groups_default.includes(g)}
-                onClick={() => toggleGroup(g)}
-              >
-                {POLLER_GROUP_LABEL[g]}
-              </SelChip>
-            ))}
-          </div>
+          <ChipSet label="Attribute groups" choices={GROUPS} on={s.attribute_groups_default} disabled={busy} toggle={toggleGroup} />
           {groupsEmpty ? <p class="req">Pick at least one attribute group.</p> : null}
         </FieldRow>
 

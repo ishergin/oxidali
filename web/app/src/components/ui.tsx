@@ -500,24 +500,6 @@ export function CctSlider({
   )
 }
 
-export function SelChip({
-  on,
-  onClick,
-  disabled,
-  children,
-}: {
-  on: boolean
-  onClick: () => void
-  disabled?: boolean
-  children: string
-}) {
-  return (
-    <button type="button" class={on ? 'selchip on' : 'selchip'} disabled={disabled} onClick={onClick}>
-      {children}
-    </button>
-  )
-}
-
 export function FieldRow({
   label,
   hint,

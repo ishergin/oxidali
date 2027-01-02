@@ -165,11 +165,12 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 /* HA device: the same two-way choice as on Virtual lamps, in the info tint.
    Buttons, not a select: the popover swallows mousedown so the name field's
    blur cannot close it first, and a native select would not open. */
-.hadev { display: inline-flex; flex-wrap: wrap; gap: 4px; }
-.selchip { font-size: 11px; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--border);
-  background: var(--raised); color: var(--text-muted); cursor: pointer; font-family: var(--font); }
-.selchip.on { background: var(--info-soft); border-color: rgba(77,163,255,.4); color: var(--info); }
-.selchip:disabled { opacity: .45; cursor: default; }
+.selchip { font: 11px var(--font); padding: 3px 9px; border-radius: 999px; border: 1px solid var(--border);
+  background: var(--raised); color: var(--text-muted); cursor: pointer; }
+.selchip.on { background: var(--info-soft); border-color: color-mix(in srgb, var(--info) 40%, transparent); color: var(--info); }
+.selchip:disabled { cursor: default; }
+.selchip:disabled:not(.on) { opacity: .45; }
+.picks { display: inline-flex; flex-wrap: wrap; gap: 4px; }
 .name-edit-wrap { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; }
 .pop .name-edit-wrap { flex-direction: column; align-items: stretch; gap: 6px; }
 .name-edit { display: inline-flex; align-items: center; gap: 7px; padding: 4px 8px; border-radius: var(--radius-sm);
@@ -262,7 +263,7 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
                 </span>
                 <span class="prow">
                   <span class="pl">HA device</span>
-                  <span class="hadev"><button class="selchip on">Controller</button><button class="selchip">Cluster “hall”</button></span>
+                  <span class="picks"><button class="selchip on" aria-pressed="true">Controller</button><button class="selchip" aria-pressed="false">Cluster “hall”</button></span>
                 </span>
               </span>
             </span>
@@ -400,7 +401,7 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
                 </span>
                 <span class="prow">
                   <span class="pl">HA device</span>
-                  <span class="hadev"><button class="selchip">Controller</button><button class="selchip on">Cluster “hall”</button></span>
+                  <span class="picks"><button class="selchip" aria-pressed="false">Controller</button><button class="selchip on" aria-pressed="true">Cluster “hall”</button></span>
                 </span>
               </span>
             </span>
@@ -425,7 +426,7 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
                 </span>
                 <span class="prow">
                   <span class="pl">HA device</span>
-                  <span class="hadev"><button class="selchip">Controller</button><button class="selchip on">Cluster “hall”</button></span>
+                  <span class="picks"><button class="selchip" aria-pressed="false">Controller</button><button class="selchip on" aria-pressed="true">Cluster “hall”</button></span>
                 </span>
               </span>
             </span>
@@ -458,7 +459,7 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
                 </span>
                 <span class="prow">
                   <span class="pl">HA device</span>
-                  <span class="hadev" title="No cluster device: the cluster is off or unnamed on this node."><button class="selchip" disabled>Controller</button><button class="selchip on" disabled>Cluster</button></span>
+                  <span class="picks" title="No cluster device: the cluster is off or unnamed on this node."><button class="selchip" aria-pressed="false" disabled>Controller</button><button class="selchip on" aria-pressed="true" disabled>Cluster</button></span>
                 </span>
                 <span class="pnote">No cluster device: the cluster is off or unnamed on this node.</span>
               </span>

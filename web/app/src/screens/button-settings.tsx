@@ -2,6 +2,7 @@ import { useEffect, useState } from 'preact/hooks'
 
 import { api } from '../api/client'
 import type { ButtonMode, ButtonRecord, ButtonSettings, InputButton, InputDeviceDetail, OperationAccepted } from '../api/types'
+import { Chips } from '../components/chips'
 import { Notice } from '../components/notice'
 import { Card, TriSwitch } from '../components/ui'
 import { ADAPTER, ago } from '../format'
@@ -45,39 +46,6 @@ import { Row } from './input-rows'
 import { keyCells, keysDoingLess } from './key-view'
 import { useLeaveGuard } from './leave-guard'
 
-function Picks<T extends string>({
-  label,
-  choices,
-  value,
-  disabled,
-  blocked = () => null,
-  pick,
-}: {
-  label: string
-  choices: readonly (readonly [T, string])[]
-  value: T | null
-  disabled: boolean
-  blocked?: (choice: T) => string | null
-  pick: (choice: T) => void
-}) {
-  return (
-    <span class="picks" role="group" aria-label={label}>
-      {choices.map(([choice, text]) => (
-        <button
-          key={choice}
-          class={`selchip${choice === value ? ' on' : ''}`}
-          aria-pressed={choice === value}
-          disabled={disabled || blocked(choice) !== null}
-          title={blocked(choice) ?? undefined}
-          onClick={() => pick(choice)}
-        >
-          {text}
-        </button>
-      ))}
-    </span>
-  )
-}
-
 const DIRECTIONS = [
   ['more', 'More'],
   ['less', 'Less'],
@@ -95,20 +63,20 @@ function RecordRows({
   return (
     <>
       <Row controls k="Connected">
-        <Picks
+        <Chips
           label="Connected"
           choices={PORT_MODE_CHOICES}
-          value={record.port_mode}
+          on={record.port_mode}
           disabled={disabled}
           pick={(port_mode) => edit({ port_mode })}
         />
       </Row>
       {hasKnob(record.port_mode) && (
         <Row controls k="Turning right">
-          <Picks
+          <Chips
             label="Turning right"
             choices={DIRECTIONS}
-            value={record.encoder_reversed ? 'less' : 'more'}
+            on={record.encoder_reversed ? 'less' : 'more'}
             disabled={disabled}
             pick={(way) => edit({ encoder_reversed: way === 'less' })}
           />
@@ -142,7 +110,7 @@ function ModeAfterwards({
 }) {
   return (
     <Row below k="At a press the button" hint={modeAfterwards(mode)}>
-      <Picks label="At a press the button then" choices={MODES_WITHOUT_COMMANDS} value={mode} disabled={disabled} pick={pick} />
+      <Chips label="At a press the button then" choices={MODES_WITHOUT_COMMANDS} on={mode} disabled={disabled} pick={pick} />
     </Row>
   )
 }
@@ -405,10 +373,10 @@ function ModeChoice({
   return (
     <>
       <Row below k="At a press the button" hint={modeWork(wanted ?? read.mode)}>
-        <Picks
+        <Chips
           label="At a press the button"
           choices={MODE_CHOICES}
-          value={wanted ?? read.mode}
+          on={wanted ?? read.mode}
           disabled={busy || silent || device.redundancy_peer}
           blocked={(mode) => modeBlock(mode, read)}
           pick={ask}

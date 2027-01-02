@@ -2,6 +2,7 @@ import { useState } from 'preact/hooks'
 
 import { api } from '../api/client'
 import type { InputButton, InputDeviceDetail, OperationAccepted } from '../api/types'
+import { Chips } from '../components/chips'
 import { Notice } from '../components/notice'
 import { Card } from '../components/ui'
 import { ADAPTER, ago } from '../format'
@@ -58,19 +59,13 @@ function AskReplace({ short, busy, cancel, run }: Ask) {
     <>
       {rows.length > 0 && (
         <Row controls k="New button" hint="Identify on its own page tells which one it is.">
-          <span class="picks" role="group" aria-label="New button">
-            {rows.map((row) => (
-              <button
-                key={row.short_address}
-                class={`selchip${row === chosen ? ' on' : ''}`}
-                aria-pressed={row === chosen}
-                disabled={busy}
-                onClick={() => pick(row.short_address)}
-              >
-                {newcomerText(row)}
-              </button>
-            ))}
-          </span>
+          <Chips
+            label="New button"
+            choices={rows.map((row) => [row.short_address, newcomerText(row)] as const)}
+            on={chosen?.short_address ?? null}
+            disabled={busy}
+            pick={pick}
+          />
         </Row>
       )}
       {data && rows.length === 0 && (

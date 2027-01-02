@@ -168,11 +168,13 @@ input.num:disabled, input.txt:disabled { color: var(--text-faint); background: t
 
 /* HA device: the two-way choice shared with Virtual lamps and the group
    popover, in the info tint of every Home Assistant affordance. */
-.hadev { display: inline-flex; flex-wrap: wrap; gap: 4px; }
-.selchip { font-size: 11px; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--border);
-  background: var(--raised); color: var(--text-muted); cursor: pointer; font-family: var(--font); }
-.selchip.on { background: var(--info-soft); border-color: rgba(77,163,255,.4); color: var(--info); }
-.selchip:disabled { opacity: .45; cursor: default; }
+.selchip { font: 11px var(--font); padding: 3px 9px; border-radius: 999px; border: 1px solid var(--border);
+  background: var(--raised); color: var(--text-muted); cursor: pointer; }
+.selchip.on { background: var(--info-soft); border-color: color-mix(in srgb, var(--info) 40%, transparent); color: var(--info); }
+.selchip:disabled { cursor: default; }
+.selchip:disabled:not(.on) { opacity: .45; }
+.picks { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.attr .v .picks, .fieldrow .fc .picks { justify-content: flex-end; }
 
 /* Every provenance chip fills the column, so the dots make one vertical line
    down the card whatever the words are: right-anchored chips of different
@@ -298,7 +300,7 @@ input.num:disabled, input.txt:disabled { color: var(--text-faint); background: t
            entities at once. A new device starts with the node's default from
            Settings · Home Assistant. -->
       <div class="attr controls"><span class="k" title="Where Home Assistant shows this device's entities: under this controller's device or under the cluster's.">HA device</span>
-        <span class="v"><span class="hadev"><button class="selchip">Controller</button><button class="selchip on">Cluster “hall”</button></span></span><span></span></div>
+        <span class="v"><span class="picks"><button class="selchip" aria-pressed="false">Controller</button><button class="selchip on" aria-pressed="true">Cluster “hall”</button></span></span><span></span></div>
     </div>
 
     <div class="card">
@@ -510,7 +512,7 @@ input.num:disabled, input.txt:disabled { color: var(--text-faint); background: t
     <div class="card">
       <header><h3>Information · no cluster device</h3></header>
       <div class="attr controls"><span class="k" title="Where Home Assistant shows this device's entities: under this controller's device or under the cluster's.">HA device<span class="rowhint">No cluster device: the cluster is off or unnamed on this node.</span></span>
-        <span class="v"><span class="hadev" title="No cluster device: the cluster is off or unnamed on this node."><button class="selchip" disabled>Controller</button><button class="selchip on" disabled>Cluster</button></span></span><span></span></div>
+        <span class="v"><span class="picks" title="No cluster device: the cluster is off or unnamed on this node."><button class="selchip" aria-pressed="false" disabled>Controller</button><button class="selchip on" aria-pressed="true" disabled>Cluster</button></span></span><span></span></div>
     </div>
 
     <div class="card" style="grid-column: span 2">

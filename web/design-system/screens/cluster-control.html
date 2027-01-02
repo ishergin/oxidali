@@ -282,9 +282,12 @@ tr.lastheard td .nm { color: var(--text-faint); font-weight: 400; }
 /* New record and the presets open as a strip under the card header: the
    page has no modals. */
 .newrec { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 10px 14px; border-bottom: 1px solid var(--border); background: var(--raised); }
-.selchip { font-size: 11px; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--border);
-  background: var(--raised); color: var(--text-muted); font-family: var(--mono); }
-.selchip.on { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 40%, transparent); color: var(--accent-strong); }
+.selchip { font: 11px var(--font); padding: 3px 9px; border-radius: 999px; border: 1px solid var(--border);
+  background: var(--raised); color: var(--text-muted); cursor: pointer; }
+.selchip.on { background: var(--info-soft); border-color: color-mix(in srgb, var(--info) 40%, transparent); color: var(--info); }
+.selchip:disabled { cursor: default; }
+.selchip:disabled:not(.on) { opacity: .45; }
+.picks { display: inline-flex; flex-wrap: wrap; gap: 4px; }
 .plan { padding: 6px 14px 10px; border-bottom: 1px solid var(--border); background: var(--raised); }
 .planrow { display: grid; grid-template-columns: 22px 150px 1fr auto; align-items: center; gap: 8px; padding: 5px 0; font-size: 12px; }
 .planrow + .planrow { border-top: 1px solid var(--border-soft); }
@@ -747,7 +750,7 @@ tr.lastheard td .nm { color: var(--text-faint); font-weight: 400; }
   <div class="state-label"><span>New channel — a number of another node's block, created there</span><span class="ln"></span></div>
   <div class="card">
     <header><h3>Channels</h3><span class="btns"><button class="btn sm primary">New channel</button><button class="btn sm">From this node's groups…</button></span></header>
-    <div class="newrec"><input class="txt" placeholder="Name — Channel N when empty" aria-label="Name of the new channel" value="Yard"><input class="num" placeholder="next" aria-label="Number of the new channel" value="20"><span class="selchip on">Lamps</span><span class="selchip">No lamps, only on / off</span><span class="unit">this node's numbers: CH0–CH15</span><span class="mgrow"></span><button class="btn sm primary">Create</button><button class="btn sm ghost">Close</button><span class="unit">CH20 is in the block of node 1: it is created there, through this node</span></div>
+    <div class="newrec"><input class="txt" placeholder="Name — Channel N when empty" aria-label="Name of the new channel" value="Yard"><input class="num" placeholder="next" aria-label="Number of the new channel" value="20"><span class="picks"><button class="selchip on" aria-pressed="true">Lamps</button><button class="selchip" aria-pressed="false">No lamps, only on / off</button></span> <span class="unit">this node's numbers: CH0–CH15</span><span class="mgrow"></span><button class="btn sm primary">Create</button><button class="btn sm ghost">Close</button><span class="unit">CH20 is in the block of node 1: it is created there, through this node</span></div>
     <div class="newrec"><span class="mout">CH20 Yard: sent to node 1, its home. The row appears when node 1 announces it.</span><span class="verdict ok">applied</span></div>
     <div class="newrec"><span class="mout">CH37 is in the block of node 2, which is silent: it can be created when node 2 answers again. <a href="#">Open node 2</a></span><span class="verdict warn">not sent</span></div>
     <div class="empty">…</div>
@@ -759,7 +762,7 @@ tr.lastheard td .nm { color: var(--text-faint); font-weight: 400; }
   <div class="state-label"><span>New channel — a switch without lamps, and its opened row</span><span class="ln"></span></div>
   <div class="card">
     <header><h3>Channels</h3><span class="btns"><button class="btn sm primary">New channel</button><button class="btn sm">From this node's groups…</button></span></header>
-    <div class="newrec"><input class="txt" placeholder="Name — Channel N when empty" aria-label="Name of the new channel" value="Movie mode"><input class="num" placeholder="next" aria-label="Number of the new channel"><span class="selchip">Lamps</span><span class="selchip on">No lamps, only on / off</span><span class="unit">this node's numbers: CH0–CH15</span><span class="mgrow"></span><button class="btn sm primary">Create</button><button class="btn sm ghost">Close</button></div>
+    <div class="newrec"><input class="txt" placeholder="Name — Channel N when empty" aria-label="Name of the new channel" value="Movie mode"><input class="num" placeholder="next" aria-label="Number of the new channel"><span class="picks"><button class="selchip" aria-pressed="false">Lamps</button><button class="selchip on" aria-pressed="true">No lamps, only on / off</button></span> <span class="unit">this node's numbers: CH0–CH15</span><span class="mgrow"></span><button class="btn sm primary">Create</button><button class="btn sm ghost">Close</button></div>
     <div class="members">
       <div class="mrow"><span class="mnode">Name</span><input class="txt" aria-label="Name of CH7" value="Movie mode"><span class="unit">kept on this node, the home of CH7</span><span class="mgrow"></span><button class="btn sm ghost">Use in a rule</button><button class="btn sm">Delete</button></div>
       <div class="mrow"><span class="unit">Keys of any controller share it: a key joins it on the Keys tab of its button, under «Its own on / off». It is off after all controllers restart together.</span></div>
@@ -772,7 +775,7 @@ tr.lastheard td .nm { color: var(--text-faint); font-weight: 400; }
   <div class="state-label"><span>From this node's groups… — the plan before, and the report after</span><span class="ln"></span></div>
   <div class="card">
     <header><h3>Channels</h3><span class="btns"><button class="btn sm">New channel</button><button class="btn sm primary">From this node's groups…</button></span></header>
-    <div class="newrec"><span class="selchip on">Own channels</span><span class="selchip">Same numbers</span><span class="unit">group N becomes channel 16·node + N of this node, created here</span></div>
+    <div class="newrec"><span class="picks"><button class="selchip on" aria-pressed="true">Own channels</button><button class="selchip" aria-pressed="false">Same numbers</button></span> <span class="unit">group N becomes channel 16·node + N of this node, created here</span></div>
     <div class="plan">
       <div class="planrow"><input type="checkbox" checked aria-label="G1"><span class="mono">G1 · Kitchen</span><span class="what">create CH1 “Kitchen” and link G1</span><span></span></div>
       <div class="planrow"><input type="checkbox" checked aria-label="G4"><span class="mono">G4</span><span class="what">CH4 exists: link G4 to it</span><span></span></div>
@@ -780,7 +783,7 @@ tr.lastheard td .nm { color: var(--text-faint); font-weight: 400; }
       <div class="planrow"><input type="checkbox" checked aria-label="G6"><span class="mono">G6 · Bath</span><span class="what">skipped: CH6 already has G8 of this node</span><span></span></div>
       <div class="planrow"><span></span><span></span><span class="mgrow"></span><span class="btns"><button class="btn sm primary">Do 2</button><button class="btn sm ghost">Close</button></span></div>
     </div>
-    <div class="newrec"><span class="selchip">Own channels</span><span class="selchip on">Same numbers</span><span class="unit">group N goes to channel N; on node 1 only existing channels are linked</span></div>
+    <div class="newrec"><span class="picks"><button class="selchip" aria-pressed="false">Own channels</button><button class="selchip on" aria-pressed="true">Same numbers</button></span> <span class="unit">group N goes to channel N; on node 1 only existing channels are linked</span></div>
     <div class="plan">
       <div class="planrow"><input type="checkbox" checked aria-label="G2"><span class="mono">G2 · Hall</span><span class="what">CH2 exists: link G2 to it</span><span class="chip ok"><span class="dot"></span>done</span></div>
       <div class="planrow"><input type="checkbox" checked aria-label="G7"><span class="mono">G7</span><span class="what">CH7 does not exist; only node 0 creates channels 0–15</span><span class="chip muted"><span class="dot"></span>skipped</span></div>

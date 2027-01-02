@@ -52,7 +52,7 @@ export function LevelCell({
       change(held ?? START_LEVEL[column])
     }
     return (
-      <button class={`off0${draft ? ' draft' : ''}`} disabled={disabled} aria-label={`${label}: stays off, change`} onClick={start}>
+      <button class={`off0${draft ? ' dirty' : ''}`} disabled={disabled} aria-label={`${label}: stays off, change`} onClick={start}>
         stays off
       </button>
     )

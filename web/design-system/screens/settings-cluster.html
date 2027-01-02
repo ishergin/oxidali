@@ -137,10 +137,12 @@ input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: c
 .mt .acts-col { position: sticky; right: 0; background: var(--surface); border-left: 1px solid var(--border); text-align: right; white-space: nowrap; }
 .none { font-size: 12px; color: var(--text-faint); padding: 12px 15px; }
 
-.chips { display: flex; gap: 5px; flex-wrap: wrap; padding: 10px 0 4px; }
-.selchip { font-size: 11px; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--border);
-  background: var(--raised); color: var(--text-muted); font-family: var(--mono); }
-.selchip.on { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 40%, transparent); color: var(--accent-strong); }
+.selchip { font: 11px var(--font); padding: 3px 9px; border-radius: 999px; border: 1px solid var(--border);
+  background: var(--raised); color: var(--text-muted); cursor: pointer; }
+.selchip.on { background: var(--info-soft); border-color: color-mix(in srgb, var(--info) 40%, transparent); color: var(--info); }
+.selchip:disabled { cursor: default; }
+.selchip:disabled:not(.on) { opacity: .45; }
+.picks { display: inline-flex; flex-wrap: wrap; gap: 4px; }
 .hint { font-size: 11.5px; color: var(--text-faint); margin: 4px 0 10px; }
 
 .btn { display: inline-block; padding: 4px 10px; border-radius: var(--radius-sm); border: 1px solid var(--border-strong);
@@ -245,7 +247,7 @@ input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: c
   <div class="panel">
     <h2>Forward group commands given by</h2>
     <div class="body">
-      <div class="chips"><span class="selchip on">Operator</span><span class="selchip on">Home Assistant</span><span class="selchip">HCL</span><span class="selchip on">Rules</span><span class="selchip">Foreign master</span></div>
+      <div class="picks"><button class="selchip on" aria-pressed="true">Operator</button><button class="selchip on" aria-pressed="true">Home Assistant</button><button class="selchip" aria-pressed="false">HCL</button><button class="selchip on" aria-pressed="true">Rules</button><button class="selchip" aria-pressed="false">Foreign master</button></div>
       <div class="hint">Commands to this node's own groups go to the cluster when their source is on. <b>Rules</b> forwards what this node's rules do to its own groups.</div>
     </div>
   </div>
@@ -285,7 +287,7 @@ input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: c
   <div class="panel">
     <h2>Forward group commands given by</h2>
     <div class="body">
-      <div class="chips"><span class="selchip on">Operator</span><span class="selchip on">Home Assistant</span><span class="selchip">HCL</span><span class="selchip">Rules</span><span class="selchip on">Foreign master</span></div>
+      <div class="picks"><button class="selchip on" aria-pressed="true">Operator</button><button class="selchip on" aria-pressed="true">Home Assistant</button><button class="selchip" aria-pressed="false">HCL</button><button class="selchip" aria-pressed="false">Rules</button><button class="selchip on" aria-pressed="true">Foreign master</button></div>
       <div class="hint">Commands to this node's own groups go to the cluster when their source is on.</div>
       <div class="hint">This node shares its DALI bus. The node that executes on it holds a foreign master's command about 70 ms, and dimming about 220 ms, before forwarding it: a neighbour's own frame for the same lamps cancels it in that time, so the light is not changed twice.</div>
     </div>

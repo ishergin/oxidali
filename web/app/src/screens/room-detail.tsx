@@ -114,7 +114,7 @@ function UsualCell({ name, row, before, lights, isAtNight, open, toggle, change 
     <>
       <LevelCell light={name} column="usual" value={row.usual} held={before?.usual} disabled={false} change={(usual) => change({ usual })} />
       {canGoByHcl(row, before) && (
-        <button class={`off0 co${before?.usual_by_hcl ? ' draft' : ''}`} aria-expanded={open} aria-label={`${name}, usual: a number, change`} onClick={toggle}>
+        <button class={`off0 co${before?.usual_by_hcl ? ' dirty' : ''}`} aria-expanded={open} aria-label={`${name}, usual: a number, change`} onClick={toggle}>
           or by HCL
         </button>
       )}

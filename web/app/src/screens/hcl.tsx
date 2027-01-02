@@ -13,11 +13,12 @@ import type {
   HclTimeRef,
   Weekday,
 } from '../api/types'
+import { Chips, ChipSet } from '../components/chips'
 import { Loaded } from '../components/loaded'
 import { Clock, NumberText } from '../components/number-text'
 import type { Choice } from '../components/options'
 import { Select } from '../components/select'
-import { Card, EditableText, SelChip, useConfirmTap } from '../components/ui'
+import { Card, EditableText, useConfirmTap } from '../components/ui'
 import { usePoll } from '../hooks'
 import { nav, releaseRoute } from '../router'
 import { errorMessage, mutateBusy, notify, opCommitted, trackOp } from '../toast'
@@ -554,6 +555,8 @@ function OnlyColourHere({ schedule, takes }: { schedule: string; takes: 'only th
   )
 }
 
+const GROUPS: readonly Choice<number>[] = Array.from({ length: GROUP_COUNT }, (_, group) => [group, String(group)])
+
 function TargetsPanel({
   schedule,
   hasColour,
@@ -590,13 +593,7 @@ function TargetsPanel({
               pick={(scope) => replace(i, { scope, group_ids: scope === 'group' ? (t.group_ids ?? [1]) : undefined })}
             />
             {t.scope === 'group' ? (
-              <span class="chips">
-                {Array.from({ length: GROUP_COUNT }, (_, g) => (
-                  <SelChip key={g} on={(t.group_ids ?? []).includes(g)} onClick={() => toggleGroup(i, g)}>
-                    {String(g)}
-                  </SelChip>
-                ))}
-              </span>
+              <ChipSet label={`Groups of target ${i + 1}`} choices={GROUPS} on={t.group_ids ?? []} toggle={(group) => toggleGroup(i, group)} />
             ) : (
               <span class="hint">whole bus</span>
             )}
@@ -618,6 +615,18 @@ function TargetsPanel({
     </Card>
   )
 }
+
+const ALGORITHMS: readonly Choice<HclAlgorithm>[] = [
+  ['interpolated', 'interpolated'],
+  ['stepped', 'stepped'],
+]
+
+const ALGORITHM_WORK: Record<HclAlgorithm, string> = {
+  interpolated: 'Ramps between points',
+  stepped: 'Holds each point',
+}
+
+const DAYS: readonly Choice<Weekday>[] = WEEKDAYS.map((day) => [day, WEEKDAY_LABEL[day]])
 
 function BehaviourPanel({
   schedule,
@@ -647,25 +656,12 @@ function BehaviourPanel({
       <div class="panel-body">
         <div class="field">
           <div class="k">Algorithm</div>
-          <div class="radio">
-            {(['interpolated', 'stepped'] as HclAlgorithm[]).map((a) => (
-              <button key={a} class={schedule.algorithm === a ? 'ropt on' : 'ropt'}
-                onClick={() => onChange({ algorithm: a })}>
-                <div class="rn">{a}</div>
-                <div class="rd">{a === 'interpolated' ? 'Ramps between points' : 'Holds each point'}</div>
-              </button>
-            ))}
-          </div>
+          <Chips label="Algorithm" choices={ALGORITHMS} on={schedule.algorithm} pick={(algorithm) => onChange({ algorithm })} />
+          <p class="hint">{ALGORITHM_WORK[schedule.algorithm]}</p>
         </div>
         <div class="field">
           <div class="k">Active days</div>
-          <div class="chips">
-            {WEEKDAYS.map((d) => (
-              <SelChip key={d} on={schedule.active_days.includes(d)} onClick={() => toggleDay(d)}>
-                {WEEKDAY_LABEL[d]}
-              </SelChip>
-            ))}
-          </div>
+          <ChipSet label="Active days" choices={DAYS} on={schedule.active_days} toggle={toggleDay} />
           {problems.days && <div class="req">{problems.days}</div>}
         </div>
         <div class="field">

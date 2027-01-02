@@ -102,10 +102,12 @@ input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: c
 
 /* interval_ms is a common bus interval, not a one-off number — presets cover
    the actual choices operators make; the raw field stays for the rest. */
-.presets { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
-.preset { font-size: 11px; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--border);
+.selchip { font: 11px var(--font); padding: 3px 9px; border-radius: 999px; border: 1px solid var(--border);
   background: var(--raised); color: var(--text-muted); cursor: pointer; }
-.preset.on { background: var(--accent-soft); border-color: rgba(240,180,41,.4); color: var(--accent-strong); }
+.selchip.on { background: var(--info-soft); border-color: color-mix(in srgb, var(--info) 40%, transparent); color: var(--info); }
+.selchip:disabled { cursor: default; }
+.selchip:disabled:not(.on) { opacity: .45; }
+.picks { display: inline-flex; flex-wrap: wrap; gap: 4px; }
 .numrow { display: flex; align-items: center; gap: 8px; }
 .unit { font-size: 11px; color: var(--text-faint); }
 
@@ -154,11 +156,6 @@ input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: c
 /* HA device: a two-way choice in the info tint, the same chips as on Virtual
    lamps, the group popover and Input device detail; the cluster chip names
    the cluster device so the operator sees where the entities land. */
-.hadev { display: inline-flex; flex-wrap: wrap; gap: 4px; justify-content: flex-end; }
-.selchip { font-size: 11px; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--border);
-  background: var(--raised); color: var(--text-muted); cursor: pointer; font-family: var(--font); }
-.selchip.on { background: var(--info-soft); border-color: rgba(77,163,255,.4); color: var(--info); }
-.selchip:disabled { opacity: .45; cursor: default; }
 </style>
 </head>
 <body>
@@ -203,14 +200,14 @@ input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: c
           <div class="n">Device for new entities</div>
           <div class="d">No cluster device: the cluster is off or unnamed on this node. Turn it on and name it under <a href="#">Settings › Cluster</a>.</div>
         </div>
-        <div class="ctl"><span class="hadev" title="No cluster device: the cluster is off or unnamed on this node."><button class="selchip on" disabled>Controller</button><button class="selchip" disabled>Cluster</button></span></div>
+        <div class="ctl"><span class="picks" title="No cluster device: the cluster is off or unnamed on this node."><button class="selchip on" aria-pressed="true" disabled>Controller</button><button class="selchip" aria-pressed="false" disabled>Cluster</button></span></div>
       </div>
       <div class="srow">
         <div class="lbl">
           <div class="n">Scene select device</div>
           <div class="d">No cluster device: the cluster is off or unnamed on this node. Turn it on and name it under <a href="#">Settings › Cluster</a>.</div>
         </div>
-        <div class="ctl"><span class="hadev" title="No cluster device: the cluster is off or unnamed on this node."><button class="selchip on" disabled>Controller</button><button class="selchip" disabled>Cluster</button></span></div>
+        <div class="ctl"><span class="picks" title="No cluster device: the cluster is off or unnamed on this node."><button class="selchip on" aria-pressed="true" disabled>Controller</button><button class="selchip" aria-pressed="false" disabled>Cluster</button></span></div>
       </div>
     </div>
   </div>
@@ -283,14 +280,14 @@ input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: c
           <div class="n">Device for new entities</div>
           <div class="d">Where Home Assistant shows a lamp, group or input device when it is created. Changing it moves nothing that exists; each one has its own choice on its screen.</div>
         </div>
-        <div class="ctl"><span class="hadev"><button class="selchip">Controller</button><button class="selchip on">Cluster “hall”</button></span></div>
+        <div class="ctl"><span class="picks"><button class="selchip" aria-pressed="false">Controller</button><button class="selchip on" aria-pressed="true">Cluster “hall”</button></span></div>
       </div>
       <div class="srow">
         <div class="lbl">
           <div class="n">Scene select device</div>
           <div class="d">Where Home Assistant shows the adapter’s scene select.</div>
         </div>
-        <div class="ctl"><span class="hadev"><button class="selchip on">Controller</button><button class="selchip">Cluster “hall”</button></span></div>
+        <div class="ctl"><span class="picks"><button class="selchip on" aria-pressed="true">Controller</button><button class="selchip" aria-pressed="false">Cluster “hall”</button></span></div>
       </div>
     </div>
   </div>
@@ -340,7 +337,7 @@ input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: c
       <div class="srow">
         <div class="lbl"><div class="n">QoS</div>
           <div class="d">At-most-once or at-least-once. Exactly-once has no place on a bridge that republishes on every commit.</div></div>
-        <div class="ctl"><div class="presets"><span class="preset">0</span><span class="preset on">1</span></div></div>
+        <div class="ctl"><span class="picks" role="group" aria-label="QoS"><button class="selchip" aria-pressed="false">0</button><button class="selchip on" aria-pressed="true">1</button></span></div>
       </div>
       <div class="srow"><div class="lbl"><div class="n">Retain state</div></div>
         <div class="ctl"><span class="toggle on"><i></i></span></div></div>
@@ -428,9 +425,9 @@ input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: c
         <div class="srow"><div class="lbl"><div class="n">Publisher</div></div>
           <div class="ctl"><span class="verdict">Node 0</span></div></div>
         <div class="srow"><div class="lbl"><div class="n">Device for new entities</div></div>
-          <div class="ctl"><span class="hadev"><button class="selchip on" disabled>Controller</button><button class="selchip" disabled>Cluster “hall”</button></span></div></div>
+          <div class="ctl"><span class="picks"><button class="selchip on" aria-pressed="true" disabled>Controller</button><button class="selchip" aria-pressed="false" disabled>Cluster “hall”</button></span></div></div>
         <div class="srow"><div class="lbl"><div class="n">Scene select device</div></div>
-          <div class="ctl"><span class="hadev"><button class="selchip" disabled>Controller</button><button class="selchip on" disabled>Cluster “hall”</button></span></div></div>
+          <div class="ctl"><span class="picks"><button class="selchip" aria-pressed="false" disabled>Controller</button><button class="selchip on" aria-pressed="true" disabled>Cluster “hall”</button></span></div></div>
       </div>
     </div>
   </div>

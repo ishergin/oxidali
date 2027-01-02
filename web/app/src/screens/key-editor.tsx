@@ -70,17 +70,15 @@ export interface KeyPlace {
   gesture: string
 }
 
+const LEVEL_CHOICES: readonly (readonly [boolean, string])[] = [
+  [false, 'Last level'],
+  [true, 'Set level'],
+]
+
 function LevelChoice({ label, level, change }: { label: string; level: number | null; change: (level: number | null) => void }) {
   return (
     <Field k={label}>
-      <span class="picks" role="group" aria-label={label}>
-        <button class={`selchip${level === null ? ' on' : ''}`} aria-pressed={level === null} onClick={() => change(null)}>
-          Last level
-        </button>
-        <button class={`selchip${level === null ? '' : ' on'}`} aria-pressed={level !== null} onClick={() => change(level ?? DEFAULT_LEVEL)}>
-          Set level
-        </button>
-      </span>
+      <Chips label={label} choices={LEVEL_CHOICES} on={level !== null} pick={(set) => change(set ? DEFAULT_LEVEL : null)} />
       {level !== null && <LevelField label={label} level={level} least={1} set={change} />}
     </Field>
   )

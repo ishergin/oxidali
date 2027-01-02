@@ -82,7 +82,7 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 .oplist { display: grid; gap: 10px; }
 .op { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 11px 13px; cursor: pointer; }
 .op:hover { border-color: var(--border-strong); }
-.op.active { border-color: rgba(240,180,41,.45); box-shadow: 0 0 0 1px rgba(240,180,41,.25); }
+.op.active { border-color: color-mix(in srgb, var(--info) 45%, transparent); box-shadow: 0 0 0 1px color-mix(in srgb, var(--info) 25%, transparent); }
 .op .row1 { display: flex; align-items: center; gap: 10px; }
 .op .title { font-weight: 600; font-size: 13px; flex: 1; }
 .op .row2 { display: flex; align-items: center; gap: 10px; margin-top: 5px; }

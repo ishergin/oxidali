@@ -2,13 +2,22 @@ import { useEffect, useState } from 'preact/hooks'
 
 import type { LogLevel } from '../api/types'
 import { connection, setLogLevel, type WsEvent } from '../api/ws'
+import { Chips } from '../components/chips'
+import { type Choice, FOLLOWING } from '../components/options'
 import { Card } from '../components/ui'
 import { deviceClock, UNANCHORED_CLOCK_HINT } from '../format'
 import { type LogBatch, type LogLine, type LogStream, NO_LOG, withLogBatch } from './log-lines'
 import { RING_CAPACITY, type StreamRow } from './stream-rows'
 import { type Heard, useStream } from './use-stream'
 
-const LEVELS: LogLevel[] = ['error', 'warn', 'info', 'debug']
+const LEVELS: readonly Choice<LogLevel>[] = [
+  ['error', 'Error'],
+  ['warn', 'Warn'],
+  ['info', 'Info'],
+  ['debug', 'Debug'],
+]
+
+const RANK = LEVELS.map(([level]) => level)
 
 interface ShownLine {
   line: LogLine
@@ -29,7 +38,7 @@ function readLines(event: WsEvent): Heard<LogStream<ShownLine>> | null {
 }
 
 function matches({ line, hay }: ShownLine, level: LogLevel, needle: string): boolean {
-  return LEVELS.indexOf(line.level) <= LEVELS.indexOf(level) && hay.includes(needle)
+  return RANK.indexOf(line.level) <= RANK.indexOf(level) && hay.includes(needle)
 }
 
 export function Logs() {
@@ -71,21 +80,8 @@ export function Logs() {
             Clear
           </button>
           <div class="log-sep" />
-          <div class="log-levels">
-            {LEVELS.map((option) => (
-              <button class={level === option ? 'on' : undefined} onClick={() => setLevel(option)}>
-                {option[0].toUpperCase() + option.slice(1)}
-              </button>
-            ))}
-          </div>
-          <div class="log-levels">
-            <button class={follow ? 'on' : undefined} onClick={() => setFollowing(true)}>
-              Follow
-            </button>
-            <button class={follow ? undefined : 'on'} onClick={() => setFollowing(false)}>
-              Manual
-            </button>
-          </div>
+          <Chips label="Level" choices={LEVELS} on={level} pick={setLevel} />
+          <Chips label="The list" choices={FOLLOWING} on={follow} pick={setFollowing} />
           <input
             class="search"
             placeholder="module / text"

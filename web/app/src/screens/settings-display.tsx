@@ -1,8 +1,10 @@
 import { api } from '../api/client'
 import type { DisplayPage } from '../api/types'
+import { Chips, ChipSet } from '../components/chips'
 import { Loaded } from '../components/loaded'
 import { NumberText } from '../components/number-text'
-import { Card, FieldRow, SelChip, Switch } from '../components/ui'
+import type { Choice } from '../components/options'
+import { Card, FieldRow, Switch } from '../components/ui'
 import { hex2 } from '../format'
 import { SettingsActions, useFieldSettings } from './field-settings'
 import {
@@ -12,10 +14,10 @@ import {
   withPageToggled,
 } from './display-settings'
 
-const I2C_ADDRESSES = [0x3c, 0x3d]
+const ADDRESSES: readonly Choice<number>[] = [0x3c, 0x3d].map((address) => [address, hex2(address)])
 const PAGE_SELECTION = { key: 'pages', order: DISPLAY_PAGES } as const
 
-const ROTATIONS = [0, 180]
+const TURNS: readonly Choice<number>[] = [0, 180].map((turn) => [turn, `${turn}°`])
 
 const PAGE_SECONDS = 5
 
@@ -33,12 +35,14 @@ const PAGE_SHOWS: Record<DisplayPage, string> = {
   activity: 'running operation, last action with its source and age, last input event, HCL',
 }
 
-const SCREENSAVER_PRESETS: { s: number; label: string }[] = [
-  { s: SCREENSAVER_OFF_S, label: 'Off' },
-  { s: 60, label: '1 min' },
-  { s: 300, label: '5 min' },
-  { s: 900, label: '15 min' },
-  { s: 3600, label: '1 h' },
+const PAGES: readonly Choice<DisplayPage>[] = DISPLAY_PAGES.map((page) => [page, PAGE_LABEL[page]])
+
+const SCREENSAVER_PRESETS: readonly Choice<number>[] = [
+  [SCREENSAVER_OFF_S, 'Off'],
+  [60, '1 min'],
+  [300, '5 min'],
+  [900, '15 min'],
+  [3600, '1 h'],
 ]
 
 const pagesHint = (
@@ -89,44 +93,27 @@ export function SettingsDisplay() {
           label="I2C address"
           hint="The two SSD1306 addresses; the jumper on the panel module decides which one it answers. The wrong one leaves the panel blank."
         >
-          <div class="presets">
-            {I2C_ADDRESSES.map((a) => (
-              <SelChip disabled={busy} key={a} on={s.i2c_address === a} onClick={() => edit({ i2c_address: a })}>
-                {hex2(a)}
-              </SelChip>
-            ))}
-          </div>
+          <Chips label="I2C address" choices={ADDRESSES} on={s.i2c_address} disabled={busy} pick={(i2c_address) => edit({ i2c_address })} />
         </FieldRow>
 
         <FieldRow
           label="Rotation"
           hint="180° for a panel mounted upside down on the rail. Portrait is not offered: the 21-column summary does not fit a panel 64 pixels wide."
         >
-          <div class="presets">
-            {ROTATIONS.map((r) => (
-              <SelChip disabled={busy} key={r} on={s.rotation_deg === r} onClick={() => edit({ rotation_deg: r })}>
-                {`${r}°`}
-              </SelChip>
-            ))}
-          </div>
+          <Chips label="Rotation" choices={TURNS} on={s.rotation_deg} disabled={busy} pick={(rotation_deg) => edit({ rotation_deg })} />
         </FieldRow>
 
         <FieldRow
           label="Screensaver"
           hint="Off, or 10 s … 24 h. After this long with nothing new to show the panel powers down; a new action other than an HCL step or a background read, a button or slider, an operation, a failure or a live fault (link down, bus alarm, faulty gear) wakes it."
         >
-          <div class="presets">
-            {SCREENSAVER_PRESETS.map((p) => (
-              <SelChip
-                disabled={busy}
-                key={p.s}
-                on={s.screensaver_timeout_s === p.s}
-                onClick={() => edit({ screensaver_timeout_s: p.s })}
-              >
-                {p.label}
-              </SelChip>
-            ))}
-          </div>
+          <Chips
+            label="Screensaver"
+            choices={SCREENSAVER_PRESETS}
+            on={s.screensaver_timeout_s}
+            disabled={busy}
+            pick={(screensaver_timeout_s) => edit({ screensaver_timeout_s })}
+          />
           <NumberText
             label="Screensaver, seconds"
             disabled={busy}
@@ -140,18 +127,7 @@ export function SettingsDisplay() {
 
       <Card title="Pages">
         <FieldRow label="Pages" hint={pagesHint}>
-          <div class="presets">
-            {DISPLAY_PAGES.map((p) => (
-              <SelChip
-                disabled={busy}
-                key={p}
-                on={s.pages.includes(p)}
-                onClick={() => edit({ pages: withPageToggled(s.pages, p) })}
-              >
-                {PAGE_LABEL[p]}
-              </SelChip>
-            ))}
-          </div>
+          <ChipSet label="Pages" choices={PAGES} on={s.pages} disabled={busy} toggle={(page) => edit({ pages: withPageToggled(s.pages, page) })} />
           {pagesEmpty ? <p class="req">Pick at least one page.</p> : null}
         </FieldRow>
 

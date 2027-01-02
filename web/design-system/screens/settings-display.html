@@ -107,11 +107,13 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 /* Address and rotation have exactly two legal values each, so they are a
    pair of chips rather than a field: nothing else can be typed, and the
    address reads in hex, the way the module's jumper is printed. */
-.presets { display: flex; gap: 6px; flex-wrap: wrap; }
-.fieldrow .fc .presets { justify-content: flex-end; }
-.selchip { font-size: 11px; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--border);
-  background: var(--raised); color: var(--text-muted); cursor: pointer; font-family: var(--mono); }
-.selchip.on { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 40%, transparent); color: var(--accent-strong); }
+.selchip { font: 11px var(--font); padding: 3px 9px; border-radius: 999px; border: 1px solid var(--border);
+  background: var(--raised); color: var(--text-muted); cursor: pointer; }
+.selchip.on { background: var(--info-soft); border-color: color-mix(in srgb, var(--info) 40%, transparent); color: var(--info); }
+.selchip:disabled { cursor: default; }
+.selchip:disabled:not(.on) { opacity: .45; }
+.picks { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.attr .v .picks, .fieldrow .fc .picks { justify-content: flex-end; }
 
 /* The screensaver keeps a raw field beside its presets for any other time;
    a time outside the legal range is refused in words. */
@@ -153,14 +155,14 @@ input.num.wide { width: 96px; }
         <label>I2C address</label>
         <p class="hint">The two SSD1306 addresses; the jumper on the panel module decides which one it answers. The wrong one leaves the panel blank.</p>
       </div>
-      <div class="fc"><div class="presets"><button class="selchip on">0x3C</button><button class="selchip">0x3D</button></div></div>
+      <div class="fc"><div class="picks"><button class="selchip on" aria-pressed="true">0x3C</button><button class="selchip" aria-pressed="false">0x3D</button></div></div>
     </div>
     <div class="fieldrow">
       <div class="fl">
         <label>Rotation</label>
         <p class="hint">180° for a panel mounted upside down on the rail. Portrait is not offered: the 21-column summary does not fit a panel 64 pixels wide.</p>
       </div>
-      <div class="fc"><div class="presets"><button class="selchip on">0°</button><button class="selchip">180°</button></div></div>
+      <div class="fc"><div class="picks"><button class="selchip on" aria-pressed="true">0°</button><button class="selchip" aria-pressed="false">180°</button></div></div>
     </div>
     <div class="fieldrow">
       <div class="fl">
@@ -168,9 +170,9 @@ input.num.wide { width: 96px; }
         <p class="hint">Off, or 10 s … 24 h. After this long with nothing new to show the panel powers down; a new action other than an HCL step or a background read, a button or slider, an operation, a failure or a live fault (link down, bus alarm, faulty gear) wakes it.</p>
       </div>
       <div class="fc">
-        <div class="presets">
-          <button class="selchip on">Off</button><button class="selchip">1 min</button><button class="selchip">5 min</button>
-          <button class="selchip">15 min</button><button class="selchip">1 h</button>
+        <div class="picks">
+          <button class="selchip on" aria-pressed="true">Off</button><button class="selchip" aria-pressed="false">1 min</button><button class="selchip" aria-pressed="false">5 min</button>
+          <button class="selchip" aria-pressed="false">15 min</button><button class="selchip" aria-pressed="false">1 h</button>
         </div>
         <input class="num wide" value="0" inputmode="numeric"><span class="unit">s</span>
       </div>
@@ -187,9 +189,9 @@ input.num.wide { width: 96px; }
         <p class="hint">At least one. The panel shows each selected page for 5 s, always in this order; with one page it stays put. <b>Summary</b>: address, devices, bus, HCL, services, last input, live action. <b>Network</b>: IP, role, uptime, time sync, MQTT, WebSocket clients, flash save state. <b>Bus</b>: bus verdict, frames and foreign frames per minute, wire load, poller, gear counts, load histogram. <b>Activity</b>: running operation, last action with its source and age, last input event, HCL.</p>
       </div>
       <div class="fc">
-        <div class="presets">
-          <button class="selchip on">Summary</button><button class="selchip">Network</button>
-          <button class="selchip">Bus</button><button class="selchip">Activity</button>
+        <div class="picks">
+          <button class="selchip on" aria-pressed="true">Summary</button><button class="selchip" aria-pressed="false">Network</button>
+          <button class="selchip" aria-pressed="false">Bus</button><button class="selchip" aria-pressed="false">Activity</button>
         </div>
       </div>
     </div>
@@ -227,14 +229,14 @@ input.num.wide { width: 96px; }
         <label>I2C address</label>
         <p class="hint">The two SSD1306 addresses; the jumper on the panel module decides which one it answers. The wrong one leaves the panel blank.</p>
       </div>
-      <div class="fc"><div class="presets"><button class="selchip on">0x3C</button><button class="selchip">0x3D</button></div></div>
+      <div class="fc"><div class="picks"><button class="selchip on" aria-pressed="true">0x3C</button><button class="selchip" aria-pressed="false">0x3D</button></div></div>
     </div>
     <div class="fieldrow">
       <div class="fl">
         <label>Rotation</label>
         <p class="hint">180° for a panel mounted upside down on the rail. Portrait is not offered: the 21-column summary does not fit a panel 64 pixels wide.</p>
       </div>
-      <div class="fc"><div class="presets"><button class="selchip">0°</button><button class="selchip on">180°</button></div></div>
+      <div class="fc"><div class="picks"><button class="selchip" aria-pressed="false">0°</button><button class="selchip on" aria-pressed="true">180°</button></div></div>
     </div>
     <div class="fieldrow">
       <div class="fl">
@@ -242,9 +244,9 @@ input.num.wide { width: 96px; }
         <p class="hint">Off, or 10 s … 24 h. After this long with nothing new to show the panel powers down; a new action other than an HCL step or a background read, a button or slider, an operation, a failure or a live fault (link down, bus alarm, faulty gear) wakes it.</p>
       </div>
       <div class="fc">
-        <div class="presets">
-          <button class="selchip">Off</button><button class="selchip">1 min</button><button class="selchip on">5 min</button>
-          <button class="selchip">15 min</button><button class="selchip">1 h</button>
+        <div class="picks">
+          <button class="selchip" aria-pressed="false">Off</button><button class="selchip" aria-pressed="false">1 min</button><button class="selchip on" aria-pressed="true">5 min</button>
+          <button class="selchip" aria-pressed="false">15 min</button><button class="selchip" aria-pressed="false">1 h</button>
         </div>
         <input class="num wide" value="300" inputmode="numeric"><span class="unit">s</span>
       </div>
@@ -259,9 +261,9 @@ input.num.wide { width: 96px; }
         <p class="hint">At least one. The panel shows each selected page for 5 s, always in this order; with one page it stays put. <b>Summary</b>: address, devices, bus, HCL, services, last input, live action. <b>Network</b>: IP, role, uptime, time sync, MQTT, WebSocket clients, flash save state. <b>Bus</b>: bus verdict, frames and foreign frames per minute, wire load, poller, gear counts, load histogram. <b>Activity</b>: running operation, last action with its source and age, last input event, HCL.</p>
       </div>
       <div class="fc">
-        <div class="presets">
-          <button class="selchip on">Summary</button><button class="selchip">Network</button>
-          <button class="selchip on">Bus</button><button class="selchip">Activity</button>
+        <div class="picks">
+          <button class="selchip on" aria-pressed="true">Summary</button><button class="selchip" aria-pressed="false">Network</button>
+          <button class="selchip on" aria-pressed="true">Bus</button><button class="selchip" aria-pressed="false">Activity</button>
         </div>
       </div>
     </div>
@@ -291,9 +293,9 @@ input.num.wide { width: 96px; }
         <p class="hint">At least one. The panel shows each selected page for 5 s, always in this order; with one page it stays put. <b>Summary</b>: address, devices, bus, HCL, services, last input, live action. <b>Network</b>: IP, role, uptime, time sync, MQTT, WebSocket clients, flash save state. <b>Bus</b>: bus verdict, frames and foreign frames per minute, wire load, poller, gear counts, load histogram. <b>Activity</b>: running operation, last action with its source and age, last input event, HCL.</p>
       </div>
       <div class="fc">
-        <div class="presets">
-          <button class="selchip">Summary</button><button class="selchip">Network</button>
-          <button class="selchip">Bus</button><button class="selchip">Activity</button>
+        <div class="picks">
+          <button class="selchip" aria-pressed="false">Summary</button><button class="selchip" aria-pressed="false">Network</button>
+          <button class="selchip" aria-pressed="false">Bus</button><button class="selchip" aria-pressed="false">Activity</button>
         </div>
         <p class="req">Pick at least one page.</p>
       </div>
