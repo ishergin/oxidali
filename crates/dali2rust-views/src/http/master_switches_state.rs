@@ -7,11 +7,12 @@ use dali2rust_domain::rooms::masters::{
     master_id_of, number_of_a_master, HeldMaster, Master, MasterNight, MasterOff, MasterOn, MasterRow, MasterTarget, MAX_MASTERS,
     MAX_MASTER_ROWS, MAX_ROWS_OF_ALL_MASTERS,
 };
-use dali2rust_domain::rooms::{RoomLamps, RoomTarget, Rooms};
+use dali2rust_domain::rooms::{RoomLamps, RoomTarget, Rooms, RoomsTrouble};
 use serde::Serialize;
 use serde_json::{Map, Value};
 
 use super::json_node::{name_of, named, text, Node};
+use super::json_util::write_limited_list;
 use super::key_actions::{key_target, room_verb, KeyTargetDto};
 use super::rooms_state::{RoomKeyDto, RoomsHttpState};
 
@@ -95,18 +96,8 @@ impl RoomsHttpState {
     pub fn write_all_master_switches(&self, out: &mut dyn Write) -> io::Result<()> {
         let (table, lamps, keys) = (self.table(), self.lamps(), self.keys.key_rooms());
         let limits = MasterLimitsDto { master_switches: MAX_MASTERS, rows: MAX_MASTER_ROWS, rows_of_all: MAX_ROWS_OF_ALL_MASTERS };
-        out.write_all(br#"{"limits":"#)?;
-        serde_json::to_writer(&mut *out, &limits)?;
-        out.write_all(br#","diagnostic":"#)?;
-        serde_json::to_writer(&mut *out, &table.trouble.map(|trouble| trouble.name()))?;
-        out.write_all(br#","master_switches":["#)?;
-        for (at, held) in table.rooms.masters().iter().enumerate() {
-            if at > 0 {
-                out.write_all(b",")?;
-            }
-            serde_json::to_writer(&mut *out, &self.shown_master(held, (&table.rooms, &lamps), &keys))?;
-        }
-        out.write_all(b"]}")
+        let masters = table.rooms.masters().iter().map(|held| self.shown_master(held, (&table.rooms, &lamps), &keys));
+        write_limited_list(out, &limits, table.trouble.map(RoomsTrouble::name), ("master_switches", masters))
     }
 
     #[inline(never)]

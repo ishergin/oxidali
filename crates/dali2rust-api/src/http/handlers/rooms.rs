@@ -102,18 +102,12 @@ impl RoomsHandler {
     fn write(&self, rooms: &Rooms, room_id: u8, room: Room, seen_revision: Option<u32>) -> Answer {
         let (bytes, revision) = (room_bytes(&room), room.revision());
         rooms.with(room_id, room.clone(), &self.state.lamps()).map_err(|refusal| refused(&refusal))?;
-        commit(&self.bus, room_id, &bytes, (revision, seen_revision))
-            .map_err(|answer| self.explained(answer, room_id, room, seen_revision))?;
+        let asked_again = |rooms: &Rooms| {
+            let changed = rooms.check_seen(room_id, seen_revision).and_then(|()| rooms.with(room_id, room, &self.state.lamps()));
+            changed.err().map(|refusal| refused(&refusal))
+        };
+        commit(&self.bus, room_id, &bytes, (revision, seen_revision)).map_err(|answer| explained(answer, &self.state, asked_again))?;
         self.shown(room_id)
-    }
-
-    fn explained(&self, answer: HttpResponse, room_id: u8, room: Room, seen_revision: Option<u32>) -> HttpResponse {
-        if !is_refused_by_the_table(&answer) {
-            return answer;
-        }
-        let table = self.state.table();
-        let again = table.rooms.check_seen(room_id, seen_revision).and_then(|()| table.rooms.with(room_id, room, &self.state.lamps()));
-        again.map_or_else(|refusal| refused(&refusal), |_| answer)
     }
 
     fn delete(&self, room_id: u8, body: &[u8]) -> Answer {
@@ -150,8 +144,12 @@ pub(super) fn commit(bus: &ApiBusContext, room_id: u8, bytes: &[u8], (revision, 
     publish_series_and_wait_for_success(&bus.publisher, &bus.slots, bus.timeout_ms, corr, frames)
 }
 
-pub(super) fn is_refused_by_the_table(answer: &HttpResponse) -> bool {
-    REFUSED_BY_THE_TABLE.contains(&answer.status)
+#[inline(never)]
+pub(super) fn explained(answer: HttpResponse, state: &RoomsHttpState, asked_again: impl FnOnce(&Rooms) -> Option<HttpResponse>) -> HttpResponse {
+    if !REFUSED_BY_THE_TABLE.contains(&answer.status) {
+        return answer;
+    }
+    asked_again(&state.table().rooms).unwrap_or(answer)
 }
 
 pub(super) fn read_table(state: &RoomsHttpState) -> Result<Arc<RoomsTable>, HttpResponse> {

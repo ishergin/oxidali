@@ -10,13 +10,14 @@ use dali2rust_domain::rooms::together::{link_field, ComesOnWith, Links, MAX_LINK
 use dali2rust_domain::rooms::sensors::{check_sensors, BySensor, DaliSensor, RoomSensor, MAX_MQTT_SENSORS};
 use dali2rust_domain::rooms::{
     said_of, HeldRoom, LampSet, OffOrder, Placement, Room, RoomLamps, RoomLampsReadPort, RoomLight, RoomRefusal, RoomRow, RoomTarget, Rooms,
-    RoomsReadPort, RoomsTable, ScheduleSays, SchedulesSayReadPort, MAX_ROOMS, MAX_ROOM_ROWS,
+    RoomsReadPort, RoomsTable, RoomsTrouble, ScheduleSays, SchedulesSayReadPort, MAX_ROOMS, MAX_ROOM_ROWS,
 };
 use dali2rust_platform::wall_clock::WallClock;
 use serde::Serialize;
 use serde_json::{Map, Value};
 
 use super::json_node::{name_of, named, text, Node};
+use super::json_util::write_limited_list;
 use super::key_actions::{key_target, verb_by_its_name, KeyTargetDto};
 use super::night_state::{night_begins, NightBeginsDto};
 use super::room_company::{comes_on_with, ComesOnWithDto};
@@ -210,18 +211,8 @@ impl RoomsHttpState {
         let (table, lamps) = (self.table(), self.lamps());
         let (known, keys) = (Known::of(&table.rooms, &lamps, self.says.schedules_say(0)), self.keys.key_rooms());
         let limits = RoomLimitsDto { rooms: MAX_ROOMS, rows: MAX_ROOM_ROWS, mqtt_sensors: MAX_MQTT_SENSORS, links: MAX_LINKS };
-        out.write_all(br#"{"limits":"#)?;
-        serde_json::to_writer(&mut *out, &limits)?;
-        out.write_all(br#","diagnostic":"#)?;
-        serde_json::to_writer(&mut *out, &table.trouble.map(|trouble| trouble.name()))?;
-        out.write_all(br#","rooms":["#)?;
-        for (at, held) in table.rooms.iter().enumerate() {
-            if at > 0 {
-                out.write_all(b",")?;
-            }
-            serde_json::to_writer(&mut *out, &self.shown(held, &known, &keys))?;
-        }
-        out.write_all(b"]}")
+        let rooms = table.rooms.iter().map(|held| self.shown(held, &known, &keys));
+        write_limited_list(out, &limits, table.trouble.map(RoomsTrouble::name), ("rooms", rooms))
     }
 
     #[inline(never)]
