@@ -212,7 +212,9 @@ composition subscribes (`dali2rust-adapters/src/runtime/bus_host.rs`).
   reports `slept_ms`; the DALI worker arms one budget per command from the same wire
   priority as its wire lease. Every mid-command publish is a `Series` and draws that
   shared pool; `Singleton` is only the frame that closes the unit — at most one per
-  command, enforced by a debug assertion. Publishers that own their thread and hold no
+  command, enforced by a debug assertion. The frames of one HTTP request's series share
+  one `HANDLER_PUBLISH_BACKOFF_MS`, and a series that finds the ingress full again after it
+  ends in `503`. Publishers that own their thread and hold no
   deadline pass `REQUIRED_PUBLISH_UNCAPPED`.
 
 ## Producers
