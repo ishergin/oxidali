@@ -1,7 +1,7 @@
 import type { ComponentChildren } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import type { ObservedValue, RuntimeState } from '../api/types'
-import { ago, hex2, lampState, LEVEL_MAX } from '../format'
+import { ago, hex2, lampState, LEVEL_MAX, type OpOutcome, opStatusChip, opStatusLabel } from '../format'
 import { useVerifying } from '../observation'
 import { draftAfterPoll, draftAfterRefusal, type SliderDraft } from '../slider-draft'
 import { type CctRange, cctSliderView } from './cct-view'
@@ -34,6 +34,10 @@ export function useConfirmTap<K extends string>(confirmMs = CONFIRM_MS): [K | nu
     timer.current = setTimeout(() => setArmed(null), confirmMs)
   }
   return [armed, tap]
+}
+
+export function OpStatus({ op }: { op: OpOutcome }) {
+  return <Chip {...opStatusChip(op)}>{opStatusLabel(op)}</Chip>
 }
 
 export function Chip({

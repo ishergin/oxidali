@@ -46,11 +46,19 @@ test('a preemption and an operation without an error have nothing to explain', (
   assert.equal(opFailureDetail({ status: 'failed', error: { code: 'preempted' } }), null)
 })
 
+test('a preempted operation is interrupted and calm, never a red failure', () => {
+  const preempted = { status: 'failed', error: { code: 'preempted' } }
+  assert.deepEqual(opStatusChip(preempted), { cls: 'stood-down', spin: false })
+  assert.equal(opStatusLabel(preempted), 'interrupted')
+  assert.equal(opStatusChip({ status: 'failed', error: { code: 'timeout' } }).cls, 'err')
+  assert.equal(opStatusChip({ status: 'failed' }).cls, 'err')
+})
+
 test('a toast whose follow lost the operation says the status is not known, never failed', () => {
   const toast = notKnownToast('Failed to fetch')
   assert.notEqual(toast.status, 'failed')
   assert.equal(opStatusLabel(toast), 'unknown')
-  assert.notEqual(opStatusChip(toast.status).cls, 'err')
+  assert.notEqual(opStatusChip(toast).cls, 'err')
   assert.equal(toast.detail, 'status not known — Failed to fetch')
 })
 

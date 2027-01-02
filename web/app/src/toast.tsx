@@ -1,14 +1,12 @@
 import { signal } from '@preact/signals'
 import { ApiError, awaitOperation } from './api/client'
 import type { Operation, OperationAccepted } from './api/types'
-import { Chip } from './components/ui'
+import { OpStatus } from './components/ui'
 import {
   isPreempted,
   notKnownToast,
   opFailure,
   opNotDone,
-  opStatusChip,
-  opStatusLabel,
   opSummary,
   PREEMPTED_DETAIL,
   refusalText,
@@ -194,16 +192,13 @@ export function OperationToasts() {
   return (
     <div class="toasts">
       {list.map((t) => {
-        const chip = opStatusChip(t.status, t.errorCode)
         const active = t.status === 'accepted' || t.status === 'running'
         return (
           <div class="op" key={t.id}>
             <div class="row1">
               <span class="title">{t.title}</span>
               {t.status === 'info' ? null : (
-                <Chip cls={chip.cls} spin={chip.spin}>
-                  {opStatusLabel({ status: t.status, error: { code: t.errorCode } })}
-                </Chip>
+                <OpStatus op={{ status: t.status, error: { code: t.errorCode } }} />
               )}
               <button class="close" onClick={() => dismissToast(t.id)} title="Dismiss">
                 ✕

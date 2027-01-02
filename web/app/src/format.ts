@@ -417,16 +417,18 @@ export function isPreempted(
   return op?.status === 'failed' && op?.error?.code === 'preempted'
 }
 
-export function opStatusLabel(op: { status: string; error?: { code?: string } }): string {
+export interface OpOutcome {
+  status: string
+  error?: { code?: string }
+}
+
+export function opStatusLabel(op: OpOutcome): string {
   return isPreempted(op) ? 'interrupted' : op.status.replace('_', ' ')
 }
 
-export function opStatusChip(
-  status: string,
-  errorCode?: string,
-): { cls: string; spin: boolean } {
-  if (status === 'failed' && errorCode === 'preempted') return { cls: 'stood-down', spin: false }
-  switch (status) {
+export function opStatusChip(op: OpOutcome): { cls: string; spin: boolean } {
+  if (isPreempted(op)) return { cls: 'stood-down', spin: false }
+  switch (op.status) {
     case 'succeeded':
       return { cls: 'ok', spin: false }
     case 'failed':

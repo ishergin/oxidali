@@ -98,6 +98,7 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 .chip.ok { color: var(--ok); background: var(--ok-soft); }
 .chip.idle { color: var(--text-muted); background: var(--raised); border: 1px solid var(--border); }
 .chip.run { color: var(--info); background: var(--info-soft); }
+.chip.stood-down { color: var(--text-muted); background: var(--raised); border-color: var(--border); }
 .chip.run .dot { animation: pulse 1.2s ease-in-out infinite; }
 @keyframes pulse { 50% { opacity: .25; } }
 
@@ -442,6 +443,13 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
             <span class="t">Group apply</span>
             <span class="id">grp-apply-0-6</span>
             <span class="chip ok"><span class="dot"></span>succeeded</span>
+          </div>
+          <!-- A background read that gave way to an operator: routine, so the calm
+               chip and the word of the Operations screen, never a red failure. -->
+          <div class="oprow">
+            <span class="t">Attribute read · SA 11</span>
+            <span class="id">attr-read-0-18</span>
+            <span class="chip stood-down"><span class="dot"></span>interrupted</span>
           </div>
           <div class="oprow">
             <span class="t">Discovery · full scan</span>

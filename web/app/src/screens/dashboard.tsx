@@ -2,8 +2,8 @@ import { api } from '../api/client'
 import type { Diagnostics, Operation, StatsReportPayload } from '../api/types'
 import { BusLoadChart, busLoadMeasured } from '../components/bus-load'
 import { ControllerLoadCard } from '../components/controller-load'
-import { Badge, Card, Chip } from '../components/ui'
-import { ADAPTER, busHealth, opStatusChip, opTitle, percentOf, uptime } from '../format'
+import { Badge, Card, Chip, OpStatus } from '../components/ui'
+import { ADAPTER, busHealth, opTitle, percentOf, uptime } from '../format'
 import { useLive, useSnapshotFrames } from '../hooks'
 import { runOp } from '../toast'
 
@@ -240,18 +240,13 @@ export function Dashboard() {
             {ops.length === 0 ? (
               <div class="empty">No tracked operations — finished operations evict after 60 s.</div>
             ) : (
-              ops.map((op) => {
-                const chip = opStatusChip(op.status)
-                return (
-                  <a class="oprow" href={`#/operations/${op.operation_id}`} key={op.operation_id}>
-                    <span class="t">{opTitle(op)}</span>
-                    <span class="id">{op.operation_id}</span>
-                    <Chip cls={chip.cls} spin={chip.spin}>
-                      {op.status.replace('_', ' ')}
-                    </Chip>
-                  </a>
-                )
-              })
+              ops.map((op) => (
+                <a class="oprow" href={`#/operations/${op.operation_id}`} key={op.operation_id}>
+                  <span class="t">{opTitle(op)}</span>
+                  <span class="id">{op.operation_id}</span>
+                  <OpStatus op={op} />
+                </a>
+              ))
             )}
           </Card>
         </div>

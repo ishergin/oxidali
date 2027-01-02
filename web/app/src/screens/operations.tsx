@@ -1,11 +1,9 @@
 import { api } from '../api/client'
 import type { ApplyOutcome, Operation } from '../api/types'
-import { Badge, Chip } from '../components/ui'
+import { Badge, OpStatus } from '../components/ui'
 import {
   isPreempted,
   opFailureDetail,
-  opStatusChip,
-  opStatusLabel,
   opSummary,
   opTitle,
   pad2,
@@ -73,7 +71,6 @@ function outcomeRows(op: Operation): OutcomeRow[] {
 }
 
 function OpDetail({ op }: { op: Operation }) {
-  const chip = opStatusChip(op.status, op.error?.code)
   const bs = buckets(op)
   const rows = outcomeRows(op)
   const attrOutcomes = Object.entries(op.attribute_read_outcomes ?? {})
@@ -81,9 +78,7 @@ function OpDetail({ op }: { op: Operation }) {
     <div class="card opdetail">
       <header>
         <h3>{opTitle(op)}</h3>
-        <Chip cls={chip.cls} spin={chip.spin}>
-          {opStatusLabel(op)}
-        </Chip>
+        <OpStatus op={op} />
         <span class="id">{op.operation_id}</span>
       </header>
 
@@ -219,7 +214,6 @@ export function Operations({ selectedId }: { selectedId?: string }) {
         <div class="panes">
           <div class="oplist">
             {ops.map((op) => {
-              const chip = opStatusChip(op.status, op.error?.code)
               const running = op.status === 'running' || op.status === 'accepted'
               return (
                 <div
@@ -229,9 +223,7 @@ export function Operations({ selectedId }: { selectedId?: string }) {
                 >
                   <div class="row1">
                     <span class="title">{opTitle(op)}</span>
-                    <Chip cls={chip.cls} spin={chip.spin}>
-                      {opStatusLabel(op)}
-                    </Chip>
+                    <OpStatus op={op} />
                   </div>
                   {running && (
                     <div class="bar indet">
