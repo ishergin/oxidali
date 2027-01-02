@@ -253,9 +253,6 @@ export function Console() {
 
   return (
     <>
-      <div class="crumbs">
-        <a href="#/">Adapter 0</a> / DALI console
-      </div>
       <div class="head">
         <h1>DALI console</h1>
         <Badge>diagnostic</Badge>

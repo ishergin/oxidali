@@ -144,9 +144,6 @@ export function Sniffer() {
 
   return (
     <>
-      <div class="crumbs">
-        <a href="#/">Adapter 0</a> / DALI sniffer
-      </div>
       <div class="head">
         <h1>DALI sniffer</h1>
         <span class="spacer" />

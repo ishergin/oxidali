@@ -2,6 +2,7 @@ import { useEffect, useState } from 'preact/hooks'
 
 import { ApiError, api } from '../api/client'
 import type { MasterNight, MasterRow, MasterSwitch, MasterTarget } from '../api/types'
+import { Crumbs } from '../components/crumbs'
 import { Loaded } from '../components/loaded'
 import { FieldError, Notice } from '../components/notice'
 import { Card, CONFIRM_WITH_TEXT_MS, useConfirmTap } from '../components/ui'
@@ -289,9 +290,7 @@ export function MasterSwitchScreen({ id }: { id: number | null }) {
   if (!data || (id !== null && !held)) {
     return (
       <div class="rooms">
-        <div class="crumbs">
-          <a href="#/master-switches">Master switches</a>
-        </div>
+        <Crumbs up="#/master-switches" list="Master switches" />
         <TableNotes list={data} standby={standby} />
         {!data && <Loaded what="the master switches" data={data} error={error} />}
         {data && data.diagnostic !== 'unreadable' && <div class="empty">There is no such master switch.</div>}
@@ -343,9 +342,7 @@ export function MasterSwitchScreen({ id }: { id: number | null }) {
   const silent = held && confirming === 'delete' ? silentKeys(devicesInRoom(held.keys, wall.devices, wall.nameOf, masterText), 'master switch') : null
   return (
     <div class="rooms">
-      <div class="crumbs">
-        <a href="#/master-switches">Master switches</a> / {held?.name ?? 'New'}
-      </div>
+      <Crumbs up="#/master-switches" list="Master switches" here={held?.name ?? 'New'} />
       <div class="head">
         <input
           class={`h1-edit${held && draft.name !== held.name ? ' dirty' : ''}`}

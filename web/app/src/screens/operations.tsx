@@ -201,9 +201,6 @@ export function Operations({ selectedId }: { selectedId?: string }) {
 
   return (
     <>
-      <div class="crumbs">
-        <a href="#/">Adapter 0</a> / Operations
-      </div>
       <div class="head">
         <h1>Operations</h1>
         <span class="sub">{data ? `${ops.length} tracked` : '…'} · finished operations evict after 60 s</span>

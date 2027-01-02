@@ -140,7 +140,6 @@ export function Scenes({ sceneId }: { sceneId: number }) {
 
   return (
     <>
-      <div class="crumbs">Adapter {ADAPTER} / Scenes</div>
       <div class="head">
         <h1>Scenes</h1>
         <span class="sub">Adapter {ADAPTER} · 16 scenes</span>

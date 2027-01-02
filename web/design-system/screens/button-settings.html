@@ -134,6 +134,7 @@ button { cursor: pointer; }
 .footer-bar .n { font-size: 12px; color: var(--text-muted); }
 .empty { padding: 26px 14px; text-align: center; font-size: 12px; color: var(--text-muted); }
 :is(.stack, .cols) > .card { margin-bottom: 0; }
+.crumbs a { color: var(--text-muted); text-decoration: none; }
 </style>
 </head>
 <body>
@@ -146,7 +147,7 @@ button { cursor: pointer; }
      says how old it is, that a reading runs, or why the last one gave nothing.
      The mode explains itself in two or three lines, so its choices stand under
      the text and leave it the whole width of the card. -->
-<div class="crumbs">Adapter 0 / Input devices / SA 05</div>
+<nav class="crumbs" aria-label="Path"><a href="#">Input devices</a> / SA 05</nav>
 <div class="head"><h1>Hall, by the door</h1><span class="badge addr">SA 05</span><span class="badge">DB4B</span><span class="badge">4 instances</span><span class="chip ok">present</span><span class="spacer"></span><button class="btn">⌕ Scan</button><button class="btn" title="Give every instance event scheme 2, so that its events name this device and a rule can start from them. Nothing else on the device changes.">Set up events</button><button class="btn">⚲ Identify</button></div>
 <div class="ptabs"><a class="ptab" href="#keys">Keys</a><a class="ptab" href="#settings" aria-current="page">Settings</a><a class="ptab" href="#statistics">Statistics</a><a class="ptab" href="#advanced">Advanced</a></div>
 <div class="ptabline"></div>
@@ -187,7 +188,7 @@ button { cursor: pointer; }
      no command of its own cannot be left alone: that choice is off, and its
      title says why. The way back says that the controller takes over what the
      button did. -->
-<div class="crumbs">Adapter 0 / Input devices / SA 05</div>
+<nav class="crumbs" aria-label="Path"><a href="#">Input devices</a> / SA 05</nav>
 <div class="head"><h1>Hall, by the door</h1><span class="badge addr">SA 05</span><span class="badge">DB4B</span><span class="badge">4 instances</span><span class="chip ok">present</span><span class="spacer"></span><button class="btn">⌕ Scan</button><button class="btn" title="Give every instance event scheme 2, so that its events name this device and a rule can start from them. Nothing else on the device changes.">Set up events</button><button class="btn">⚲ Identify</button></div>
 <div class="ptabs"><a class="ptab" href="#keys">Keys</a><a class="ptab" href="#settings" aria-current="page">Settings</a><a class="ptab" href="#statistics">Statistics</a><a class="ptab" href="#advanced">Advanced</a></div>
 <div class="ptabline"></div>
@@ -221,7 +222,7 @@ button { cursor: pointer; }
 </div>
 <div class="state-label"><span>A button that always acts itself</span><span class="ln"></span></div>
 <!-- It asks nobody, so the row of the group is not here. -->
-<div class="crumbs">Adapter 0 / Input devices / SA 05</div>
+<nav class="crumbs" aria-label="Path"><a href="#">Input devices</a> / SA 05</nav>
 <div class="head"><h1>Hall, by the door</h1><span class="badge addr">SA 05</span><span class="badge">DB4B</span><span class="badge">4 instances</span><span class="chip ok">present</span><span class="spacer"></span><button class="btn">⌕ Scan</button><button class="btn" title="Give every instance event scheme 2, so that its events name this device and a rule can start from them. Nothing else on the device changes.">Set up events</button><button class="btn">⚲ Identify</button></div>
 <div class="ptabs"><a class="ptab" href="#keys">Keys</a><a class="ptab" href="#settings" aria-current="page">Settings</a><a class="ptab" href="#statistics">Statistics</a><a class="ptab" href="#advanced">Advanced</a></div>
 <div class="ptabline"></div>
@@ -251,7 +252,7 @@ button { cursor: pointer; }
   </div>
 </div>
 <div class="state-label"><span>A knob is wired: the direction it turns belongs to it</span><span class="ln"></span></div>
-<div class="crumbs">Adapter 0 / Input devices / SA 05</div>
+<nav class="crumbs" aria-label="Path"><a href="#">Input devices</a> / SA 05</nav>
 <div class="head"><h1>Hall, by the door</h1><span class="badge addr">SA 05</span><span class="badge">DB4B</span><span class="badge">4 instances</span><span class="chip ok">present</span><span class="spacer"></span><button class="btn">⌕ Scan</button><button class="btn" title="Give every instance event scheme 2, so that its events name this device and a rule can start from them. Nothing else on the device changes.">Set up events</button><button class="btn">⚲ Identify</button></div>
 <div class="ptabs"><a class="ptab" href="#keys">Keys</a><a class="ptab" href="#settings" aria-current="page">Settings</a><a class="ptab" href="#statistics">Statistics</a><a class="ptab" href="#advanced">Advanced</a></div>
 <div class="ptabline"></div>
@@ -291,7 +292,7 @@ button { cursor: pointer; }
      key of this button are named: they are switched off. A knob where keys were
      needs other parts on the board, and no setting can replace them. Any other
      edit has no hint, and its button reads Save. -->
-<div class="crumbs">Adapter 0 / Input devices / SA 05</div>
+<nav class="crumbs" aria-label="Path"><a href="#">Input devices</a> / SA 05</nav>
 <div class="head"><h1>Hall, by the door</h1><span class="badge addr">SA 05</span><span class="badge">DB4B</span><span class="badge">4 instances</span><span class="chip ok">present</span><span class="spacer"></span><button class="btn">⌕ Scan</button><button class="btn" title="Give every instance event scheme 2, so that its events name this device and a rule can start from them. Nothing else on the device changes.">Set up events</button><button class="btn">⚲ Identify</button></div>
 <div class="ptabs"><a class="ptab" href="#keys">Keys</a><a class="ptab" href="#settings" aria-current="page">Settings</a><a class="ptab" href="#statistics">Statistics</a><a class="ptab" href="#advanced">Advanced</a></div>
 <div class="ptabline"></div>
@@ -332,7 +333,7 @@ button { cursor: pointer; }
      into a factory one unasked. So the form asks for the mode and writes both
      at once; "Always acts itself" is not among the answers. Change waits for
      one. The other card shows the mode in force until then. -->
-<div class="crumbs">Adapter 0 / Input devices / SA 05</div>
+<nav class="crumbs" aria-label="Path"><a href="#">Input devices</a> / SA 05</nav>
 <div class="head"><h1>Hall, by the door</h1><span class="badge addr">SA 05</span><span class="badge">DB4B</span><span class="badge">4 instances</span><span class="chip ok">present</span><span class="spacer"></span><button class="btn">⌕ Scan</button><button class="btn" title="Give every instance event scheme 2, so that its events name this device and a rule can start from them. Nothing else on the device changes.">Set up events</button><button class="btn">⚲ Identify</button></div>
 <div class="ptabs"><a class="ptab" href="#keys">Keys</a><a class="ptab" href="#settings" aria-current="page">Settings</a><a class="ptab" href="#statistics">Statistics</a><a class="ptab" href="#advanced">Advanced</a></div>
 <div class="ptabline"></div>
@@ -368,7 +369,7 @@ button { cursor: pointer; }
 <div class="state-label"><span>Being written: the form waits</span><span class="ln"></span></div>
 <!-- An operator command may take the bus in between. The write is then sent
      again, and if that does not help either, the edits stay in the form. -->
-<div class="crumbs">Adapter 0 / Input devices / SA 05</div>
+<nav class="crumbs" aria-label="Path"><a href="#">Input devices</a> / SA 05</nav>
 <div class="head"><h1>Hall, by the door</h1><span class="badge addr">SA 05</span><span class="badge">DB4B</span><span class="badge">4 instances</span><span class="chip ok">present</span><span class="spacer"></span><button class="btn">⌕ Scan</button><button class="btn" title="Give every instance event scheme 2, so that its events name this device and a rule can start from them. Nothing else on the device changes.">Set up events</button><button class="btn">⚲ Identify</button></div>
 <div class="ptabs"><a class="ptab" href="#keys">Keys</a><a class="ptab" href="#settings" aria-current="page">Settings</a><a class="ptab" href="#statistics">Statistics</a><a class="ptab" href="#advanced">Advanced</a></div>
 <div class="ptabline"></div>
@@ -404,7 +405,7 @@ button { cursor: pointer; }
 <div class="state-label"><span>Written, but the keys do not send their events yet</span><span class="ln"></span></div>
 <!-- The record is in force and the event setup after it was cut short. The form
      offers only what is left; the same save would finish it too. -->
-<div class="crumbs">Adapter 0 / Input devices / SA 05</div>
+<nav class="crumbs" aria-label="Path"><a href="#">Input devices</a> / SA 05</nav>
 <div class="head"><h1>Hall, by the door</h1><span class="badge addr">SA 05</span><span class="badge">DB4B</span><span class="badge">3 instances</span><span class="chip ok">present</span><span class="spacer"></span><button class="btn">⌕ Scan</button><button class="btn" title="Give every instance event scheme 2, so that its events name this device and a rule can start from them. Nothing else on the device changes.">Set up events</button><button class="btn">⚲ Identify</button></div>
 <div class="ptabs"><a class="ptab" href="#keys">Keys</a><a class="ptab" href="#settings" aria-current="page">Settings</a><a class="ptab" href="#statistics">Statistics</a><a class="ptab" href="#advanced">Advanced</a></div>
 <div class="ptabline"></div>
@@ -443,7 +444,7 @@ button { cursor: pointer; }
 <!-- Nothing is overwritten in silence. Kept edits go over the new settings: what
      the operator did not touch stays as it is on the button. With no edits in
      the form the new settings are simply shown. -->
-<div class="crumbs">Adapter 0 / Input devices / SA 05</div>
+<nav class="crumbs" aria-label="Path"><a href="#">Input devices</a> / SA 05</nav>
 <div class="head"><h1>Hall, by the door</h1><span class="badge addr">SA 05</span><span class="badge">DB4B</span><span class="badge">4 instances</span><span class="chip ok">present</span><span class="spacer"></span><button class="btn">⌕ Scan</button><button class="btn" title="Give every instance event scheme 2, so that its events name this device and a rule can start from them. Nothing else on the device changes.">Set up events</button><button class="btn">⚲ Identify</button></div>
 <div class="ptabs"><a class="ptab" href="#keys">Keys</a><a class="ptab" href="#settings" aria-current="page">Settings</a><a class="ptab" href="#statistics">Statistics</a><a class="ptab" href="#advanced">Advanced</a></div>
 <div class="ptabline"></div>
@@ -480,7 +481,7 @@ button { cursor: pointer; }
 </div>
 <div class="state-label"><span>Not answering: the copy is shown, and nothing can be written</span><span class="ln"></span></div>
 <!-- The copy the controller holds stays readable. -->
-<div class="crumbs">Adapter 0 / Input devices / SA 05</div>
+<nav class="crumbs" aria-label="Path"><a href="#">Input devices</a> / SA 05</nav>
 <div class="head"><h1>Hall, by the door</h1><span class="badge addr">SA 05</span><span class="badge">DB4B</span><span class="badge">4 instances</span><span class="chip warn">not answering</span><span class="spacer"></span><button class="btn">⌕ Scan</button><button class="btn" title="Give every instance event scheme 2, so that its events name this device and a rule can start from them. Nothing else on the device changes.">Set up events</button><button class="btn">⚲ Identify</button></div>
 <div class="ptabs"><a class="ptab" href="#keys">Keys</a><a class="ptab" href="#settings" aria-current="page">Settings</a><a class="ptab" href="#statistics">Statistics</a><a class="ptab" href="#advanced">Advanced</a></div>
 <div class="ptabline"></div>
@@ -519,7 +520,7 @@ button { cursor: pointer; }
      to give the new one an address. The controller asks the old address on the
      wire first and refuses if anybody answers there. The new button changes its
      address last, so a replacement cut short is finished by the same press. -->
-<div class="crumbs">Adapter 0 / Input devices / SA 05</div>
+<nav class="crumbs" aria-label="Path"><a href="#">Input devices</a> / SA 05</nav>
 <div class="head"><h1>Hall, by the door</h1><span class="badge addr">SA 05</span><span class="badge">DB4B</span><span class="badge">4 instances</span><span class="chip warn">not answering</span><span class="spacer"></span><button class="btn">⌕ Scan</button><button class="btn" title="Give every instance event scheme 2, so that its events name this device and a rule can start from them. Nothing else on the device changes.">Set up events</button><button class="btn">⚲ Identify</button></div>
 <div class="ptabs"><a class="ptab" href="#keys">Keys</a><a class="ptab" href="#settings" aria-current="page">Settings</a><a class="ptab" href="#statistics">Statistics</a><a class="ptab" href="#advanced">Advanced</a></div>
 <div class="ptabline"></div>
@@ -557,7 +558,7 @@ button { cursor: pointer; }
   </div>
 </div>
 <div class="state-label"><span>Factory settings: what stops is said before the reset</span><span class="ln"></span></div>
-<div class="crumbs">Adapter 0 / Input devices / SA 05</div>
+<nav class="crumbs" aria-label="Path"><a href="#">Input devices</a> / SA 05</nav>
 <div class="head"><h1>Hall, by the door</h1><span class="badge addr">SA 05</span><span class="badge">DB4B</span><span class="badge">4 instances</span><span class="chip ok">present</span><span class="spacer"></span><button class="btn">⌕ Scan</button><button class="btn" title="Give every instance event scheme 2, so that its events name this device and a rule can start from them. Nothing else on the device changes.">Set up events</button><button class="btn">⚲ Identify</button></div>
 <div class="ptabs"><a class="ptab" href="#keys">Keys</a><a class="ptab" href="#settings" aria-current="page">Settings</a><a class="ptab" href="#statistics">Statistics</a><a class="ptab" href="#advanced">Advanced</a></div>
 <div class="ptabline"></div>
@@ -593,7 +594,7 @@ button { cursor: pointer; }
   </div>
 </div>
 <div class="state-label"><span>Never read: nothing is guessed from the factory settings</span><span class="ln"></span></div>
-<div class="crumbs">Adapter 0 / Input devices / SA 05</div>
+<nav class="crumbs" aria-label="Path"><a href="#">Input devices</a> / SA 05</nav>
 <div class="head"><h1>Hall, by the door</h1><span class="badge addr">SA 05</span><span class="badge">DB4B</span><span class="badge">4 instances</span><span class="chip idle">not seen</span><span class="spacer"></span><button class="btn">⌕ Scan</button><button class="btn" title="Give every instance event scheme 2, so that its events name this device and a rule can start from them. Nothing else on the device changes.">Set up events</button><button class="btn">⚲ Identify</button></div>
 <div class="ptabs"><a class="ptab" href="#keys">Keys</a><a class="ptab" href="#settings" aria-current="page">Settings</a><a class="ptab" href="#statistics">Statistics</a><a class="ptab" href="#advanced">Advanced</a></div>
 <div class="ptabline"></div>

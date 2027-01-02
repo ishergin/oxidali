@@ -58,7 +58,6 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 
 .head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 4px; }
 .head h1 { font-size: 20px; font-weight: 650; margin: 0; }
-.crumb { font-size: 12px; color: var(--text-faint); }
 .sub { font-size: 12.5px; color: var(--text-muted); margin: 0 0 16px; }
 
 /* A settings screen has one record, not a list — the affordance the state
@@ -162,7 +161,6 @@ input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: c
   <div class="state-label"><span>Default — never configured, nothing announced</span><span class="ln"></span></div>
   <div class="head">
     <h1>Home Assistant</h1>
-    <span class="crumb">Settings</span>
     <span class="spacer"></span><button class="btn ghost" disabled>Discard</button><button class="btn primary" disabled>Save</button>
   </div>
   <p class="sub">The controller publishes itself over MQTT and Home Assistant discovers it. Nothing is announced while this is off.</p>
@@ -227,7 +225,6 @@ input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: c
   <div class="state-label"><span>Editing — connected, identity rejected</span><span class="ln"></span></div>
   <div class="head">
     <h1>Home Assistant</h1>
-    <span class="crumb">Settings</span>
     <span class="spacer"></span><button class="btn ghost">Discard</button><button class="btn primary" disabled title="5 unsaved changes · Publish the cluster’s channels and scenes, Device for new entities, Host, Username, Controller ID">Save (5)</button>
   </div>
   <p class="sub">The controller publishes itself over MQTT and Home Assistant discovers it. Nothing is announced while this is off.</p>
@@ -355,7 +352,6 @@ input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: c
   <div class="state-label"><span>Publisher — every line the status can take</span><span class="ln"></span></div>
   <div class="head">
     <h1>Home Assistant</h1>
-    <span class="crumb">Settings</span>
   </div>
 
   <div class="card">
@@ -394,7 +390,6 @@ input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: c
   <div class="state-label"><span>Standby board — read-only</span><span class="ln"></span></div>
   <div class="head">
     <h1>Home Assistant</h1>
-    <span class="crumb">Settings</span>
   </div>
   <div class="warnbar">This board is the standby of its pair: the Home Assistant settings come from the active board and are replaced every 30 s. <a href="#">Open the active board</a> to change them.</div>
   <div class="ro">

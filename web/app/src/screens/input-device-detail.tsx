@@ -2,6 +2,7 @@ import { useEffect, useState } from 'preact/hooks'
 
 import { api } from '../api/client'
 import type { InputDeviceDetail, InputInstance } from '../api/types'
+import { Crumbs } from '../components/crumbs'
 import {
   Badge,
   BitChips,
@@ -802,7 +803,13 @@ export function InputDeviceDetailScreen({
   const { buttons, reload: reloadButtons } = useButtons(d ? [d] : [])
   const afterScan = () => Promise.all([reload(), reloadButtons()])
   const [armed, confirmTap] = useConfirmTap<'forget'>()
-  if (!d) return <Loaded what={`control device SA ${pad2(short)}`} data={d} error={error} />
+  if (!d)
+    return (
+      <>
+        <Crumbs up="#/input-devices" list="Input devices" here={`SA ${pad2(short)}`} />
+        <Loaded what={`control device SA ${pad2(short)}`} data={d} error={error} />
+      </>
+    )
 
   const isButton = d.product === 'db4b'
   const hasKeys = d.instances.some((one) => one.instance_type === PUSH_BUTTON)
@@ -817,10 +824,7 @@ export function InputDeviceDetailScreen({
   return (
     <div class="input-devices">
       <Loaded what={`control device SA ${pad2(short)}`} data={d} error={error} />
-      <div class="crumbs">
-        <a href="#/">Adapter {ADAPTER}</a> / <a href="#/input-devices">Input devices</a> / SA{' '}
-        {pad2(short)}
-      </div>
+      <Crumbs up="#/input-devices" list="Input devices" here={`SA ${pad2(short)}`} />
 
       <div class="head">
         <span class="h1-wrap" title="Click to rename">

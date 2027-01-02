@@ -176,7 +176,6 @@ export function FirmwareScreen() {
     <div class="firmware">
       <div class="head">
         <h1>Firmware</h1>
-        <span class="sub">System</span>
       </div>
       <ControllerFirmware />
       <ButtonFirmwareSection />

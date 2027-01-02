@@ -105,9 +105,6 @@ export function Devices() {
 
   return (
     <>
-      <div class="crumbs">
-        <a href="#/">Adapter {ADAPTER}</a> / Physical devices
-      </div>
       {commissioning && (
         <Notice tone="warning">
           Commissioning the bus — level and colour commands wait until it finishes.

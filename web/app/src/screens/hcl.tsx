@@ -1,6 +1,6 @@
 import { useState } from 'preact/hooks'
 import { api } from '../api/client'
-import { ADAPTER, GROUP_COUNT, LEVEL_MAX } from '../format'
+import { GROUP_COUNT, LEVEL_MAX } from '../format'
 import type {
   ControllerTime,
   HclAlgorithm,
@@ -14,6 +14,7 @@ import type {
   Weekday,
 } from '../api/types'
 import { Chips, ChipSet } from '../components/chips'
+import { Crumbs } from '../components/crumbs'
 import { Loaded } from '../components/loaded'
 import { FieldError, Notice } from '../components/notice'
 import { Clock, NumberText } from '../components/number-text'
@@ -183,7 +184,6 @@ export function HclSchedules() {
 
   return (
     <Loaded what="the schedules" data={data} error={error}>
-      <div class="crumbs">Adapter {ADAPTER} / HCL schedules</div>
       <div class="head">
         <h1>HCL schedules</h1>
         <span class="sub">
@@ -377,7 +377,13 @@ export function HclScheduleEditor({ id }: { id: string }) {
   const [acting, setActing] = useState(false)
   const [armed, confirmTap] = useConfirmTap<'delete'>()
 
-  if (!data) return <Loaded what="the schedule" data={data} error={error} />
+  if (!data)
+    return (
+      <>
+        <Crumbs up="#/hcl" list="HCL schedules" here={id} />
+        <Loaded what="the schedule" data={data} error={error} />
+      </>
+    )
   const busy = saving || acting
   const s = fieldsOnScreen(edits, formOf(data.schedule))
   const problems = problemsOf(s)
@@ -411,6 +417,7 @@ export function HclScheduleEditor({ id }: { id: string }) {
 
   return (
     <Loaded what="the schedule" data={data} error={error}>
+      <Crumbs up="#/hcl" list="HCL schedules" here={id} />
       <div class="head">
         <h1>Schedule</h1>
         <span class="sid">{id}</span>

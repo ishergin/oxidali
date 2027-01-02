@@ -16,6 +16,7 @@ import type {
   TargetStateRequest,
   WriteAttributesRequest,
 } from '../api/types'
+import { Crumbs } from '../components/crumbs'
 import {
   AttrRow,
   Badge,
@@ -555,7 +556,13 @@ export function DeviceDetail({ short, tab: rawTab }: { short: number; tab?: stri
     stays: staysOn('device', { short: String(short) }),
   })
 
-  if (!dev) return <Loaded what={`device SA ${pad2(short)}`} data={dev} error={error} />
+  if (!dev)
+    return (
+      <>
+        <Crumbs up="#/devices" list="Physical devices" here={`SA ${pad2(short)}`} />
+        <Loaded what={`device SA ${pad2(short)}`} data={dev} error={error} />
+      </>
+    )
 
   const memoryBanks = bankData?.memory_banks ?? []
 
@@ -656,10 +663,7 @@ export function DeviceDetail({ short, tab: rawTab }: { short: number; tab?: stri
 
   return (
     <Loaded what={`device SA ${pad2(short)}`} data={dev} error={error}>
-      <div class="crumbs">
-        <a href="#/">Adapter {ADAPTER}</a> / <a href="#/devices">Physical devices</a> / SA{' '}
-        {pad2(short)}
-      </div>
+      <Crumbs up="#/devices" list="Physical devices" here={`SA ${pad2(short)}`} />
 
       <div class="head">
         <span class="h1-wrap" title="Click to rename">

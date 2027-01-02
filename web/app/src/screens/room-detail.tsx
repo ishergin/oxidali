@@ -2,6 +2,7 @@ import { useEffect, useState } from 'preact/hooks'
 
 import { api } from '../api/client'
 import type { Night, Room, RoomList, RoomRow, RoomRowRead, RoomTarget } from '../api/types'
+import { Crumbs } from '../components/crumbs'
 import { Loaded } from '../components/loaded'
 import { FieldError, Notice } from '../components/notice'
 import { Card, CONFIRM_WITH_TEXT_MS, useConfirmTap } from '../components/ui'
@@ -294,9 +295,7 @@ export function RoomScreen({ id }: { id: number }) {
   if (!data || !room || !held) {
     return (
       <div class="rooms">
-        <div class="crumbs">
-          <a href="#/rooms">Rooms</a>
-        </div>
+        <Crumbs up="#/rooms" list="Rooms" />
         <TableNotes list={data} standby={standby} />
         {!data && <Loaded what="the rooms" data={data} error={error} />}
         {data && data.diagnostic !== 'unreadable' && <div class="empty">There is no such room.</div>}
@@ -334,9 +333,7 @@ export function RoomScreen({ id }: { id: number }) {
   const silent = confirming === 'delete' ? silentKeys(devicesInRoom(held.keys, wall.devices, wall.nameOf)) : null
   return (
     <div class="rooms">
-      <div class="crumbs">
-        <a href="#/rooms">Rooms</a> / {held.name}
-      </div>
+      <Crumbs up="#/rooms" list="Rooms" here={held.name} />
       <div class="head">
         <input
           class={`h1-edit${room.name === held.name ? '' : ' dirty'}`}

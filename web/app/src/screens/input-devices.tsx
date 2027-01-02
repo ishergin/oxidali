@@ -85,9 +85,6 @@ export function InputDevicesScreen() {
 
   return (
     <div class="input-devices">
-      <div class="crumbs">
-        <a href="#/">Adapter {ADAPTER}</a> / Input devices
-      </div>
       <div class="head">
         <h1>Input devices</h1>
         <span class="sub">

@@ -117,6 +117,7 @@ button { cursor: pointer; }
 .footacts { display: flex; gap: 8px; margin-left: auto; }
 .empty { padding: 26px 14px; text-align: center; font-size: 12px; color: var(--text-muted); }
 :is(.stack, .cols) > .card { margin-bottom: 0; }
+.crumbs a { color: var(--text-muted); text-decoration: none; }
 </style>
 </head>
 <body>
@@ -127,7 +128,7 @@ button { cursor: pointer; }
      traffic, so the two rows it grows say so.
      The order is the order of questions a person has: who does the work, was a
      press lost, is the line at fault. Plain traffic comes last. -->
-<div class="crumbs">Adapter 0 / Input devices / SA 05</div>
+<nav class="crumbs" aria-label="Path"><a href="#">Input devices</a> / SA 05</nav>
 <div class="head"><h1>Hall, by the door</h1><span class="badge addr">SA 05</span><span class="badge">DB4B</span><span class="badge">4 instances</span><span class="chip ok">present</span><span class="spacer"></span><button class="btn">⌕ Scan</button><button class="btn">Set up events</button><button class="btn">⚲ Identify</button></div>
 <div class="ptabs"><a class="ptab" href="#keys">Keys</a><a class="ptab" href="#settings">Settings</a><a class="ptab" href="#statistics" aria-current="page">Statistics</a><a class="ptab" href="#advanced">Advanced</a></div>
 <div class="ptabline"></div>
@@ -178,7 +179,7 @@ button { cursor: pointer; }
      again by itself, so only a power cut makes a number smaller. A dropped action
      is not called a dead press: the controller may have done its work, or only the
      rest of it was dropped. -->
-<div class="crumbs">Adapter 0 / Input devices / SA 05</div>
+<nav class="crumbs" aria-label="Path"><a href="#">Input devices</a> / SA 05</nav>
 <div class="head"><h1>Hall, by the door</h1><span class="badge addr">SA 05</span><span class="badge">DB4B</span><span class="badge">4 instances</span><span class="chip ok">present</span><span class="spacer"></span><button class="btn">⌕ Scan</button><button class="btn">Set up events</button><button class="btn">⚲ Identify</button></div>
 <div class="ptabs"><a class="ptab" href="#keys">Keys</a><a class="ptab" href="#settings">Settings</a><a class="ptab" href="#statistics" aria-current="page">Statistics</a><a class="ptab" href="#advanced">Advanced</a></div>
 <div class="ptabline"></div>

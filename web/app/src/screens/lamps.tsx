@@ -295,9 +295,6 @@ export function Lamps() {
 
   return (
     <>
-      <div class="crumbs">
-        <a href="#/">Adapter {ADAPTER}</a> / Virtual lamps
-      </div>
       <div class="head">
         <h1>Virtual lamps</h1>
         <span class="sub">{data ? `${lamps.length} of ${data.limit} configured` : '…'}</span>

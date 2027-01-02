@@ -59,7 +59,6 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 
 .head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 14px; }
 .head h1 { font-size: 20px; font-weight: 650; margin: 0; }
-.crumb { font-size: 12px; color: var(--text-faint); }
 
 /* Two parts on one page: "firmware" is one errand, and the heading says whose
    it is. Each part reads its own state, so neither waits for the other and an
@@ -158,7 +157,7 @@ td.mono { font-family: var(--mono); font-size: 12px; }
 
 <div class="page firmware">
   <div class="state-label"><span>Idle — nothing in flight; the controller first, its buttons under it</span><span class="ln"></span></div>
-  <div class="head"><h1>Firmware</h1><span class="crumb">System</span></div>
+  <div class="head"><h1>Firmware</h1></div>
   <h2 class="part">Controller</h2>
 
   <div class="card">
@@ -203,7 +202,7 @@ td.mono { font-family: var(--mono); font-size: 12px; }
 
 <div class="page firmware">
   <div class="state-label"><span>Downloading — the write is in progress</span><span class="ln"></span></div>
-  <div class="head"><h1>Firmware</h1><span class="crumb">System</span></div>
+  <div class="head"><h1>Firmware</h1></div>
   <h2 class="part">Controller</h2>
 
   <div class="card">
@@ -233,7 +232,7 @@ td.mono { font-family: var(--mono); font-size: 12px; }
 
 <div class="page firmware">
   <div class="state-label"><span>Written — rebooting into the new image</span><span class="ln"></span></div>
-  <div class="head"><h1>Firmware</h1><span class="crumb">System</span></div>
+  <div class="head"><h1>Firmware</h1></div>
   <h2 class="part">Controller</h2>
 
   <div class="card">
@@ -253,7 +252,7 @@ td.mono { font-family: var(--mono); font-size: 12px; }
 
 <div class="page firmware">
   <div class="state-label"><span>Unverified — the next reset rolls this image back</span><span class="ln"></span></div>
-  <div class="head"><h1>Firmware</h1><span class="crumb">System</span></div>
+  <div class="head"><h1>Firmware</h1></div>
   <h2 class="part">Controller</h2>
 
   <div class="warnbar"><b>Verifying the new image.</b> A reset before verification finishes will restore the previous image.</div>
@@ -271,7 +270,7 @@ td.mono { font-family: var(--mono); font-size: 12px; }
 
 <div class="page firmware">
   <div class="state-label"><span>Failed — the step is named, the controller kept running</span><span class="ln"></span></div>
-  <div class="head"><h1>Firmware</h1><span class="crumb">System</span></div>
+  <div class="head"><h1>Firmware</h1></div>
   <h2 class="part">Controller</h2>
 
   <div class="card">
@@ -292,7 +291,7 @@ td.mono { font-family: var(--mono); font-size: 12px; }
 
 <div class="page firmware">
   <div class="state-label"><span>Unavailable — this build has no second slot</span><span class="ln"></span></div>
-  <div class="head"><h1>Firmware</h1><span class="crumb">System</span></div>
+  <div class="head"><h1>Firmware</h1></div>
   <h2 class="part">Controller</h2>
 
   <div class="card">

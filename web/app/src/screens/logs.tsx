@@ -55,9 +55,6 @@ export function Logs() {
 
   return (
     <>
-      <div class="crumbs">
-        <a href="#/">System</a> / Log
-      </div>
       <div class="head">
         <h1>Firmware log</h1>
         <span class="spacer" />

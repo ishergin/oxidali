@@ -331,7 +331,6 @@ export function Groups() {
 
   return (
     <Loaded what="the group matrix" data={data} error={error}>
-      <div class="crumbs">Adapter {ADAPTER} / Groups</div>
       <div class="head">
         <h1>Groups</h1>
         <span class="sub">
