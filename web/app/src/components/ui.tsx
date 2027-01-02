@@ -4,6 +4,7 @@ import type { ObservedValue, RuntimeState } from '../api/types'
 import { ago, hex2, lampState, LEVEL_MAX, type OpOutcome, opStatusChip, opStatusLabel } from '../format'
 import { useVerifying } from '../observation'
 import { draftAfterPoll, draftAfterRefusal, type SliderDraft } from '../slider-draft'
+import { type BlindEvent, blindStep, UNTOUCHED } from './blind-level'
 import { type CctRange, cctSliderView } from './cct-view'
 import { nextTap } from './confirm-tap'
 import { blurCommits } from './text-commit'
@@ -423,10 +424,13 @@ export function BlindLevel({
   mini?: boolean
   onLevel: (level: number) => void
 }) {
-  const sendLevel = (el: HTMLInputElement) => {
-    const level = Number(el.value)
-    el.value = '0'
-    onLevel(level)
+  const touch = useRef(UNTOUCHED)
+  const on = (event: BlindEvent) => (e: { currentTarget: HTMLInputElement }) => {
+    const step = blindStep(touch.current, event)
+    const level = Number(e.currentTarget.value)
+    touch.current = step.touch
+    if (step.sends || event === 'leave') e.currentTarget.value = '0'
+    if (step.sends) onLevel(level)
   }
   return (
     <input
@@ -438,22 +442,11 @@ export function BlindLevel({
       disabled={off}
       aria-label={`Level of ${label}`}
       title="Drag and release to send; with the keyboard, move and press Enter"
-      onPointerDown={(e) => {
-        e.currentTarget.dataset.drag = '1'
-      }}
-      onChange={(e) => {
-        const el = e.currentTarget
-        if (el.dataset.drag !== '1') return
-        delete el.dataset.drag
-        sendLevel(el)
-      }}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter') sendLevel(e.currentTarget)
-      }}
-      onBlur={(e) => {
-        e.currentTarget.value = '0'
-        delete e.currentTarget.dataset.drag
-      }}
+      onPointerDown={on('press')}
+      onInput={on('move')}
+      onChange={on('release')}
+      onKeyDown={(e) => e.key === 'Enter' && on('enter')(e)}
+      onBlur={on('leave')}
     />
   )
 }
