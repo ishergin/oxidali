@@ -108,7 +108,9 @@ fn frames_sent(world: &DaliWorld) -> u64 {
 
 pub(super) fn save(world: &mut DaliWorld, mut room: Value) {
     let fields = room.as_object_mut().expect("a room");
-    ["keys", "only_colour_from"].map(|read_only| fields.remove(read_only));
+    for read_only in ["keys", "only_colour_from"] {
+        fields.remove(read_only);
+    }
     let id = fields.remove("id").expect("the number of the room");
     send(world, "PUT", &format!("{ROOMS}/{id}"), &room);
 }

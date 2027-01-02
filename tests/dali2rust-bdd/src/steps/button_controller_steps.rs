@@ -198,7 +198,9 @@ async fn lamps_turn(world: &mut DaliWorld, one: u8, two: u8, state: String) {
     }
 }
 
-pub(super) fn last_frames(world: &DaliWorld) -> Vec<(Vec<Speaker>, Option<(u32, u8)>)> {
+type SpokenFrame = (Vec<Speaker>, Option<(u32, u8)>);
+
+pub(super) fn last_frames(world: &DaliWorld) -> Vec<SpokenFrame> {
     let heard = &wire(world).rig.bus.heard;
     let told = heard.iter().filter(|heard| !matches!(heard.frame, Some((_, 24 | 8))));
     let told: Vec<_> = told.map(|heard| (heard.speakers.clone(), heard.frame)).collect();

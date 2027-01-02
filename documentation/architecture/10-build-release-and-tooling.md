@@ -44,7 +44,7 @@ BDD conventions → [05](05-testing-and-bdd.md); updates over the network →
 
 | Group | Recipes |
 | --- | --- |
-| Host | `check`, `test` (`--all-targets` over `scripts/host_crates.txt`, so no doc-tests), `quick <crates…>` (check all, test the named crates and BDD), `clippy` (`-D warnings`), `clippy-pedantic-advisory`, `fmt` (manual; rustfmt is no gate — wrap only lines you touch) |
+| Host | `check`, `test` (`--all-targets` over `scripts/host_crates.txt`, so no doc-tests), `quick <crates…>` (check all, test the named crates and BDD), `clippy` (`-D warnings`, the BDD crate too), `clippy-pedantic-advisory`, `fmt` (manual; rustfmt is no gate — wrap only lines you touch) |
 | BDD | `bdd` (`bdd_shards=N` over N processes), `bdd-check`, `bdd-stage`, `check-stage-clean` |
 | Gates | `verify`; `ci` = clippy, test, bdd, verify, `esp-check`, `gear-sim-check`, `button-fw-check`; `contracts-check`; `verify-release` (the maintainer's sync state: UI bundle, pushed cards) |
 | Firmware | `esp-check` (clippy on the P4 triple, denying only an undocumented `unsafe`), `p4-fw-build`, `p4-isr-iram-check`, `p4-fw-flash` |

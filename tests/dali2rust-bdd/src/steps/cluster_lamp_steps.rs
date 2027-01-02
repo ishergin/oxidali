@@ -170,10 +170,8 @@ fn info_names(datagram: &HubDatagram) -> Option<Vec<(u8, String)>> {
 // CLU-206
 #[then(regex = r"^the cluster hub should carry lamp state pages from this controller no two within (\d+) ms of each other, the last showing lamp (\d+) at level (\d+), within (\d+) ms$")]
 async fn hub_carries_coalesced_state(world: &mut DaliWorld, gap_ms: u64, lamp: u8, level: u8, window_ms: u64) {
-    let pages: Vec<(Instant, Vec<(u8, Option<u8>)>)> = own_pages(world, Duration::from_millis(window_ms))
-        .iter()
-        .filter_map(|sent| state_levels(sent).map(|levels| (sent.at, levels)))
-        .collect();
+    let sent = own_pages(world, Duration::from_millis(window_ms));
+    let pages: Vec<_> = sent.iter().filter_map(|sent| state_levels(sent).map(|levels| (sent.at, levels))).collect();
     let last = pages.last().map(|(_, levels)| levels.clone()).unwrap_or_default();
     assert!(last.contains(&(lamp, Some(level))), "the last state page shows {last:?}");
     let gap = Duration::from_millis(gap_ms);
