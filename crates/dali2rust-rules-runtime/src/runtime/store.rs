@@ -42,6 +42,16 @@ impl RulesStore {
         self.inner.read().expect("rules store poisoned").revision
     }
 
+    pub fn has_rule(&self, name: &str) -> bool {
+        let held = self.inner.read().expect("rules store poisoned");
+        held.compiled.as_ref().is_some_and(|set| set.rule(name).is_some())
+    }
+
+    pub fn does_not_compile(&self) -> bool {
+        let held = self.inner.read().expect("rules store poisoned");
+        held.compiled.is_none() && held.diagnostic.is_some()
+    }
+
     pub fn generation(&self) -> u32 {
         self.generation.load(Ordering::Acquire)
     }

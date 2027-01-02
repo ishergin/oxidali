@@ -12,7 +12,7 @@ use crate::http::handler::ApiHandler;
 use crate::http::handlers::common::{
     accepted_operation_response, json_err, parse_required_enabled,
 };
-use dali2rust_views::http::rules_state::{RuleRuntimeView, RulesHttpState};
+use dali2rust_views::http::rules_state::{write_rules, RulesHttpState};
 use dali2rust_views::http::types::HttpResponse;
 
 pub enum RulesAction {
@@ -92,24 +92,17 @@ impl ApiHandler for RulesHandler {
 impl RulesHandler {
     fn get(&self, params: &std::collections::HashMap<String, String>) -> HttpResponse {
         let doc = self.shared.state.document();
-        let body = if params.get("format").map(String::as_str) == Some("json") {
-            let mut rules = serde_json::to_value(&doc.compiled).unwrap_or(Value::Null);
-            attach_runtime(&mut rules, &self.shared.state.rule_runtime());
-            json!({
-                "lang_id": doc.lang_id,
-                "revision": doc.revision,
-                "diagnostic": doc.diagnostic,
-                "rules": rules,
-            })
-        } else {
-            json!({
-                "lang_id": doc.lang_id,
-                "revision": doc.revision,
-                "diagnostic": doc.diagnostic,
-                "rule_count": doc.compiled.as_ref().map_or(0, |s| s.rules.len()),
-                "source": doc.source,
-            })
-        };
+        if params.get("format").map(String::as_str) == Some("json") {
+            let runtime = self.shared.state.rule_runtime();
+            return HttpResponse::json_stream(200, Box::new(move |out| write_rules(&doc, &runtime, out)));
+        }
+        let body = json!({
+            "lang_id": doc.lang_id,
+            "revision": doc.revision,
+            "diagnostic": doc.diagnostic,
+            "rule_count": doc.compiled.as_ref().map_or(0, |s| s.rules.len()),
+            "source": doc.source,
+        });
         HttpResponse::json(200, serde_json::to_vec(&body).unwrap_or_default())
     }
 
@@ -182,13 +175,7 @@ impl RulesHandler {
         let Some(name) = params.get("rule_name") else {
             return json_err(400, "invalid_resource_id");
         };
-        let known = self.shared
-            .state
-            .document()
-            .compiled
-            .as_ref()
-            .is_some_and(|set| set.rule(name).is_some());
-        if !known {
+        if !self.shared.state.has_rule(name) {
             return json_err(404, "rule_not_found");
         }
         let dry = params.get("dry").map(String::as_str) == Some("1");
@@ -248,11 +235,10 @@ impl RulesHandler {
             Ok(enabled) => enabled,
             Err(response) => return response,
         };
-        let doc = self.shared.state.document();
-        if doc.compiled.is_none() && doc.diagnostic.is_some() {
+        if self.shared.state.does_not_compile() {
             return json_err(409, "rules_not_compiled");
         }
-        if doc.compiled.as_ref().and_then(|set| set.rule(name)).is_none() {
+        if !self.shared.state.has_rule(name) {
             return json_err(404, "rule_not_found");
         }
         if let Err(response) = self.toggle_confirmed(name, enabled) {
@@ -263,38 +249,6 @@ impl RulesHandler {
             serde_json::to_vec(&json!({ "name": name, "enabled": enabled }))
                 .unwrap_or_default(),
         )
-    }
-}
-
-fn attach_runtime(rules: &mut Value, runtime: &[RuleRuntimeView]) {
-    let Some(list) = rules.get_mut("rules").and_then(Value::as_array_mut) else {
-        return;
-    };
-    for rule in list {
-        let name = rule.get("name").and_then(Value::as_str).unwrap_or_default();
-        let block = runtime_json(runtime.iter().find(|row| row.name == name));
-        if let Some(object) = rule.as_object_mut() {
-            object.insert("runtime".to_owned(), block);
-        }
-    }
-}
-
-fn runtime_json(row: Option<&RuleRuntimeView>) -> Value {
-    match row {
-        Some(row) => json!({
-            "fire_count": row.fire_count,
-            "last_fired_at_ms": row.last_fired_at_ms,
-            "last_latency_ms": row.last_latency_ms,
-            "last_outcome": row.last_outcome,
-            "last_error": row.last_error,
-        }),
-        None => json!({
-            "fire_count": 0,
-            "last_fired_at_ms": null,
-            "last_latency_ms": null,
-            "last_outcome": null,
-            "last_error": null,
-        }),
     }
 }
 

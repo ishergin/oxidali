@@ -162,6 +162,14 @@ impl dali2rust_views::http::rules_state::RulesHttpState for RulesHttpBridge {
         self.store.revision()
     }
 
+    fn has_rule(&self, name: &str) -> bool {
+        self.store.has_rule(name)
+    }
+
+    fn does_not_compile(&self) -> bool {
+        self.store.does_not_compile()
+    }
+
     fn rule_runtime(&self) -> Vec<dali2rust_views::http::rules_state::RuleRuntimeView> {
         self.store
             .rule_runtime()
