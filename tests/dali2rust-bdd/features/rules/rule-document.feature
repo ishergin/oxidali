@@ -25,6 +25,18 @@ Feature: The rules document: parse, store, read back byte-for-byte
     And the JSON pointer "/error" should be "parse_error"
     And the JSON pointer "/line" should be 3
 
+  @id:RULE-143
+  Scenario: An input named by two addresses, or by an address and a type, is refused where the extra word stands
+    When I POST JSON {"source":"rule \"x\" {\n  when input(dev=5, dev=6, inst=0) is press\n  do broadcast.off()\n}\n"} to "/api/v1/rules/parse"
+    Then the response status should be 400
+    And the JSON pointer "/error" should be "parse_error"
+    And the JSON pointer "/line" should be 2
+    And the response body should contain "dev given twice"
+    When I POST JSON {"source":"rule \"x\" {\n  when input(dev=5, inst=0, type=button) is press\n  do broadcast.off()\n}\n"} to "/api/v1/rules/parse"
+    Then the response status should be 400
+    And the JSON pointer "/line" should be 2
+    And the response body should contain "narrows group addressing only"
+
   @id:RULE-003
   Scenario: PUT stores the document and GET returns the bytes verbatim
     When I PUT JSON {"base_revision":0,"source":"# ночной свет\nrule \"ночь\" {\n  when at 23:00\n  do broadcast.off()\n}\n"} to "/api/v1/rules"

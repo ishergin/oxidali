@@ -248,12 +248,20 @@ pub fn device_ref(c: &mut Cursor<'_>) -> Result<DeviceRef, CompileError> {
     }
 }
 
+pub(crate) fn once<T>(slot: &mut Option<T>, value: T, key: &str, pos: Pos) -> Result<(), CompileError> {
+    if slot.is_some() {
+        return Err(pos.err(format!("{key} given twice")));
+    }
+    *slot = Some(value);
+    Ok(())
+}
+
 #[derive(Default)]
 struct InputArgs {
     dev: Option<NameOrId>,
     inst: Option<(i64, Pos)>,
     group: Option<(i64, Pos)>,
-    instance_type: Option<u8>,
+    instance_type: Option<(u8, Pos)>,
     adapter: Option<(u8, Pos)>,
     positionals: usize,
 }
@@ -281,27 +289,29 @@ pub(crate) fn input_type_value(c: &mut Cursor<'_>) -> Result<u8, CompileError> {
 
 fn input_named_arg(c: &mut Cursor<'_>, key: &str, pos: Pos, args: &mut InputArgs) -> Result<(), CompileError> {
     match key {
-        "dev" => args.dev = Some(name_or_id(c, "input device")?),
-        "inst" => args.inst = Some(c.expect_int_in("inst", 0, i64::from(MAX_INSTANCE_NUMBER))?),
-        "group" => args.group = Some(c.expect_int_in("group", 0, i64::from(MAX_INSTANCE_GROUP))?),
-        "type" => args.instance_type = Some(input_type_value(c)?),
-        "adapter" => {
-            let (value, pos) = c.expect_int_in("adapter", 0, 255)?;
-            if !c.resolver.adapter_exists(value as u8) {
-                return Err(pos.err(format!("unknown adapter {value}")));
-            }
-            args.adapter = Some((value as u8, pos));
+        "dev" => once(&mut args.dev, name_or_id(c, "input device")?, key, pos),
+        "inst" => once(&mut args.inst, c.expect_int_in("inst", 0, i64::from(MAX_INSTANCE_NUMBER))?, key, pos),
+        "group" => once(&mut args.group, c.expect_int_in("group", 0, i64::from(MAX_INSTANCE_GROUP))?, key, pos),
+        "type" => {
+            let at = c.here();
+            once(&mut args.instance_type, (input_type_value(c)?, at), key, pos)
         }
-        _ => return Err(pos.err(format!("unknown input argument \"{key}\""))),
+        "adapter" => {
+            let (value, at) = c.expect_int_in("adapter", 0, 255)?;
+            if !c.resolver.adapter_exists(value as u8) {
+                return Err(at.err(format!("unknown adapter {value}")));
+            }
+            once(&mut args.adapter, (value as u8, at), key, pos)
+        }
+        _ => Err(pos.err(format!("unknown input argument \"{key}\""))),
     }
-    Ok(())
 }
 
 fn input_positional_arg(c: &mut Cursor<'_>, args: &mut InputArgs) -> Result<(), CompileError> {
     let pos = c.here();
     match args.positionals {
-        0 => args.dev = Some(name_or_id(c, "input device")?),
-        1 => args.inst = Some(c.expect_int_in("inst", 0, i64::from(MAX_INSTANCE_NUMBER))?),
+        0 => once(&mut args.dev, name_or_id(c, "input device")?, "dev", pos)?,
+        1 => once(&mut args.inst, c.expect_int_in("inst", 0, i64::from(MAX_INSTANCE_NUMBER))?, "inst", pos)?,
         _ => return Err(pos.err("too many positional input arguments")),
     }
     args.positionals += 1;
@@ -359,17 +369,24 @@ fn resolve_input_device(
     }
 }
 
+fn input_group(c: &Cursor<'_>, (group, pos): (i64, Pos), args: &InputArgs) -> Result<InputSelector, CompileError> {
+    if args.dev.is_some() || args.inst.is_some() {
+        return Err(pos.err("group addressing excludes dev/inst"));
+    }
+    Ok(InputSelector::Group(InputGroupSelector {
+        adapter_id: scope_or_primary(c, args.adapter.map(|(a, _)| a)),
+        instance_group: group as u8,
+        instance_type: args.instance_type.map(|(kind, _)| kind),
+    }))
+}
+
 pub fn input_selector(c: &mut Cursor<'_>) -> Result<InputSelector, CompileError> {
     let (args, close) = input_args(c)?;
-    if let Some((group, pos)) = args.group {
-        if args.dev.is_some() || args.inst.is_some() {
-            return Err(pos.err("group addressing excludes dev/inst"));
-        }
-        return Ok(InputSelector::Group(InputGroupSelector {
-            adapter_id: scope_or_primary(c, args.adapter.map(|(a, _)| a)),
-            instance_group: group as u8,
-            instance_type: args.instance_type,
-        }));
+    if let Some(group) = args.group {
+        return input_group(c, group, &args);
+    }
+    if let Some((_, pos)) = args.instance_type {
+        return Err(pos.err("type=… narrows group addressing only: write input(group=G, type=T)"));
     }
     let Some(dev) = args.dev else {
         return Err(close.err("expected dev=… or group=…"));
