@@ -180,13 +180,13 @@ impl<'a> Links<'a> {
     }
 
     #[must_use]
-    pub fn lights_by_what_burns(self, sight: &Sight) -> Vec<(u8, RoomLight)> {
+    pub fn lights_their_rooms_lead(self, sight: &Sight) -> Vec<(u8, RoomLight)> {
         let sight = sight.of_those_that_answer();
         let is_asked = |row: &RoomRow| row.with.others.iter().any(|link| self.is_lit(link.source, &sight));
         let of_a_room = |(room, light): &(u8, RoomLight)| {
             let row = |target| self.rooms.room(*room).and_then(|held| held.row(target));
             let held_by = |target| if row(target).is_some_and(is_asked) { HeldBy::Neighbours } else { HeldBy::ItsRoom };
-            (*room, light.clone().held(held_by))
+            (*room, light.clone().held(held_by).that_its_room_leads())
         };
         self.lights.iter().map(of_a_room).collect()
     }

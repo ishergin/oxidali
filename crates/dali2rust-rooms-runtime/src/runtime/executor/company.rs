@@ -43,7 +43,7 @@ impl Executor {
 
     pub(super) fn light_its_room_leads(&self, room: u8) -> Option<RoomLight> {
         let light = RoomLight::of(&self.store.rooms_table().rooms, room, &self.lamps.room_lamps())?;
-        Some(light.held(|target| self.shared.company.held_by(room, target)).that_its_room_leads())
+        Some(self.shared.company.as_its_room_leads(room, light))
     }
 
     pub(super) fn keep_the_company(&mut self, now_ms: u64) {

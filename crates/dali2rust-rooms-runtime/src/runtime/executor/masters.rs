@@ -38,8 +38,7 @@ impl Executor {
 
     fn light_of_the_rooms(&self) -> LightOfRooms {
         let every = RoomLight::of_every_room(&self.store.rooms_table().rooms, &self.lamps.room_lamps());
-        let marked = self.shared.company.marked(every);
-        marked.into_iter().map(|(id, light)| (id, light.that_its_room_leads())).collect()
+        every.into_iter().map(|(id, light)| (id, self.shared.company.as_its_room_leads(id, light))).collect()
     }
 
     fn stages_now(&mut self, stages: &Stages, lights: &LightOfRooms, now_ms: u64) -> Vec<StageNow> {

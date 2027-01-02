@@ -31,8 +31,7 @@ impl MasterLightReadPort for LightOfMasters {
         channels.sort_unstable();
         channels.dedup();
         let sight = self.sight.sight(&channels);
-        let lights = links.lights_by_what_burns(&sight);
-        let lights: Vec<(u8, RoomLight)> = lights.into_iter().map(|(id, light)| (id, light.that_its_room_leads())).collect();
+        let lights = links.lights_their_rooms_lead(&sight);
         masters.iter().map(|(id, stages)| (*id, stages.are_lit(&lights, &sight))).collect()
     }
 }
