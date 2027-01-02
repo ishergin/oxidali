@@ -111,6 +111,32 @@ Feature: Cluster — a channel without lamps is one on and off for every control
     And within 3 seconds the stats pointer "/rules/conditions_rejected" reaches 1
     And the rule "party" should have fired 1 time
 
+  @id:CLU-447
+  Scenario: A controller without a network address knows its switch and turns it by key, by rule and by request
+    When I PUT JSON {"base_revision":0,"source":"rule \"party\" cooldown 0ms {\n  when http trigger\n  do cluster.channel(4).toggle()\n}\n"} to "/api/v1/rules"
+    Then the response status should be 202
+    And the last operation eventually succeeds
+    When this controller loses its network address
+    And this controller loses power
+    And this controller is switched on again
+    Then the JSON pointer "/own/state" at "/api/v1/cluster/status" should eventually be "no_address"
+    And the JSON pointer "/state/on" at "/api/v1/cluster/channels/4" should eventually be "false"
+    When I POST JSON {} to "/api/v1/rules/party/run"
+    Then the response status should be 202
+    And the lit indicators of button 5 on this bus are eventually "1"
+    When a person holds key 1 of button 5 for 200 ms
+    Then the lit indicators of button 5 on this bus are eventually ""
+    When I PUT JSON {"power":"on"} to "/api/v1/cluster/channels/4/target-state"
+    Then the response status should be 200
+    And the lit indicators of button 5 on this bus are eventually "1"
+    And the lit indicators of button 5 of the neighbour are eventually ""
+    When this controller has its network address again
+    And a person holds key 1 of button 5 for 200 ms
+    Then the lit indicators of button 5 on this bus are eventually ""
+    When a person holds key 1 of button 5 for 200 ms
+    Then the lit indicators of button 5 on this bus are eventually "1"
+    And the lit indicators of button 5 of the neighbour are eventually "2"
+
   @id:CLU-438
   Scenario: Home Assistant has the switch once for the whole cluster and turns it with the keys
     Given the Home Assistant bridge is enabled with controller id "ctl1"
