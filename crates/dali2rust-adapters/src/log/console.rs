@@ -139,19 +139,15 @@ pub fn drain_to_rom_console() {
     let Some(queue) = QUEUE.get() else {
         return;
     };
-    for _ in 0..super::console_queue::slot_count() {
-        if !queue.pop_in_place(|line| {
-            let mut buffer = [0u8; CHUNK + 1];
-            for piece in line.chunks(CHUNK) {
-                buffer[..piece.len()].copy_from_slice(piece);
-                buffer[piece.len()] = 0;
-                // SAFETY: NUL-terminated within the buffer, and `%s` consumes it before this frame returns.
-                unsafe { esp_rom_printf(c"%s".as_ptr(), buffer.as_ptr()) };
-            }
-        }) {
-            return;
+    queue.drain_for_good(|line| {
+        let mut buffer = [0u8; CHUNK + 1];
+        for piece in line.chunks(CHUNK) {
+            buffer[..piece.len()].copy_from_slice(piece);
+            buffer[piece.len()] = 0;
+            // SAFETY: NUL-terminated within the buffer, and `%s` consumes it before this frame returns.
+            unsafe { esp_rom_printf(c"%s".as_ptr(), buffer.as_ptr()) };
         }
-    }
+    });
 }
 
 pub fn dropped() -> u32 {
