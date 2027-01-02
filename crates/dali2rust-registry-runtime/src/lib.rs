@@ -32,6 +32,7 @@ pub use runtime::registry::transfer::{
     slice_key_from_name, transferable_slices, ForeignSliceOwner, ImportWriteFailure,
     RegistryOwnedOnly, SliceManifestRow,
 };
+pub use runtime::registry::timezone::{hydrate_timezone, validate_settings_slice};
 pub use runtime::registry::physical_devices::DISCOVERY_EVICT_MISS_THRESHOLD;
 pub use runtime::registry_apply_watch::RegistryApplyWatch;
 pub use runtime::registry_events_worker::REGISTRY_EVENTS_HANDLED_EVENTS;

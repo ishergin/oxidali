@@ -34,6 +34,7 @@ use super::poller_settings::handle_poller_settings_update;
 use super::display_settings::handle_display_settings_update;
 use super::runtime_apply::{handle_level_transition, handle_runtime_update};
 use super::scene::SceneMatrix;
+use super::timezone::handle_timezone_update;
 use super::virtual_lamp::{
     handle_cluster_placement, handle_ha_device_moved, handle_vl_bind, handle_vl_config, handle_vl_delete, handle_vl_rebind, handle_vl_unbind,
 };
@@ -171,4 +172,6 @@ dali2rust_contracts::dispatch_bus_commands! {
         handle_cluster_record_take_back(ctx, body),
     ClusterLampsUpdateCommand(body) =>
         handle_cluster_lamps_update(ctx, body),
+    TimezoneUpdateCommand(body) =>
+        handle_timezone_update(ctx, reload, body),
 }

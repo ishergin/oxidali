@@ -14,7 +14,7 @@ Rust DTO в `crates/dali2rust-views` (они канон); шинная стор�
 - Префикс `/api/v1`, тела — JSON.
 - `GET` читает read-модель и ничего не публикует; мутирующий маршрут публикует
   typed-команду на шину ([API gateway](../runtime-modules/api-gateway/README.md)).
-  Исключения: `PUT /time` ставит часы и зону сам, без шины
+  Исключения: время в `PUT /time` маршрут ставит сам, без шины
   ([`resources/controller.md`](resources/controller.md) §`/time`), а
   `POST /redundancy/config-changed` публикует событие пробуждения и не ждёт прохода
   ([`resources/redundancy.md`](resources/redundancy.md)).

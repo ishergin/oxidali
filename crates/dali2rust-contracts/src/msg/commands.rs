@@ -1865,6 +1865,13 @@ declare_bus_payloads! {
         fade: FadeWrite::WORST,
         operation_key: crate::msg::payload_test_samples::worst_text32(),
     };
+
+    pub struct TimezoneUpdateCommand {
+        pub timezone: FixedText64,
+    }
+    budget = TimezoneUpdateCommand {
+        timezone: crate::msg::payload_test_samples::worst_text64(),
+    };
 }
 
 pub const NO_EXTENDED_FADE_TIME: &str = "no_extended_fade_time";

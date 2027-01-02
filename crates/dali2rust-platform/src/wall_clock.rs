@@ -29,6 +29,13 @@ pub enum TimeError {
     InvalidTimezone,
 }
 
+pub const MAX_TIMEZONE_BYTES: usize = 64;
+
+#[must_use]
+pub fn is_a_timezone(posix_tz: &str) -> bool {
+    !posix_tz.is_empty() && posix_tz.len() <= MAX_TIMEZONE_BYTES && !posix_tz.contains('\0')
+}
+
 pub trait WallClock: Send + Sync {
     fn now_ms(&self) -> Option<u64>;
 

@@ -163,6 +163,7 @@ fn refusal_naming(code: ErrorCode, message: &str) -> Option<HttpResponse> {
         ErrorCode::Conflict => gate_refusal(message),
         ErrorCode::NotFound => json_err(404, code.rest_name()),
         ErrorCode::InvalidResourceId => json_err(400, code.rest_name()),
+        ErrorCode::StoreFailed if message == FLASH_BUSY => json_err(503, FLASH_BUSY),
         ErrorCode::StoreFailed => json_err(503, code.rest_name()),
         _ => return None,
     })
@@ -177,6 +178,7 @@ fn delivery_failure(status: DeliveryStatus) -> HttpResponse {
 
 const CONTROLLER_PASSIVE: &str = "controller_passive";
 const CONTROLLER_QUIESCENT: &str = "controller_quiescent";
+const FLASH_BUSY: &str = "flash_busy";
 
 pub fn refusal_before_the_wire(verdict: &Verdict) -> Option<HttpResponse> {
     if verdict.status() == DeliveryStatus::DeliveryRejected {
@@ -656,6 +658,7 @@ mod tests {
             (executed, Some(ErrorCode::VlUnbound), "", (422, "vl_unbound")),
             (executed, Some(ErrorCode::UnknownDevice), "", (422, "unknown_device")),
             (executed, Some(ErrorCode::StoreFailed), "", (503, "store_failed")),
+            (executed, Some(ErrorCode::StoreFailed), "flash_busy", (503, "flash_busy")),
             (executed, Some(ErrorCode::InvalidValue), "", (422, "invalid_value")),
             (executed, Some(ErrorCode::ConfirmationTimeout), "", (504, "confirmation_timeout")),
             (executed, Some(ErrorCode::NotFound), "", (404, "not_found")),

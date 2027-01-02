@@ -6,6 +6,7 @@ use dali2rust_api::http::dispatcher::{ApiBusContext, CorrelationIdAllocator};
 use dali2rust_api::http::handlers::night::{NightHandler, NightRoute};
 use dali2rust_api::http::handlers::room_fade::{RoomFadeHandler, RoomFadeRoute};
 use dali2rust_api::http::handlers::rooms::{RoomsHandler, RoomsRoute};
+use dali2rust_api::http::handlers::TimeHandler;
 use dali2rust_api::http::handler::ApiHandler;
 use dali2rust_api::http::handlers::adapters::{
     AdapterGetHandler, AdapterPatchHandler, AdaptersListHandler,
@@ -316,7 +317,6 @@ pub(super) struct RouterParts {
     pub(super) dispatch: HttpBusDispatch,
     pub(super) registry_http: RegistryHttpPorts,
     pub(super) wall_clock: Arc<dyn dali2rust_platform::wall_clock::WallClock>,
-    pub(super) persist_timezone: dali2rust_api::http::handlers::time::TimezonePersist,
     pub(super) read_models: ReadModelPorts,
     pub(super) controller_summary:
         Arc<dyn dali2rust_api::http::handlers::controller::ControllerSummarySource>,
@@ -359,31 +359,18 @@ pub(super) fn build_app_router(
     let builder = wire_settings_and_lamps(builder, bus, registry, (&redundancy_read, &presence));
     let builder = wire_cluster_records(builder, bus, &registry.cluster, (&cluster_info, &relay, &cluster_lamps));
     let builder = wire_cluster_lamp_commands(builder, bus, registry, (&cluster_info, &cluster_lamps));
-    let builder = wire_time(builder, parts.wall_clock, parts.persist_timezone);
+    let builder = wire_time(builder, bus, &parts.wall_clock);
     wire_web_ui(builder, parts.web_assets).build()
 }
 
 #[inline(never)]
 fn wire_time(
     builder: AppBuilder,
-    wall_clock: Arc<dyn dali2rust_platform::wall_clock::WallClock>,
-    persist_timezone: dali2rust_api::http::handlers::time::TimezonePersist,
+    bus: &HttpBusDispatch,
+    wall_clock: &Arc<dyn dali2rust_platform::wall_clock::WallClock>,
 ) -> AppBuilder {
-    builder
-        .with_handler(
-            RouteKey::Time,
-            Box::new(dali2rust_api::http::handlers::TimeHandler::new(
-                Arc::clone(&wall_clock),
-                Arc::clone(&persist_timezone),
-            )),
-        )
-        .with_handler(
-            RouteKey::TimeSet,
-            Box::new(dali2rust_api::http::handlers::TimeHandler::new(
-                wall_clock,
-                persist_timezone,
-            )),
-        )
+    let handler = || Box::new(TimeHandler::new(api_bus_context(bus), Arc::clone(wall_clock)));
+    builder.with_handler(RouteKey::Time, handler()).with_handler(RouteKey::TimeSet, handler())
 }
 
 #[inline(never)]

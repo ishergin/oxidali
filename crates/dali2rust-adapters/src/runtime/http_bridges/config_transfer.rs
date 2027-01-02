@@ -31,7 +31,7 @@ impl ForeignSliceBridge {
 impl ForeignSliceOwner for ForeignSliceBridge {
     fn validate(&self, key: SliceKey, bytes: &[u8]) -> Result<(), String> {
         match key {
-            SliceKey::ControllerSettings => crate::runtime::time_settings::validate_settings_slice(bytes),
+            SliceKey::ControllerSettings => dali2rust_registry_runtime::validate_settings_slice(bytes),
             SliceKey::Rules { bank } => dali2rust_rules_runtime::runtime::persistence::validate_bank(bank, bytes)
                 .map_err(str::to_string),
             SliceKey::Rooms => dali2rust_rooms_runtime::validate_rooms_slice(bytes),
@@ -41,7 +41,7 @@ impl ForeignSliceOwner for ForeignSliceBridge {
 
     fn imported(&self, key: SliceKey) {
         if key == SliceKey::ControllerSettings {
-            crate::runtime::time_settings::hydrate_timezone(self.wall_clock.as_ref(), Some(&self.slices));
+            dali2rust_registry_runtime::hydrate_timezone(self.wall_clock.as_ref(), self.slices.as_ref());
         }
     }
 }

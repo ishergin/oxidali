@@ -2,13 +2,11 @@ use std::sync::{Arc, Mutex};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use dali2rust_platform::clock::Clock;
-use dali2rust_platform::wall_clock::{LocalCivilTime, TimeError, TimeSource, WallClock};
+use dali2rust_platform::wall_clock::{is_a_timezone, LocalCivilTime, TimeError, TimeSource, WallClock};
 
 const MIN_PLAUSIBLE_UNIX_MS: u64 = 1_704_067_200_000;
 
 const DEFAULT_TZ: &str = "UTC0";
-
-const MAX_TZ_BYTES: usize = 64;
 
 pub struct SystemWallClock {
     state: Mutex<ClockState>,
@@ -124,10 +122,7 @@ impl WallClock for SystemWallClock {
     }
 
     fn set_timezone(&self, posix_tz: &str) -> Result<(), TimeError> {
-        if posix_tz.is_empty() || posix_tz.len() > MAX_TZ_BYTES || posix_tz.contains('\0') {
-            return Err(TimeError::InvalidTimezone);
-        }
-        if !install_tz(posix_tz) {
+        if !is_a_timezone(posix_tz) || !install_tz(posix_tz) {
             return Err(TimeError::InvalidTimezone);
         }
         self.lock().timezone = posix_tz.to_string();
@@ -202,6 +197,7 @@ fn offset_minutes(local: &libc::tm, utc: &libc::tm) -> i16 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use dali2rust_platform::wall_clock::MAX_TIMEZONE_BYTES;
 
     const SUNDAY_NOON_UTC_MS: u64 = 1_785_067_200_000;
 
@@ -281,7 +277,7 @@ mod tests {
         clock.set_timezone("MSK-3").expect("moscow");
         assert_eq!(clock.set_timezone(""), Err(TimeError::InvalidTimezone));
         assert_eq!(
-            clock.set_timezone(&"X".repeat(MAX_TZ_BYTES + 1)),
+            clock.set_timezone(&"X".repeat(MAX_TIMEZONE_BYTES + 1)),
             Err(TimeError::InvalidTimezone)
         );
         assert_eq!(clock.timezone(), "MSK-3");

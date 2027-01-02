@@ -19,6 +19,7 @@ mod poller_settings;
 mod display_settings;
 mod runtime_apply;
 mod scene;
+mod timezone;
 mod virtual_lamp;
 
 use std::sync::atomic::AtomicU32;

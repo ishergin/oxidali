@@ -24,6 +24,7 @@ use super::scenes::{SceneDesiredRowRecord, SceneRecord};
 use super::virtual_lamps::VlRecord;
 use super::withheld_slices::{self as withheld, HeldSlices, WithheldSlices};
 use dali2rust_platform::slice_store::SliceKey;
+use dali2rust_platform::wall_clock::WallClock;
 use dali2rust_contracts::msg::DaliSceneTargetState;
 
 pub(crate) use dali2rust_domain::registry::MAX_SHORT_ADDRESSES;
@@ -598,6 +599,7 @@ pub struct RegistryStore {
     pub(crate) own_writes: super::own_writes::OwnWrites,
     pub(crate) announcements: super::replaced_slices::PendingAnnouncements,
     pub(crate) bus_unit_sink: std::sync::OnceLock<std::sync::Arc<AnswerInputs>>,
+    pub(crate) wall_clock: std::sync::OnceLock<std::sync::Arc<dyn WallClock>>,
 }
 
 impl RegistryStore {
@@ -749,6 +751,7 @@ impl RegistryStore {
             own_writes: super::own_writes::OwnWrites::default(),
             announcements: super::replaced_slices::PendingAnnouncements::default(),
             bus_unit_sink: std::sync::OnceLock::new(),
+            wall_clock: std::sync::OnceLock::new(),
         }
     }
 

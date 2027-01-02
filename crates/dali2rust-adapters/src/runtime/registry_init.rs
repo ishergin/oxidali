@@ -26,6 +26,7 @@ pub(crate) fn init_registry_slice(
 ) -> RegistrySlice {
     log_internal_free("before hydrate");
     let store = hydrated_store(adapter_count, controller_hardware_id, persistence_slices.as_deref(), publisher);
+    store.install_wall_clock(Arc::clone(&wall_clock));
     log_internal_free("after hydrate");
     let reads = registry_read_handles(Arc::clone(&store));
     let counters = new_registry_counters();

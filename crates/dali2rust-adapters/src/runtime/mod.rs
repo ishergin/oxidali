@@ -1,5 +1,4 @@
 mod app_router;
-pub mod time_settings;
 mod bus_host;
 pub use bus_host::NAMED_EVENT_SUBSCRIBERS;
 mod display_source;
@@ -30,6 +29,7 @@ use dali2rust_dali_runtime::DaliRuntimeConfig;
 pub use dali2rust_display_runtime::{DisplayView, HardwareDisplay};
 use dali2rust_platform::dali::DaliTransport;
 use dali2rust_platform::slice_store::SliceStore;
+use dali2rust_platform::wall_clock::WallClock;
 use dali2rust_redundancy_runtime::{PersistedConfigMark, WakeOnPersistSliceStore};
 pub use dali2rust_registry_runtime::RegistryStore;
 use dali2rust_domain::rooms::masters::{LightOfMasters, MasterLightReadPort};
@@ -177,7 +177,6 @@ pub fn build_router_with_bus_and_transport<T: DaliTransport + Send + 'static>(
             dispatch: booted.dispatch,
             registry_http: booted.registry.http,
             wall_clock: booted.scheduling.wall_clock,
-            persist_timezone: booted.scheduling.persist_timezone,
             read_models,
             controller_summary,
             room_fade: workers::fade_of_rooms(&(Arc::clone(&booted.rooms_store) as _), &booted.diagnostics_store),
@@ -618,7 +617,7 @@ fn boot_stack(args: BootArgs) -> Box<BootedStack> {
     let interactive = Arc::new(dali2rust_platform::dali::WireActivity::new());
     let bus = spawn_bus_subscribers(args.bus_config, args.bus_id, Arc::clone(&interactive));
     let dispatch = HttpBusDispatch::for_bus(args.bus_config, args.bus_id, bus.publisher.clone());
-    let (clock_wiring, registry, persisted) = boot_clock_and_registry(&args, &bus);
+    let (wall_clock, registry, persisted) = boot_clock_and_registry(&args, &bus);
     let rules_store = Arc::new(dali2rust_rules_runtime::RulesStore::new());
     let rooms_store = open_rooms(&registry);
     let mqtt = boot_mqtt(
@@ -629,7 +628,7 @@ fn boot_stack(args: BootArgs) -> Box<BootedStack> {
     let scheduling = resolve_scheduling_deps(
         (&registry.deps.store, &rooms_store),
         &dispatch.correlation,
-        clock_wiring,
+        wall_clock,
         args.hcl_config,
         args.poller_config,
         (&ota.hold, button_updates.hold()),
@@ -694,20 +693,20 @@ fn wire_mqtt(
 fn boot_clock_and_registry(
     args: &BootArgs,
     bus: &crate::runtime::bus_host::BusSubscribers,
-) -> (ClockWiring, registry_init::RegistrySlice, Arc<PersistedConfigMark>) {
+) -> (Arc<dyn WallClock>, registry_init::RegistrySlice, Arc<PersistedConfigMark>) {
     let persisted = Arc::new(args.persistence_slices.clone().map_or_else(PersistedConfigMark::default, PersistedConfigMark::over));
     let slices = watch_persisted_config(args, &bus.publisher, &persisted);
-    let clock_wiring = wire_wall_clock(args.wall_clock.clone(), &slices);
+    let wall_clock = wire_wall_clock(args.wall_clock.clone(), &slices);
     let registry = init_registry_slice(
         args.adapter_count,
         slices,
         &bus.publisher,
         args.controller_hardware_id,
-        Arc::clone(&clock_wiring.0),
+        Arc::clone(&wall_clock),
         Arc::clone(&persisted),
     );
     persisted.edits.follow(Arc::new(http_bridges::OwnWritesBridge(Arc::clone(&registry.deps.store))));
-    (clock_wiring, registry, persisted)
+    (wall_clock, registry, persisted)
 }
 
 fn watch_persisted_config(
@@ -729,7 +728,6 @@ struct SchedulingDeps {
     hcl: HclSchedulerDeps,
     poller: PollerWorkerDeps,
     wall_clock: Arc<dyn dali2rust_platform::wall_clock::WallClock>,
-    persist_timezone: dali2rust_api::http::handlers::time::TimezonePersist,
 }
 
 type MaintenanceHolds<'a> =
@@ -738,37 +736,29 @@ type MaintenanceHolds<'a> =
 fn resolve_scheduling_deps(
     (store, rooms): (&Arc<RegistryStore>, &Arc<RoomsStore>),
     correlation: &Arc<dali2rust_bus::CorrelationIdAllocator>,
-    clock_wiring: ClockWiring,
+    wall_clock: Arc<dyn WallClock>,
     hcl_config: dali2rust_hcl_runtime::HclConfig,
     poller_config: dali2rust_poller_runtime::PollerConfig,
     (hold, transfer): MaintenanceHolds<'_>,
 ) -> SchedulingDeps {
-    let (wall_clock, persist_timezone) = clock_wiring;
     let hcl = hcl_deps((store, rooms), &wall_clock, correlation, hcl_config, hold);
     let poller = poller_deps(store, correlation, (hold, transfer), poller_config);
     SchedulingDeps {
         hcl,
         poller,
         wall_clock,
-        persist_timezone,
     }
 }
-
-type ClockWiring = (
-    Arc<dyn dali2rust_platform::wall_clock::WallClock>,
-    dali2rust_api::http::handlers::time::TimezonePersist,
-);
 
 fn wire_wall_clock(
     provided: Option<Arc<dali2rust_bsp::wall_clock::SystemWallClock>>,
     persistence_slices: &Option<Arc<dyn SliceStore>>,
-) -> ClockWiring {
-    let clock: Arc<dyn dali2rust_platform::wall_clock::WallClock> = provided
-        .map(|clock| clock as Arc<dyn dali2rust_platform::wall_clock::WallClock>)
-        .unwrap_or_else(|| Arc::new(dali2rust_bsp::wall_clock::SystemWallClock::new()));
-    time_settings::hydrate_timezone(clock.as_ref(), persistence_slices.as_ref());
-    let persist = time_settings::timezone_writer(persistence_slices.clone());
-    (clock, persist)
+) -> Arc<dyn WallClock> {
+    let clock = provided.unwrap_or_else(|| Arc::new(dali2rust_bsp::wall_clock::SystemWallClock::new()));
+    if let Some(slices) = persistence_slices {
+        dali2rust_registry_runtime::hydrate_timezone(clock.as_ref(), slices.as_ref());
+    }
+    clock
 }
 
 fn hcl_deps(
