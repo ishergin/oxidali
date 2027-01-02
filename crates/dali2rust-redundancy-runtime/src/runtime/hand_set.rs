@@ -32,10 +32,10 @@ type Rows = Vec<HclHoldsRow>;
 pub struct HandSetLevels {
     queue: VecDeque<BusCommandPayload>,
     planned: Option<(Stance, Rows, Rows)>,
-    before_leading: BeforeLeading<HeldByHand>,
+    pub(super) before_leading: BeforeLeading<HeldByHand>,
 }
 
-struct HeldByHand;
+pub(super) struct HeldByHand;
 
 impl HandSetLevels {
     pub fn follow(&mut self, deps: &ReplicationDeps, outcome: &PassOutcome) {
@@ -65,7 +65,11 @@ impl HandSetLevels {
         if !self.queue.is_empty() {
             return Some(NEXT_COMMANDS);
         }
-        deps.hand_set.holds.waits_for_the_peer().then(|| self.ask_before_leading(deps, now_ms)).flatten()
+        HeldByHand::waits(deps).then(|| self.ask_before_leading(deps, now_ms)).flatten()
+    }
+
+    pub(super) fn is_over(&self, deps: &ReplicationDeps, now_ms: u32) -> bool {
+        self.queue.is_empty() && self.before_leading.is_over(deps, now_ms)
     }
 
     fn ask_before_leading(&mut self, deps: &ReplicationDeps, now_ms: u32) -> Option<Duration> {
@@ -92,6 +96,10 @@ impl HandSetLevels {
 
 impl LeftByThePeer for HeldByHand {
     type Told = Rows;
+
+    fn waits(deps: &ReplicationDeps) -> bool {
+        deps.hand_set.holds.waits_for_the_peer()
+    }
 
     fn may_ask(deps: &ReplicationDeps) -> bool {
         deps.hand_set.clock.local().is_some()

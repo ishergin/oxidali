@@ -3,7 +3,7 @@
 pub mod hand_set;
 pub mod peer_night;
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
@@ -153,6 +153,7 @@ pub struct Link {
     pub during_a_body: Mutex<Option<Hook>>,
     pub wakes: Mutex<usize>,
     pub asked_for_holds: Mutex<Vec<FetchBounds>>,
+    hangs: Mutex<Option<(Vec<&'static str>, Arc<AtomicU32>)>>,
 }
 
 impl Link {
@@ -162,6 +163,17 @@ impl Link {
 
     pub fn reaches(&self, peer: Option<&Arc<Board>>) {
         *self.peer.lock().unwrap_or_else(PoisonError::into_inner) = peer.cloned();
+    }
+
+    pub fn hangs_on(&self, paths: &[&'static str], clock_ms: &Arc<AtomicU32>) {
+        *self.hangs.lock().expect("hangs") = Some((paths.to_vec(), Arc::clone(clock_ms)));
+    }
+
+    fn hangs_until_the_deadline(&self, request: &FetchRequest<'_>) -> bool {
+        let hangs = self.hangs.lock().expect("hangs");
+        let clock_ms = hangs.as_ref().filter(|(paths, _)| paths.contains(&request.path)).map(|(_, clock_ms)| clock_ms);
+        let waited_ms = u32::try_from(request.bounds.deadline.as_millis()).unwrap_or(u32::MAX);
+        clock_ms.map(|clock_ms| clock_ms.fetch_add(waited_ms, Ordering::Relaxed)).is_some()
     }
 
     fn redundancy_of(&self, peer: &Board) -> Vec<u8> {
@@ -194,6 +206,9 @@ impl HttpFetch for Link {
     fn exchange(&self, _base: &str, request: &FetchRequest<'_>) -> Result<FetchResponse, FetchError> {
         if request.path == HCL_HOLDS_PATH {
             self.asked_for_holds.lock().expect("asked").push(request.bounds);
+        }
+        if self.hangs_until_the_deadline(request) {
+            return Err(FetchError::Deadline);
         }
         let peer = self.peer.lock().expect("peer").clone().filter(|_| !self.down.load(Ordering::Relaxed));
         let peer = peer.ok_or_else(|| FetchError::Connect("no answer".to_string()))?;

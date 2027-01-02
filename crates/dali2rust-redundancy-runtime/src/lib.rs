@@ -14,6 +14,7 @@ pub use runtime::peer_night::{PeerNight, NIGHT_PATH};
 pub use runtime::peer_wake::{
     should_wake, PersistedConfigMark, WakeOnPersistSliceStore, PEER_WAKE_PATH, PEER_WAKE_QUIET_MS,
 };
+pub use runtime::questions::PeerQuestions;
 pub use runtime::replication::{
     run_pass, should_pull, slices_to_pull, spawn_replication_worker, take_what_the_peer_changed, wake_peer_when_quiet,
     PassOutcome, PeerVersion, PulledSlice, ReplicationCounters, ReplicationDeps, ReplicationLedger, ReplicationSink,

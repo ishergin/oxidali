@@ -10,16 +10,20 @@ use super::replication::{stance, PassOutcome, ReplicationDeps, Stance};
 
 pub const NIGHT_PATH: &str = "/api/v1/redundancy/night";
 
-struct TheNight;
+pub(super) struct TheNight;
 
 #[derive(Default)]
 pub struct PeerNight {
-    before_leading: BeforeLeading<TheNight>,
+    pub(super) before_leading: BeforeLeading<TheNight>,
     told: Option<NightAdoptCommand>,
 }
 
 impl LeftByThePeer for TheNight {
     type Told = NightAdoptCommand;
+
+    fn waits(deps: &ReplicationDeps) -> bool {
+        deps.hand_set.night.waits_for_the_peer()
+    }
 
     fn may_ask(_deps: &ReplicationDeps) -> bool {
         true
@@ -34,7 +38,7 @@ impl LeftByThePeer for TheNight {
     }
 
     fn has_landed(deps: &ReplicationDeps, _told: &Self::Told) -> bool {
-        !deps.hand_set.night.waits_for_the_peer()
+        !Self::waits(deps)
     }
 }
 
@@ -61,7 +65,7 @@ impl PeerNight {
     }
 
     pub fn step(&mut self, deps: &ReplicationDeps, now_ms: u32) -> Option<Duration> {
-        if !deps.hand_set.night.waits_for_the_peer() {
+        if !TheNight::waits(deps) {
             return None;
         }
         match self.before_leading.step(deps, now_ms) {
