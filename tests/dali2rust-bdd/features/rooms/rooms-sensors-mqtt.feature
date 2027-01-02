@@ -34,6 +34,15 @@ Feature: Rooms — a sensor that speaks through the MQTT broker
       | by the key "occupancy" for true and false | {"battery":97,"occupancy":true}  | {"battery":97,"occupancy":false}  |
       | by the key "presence" for home and away  | {"presence":"home"}              | {"presence":"away"}               |
 
+  @id:ROOM-219
+  Scenario: Somebody taken back in the same moment still lights the room
+    Given room 1 listens to the topic "hall/motion" for ON and OFF
+    When the topic "hall/motion" says OFF
+    And the topic "hall/motion" says ON
+    And the topic "hall/motion" says OFF
+    Then the lamps should be told "0064" and nothing more
+    And the sensors of room 1 should soon have told "nobody"
+
   @id:ROOM-191
   Scenario: A lost broker puts nothing out and the keys go on working
     Given room 1 listens to the topic "hall/motion" for ON and OFF

@@ -16,16 +16,30 @@ use crate::runtime::worker::MqttWorkerPorts;
 const BETWEEN_NEWS_MS: u32 = 100;
 const SAYS_AGAIN_MS: u32 = 1_000;
 
+type Word = (SensorHeard, bool);
+
 struct News {
     heard: SensorHeard,
     retained: bool,
     said: String,
 }
 
+impl News {
+    const fn word(&self) -> Word {
+        (self.heard, self.retained)
+    }
+
+    fn waits_in(self, place: &mut Option<Self>) {
+        let is_there_live = place.as_ref().is_some_and(|waiting| waiting.heard == self.heard && !waiting.retained);
+        *place = Some(Self { retained: self.retained && !is_there_live, ..self });
+    }
+}
+
 struct HeldSensor {
     sensor: MqttSensor,
     owed: Option<News>,
-    told: Option<(SensorHeard, bool)>,
+    follows: Option<News>,
+    told: Option<Word>,
     tried_at_ms: Option<u32>,
     has_said_a_word: bool,
     is_followed: bool,
@@ -37,7 +51,7 @@ const fn is_a_word(heard: SensorHeard) -> bool {
 
 impl HeldSensor {
     const fn new(sensor: MqttSensor) -> Self {
-        Self { sensor, owed: None, told: None, tried_at_ms: None, has_said_a_word: false, is_followed: false }
+        Self { sensor, owed: None, follows: None, told: None, tried_at_ms: None, has_said_a_word: false, is_followed: false }
     }
 
     fn is_followed_from_now(&mut self) -> Option<String> {
@@ -45,7 +59,7 @@ impl HeldSensor {
     }
 
     fn forgets(&mut self) -> bool {
-        (self.owed, self.tried_at_ms, self.has_said_a_word) = (None, None, false);
+        (self.owed, self.follows, self.tried_at_ms, self.has_said_a_word) = (None, None, None, false);
         self.told.take().is_some()
     }
 
@@ -55,9 +69,16 @@ impl HeldSensor {
         if is_of_another_key || owes_a_word && !is_a_word(news.heard) {
             return;
         }
-        let is_owed_live = self.owed.as_ref().is_some_and(|owed| owed.heard == news.heard && !owed.retained);
         self.has_said_a_word |= is_a_word(news.heard);
-        self.owed = Some(News { retained: news.retained && !is_owed_live, ..news });
+        if news.heard == SensorHeard::Nobody && self.owes_somebody_untold() {
+            return news.waits_in(&mut self.follows);
+        }
+        self.follows = None;
+        news.waits_in(&mut self.owed);
+    }
+
+    fn owes_somebody_untold(&self) -> bool {
+        self.owed.as_ref().is_some_and(|owed| owed.heard == SensorHeard::Somebody && self.told != Some(owed.word()))
     }
 
     fn quiet_ms(&self, now_ms: u32) -> u32 {
@@ -71,14 +92,13 @@ impl HeldSensor {
     fn tells(&mut self, ports: &MqttWorkerPorts, now_ms: u32) {
         let quiet_ms = self.quiet_ms(now_ms);
         let Some(news) = self.owed.take_if(|_| quiet_ms >= BETWEEN_NEWS_MS) else { return };
-        let told = (news.heard, news.retained);
-        if self.told == Some(told) && quiet_ms < SAYS_AGAIN_MS {
+        if self.told == Some(news.word()) && quiet_ms < SAYS_AGAIN_MS {
             return;
         }
         let event = RoomSensorHeardEvent { sensor: self.sensor.tag(), heard: news.heard, retained: news.retained, said: fixed_text_32(&news.said) };
         self.tried_at_ms = Some(now_ms);
         if publish_event(ports, CORRELATION_NONE, event) {
-            self.told = Some(told);
+            (self.told, self.owed) = (Some(news.word()), self.follows.take());
         } else {
             self.owed = Some(news);
         }
@@ -242,6 +262,32 @@ mod tests {
 
     fn nobody(retained: bool) -> News {
         News { heard: SensorHeard::Nobody, retained, said: "OFF".into() }
+    }
+
+    fn somebody() -> News {
+        News { heard: SensorHeard::Somebody, retained: false, said: "ON".into() }
+    }
+
+    fn waiting(held: &HeldSensor) -> [Option<Word>; 2] {
+        [&held.owed, &held.follows].map(|news| news.as_ref().map(News::word))
+    }
+
+    #[test]
+    fn somebody_waits_out_the_nobody_that_takes_it_back_and_not_a_repeat() {
+        let (is_somebody, is_nobody) = (Some((SensorHeard::Somebody, false)), Some((SensorHeard::Nobody, false)));
+        let mut held = HeldSensor { told: is_nobody, ..told_at(1_000) };
+        held.hears(somebody());
+        held.hears(nobody(false));
+        held.hears(nobody(true));
+        assert_eq!(waiting(&held), [is_somebody, is_nobody]);
+        held.hears(somebody());
+        assert_eq!(waiting(&held), [is_somebody, None], "somebody is there after all");
+        let mut repeats = HeldSensor { told: is_somebody, ..told_at(1_000) };
+        repeats.hears(somebody());
+        repeats.hears(nobody(false));
+        assert_eq!(waiting(&repeats), [is_nobody, None], "the room was told of somebody already");
+        repeats.hears(somebody());
+        assert_eq!(waiting(&repeats), [is_somebody, None]);
     }
 
     #[test]
