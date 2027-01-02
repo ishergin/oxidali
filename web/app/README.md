@@ -53,6 +53,11 @@ plays a foreign master and a wall panel (`press`, `release`, `foreign`,
   is [`web-ui/websocket.md`](../../documentation/product-design/web-ui/websocket.md).
 - **What a read shows**: `Loaded` (`src/components/loaded.tsx`) takes the `data` and the
   `error` of the hook and says loading, failed or stale; a message is a `Notice` with its tone.
+- **A typed number** goes through `Num` or `NumberText` (`src/components/number-text.tsx`),
+  which say in words what they do not take; another field with a rule of its own takes the
+  same line from `useRefusal`.
+- **A stream of rows**, the log and the sniffer, lives in `useStream`
+  (`src/screens/use-stream.ts`): the buffer, the window, the held position, the marks.
 - **A draft of a page** lives in `useDraft` (`src/screens/use-draft.tsx`): it writes, reads
   again, drops only what was sent, and asks before the page is left; a page with a save of its
   own takes the question alone from `useLeaveGuard`.
