@@ -4,7 +4,7 @@ use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::Duration;
 
-use dali2rust_contracts::msg::{BusCommandPayload, BusEventPayload, KeyActionsChangedEvent, KeyIndicatorChangedEvent, KeyOwnStateSetCommand};
+use dali2rust_contracts::msg::{BusCommandPayload, BusEventPayload, ClusterPlacementEntity, KeyActionsChangedEvent, KeyIndicatorChangedEvent, KeyOwnStateSetCommand};
 use dali2rust_domain::dali::dev103::instance_type::PUSH_BUTTON;
 use dali2rust_domain::registry::{HaInputInstanceView, HaInputView, HomeAssistantSettingsView};
 use dali2rust_mqtt_runtime::MockMqttClient;
@@ -18,6 +18,7 @@ const OWN_KEY: u8 = 2;
 const CONFIG: &str = "homeassistant/switch/ctl1/a0_in5_2_switch/config";
 const HIDDEN_CONFIG: &str = "homeassistant/switch/ctl1/a0_in6_2_switch/config";
 const PLAIN_CONFIG: &str = "homeassistant/switch/ctl1/a0_in5_0_switch/config";
+const EVENT_CONFIG: &str = "homeassistant/event/ctl1/a0_in5_2/config";
 const STATE: &str = "dali/ctl1/a0/in/5/2/switch/state";
 const COMMAND: &str = "dali/ctl1/a0/in/5/2/switch/set";
 const HIDDEN_COMMAND: &str = "dali/ctl1/a0/in/6/2/switch/set";
@@ -182,4 +183,43 @@ fn a_key_that_gave_up_its_state_without_a_session_leaves_no_state_on_the_broker(
     wait_for(&harness.mock, CONFIG, str::is_empty);
     wait_for(&harness.mock, STATE, str::is_empty);
     assert!(harness.mock.published_on(STATE).last().is_some_and(|message| message.retain), "only a retained message clears the kept one");
+}
+
+fn bridge_whose_button_keeps_moving(own: Option<u8>) -> (Harness, Arc<StubHaReadPort>) {
+    let port = StubHaReadPort::with_lamp(1);
+    port.set_input_device(button(BUTTON, true, own));
+    port.record_delivered(0, ClusterPlacementEntity::InputDevice(BUTTON), None);
+    let settings = StubSettings::new(HomeAssistantSettingsView { enabled: false, ..enabled_settings() });
+    let harness = spawn_bridge(Arc::clone(&settings), Arc::clone(&port));
+    harness.mock.hold_subacks();
+    settings.set(HomeAssistantSettingsView { expose_input_devices: true, ..enabled_settings() });
+    (harness, port)
+}
+
+#[test]
+fn a_state_the_rules_still_hold_is_not_told_of_a_key_that_gave_it_up_while_its_button_moves() {
+    const LATER_STATE: &str = "dali/ctl1/a0/in/5/0/switch/state";
+    let (harness, port) = bridge_whose_button_keeps_moving(Some(OWN_KEY));
+    for key in [0, OWN_KEY] {
+        harness.key_lights.light((0, BUTTON, key), true);
+    }
+    wait_for(&harness.mock, CONFIG, |last| !last.is_empty());
+    wait_for(&harness.mock, STATE, |last| last == "ON");
+    gives_up_or_takes_a_state(&harness, &port, None);
+    wait_for(&harness.mock, CONFIG, str::is_empty);
+    gives_up_or_takes_a_state(&harness, &port, Some(0));
+    wait_for(&harness.mock, LATER_STATE, |last| last == "ON");
+    assert_eq!(last_on(&harness.mock, STATE).as_deref(), Some(""), "the state went with its switch");
+}
+
+#[test]
+fn a_state_told_before_its_switch_is_taken_away_with_it() {
+    let (harness, port) = bridge_whose_button_keeps_moving(None);
+    wait_for(&harness.mock, STATE, str::is_empty);
+    wait_for(&harness.mock, EVENT_CONFIG, |last| !last.is_empty());
+    port.set_input_device(button(BUTTON, true, Some(OWN_KEY)));
+    lights_up(&harness, true);
+    wait_for(&harness.mock, STATE, |last| last == "ON");
+    gives_up_or_takes_a_state(&harness, &port, None);
+    wait_for(&harness.mock, STATE, str::is_empty);
 }

@@ -310,6 +310,11 @@ impl Session {
         self.announced.remove(&key).is_some()
     }
 
+    pub(super) fn note_stated(&mut self, key: EntityKey, digest: u64) {
+        self.stated.insert(key, digest);
+        self.retracted.remove(&key);
+    }
+
     pub(super) fn note_announced(&mut self, key: EntityKey, hash: u64) {
         self.announced.insert(key, hash);
         self.retracted.remove(&key);

@@ -10,7 +10,7 @@ use dali2rust_views::ha::{
 };
 
 use crate::runtime::discovery::{
-    announce, entities_of_the_house, input_entities, input_view, of_a_master, Announced, Entity, EntityKey, Gate, NIGHT,
+    announce, entities_of_the_house, input_entities, input_view, of_a_master, shows_a_switch, Announced, Entity, EntityKey, Gate, NIGHT,
 };
 use crate::runtime::face::wake_face;
 use crate::runtime::ha_out::HaOut;
@@ -80,7 +80,7 @@ fn publish_state(out: &mut HaOut<'_>, key: EntityKey, payload: &str, gate: State
     }
     let published = out.publish(&state_topic(out.topics, key), payload, retain);
     if published {
-        out.session.stated.insert(key, digest);
+        out.session.note_stated(key, digest);
     } else {
         out.session.stated.remove(&key);
     }
@@ -175,6 +175,10 @@ fn republish_input_state(out: &mut HaOut<'_>, adapter_id: u8, (short_address, in
 }
 
 fn republish_key_switch(out: &mut HaOut<'_>, (adapter_id, short_address, instance_number): (u8, u8, u8), gate: StateGate) {
+    let view = out.ports.read_port.ha_input_view(adapter_id, short_address);
+    if view.and_then(|view| shows_a_switch(out.settings, &view, instance_number)) != Some(true) {
+        return;
+    }
     let Some(lit) = out.ports.key_lights.key_is_lit(adapter_id, short_address, instance_number) else {
         return;
     };

@@ -442,6 +442,11 @@ fn build_input(
     Some(Announcement::config(topic, payload))
 }
 
+pub(super) fn shows_a_switch(settings: &HomeAssistantSettingsView, view: &HaInputView, instance_number: u8) -> Option<bool> {
+    let instance = view.instances.iter().find(|instance| instance.instance_number == instance_number)?;
+    Some(settings.expose_input_devices && view.ha_expose && instance.own_switch)
+}
+
 #[inline(never)]
 fn build_key_switch(
     out: &HaOut<'_>,
@@ -449,10 +454,10 @@ fn build_key_switch(
     cluster: Option<&ClusterIdentity>,
 ) -> Option<Announcement> {
     let view = input_view(out.ports.read_port.as_ref(), adapter_id, short_address)?;
-    let instance = view.instances.iter().find(|instance| instance.instance_number == instance_number)?;
+    let is_shown = shows_a_switch(out.settings, &view, instance_number)?;
     let object_id = HaTopics::key_switch_object_id(adapter_id, short_address, instance_number);
     let topic = out.topics.discovery_topic(SWITCH, &object_id);
-    if !(out.settings.expose_input_devices && view.ha_expose && instance.own_switch) {
+    if !is_shown {
         return Some(Announcement::retraction(topic));
     }
     let payload = key_switch_discovery_json(out.topics, &out.device(cluster), view.name.as_deref(), key);
