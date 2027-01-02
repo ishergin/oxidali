@@ -95,8 +95,8 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
    database, so the daylight-saving rule travels inside the string. */
 .inp { background: var(--raised); border: 1px solid var(--border); border-radius: var(--radius-sm);
   color: var(--text); font-size: 12px; padding: 5px 8px; font-family: var(--mono); width: 210px; }
-.inp.err { border-color: rgba(242,85,90,.55); background: var(--err-soft); }
-.req { flex-basis: 100%; text-align: right; background: var(--warn-soft); border: 1px solid rgba(227,160,8,.35);
+.inp.err { border-color: color-mix(in srgb, var(--err) 55%, transparent); background: var(--err-soft); }
+.req { flex-basis: 100%; text-align: right; background: var(--warn-soft); border: 1px solid color-mix(in srgb, var(--warn) 35%, transparent);
   border-radius: var(--radius-sm); padding: 6px 9px; font-size: 11px; color: var(--warn); margin: 6px 0 0; }
 
 .btn { padding: 6px 14px; border-radius: var(--radius-sm); border: 1px solid var(--border-strong);

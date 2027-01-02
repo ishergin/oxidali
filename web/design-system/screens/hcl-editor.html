@@ -91,8 +91,8 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 table { border-collapse: collapse; width: 100%; }
 th { text-align: left; padding: 8px 12px; background: var(--raised); border-bottom: 1px solid var(--border);
   font-size: 10px; color: var(--text-faint); text-transform: uppercase; letter-spacing: .07em; font-weight: 500; }
-td { padding: 6px 12px; border-bottom: 1px solid rgba(42,51,64,.5); font-size: 12.5px; }
-tr:hover td { background: rgba(35,44,56,.5); }
+td { padding: 6px 12px; border-bottom: 1px solid var(--border-soft); font-size: 12.5px; }
+tr:hover td { background: var(--hover); }
 /* The drop-down list of components/select.html, verbatim. */
 .sel { --arrow-inset: 10px; appearance: none; box-sizing: border-box; max-width: 100%; margin: 0;
   padding: 5px calc(var(--arrow-inset) + 18px) 5px 10px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm);
@@ -117,7 +117,7 @@ tr:hover td { background: rgba(35,44,56,.5); }
 .chips { display: flex; gap: 4px; flex-wrap: wrap; }
 .selchip { font-size: 11px; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--border);
   background: var(--raised); color: var(--text-muted); cursor: pointer; font-family: var(--mono); }
-.selchip.on { background: var(--accent-soft); border-color: rgba(240,180,41,.4); color: var(--accent-strong); }
+.selchip.on { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 40%, transparent); color: var(--accent-strong); }
 
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
 .field { margin-bottom: 12px; }
@@ -126,7 +126,7 @@ tr:hover td { background: rgba(35,44,56,.5); }
 .radio { display: flex; gap: 8px; }
 .ropt { flex: 1; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--raised);
   padding: 7px 10px; cursor: pointer; }
-.ropt.on { background: var(--accent-soft); border-color: rgba(240,180,41,.4); }
+.ropt.on { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 40%, transparent); }
 .ropt .rn { font-size: 12px; color: var(--text); font-weight: 500; }
 .ropt.on .rn { color: var(--accent-strong); }
 .ropt .rd { font-size: 10.5px; color: var(--text-faint); margin-top: 1px; }
@@ -137,10 +137,10 @@ tr:hover td { background: rgba(35,44,56,.5); }
 .panel-foot .hint { margin: 8px 0 0; } .hint a { color: inherit; }
 /* Location is optional until an astronomical point needs it — then the form
    says why, instead of failing at save time. */
-.req { background: var(--warn-soft); border: 1px solid rgba(227,160,8,.35); border-radius: var(--radius-sm);
+.req { background: var(--warn-soft); border: 1px solid color-mix(in srgb, var(--warn) 35%, transparent); border-radius: var(--radius-sm);
   padding: 6px 9px; font-size: 11px; color: var(--warn); margin-top: 6px; }
 
-.trow { display: flex; align-items: center; gap: 8px; padding: 7px 0; border-bottom: 1px solid rgba(42,51,64,.5); }
+.trow { display: flex; align-items: center; gap: 8px; padding: 7px 0; border-bottom: 1px solid var(--border-soft); }
 .trow:last-of-type { border-bottom: none; }
 
 /* Same daily-override strip as the list screen; here it sits above the curve,

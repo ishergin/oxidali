@@ -111,7 +111,7 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 .fieldrow .fc .presets { justify-content: flex-end; }
 .selchip { font-size: 11px; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--border);
   background: var(--raised); color: var(--text-muted); cursor: pointer; font-family: var(--mono); }
-.selchip.on { background: var(--accent-soft); border-color: rgba(240,180,41,.4); color: var(--accent-strong); }
+.selchip.on { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 40%, transparent); color: var(--accent-strong); }
 
 /* The screensaver keeps a raw field beside its presets for any other time;
    the field is clamped to the legal range when it loses focus. */
@@ -121,7 +121,7 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 
 /* An empty page set is refused by the server, so the screen says so where
    the chips are and keeps Apply off rather than waiting for the 422. */
-.req { background: var(--warn-soft); border: 1px solid rgba(227,160,8,.35); border-radius: var(--radius-sm);
+.req { background: var(--warn-soft); border: 1px solid color-mix(in srgb, var(--warn) 35%, transparent); border-radius: var(--radius-sm);
   padding: 6px 9px; font-size: 11px; color: var(--warn); margin: 6px 0 0; flex-basis: 100%; text-align: right; }
 </style>
 </head>

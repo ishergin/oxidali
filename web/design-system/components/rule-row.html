@@ -66,7 +66,7 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 .toggle { width:34px; height:19px; border-radius:999px; background:var(--overlay);
   border:1px solid var(--border-strong); position:relative; cursor:pointer; flex:none; padding:0; }
 .toggle i { position:absolute; top:2px; left:2px; width:13px; height:13px; border-radius:50%; background:var(--text-faint); }
-.toggle.on { background:var(--accent-soft); border-color:rgba(240,180,41,.5); }
+.toggle.on { background:var(--accent-soft); border-color:color-mix(in srgb, var(--accent) 50%, transparent); }
 .toggle.on i { left:17px; background:var(--accent); }
 .rrow .rbody { flex:1; min-width:0; display:flex; flex-direction:column; gap:1px; }
 .rrow .n { font-weight:550; flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }

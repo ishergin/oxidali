@@ -136,7 +136,7 @@ td .acts { display: inline-flex; gap: 6px; }
 .lampstate.unknown .lamplv { color: var(--text-faint); font-style: italic; font-family: var(--font); }
 /* The level control: track takes the room the cell has, number after it. */
 .slider { -webkit-appearance: none; appearance: none; flex: 1; min-width: 160px; height: 6px; border-radius: 3px;
-  background: linear-gradient(90deg, #8a6a14, var(--accent)) 0 / var(--pct, 0%) 100% no-repeat, var(--raised);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 57%, black), var(--accent)) 0 / var(--pct, 0%) 100% no-repeat, var(--raised);
   outline: none; cursor: pointer; margin: 0; }
 .slider::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; border-radius: 50%;
   background: var(--accent-strong); border: 2px solid var(--bg); box-shadow: 0 0 0 1px var(--accent), 0 0 10px var(--accent-glow); }

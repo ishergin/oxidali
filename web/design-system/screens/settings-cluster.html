@@ -82,13 +82,13 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 .toggle { display: inline-block; width: 34px; height: 19px; border-radius: 999px; background: var(--overlay);
   border: 1px solid var(--border-strong); position: relative; vertical-align: middle; }
 .toggle i { position: absolute; top: 2px; left: 2px; width: 13px; height: 13px; border-radius: 50%; background: var(--text-faint); }
-.toggle.on { background: var(--accent-soft); border-color: rgba(240,180,41,.5); }
+.toggle.on { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 50%, transparent); }
 .toggle.on i { left: 17px; background: var(--accent); }
 
 .inp { display: inline-block; background: var(--raised); border: 1px solid var(--border); border-radius: var(--radius-sm);
   color: var(--text); font-size: 12px; padding: 5px 8px; font-family: var(--mono); min-width: 60px; text-align: right; }
 .inp.wide { min-width: 170px; text-align: left; }
-.inp.err { border-color: rgba(242,85,90,.55); background: var(--err-soft); }
+.inp.err { border-color: color-mix(in srgb, var(--err) 55%, transparent); background: var(--err-soft); }
 .inp.dirty { border-color: var(--dirty); background: var(--dirty-soft); }
 /* The drop-down list of components/select.html, verbatim. */
 .sel { --arrow-inset: 10px; appearance: none; box-sizing: border-box; max-width: 100%; margin: 0;
@@ -137,7 +137,7 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 .chips { display: flex; gap: 5px; flex-wrap: wrap; padding: 10px 0 4px; }
 .selchip { font-size: 11px; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--border);
   background: var(--raised); color: var(--text-muted); font-family: var(--mono); }
-.selchip.on { background: var(--accent-soft); border-color: rgba(240,180,41,.4); color: var(--accent-strong); }
+.selchip.on { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 40%, transparent); color: var(--accent-strong); }
 .hint { font-size: 11.5px; color: var(--text-faint); margin: 4px 0 10px; }
 
 .btn { display: inline-block; padding: 4px 10px; border-radius: var(--radius-sm); border: 1px solid var(--border-strong);
@@ -160,12 +160,12 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 
 /* Standby: the same page, every control inert and dimmed, under a banner
    that says where the settings come from and where to change them. */
-.req { background: var(--warn-soft); border: 1px solid rgba(227,160,8,.35); border-radius: var(--radius-sm);
+.req { background: var(--warn-soft); border: 1px solid color-mix(in srgb, var(--warn) 35%, transparent); border-radius: var(--radius-sm);
   padding: 8px 11px; font-size: 12px; color: var(--warn); margin: 0 0 14px; }
 .req a, .d a { color: var(--info); text-decoration: none; font-weight: 600; }
 .ro { opacity: .6; pointer-events: none; }
 .ro a { pointer-events: auto; }
-.errbar { background: var(--err-soft); border: 1px solid rgba(242,85,90,.45); border-radius: var(--radius-sm);
+.errbar { background: var(--err-soft); border: 1px solid color-mix(in srgb, var(--err) 45%, transparent); border-radius: var(--radius-sm);
   padding: 8px 11px; font-size: 12px; color: var(--err); margin: 0 0 10px; }
 .note { font-size: 11.5px; color: var(--text-faint); margin: 8px 0 0; line-height: 1.5; }
 .note b { color: var(--text-muted); font-weight: 600; }

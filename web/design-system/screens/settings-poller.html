@@ -87,7 +87,7 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
   border: 1px solid var(--border-strong); position: relative; cursor: pointer; flex: none; }
 .toggle i { position: absolute; top: 2px; left: 2px; width: 13px; height: 13px; border-radius: 50%;
   background: var(--text-faint); }
-.toggle.on { background: var(--accent-soft); border-color: rgba(240,180,41,.5); }
+.toggle.on { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 50%, transparent); }
 .toggle.on i { left: 17px; background: var(--accent); }
 
 .inp { background: var(--raised); border: 1px solid var(--border); border-radius: var(--radius-sm);
@@ -106,7 +106,7 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
   background: var(--raised); color: var(--text-muted); cursor: pointer; font-family: var(--mono); }
 .chip.on { background: var(--accent-soft); border-color: rgba(240,180,41,.4); color: var(--accent-strong); }
 .hint { font-size: 11px; color: var(--text-faint); margin-top: 8px; }
-.req { background: var(--warn-soft); border: 1px solid rgba(227,160,8,.35); border-radius: var(--radius-sm);
+.req { background: var(--warn-soft); border: 1px solid color-mix(in srgb, var(--warn) 35%, transparent); border-radius: var(--radius-sm);
   padding: 6px 9px; font-size: 11px; color: var(--warn); margin-top: 8px; }
 
 .spacer { flex: 1; }
