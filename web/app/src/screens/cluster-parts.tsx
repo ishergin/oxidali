@@ -1,7 +1,7 @@
 import { useState } from 'preact/hooks'
 import type { ClusterLamp, ClusterNode, ClusterNodePart, ClusterRecord } from '../api/types'
 import { FieldError } from '../components/notice'
-import { Chip } from '../components/ui'
+import { Chip, type ChipTone } from '../components/ui'
 import { choicesOf } from '../components/options'
 import { Select } from '../components/select'
 import { SureButton } from '../components/sure-button'
@@ -233,18 +233,18 @@ function LampPicker({ ctx, node, rec, shown, onAdd, onClose }: PickerProps) {
   )
 }
 
-const VERDICT_CHIP: Record<Verdict, [string, string]> = {
-  done: ['verdict ok', 'done'],
-  waiting: ['verdict warn', 'waiting'],
-  partial: ['verdict err', 'some failed'],
-  failed: ['verdict err', 'failed'],
-  refused: ['verdict err', 'refused'],
-  unreachable: ['verdict err', 'unreachable'],
-  unknown: ['verdict', 'unknown'],
-  not_applied: ['verdict err', 'not applied'],
-  not_sent: ['verdict warn', 'not sent'],
-  held: ['verdict', 'held back'],
-  restored: ['verdict ok', 'restored'],
+const VERDICT_CHIP: Record<Verdict, readonly [ChipTone, string]> = {
+  done: ['ok', 'done'],
+  waiting: ['warn', 'waiting'],
+  partial: ['err', 'some failed'],
+  failed: ['err', 'failed'],
+  refused: ['err', 'refused'],
+  unreachable: ['err', 'unreachable'],
+  unknown: ['idle', 'unknown'],
+  not_applied: ['err', 'not applied'],
+  not_sent: ['warn', 'not sent'],
+  held: ['idle', 'held back'],
+  restored: ['ok', 'restored'],
 }
 
 function Remedy({ ctx, err }: { ctx: Ctx; err: FieldErr | Outcome }) {
@@ -275,7 +275,7 @@ export function OutcomeLines({ ctx, keyOf, whats }: { ctx: Ctx; keyOf: string; w
       {ctx.busy && progress && (
         <div class="mrow">
           <span class="mout">{progress}</span>
-          <span class="verdict">in progress</span>
+          <Chip cls="run">in progress</Chip>
         </div>
       )}
       {outs.map((o, i) => (
@@ -285,7 +285,7 @@ export function OutcomeLines({ ctx, keyOf, whats }: { ctx: Ctx; keyOf: string; w
             <Remedy ctx={ctx} err={o} />
             {o.word && <span class="word"> {o.word}</span>}
           </span>
-          <span class={VERDICT_CHIP[o.verdict][0]}>{VERDICT_CHIP[o.verdict][1]}</span>
+          <Chip cls={VERDICT_CHIP[o.verdict][0]}>{VERDICT_CHIP[o.verdict][1]}</Chip>
         </div>
       ))}
     </>
@@ -298,7 +298,7 @@ function PendingNote({ ctx, keyOf }: { ctx: Ctx; keyOf: string }) {
   return (
     <div class="mrow">
       <span class="mout">{notes[0]} The edit stays in its row until then.</span>
-      <span class="verdict">unknown</span>
+      <Chip cls="idle">unknown</Chip>
     </div>
   )
 }

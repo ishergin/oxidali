@@ -5,7 +5,7 @@ import type { InputDeviceSummary, KeyRow } from '../api/types'
 import { connection, subscribe } from '../api/ws'
 import { FieldError } from '../components/notice'
 import { Select } from '../components/select'
-import { Card } from '../components/ui'
+import { Badge, Card } from '../components/ui'
 import { ADAPTER, pad2 } from '../format'
 import { RECONCILE_MS, usePoll, useTick } from '../hooks'
 import type { InputFeedPayload } from '../rule-feed'
@@ -288,7 +288,7 @@ export function KeysCard({ leads, wall, lights, locked, changed }: { leads: Led;
         <div class="kdev" key={short}>
           <div class="kh">
             <a href={`#/input-devices/${short}/keys`}>{name}</a>
-            <span class="badge addr">SA {pad2(short)}</span>
+            <Badge cls="addr">SA {pad2(short)}</Badge>
             <span class="spacer" />
             {others.length > 0 && (
               <span class="also">

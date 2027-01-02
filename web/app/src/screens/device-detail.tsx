@@ -201,10 +201,9 @@ function versionPair(attrs: Attributes, section: string, prefix: string): string
 function BankChip({ b }: { b: MemoryBankSummary }) {
   const ranges = b.ranges.map((r) => `${r.start}–${r.start + r.length - 1}`).join(', ')
   return (
-    <span class="bank-chip" title={`bytes ${ranges}`}>
-      Bank {b.bank} <span class="sep">·</span> {b.total_bytes_read} B{' '}
-      <span class="sep">·</span> {ago(b.last_read_ms)}
-    </span>
+    <Badge title={`bytes ${ranges}`}>
+      Bank {b.bank} · {b.total_bytes_read} B · {ago(b.last_read_ms)}
+    </Badge>
   )
 }
 
@@ -1322,7 +1321,7 @@ function BankValueCell({
     return (
       <span class="v plain">
         {r.text}
-        {r.saturated ? <span class="chip warn">saturated</span> : null}
+        {r.saturated ? <Chip cls="warn">saturated</Chip> : null}
         {scale ? <span class="scale">{scale}</span> : null}
       </span>
     )
@@ -1330,16 +1329,16 @@ function BankValueCell({
   if (r.kind === 'not_implemented') {
     return (
       <span class="v rowv">
-        <span class="chip muted">not implemented</span>
+        <Chip cls="muted">not implemented</Chip>
       </span>
     )
   }
   if (r.kind === 'tmask') {
     return (
       <span class="v rowv">
-        <span class={`chip tmask${r.stale ? ' stale' : ''}`}>
+        <Chip cls={r.stale ? 'warn' : 'info'}>
           {r.stale ? 'unavailable > 30 s' : 'temporarily unavailable'}
-        </span>
+        </Chip>
       </span>
     )
   }
@@ -1453,7 +1452,7 @@ function LuminaireDataCard(props: { attributes: Attributes; short: number; reloa
 function LuminaireReadCard({ lum, format, onEdit }: { lum: MemoryLuminaire; format: number; onEdit: () => void }) {
   const action = (
     <span class="btns">
-      <span class="badge">bank 1 · Part 251</span>
+      <Badge>bank 1 · Part 251</Badge>
       {hasEditableLeaf(lum) && <button class="act" onClick={onEdit}>✎ Edit</button>}
     </span>
   )
@@ -1474,7 +1473,7 @@ function NotPart251Card({ format }: { format: number }) {
     </>
   )
   return (
-    <Card title="Luminaire data" span2 action={<span class="badge">bank 1</span>}>
+    <Card title="Luminaire data" span2 action={<Badge>bank 1</Badge>}>
       <AttrRow k="Content format" v={value} />
       <div class="attr">
         <span class="k hint">Bytes above 0x10 are manufacturer-specific (IEC 62386-102 Table 10).</span>
@@ -1500,7 +1499,7 @@ function LuminaireNumberValue({ row, leaf }: { row: LuminaireNumberRowSpec; leaf
   if (leaf.part209_implemented || leaf.value === null) {
     return (
       <span class="v rowv">
-        {leaf.part209_implemented ? <Chip cls="muted">tunable · Part 209</Chip> : <Chip cls="unknown">unknown</Chip>}
+        {leaf.part209_implemented ? <Chip cls="muted">tunable · Part 209</Chip> : <Chip cls="muted">unknown</Chip>}
       </span>
     )
   }
@@ -1553,16 +1552,16 @@ function ConditionRow({ label, cond, now }: { label: string; cond: Condition | u
   const chip =
     flag.kind === 'value' ? (
       flag.text === '1' ? (
-        <span class="chip warn">active</span>
+        <Chip cls="warn">active</Chip>
       ) : (
-        <span class="chip ok">clear</span>
+        <Chip cls="ok">clear</Chip>
       )
     ) : flag.kind === 'not_implemented' ? (
-      <span class="chip muted">not implemented</span>
+      <Chip cls="muted">not implemented</Chip>
     ) : flag.kind === 'tmask' ? (
-      <span class={`chip tmask${flag.stale ? ' stale' : ''}`}>unavailable</span>
+      <Chip cls={flag.stale ? 'warn' : 'info'}>unavailable</Chip>
     ) : (
-      <span class="chip muted">not read</span>
+      <Chip cls="muted">not read</Chip>
     )
   return (
     <div class="cond">
@@ -1579,7 +1578,7 @@ function EnergyCards({ attributes, now }: { attributes: Attributes; now: number 
   const energy = memoryEnergyOf(attributes)
   if (!energy) {
     return (
-      <Card title="Energy & power" span2 action={<span class="badge">banks 202 / 203 / 204</span>}>
+      <Card title="Energy & power" span2 action={<Badge>banks 202 / 203 / 204</Badge>}>
         <div class="empty">No energy readings yet — this gear may not declare device type 51.</div>
       </Card>
     )
@@ -1587,7 +1586,7 @@ function EnergyCards({ attributes, now }: { attributes: Attributes; now: number 
   return (
     <>
       {energy ? (
-        <Card title="Energy & power" span2 action={<span class="badge">banks 202 / 203 / 204</span>}>
+        <Card title="Energy & power" span2 action={<Badge>banks 202 / 203 / 204</Badge>}>
           <EnergyBankRows title="Active" bank={energy.active} energyUnit="Wh" powerUnit="W" now={now} />
           <EnergyBankRows
             title="Apparent"
@@ -1616,7 +1615,7 @@ function DiagnosticsCards({ attributes, now }: { attributes: Attributes; now: nu
   const lum = diag?.luminaire
   if (!gear && !source && !lum) {
     return (
-      <Card title="Diagnostics" span2 action={<span class="badge">banks 205 / 206 / 207</span>}>
+      <Card title="Diagnostics" span2 action={<Badge>banks 205 / 206 / 207</Badge>}>
         <div class="empty">No diagnostics readings yet — this gear may not declare device type 52.</div>
       </Card>
     )
@@ -1624,7 +1623,7 @@ function DiagnosticsCards({ attributes, now }: { attributes: Attributes; now: nu
   return (
     <>
       {gear ? (
-        <Card title="Control gear diagnostics" span2 action={<span class="badge">bank 205</span>}>
+        <Card title="Control gear diagnostics" span2 action={<Badge>bank 205</Badge>}>
           <BankRow label="Operating time" ov={gear.operating_time_s} now={now} format={(s) => `${Math.floor(s / 3600).toLocaleString()} h`} />
           <BankRow label="Starts" ov={gear.start_counter} now={now} format={plain} />
           <BankRow label="Supply voltage" ov={gear.supply_voltage_decivolt} now={now} format={(v) => `${(v / 10).toFixed(1)} V`} />
@@ -1646,7 +1645,7 @@ function DiagnosticsCards({ attributes, now }: { attributes: Attributes; now: nu
       ) : null}
 
       {source ? (
-        <Card title="Light source diagnostics" span2 action={<span class="badge">bank 206</span>}>
+        <Card title="Light source diagnostics" span2 action={<Badge>bank 206</Badge>}>
           <BankRow label="On time" ov={source.on_time_s} now={now} format={(s) => `${Math.floor(s / 3600).toLocaleString()} h`} />
           <BankRow label="Starts" ov={source.start_counter} now={now} format={plain} />
           <BankRow label="Output voltage" ov={source.voltage_decivolt} now={now} format={(v) => `${(v / 10).toFixed(1)} V`} />
@@ -1665,7 +1664,7 @@ function DiagnosticsCards({ attributes, now }: { attributes: Attributes; now: nu
       ) : null}
 
       {lum ? (
-        <Card title="Luminaire maintenance data" span2 action={<span class="badge">bank 207</span>}>
+        <Card title="Luminaire maintenance data" span2 action={<Badge>bank 207</Badge>}>
           <BankRow label="Rated median useful life" ov={lum.rated_life_kilohours} now={now} format={(k) => `${(k * 1000).toLocaleString()} h`} />
           <BankRow label="Reference gear temperature" ov={lum.reference_temperature_offset60} now={now} format={temperature} />
           <BankRow label="Rated median useful starts" ov={lum.rated_starts_hundreds} now={now} format={(h) => (h * 100).toLocaleString()} />

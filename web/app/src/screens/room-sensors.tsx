@@ -6,7 +6,7 @@ import { FieldError } from '../components/notice'
 import { Num, NumberText } from '../components/number-text'
 import { RemoveRow } from '../components/remove-row'
 import { Select } from '../components/select'
-import { Card } from '../components/ui'
+import { Badge, Card } from '../components/ui'
 import { ADAPTER, pad2 } from '../format'
 import { RECONCILE_MS, usePoll } from '../hooks'
 import { Field } from './key-fields'
@@ -146,7 +146,7 @@ function SensorLine({ sensor, beside, heard, wall, remove }: Line) {
     <div class="sline">
       <span class="swho">
         <span class="sname">{sensor.source === 'dali' ? <a href={`#/input-devices/${sensor.short_address}`}>{name}</a> : name}</span>
-        <span class="badge addr">{sensorBadge(sensor)}</span>
+        <Badge cls="addr">{sensorBadge(sensor)}</Badge>
         <span class={told.warn ? 'lost' : 'how'}>{told.text}</span>
       </span>
       <RemoveRow label={`Take ${name} out of the room`} remove={remove} />

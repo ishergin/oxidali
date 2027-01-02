@@ -120,20 +120,19 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 .mono { font-family: var(--mono); font-size: 12px; }
 .raw { font-family: var(--mono); font-size: 10px; color: var(--text-faint); margin-left: 6px; }
 
-.chip { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; padding: 2px 8px; border-radius: 999px; }
-.chip .dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.chip { display: inline-flex; align-items: center; gap: 6px; padding: 2px 9px; border-radius: 999px;
+  font-size: 11px; font-weight: 500; border: 1px solid transparent; white-space: nowrap; }
+.chip .dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex-shrink: 0; }
 .chip.ok { color: var(--ok); background: var(--ok-soft); }
 .chip.warn { color: var(--warn); background: var(--warn-soft); }
 .chip.muted { color: var(--text-faint); background: var(--raised); }
-.chip.tmask { color: var(--info); background: var(--info-soft); }
+.chip.info, .chip.run { color: var(--info); background: var(--info-soft); }
 /* A TMASK held past DiiA 252 §9.2.4's 30 s stops being "settling" and starts
    being evidence of a fault, so it earns the warn hue rather than the info one.
    Amber is NOT available here: it is reserved for lamp state and levels. */
-.chip.tmask.stale { color: var(--warn); background: var(--warn-soft); }
 /* A Part 251 value outside its OWN field's range of validity — the gear saying
    "unknown", which differs from a location never read (that row is absent).
    Muted, not warn: an unprogrammed asset field is ordinary, not a fault. */
-.chip.unknown { color: var(--text-faint); background: var(--raised); }
 
 .cond { display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 10px;
   padding: 5px 14px; border-top: 1px solid var(--border); }
@@ -239,14 +238,14 @@ input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: c
       <div class="attr"><span class="k">Last accessible memory bank</span><span class="v plain">1<span class="unit"></span></span><span class="src readback"><span class="dot"></span>readback · 0 s</span></div>
       <div class="attr wide"><span class="k">OEM GTIN</span><span class="v">96908197035263<span class="hex">0x582332A8FCFF</span></span><span class="src readback"><span class="dot"></span>readback · 0 s</span></div>
       <div class="attr wide"><span class="k">OEM serial number</span><span class="v">17942340919319566000<span class="hex">0xF9000000E6FF9B00</span></span><span class="src readback"><span class="dot"></span>readback · 0 s</span></div>
-      <div class="attr wide"><span class="k">Bank 1 lock byte</span><span class="v rowv">0x06 <span class="chip warn">locked</span></span><span class="src readback"><span class="dot"></span>readback · 0 s</span></div>
+      <div class="attr wide"><span class="k">Bank 1 lock byte</span><span class="v rowv">0x06 <span class="chip warn"><span class="dot"></span>locked</span></span><span class="src readback"><span class="dot"></span>readback · 0 s</span></div>
       <!-- Memory bank 0 above 0x1A — DiiA(SW)098bp §7.2.7. NOT in IEC 62386-102:2014,
            whose Table 9 calls [0x1B,0x7F] "Reserved - not implemented": a gear that
            answers nothing here is conforming, and the row is simply absent.
            Table 5's rows 0-8 are illegible in the repository's copy of 098bp, so a
            configuration in that range is rendered as a bare number with no name —
            inventing a label would be worse than admitting the source is missing. -->
-      <div class="attr wide"><span class="k">Bus unit configuration</span><span class="v rowv">2 <span class="chip muted">unnamed row</span></span><span class="src readback"><span class="dot"></span>readback · 0 s</span></div>
+      <div class="attr wide"><span class="k">Bus unit configuration</span><span class="v rowv">2 <span class="chip muted"><span class="dot"></span>unnamed row</span></span><span class="src readback"><span class="dot"></span>readback · 0 s</span></div>
       <!-- 0x1C is one byte: bit x is Part 15x (bit 0 = Part 150, bit 4 = Part 154), and
            the firmware sends the part numbers. A byte with any of bits 5-7 set is outside
            the range Table 4 gives it and claims no part: the value is a warn chip
@@ -284,10 +283,10 @@ input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: c
       <!-- MASK-1 at 0x21/0x22 is not "temporarily unavailable" — Part 251 has no
            TMASK at all. It means Part 209 is implemented, i.e. the luminaire is
            tunable and a single CCT is not a meaningful answer. -->
-      <div class="attr wide"><span class="k">CCT</span><span class="v rowv"><span class="chip muted">tunable · Part 209</span></span><span class="src readback"><span class="dot"></span>readback · 0 s</span></div>
+      <div class="attr wide"><span class="k">CCT</span><span class="v rowv"><span class="chip muted"><span class="dot"></span>tunable · Part 209</span></span><span class="src readback"><span class="dot"></span>readback · 0 s</span></div>
       <div class="attr wide"><span class="k">Light distribution type</span><span class="v rowv">Type II</span><span class="src readback"><span class="dot"></span>readback · 0 s</span></div>
       <!-- Week 0 is the standard's "unknown" encoding, not week zero. -->
-      <div class="attr wide"><span class="k">Manufactured (week)</span><span class="v rowv">— <span class="chip unknown">unknown</span></span><span class="src readback"><span class="dot"></span>readback · 0 s</span></div>
+      <div class="attr wide"><span class="k">Manufactured (week)</span><span class="v rowv">— <span class="chip muted"><span class="dot"></span>unknown</span></span><span class="src readback"><span class="dot"></span>readback · 0 s</span></div>
     </div>
   </div>
 
@@ -439,9 +438,9 @@ input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: c
       <div class="attr"><span class="k">Active energy</span><span class="v plain">112 345<span class="scale">x10^0 Wh</span></span><span class="src readback"><span class="dot"></span>readback · 3 m</span></div>
       <div class="attr"><span class="k">Active power</span><span class="v plain">18 500<span class="scale">x10^-3 W</span></span><span class="src readback"><span class="dot"></span>readback · 12 s</span></div>
       <div class="attr"><span class="k">Apparent energy</span><span class="v plain">117 962<span class="scale">x10^0 VAh</span></span><span class="src readback"><span class="dot"></span>readback · 3 m</span></div>
-      <div class="attr wide"><span class="k">Apparent power</span><span class="v rowv"><span class="chip tmask">temporarily unavailable</span></span><span class="src readback"><span class="dot"></span>readback · 12 s</span></div>
-      <div class="attr wide"><span class="k">Apparent power</span><span class="v rowv"><span class="chip tmask stale">unavailable &gt; 30 s</span></span><span class="src readback"><span class="dot"></span>readback · 44 s</span></div>
-      <div class="attr wide"><span class="k">Load-side energy</span><span class="v rowv"><span class="chip muted">not implemented</span></span><span class="src stale">never read</span></div>
+      <div class="attr wide"><span class="k">Apparent power</span><span class="v rowv"><span class="chip info"><span class="dot"></span>temporarily unavailable</span></span><span class="src readback"><span class="dot"></span>readback · 12 s</span></div>
+      <div class="attr wide"><span class="k">Apparent power</span><span class="v rowv"><span class="chip warn"><span class="dot"></span>unavailable &gt; 30 s</span></span><span class="src readback"><span class="dot"></span>readback · 44 s</span></div>
+      <div class="attr wide"><span class="k">Load-side energy</span><span class="v rowv"><span class="chip muted"><span class="dot"></span>not implemented</span></span><span class="src stale">never read</span></div>
       <div class="attr"><span class="k">Load-side power</span><span class="v plain">0<span class="scale">x10^-3 W</span></span><span class="src readback"><span class="dot"></span>readback · 12 s</span></div>
     </div>
 
@@ -490,7 +489,7 @@ input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: c
       <div class="cond"><span class="k">Overall failure</span><span class="chip ok"><span class="dot"></span>clear</span><span class="n">0</span></div>
       <div class="cond"><span class="k">Undervoltage</span><span class="chip ok"><span class="dot"></span>clear</span><span class="n">2</span></div>
       <div class="cond"><span class="k">Overvoltage</span><span class="chip ok"><span class="dot"></span>clear</span><span class="n">0</span></div>
-      <div class="cond"><span class="k">Output power limitation</span><span class="chip muted">not implemented</span><span class="n">—</span></div>
+      <div class="cond"><span class="k">Output power limitation</span><span class="chip muted"><span class="dot"></span>not implemented</span><span class="n">—</span></div>
       <div class="cond"><span class="k">Thermal derating</span><span class="chip warn"><span class="dot"></span>active</span><span class="n">7</span></div>
       <div class="cond"><span class="k">Thermal shutdown</span><span class="chip ok"><span class="dot"></span>clear</span><span class="n">0</span></div>
     </div>
@@ -517,7 +516,7 @@ input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: c
     <div class="card" style="grid-column: span 2;">
       <header><h3>Luminaire maintenance data</h3><span class="badge">bank 207</span></header>
       <div class="attr"><span class="k">Rated median useful life</span><span class="v plain">50 000 h<span class="unit"></span></span><span class="src readback"><span class="dot"></span>readback · 1 h</span></div>
-      <div class="attr wide"><span class="k">Reference gear temperature</span><span class="v rowv"><span class="chip muted">unknown</span></span><span class="src readback"><span class="dot"></span>readback · 1 h</span></div>
+      <div class="attr wide"><span class="k">Reference gear temperature</span><span class="v rowv"><span class="chip muted"><span class="dot"></span>unknown</span></span><span class="src readback"><span class="dot"></span>readback · 1 h</span></div>
       <div class="attr"><span class="k">Rated median useful starts</span><span class="v plain">500 000<span class="unit"></span></span><span class="src readback"><span class="dot"></span>readback · 1 h</span></div>
     </div>
   </div>

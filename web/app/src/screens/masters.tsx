@@ -3,6 +3,7 @@ import { useState } from 'preact/hooks'
 import { api } from '../api/client'
 import type { MasterRow, MasterSwitch } from '../api/types'
 import { Loaded } from '../components/loaded'
+import { Badge } from '../components/ui'
 import { usePoll } from '../hooks'
 import { nav } from '../router'
 import { mutateBusy } from '../toast'
@@ -22,7 +23,7 @@ function StepChip({ row, pause, last, lights }: { row: MasterRow; pause: number;
     <li>
       <span class="step">
         <span>
-          {href ? <a href={href}>{name}</a> : <b>{name}</b>} {row.target.scope !== 'room' && <span class="badge">{placeBadge(row.target)}</span>}
+          {href ? <a href={href}>{name}</a> : <b>{name}</b>} {row.target.scope !== 'room' && <Badge>{placeBadge(row.target)}</Badge>}
         </span>
         <span class={`rowhint${row.missing ? ' lost' : ''}`}>{row.missing ? 'not there any more' : says}</span>
       </span>

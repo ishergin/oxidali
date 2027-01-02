@@ -67,11 +67,11 @@ button { cursor: pointer; }
 .spacer { flex: 1; }
 .badge { display: inline-flex; align-items: center; padding: 2px 7px; border-radius: var(--radius-sm); border: 1px solid var(--border); background: var(--raised); font-family: var(--mono); font-size: 11px; color: var(--text-muted); white-space: nowrap; }
 .badge.addr { color: var(--text); }
-.chip { display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 999px; font-size: 11px; border: 1px solid var(--border); color: var(--text-muted); white-space: nowrap; }
+.chip { display: inline-flex; align-items: center; gap: 6px; padding: 2px 9px; border-radius: 999px;
+  font-size: 11px; font-weight: 500; border: 1px solid transparent; white-space: nowrap; }
+.chip .dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex-shrink: 0; }
+.chip.ok { color: var(--ok); background: var(--ok-soft); }
 .chip::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
-.chip.ok { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 40%, transparent); background: var(--ok-soft); }
-.chip.idle { color: var(--text-faint); }
-.chip.warn { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 40%, transparent); background: var(--warn-soft); }
 .btn { display: inline-flex; align-items: center; padding: 6px 12px; border-radius: var(--radius-sm); border: 1px solid var(--border-strong); background: var(--raised); color: var(--text); font: 500 12px/1.45 var(--font); white-space: nowrap; text-decoration: none; }
 .btn { flex: none; }
 .btn:hover { background: var(--overlay); } .btn:disabled { opacity: .45; cursor: default; }
@@ -129,7 +129,7 @@ button { cursor: pointer; }
      The order is the order of questions a person has: who does the work, was a
      press lost, is the line at fault. Plain traffic comes last. -->
 <nav class="crumbs" aria-label="Path"><a href="#">Input devices</a> / SA 05</nav>
-<div class="head"><h1>Hall, by the door</h1><span class="badge addr">SA 05</span><span class="badge">DB4B</span><span class="badge">4 instances</span><span class="chip ok">present</span><span class="spacer"></span><button class="btn">⌕ Scan</button><button class="btn">Set up events</button><button class="btn">⚲ Identify</button></div>
+<div class="head"><h1>Hall, by the door</h1><span class="badge addr">SA 05</span><span class="badge">DB4B</span><span class="badge">4 instances</span><span class="chip ok"><span class="dot"></span>present</span><span class="spacer"></span><button class="btn">⌕ Scan</button><button class="btn">Set up events</button><button class="btn">⚲ Identify</button></div>
 <div class="ptabs"><a class="ptab" href="#keys">Keys</a><a class="ptab" href="#settings">Settings</a><a class="ptab" href="#statistics" aria-current="page">Statistics</a><a class="ptab" href="#advanced">Advanced</a></div>
 <div class="ptabline"></div>
 <div class="cols">
@@ -180,7 +180,7 @@ button { cursor: pointer; }
      is not called a dead press: the controller may have done its work, or only the
      rest of it was dropped. -->
 <nav class="crumbs" aria-label="Path"><a href="#">Input devices</a> / SA 05</nav>
-<div class="head"><h1>Hall, by the door</h1><span class="badge addr">SA 05</span><span class="badge">DB4B</span><span class="badge">4 instances</span><span class="chip ok">present</span><span class="spacer"></span><button class="btn">⌕ Scan</button><button class="btn">Set up events</button><button class="btn">⚲ Identify</button></div>
+<div class="head"><h1>Hall, by the door</h1><span class="badge addr">SA 05</span><span class="badge">DB4B</span><span class="badge">4 instances</span><span class="chip ok"><span class="dot"></span>present</span><span class="spacer"></span><button class="btn">⌕ Scan</button><button class="btn">Set up events</button><button class="btn">⚲ Identify</button></div>
 <div class="ptabs"><a class="ptab" href="#keys">Keys</a><a class="ptab" href="#settings">Settings</a><a class="ptab" href="#statistics" aria-current="page">Statistics</a><a class="ptab" href="#advanced">Advanced</a></div>
 <div class="ptabline"></div>
 <div class="cols">

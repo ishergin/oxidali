@@ -5,7 +5,7 @@ import { Loaded } from '../components/loaded'
 import { Select } from '../components/select'
 import { SureButton } from '../components/sure-button'
 import { Switch } from '../components/switch'
-import { EditableName, LampLevel, LampState, useConfirmTap } from '../components/ui'
+import { Badge, Chip, EditableName, LampLevel, LampState, useConfirmTap } from '../components/ui'
 import { ADAPTER, pad2 } from '../format'
 import { useLive } from '../hooks'
 import { clusterStatus } from '../cluster-feed'
@@ -159,9 +159,9 @@ function LampRow({
             </button>
           </span>
         ) : sa != null ? (
-          <span class="chip bind">SA {pad2(sa)}</span>
+          <Badge cls="addr">SA {pad2(sa)}</Badge>
         ) : (
-          <span class="chip unbound">unbound</span>
+          <Chip cls="muted">unbound</Chip>
         )}
       </td>
       <td>

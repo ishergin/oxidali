@@ -4,22 +4,22 @@ import { Loaded } from '../components/loaded'
 import { Notice } from '../components/notice'
 import { NumberText } from '../components/number-text'
 import { Switch } from '../components/switch'
-import { Card, FieldRow } from '../components/ui'
+import { Card, Chip, FieldRow, type ChipTone } from '../components/ui'
 import { hex6 } from '../format'
 import { SHORT_ADDRESSES, typedOptional } from '../typed'
 import { SettingsActions, useFieldSettings } from './field-settings'
 
-const SET_BY: Record<BusUnitSetter, { chip: string; text: string }> = {
-  wire: { chip: 'chip info', text: 'set by the wire' },
-  operator: { chip: 'chip muted', text: 'set by an operator' },
-  redundancy: { chip: 'chip muted', text: 'set by redundancy' },
-  controller: { chip: 'chip muted', text: 'set by this controller' },
+const SET_BY: Record<BusUnitSetter, { tone: ChipTone; text: string }> = {
+  wire: { tone: 'info', text: 'set by the wire' },
+  operator: { tone: 'muted', text: 'set by an operator' },
+  redundancy: { tone: 'muted', text: 'set by redundancy' },
+  controller: { tone: 'muted', text: 'set by this controller' },
 }
 
 function SetBy({ by }: { by: BusUnitSetter | null }) {
   if (by === null) return null
-  const { chip, text } = SET_BY[by] ?? { chip: 'chip muted', text: `set by ${by}` }
-  return <span class={chip}>{text}</span>
+  const { tone, text } = SET_BY[by] ?? { tone: 'muted', text: `set by ${by}` }
+  return <Chip cls={tone}>{text}</Chip>
 }
 
 export function SettingsDali() {

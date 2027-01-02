@@ -17,7 +17,7 @@ import type {
   TargetStateRequest,
 } from '../api/types'
 import { statusOnly, useClusterStatus } from '../cluster-feed'
-import { BlindLevel, Card, Chip, useConfirmTap } from '../components/ui'
+import { BlindLevel, Card, Chip, useConfirmTap, type ChipTone } from '../components/ui'
 import type { WsEvent } from '../api/ws'
 import { Chips } from '../components/chips'
 import { notYetText } from '../components/loaded-view'
@@ -551,16 +551,16 @@ interface NumberErr {
 
 interface Relayed {
   text: string
-  verdict: 'ok' | 'warn' | 'err' | 'plain'
+  tone: ChipTone
   chip: string
 }
 
 function relayedOf(node: number, label: string, op: Operation): Relayed {
   const r = op.result
-  if (r?.outcome === 'applied') return { text: `${label}: sent to node ${node}, its home. The row appears when node ${node} announces it.`, verdict: 'ok', chip: 'applied' }
+  if (r?.outcome === 'applied') return { text: `${label}: sent to node ${node}, its home. The row appears when node ${node} announces it.`, tone: 'ok', chip: 'applied' }
   if (r?.outcome === 'refused' || r?.outcome === 'unreachable' || r?.outcome === 'not_applied')
-    return { text: relayWords(node, op), verdict: 'err', chip: r.outcome.replace('_', ' ') }
-  return { text: `${label}: ${unknownText(node)} The row appears when node ${node} announces it.`, verdict: 'plain', chip: 'unknown' }
+    return { text: relayWords(node, op), tone: 'err', chip: r.outcome.replace('_', ' ') }
+  return { text: `${label}: ${unknownText(node)} The row appears when node ${node} announces it.`, tone: 'idle', chip: 'unknown' }
 }
 
 function useCreate(ctx: Ctx, onClose: () => void) {
@@ -579,7 +579,7 @@ function useCreate(ctx: Ctx, onClose: () => void) {
       const relay = relayOf(answer)
       const label = recordLabel(kind, read.number ?? 0)
       if (relay) {
-        setRelayed({ text: `${label}: sent to node ${read.home}; waiting for its answer.`, verdict: 'plain', chip: 'in progress' })
+        setRelayed({ text: `${label}: sent to node ${read.home}; waiting for its answer.`, tone: 'run', chip: 'in progress' })
         const nonce = (answer as { nonce?: number }).nonce
         if (nonce !== undefined && read.number !== null) ctx.expect(read.number, nonce)
         setRelayed(relayedOf(read.home, label, await awaitOperation({ ...relay, status: 'accepted' })))
@@ -614,7 +614,7 @@ function NewRecord({ ctx, onClose }: { ctx: Ctx; onClose: () => void }) {
       {c.relayed && (
         <div class="newrec">
           <span class="mout">{c.relayed.text}</span>
-          <span class={c.relayed.verdict === 'plain' ? 'verdict' : `verdict ${c.relayed.verdict}`}>{c.relayed.chip}</span>
+          <Chip cls={c.relayed.tone}>{c.relayed.chip}</Chip>
         </div>
       )}
     </>

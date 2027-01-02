@@ -80,9 +80,11 @@ button { cursor: pointer; }
 .badge { display: inline-flex; align-items: center; padding: 2px 7px; border-radius: var(--radius-sm); border: 1px solid var(--border); background: var(--raised); font-family: var(--mono); font-size: 11px; color: var(--text-muted); white-space: nowrap; }
 .badge.addr { color: var(--text); }
 button.badge:hover { color: var(--text); border-color: var(--border-strong); }
-.chip { display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 999px; font-size: 11px; border: 1px solid var(--border); color: var(--text-muted); white-space: nowrap; }
+.chip { display: inline-flex; align-items: center; gap: 6px; padding: 2px 9px; border-radius: 999px;
+  font-size: 11px; font-weight: 500; border: 1px solid transparent; white-space: nowrap; }
+.chip .dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex-shrink: 0; }
+.chip.ok { color: var(--ok); background: var(--ok-soft); }
 .chip::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
-.chip.ok { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 40%, transparent); background: var(--ok-soft); }
 .btn { display: inline-flex; align-items: center; padding: 6px 12px; border-radius: var(--radius-sm); border: 1px solid var(--border-strong); background: var(--raised); color: var(--text); font: 500 12px/1.45 var(--font); white-space: nowrap; text-decoration: none; }
 .btn { flex: none; }
 .btn:hover { background: var(--overlay); } .btn:disabled { opacity: .45; cursor: default; }
@@ -246,7 +248,7 @@ th, td { padding-left: 8px; padding-right: 8px; } td .narrow { display: block; m
 <body>
 <div class="page">
 <nav class="crumbs" aria-label="Path"><a href="#">Input devices</a> / SA 05</nav>
-    <div class="head"><h1>зал, у двери</h1><span class="badge addr">SA 05</span><span class="badge">DB4B</span><span class="chip ok">present</span><span class="spacer"></span><button class="btn">⌕ Scan</button><button class="btn">Set up events</button><button class="btn">⚲ Identify</button><button class="btn ghost danger">Forget</button>
+    <div class="head"><h1>зал, у двери</h1><span class="badge addr">SA 05</span><span class="badge">DB4B</span><span class="chip ok"><span class="dot"></span>present</span><span class="spacer"></span><button class="btn">⌕ Scan</button><button class="btn">Set up events</button><button class="btn">⚲ Identify</button><button class="btn ghost danger">Forget</button>
 </div>
     
     <div class="ptabs"><a class="ptab" href="#keys" aria-current="page">Keys</a><a class="ptab" href="#keys">Settings</a><a class="ptab" href="#keys">Statistics</a><a class="ptab" href="#keys">Advanced</a></div>
@@ -299,7 +301,7 @@ th, td { padding-left: 8px; padding-right: 8px; } td .narrow { display: block; m
   <div class="state-label"><span>The same keys without the controller</span><span class="ln"></span></div>
   <!-- The mode is a second view of the same plate, not a second list: a line that changes says what it stands in for, and a key that goes dead is marked while the controller is still alive -->
 <nav class="crumbs" aria-label="Path"><a href="#">Input devices</a> / SA 05</nav>
-    <div class="head"><h1>зал, у двери</h1><span class="badge addr">SA 05</span><span class="badge">DB4B</span><span class="chip ok">present</span><span class="spacer"></span><button class="btn">⌕ Scan</button><button class="btn">Set up events</button><button class="btn">⚲ Identify</button><button class="btn ghost danger">Forget</button>
+    <div class="head"><h1>зал, у двери</h1><span class="badge addr">SA 05</span><span class="badge">DB4B</span><span class="chip ok"><span class="dot"></span>present</span><span class="spacer"></span><button class="btn">⌕ Scan</button><button class="btn">Set up events</button><button class="btn">⚲ Identify</button><button class="btn ghost danger">Forget</button>
 </div>
     
     <div class="ptabs"><a class="ptab" href="#keys" aria-current="page">Keys</a><a class="ptab" href="#keys">Settings</a><a class="ptab" href="#keys">Statistics</a><a class="ptab" href="#keys">Advanced</a></div>
@@ -460,7 +462,7 @@ th, td { padding-left: 8px; padding-right: 8px; } td .narrow { display: block; m
        «Turn into a rule». Such a button sends no events, so none of them would
        run. The actions the controller holds wait for another mode. -->
 <nav class="crumbs" aria-label="Path"><a href="#">Input devices</a> / SA 05</nav>
-    <div class="head"><h1>зал, у двери</h1><span class="badge addr">SA 05</span><span class="badge">DB4B</span><span class="chip ok">present</span><span class="spacer"></span><button class="btn">⌕ Scan</button><button class="btn">Set up events</button><button class="btn">⚲ Identify</button><button class="btn ghost danger">Forget</button>
+    <div class="head"><h1>зал, у двери</h1><span class="badge addr">SA 05</span><span class="badge">DB4B</span><span class="chip ok"><span class="dot"></span>present</span><span class="spacer"></span><button class="btn">⌕ Scan</button><button class="btn">Set up events</button><button class="btn">⚲ Identify</button><button class="btn ghost danger">Forget</button>
 </div>
     
     <div class="ptabs"><a class="ptab" href="#keys" aria-current="page">Keys</a><a class="ptab" href="#keys">Settings</a><a class="ptab" href="#keys">Statistics</a><a class="ptab" href="#keys">Advanced</a></div>
@@ -714,7 +716,7 @@ th, td { padding-left: 8px; padding-right: 8px; } td .narrow { display: block; m
        The rooms come first in the list, and a layout made for one asks for the room; a
        group is there for a house without rooms. -->
 <nav class="crumbs" aria-label="Path"><a href="#">Input devices</a> / SA 14</nav>
-    <div class="head"><h1>— unnamed</h1><span class="badge addr">SA 14</span><span class="badge">DB4B</span><span class="chip ok">present</span><span class="spacer"></span><button class="btn">⌕ Scan</button><button class="btn">Set up events</button><button class="btn">⚲ Identify</button><button class="btn ghost danger">Forget</button>
+    <div class="head"><h1>— unnamed</h1><span class="badge addr">SA 14</span><span class="badge">DB4B</span><span class="chip ok"><span class="dot"></span>present</span><span class="spacer"></span><button class="btn">⌕ Scan</button><button class="btn">Set up events</button><button class="btn">⚲ Identify</button><button class="btn ghost danger">Forget</button>
 </div>
     
     <div class="ptabs"><a class="ptab" href="#keys" aria-current="page">Keys</a><a class="ptab" href="#keys">Settings</a><a class="ptab" href="#keys">Statistics</a><a class="ptab" href="#keys">Advanced</a></div>
@@ -772,7 +774,7 @@ th, td { padding-left: 8px; padding-right: 8px; } td .narrow { display: block; m
        push of its own has the second line. The limits of the temperature are
        the controller's: the button alone steps as far as each lamp goes -->
 <nav class="crumbs" aria-label="Path"><a href="#">Input devices</a> / SA 09</nav>
-    <div class="head"><h1>кухня</h1><span class="badge addr">SA 09</span><span class="badge">DB4B</span><span class="chip ok">present</span><span class="spacer"></span><button class="btn">⌕ Scan</button><button class="btn">Set up events</button><button class="btn">⚲ Identify</button><button class="btn ghost danger">Forget</button>
+    <div class="head"><h1>кухня</h1><span class="badge addr">SA 09</span><span class="badge">DB4B</span><span class="chip ok"><span class="dot"></span>present</span><span class="spacer"></span><button class="btn">⌕ Scan</button><button class="btn">Set up events</button><button class="btn">⚲ Identify</button><button class="btn ghost danger">Forget</button>
 </div>
     
     <div class="ptabs"><a class="ptab" href="#keys" aria-current="page">Keys</a><a class="ptab" href="#keys">Settings</a><a class="ptab" href="#keys">Statistics</a><a class="ptab" href="#keys">Advanced</a></div>
@@ -813,7 +815,7 @@ th, td { padding-left: 8px; padding-right: 8px; } td .narrow { display: block; m
   <div class="state-label"><span>A third-party button</span><span class="ln"></span></div>
   <!-- The same actions and no second view: such a button only sends events -->
 <nav class="crumbs" aria-label="Path"><a href="#">Input devices</a> / SA 00</nav>
-    <div class="head"><h1>панель-прихожая</h1><span class="badge addr">SA 00</span><span class="badge">8 buttons</span><span class="chip ok">present</span><span class="spacer"></span><button class="btn">⌕ Scan</button><button class="btn">Set up events</button><button class="btn">⚲ Identify</button><button class="btn ghost danger">Forget</button>
+    <div class="head"><h1>панель-прихожая</h1><span class="badge addr">SA 00</span><span class="badge">8 buttons</span><span class="chip ok"><span class="dot"></span>present</span><span class="spacer"></span><button class="btn">⌕ Scan</button><button class="btn">Set up events</button><button class="btn">⚲ Identify</button><button class="btn ghost danger">Forget</button>
 </div>
     
     <div class="ptabs"><a class="ptab" href="#keys" aria-current="page">Keys</a><a class="ptab" href="#keys">Advanced</a></div>

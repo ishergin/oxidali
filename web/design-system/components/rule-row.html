@@ -77,13 +77,15 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 .rrow .t { font-size:11px; color:var(--text-faint); }
 .rrow .meta { font-size:11px; color:var(--text-faint); font-variant-numeric:tabular-nums; }
 .rrow .meta .why { font-family:var(--mono); font-size:10.5px; color:var(--text-muted); }
-.out { font-size:10.5px; padding:1px 7px; border-radius:999px; border:1px solid var(--border-strong); flex:none; }
-.out.ok { color:var(--ok); border-color:color-mix(in srgb, var(--ok) 45%, transparent); }
-.out.partial { color:var(--warn); border-color:color-mix(in srgb, var(--warn) 45%, transparent); }
-.out.failed { color:var(--err); border-color:color-mix(in srgb, var(--err) 45%, transparent); }
+.chip { display: inline-flex; align-items: center; gap: 6px; padding: 2px 9px; border-radius: 999px;
+  font-size: 11px; font-weight: 500; border: 1px solid transparent; white-space: nowrap; }
+.chip .dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex-shrink: 0; }
+.chip.ok { color: var(--ok); background: var(--ok-soft); }
+.chip.warn { color: var(--warn); background: var(--warn-soft); }
+.chip.err { color: var(--err); background: var(--err-soft); }
 /* Refused: the engine declined to run the rule (chain depth, a condition it
-   could not evaluate) and attempted nothing, so the pill is hollow. */
-.out.refused { color:var(--err); border-style:dashed; border-color:color-mix(in srgb, var(--err) 45%, transparent); }
+   could not evaluate) and attempted nothing, so the chip is hollow. */
+.chip.refused { color: var(--err); border: 1px dashed color-mix(in srgb, var(--err) 45%, transparent); }
 p.note { color:var(--text-muted); font-size:12px; max-width:64ch; }
 </style>
 </head>
@@ -94,26 +96,26 @@ p.note { color:var(--text-muted); font-size:12px; max-width:64ch; }
     <div class="rrow on"><button class="switch on" role="switch" aria-checked="true" aria-label="Rule коридор: вкл/выкл"><span class="knob"></span></button>
       <span class="rbody"><span class="n" title="Edit &quot;коридор: вкл/выкл&quot;">коридор: вкл/выкл</span><span class="t">1 trigger · 1 action</span>
         <span class="meta">128× · 42 ms · <span>12:04:31.042</span></span></span>
-      <span class="out ok">ok</span></div>
+      <span class="chip ok"><span class="dot"></span>ok</span></div>
     <div class="rrow"><button class="switch on" role="switch" aria-checked="true" aria-label="Rule вечерняя сцена"><span class="knob"></span></button>
       <span class="rbody"><span class="n" title="Edit &quot;вечерняя сцена&quot;">вечерняя сцена</span><span class="t">1 trigger · 3 actions</span>
         <span class="meta">17× · 210 ms · <span>19:30:00.004</span> · <span class="why">action_failed</span></span></span>
-      <span class="out partial">partial</span></div>
+      <span class="chip warn"><span class="dot"></span>partial</span></div>
     <div class="rrow"><button class="switch on" role="switch" aria-checked="true" aria-label="Rule отчёт в брокер"><span class="knob"></span></button>
       <span class="rbody"><span class="n" title="Edit &quot;отчёт в брокер&quot;">отчёт в брокер</span><span class="t">1 trigger · 1 action</span>
         <span class="meta">3× · 8 ms · <span>11:58:02.310</span> · <span class="why">action_failed</span></span></span>
-      <span class="out failed">failed</span></div>
+      <span class="chip err"><span class="dot"></span>failed</span></div>
     <div class="rrow"><button class="switch on" role="switch" aria-checked="true" aria-label="Rule ночь: вход"><span class="knob"></span></button>
       <span class="rbody"><span class="n" title="Edit &quot;ночь: вход&quot;">ночь: вход</span><span class="t">2 triggers · 1 condition · 1 action</span>
         <span class="meta">1× · 0 ms · <span title="time since boot: the controller had not synced its clock (SNTP) when this was recorded">+2:14:07.550</span> · <span class="why">condition_unevaluable</span></span></span>
-      <span class="out refused">refused</span></div>
+      <span class="chip refused"><span class="dot"></span>refused</span></div>
     <div class="rrow"><button class="switch on" role="switch" aria-checked="true" aria-label="Rule лестница: автовыключение"><span class="knob"></span></button>
       <span class="rbody"><span class="n" title="Edit &quot;лестница: автовыключение&quot;">лестница: автовыключение</span><span class="t">1 trigger · 1 action</span>
         <span class="meta">not fired since boot</span></span></div>
     <div class="rrow"><button class="switch" role="switch" aria-checked="false" aria-label="Rule зимний режим"><span class="knob"></span></button>
       <span class="rbody"><span class="n dis" title="Edit &quot;зимний режим&quot;">зимний режим</span><span class="t">1 trigger · 2 actions</span>
         <span class="meta">4× · 36 ms · <span>07:00:00.012</span></span></span>
-      <span class="out ok">ok</span></div>
+      <span class="chip ok"><span class="dot"></span>ok</span></div>
   </div>
   <p class="note">The runtime line is the rule's own record since the controller booted: how
   many times it fired, the latency of the last firing and when it fired. A time with a leading

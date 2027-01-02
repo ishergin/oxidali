@@ -5,7 +5,7 @@ import type { MasterNight, MasterRow, MasterSwitch, MasterTarget } from '../api/
 import { Crumbs } from '../components/crumbs'
 import { Loaded } from '../components/loaded'
 import { FieldError, Notice } from '../components/notice'
-import { Card, CONFIRM_WITH_TEXT_MS, useConfirmTap } from '../components/ui'
+import { Badge, Card, CONFIRM_WITH_TEXT_MS, useConfirmTap } from '../components/ui'
 import { Num } from '../components/number-text'
 import type { Option } from '../components/options'
 import { RemoveRow } from '../components/remove-row'
@@ -71,7 +71,7 @@ function PlaceName({ row, lights }: { row: MasterRow; lights: Lights }) {
   const [name, href] = [placeName(target, lights.names), placeHref(target)]
   return (
     <>
-      {href ? <a href={href}>{name}</a> : name} <span class="badge">{placeBadge(target)}</span>
+      {href ? <a href={href}>{name}</a> : name} <Badge>{placeBadge(target)}</Badge>
       {row.missing && <span class="rowhint lost">not there any more</span>}
     </>
   )

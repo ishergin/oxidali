@@ -70,12 +70,16 @@ button { cursor: pointer; }
 .button-firmware h2 { font-size: 15px; font-weight: 600; margin: 0 0 10px; }
 .badge { display: inline-flex; align-items: center; padding: 2px 7px; border-radius: var(--radius-sm); border: 1px solid var(--border); background: var(--raised); font-family: var(--mono); font-size: 11px; color: var(--text-muted); white-space: nowrap; }
 .badge.addr { color: var(--text); }
-.chip { display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 999px; font-size: 11px; border: 1px solid var(--border); color: var(--text-muted); white-space: nowrap; }
+.chip { display: inline-flex; align-items: center; gap: 6px; padding: 2px 9px; border-radius: 999px;
+  font-size: 11px; font-weight: 500; border: 1px solid transparent; white-space: nowrap; }
+.chip .dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex-shrink: 0; }
+.chip.ok { color: var(--ok); background: var(--ok-soft); }
+.chip.warn { color: var(--warn); background: var(--warn-soft); }
+.chip.err { color: var(--err); background: var(--err-soft); }
+.chip.info, .chip.run { color: var(--info); background: var(--info-soft); }
+.chip.idle, .chip.stood-down { color: var(--text-muted); background: var(--raised); border-color: var(--border); }
+.chip.spin .dot, .chip.run .dot { animation: pulse 1.2s ease-in-out infinite; }
 .chip::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
-.chip.ok { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 40%, transparent); background: var(--ok-soft); }
-.chip.warn { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 40%, transparent); background: var(--warn-soft); }
-.chip.err { color: var(--err); border-color: color-mix(in srgb, var(--err) 40%, transparent); background: var(--err-soft); }
-.chip.run { color: var(--info); border-color: color-mix(in srgb, var(--info) 40%, transparent); background: var(--info-soft); }
 .btn { display: inline-flex; align-items: center; padding: 6px 12px; border-radius: var(--radius-sm); border: 1px solid var(--border-strong); background: var(--raised); color: var(--text); font: 500 12px/1.45 var(--font); white-space: nowrap; text-decoration: none; }
 .btn { flex: none; }
 .btn:hover { background: var(--overlay); } .btn:disabled { opacity: .45; cursor: default; }
@@ -103,6 +107,7 @@ td { padding: 8px 14px; border-bottom: 1px solid var(--border-soft); height: 40p
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 .state-label { display: flex; align-items: center; gap: 10px; margin: 30px 0 12px; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--text-faint); }
 .state-label .ln { flex: 1; height: 1px; background: var(--border); }
+@keyframes pulse { 50% { opacity: .25; } }
 </style>
 </head>
 <body>
@@ -112,12 +117,12 @@ td { padding: 8px 14px; border-bottom: 1px solid var(--border-soft); height: 40p
 <button class="btn primary">Update 3 buttons</button>
 </span></div>
 <div class="wrap"><table><thead><tr><th></th><th>Name</th><th>SA</th><th>Version</th><th class="st">State</th></tr>
-</thead><tbody><tr><td><label class="ck"><input type="checkbox" id="fw05" checked="" aria-label="зал, у двери" value="on"></label></td><td><label for="fw05">зал, у двери</label><span class="narrow"><span class="chip">1.1 available</span></span></td><td><span class="badge addr">SA 05</span></td><td class="mono">1.0</td><td class="st"><span class="chip">1.1 available</span></td></tr>
-<tr><td><label class="ck"><input type="checkbox" id="fw06" checked="" aria-label="зал, у окна" value="on"></label></td><td><label for="fw06">зал, у окна</label><span class="narrow"><span class="chip">1.1 available</span></span></td><td><span class="badge addr">SA 06</span></td><td class="mono">1.0</td><td class="st"><span class="chip">1.1 available</span></td></tr>
-<tr><td><label class="ck"><input type="checkbox" id="fw09" checked="" aria-label="кухня" value="on"></label></td><td><label for="fw09">кухня</label><span class="narrow"><span class="chip">1.1 available</span></span></td><td><span class="badge addr">SA 09</span></td><td class="mono">1.0</td><td class="st"><span class="chip">1.1 available</span></td></tr>
-<tr><td><label class="ck"><input type="checkbox" id="fw14" aria-label="спальня" value="on"></label></td><td><label for="fw14">спальня</label><span class="narrow"><span class="chip warn">1.1 is older</span></span></td><td><span class="badge addr">SA 14</span></td><td class="mono">1.2</td><td class="st"><span class="chip warn">1.1 is older</span></td></tr>
-<tr><td><label class="ck"><input type="checkbox" id="fw11" disabled="" aria-label="гараж" value="on"></label></td><td><label for="fw11">гараж</label><span class="narrow"><span class="chip warn">not answering</span></span></td><td><span class="badge addr">SA 11</span></td><td class="mono">1.0</td><td class="st"><span class="chip warn">not answering</span></td></tr>
-<tr><td><label class="ck"><input type="checkbox" id="fw12" disabled="" aria-label="лестница" value="on"></label></td><td><label for="fw12">лестница</label><span class="narrow"><span class="chip ok">up to date</span></span></td><td><span class="badge addr">SA 12</span></td><td class="mono">1.1</td><td class="st"><span class="chip ok">up to date</span></td></tr>
+</thead><tbody><tr><td><label class="ck"><input type="checkbox" id="fw05" checked="" aria-label="зал, у двери" value="on"></label></td><td><label for="fw05">зал, у двери</label><span class="narrow"><span class="chip idle"><span class="dot"></span>1.1 available</span></span></td><td><span class="badge addr">SA 05</span></td><td class="mono">1.0</td><td class="st"><span class="chip idle"><span class="dot"></span>1.1 available</span></td></tr>
+<tr><td><label class="ck"><input type="checkbox" id="fw06" checked="" aria-label="зал, у окна" value="on"></label></td><td><label for="fw06">зал, у окна</label><span class="narrow"><span class="chip idle"><span class="dot"></span>1.1 available</span></span></td><td><span class="badge addr">SA 06</span></td><td class="mono">1.0</td><td class="st"><span class="chip idle"><span class="dot"></span>1.1 available</span></td></tr>
+<tr><td><label class="ck"><input type="checkbox" id="fw09" checked="" aria-label="кухня" value="on"></label></td><td><label for="fw09">кухня</label><span class="narrow"><span class="chip idle"><span class="dot"></span>1.1 available</span></span></td><td><span class="badge addr">SA 09</span></td><td class="mono">1.0</td><td class="st"><span class="chip idle"><span class="dot"></span>1.1 available</span></td></tr>
+<tr><td><label class="ck"><input type="checkbox" id="fw14" aria-label="спальня" value="on"></label></td><td><label for="fw14">спальня</label><span class="narrow"><span class="chip warn"><span class="dot"></span>1.1 is older</span></span></td><td><span class="badge addr">SA 14</span></td><td class="mono">1.2</td><td class="st"><span class="chip warn"><span class="dot"></span>1.1 is older</span></td></tr>
+<tr><td><label class="ck"><input type="checkbox" id="fw11" disabled="" aria-label="гараж" value="on"></label></td><td><label for="fw11">гараж</label><span class="narrow"><span class="chip warn"><span class="dot"></span>not answering</span></span></td><td><span class="badge addr">SA 11</span></td><td class="mono">1.0</td><td class="st"><span class="chip warn"><span class="dot"></span>not answering</span></td></tr>
+<tr><td><label class="ck"><input type="checkbox" id="fw12" disabled="" aria-label="лестница" value="on"></label></td><td><label for="fw12">лестница</label><span class="narrow"><span class="chip ok"><span class="dot"></span>up to date</span></span></td><td><span class="badge addr">SA 12</span></td><td class="mono">1.1</td><td class="st"><span class="chip ok"><span class="dot"></span>up to date</span></td></tr>
 </tbody></table></div>
 </div>
 
@@ -126,7 +131,7 @@ td { padding: 8px 14px; border-bottom: 1px solid var(--border-soft); height: 40p
 <div class="card"><div class="bfw-head"><span class="k">No file yet<span class="rowhint">Choose the update file made with the firmware.</span></span><span class="v"><button class="btn ghost">Choose file…</button>
 </span></div>
 <div class="wrap"><table><thead><tr><th></th><th>Name</th><th>SA</th><th>Version</th><th class="st">State</th></tr>
-</thead><tbody><tr><td><label class="ck"><input type="checkbox" id="fw05n" disabled="" aria-label="зал, у двери" value="on"></label></td><td><label for="fw05n">зал, у двери</label><span class="narrow"><span class="chip">no file</span></span></td><td><span class="badge addr">SA 05</span></td><td class="mono">1.0</td><td class="st"><span class="chip">no file</span></td></tr>
+</thead><tbody><tr><td><label class="ck"><input type="checkbox" id="fw05n" disabled="" aria-label="зал, у двери" value="on"></label></td><td><label for="fw05n">зал, у двери</label><span class="narrow"><span class="chip idle"><span class="dot"></span>no file</span></span></td><td><span class="badge addr">SA 05</span></td><td class="mono">1.0</td><td class="st"><span class="chip idle"><span class="dot"></span>no file</span></td></tr>
 </tbody></table></div>
 </div>
 
@@ -136,11 +141,11 @@ td { padding: 8px 14px; border-bottom: 1px solid var(--border-soft); height: 40p
 </span></div>
 <div class="prog"><i style="width:44%"></i></div>
 <div class="wrap"><table><thead><tr><th>Name</th><th>SA</th><th>Version</th><th class="st">State</th></tr>
-</thead><tbody><tr><td><label for="fw05">зал, у двери</label><span class="narrow"><span class="chip run">receiving</span></span></td><td><span class="badge addr">SA 05</span></td><td class="mono">1.0</td><td class="st"><span class="chip run">receiving</span></td></tr>
-<tr><td><label for="fw06">зал, у окна</label><span class="narrow"><span class="chip run">receiving</span></span></td><td><span class="badge addr">SA 06</span></td><td class="mono">1.0</td><td class="st"><span class="chip run">receiving</span></td></tr>
-<tr><td><label for="fw09">кухня</label><span class="narrow"><span class="chip run">receiving</span></span></td><td><span class="badge addr">SA 09</span></td><td class="mono">1.0</td><td class="st"><span class="chip run">receiving</span></td></tr>
-<tr><td><label for="fw11">гараж</label><span class="narrow"><span class="chip warn">not answering</span></span></td><td><span class="badge addr">SA 11</span></td><td class="mono">1.0</td><td class="st"><span class="chip warn">not answering</span></td></tr>
-<tr><td><label for="fw12">лестница</label><span class="narrow"><span class="chip ok">up to date</span></span></td><td><span class="badge addr">SA 12</span></td><td class="mono">1.1</td><td class="st"><span class="chip ok">up to date</span></td></tr>
+</thead><tbody><tr><td><label for="fw05">зал, у двери</label><span class="narrow"><span class="chip run"><span class="dot"></span>receiving</span></span></td><td><span class="badge addr">SA 05</span></td><td class="mono">1.0</td><td class="st"><span class="chip run"><span class="dot"></span>receiving</span></td></tr>
+<tr><td><label for="fw06">зал, у окна</label><span class="narrow"><span class="chip run"><span class="dot"></span>receiving</span></span></td><td><span class="badge addr">SA 06</span></td><td class="mono">1.0</td><td class="st"><span class="chip run"><span class="dot"></span>receiving</span></td></tr>
+<tr><td><label for="fw09">кухня</label><span class="narrow"><span class="chip run"><span class="dot"></span>receiving</span></span></td><td><span class="badge addr">SA 09</span></td><td class="mono">1.0</td><td class="st"><span class="chip run"><span class="dot"></span>receiving</span></td></tr>
+<tr><td><label for="fw11">гараж</label><span class="narrow"><span class="chip warn"><span class="dot"></span>not answering</span></span></td><td><span class="badge addr">SA 11</span></td><td class="mono">1.0</td><td class="st"><span class="chip warn"><span class="dot"></span>not answering</span></td></tr>
+<tr><td><label for="fw12">лестница</label><span class="narrow"><span class="chip ok"><span class="dot"></span>up to date</span></span></td><td><span class="badge addr">SA 12</span></td><td class="mono">1.1</td><td class="st"><span class="chip ok"><span class="dot"></span>up to date</span></td></tr>
 </tbody></table></div>
 </div>
 
@@ -150,8 +155,8 @@ td { padding: 8px 14px; border-bottom: 1px solid var(--border-soft); height: 40p
 </span></div>
 <div class="prog"><i style="width:100%"></i></div>
 <div class="wrap"><table><thead><tr><th>Name</th><th>SA</th><th>Version</th><th class="st">State</th></tr>
-</thead><tbody><tr><td>зал, у двери<span class="narrow"><span class="chip warn">trying 1.1</span></span></td><td><span class="badge addr">SA 05</span></td><td class="mono">1.1</td><td class="st"><span class="chip warn">trying 1.1</span></td></tr>
-<tr><td>гараж<span class="narrow"><span class="chip warn">not answering</span></span></td><td><span class="badge addr">SA 11</span></td><td class="mono">1.0</td><td class="st"><span class="chip warn">not answering</span></td></tr>
+</thead><tbody><tr><td>зал, у двери<span class="narrow"><span class="chip warn"><span class="dot"></span>trying 1.1</span></span></td><td><span class="badge addr">SA 05</span></td><td class="mono">1.1</td><td class="st"><span class="chip warn"><span class="dot"></span>trying 1.1</span></td></tr>
+<tr><td>гараж<span class="narrow"><span class="chip warn"><span class="dot"></span>not answering</span></span></td><td><span class="badge addr">SA 11</span></td><td class="mono">1.0</td><td class="st"><span class="chip warn"><span class="dot"></span>not answering</span></td></tr>
 </tbody></table></div>
 </div>
 
@@ -159,11 +164,11 @@ td { padding: 8px 14px; border-bottom: 1px solid var(--border-soft); height: 40p
 <h2>DB4B buttons</h2>
 <div class="card"><div class="bfw-head"><span class="k">1.1 is being tried<span class="rowhint">A button that has trouble with it goes back to its old version by itself within 30 min.</span></span><span class="v"></span></div>
 <div class="wrap"><table><thead><tr><th>Name</th><th>SA</th><th>Version</th><th class="st">State</th></tr>
-</thead><tbody><tr><td><label for="fw05">зал, у двери</label><span class="narrow"><span class="chip warn">trying 1.1</span></span></td><td><span class="badge addr">SA 05</span></td><td class="mono">1.1</td><td class="st"><span class="chip warn">trying 1.1</span></td></tr>
-<tr><td><label for="fw06">зал, у окна</label><span class="narrow"><span class="chip warn">trying 1.1</span></span></td><td><span class="badge addr">SA 06</span></td><td class="mono">1.1</td><td class="st"><span class="chip warn">trying 1.1</span></td></tr>
-<tr><td><label for="fw09">кухня</label><span class="narrow"><span class="chip warn">trying 1.1</span></span></td><td><span class="badge addr">SA 09</span></td><td class="mono">1.1</td><td class="st"><span class="chip warn">trying 1.1</span></td></tr>
-<tr><td><label for="fw11">гараж</label><span class="narrow"><span class="chip warn">not answering</span></span></td><td><span class="badge addr">SA 11</span></td><td class="mono">1.0</td><td class="st"><span class="chip warn">not answering</span></td></tr>
-<tr><td><label for="fw12">лестница</label><span class="narrow"><span class="chip ok">up to date</span></span></td><td><span class="badge addr">SA 12</span></td><td class="mono">1.1</td><td class="st"><span class="chip ok">up to date</span></td></tr>
+</thead><tbody><tr><td><label for="fw05">зал, у двери</label><span class="narrow"><span class="chip warn"><span class="dot"></span>trying 1.1</span></span></td><td><span class="badge addr">SA 05</span></td><td class="mono">1.1</td><td class="st"><span class="chip warn"><span class="dot"></span>trying 1.1</span></td></tr>
+<tr><td><label for="fw06">зал, у окна</label><span class="narrow"><span class="chip warn"><span class="dot"></span>trying 1.1</span></span></td><td><span class="badge addr">SA 06</span></td><td class="mono">1.1</td><td class="st"><span class="chip warn"><span class="dot"></span>trying 1.1</span></td></tr>
+<tr><td><label for="fw09">кухня</label><span class="narrow"><span class="chip warn"><span class="dot"></span>trying 1.1</span></span></td><td><span class="badge addr">SA 09</span></td><td class="mono">1.1</td><td class="st"><span class="chip warn"><span class="dot"></span>trying 1.1</span></td></tr>
+<tr><td><label for="fw11">гараж</label><span class="narrow"><span class="chip warn"><span class="dot"></span>not answering</span></span></td><td><span class="badge addr">SA 11</span></td><td class="mono">1.0</td><td class="st"><span class="chip warn"><span class="dot"></span>not answering</span></td></tr>
+<tr><td><label for="fw12">лестница</label><span class="narrow"><span class="chip ok"><span class="dot"></span>up to date</span></span></td><td><span class="badge addr">SA 12</span></td><td class="mono">1.1</td><td class="st"><span class="chip ok"><span class="dot"></span>up to date</span></td></tr>
 </tbody></table></div>
 </div>
 
@@ -173,11 +178,11 @@ td { padding: 8px 14px; border-bottom: 1px solid var(--border-soft); height: 40p
 <button class="btn">Try кухня again</button>
 </span></div>
 <div class="wrap"><table><thead><tr><th>Name</th><th>SA</th><th>Version</th><th class="st">State</th></tr>
-</thead><tbody><tr><td><label for="fw05">зал, у двери</label><span class="narrow"><span class="chip ok">updated</span></span></td><td><span class="badge addr">SA 05</span></td><td class="mono">1.1</td><td class="st"><span class="chip ok">updated</span></td></tr>
-<tr><td><label for="fw06">зал, у окна</label><span class="narrow"><span class="chip ok">updated</span></span></td><td><span class="badge addr">SA 06</span></td><td class="mono">1.1</td><td class="st"><span class="chip ok">updated</span></td></tr>
-<tr><td><label for="fw09">кухня</label><span class="narrow"><span class="chip err">went back to 1.0</span></span></td><td><span class="badge addr">SA 09</span></td><td class="mono">1.0</td><td class="st"><span class="chip err">went back to 1.0</span></td></tr>
-<tr><td><label for="fw11">гараж</label><span class="narrow"><span class="chip warn">not answering</span></span></td><td><span class="badge addr">SA 11</span></td><td class="mono">1.0</td><td class="st"><span class="chip warn">not answering</span></td></tr>
-<tr><td><label for="fw12">лестница</label><span class="narrow"><span class="chip ok">up to date</span></span></td><td><span class="badge addr">SA 12</span></td><td class="mono">1.1</td><td class="st"><span class="chip ok">up to date</span></td></tr>
+</thead><tbody><tr><td><label for="fw05">зал, у двери</label><span class="narrow"><span class="chip ok"><span class="dot"></span>updated</span></span></td><td><span class="badge addr">SA 05</span></td><td class="mono">1.1</td><td class="st"><span class="chip ok"><span class="dot"></span>updated</span></td></tr>
+<tr><td><label for="fw06">зал, у окна</label><span class="narrow"><span class="chip ok"><span class="dot"></span>updated</span></span></td><td><span class="badge addr">SA 06</span></td><td class="mono">1.1</td><td class="st"><span class="chip ok"><span class="dot"></span>updated</span></td></tr>
+<tr><td><label for="fw09">кухня</label><span class="narrow"><span class="chip err"><span class="dot"></span>went back to 1.0</span></span></td><td><span class="badge addr">SA 09</span></td><td class="mono">1.0</td><td class="st"><span class="chip err"><span class="dot"></span>went back to 1.0</span></td></tr>
+<tr><td><label for="fw11">гараж</label><span class="narrow"><span class="chip warn"><span class="dot"></span>not answering</span></span></td><td><span class="badge addr">SA 11</span></td><td class="mono">1.0</td><td class="st"><span class="chip warn"><span class="dot"></span>not answering</span></td></tr>
+<tr><td><label for="fw12">лестница</label><span class="narrow"><span class="chip ok"><span class="dot"></span>up to date</span></span></td><td><span class="badge addr">SA 12</span></td><td class="mono">1.1</td><td class="st"><span class="chip ok"><span class="dot"></span>up to date</span></td></tr>
 </tbody></table></div>
 </div>
 
@@ -187,8 +192,8 @@ td { padding: 8px 14px; border-bottom: 1px solid var(--border-soft); height: 40p
 <button class="btn">Try 2 buttons again</button>
 </span></div>
 <div class="wrap"><table><thead><tr><th>Name</th><th>SA</th><th>Version</th><th class="st">State</th></tr>
-</thead><tbody><tr><td>зал, у двери<span class="narrow"><span class="chip warn">interrupted</span></span></td><td><span class="badge addr">SA 05</span></td><td class="mono">1.0</td><td class="st"><span class="chip warn">interrupted</span></td></tr>
-<tr><td>зал, у окна<span class="narrow"><span class="chip warn">interrupted</span></span></td><td><span class="badge addr">SA 06</span></td><td class="mono">1.0</td><td class="st"><span class="chip warn">interrupted</span></td></tr>
+</thead><tbody><tr><td>зал, у двери<span class="narrow"><span class="chip warn"><span class="dot"></span>interrupted</span></span></td><td><span class="badge addr">SA 05</span></td><td class="mono">1.0</td><td class="st"><span class="chip warn"><span class="dot"></span>interrupted</span></td></tr>
+<tr><td>зал, у окна<span class="narrow"><span class="chip warn"><span class="dot"></span>interrupted</span></span></td><td><span class="badge addr">SA 06</span></td><td class="mono">1.0</td><td class="st"><span class="chip warn"><span class="dot"></span>interrupted</span></td></tr>
 </tbody></table></div>
 </div>
 
@@ -197,8 +202,8 @@ td { padding: 8px 14px; border-bottom: 1px solid var(--border-soft); height: 40p
 <div class="card"><div class="bfw-head"><span class="k">Update to 1.1 interrupted<span class="rowhint">This controller could not finish it. The buttons stay on the firmware they had. The controller has no file. Choose it again.</span></span><span class="v"><button class="btn ghost">All buttons</button>
 </span></div>
 <div class="wrap"><table><thead><tr><th>Name</th><th>SA</th><th>Version</th><th class="st">State</th></tr>
-</thead><tbody><tr><td>зал, у двери<span class="narrow"><span class="chip warn">interrupted</span></span></td><td><span class="badge addr">SA 05</span></td><td class="mono">1.0</td><td class="st"><span class="chip warn">interrupted</span></td></tr>
-<tr><td>зал, у окна<span class="narrow"><span class="chip warn">interrupted</span></span></td><td><span class="badge addr">SA 06</span></td><td class="mono">1.0</td><td class="st"><span class="chip warn">interrupted</span></td></tr>
+</thead><tbody><tr><td>зал, у двери<span class="narrow"><span class="chip warn"><span class="dot"></span>interrupted</span></span></td><td><span class="badge addr">SA 05</span></td><td class="mono">1.0</td><td class="st"><span class="chip warn"><span class="dot"></span>interrupted</span></td></tr>
+<tr><td>зал, у окна<span class="narrow"><span class="chip warn"><span class="dot"></span>interrupted</span></span></td><td><span class="badge addr">SA 06</span></td><td class="mono">1.0</td><td class="st"><span class="chip warn"><span class="dot"></span>interrupted</span></td></tr>
 </tbody></table></div>
 </div>
 
@@ -208,8 +213,8 @@ td { padding: 8px 14px; border-bottom: 1px solid var(--border-soft); height: 40p
 <button class="btn">Try гараж again</button>
 </span></div>
 <div class="wrap"><table><thead><tr><th>Name</th><th>SA</th><th>Version</th><th class="st">State</th></tr>
-</thead><tbody><tr><td>зал, у двери<span class="narrow"><span class="chip warn">1.1 not confirmed</span></span></td><td><span class="badge addr">SA 05</span></td><td class="mono">1.1</td><td class="st"><span class="chip warn">1.1 not confirmed</span></td></tr>
-<tr><td>гараж<span class="narrow"><span class="chip warn">interrupted</span></span></td><td><span class="badge addr">SA 11</span></td><td class="mono">1.0</td><td class="st"><span class="chip warn">interrupted</span></td></tr>
+</thead><tbody><tr><td>зал, у двери<span class="narrow"><span class="chip warn"><span class="dot"></span>1.1 not confirmed</span></span></td><td><span class="badge addr">SA 05</span></td><td class="mono">1.1</td><td class="st"><span class="chip warn"><span class="dot"></span>1.1 not confirmed</span></td></tr>
+<tr><td>гараж<span class="narrow"><span class="chip warn"><span class="dot"></span>interrupted</span></span></td><td><span class="badge addr">SA 11</span></td><td class="mono">1.0</td><td class="st"><span class="chip warn"><span class="dot"></span>interrupted</span></td></tr>
 </tbody></table></div>
 </div>
 
@@ -219,10 +224,10 @@ td { padding: 8px 14px; border-bottom: 1px solid var(--border-soft); height: 40p
 <button class="btn">Try зал, у окна again</button>
 </span></div>
 <div class="wrap"><table><thead><tr><th>Name</th><th>SA</th><th>Version</th><th class="st">State</th></tr>
-</thead><tbody><tr><td>зал, у двери<span class="narrow"><span class="chip ok">updated</span></span></td><td><span class="badge addr">SA 05</span></td><td class="mono">1.1</td><td class="st"><span class="chip ok">updated</span></td></tr>
-<tr><td>зал, у окна<span class="narrow"><span class="chip err">did not start 1.1</span></span></td><td><span class="badge addr">SA 06</span></td><td class="mono">1.0</td><td class="st"><span class="chip err">did not start 1.1</span></td></tr>
-<tr><td>кухня<span class="narrow"><span class="chip warn">another button here</span></span></td><td><span class="badge addr">SA 09</span></td><td class="mono">1.0</td><td class="st"><span class="chip warn">another button here</span></td></tr>
-<tr><td>лестница<span class="narrow"><span class="chip ok">already on 1.1</span></span></td><td><span class="badge addr">SA 12</span></td><td class="mono">1.1</td><td class="st"><span class="chip ok">already on 1.1</span></td></tr>
+</thead><tbody><tr><td>зал, у двери<span class="narrow"><span class="chip ok"><span class="dot"></span>updated</span></span></td><td><span class="badge addr">SA 05</span></td><td class="mono">1.1</td><td class="st"><span class="chip ok"><span class="dot"></span>updated</span></td></tr>
+<tr><td>зал, у окна<span class="narrow"><span class="chip err"><span class="dot"></span>did not start 1.1</span></span></td><td><span class="badge addr">SA 06</span></td><td class="mono">1.0</td><td class="st"><span class="chip err"><span class="dot"></span>did not start 1.1</span></td></tr>
+<tr><td>кухня<span class="narrow"><span class="chip warn"><span class="dot"></span>another button here</span></span></td><td><span class="badge addr">SA 09</span></td><td class="mono">1.0</td><td class="st"><span class="chip warn"><span class="dot"></span>another button here</span></td></tr>
+<tr><td>лестница<span class="narrow"><span class="chip ok"><span class="dot"></span>already on 1.1</span></span></td><td><span class="badge addr">SA 12</span></td><td class="mono">1.1</td><td class="st"><span class="chip ok"><span class="dot"></span>already on 1.1</span></td></tr>
 </tbody></table></div>
 </div>
 

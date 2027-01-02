@@ -116,8 +116,9 @@ input.num::placeholder, input.txt::placeholder { color: var(--text-faint); }
 /* Who set a bus-unit variable last, beside its value: the wire is the notable case. */
 .chip { display: inline-flex; align-items: center; gap: 6px; padding: 2px 9px; border-radius: 999px;
   font-size: 11px; font-weight: 500; border: 1px solid transparent; white-space: nowrap; }
+.chip .dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex-shrink: 0; }
 .chip.muted { color: var(--text-faint); background: var(--raised); }
-.chip.info { color: var(--info); background: var(--info-soft); }
+.chip.info, .chip.run { color: var(--info); background: var(--info-soft); }
 .mono { font-family: var(--mono); font-size: 12px; }
 .btn.ghost { border-color: var(--border); color: var(--text-muted); background: transparent; }
 </style>
@@ -315,28 +316,28 @@ input.num::placeholder, input.txt::placeholder { color: var(--text-faint); }
         <label>Device short address</label>
         <p class="hint">Our own control-device address (0–63, empty = none). Without one, only broadcast ENABLE/DISABLE reaches us. It may not be the redundancy peer's.</p>
       </div>
-      <div class="fc"><span class="chip info">set by the wire</span><input class="num wide" value="5" placeholder="—"></div>
+      <div class="fc"><span class="chip info"><span class="dot"></span>set by the wire</span><input class="num wide" value="5" placeholder="—"></div>
     </div>
     <div class="fieldrow">
       <div class="fl">
         <label>Power cycle notification</label>
         <p class="hint">103 §9.12.2: after each boot, announce this controller with POWER NOTIFICATION. Off by default; another controller's ENABLE turns it on too.</p>
       </div>
-      <div class="fc"><span class="chip muted">set by an operator</span><button class="switch on" role="switch" aria-checked="true" aria-label="Power cycle notification"><span class="knob"></span></button></div>
+      <div class="fc"><span class="chip muted"><span class="dot"></span>set by an operator</span><button class="switch on" role="switch" aria-checked="true" aria-label="Power cycle notification"><span class="knob"></span></button></div>
     </div>
     <div class="fieldrow">
       <div class="fl">
         <label>Random address</label>
         <p class="hint">Drawn when another controller sends RANDOMISE; its address search finds this controller by it.</p>
       </div>
-      <div class="fc"><span class="chip info">set by the wire</span><span class="mono">0x4A21C7</span></div>
+      <div class="fc"><span class="chip info"><span class="dot"></span>set by the wire</span><span class="mono">0x4A21C7</span></div>
     </div>
     <div class="fieldrow">
       <div class="fl">
         <label>Device groups</label>
         <p class="hint">The control-device groups this controller is in (0–31). Another controller adds it to them; the one its DB4B buttons ask it joins itself.</p>
       </div>
-      <div class="fc"><span class="chip muted">set by this controller</span><span class="mono">3, 31</span></div>
+      <div class="fc"><span class="chip muted"><span class="dot"></span>set by this controller</span><span class="mono">3, 31</span></div>
     </div>
     <div class="fieldrow">
       <div class="fl">
@@ -355,7 +356,7 @@ input.num::placeholder, input.txt::placeholder { color: var(--text-faint); }
         <label>Active</label>
         <p class="hint">103 §9.9.1 applicationActive: off = this controller puts no forward frame on the wire — the standard's standby state. Another controller's ENABLE/DISABLE pair flips it too.</p>
       </div>
-      <div class="fc"><span class="chip muted">set by redundancy</span><button class="switch" role="switch" aria-checked="false" aria-label="Active"><span class="knob"></span></button></div>
+      <div class="fc"><span class="chip muted"><span class="dot"></span>set by redundancy</span><button class="switch" role="switch" aria-checked="false" aria-label="Active"><span class="knob"></span></button></div>
     </div>
   </div>
   <div class="card">
@@ -365,7 +366,7 @@ input.num::placeholder, input.txt::placeholder { color: var(--text-faint); }
         <label>Active</label>
         <p class="hint">103 §9.9.1 applicationActive: off = this controller puts no forward frame on the wire — the standard's standby state. Another controller's ENABLE/DISABLE pair flips it too.</p>
       </div>
-      <div class="fc"><span class="chip info">set by the wire</span><button class="switch" role="switch" aria-checked="false" aria-label="Active"><span class="knob"></span></button></div>
+      <div class="fc"><span class="chip info"><span class="dot"></span>set by the wire</span><button class="switch" role="switch" aria-checked="false" aria-label="Active"><span class="knob"></span></button></div>
     </div>
   </div>
   <p class="warnbar">

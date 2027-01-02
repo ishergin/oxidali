@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import { api, ApiError, isRulesParseError } from '../api/client'
 import type {
   RuleJson,
+  RuleOutcome,
   RuleRuntime,
   RulesDocument,
   RulesDocumentJson,
@@ -13,7 +14,7 @@ import { connection, subscribe, type WsChannel, type WsEvent } from '../api/ws'
 import { SaveActions } from '../components/save-bar'
 import { Switch } from '../components/switch'
 import { Tabs } from '../components/tabs'
-import { Card } from '../components/ui'
+import { Card, Chip, type ChipTone } from '../components/ui'
 import { ADAPTER, deviceClock, isRuleSetConflict, timestamp, UNANCHORED_CLOCK_HINT } from '../format'
 import { freshSource, settle } from '../fresh-source'
 import { usePoll } from '../hooks'
@@ -146,6 +147,8 @@ function ruleSummary(r: RuleJson): string {
   if (r.hold_hcl) parts.push('holds HCL')
   return parts.join(' · ')
 }
+
+const OUTCOME_TONE: Record<RuleOutcome, ChipTone> = { ok: 'ok', partial: 'warn', failed: 'err', refused: 'refused' }
 
 const PARTIAL_REASONS: Record<number, string> = {
   1: 'partial — condition',
@@ -854,7 +857,7 @@ function RulesPanel({
               <RuntimeLine runtime={r.runtime} />
             </span>
             {r.runtime.last_outcome !== null && (
-              <span class={`out ${r.runtime.last_outcome}`}>{r.runtime.last_outcome}</span>
+              <Chip cls={OUTCOME_TONE[r.runtime.last_outcome]}>{r.runtime.last_outcome}</Chip>
             )}
           </div>
         ))
@@ -987,7 +990,7 @@ function FeedOutcome({ row, onPrefill }: { row: FeedRow; onPrefill: (row: FeedRo
           <span class="rule">
             <span class="none">source unattributable</span>
           </span>
-          <span class="mk amb">ambiguous</span>
+          <Chip cls="warn">ambiguous</Chip>
         </>
       )
     case 'pending':
@@ -1000,10 +1003,10 @@ function FeedOutcome({ row, onPrefill }: { row: FeedRow; onPrefill: (row: FeedRo
       return (
         <>
           <span class="rule">«{row.rule}»</span>
-          <span class={`mk ${row.partial ? 'amb' : 'ok'}`}>
+          <Chip cls={row.partial ? 'warn' : 'ok'}>
             {row.partial ? PARTIAL_REASONS[row.partial] ?? 'partial' : 'ok'}
-          </span>
-          {row.ms !== null && row.ms !== undefined && <span class="mk mk-ms">{row.ms} ms</span>}
+          </Chip>
+          {row.ms !== null && row.ms !== undefined && <span class="ms">{row.ms} ms</span>}
           {row.cause && <Cause cause={row.cause} />}
         </>
       )
@@ -1013,7 +1016,7 @@ function FeedOutcome({ row, onPrefill }: { row: FeedRow; onPrefill: (row: FeedRo
           <span class="rule">
             <span class="none">no rule fired</span>
           </span>
-          <button class="mkbtn" onClick={() => onPrefill(row)}>
+          <button class="btn sm" onClick={() => onPrefill(row)}>
             create a rule for this
           </button>
         </>

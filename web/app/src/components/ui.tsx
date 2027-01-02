@@ -41,6 +41,8 @@ export function OpStatus({ op }: { op: OpOutcome }) {
   return <Chip {...opStatusChip(op)}>{opStatusLabel(op)}</Chip>
 }
 
+export type ChipTone = 'ok' | 'warn' | 'err' | 'info' | 'run' | 'idle' | 'muted' | 'refused'
+
 export function Chip({
   cls,
   spin,
@@ -62,12 +64,18 @@ export function Chip({
 
 export function Badge({
   cls,
+  title,
   children,
 }: {
   cls?: string
+  title?: string
   children: ComponentChildren
 }) {
-  return <span class={`badge${cls ? ` ${cls}` : ''}`}>{children}</span>
+  return (
+    <span class={`badge${cls ? ` ${cls}` : ''}`} title={title}>
+      {children}
+    </span>
+  )
 }
 
 interface CardProps {

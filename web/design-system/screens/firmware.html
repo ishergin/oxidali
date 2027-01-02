@@ -126,10 +126,12 @@ input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: c
 /* The buttons' panel in brief; all its states are on the card "Firmware — DB4B buttons". */
 .badge { display: inline-flex; padding: 2px 7px; border-radius: var(--radius-sm); border: 1px solid var(--border);
   background: var(--raised); font-family: var(--mono); font-size: 11px; color: var(--text); white-space: nowrap; }
-.chip { display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 999px; font-size: 11px;
-  border: 1px solid var(--border); color: var(--text-muted); white-space: nowrap; }
+.chip { display: inline-flex; align-items: center; gap: 6px; padding: 2px 9px; border-radius: 999px;
+  font-size: 11px; font-weight: 500; border: 1px solid transparent; white-space: nowrap; }
+.chip .dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex-shrink: 0; }
+.chip.ok { color: var(--ok); background: var(--ok-soft); }
+.chip.idle, .chip.stood-down { color: var(--text-muted); background: var(--raised); border-color: var(--border); }
 .chip::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
-.chip.ok { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 40%, transparent); background: var(--ok-soft); }
 .btn.ghost { background: transparent; border-color: var(--border); color: var(--text-muted); }
 .bfw-head { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; padding: 9px 14px; min-height: 42px; }
 .bfw-head .k { flex: 1 1 170px; color: var(--text-muted); font-size: 13px; }
@@ -191,9 +193,9 @@ td.mono { font-family: var(--mono); font-size: 12px; }
       <table>
         <thead><tr><th></th><th>Name</th><th>SA</th><th>Version</th><th>State</th></tr></thead>
         <tbody>
-          <tr><td><input type="checkbox" aria-label="зал, у двери" checked></td><td>зал, у двери</td><td><span class="badge">SA 05</span></td><td class="mono">1.0</td><td><span class="chip">1.1 available</span></td></tr>
-          <tr><td><input type="checkbox" aria-label="зал, у окна" checked></td><td>зал, у окна</td><td><span class="badge">SA 06</span></td><td class="mono">1.0</td><td><span class="chip">1.1 available</span></td></tr>
-          <tr><td><input type="checkbox" aria-label="лестница" disabled></td><td>лестница</td><td><span class="badge">SA 12</span></td><td class="mono">1.1</td><td><span class="chip ok">up to date</span></td></tr>
+          <tr><td><input type="checkbox" aria-label="зал, у двери" checked></td><td>зал, у двери</td><td><span class="badge">SA 05</span></td><td class="mono">1.0</td><td><span class="chip idle"><span class="dot"></span>1.1 available</span></td></tr>
+          <tr><td><input type="checkbox" aria-label="зал, у окна" checked></td><td>зал, у окна</td><td><span class="badge">SA 06</span></td><td class="mono">1.0</td><td><span class="chip idle"><span class="dot"></span>1.1 available</span></td></tr>
+          <tr><td><input type="checkbox" aria-label="лестница" disabled></td><td>лестница</td><td><span class="badge">SA 12</span></td><td class="mono">1.1</td><td><span class="chip ok"><span class="dot"></span>up to date</span></td></tr>
         </tbody>
       </table>
     </div>

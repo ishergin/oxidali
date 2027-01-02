@@ -73,9 +73,8 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 .list { display: flex; flex-direction: column; gap: 10px; }
 .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 13px 15px; }
 .card.paused { opacity: .72; }
-.crow { display: flex; align-items: center; gap: 12px; }
+.crow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
 .sid { font-family: var(--mono); font-size: 13px; color: var(--text); font-weight: 500; }
-.algo { font-size: 11px; color: var(--text-faint); border: 1px solid var(--border); border-radius: 999px; padding: 1px 8px; }
 
 /* Toggle: the one control that fires a PATCH straight from the list. */
 .switch { position: relative; display: inline-block; box-sizing: content-box; width: 32px; height: 18px; padding: 0; border-radius: 999px;
@@ -123,6 +122,8 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 .head .sub { font-size: 12px; color: var(--text-faint); }
 .card > .warnbar { margin: 11px 0 0; }
 .btn.sm { padding: 4px 9px; font-size: 11px; }
+.badge { display: inline-flex; align-items: center; padding: 2px 7px; border-radius: var(--radius-sm);
+  font-family: var(--mono); font-size: 11px; background: var(--raised); color: var(--text-muted); border: 1px solid var(--border); }
 </style>
 </head>
 <body>
@@ -141,7 +142,7 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
       <div class="crow">
         <button class="switch on" role="switch" aria-checked="true"><span class="knob"></span></button>
         <span class="sid">morning</span>
-        <span class="algo">interpolated</span>
+        <span class="badge">interpolated</span>
         <span class="spacer"></span>
         <span class="days">
           <span class="day on">Mo</span><span class="day on">Tu</span><span class="day on">We</span>
@@ -168,7 +169,7 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
       <div class="crow">
         <button class="switch on" role="switch" aria-checked="true" aria-label="Next point"><span class="knob"></span></button>
         <span class="sid">evening</span>
-        <span class="algo">stepped</span>
+        <span class="badge">stepped</span>
         <span class="spacer"></span>
         <span class="days">
           <span class="day on">Mo</span><span class="day on">Tu</span><span class="day on">We</span>
@@ -196,7 +197,7 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
       <div class="crow">
         <button class="switch" role="switch" aria-checked="false" aria-label="Next point"><span class="knob"></span></button>
         <span class="sid">weekend-late</span>
-        <span class="algo">stepped</span>
+        <span class="badge">stepped</span>
         <span class="spacer"></span>
         <span class="days">
           <span class="day">Mo</span><span class="day">Tu</span><span class="day">We</span>

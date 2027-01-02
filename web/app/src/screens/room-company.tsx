@@ -4,6 +4,7 @@ import type { ComesOnWith, LightSource, Room, RoomRowRead } from '../api/types'
 import { RemoveRow } from '../components/remove-row'
 import { Select } from '../components/select'
 import { SwitchLine } from '../components/switch'
+import { Badge } from '../components/ui'
 import { LINE_WIDTH, MOST_OTHERS, WHEN, companyText, howItsRoomLeads, ledFrom, neverComesOn, sourceKey, sourceKind, sourceName, troubleOf, whatCanLead, withLink, withTime, withoutLink } from './company-view'
 import type { Lights } from './key-names'
 import { targetName } from './key-view'
@@ -62,7 +63,7 @@ export function CompanyRow({ room, row, rooms, lights, change }: { room: Room; r
             return (
               <span class="addrow wide" key={sourceKey(link.source)}>
                 <span class="sname">{source}</span>
-                <span class="badge">{sourceKind(link.source)}</span>
+                <Badge>{sourceKind(link.source)}</Badge>
                 <Select label={`${source}: when`} value={link.when} choices={WHEN} pick={(when) => change(withTime(row, link.source, when))} />
                 {trouble && <span class="lost">{trouble}</span>}
                 <span class="spacer" />

@@ -7,6 +7,7 @@ import { LevelField } from '../components/level-field'
 import { Notice } from '../components/notice'
 import { NumberText } from '../components/number-text'
 import { Tabs } from '../components/tabs'
+import { Badge, Chip } from '../components/ui'
 import { errorMessage } from '../toast'
 import { StandbyBanner, usePeerUrl } from './cluster-shared'
 import type { Lights } from './key-names'
@@ -22,7 +23,7 @@ export function whyRefused(e: unknown, room: Room | null, rooms: readonly Room[]
 
 export const InForce = ({ title }: { title: string }) => (
   <span class="now" data-c={title}>
-    now
+    <Chip cls="info">now</Chip>
   </span>
 )
 
@@ -93,7 +94,7 @@ export function LightName({ row, rooms, lights }: { row: RoomRowRead; rooms: rea
         {name}
         {lit !== null && <span class="vh">{lit ? ', on' : ', off'}</span>}
       </span>{' '}
-      {badge && badge !== name && <span class="badge">{badge}</span>}
+      {badge && badge !== name && <Badge>{badge}</Badge>}
       {row.nightlight && <span class="rowhint">nightlight</span>}
       {rowNotes(row, rooms, lights.names).map((note) => (
         <span class="rowhint lost" key={note}>

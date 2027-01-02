@@ -7,7 +7,7 @@ import type { WsEvent } from '../api/ws'
 import { Chips } from '../components/chips'
 import { Loaded } from '../components/loaded'
 import { Notice } from '../components/notice'
-import { Card } from '../components/ui'
+import { Badge, Card } from '../components/ui'
 import { ADAPTER } from '../format'
 import { useLive } from '../hooks'
 import type { InputFeedPayload } from '../rule-feed'
@@ -126,7 +126,7 @@ function WithController({ label, named, row, lights }: { label: string; named: b
         {plain?.map((target) => <LampName key={JSON.stringify(target)} target={target} lights={lights} />)}
         {action && plain === null && targetsText(action, lights.names).map((name) => <span key={name}>{name}</span>)}
         {hasWork(row) && rules.map((rule) => <span key={rule}>«{rule}»</span>)}
-        {rules.length > 0 && <span class="badge">rule as text</span>}
+        {rules.length > 0 && <Badge>rule as text</Badge>}
         <Plight row={row} alone={false} />
       </span>
     </>

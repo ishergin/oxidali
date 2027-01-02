@@ -24,7 +24,7 @@ import { SaveActions } from '../components/save-bar'
 import { Select } from '../components/select'
 import { SureButton } from '../components/sure-button'
 import { Switch } from '../components/switch'
-import { Card, EditableText, useConfirmTap } from '../components/ui'
+import { Badge, Card, EditableText, useConfirmTap } from '../components/ui'
 import { usePoll } from '../hooks'
 import { nav, releaseRoute } from '../router'
 import { errorMessage, mutateBusy, notify, opCommitted, trackOp } from '../toast'
@@ -245,7 +245,7 @@ function ScheduleCard({
         <a class="sid" href={`#/hcl/${schedule.schedule_id}`}>
           {schedule.schedule_id}
         </a>
-        <span class="algo">{schedule.algorithm}</span>
+        <Badge>{schedule.algorithm}</Badge>
         <span class="spacer" />
         <span class="days">
           {WEEKDAYS.map((d) => (

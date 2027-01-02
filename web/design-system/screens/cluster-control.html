@@ -103,6 +103,9 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 .chip.warn { color: var(--warn); background: var(--warn-soft); }
 .chip.err { color: var(--err); background: var(--err-soft); }
 .chip.muted { color: var(--text-faint); background: var(--raised); }
+.chip.info, .chip.run { color: var(--info); background: var(--info-soft); }
+.chip.idle, .chip.stood-down { color: var(--text-muted); background: var(--raised); border-color: var(--border); }
+.chip.spin .dot, .chip.run .dot { animation: pulse 1.2s ease-in-out infinite; }
 
 .switch { position: relative; display: inline-block; box-sizing: content-box; width: 32px; height: 18px; padding: 0; border-radius: 999px;
   background: var(--raised); border: 1px solid var(--border-strong); vertical-align: middle; cursor: pointer; flex-shrink: 0; }
@@ -345,11 +348,6 @@ tr.lastheard td .nm { color: var(--text-faint); font-weight: 400; }
 
 /* After Apply each node's row of the channel says what happened there, in
    words, with its verdict: a partial success is drawn as it is. */
-.verdict { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; padding: 2px 9px; border-radius: 999px;
-  border: 1px solid var(--border); background: var(--raised); color: var(--text-muted); white-space: nowrap; }
-.verdict.ok { color: var(--ok); background: var(--ok-soft); border-color: color-mix(in srgb, var(--ok) 40%, transparent); }
-.verdict.warn { color: var(--warn); background: var(--warn-soft); border-color: color-mix(in srgb, var(--warn) 35%, transparent); }
-.verdict.err { color: var(--err); background: var(--err-soft); border-color: color-mix(in srgb, var(--err) 45%, transparent); }
 .mout { font-size: 11.5px; color: var(--text-muted); flex: 1; min-width: 200px; }
 .mout a { color: var(--info); text-decoration: none; }
 .mout .word { font-family: var(--mono); font-size: 10.5px; color: var(--text-faint); }
@@ -373,6 +371,7 @@ tr.lastheard td .nm { color: var(--text-faint); font-weight: 400; }
 button.x { flex: none; width: 26px; height: 26px; padding: 0; border: 0; background: none; color: var(--text-muted); font-size: 15px; line-height: 1; cursor: pointer; }
 button.x:hover { color: var(--text); }
 button.x:disabled { opacity: .4; cursor: default; }
+@keyframes pulse { 50% { opacity: .25; } }
 </style>
 </head>
 <body>
@@ -503,20 +502,20 @@ button.x:disabled { opacity: .4; cursor: default; }
       <table class="ctable">
         <tbody>
           <tr class="expdetail"><td class="num">CH2</td><td colspan="5"><div class="members">
-            <div class="mrow"><span class="mnode">Node 0 · this node<em>G4</em></span><span class="mout">Writing to the gear: 2 of 3 lamps</span><span class="verdict">in progress</span></div>
-            <div class="mrow"><span class="mnode">Node 0 · this node<em>G4</em></span><span class="mout">2 of 3 lamps written · N0·VL9 Stairs waiting: the gear has not confirmed it yet.</span><span class="verdict warn">1 waiting</span><button class="btn sm">Write again</button></div>
-            <div class="mrow"><span class="mnode">Node 0 · this node<em>G4</em></span><span class="mout">2 of 3 lamps written · N0·VL10 Lobby failed: no answer from the gear.</span><span class="verdict err">1 failed</span><button class="btn sm">Write again</button></div>
-            <div class="mrow"><span class="mnode">Node 1 · dali-9b07e4<em>G3</em></span><span class="mout">Accepted by node 1: it writes the lamps on its gear, and its next announcement shows them.</span><span class="verdict ok">applied</span></div>
-            <div class="mrow"><span class="mnode">Node 2 · dali-51c0aa<em>silent 4 min</em></span><span class="mout">Node 2 is silent, so nothing was sent. Its part stays as it was. <span class="word">cluster_node_silent</span></span><span class="verdict warn">not sent</span></div>
-            <div class="mrow"><span class="mnode">Node 3 · dali-77aa10<em>0 of 16 free</em></span><span class="mout">No free DALI group on node 3: every group is used on its bus. Free one on node 3's <a href="#">Groups screen</a>, or link a group that already holds these lamps.</span><span class="verdict err">refused</span></div>
-            <div class="mrow"><span class="mnode">Node 4 · dali-c41d02<em>G1</em></span><span class="mout">Node 4 refused: The record was deleted or created again since this page read it; nothing was linked. <span class="word">409 conflict · cluster_record_not_live</span></span><span class="verdict err">refused</span></div>
-            <div class="mrow"><span class="mnode">Node 5 · dali-0be7f3<em>G2</em></span><span class="mout">Not sent: node 5 could not be reached (connect failed). Its part stays as it was.</span><span class="verdict err">unreachable</span></div>
-            <div class="mrow"><span class="mnode">Node 6 · dali-93a55e<em>G1</em></span><span class="mout">Node 6 has unapplied changes on G1 of its <a href="#">Groups screen</a>. Apply or discard them there first.</span><span class="verdict err">refused</span></div>
-            <div class="mrow"><span class="mnode">Node 7 · dali-2f61b8<em>G4</em></span><span class="mout">Sent, no answer yet — node 7's next announcement decides. The edit stays in its row until then.</span><span class="verdict">unknown</span></div>
-            <div class="mrow"><span class="mnode">Node 7 · dali-2f61b8<em>G4</em></span><span class="mout">Not applied: node 7's announcement after the request does not show it. The edit stays in the draft.</span><span class="verdict err">not applied</span></div>
-            <div class="mrow"><span class="mnode">Node 1 · dali-9b07e4<em>G3</em></span><span class="mout">Held back: an earlier batch on node 1 did not land, so no lamp is taken out of a channel there.</span><span class="verdict">held back</span></div>
-            <div class="mrow"><span class="mnode">Node 0 · this node<em>G5</em></span><span class="mout">No group was taken, so G5 is linked to CH5 again, as it was.</span><span class="verdict ok">restored</span></div>
-            <div class="mrow"><span class="mnode">Node 1 · dali-9b07e4<em>G3</em></span><span class="mout">Another change to this part is still on its way to node 1; it is followed first. Apply again when it ends. <span class="word">cluster_relay_pending</span></span><span class="verdict warn">waiting</span></div>
+            <div class="mrow"><span class="mnode">Node 0 · this node<em>G4</em></span><span class="mout">Writing to the gear: 2 of 3 lamps</span><span class="chip run"><span class="dot"></span>in progress</span></div>
+            <div class="mrow"><span class="mnode">Node 0 · this node<em>G4</em></span><span class="mout">2 of 3 lamps written · N0·VL9 Stairs waiting: the gear has not confirmed it yet.</span><span class="chip warn"><span class="dot"></span>1 waiting</span><button class="btn sm">Write again</button></div>
+            <div class="mrow"><span class="mnode">Node 0 · this node<em>G4</em></span><span class="mout">2 of 3 lamps written · N0·VL10 Lobby failed: no answer from the gear.</span><span class="chip err"><span class="dot"></span>1 failed</span><button class="btn sm">Write again</button></div>
+            <div class="mrow"><span class="mnode">Node 1 · dali-9b07e4<em>G3</em></span><span class="mout">Accepted by node 1: it writes the lamps on its gear, and its next announcement shows them.</span><span class="chip ok"><span class="dot"></span>applied</span></div>
+            <div class="mrow"><span class="mnode">Node 2 · dali-51c0aa<em>silent 4 min</em></span><span class="mout">Node 2 is silent, so nothing was sent. Its part stays as it was. <span class="word">cluster_node_silent</span></span><span class="chip warn"><span class="dot"></span>not sent</span></div>
+            <div class="mrow"><span class="mnode">Node 3 · dali-77aa10<em>0 of 16 free</em></span><span class="mout">No free DALI group on node 3: every group is used on its bus. Free one on node 3's <a href="#">Groups screen</a>, or link a group that already holds these lamps.</span><span class="chip err"><span class="dot"></span>refused</span></div>
+            <div class="mrow"><span class="mnode">Node 4 · dali-c41d02<em>G1</em></span><span class="mout">Node 4 refused: The record was deleted or created again since this page read it; nothing was linked. <span class="word">409 conflict · cluster_record_not_live</span></span><span class="chip err"><span class="dot"></span>refused</span></div>
+            <div class="mrow"><span class="mnode">Node 5 · dali-0be7f3<em>G2</em></span><span class="mout">Not sent: node 5 could not be reached (connect failed). Its part stays as it was.</span><span class="chip err"><span class="dot"></span>unreachable</span></div>
+            <div class="mrow"><span class="mnode">Node 6 · dali-93a55e<em>G1</em></span><span class="mout">Node 6 has unapplied changes on G1 of its <a href="#">Groups screen</a>. Apply or discard them there first.</span><span class="chip err"><span class="dot"></span>refused</span></div>
+            <div class="mrow"><span class="mnode">Node 7 · dali-2f61b8<em>G4</em></span><span class="mout">Sent, no answer yet — node 7's next announcement decides. The edit stays in its row until then.</span><span class="chip idle"><span class="dot"></span>unknown</span></div>
+            <div class="mrow"><span class="mnode">Node 7 · dali-2f61b8<em>G4</em></span><span class="mout">Not applied: node 7's announcement after the request does not show it. The edit stays in the draft.</span><span class="chip err"><span class="dot"></span>not applied</span></div>
+            <div class="mrow"><span class="mnode">Node 1 · dali-9b07e4<em>G3</em></span><span class="mout">Held back: an earlier batch on node 1 did not land, so no lamp is taken out of a channel there.</span><span class="chip idle"><span class="dot"></span>held back</span></div>
+            <div class="mrow"><span class="mnode">Node 0 · this node<em>G5</em></span><span class="mout">No group was taken, so G5 is linked to CH5 again, as it was.</span><span class="chip ok"><span class="dot"></span>restored</span></div>
+            <div class="mrow"><span class="mnode">Node 1 · dali-9b07e4<em>G3</em></span><span class="mout">Another change to this part is still on its way to node 1; it is followed first. Apply again when it ends. <span class="word">cluster_relay_pending</span></span><span class="chip warn"><span class="dot"></span>waiting</span></div>
           </div></td></tr>
         </tbody>
       </table>
@@ -741,8 +740,8 @@ button.x:disabled { opacity: .4; cursor: default; }
           </div></td></tr>
           <tr class="expdetail"><td class="num">CH5</td><td colspan="5"><div class="members">
             <div class="mrow"><span class="mnode">Node 1 · dali-9b07e4<em>G6 · taken for this channel</em></span><span class="mchips"><span class="mchip"><span class="ldot off"></span>N1·VL0 <b>Storage 1</b></span></span><span class="mgrow"></span><button class="btn sm sure">Sure?</button></div>
-            <div class="mrow"><span class="mnode">Node 0 · this node<em>G4 · taken for this channel</em></span><span class="mout">Removing: taking 4 lamps out of G4 on the gear.</span><span class="verdict">in progress</span></div>
-            <div class="mrow"><span class="mnode">Node 0 · this node<em>G5 Hall spots · linked as it is</em></span><span class="mout">Unlinked: G5 stays an ordinary group of this node, with its lamps.</span><span class="verdict ok">done</span></div>
+            <div class="mrow"><span class="mnode">Node 0 · this node<em>G4 · taken for this channel</em></span><span class="mout">Removing: taking 4 lamps out of G4 on the gear.</span><span class="chip run"><span class="dot"></span>in progress</span></div>
+            <div class="mrow"><span class="mnode">Node 0 · this node<em>G5 Hall spots · linked as it is</em></span><span class="mout">Unlinked: G5 stays an ordinary group of this node, with its lamps.</span><span class="chip ok"><span class="dot"></span>done</span></div>
           </div></td></tr>
           <tr><td class="num">CH0</td><td class="nm-col"><span class="nm name-faint">deleted channel</span><span class="chip muted"><span class="dot"></span>left over</span></td><td class="unit">this node</td><td class="nodes">G7 of this node</td><td class="acts-col"><button class="btn sm sure">Sure?</button></td></tr>
         </tbody>
@@ -757,8 +756,8 @@ button.x:disabled { opacity: .4; cursor: default; }
   <div class="card">
     <header><h3>Channels</h3><span class="btns"><button class="btn sm primary">New channel</button><button class="btn sm">From this node's groups…</button></span></header>
     <div class="newrec"><input class="txt" placeholder="Name — Channel N when empty" aria-label="Name of the new channel" value="Yard"><input class="num" placeholder="next" aria-label="Number of the new channel" value="20"><span class="picks"><button class="selchip on" aria-pressed="true">Lamps</button><button class="selchip" aria-pressed="false">No lamps, only on / off</button></span> <span class="unit">this node's numbers: CH0–CH15</span><span class="mgrow"></span><button class="btn sm primary">Create</button><button class="btn sm ghost">Close</button><span class="unit">CH20 is in the block of node 1: it is created there, through this node</span></div>
-    <div class="newrec"><span class="mout">CH20 Yard: sent to node 1, its home. The row appears when node 1 announces it.</span><span class="verdict ok">applied</span></div>
-    <div class="newrec"><span class="mout">CH37 is in the block of node 2, which is silent: it can be created when node 2 answers again. <a href="#">Open node 2</a></span><span class="verdict warn">not sent</span></div>
+    <div class="newrec"><span class="mout">CH20 Yard: sent to node 1, its home. The row appears when node 1 announces it.</span><span class="chip ok"><span class="dot"></span>applied</span></div>
+    <div class="newrec"><span class="mout">CH37 is in the block of node 2, which is silent: it can be created when node 2 answers again. <a href="#">Open node 2</a></span><span class="chip warn"><span class="dot"></span>not sent</span></div>
     <div class="empty">…</div>
   </div>
   <p class="note"><b>Create</b> acts at once: without a number this node takes the lowest number of its block it has not issued yet, so the page cannot know it in advance and shows the number the controller returns. A typed number must be free; one in another node's block is created on that node, through this one, and its row appears and opens when that node announces it. The new row of this node opens at once, ready for its parts.</p>

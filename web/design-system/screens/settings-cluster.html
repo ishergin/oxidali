@@ -124,12 +124,13 @@ input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: c
 .fielderr { display: block; order: 1; flex-basis: 100%; grid-column: 1 / -1; font-family: var(--font); font-size: 10.5px; color: var(--err); }
 
 /* Verdicts are status, not lamp state: green, warn and err, never the amber. */
-.verdict { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; padding: 3px 9px;
-  border-radius: 999px; border: 1px solid var(--border); background: var(--raised); color: var(--text-muted); white-space: nowrap; }
-.verdict.ok { background: var(--ok-soft); border-color: rgba(70,194,106,.4); color: var(--ok); }
-.verdict.warn { background: var(--warn-soft); border-color: rgba(227,160,8,.35); color: var(--warn); }
-.verdict.err { background: var(--err-soft); border-color: rgba(242,85,90,.5); color: var(--err); }
-.verdict.off { color: var(--text-faint); }
+.chip { display: inline-flex; align-items: center; gap: 6px; padding: 2px 9px; border-radius: 999px;
+  font-size: 11px; font-weight: 500; border: 1px solid transparent; white-space: nowrap; }
+.chip .dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex-shrink: 0; }
+.chip.ok { color: var(--ok); background: var(--ok-soft); }
+.chip.warn { color: var(--warn); background: var(--warn-soft); }
+.chip.err { color: var(--err); background: var(--err-soft); }
+.chip.muted { color: var(--text-faint); background: var(--raised); }
 .addr { font-family: var(--mono); font-size: 11px; color: var(--text-faint); margin-top: 4px; }
 .mono { font-family: var(--mono); font-size: 11.5px; color: var(--text-muted); }
 .unit { font-size: 11px; color: var(--text-faint); }
@@ -192,7 +193,7 @@ input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: c
       <div class="srow"><div class="lbl"><div class="n">Cluster name</div><div class="d">Required to enable. Boards with another name are ignored, and listed below.</div></div><div class="ctl"><input class="txt code" value="&nbsp;"></div></div>
       <div class="srow"><div class="lbl"><div class="n">Node number</div><div class="d">0–7, one per installation. Both boards of a pair share it.</div></div><div class="ctl"><select class="sel"><option>0</option></select></div></div>
       <div class="srow"><div class="lbl"><div class="n">Port</div><div class="d">UDP, 1–65535, the same on every node.</div></div><div class="ctl"><input class="num wide" value="47810"></div></div>
-      <div class="srow"><div class="lbl"><div class="n">Status</div></div><div class="ctl"><span class="verdict off">off</span></div></div>
+      <div class="srow"><div class="lbl"><div class="n">Status</div></div><div class="ctl"><span class="chip muted"><span class="dot"></span>off</span></div></div>
     </div>
   </div>
   <div class="card">
@@ -213,8 +214,8 @@ input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: c
       <div class="srow"><div class="lbl"><div class="n">Cluster name</div><div class="d">Required to enable. Boards with another name are ignored, and listed below.</div></div><div class="ctl"><input class="txt code" value="dali-cluster"></div></div>
       <div class="srow"><div class="lbl"><div class="n">Node number</div><div class="d">Fixed while this node is the home of 3 channels and 3 scenes. Both boards of a pair share it.</div></div><div class="ctl"><select class="sel" disabled><option>0</option></select></div></div>
       <div class="srow"><div class="lbl"><div class="n">Port</div><div class="d">UDP, 1–65535, the same on every node.</div></div><div class="ctl"><input class="num wide" value="47810"></div></div>
-      <div class="srow"><div class="lbl"><div class="n">Status</div></div><div class="ctl"><span class="verdict ok">running</span><div class="addr">dali-3fa2c1</div></div></div>
-      <div class="srow"><div class="lbl"><div class="n">Home Assistant publisher</div><div class="d">The node that publishes the cluster’s channels and scenes. <a href="#">Settings › Home Assistant</a>.</div></div><div class="ctl"><span class="verdict ok">This controller</span></div></div>
+      <div class="srow"><div class="lbl"><div class="n">Status</div></div><div class="ctl"><span class="chip ok"><span class="dot"></span>running</span><div class="addr">dali-3fa2c1</div></div></div>
+      <div class="srow"><div class="lbl"><div class="n">Home Assistant publisher</div><div class="d">The node that publishes the cluster’s channels and scenes. <a href="#">Settings › Home Assistant</a>.</div></div><div class="ctl"><span class="chip ok"><span class="dot"></span>This controller</span></div></div>
     </div>
   </div>
 
@@ -224,8 +225,8 @@ input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: c
       <table class="mt">
         <thead><tr><th>Node</th><th>Board</th><th>Address</th><th>Heard</th><th>Settings</th><th class="acts-col"></th></tr></thead>
         <tbody>
-          <tr><td class="g">1</td><td class="mono">dali-9b07e4</td><td class="mono">192.168.13.41</td><td><span class="verdict ok">3 s ago</span></td><td><span class="verdict">own bus</span> <span class="unit">has cluster publishing on</span></td><td class="acts-col"><a class="btn" href="#">Open</a></td></tr>
-          <tr><td class="g">2</td><td class="mono">dali-51c0aa</td><td class="mono">192.168.13.42</td><td><span class="verdict warn">4 min ago</span></td><td><span class="verdict">same bus as node 1</span> <span class="verdict warn">loop protection off</span></td><td class="acts-col"><a class="btn" href="#">Open</a> <button class="btn sm ghost danger">Forget</button></td></tr>
+          <tr><td class="g">1</td><td class="mono">dali-9b07e4</td><td class="mono">192.168.13.41</td><td><span class="chip ok"><span class="dot"></span>3 s ago</span></td><td><span class="chip muted"><span class="dot"></span>own bus</span> <span class="unit">has cluster publishing on</span></td><td class="acts-col"><a class="btn" href="#">Open</a></td></tr>
+          <tr><td class="g">2</td><td class="mono">dali-51c0aa</td><td class="mono">192.168.13.42</td><td><span class="chip warn"><span class="dot"></span>4 min ago</span></td><td><span class="chip muted"><span class="dot"></span>same bus as node 1</span> <span class="chip warn"><span class="dot"></span>loop protection off</span></td><td class="acts-col"><a class="btn" href="#">Open</a> <button class="btn sm ghost danger">Forget</button></td></tr>
         </tbody>
       </table>
     </div>
@@ -266,7 +267,7 @@ input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: c
     <header><h2>DALI bus</h2></header>
     <div class="body">
       <div class="srow"><div class="lbl"><div class="n">This node's DALI bus</div><div class="d">Leave it on “own bus” unless another node is wired to the same DALI bus. One node of a shared bus keeps “own bus”; the others choose that node.</div></div><div class="ctl"><select class="sel"><option>Own bus</option></select></div></div>
-      <div class="srow"><div class="lbl"><div class="n">On the shared bus</div><div class="d">Only one node of a bus carries out cluster commands and forwards the foreign master.</div></div><div class="ctl"><span class="verdict ok">this node executes</span></div></div>
+      <div class="srow"><div class="lbl"><div class="n">On the shared bus</div><div class="d">Only one node of a bus carries out cluster commands and forwards the foreign master.</div></div><div class="ctl"><span class="chip ok"><span class="dot"></span>this node executes</span></div></div>
       <div class="srow"><div class="lbl"><div class="n">Loop protection</div><div class="d">Cannot be turned off while the foreign master is forwarded and the bus is shared.</div></div><div class="ctl"><button class="switch on" role="switch" aria-checked="true" aria-label="Loop protection"><span class="knob"></span></button></div></div>
     </div>
   </div>
@@ -279,9 +280,9 @@ input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: c
   <div class="card">
     <header><h2>This node</h2></header>
     <div class="body">
-      <div class="srow"><div class="lbl"><div class="n">Status</div></div><div class="ctl"><span class="verdict ok">running</span><div class="addr">dali-51c0aa</div></div></div>
-      <div class="srow"><div class="lbl"><div class="n">Channel and scene numbers</div><div class="d">For a moment after it starts, the node listens to its neighbours and takes back any record of its block they keep a copy of. Until then channels and scenes of this node cannot be created, renamed or deleted.</div></div><div class="ctl"><span class="verdict">listening to the neighbours</span></div></div>
-      <div class="srow"><div class="lbl"><div class="n">Home Assistant publisher</div><div class="d">The node that publishes the cluster’s channels and scenes. <a href="#">Settings › Home Assistant</a>.</div></div><div class="ctl"><span class="verdict">Waiting to hear the cluster</span></div></div>
+      <div class="srow"><div class="lbl"><div class="n">Status</div></div><div class="ctl"><span class="chip ok"><span class="dot"></span>running</span><div class="addr">dali-51c0aa</div></div></div>
+      <div class="srow"><div class="lbl"><div class="n">Channel and scene numbers</div><div class="d">For a moment after it starts, the node listens to its neighbours and takes back any record of its block they keep a copy of. Until then channels and scenes of this node cannot be created, renamed or deleted.</div></div><div class="ctl"><span class="chip muted"><span class="dot"></span>listening to the neighbours</span></div></div>
+      <div class="srow"><div class="lbl"><div class="n">Home Assistant publisher</div><div class="d">The node that publishes the cluster’s channels and scenes. <a href="#">Settings › Home Assistant</a>.</div></div><div class="ctl"><span class="chip muted"><span class="dot"></span>Waiting to hear the cluster</span></div></div>
     </div>
   </div>
   <div class="card">
@@ -296,8 +297,8 @@ input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: c
     <header><h2>DALI bus</h2></header>
     <div class="body">
       <div class="srow"><div class="lbl"><div class="n">This node's DALI bus</div></div><div class="ctl"><select class="sel"><option>Same bus as node 1 · dali-9b07e4</option></select></div></div>
-      <div class="srow"><div class="lbl"><div class="n">On the shared bus</div></div><div class="ctl"><span class="verdict">node 1 executes · dali-9b07e4</span></div></div>
-      <div class="srow"><div class="lbl"><div class="n">Foreign master</div><div class="d">Loop protection is off on this shared bus at node 1 (dali-9b07e4). Turn it on there, or stop forwarding the foreign master.</div></div><div class="ctl"><span class="verdict err">not forwarded · bus unprotected</span></div></div>
+      <div class="srow"><div class="lbl"><div class="n">On the shared bus</div></div><div class="ctl"><span class="chip muted"><span class="dot"></span>node 1 executes · dali-9b07e4</span></div></div>
+      <div class="srow"><div class="lbl"><div class="n">Foreign master</div><div class="d">Loop protection is off on this shared bus at node 1 (dali-9b07e4). Turn it on there, or stop forwarding the foreign master.</div></div><div class="ctl"><span class="chip err"><span class="dot"></span>not forwarded · bus unprotected</span></div></div>
       <div class="srow"><div class="lbl"><div class="n">Loop protection</div><div class="d">Cannot be turned off while the foreign master is forwarded and the bus is shared.</div></div><div class="ctl"><button class="switch on" role="switch" aria-checked="true" aria-label="Loop protection"><span class="knob"></span></button></div></div>
     </div>
   </div>
@@ -310,17 +311,17 @@ input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: c
     <header><h2>This node</h2></header>
     <div class="body">
       <div class="srow"><div class="lbl"><div class="n">Node number</div><div class="d">0–7, one per installation. Both boards of a pair share it.</div></div><div class="ctl"><select class="sel"><option>0</option></select></div></div>
-      <div class="srow"><div class="lbl"><div class="n">Number contested</div><div class="d">This board and dali-0a0b00 both run node 0 as one pair. Give this board another number: the pair's channels and scenes stay with dali-0a0b00. If both boards still share one DALI bus, choose “same bus as node 0” in the same change. Then give this board its own installation on Settings › Home Assistant.</div></div><div class="ctl"><span class="verdict err">take another number</span></div></div>
-      <div class="srow"><div class="lbl"><div class="n">Status</div></div><div class="ctl"><span class="verdict ok">running</span><div class="addr">dali-0a0b01</div></div></div>
-      <div class="srow"><div class="lbl"><div class="n">Channel and scene numbers</div></div><div class="ctl"><span class="verdict err">another board holds this number</span></div></div>
+      <div class="srow"><div class="lbl"><div class="n">Number contested</div><div class="d">This board and dali-0a0b00 both run node 0 as one pair. Give this board another number: the pair's channels and scenes stay with dali-0a0b00. If both boards still share one DALI bus, choose “same bus as node 0” in the same change. Then give this board its own installation on Settings › Home Assistant.</div></div><div class="ctl"><span class="chip err"><span class="dot"></span>take another number</span></div></div>
+      <div class="srow"><div class="lbl"><div class="n">Status</div></div><div class="ctl"><span class="chip ok"><span class="dot"></span>running</span><div class="addr">dali-0a0b01</div></div></div>
+      <div class="srow"><div class="lbl"><div class="n">Channel and scene numbers</div></div><div class="ctl"><span class="chip err"><span class="dot"></span>another board holds this number</span></div></div>
     </div>
   </div>
   <div class="card">
     <header><h2>This node</h2></header>
     <div class="body">
       <div class="srow"><div class="lbl"><div class="n">Node number</div><div class="d">Fixed while this node is the home of 1 channel. Both boards of a pair share it.</div></div><div class="ctl"><select class="sel" disabled><option>0</option></select></div></div>
-      <div class="srow"><div class="lbl"><div class="n">Number contested</div><div class="d">This board and dali-0a0b01 both run node 0 as one pair. The board with the lower hardware address keeps the number: give dali-0a0b01 another number on its own page, and the pair's channels and scenes stay here.</div></div><div class="ctl"><span class="verdict err">the other board moves</span> <a class="btn" href="#">Open</a></div></div>
-      <div class="srow"><div class="lbl"><div class="n">Status</div></div><div class="ctl"><span class="verdict ok">running</span><div class="addr">dali-0a0b00</div></div></div>
+      <div class="srow"><div class="lbl"><div class="n">Number contested</div><div class="d">This board and dali-0a0b01 both run node 0 as one pair. The board with the lower hardware address keeps the number: give dali-0a0b01 another number on its own page, and the pair's channels and scenes stay here.</div></div><div class="ctl"><span class="chip err"><span class="dot"></span>the other board moves</span> <a class="btn" href="#">Open</a></div></div>
+      <div class="srow"><div class="lbl"><div class="n">Status</div></div><div class="ctl"><span class="chip ok"><span class="dot"></span>running</span><div class="addr">dali-0a0b00</div></div></div>
     </div>
   </div>
   <p class="note">A split pair is two boards of one installation running one node number, which is what a redundancy pair taken apart becomes once its passive board is made active. <b>Number contested</b> says which board the cluster's rule moves — the one with the higher hardware address, the same rule that settles two installations on one number — and on the board that stays it opens the other board's page. Only on the board that moves is the node number open although the node is the home of channels and scenes: it gives up its copy of the pair's records, and they stay with the board that keeps the number, whose number stays fixed, so the pair never loses them to a move of both. A number another installation holds reads <b>number taken</b>, and its hint asks for another number on one of the two boards, while the node number stays fixed as long as this board is the home of channels or scenes: nothing else holds them. The row is absent while the block is not contested.</p>
@@ -334,7 +335,7 @@ input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: c
       <table class="mt">
         <thead><tr><th>Node</th><th>Board</th><th>Address</th><th>Heard</th><th>Settings</th><th class="acts-col"></th></tr></thead>
         <tbody>
-          <tr><td class="g">2</td><td class="mono">dali-51c0aa</td><td class="mono">192.168.13.42</td><td><span class="verdict warn">4 min ago</span></td><td><span class="verdict">own bus</span></td><td class="acts-col"><a class="btn" href="#">Open</a> <button class="btn sm sure">Sure?</button></td></tr>
+          <tr><td class="g">2</td><td class="mono">dali-51c0aa</td><td class="mono">192.168.13.42</td><td><span class="chip warn"><span class="dot"></span>4 min ago</span></td><td><span class="chip muted"><span class="dot"></span>own bus</span></td><td class="acts-col"><a class="btn" href="#">Open</a> <button class="btn sm sure">Sure?</button></td></tr>
         </tbody>
       </table>
     </div>
@@ -368,7 +369,7 @@ input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: c
       <div class="body">
         <div class="srow"><div class="lbl"><div class="n">Enabled</div></div><div class="ctl"><button class="switch on" role="switch" aria-checked="true" aria-label="Enabled"><span class="knob"></span></button></div></div>
         <div class="srow"><div class="lbl"><div class="n">Node number</div></div><div class="ctl"><select class="sel" disabled><option>1</option></select></div></div>
-        <div class="srow"><div class="lbl"><div class="n">Status</div></div><div class="ctl"><span class="verdict">listening — standby</span></div></div>
+        <div class="srow"><div class="lbl"><div class="n">Status</div></div><div class="ctl"><span class="chip muted"><span class="dot"></span>listening — standby</span></div></div>
       </div>
     </div>
   </div>

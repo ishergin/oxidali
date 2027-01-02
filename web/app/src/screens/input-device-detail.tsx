@@ -2,6 +2,7 @@ import { useEffect, useState } from 'preact/hooks'
 
 import { api } from '../api/client'
 import type { InputDeviceDetail, InputInstance } from '../api/types'
+import { ChipSet } from '../components/chips'
 import { Crumbs } from '../components/crumbs'
 import {
   Badge,
@@ -317,17 +318,12 @@ function InstancePanel({
             {filter === null ? (
               <span class="faint">—</span>
             ) : (
-              <span class="evs">
-                {FILTER_BITS.map(({ bit, label }) => (
-                  <button
-                    key={label}
-                    class={`ev ${((filter[0] ?? 0) >> bit) & 1 ? 'on' : 'off'}`}
-                    onClick={() => toggleBit(bit)}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </span>
+              <ChipSet
+                label="Events sent"
+                choices={FILTER_BITS.map(({ bit, label }) => [bit, label] as const)}
+                on={FILTER_BITS.filter(({ bit }) => ((filter[0] ?? 0) >> bit) & 1).map(({ bit }) => bit)}
+                toggle={toggleBit}
+              />
             )}
           </Row>
         )}

@@ -102,13 +102,12 @@ h2:first-of-type { margin-top: 0; }
   border: 1px solid var(--border); background: var(--raised); font-family: var(--mono);
   font-size: 11px; color: var(--text-muted); }
 .badge.addr { color: var(--text); }
-.chip { display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 999px;
-  font-size: 11px; border: 1px solid var(--border); color: var(--text-muted); }
-.chip .dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
-.chip.ok { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 40%, transparent); background: var(--ok-soft); }
-.chip.warn { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 40%, transparent); background: var(--warn-soft); }
-.chip.err { color: var(--err); border-color: color-mix(in srgb, var(--err) 40%, transparent); background: var(--err-soft); }
-.chip.idle { color: var(--text-faint); }
+.chip { display: inline-flex; align-items: center; gap: 6px; padding: 2px 9px; border-radius: 999px;
+  font-size: 11px; font-weight: 500; border: 1px solid transparent; white-space: nowrap; }
+.chip .dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex-shrink: 0; }
+.chip.ok { color: var(--ok); background: var(--ok-soft); }
+.chip.warn { color: var(--warn); background: var(--warn-soft); }
+.chip.idle, .chip.stood-down { color: var(--text-muted); background: var(--raised); border-color: var(--border); }
 .btn { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: var(--radius-sm);
   border: 1px solid var(--border-strong); background: var(--raised); color: var(--text);
   font-family: var(--font); font-size: 12.5px; cursor: pointer; }
@@ -214,11 +213,8 @@ input.num:disabled, input.txt:disabled { color: var(--text-faint); background: t
 .sel.dirty { border-color: var(--dirty); background-color: var(--dirty-soft); }
 .sel.err, .sel[aria-invalid="true"] { border-color: color-mix(in srgb, var(--err) 55%, transparent); background-color: var(--err-soft); }
 .sel option { background: var(--raised); color: var(--text); }
-.evs { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 5px; }
 .ev { font-family: var(--mono); font-size: 10.5px; padding: 2px 8px; border-radius: 999px;
   background: none; cursor: pointer; color: var(--text-faint); }
-.ev.on { color: var(--text); border: 1px solid var(--border-strong); }
-.ev.off { color: var(--text-faint); border: 1px dashed var(--border); }
 .mono { font-family: var(--mono); }
 .faint { color: var(--text-faint); }
 
@@ -410,11 +406,11 @@ input.num:disabled, input.txt:disabled { color: var(--text-faint); background: t
         <span class="v"><span class="mono faint">0x02</span><button class="switch on" role="switch" aria-checked="true"><span class="knob"></span></button></span><span></span></div>
       <div class="attr below"><span class="k" title="A rule bound to a disabled event can never fire.">Events sent<span class="rowhint">double_press delays every single click by 0.2–2 s</span></span>
         <span class="src readback"><span class="dot"></span>read · 4 s</span>
-        <span class="v"><span class="evs">
-          <button class="ev on">release</button><button class="ev on">press</button>
-          <button class="ev on">short_press</button><button class="ev off">double_press</button>
-          <button class="ev on">long_press_start</button><button class="ev off">long_press_repeat</button>
-          <button class="ev on">long_press_stop</button><button class="ev off">stuck_free</button>
+        <span class="v"><span class="picks" role="group" aria-label="Events sent">
+          <button type="button" class="selchip on" aria-pressed="true">release</button><button type="button" class="selchip on" aria-pressed="true">press</button>
+          <button type="button" class="selchip on" aria-pressed="true">short_press</button><button type="button" class="selchip" aria-pressed="false">double_press</button>
+          <button type="button" class="selchip on" aria-pressed="true">long_press_start</button><button type="button" class="selchip" aria-pressed="false">long_press_repeat</button>
+          <button type="button" class="selchip on" aria-pressed="true">long_press_stop</button><button type="button" class="selchip" aria-pressed="false">stuck_free</button>
         </span></span></div>
       <div class="attr controls srccol"><span class="k" title="Group 0 is the Part 332 radio-button option; group 1 the panel set one SELECT frame switches.">Instance groups</span>
         <span class="v"><span class="gsel">
