@@ -102,8 +102,13 @@ impl Wheel {
         self.timers.push(NamedTimer { name: name.to_owned(), due_ms });
     }
 
+    fn running_timers(&self) -> impl Iterator<Item = &NamedTimer> {
+        let waits_for_the_document = self.document == Document::Absent;
+        self.timers.iter().filter(move |timer| !waits_for_the_document || is_reserved_name(&timer.name))
+    }
+
     pub fn due_timers(&self, now_ms: u64) -> Vec<NamedTimer> {
-        let mut due: Vec<NamedTimer> = self.timers.iter().filter(|timer| timer.due_ms <= now_ms).cloned().collect();
+        let mut due: Vec<NamedTimer> = self.running_timers().filter(|timer| timer.due_ms <= now_ms).cloned().collect();
         insertion_sort_by(&mut due, |a, b| (a.due_ms, &a.name) > (b.due_ms, &b.name));
         due
     }
@@ -260,7 +265,7 @@ impl Wheel {
 
     fn deadlines(&self) -> impl Iterator<Item = u64> + '_ {
         let pending = self.pending.iter().map(|pending| pending.due_ms);
-        let timers = self.timers.iter().map(|timer| timer.due_ms);
+        let timers = self.running_timers().map(|timer| timer.due_ms);
         pending.chain(timers).chain(self.periods.iter().map(|period| period.due_ms))
     }
 

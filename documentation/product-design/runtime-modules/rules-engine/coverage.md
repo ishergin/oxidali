@@ -172,6 +172,7 @@
 | документ заменили между срабатываниями `every` | тот же триггер того же правила с тем же периодом сохраняет срок, любой другой заводится заново | `a_replaced_document_keeps_the_period_of_the_same_trigger_and_winds_any_other_anew` |
 | правило включили снова | его ожидания остаются | `a_rule_switched_on_again_keeps_what_it_waits_for` |
 | структура, которой компилятор не пропускает | шаг отказан, следующее действие идёт | `a_structure_the_compiler_refuses_is_a_failed_step_and_the_next_action_runs` |
+| срок таймера вышел, пока документ не компилировался | таймер ждёт документа и срабатывает после его загрузки, таймеры клавиш идут своим чередом | `a_document_that_no_longer_compiles_leaves_no_deadline_behind`, `a_timer_of_the_document_waits_for_it_to_compile_again_while_a_key_goes_on` |
 | документа не было до пяти минут | пропущенное расписание срабатывает один раз | `a_short_absence_of_the_document_loses_no_schedule`, `a_key_rule_that_stays_does_not_walk_the_clock_past_an_absent_document` |
 | документа не было несколько часов | пропущенные расписания не повторяются | `a_document_that_comes_back_after_hours_without_one_replays_no_schedule` |
 | часов нет, часы выставили, часы потеряли | до первой минуты ничего; первая минута ничего не догоняет | `the_first_clock_a_controller_gets_fires_nothing_it_missed`, `a_clock_that_is_lost_and_found_starts_from_the_minute_it_shows` |
