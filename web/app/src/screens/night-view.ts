@@ -2,7 +2,7 @@ import type { KeyAddress, KeyTarget, Night, NightBegins, NightCause, NightHours,
 import { pad2 } from '../format.js'
 import { countsForItsRoom } from './company-view.js'
 import { listText } from './room-keys-view.js'
-import type { Column } from './rooms-view.js'
+import { type Column, refusedBy, sentence } from './rooms-view.js'
 
 export type OwnNight = Extract<NightBegins, { begins: 'by_itself' }>
 
@@ -301,4 +301,15 @@ export function withSettings(edit: SettingsEdit | null, held: NightSettings, par
 
 export function settingsToSave(edit: SettingsEdit | null, held: NightSettings): SettingsEdit | null {
   return edit !== null && held.revision !== edit.base.revision && sameSettings(held, edit.draft) ? null : edit
+}
+
+const TABLE_UNREADABLE = 'The controller cannot read the rooms now. Try again in a moment.'
+const ROOM_IS_GONE = 'This room is not there any more.'
+
+export function turnRefusal(code: string, body: unknown): string | null {
+  const { field } = (body ?? {}) as { field?: string }
+  if (code === 'store_failed') return TABLE_UNREADABLE
+  if (field?.startsWith('room_id')) return ROOM_IS_GONE
+  const why = refusedBy(code)
+  return why && sentence(why)
 }

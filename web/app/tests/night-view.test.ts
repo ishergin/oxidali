@@ -17,6 +17,7 @@ import {
   nightTold,
   roomNow,
   settingsToSave,
+  turnRefusal,
   withSettings,
 } from '../src/screens/night-view.js'
 import { ALONE, UNSENSED } from './room-fixtures.js'
@@ -235,4 +236,11 @@ test('the hours of the night are a draft until they return to what the controlle
   assert.equal(settingsToSave(once, settings), once)
   assert.equal(settingsToSave(once, { ...settings, dark_minutes: 5, revision: 9 }), null, 'what was saved elsewhere is no draft')
   assert.equal(settingsToSave(null, settings), null)
+})
+
+test('a night that was not turned says why in words', () => {
+  assert.equal(turnRefusal('invalid_value', { error: 'invalid_value', message: 'room_ids', field: 'room_ids' }), 'This room is not there any more.')
+  assert.equal(turnRefusal('store_failed', { error: 'store_failed' }), 'The controller cannot read the rooms now. Try again in a moment.')
+  assert.equal(turnRefusal('confirmation_timeout', null), 'The controller did not answer in time; it may have done it all the same.')
+  assert.equal(turnRefusal('controller_standby', undefined), null, 'the common sentence of the toast says it')
 })

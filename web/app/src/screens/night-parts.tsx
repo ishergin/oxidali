@@ -1,11 +1,11 @@
 import type { ComponentChildren } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 
-import { api } from '../api/client'
+import { api, ApiError } from '../api/client'
 import type { KeyAddress, Night, NightHours, NightSettings, Room } from '../api/types'
 import { subscribe } from '../api/ws'
 import { usePoll } from '../hooks'
-import { mutateBusy } from '../toast'
+import { errorMessage, notify } from '../toast'
 import { Chips, Clock, Field, Num, type Option, Places, Select, useTyped } from './key-fields'
 import type { NightVerb } from './key-form'
 import type { Lights } from './key-names'
@@ -31,6 +31,7 @@ import {
   nightTold,
   nightlightsOf,
   roomNow,
+  turnRefusal,
 } from './night-view'
 import { nothingAtNight, rowKey, sentence, withChange } from './rooms-view'
 
@@ -48,6 +49,8 @@ export function wallKeyName(wall: WallKeys, { short_address: short, instance, ge
   return [calledBy(short, wall.nameOf(short)), title, ...(gesture === PRESS ? [] : [gestureOf(gesture)[1]])].join(', ')
 }
 
+const whyNotTurned = (e: unknown) => (e instanceof ApiError && turnRefusal(e.code, e.body)) || errorMessage(e)
+
 function Turn({ acts, locked, turned }: { acts: readonly NightAct[]; locked: boolean; turned: (night: Night) => void }) {
   const [busy, setBusy] = useState(false)
   const first = useRef<HTMLButtonElement>(null)
@@ -55,7 +58,16 @@ function Turn({ acts, locked, turned }: { acts: readonly NightAct[]; locked: boo
   useEffect(() => {
     if (pressed.current >= acts.length && document.activeElement === document.body) first.current?.focus()
   }, [acts.length])
-  const turn = ({ way, where }: NightAct) => mutateBusy('Night', setBusy, async () => turned(await api.turnNight(way, where)))
+  const turn = async ({ way, where }: NightAct) => {
+    setBusy(true)
+    try {
+      turned(await api.turnNight(way, where))
+    } catch (e) {
+      notify('Night', 'failed', whyNotTurned(e))
+    } finally {
+      setBusy(false)
+    }
+  }
   const press = (act: NightAct, index: number) => {
     if (busy) return
     pressed.current = index
