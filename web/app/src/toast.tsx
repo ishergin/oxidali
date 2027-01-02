@@ -155,20 +155,17 @@ export async function whyNotDone(start: () => Promise<OperationAccepted>, wanted
 
 export interface SaveThenApply {
   subject: string
-  setBusy: (busy: boolean) => void
   save: (() => Promise<OperationAccepted>) | null
   apply: () => Promise<OperationAccepted | object>
   nothingToApply: string
-  onApplied: () => Promise<unknown> | void
 }
 
 export type ApplyOutcome = 'committed' | 'failed' | 'unsaved'
 
 export async function saveThenApply(args: SaveThenApply): Promise<ApplyOutcome> {
-  const { subject, setBusy, save, apply, nothingToApply, onApplied } = args
+  const { subject, save, apply, nothingToApply } = args
   const applyTitle = `${subject} apply`
   let phase = `${subject} save`
-  setBusy(true)
   try {
     if (save && !opCommitted(await trackOp(phase, await save()))) return 'unsaved'
     phase = applyTitle
@@ -176,13 +173,10 @@ export async function saveThenApply(args: SaveThenApply): Promise<ApplyOutcome> 
     const tracked = 'operation_id' in resp
     const op = tracked ? await trackOp(applyTitle, resp as OperationAccepted) : null
     if (!tracked) notify(applyTitle, 'succeeded', nothingToApply)
-    await onApplied()
     return tracked && !opCommitted(op) ? 'failed' : 'committed'
   } catch (e) {
     notify(phase, 'failed', errorMessage(e))
     return phase === applyTitle ? 'failed' : 'unsaved'
-  } finally {
-    setBusy(false)
   }
 }
 

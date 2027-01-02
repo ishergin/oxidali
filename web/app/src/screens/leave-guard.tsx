@@ -1,7 +1,8 @@
 import type { ComponentChildren } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 
-import { type AskToLeave, holdRoute } from '../router'
+import { type AskToLeave, type Hold, staysNowhere } from '../route-hold'
+import { holdRoute } from '../router'
 
 function LeaveBar({ what, stay, leave }: { what: string; stay: () => void; leave: () => void }) {
   const first = useRef<HTMLButtonElement>(null)
@@ -21,16 +22,23 @@ function LeaveBar({ what, stay, leave }: { what: string; stay: () => void; leave
   )
 }
 
-export function useLeaveGuard(unsaved: string | null, discard: () => void): [AskToLeave, ComponentChildren] {
+export function useLeaveGuard(
+  unsaved: string | null,
+  discard: () => void,
+  stays: Hold['stays'] = staysNowhere,
+): [AskToLeave, ComponentChildren] {
   const [asked, ask] = useState<{ go: () => void } | null>(null)
+  const release = useRef<() => void>(() => undefined)
+  const staysRef = useRef(stays)
+  staysRef.current = stays
   const holds = unsaved !== null
   useEffect(() => {
-    holdRoute(holds ? (go) => ask({ go }) : null)
-    if (!holds) ask(null)
-    return () => holdRoute(null)
+    if (!holds) return ask(null)
+    release.current = holdRoute({ ask: (go) => ask({ go }), stays: (to) => staysRef.current(to) })
+    return () => release.current()
   }, [holds])
   const leave = () => {
-    holdRoute(null)
+    release.current()
     ask(null)
     discard()
     asked?.go()

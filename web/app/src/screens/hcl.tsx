@@ -16,10 +16,13 @@ import type {
 import { Loaded } from '../components/loaded'
 import { Card, EditableText, SelChip, useConfirmTap } from '../components/ui'
 import { usePoll } from '../hooks'
-import { nav } from '../router'
+import { nav, releaseRoute } from '../router'
 import { errorMessage, mutateBusy, notify, opCommitted, trackOp } from '../toast'
+import { fieldDraft } from './draft-flow'
+import { fieldPatch, fieldsOnScreen } from './field-edits'
 import { type CurveVertex, cctSamples, curveLines, levelSamples } from './hcl-curve'
 import { onlyColourHere } from './hcl-row-view'
+import { useDraft } from './use-draft'
 
 const POLL_MS = 5000
 const WEEKDAYS: Weekday[] = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']
@@ -29,6 +32,7 @@ const WEEKDAY_LABEL: Record<Weekday, string> = {
 const MINUTES_PER_DAY = 1440
 const MAX_TARGETS = 16
 const MAX_POINTS = 24
+const SCHEDULE = fieldDraft<HclSchedule>()
 const CURVE_W = 720
 const CURVE_H = 168
 const CURVE_TOP = 10
@@ -381,49 +385,43 @@ export function HclScheduleEditor({ id }: { id: string }) {
     POLL_MS,
     [id],
   )
-  const [draft, setDraft] = useState<HclSchedule | null>(null)
-  const [busy, setBusy] = useState(false)
+  const { edits, isDirty, busy: saving, change, discard, save, leaveBar } = useDraft({
+    kind: SCHEDULE,
+    what: 'A change to the schedule',
+    latest: [data],
+    pending: (now) => (data ? fieldPatch(now, data.schedule) : now),
+    reload,
+  })
+  const [acting, setActing] = useState(false)
   const [armed, confirmTap] = useConfirmTap<'delete'>()
 
   if (!data) return <Loaded what="the schedule" data={data} error={error} />
-  const s = draft ?? data.schedule
-  const edit = (patch: Partial<HclSchedule>) => setDraft({ ...s, ...patch })
+  const busy = saving || acting
+  const s = fieldsOnScreen(edits, data.schedule)
+  const edit = (patch: Partial<HclSchedule>) => change((now) => ({ ...now, ...patch }))
 
   const resume = async () => {
-    await mutateBusy(`Schedule ${id}`, setBusy, () => api.clearHclOverride(id), reload)
+    await mutateBusy(`Schedule ${id}`, setActing, () => api.clearHclOverride(id), reload)
   }
 
-  const save = async () => {
-    setBusy(true)
+  const write = async (sent: Partial<HclSchedule>) => {
     try {
-      const saved = await trackOp(
-        `Schedule ${id}`,
-        await api.patchHclSchedule(id, {
-          enabled: s.enabled,
-          algorithm: s.algorithm,
-          active_days: s.active_days,
-          location: s.location,
-          targets: s.targets,
-          points: s.points,
-        }),
-      )
-      if (!opCommitted(saved)) return
-      setDraft(null)
+      return opCommitted(await trackOp(`Schedule ${id}`, await api.patchHclSchedule(id, sent)))
     } catch (e) {
       notify(`Schedule ${id}`, 'failed', errorMessage(e))
-    } finally {
-      setBusy(false)
+      return false
     }
   }
 
   const remove = async () => {
-    setBusy(true)
+    setActing(true)
     try {
       await api.deleteHclSchedule(id)
+      releaseRoute()
       nav('/hcl')
     } catch (e) {
       notify(`Schedule ${id}`, 'failed', errorMessage(e))
-      setBusy(false)
+      setActing(false)
     }
   }
 
@@ -437,8 +435,8 @@ export function HclScheduleEditor({ id }: { id: string }) {
         <span class="spacer" />
         <button class={armed ? 'btn sure' : 'btn ghost'} disabled={busy}
           onClick={() => confirmTap('delete', () => void remove())}>{armed ? 'Sure?' : 'Delete'}</button>
-        <button class="btn" disabled={busy || !draft} onClick={() => setDraft(null)}>Cancel</button>
-        <button class="btn primary" disabled={busy || !draft} onClick={() => void save()}>Save</button>
+        <button class="btn" disabled={busy || !isDirty} onClick={discard}>Cancel</button>
+        <button class="btn primary" disabled={busy || !isDirty} onClick={() => void save(write)}>Save</button>
       </div>
 
       <OverrideStrip override={data.override} busy={busy} onResume={() => void resume()} />
@@ -457,6 +455,7 @@ export function HclScheduleEditor({ id }: { id: string }) {
           onChange={edit}
         />
       </div>
+      {leaveBar}
     </Loaded>
   )
 }

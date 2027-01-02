@@ -66,8 +66,16 @@ import {
   registerDeviceNow,
 } from '../format'
 import { useLive } from '../hooks'
+import { staysOn } from '../route-hold'
 import { nav } from '../router'
 import { errorMessage, mutate, notify, opCommitted, runOp } from '../toast'
+import {
+  ATTRIBUTE_EDITS,
+  type AttributeEdits,
+  type AttributeField,
+  attributeRequest,
+  attributesToSave,
+} from './attribute-edits'
 import { productGtin } from './device-product'
 import { ExtendedFade } from './fade-fields'
 import { FADE_RATES, FADE_TIMES, timeText } from './fade-view'
@@ -79,6 +87,7 @@ import {
   type LuminaireNumberRowSpec,
 } from './luminaire-editor'
 import { RoomOfTheLamp } from './room-fade'
+import { useDraft } from './use-draft'
 
 const ALL_ATTRIBUTE_GROUPS: AttributeGroup[] = [
   'runtime_status',
@@ -561,11 +570,28 @@ export function DeviceDetail({ short, tab: rawTab }: { short: number; tab?: stri
     await Promise.all([reloadCore(), reloadAttrs(), reloadBanks()])
   }
   const error = coreError ?? attrError ?? bankError
-  const [edits, setEdits] = useState<Record<string, string>>({})
+  const attrs: Attributes = attrData?.attributes ?? {}
+  const heldBy = (wf: WritableField): string => {
+    const held = wf.current
+      ? dev && wf.current(dev)
+      : attrNum(attrs, wf.section ?? 'common_102', wf.attrKey ?? wf.field)
+    return held == null ? '' : String(held)
+  }
+  const heldValue = (field: AttributeField) => {
+    const known = WRITABLE_FIELDS.find((wf) => wf.field === field)
+    return known ? heldBy(known) : ''
+  }
+  const { edits, busy, change, save, leaveBar } = useDraft({
+    kind: ATTRIBUTE_EDITS,
+    what: 'A change to this device',
+    latest: [dev, attrData],
+    pending: (now) => attributesToSave(now, heldValue),
+    reload,
+    stays: staysOn('device', { short: String(short) }),
+  })
 
   if (!dev) return <Loaded what={`device SA ${pad2(short)}`} data={dev} error={error} />
 
-  const attrs: Attributes = attrData?.attributes ?? {}
   const memoryBanks = bankData?.memory_banks ?? []
 
   const t = typeLabel(dev.device_type_effective, dev.color_mode_effective, dev.capabilities)
@@ -635,50 +661,24 @@ export function DeviceDetail({ short, tab: rawTab }: { short: number; tab?: stri
     void reload()
   }
 
-  const editedValue = (field: string): string | undefined => edits[field]
-  const attrValueStr = (wf: WritableField): string => {
-    const v = wf.current
-      ? wf.current(dev)
-      : attrNum(attrs, wf.section ?? 'common_102', wf.attrKey ?? wf.field)
-    return v == null ? '' : String(v)
-  }
   const writableFields = WRITABLE_FIELDS.filter(
     (wf) =>
       (!wf.tcOnly || dev.capabilities.cct) &&
       (!wf.dt6Only || (dev.supported_device_types?.includes(6) ?? false)),
   )
-  const changedFields = writableFields.filter((wf) => {
-    const e = editedValue(wf.field)
-    return e !== undefined && e !== attrValueStr(wf) && e !== ''
-  })
+  const changedFields = writableFields.filter(({ field }) => edits[field])
 
-  const writeChanges = async () => {
-    const body: WriteAttributesRequest = {}
-    for (const { field } of changedFields) {
-      const n = Number(edits[field])
-      if (!Number.isFinite(n)) {
-        notify('Write attributes', 'failed', `${field}: not a number`)
-        return
-      }
-      body[field] = n
+  const edit = (field: AttributeField, typed: string) => change((now) => ({ ...now, [field]: typed }))
+
+  const write = async (sent: AttributeEdits) => {
+    const request = attributeRequest(sent)
+    if ('why' in request) {
+      notify('Write attributes', 'failed', request.why)
+      return false
     }
-    if (
-      body.tc_coolest_mirek != null &&
-      body.tc_warmest_mirek != null &&
-      body.tc_coolest_mirek > body.tc_warmest_mirek
-    ) {
-      notify('Write attributes', 'failed', 'Tc limits: cool end above warm end')
-      return
-    }
-    if (body.min_level != null && body.max_level != null && body.min_level > body.max_level) {
-      notify('Write attributes', 'failed', 'Arc levels: min above max')
-      return
-    }
-    const op = await runOp(`Attribute write · SA ${pad2(short)}`, () =>
-      api.writeAttributes(ADAPTER, short, body),
-    )
-    if (opCommitted(op)) setEdits({})
-    void reload()
+    const op = await runOp(`Attribute write · SA ${pad2(short)}`, () => api.writeAttributes(ADAPTER, short, request.body))
+    if (!opCommitted(op)) void reload()
+    return opCommitted(op)
   }
 
   const membership = attrNum(attrs, 'groups', 'membership')
@@ -985,7 +985,7 @@ export function DeviceDetail({ short, tab: rawTab }: { short: number; tab?: stri
         <Card
           title="Fading & arc levels"
           action={
-            <button class="act" onClick={writeChanges} disabled={changedFields.length === 0}>
+            <button class="act" onClick={() => void save(write)} disabled={busy || changedFields.length === 0}>
               Write changes{changedFields.length > 0 ? ` (${changedFields.length})` : ''}
             </button>
           }
@@ -995,12 +995,12 @@ export function DeviceDetail({ short, tab: rawTab }: { short: number; tab?: stri
             const ov = wf.current
               ? undefined
               : attrOf(attrs, wf.section ?? 'common_102', wf.attrKey ?? field)
-            const server = attrValueStr(wf)
+            const server = heldBy(wf)
             const dormant =
               field === 'extended_fade_time_ms' &&
               (attrNum(attrs, 'common_102', 'fade_time_ms') ?? 0) > 0
-            const shown = editedValue(field) ?? server
-            const dirty = editedValue(field) !== undefined && editedValue(field) !== server
+            const shown = edits[field] ?? server
+            const dirty = edits[field] !== undefined
             return (
               <div class="attr" key={field}>
                 <span class="k">{label}</span>
@@ -1010,15 +1010,13 @@ export function DeviceDetail({ short, tab: rawTab }: { short: number; tab?: stri
                       ms={shown === '' ? null : Number(shown)}
                       untold={server === '' ? '— not read' : null}
                       look={dirty ? EXTENDED_DIRTY_LOOK : EXTENDED_LOOK}
-                      change={(ms) => setEdits({ ...edits, [field]: ms === null ? server : String(ms) })}
+                      change={(ms) => edit(field, ms === null ? server : String(ms))}
                     />
                   ) : wf.options ? (
                     <select
                       class={`sel attr-enum${dirty ? ' dirty' : ''}`}
                       value={shown}
-                      onChange={(e) =>
-                        setEdits({ ...edits, [field]: (e.target as HTMLSelectElement).value })
-                      }
+                      onChange={(e) => edit(field, (e.target as HTMLSelectElement).value)}
                     >
                       {shown === '' && <option value="">— not read</option>}
                       {shown !== '' && !wf.options.some((o) => String(o.value) === shown) && (
@@ -1034,11 +1032,7 @@ export function DeviceDetail({ short, tab: rawTab }: { short: number; tab?: stri
                     <input
                       class={dirty ? 'dirty' : undefined}
                       value={shown}
-                      onFocus={(e) => {
-                        if (editedValue(field) === undefined)
-                          setEdits({ ...edits, [field]: e.currentTarget.value })
-                      }}
-                      onInput={(e) => setEdits({ ...edits, [field]: e.currentTarget.value })}
+                      onInput={(e) => edit(field, e.currentTarget.value)}
                     />
                   )}
                   <span class="unit">{unit ?? ''}</span>
@@ -1370,6 +1364,7 @@ export function DeviceDetail({ short, tab: rawTab }: { short: number; tab?: stri
           />
         )}
       </div>
+      {leaveBar}
     </Loaded>
   )
 }

@@ -5,7 +5,7 @@ import type { MasterNight, MasterRow, MasterSwitch, MasterTarget } from '../api/
 import { useConfirmTap } from '../components/ui'
 import { LEVEL_MAX, lightShare } from '../format'
 import { usePoll } from '../hooks'
-import { holdRoute, nav } from '../router'
+import { nav, releaseRoute } from '../router'
 import { errorMessage } from '../toast'
 import { ButtonsToWrite, leaveInTheButtons } from './button-copies'
 import { copiesOfMasters } from './button-copies-view'
@@ -326,7 +326,7 @@ export function MasterSwitchScreen({ id }: { id: number | null }) {
     attempt(async () => {
       if (held === null) {
         const added = await api.addMasterSwitch(masterBody(draft))
-        holdRoute(null)
+        releaseRoute()
         return nav(`/master-switches/${added.id}`)
       }
       const saved = await api.saveMasterSwitch(held.id, masterBody(draft, held.revision))
@@ -337,7 +337,7 @@ export function MasterSwitchScreen({ id }: { id: number | null }) {
     attempt(async () => {
       const { keys } = await api.deleteMasterSwitch(master.id, master.revision)
       leaveInTheButtons(keys)
-      holdRoute(null)
+      releaseRoute()
       nav('/master-switches')
     })
   const reread = () => Promise.all([reload(), wall.reload()])

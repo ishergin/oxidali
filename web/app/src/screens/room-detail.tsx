@@ -5,7 +5,7 @@ import type { Night, Room, RoomList, RoomRow, RoomRowRead } from '../api/types'
 import { useConfirmTap } from '../components/ui'
 import { LEVEL_MAX } from '../format'
 import { usePoll } from '../hooks'
-import { holdRoute, nav } from '../router'
+import { nav, releaseRoute } from '../router'
 import { ButtonsToWrite, leaveInTheButtons } from './button-copies'
 import { copiesOfRooms } from './button-copies-view'
 import { ON_ITS_OWN } from './company-view'
@@ -340,7 +340,7 @@ export function RoomScreen({ id }: { id: number }) {
     attempt(async () => {
       const { keys } = await api.deleteRoom(id, held.revision)
       leaveInTheButtons(keys)
-      holdRoute(null)
+      releaseRoute()
       nav('/rooms')
     })
   const silent = confirming === 'delete' ? silentKeys(devicesInRoom(held.keys, wall.devices, wall.nameOf)) : null

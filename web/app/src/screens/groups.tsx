@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks'
+import { useState } from 'preact/hooks'
 import { api } from '../api/client'
 import type { GroupMembershipMatrix, HaDevice } from '../api/types'
 import { Loaded } from '../components/loaded'
@@ -8,12 +8,14 @@ import { statusOnly } from '../cluster-feed'
 import { useLive } from '../hooks'
 import { errorMessage, mutate, notify, saveThenApply, trackOp } from '../toast'
 import { applyBar, boundLamps } from './apply-bar'
+import { entryDraft } from './draft-flow'
 import { HaDeviceChoice, useClusterDevice } from './ha-device'
 import { haDeviceReason, haDeviceShown } from './ha-device-view'
 import {
   type GroupLock,
   LOCKS_UNREAD,
-  dropLocked,
+  cellKey,
+  cellsToSave,
   gearDiffers,
   groupLocks,
   linkedRefusal,
@@ -22,10 +24,11 @@ import {
   lockLabel,
   lockNote,
 } from './groups-view'
+import { useDraft } from './use-draft'
 
 const MATRIX_POLL_MS = 10_000
 
-const editKey = (vl: number, g: number) => `${vl}:${g}`
+const CELLS = entryDraft<string, boolean>()
 
 interface LocksRead {
   locks: Map<number, GroupLock>
@@ -219,21 +222,25 @@ export function Groups() {
     const haDevices = new Map(groups.groups.map((g) => [g.group_id, g.ha_device]))
     return { matrix, bound, names, shorts, haEnabled, haDevices }
   }, ['groups', 'virtual_lamps'], { intervalMs: MATRIX_POLL_MS })
-  const [edits, setEdits] = useState<Map<string, boolean>>(new Map())
   const [filter, setFilter] = useState('')
-  const [busy, setBusy] = useState(false)
   const [renaming, setRenaming] = useState<number | null>(null)
   const [refusal, setRefusal] = useState<Refusal | null>(null)
   const locksRead = useGroupLocks()
   const cluster = useClusterDevice()
   const locks = locksRead.locks
-  useEffect(() => setEdits((prev) => dropLocked(prev, locks)), [locks])
+  const { edits, busy, change, discard, save, leaveBar } = useDraft({
+    kind: CELLS,
+    what: 'A change to the groups',
+    latest: [data, locks],
+    pending: (now) => (data ? cellsToSave(now, data.matrix.rows, locks) : now),
+    reload,
+  })
 
   if (!data) return <Loaded what="the group matrix" data={data} error={error} />
   const { matrix, bound, names, shorts, haEnabled, haDevices } = data
 
   const desiredOf = (row: GroupMembershipMatrix['rows'][number], g: number) =>
-    edits.get(editKey(row.virtual_lamp_id, g)) ?? row.desired[g]
+    edits.get(cellKey(row.virtual_lamp_id, g)) ?? row.desired[g]
 
   const rereadGroups = async (vl: number) => {
     const short = shorts.get(vl)
@@ -248,14 +255,8 @@ export function Groups() {
   }
 
   const toggle = (vl: number, g: number, serverDesired: boolean) => {
-    const key = editKey(vl, g)
-    setEdits((prev) => {
-      const next = new Map(prev)
-      const current = next.get(key) ?? serverDesired
-      if (!current === serverDesired) next.delete(key)
-      else next.set(key, !current)
-      return next
-    })
+    const key = cellKey(vl, g)
+    change((now) => new Map([...now, [key, !(now.get(key) ?? serverDesired)]]))
   }
 
   const serverDirty = matrix.rows.filter(gearDiffers).length
@@ -298,28 +299,22 @@ export function Groups() {
     })
   }
 
-  const discard = () => setEdits(new Map())
-
-  const applyToBus = async () => {
-    const changedVls = new Set([...edits.keys()].map((k) => Number(k.split(':')[0])))
+  const write = async (sent: ReadonlyMap<string, boolean>) => {
+    const changedVls = new Set([...sent.keys()].map((k) => Number(k.split(':')[0])))
     const rows = matrix.rows
       .filter((r) => changedVls.has(r.virtual_lamp_id))
       .map((r) => ({
         virtual_lamp_id: r.virtual_lamp_id,
-        desired: Array.from({ length: GROUP_COUNT }, (_, g) => desiredOf(r, g)),
+        desired: r.desired.map((held, g) => sent.get(cellKey(r.virtual_lamp_id, g)) ?? held),
       }))
-    await saveThenApply({
+    const outcome = await saveThenApply({
       subject: 'Group',
-      setBusy,
-      save: edits.size > 0 ? () => api.patchGroupMatrix(ADAPTER, rows).catch(explained(null)) : null,
+      save: rows.length > 0 ? () => api.patchGroupMatrix(ADAPTER, rows).catch(explained(null)) : null,
       apply: () => api.groupsApply(ADAPTER),
       nothingToApply: 'nothing to program',
-      onApplied: async () => {
-        setRefusal(null)
-        await reload()
-        setEdits(new Map())
-      },
     })
+    if (outcome !== 'unsaved') setRefusal(null)
+    return outcome !== 'unsaved'
   }
 
   const visibleRows = matrix.rows.filter((r) => {
@@ -426,7 +421,8 @@ export function Groups() {
       <LockHint read={locksRead} />
       <RefusalLine refusal={refusal} />
 
-      {bar && (
+      {leaveBar}
+      {bar && !leaveBar && (
         <div class="applybar">
           {bar.kind === 'edits' ? (
             <span class="txt">
@@ -448,7 +444,7 @@ export function Groups() {
               Discard
             </button>
           )}
-          <button class="btn apply" onClick={applyToBus} disabled={busy}>
+          <button class="btn apply" onClick={() => void save(write)} disabled={busy}>
             Apply to bus
           </button>
         </div>

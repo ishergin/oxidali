@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { dropLocked, gearDiffers, groupLocks, linkedRefusal, lockHint, lockHref, lockLabel, lockNote } from '../src/screens/groups-view.js'
+import { cellsToSave, dropLocked, gearDiffers, groupLocks, linkedRefusal, lockHint, lockHref, lockLabel, lockNote } from '../src/screens/groups-view.js'
 
 test('a row differs from its gear when any group does', () => {
   assert.equal(gearDiffers({ desired: [true, false, true], applied: [true, false, true] }), false)
@@ -64,4 +64,15 @@ test('an unsaved tick in a column that closes leaves the draft; others stay', ()
   assert.deepEqual([...dropLocked(edits, locks).keys()], ['0:4'])
   const open = new Map([['0:4', true]])
   assert.equal(dropLocked(open, locks), open)
+})
+
+test('a tick the matrix already holds is no edit, and one in a closed column is dropped', () => {
+  const locks = new Map([[3, { channel: 2, name: 'Corridor', link: 'live' as const, taken: false }]])
+  const rows = [{ virtual_lamp_id: 7, desired: [true, false, false, false] }]
+  const edits = new Map([
+    ['7:0', true],
+    ['7:1', true],
+    ['7:3', true],
+  ])
+  assert.deepEqual([...cellsToSave(edits, rows, locks)], [['7:1', true]])
 })

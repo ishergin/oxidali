@@ -1,15 +1,26 @@
 import { signal } from '@preact/signals'
 import { useState } from 'preact/hooks'
 import { api } from '../api/client'
-import type { SceneMatrixRow, SceneRowState, Waf } from '../api/types'
+import type { SceneRowState, Waf } from '../api/types'
 import { Loaded } from '../components/loaded'
 import { Chip, EditableName, EditableText, RgbInputs } from '../components/ui'
 import { ADAPTER, kelvinCss, LEVEL_MAX, pad2 } from '../format'
 import { useLive } from '../hooks'
 import { type ApplyOutcome, errorMessage, mutate, notify, saveThenApply } from '../toast'
 import { applyBar, boundLamps } from './apply-bar'
+import { entryDraft } from './draft-flow'
+import {
+  DEFAULT_SCENE_LEVEL,
+  mergedDesired,
+  type RowEdit,
+  type RowEdits,
+  rowRequest,
+  rowsToSave,
+  typedLevel,
+  withRowEdit,
+} from './scenes-view'
+import { useDraft } from './use-draft'
 
-const DEFAULT_SCENE_LEVEL = 254
 const DEFAULT_SCENE_CCT_K = 3000
 const SCENES_POLL_MS = 10_000
 
@@ -20,30 +31,7 @@ function wafToChannels(waf: Waf | null | undefined) {
   return waf ? { w: waf.w, a: waf.a, f: waf.f } : {}
 }
 
-type RowEdit = Partial<SceneRowState>
-
-function mergedDesired(row: SceneMatrixRow, edit: RowEdit | undefined): SceneRowState {
-  return { ...row.desired, ...edit }
-}
-
-const EDITABLE_ROW_FIELDS = [
-  'included',
-  'power',
-  'level',
-  'color_mode',
-  'color_temperature_kelvin',
-  'xy',
-  'rgb',
-  'waf',
-] as const
-
-function rowMatchesServer(row: SceneMatrixRow, edit: RowEdit): boolean {
-  const merged = mergedDesired(row, edit)
-  return EDITABLE_ROW_FIELDS.every(
-    (f) => JSON.stringify(merged[f] ?? null) === JSON.stringify(row.desired[f] ?? null),
-  )
-}
-
+const ROWS = entryDraft<number, RowEdit>()
 
 const retryScenes = signal<ReadonlySet<number>>(new Set())
 
@@ -73,8 +61,13 @@ export function Scenes({ sceneId }: { sceneId: number }) {
     { intervalMs: SCENES_POLL_MS, deps: [sceneId] },
   )
   const matrix = matrixData?.sceneMatrix
-  const [edits, setEdits] = useState<Map<number, RowEdit>>(new Map())
-  const [busy, setBusy] = useState(false)
+  const { edits, busy, change, discard, save, leaveBar } = useDraft({
+    kind: ROWS,
+    what: `A change to scene ${sceneId}`,
+    latest: [matrix],
+    pending: (now) => (matrix ? rowsToSave(now, matrix.rows) : now),
+    reload: () => Promise.all([reloadMatrix(), reloadScenes()]),
+  })
   const [recallGroup, setRecallGroup] = useState<number | null>(null)
   const { data: groups } = useLive(
     async () => (await api.groups(ADAPTER)).groups,
@@ -84,18 +77,7 @@ export function Scenes({ sceneId }: { sceneId: number }) {
 
   const scene = scenes?.find((s) => s.scene_id === sceneId)
 
-  const edit = (vl: number, patch: RowEdit) => {
-    setEdits((prev) => {
-      const next = new Map(prev)
-      const merged = { ...next.get(vl), ...patch }
-      const row = matrix?.rows.find((r) => r.virtual_lamp_id === vl)
-      if (row && rowMatchesServer(row, merged)) next.delete(vl)
-      else next.set(vl, merged)
-      return next
-    })
-  }
-
-  const discard = () => setEdits(new Map())
+  const edit = (vl: number, patch: RowEdit) => change((now) => withRowEdit(now, vl, patch))
 
   const saveName = async (name: string) => {
     if (name === (scene?.name ?? '')) return
@@ -124,57 +106,19 @@ export function Scenes({ sceneId }: { sceneId: number }) {
     }
   }
 
-  const applyToBus = async () => {
-    if (!matrix) return
-    const rows = [...edits.entries()].map(([vl, e]) => {
-      const row = matrix.rows.find((r) => r.virtual_lamp_id === vl)
-      const d = row ? mergedDesired(row, e) : (e as SceneRowState)
-      const desired: Partial<SceneRowState> = d.included
-        ? {
-            included: true,
-            power: 'on',
-            level: d.level ?? DEFAULT_SCENE_LEVEL,
-            ...(d.color_mode === 'cct' && d.color_temperature_kelvin != null
-              ? {
-                  color_mode: 'cct',
-                  color_temperature_kelvin: d.color_temperature_kelvin,
-                }
-              : {}),
-            ...(d.color_mode === 'rgb' && d.rgb != null
-              ? { color_mode: 'rgb', rgb: d.rgb }
-              : {}),
-            ...(d.color_mode === 'rgbwaf' && d.rgb != null && d.waf != null
-              ? {
-                  color_mode: 'rgbwaf',
-                  rgbwaf: {
-                    r: d.rgb.r,
-                    g: d.rgb.g,
-                    b: d.rgb.b,
-                    w: d.waf.w,
-                    a: d.waf.a,
-                    f: d.waf.f,
-                  },
-                }
-              : {}),
-            ...(d.color_mode === 'xy' && d.xy != null
-              ? { color_mode: 'xy', xy: d.xy }
-              : {}),
-          }
-        : { included: false }
-      return { virtual_lamp_id: vl, desired }
+  const write = async (sent: RowEdits) => {
+    const rows = [...sent].map(([vl, e]) => {
+      const row = matrix?.rows.find((r) => r.virtual_lamp_id === vl)
+      return { virtual_lamp_id: vl, desired: rowRequest(row ? mergedDesired(row, e) : (e as SceneRowState)) }
     })
     const outcome = await saveThenApply({
       subject: `Scene ${sceneId}`,
-      setBusy,
-      save: edits.size > 0 ? () => api.patchSceneMatrix(ADAPTER, sceneId, rows) : null,
+      save: rows.length > 0 ? () => api.patchSceneMatrix(ADAPTER, sceneId, rows) : null,
       apply: () => api.sceneApply(ADAPTER, sceneId),
       nothingToApply: 'nothing to write',
-      onApplied: async () => {
-        await Promise.all([reloadMatrix(), reloadScenes()])
-        setEdits(new Map())
-      },
     })
     noteApply(sceneId, outcome)
+    return outcome !== 'unsaved'
   }
 
   const localChanges = edits.size
@@ -313,9 +257,8 @@ export function Scenes({ sceneId }: { sceneId: number }) {
                             inputMode="numeric"
                             value={String(lvl)}
                             onCommit={(raw) => {
-                              const n = Number(raw.trim())
-                              if (raw.trim() !== '' && Number.isFinite(n))
-                                edit(vl, { level: Math.max(0, Math.min(LEVEL_MAX, n)) })
+                              const level = typedLevel(raw)
+                              if (level !== null) edit(vl, { level })
                             }}
                           />
                           <span class="unit">/{LEVEL_MAX}</span>
@@ -480,7 +423,8 @@ export function Scenes({ sceneId }: { sceneId: number }) {
         </div>
       </Loaded>
 
-      {bar && (
+      {leaveBar}
+      {bar && !leaveBar && (
         <div class="applybar">
           {bar.kind === 'edits' ? (
             <span class="txt">
@@ -502,7 +446,7 @@ export function Scenes({ sceneId }: { sceneId: number }) {
               Discard
             </button>
           )}
-          <button class="btn apply" onClick={applyToBus} disabled={busy}>
+          <button class="btn apply" onClick={() => void save(write)} disabled={busy}>
             Apply to bus
           </button>
         </div>

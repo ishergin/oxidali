@@ -1,7 +1,9 @@
-function sameField(a: unknown, b: unknown): boolean {
+const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null
+
+export function sameValue(a: unknown, b: unknown): boolean {
   if (a === b) return true
-  if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false
-  return a.every((value, index) => value === b[index])
+  if (!isObject(a) || !isObject(b) || Array.isArray(a) !== Array.isArray(b)) return false
+  return [...new Set([...Object.keys(a), ...Object.keys(b)])].every((key) => sameValue(a[key], b[key]))
 }
 
 export function fieldsOnScreen<T extends object>(edits: Partial<T>, latest: T): T {
@@ -11,7 +13,7 @@ export function fieldsOnScreen<T extends object>(edits: Partial<T>, latest: T): 
 export function fieldPatch<T extends object>(edits: Partial<T>, latest: Partial<T>): Partial<T> {
   const patch: Partial<T> = {}
   for (const key of Object.keys(edits) as (keyof T)[]) {
-    if (!sameField(edits[key], latest[key])) patch[key] = edits[key]
+    if (!sameValue(edits[key], latest[key])) patch[key] = edits[key]
   }
   return patch
 }
