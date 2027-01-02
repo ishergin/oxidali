@@ -21,7 +21,7 @@ export function minutesAt(time: string): number {
   return hours * MINUTES_PER_HOUR + minutes
 }
 
-export function timeText({ time_ref, offset_minutes }: { time_ref: HclTimeRef; offset_minutes: number }): string {
+export function pointTime({ time_ref, offset_minutes }: { time_ref: HclTimeRef; offset_minutes: number }): string {
   if (time_ref === 'absolute') return hhmm(offset_minutes)
   return `${time_ref} ${offset_minutes >= 0 ? '+' : '−'}${Math.abs(offset_minutes)}`
 }
@@ -32,7 +32,7 @@ export function describePoint(p: HclSchedulePoint): string {
       : p.level_mode === 'last_active' ? 'last active'
       : null
   const cct = p.color_temperature_kelvin != null ? `${p.color_temperature_kelvin} K` : null
-  return [timeText(p), level, cct].filter(Boolean).join(' · ')
+  return [pointTime(p), level, cct].filter(Boolean).join(' · ')
 }
 
 export interface LocalNow {
@@ -70,7 +70,7 @@ export function nextPointText(schedule: Days, now: LocalNow | null): string | nu
   if (now === null) return null
   const bySun = schedule.points.filter((p) => p.time_ref !== 'absolute')
   const clock = nextByTheClock(schedule, now)
-  const sunTimes = bySun.map(timeText).join(' or ')
+  const sunTimes = bySun.map(pointTime).join(' or ')
   if (clock) {
     const text = onDay(now, clock.ahead, describePoint(clock.point))
     return bySun.length > 0 ? `${text}, or ${sunTimes} if earlier` : text

@@ -1,6 +1,6 @@
 import type { HclLocation, HclSchedule, HclSchedulePoint, HclTarget, HclTimeRef } from '../api/types.js'
 import { typedNumber } from '../typed.js'
-import { MINUTES_PER_DAY, timeText } from './hcl-when.js'
+import { MINUTES_PER_DAY, pointTime } from './hcl-when.js'
 
 const MOST_SUN_OFFSET = 720
 const SUN_OFFSETS = { min: -MOST_SUN_OFFSET, max: MOST_SUN_OFFSET }
@@ -62,7 +62,7 @@ const isSameTime = (a: HclSchedulePoint, b: HclSchedulePoint) =>
 
 function pointsProblem(points: readonly HclSchedulePoint[]): string | null {
   const twice = points.find((point, at) => points.slice(0, at).some((other) => isSameTime(point, other)))
-  return twice ? `Two points are at ${timeText(twice)}: one time has one point.` : null
+  return twice ? `Two points are at ${pointTime(twice)}: one time has one point.` : null
 }
 
 const isEmptyGroup = ({ scope, group_ids }: HclTarget) => scope === 'group' && (group_ids ?? []).length === 0

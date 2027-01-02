@@ -1,6 +1,6 @@
 import { useState } from 'preact/hooks'
 import { api } from '../api/client'
-import { GROUP_COUNT, LEVEL_MAX } from '../format'
+import { ADAPTER, GROUP_COUNT, LEVEL_MAX } from '../format'
 import type {
   ControllerTime,
   HclAlgorithm,
@@ -284,7 +284,7 @@ function blankSchedule(): Partial<HclSchedule> {
     algorithm: 'stepped',
     active_days: [...WEEKDAYS],
     location: null,
-    targets: [{ adapter_id: 0, scope: 'broadcast' }],
+    targets: [{ adapter_id: ADAPTER, scope: 'broadcast' }],
     points: [
       {
         time_ref: 'absolute',
@@ -599,7 +599,7 @@ function TargetsPanel({
       </div>
       <div class="panel-foot">
         <button class="btn sm" disabled={targets.length >= MAX_TARGETS}
-          onClick={() => onChange([...targets, { adapter_id: 0, scope: 'group', group_ids: [1] }])}>
+          onClick={() => onChange([...targets, { adapter_id: ADAPTER, scope: 'group', group_ids: [1] }])}>
           Add target
         </button>
         {problem && <FieldError>{problem}</FieldError>}

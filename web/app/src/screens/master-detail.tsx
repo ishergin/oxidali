@@ -49,13 +49,15 @@ import {
   withPlace,
   withPlaceChange,
 } from './masters-view'
+import { OrderCell, OrderedTable, PauseCell } from './ordered-table'
 import { KeysCard, useRoomKeys } from './room-keys'
 import { devicesInRoom, ledMaster, silentKeys } from './room-keys-view'
 import { Pause, ShowHeld, Strip, TableNotes, useStandby } from './room-parts'
-import { nameProblem, pauseText, refusedBy, sentence } from './rooms-view'
+import { nameProblem, refusedBy, sentence } from './rooms-view'
 
 
 const WIDTHS = ['92px', 'auto', '27%', '25%', '128px', '54px']
+const HEADS = ['Room, light or master switch', 'Switching off ↓', 'Switching on ↑']
 
 interface Editing {
   draft: MasterDraft
@@ -115,16 +117,7 @@ function PlaceRow({ draft, index, lights, change }: Omit<Editing, 'id' | 'master
   const put = (part: Partial<MasterRow>) => change(withPlaceChange(draft, index, part))
   return (
     <tr>
-      <td class="o">
-        <span class="ord">
-          <button class="btn sm ghost" disabled={index === 0} aria-label={`Move ${name} up`} onClick={() => change(movedPlace(draft, index, -1))}>
-            ↑
-          </button>
-          <button class="btn sm ghost" disabled={last} aria-label={`Move ${name} down`} onClick={() => change(movedPlace(draft, index, 1))}>
-            ↓
-          </button>
-        </span>
-      </td>
+      <OrderCell name={name} index={index} isLast={last} move={(by) => change(movedPlace(draft, index, by))} />
       <th scope="row">
         <PlaceName row={row} lights={lights} />
       </th>
@@ -134,19 +127,13 @@ function PlaceRow({ draft, index, lights, change }: Omit<Editing, 'id' | 'master
       <td data-c="Switching on">
         <OnCell row={row} name={name} lights={lights} change={put} />
       </td>
-      <td data-c="Pause to the next">
-        {!last && (
-          <span class={`pz${row.pause_ms === null ? '' : ' own'}`}>
-            <Pause
-              label={`Pause between ${name} and the next row, seconds; empty is the common one`}
-              value={row.pause_ms}
-              placeholder={pauseText(draft.pause_ms)}
-              change={(pause_ms) => put({ pause_ms })}
-            />
-            <span class="unit">s</span>
-          </span>
-        )}
-      </td>
+      <PauseCell
+        label={`Pause between ${name} and the next row`}
+        isLast={last}
+        value={row.pause_ms}
+        common={draft.pause_ms}
+        change={(pause_ms) => put({ pause_ms })}
+      />
       <td class="last">
         <RemoveRow label={`Take ${name} out of the list`} remove={() => change(withoutPlace(draft, index))} />
       </td>
@@ -191,32 +178,11 @@ function OrderCard({ most, locked, chooseNight, ...editing }: Editing & { most: 
         </div>
       )}
       {draft.rows.length > 0 && (
-        <fieldset class="table-wrap" disabled={locked}>
-          <table class="rt">
-            <colgroup>
-              {WIDTHS.map((width, index) => (
-                <col key={index} style={{ width }} />
-              ))}
-            </colgroup>
-            <thead>
-              <tr>
-                <th scope="col">Order</th>
-                <th scope="col">Room, light or master switch</th>
-                <th scope="col">Switching off ↓</th>
-                <th scope="col">Switching on ↑</th>
-                <th scope="col">Pause to next</th>
-                <th scope="col">
-                  <span class="vh">Take out</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {draft.rows.map((row, index) => (
-                <PlaceRow key={placeKey(row.target)} draft={draft} index={index} lights={lights} change={change} />
-              ))}
-            </tbody>
-          </table>
-        </fieldset>
+        <OrderedTable widths={WIDTHS} heads={HEADS} locked={locked}>
+          {draft.rows.map((row, index) => (
+            <PlaceRow key={placeKey(row.target)} draft={draft} index={index} lights={lights} change={change} />
+          ))}
+        </OrderedTable>
       )}
       <fieldset class="panel" disabled={locked}>
         {isFull ? <span>{most} rows is all a master switch holds.</span> : <AddPlace {...editing} />}

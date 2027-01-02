@@ -1,7 +1,8 @@
 import type { SceneMatrixRow, SceneRowState } from '../api/types.js'
+import { LEVEL_MAX } from '../format.js'
 import { sameValue } from './field-edits.js'
 
-export const DEFAULT_SCENE_LEVEL = 254
+export const DEFAULT_SCENE_LEVEL = LEVEL_MAX
 export const DEFAULT_SCENE_CCT_K = 3000
 
 export type ColourMode = 'cct' | 'rgb' | 'rgbwaf' | 'xy'

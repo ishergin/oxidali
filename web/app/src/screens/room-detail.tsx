@@ -24,6 +24,7 @@ import { targetName } from './key-view'
 import { useLeaveGuard } from './leave-guard'
 import { NightHere, NightUnread, useNight } from './night-parts'
 import { columnOf, litRows } from './night-view'
+import { OrderCell, OrderedTable, PauseCell } from './ordered-table'
 import { AlsoWithThisRoom, CompanyButton, CompanyRow } from './room-company'
 import { FadeCard } from './room-fade'
 import { ByHclText, HowItIsUsual } from './room-hcl'
@@ -40,7 +41,6 @@ import {
   changesLights,
   moved,
   nameProblem,
-  pauseText,
   rowKey,
   sentence,
   standsIn,
@@ -137,16 +137,7 @@ function LightRow({ room, held, index, rooms, lights, isAtNight, change }: { roo
   return (
     <>
       <tr>
-        <td class="o">
-          <span class="ord">
-            <button class="btn sm ghost" aria-label={`Move ${name} up`} disabled={index === 0} onClick={() => change(moved(room, index, -1))}>
-              ↑
-            </button>
-            <button class="btn sm ghost" aria-label={`Move ${name} down`} disabled={last} onClick={() => change(moved(room, index, 1))}>
-              ↓
-            </button>
-          </span>
-        </td>
+        <OrderCell name={name} index={index} isLast={last} move={(by) => change(moved(room, index, by))} />
         <th scope="row">
           <LightName row={row} rooms={rooms} lights={lights} />
           <CompanyButton name={name} row={row} lights={lights} open={open} toggle={() => setOpen(!open)} />
@@ -157,19 +148,13 @@ function LightRow({ room, held, index, rooms, lights, isAtNight, change }: { roo
         <td data-c="Night">
           <LevelCell light={name} column="night" value={row.night} held={before?.night} disabled={false} change={(night) => put({ night })} />
         </td>
-        <td data-c="Pause to the next">
-          {!last && (
-            <span class="pz">
-              <Pause
-                label={`Pause between ${name} and the next light, seconds; empty is the common one`}
-                value={row.pause_ms}
-                placeholder={pauseText(room.pause_ms)}
-                change={(pause_ms) => put({ pause_ms })}
-              />
-              <span class="unit">s</span>
-            </span>
-          )}
-        </td>
+        <PauseCell
+          label={`Pause between ${name} and the next light`}
+          isLast={last}
+          value={row.pause_ms}
+          common={room.pause_ms}
+          change={(pause_ms) => put({ pause_ms })}
+        />
         <td class="last">
           <RemoveRow label={`Take ${name} out of the room`} remove={() => change(withoutRow(room, row.target))} />
         </td>
@@ -180,11 +165,20 @@ function LightRow({ room, held, index, rooms, lights, isAtNight, change }: { roo
   )
 }
 
+function ColumnHead({ title, isInForce }: { title: string; isInForce: boolean }) {
+  return (
+    <>
+      {title} {isInForce && <InForce title={title} />}
+    </>
+  )
+}
+
 function LightsCard({ room, held, list, night, lights, locked, change }: { room: Room; held: Room; list: RoomList; night: Night | null; lights: Lights; locked: boolean; change: (room: Room) => void }) {
   const [adding, setAdding] = useState(false)
   const rooms = list.rooms.map((one) => (one.id === room.id ? room : one))
   const empty = room.rows.length === 0
   const inForce = night && columnOf(night, room.id)
+  const heads = ['Light', ...COLUMNS.map(([column, title]) => <ColumnHead key={column} title={title} isInForce={inForce === column} />)]
   return (
     <Card
       as="section"
@@ -219,39 +213,11 @@ function LightsCard({ room, held, list, night, lights, locked, change }: { room:
         </div>
       )}
       {!empty && (
-        <fieldset class="table-wrap" disabled={locked}>
-          <table class="rt">
-            <colgroup>
-              {LIGHT_WIDTHS.map((width, index) => (
-                <col key={index} style={{ width }} />
-              ))}
-            </colgroup>
-            <thead>
-              <tr>
-                <th scope="col">
-                  Order
-                </th>
-                <th scope="col">Light</th>
-                {COLUMNS.map(([column, title]) => (
-                  <th scope="col" key={column}>
-                    {title} {inForce === column && <InForce title={title} />}
-                  </th>
-                ))}
-                <th scope="col">
-                  Pause to next
-                </th>
-                <th scope="col">
-                  <span class="vh">Take out</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {room.rows.map((row, index) => (
-                <LightRow key={rowKey(row.target)} room={room} held={held} index={index} rooms={rooms} lights={lights} isAtNight={inForce === 'night'} change={change} />
-              ))}
-            </tbody>
-          </table>
-        </fieldset>
+        <OrderedTable widths={LIGHT_WIDTHS} heads={heads} locked={locked}>
+          {room.rows.map((row, index) => (
+            <LightRow key={rowKey(row.target)} room={room} held={held} index={index} rooms={rooms} lights={lights} isAtNight={inForce === 'night'} change={change} />
+          ))}
+        </OrderedTable>
       )}
       <AlsoWithThisRoom room={room.id} rooms={rooms} lights={lights} />
       {adding && <AddLight room={room} rooms={rooms} lights={lights} locked={locked} add={(row) => change(withRow(room, row))} close={() => setAdding(false)} />}

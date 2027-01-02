@@ -175,7 +175,7 @@ function atLevel(level: number | null): string {
   return level === null ? '' : `, ${lightShare(level)}`
 }
 
-export function timeText(seconds: number): string {
+export function secondsText(seconds: number): string {
   return seconds % SECONDS_PER_MINUTE === 0 ? `${seconds / SECONDS_PER_MINUTE} min` : `${seconds} s`
 }
 
@@ -200,7 +200,7 @@ export function actionText(action: KeyAction, names: KeyNames): string {
     case 'colour':
       return `Colour${atLevel(action.level)}`
     case 'on_then_off':
-      return `On for ${timeText(action.seconds)}`
+      return `On for ${secondsText(action.seconds)}`
     case 'night':
       return 'On / off, dim at night'
     case 'next_scene':

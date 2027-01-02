@@ -2,7 +2,10 @@ import type { NightBegins, Room, RoomBody, RoomList, RoomRow, RoomRowRead, RoomT
 import { notTaken, type Typed } from '../typed.js'
 import { companyToSend, linkOfField, sourceName } from './company-view.js'
 import { type KeyNames, targetName } from './key-view.js'
+import { type NameProblem, NAME_MOST_BYTES, moved, nameProblems, rowOfField } from './list-draft.js'
 import { asked } from './sensors-view.js'
+
+export { moved }
 
 export type Column = 'usual' | 'night'
 
@@ -12,8 +15,6 @@ export const COLUMNS: readonly (readonly [Column, string])[] = [
 ]
 
 export const START_LEVEL: Readonly<Record<Column, number>> = { usual: 200, night: 86 }
-
-export const NAME_MOST_BYTES = 64
 
 const PAUSE_MOST_MS = 60_000
 const PAUSE_STEP_MS = 100
@@ -139,20 +140,7 @@ export function withChange(room: Room, target: RoomTarget, change: Partial<RoomR
   return { ...room, rows: room.rows.map((row) => (sameLight(row.target, target) ? { ...row, ...change } : row)) }
 }
 
-export function moved(room: Room, index: number, by: -1 | 1): Room {
-  const rows = [...room.rows]
-  const [row] = rows.splice(index, 1)
-  rows.splice(index + by, 0, row)
-  return { ...room, rows }
-}
-
-export type NameProblem = 'empty' | 'long' | 'taken'
-
-export const NAME_PROBLEMS: Readonly<Record<NameProblem, string>> = {
-  empty: 'a room needs a name',
-  long: `the name is longer than ${NAME_MOST_BYTES} bytes`,
-  taken: 'there is a room with this name',
-}
+export const NAME_PROBLEMS = nameProblems('a room')
 
 export function nameProblem(name: string, rooms: readonly { id: number; name: string }[], own: number | null): NameProblem | null {
   const typed = name.trim()
@@ -193,12 +181,11 @@ interface Told {
 }
 
 const HOURS_OF_THE_NIGHT = /(^|\.)(not_before|at_latest|until_weekday|until_weekend)$/
-const ROW_OF_FIELD = /^rows\[(\d+)\]/
 
 export function refusal(body: unknown, room: Room | null, rooms: readonly Room[], names: KeyNames): string | null {
   const told = (body ?? {}) as Told
   const other = told.room_id === undefined ? '' : roomName(rooms, told.room_id)
-  const row = room?.rows[Number(told.field?.match(ROW_OF_FIELD)?.[1] ?? -1)]
+  const row = rowOfField(told.field, room?.rows)
   const light = row ? targetName(row.target, names) : 'a light'
   const link = linkOfField(told.field, row)
   const source = link ? sourceName(link.source, names) : 'a light'
