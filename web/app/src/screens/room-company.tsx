@@ -1,8 +1,8 @@
 import { useState } from 'preact/hooks'
 
-import type { ComesOnWith, Room, RoomRowRead } from '../api/types'
+import type { ComesOnWith, LightSource, Room, RoomRowRead } from '../api/types'
+import { Select } from '../components/select'
 import { LINE_WIDTH, MOST_OTHERS, WHEN, companyText, howItsRoomLeads, ledFrom, neverComesOn, sourceKey, sourceKind, sourceName, troubleOf, whatCanLead, withLink, withTime, withoutLink } from './company-view'
-import { OptionGroups, Select } from './key-fields'
 import type { Lights } from './key-names'
 import { targetName } from './key-view'
 
@@ -19,23 +19,20 @@ export function CompanyButton({ name, row, lights, open, toggle }: { name: strin
 }
 
 function AddSource({ room, row, rooms, lights, add }: { room: Room; row: RoomRowRead; rooms: readonly Room[]; lights: Lights; add: (company: ComesOnWith) => void }) {
-  const [picked, pick] = useState('')
+  const [picked, pick] = useState<LightSource | null>(null)
   const groups = whatCanLead(room, row, rooms, lights.forRooms)
-  const source = groups.flatMap(({ options }) => options).find(({ value }) => JSON.stringify(value) === picked)?.value
+  const source = groups.flatMap(({ options }) => options).find(({ value }) => picked !== null && sourceKey(value) === sourceKey(picked))?.value ?? null
   if (row.comes_on_with.others.length >= MOST_OTHERS) return <span class="rowhint">{MOST_OTHERS} others is all a light comes on with</span>
   return (
     <span class="addrow">
-      <select class="sel" aria-label="Another room, lamp, group or channel" value={picked} onChange={(e) => pick(e.currentTarget.value)}>
-        <option value="">Choose a room or a light</option>
-        <OptionGroups groups={groups} />
-      </select>
+      <Select<LightSource | null> label="Another room, lamp, group or channel" value={source} choices={[[null, 'Choose a room or a light']]} groups={groups} pick={pick} />
       <button
         class="btn sm"
-        disabled={source === undefined}
+        disabled={source === null}
         onClick={() => {
-          if (source === undefined) return
+          if (source === null) return
           add(withLink(row, source))
-          pick('')
+          pick(null)
         }}
       >
         Add

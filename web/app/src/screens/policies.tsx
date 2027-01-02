@@ -4,6 +4,7 @@ import type { PhysicalDeviceSummary, Policies, PolicyException } from '../api/ty
 import { Loaded } from '../components/loaded'
 import { Notice } from '../components/notice'
 import { NumberText } from '../components/number-text'
+import { Select } from '../components/select'
 import { Card, FieldRow, Switch } from '../components/ui'
 import { ADAPTER, pad2 } from '../format'
 import { usePoll, useSettingsDraft } from '../hooks'
@@ -23,6 +24,9 @@ import {
 } from './policies-patch'
 
 const MAX_POLICY_EXCEPTIONS = 32
+
+const deviceChoice = ({ short_address, name }: PhysicalDeviceSummary) =>
+  [short_address, `SA ${pad2(short_address)}${name ? ` · ${name}` : ''}`] as const
 
 function ExceptionsCard({
   policy,
@@ -72,25 +76,14 @@ function ExceptionsCard({
           `forgotten. At most ${MAX_POLICY_EXCEPTIONS}.`
         }
       >
-        <select
-          class="sel sm"
-          value=""
+        <Select<number | null>
+          small
+          label="Except a device"
+          value={null}
           disabled={busy || full || candidates.length === 0}
-          onChange={(ev) => {
-            const v = (ev.target as HTMLSelectElement).value
-            if (v === '') return
-            const added = { adapter_id: ADAPTER, short_address: Number(v) }
-            onChange(sortedExceptions([...policy.exceptions, added]))
-          }}
-        >
-          <option value="">device…</option>
-          {candidates.map((d) => (
-            <option key={d.short_address} value={String(d.short_address)}>
-              SA {pad2(d.short_address)}
-              {d.name ? ` · ${d.name}` : ''}
-            </option>
-          ))}
-        </select>
+          choices={[[null, 'device…'], ...candidates.map(deviceChoice)]}
+          pick={(short) => short !== null && onChange(sortedExceptions([...policy.exceptions, { adapter_id: ADAPTER, short_address: short }]))}
+        />
       </FieldRow>
     </Card>
   )

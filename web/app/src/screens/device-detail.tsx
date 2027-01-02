@@ -31,6 +31,8 @@ import {
 } from '../components/ui'
 import { Loaded } from '../components/loaded'
 import { LampColour } from '../components/lamp-colour'
+import type { Choice, Option } from '../components/options'
+import { Select } from '../components/select'
 import { ensureProductsLoaded, productName } from '../products'
 import {
   ADAPTER,
@@ -99,6 +101,7 @@ const ALL_ATTRIBUTE_GROUPS: AttributeGroup[] = [
   'scenes',
 ]
 const LEVEL_STEP = 16
+const addressChoice = (sa: number) => [sa, pad2(sa)] as const
 const BANK1_UNLOCK_BYTE = 0x55
 const POLICY_DRIFT_HINT =
   'The gear holds a power-on or system-failure level other than the policy. ' +
@@ -131,30 +134,18 @@ function DeclaredTypes({ declared }: { declared: number[] | undefined }) {
 const COLOR_MODE_OVERRIDE_OPTIONS = ['brightness', 'cct', 'xy', 'rgb', 'unknown']
 
 function OverrideSelect({
+  label,
   value,
   options,
   onSelect,
 }: {
+  label: string
   value: string | null | undefined
   options: string[]
   onSelect: (v: string | null) => void
 }) {
   return (
-    <select
-      class="sel"
-      value={value ?? ''}
-      onChange={(e) => {
-        const v = e.currentTarget.value
-        onSelect(v === '' ? null : v)
-      }}
-    >
-      <option value="">inherit</option>
-      {options.map((o) => (
-        <option key={o} value={o}>
-          {o}
-        </option>
-      ))}
-    </select>
+    <Select label={label} value={value ?? null} choices={[[null, 'inherit'], ...options.map((o) => [o, o] as const)]} pick={onSelect} />
   )
 }
 
@@ -217,21 +208,25 @@ interface WritableField {
   current?: (dev: PhysicalDeviceCore) => number | null
   tcOnly?: boolean
   dt6Only?: boolean
-  options?: { value: number; label: string }[]
+  options?: Option<number>[]
   extendedFade?: boolean
 }
 
-const FADE_TIME_OPTIONS: { value: number; label: string }[] = [
+const FADE_TIME_OPTIONS: Option<number>[] = [
   { value: 0, label: '0 — extended fade time' },
   ...FADE_TIMES.map(([value, label]) => ({ value, label })),
 ]
 const FADE_RATE_OPTIONS = FADE_RATES.map(([value, text]) => ({ value, label: `${value} — ${text}, dim to full` }))
-const EXTENDED_LOOK = { number: 'n', by: 'by', unit: 'sel attr-enum' }
-const EXTENDED_DIRTY_LOOK = { number: 'n dirty', by: 'by', unit: 'sel attr-enum dirty' }
-const DIMMING_CURVE_OPTIONS: { value: number; label: string }[] = [
+const DIMMING_CURVE_OPTIONS: Option<number>[] = [
   { value: 0, label: '0 — standard logarithmic' },
   { value: 1, label: '1 — linear' },
 ]
+function attributeChoices(shown: string, options: readonly Option<number>[]): Choice<string>[] {
+  const defined = options.map(({ value, label }) => [String(value), label] as const)
+  if (shown === '') return [['', '— not read'], ...defined]
+  return defined.some(([value]) => value === shown) ? defined : [[shown, `${shown} — not a defined value`], ...defined]
+}
+
 const mirekOf = (kelvin: number | null | undefined): number | null =>
   kelvin == null || kelvin === 0 ? null : Math.round(1_000_000 / kelvin)
 const WRITABLE_FIELDS: WritableField[] = [
@@ -373,22 +368,7 @@ function CommissioningCard({
           <div class="comm-row">
             <span class="mono">SA {pad2(short)}</span>
             <span class="comm-arrow">→</span>
-            <select
-              class="sel sm"
-              value={newShort == null ? '' : String(newShort)}
-              disabled={busy}
-              onChange={(e) => {
-                const v = (e.target as HTMLSelectElement).value
-                setNewShort(v === '' ? null : Number(v))
-              }}
-            >
-              <option value="">free SA…</option>
-              {freeShorts.map((sa) => (
-                <option key={sa} value={String(sa)}>
-                  {pad2(sa)}
-                </option>
-              ))}
-            </select>
+            <Select small label="New short address" value={newShort} disabled={busy} choices={[[null, 'free SA…'], ...freeShorts.map(addressChoice)]} pick={setNewShort} />
             <label class="comm-check">
               <input
                 type="checkbox"
@@ -410,22 +390,7 @@ function CommissioningCard({
         <div class="comm-act">
           <div class="comm-title">Replace</div>
           <div class="comm-row">
-            <select
-              class="sel sm"
-              value={replacement == null ? '' : String(replacement)}
-              disabled={busy}
-              onChange={(e) => {
-                const v = (e.target as HTMLSelectElement).value
-                setReplacement(v === '' ? null : Number(v))
-              }}
-            >
-              <option value="">replacement SA…</option>
-              {others.map((sa) => (
-                <option key={sa} value={String(sa)}>
-                  {pad2(sa)}
-                </option>
-              ))}
-            </select>
+            <Select small label="Replacement device" value={replacement} disabled={busy} choices={[[null, 'replacement SA…'], ...others.map(addressChoice)]} pick={setReplacement} />
             <button
               class="btn sm"
               disabled={busy || replacement == null}
@@ -781,6 +746,7 @@ export function DeviceDetail({ short, tab: rawTab }: { short: number; tab?: stri
             v={
               <span class="ovr">
                 <OverrideSelect
+                  label="Device type override"
                   value={dev.device_type_override}
                   options={typeOverrideOptions(
                     dev.supported_device_types,
@@ -804,6 +770,7 @@ export function DeviceDetail({ short, tab: rawTab }: { short: number; tab?: stri
             v={
               <span class="ovr">
                 <OverrideSelect
+                  label="Color mode override"
                   value={dev.color_mode_override}
                   options={COLOR_MODE_OVERRIDE_OPTIONS}
                   onSelect={(v) =>
@@ -1002,32 +969,18 @@ export function DeviceDetail({ short, tab: rawTab }: { short: number; tab?: stri
             const shown = edits[field] ?? server
             const dirty = edits[field] !== undefined
             return (
-              <div class="attr" key={field}>
+              <div class={wf.extendedFade || wf.options ? 'attr enum' : 'attr'} key={field}>
                 <span class="k">{label}</span>
                 <span class="v">
                   {wf.extendedFade ? (
                     <ExtendedFade
                       ms={shown === '' ? null : Number(shown)}
                       untold={server === '' ? '— not read' : null}
-                      look={dirty ? EXTENDED_DIRTY_LOOK : EXTENDED_LOOK}
+                      dirty={dirty}
                       change={(ms) => edit(field, ms === null ? server : String(ms))}
                     />
                   ) : wf.options ? (
-                    <select
-                      class={`sel attr-enum${dirty ? ' dirty' : ''}`}
-                      value={shown}
-                      onChange={(e) => edit(field, (e.target as HTMLSelectElement).value)}
-                    >
-                      {shown === '' && <option value="">— not read</option>}
-                      {shown !== '' && !wf.options.some((o) => String(o.value) === shown) && (
-                        <option value={shown}>{shown} — not a defined value</option>
-                      )}
-                      {wf.options.map((o) => (
-                        <option key={o.value} value={String(o.value)}>
-                          {o.label}
-                        </option>
-                      ))}
-                    </select>
+                    <Select label={label} dirty={dirty} value={shown} choices={attributeChoices(shown, wf.options)} pick={(raw) => edit(field, raw)} />
                   ) : (
                     <input
                       class={dirty ? 'dirty' : undefined}

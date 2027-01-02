@@ -14,6 +14,8 @@ import type {
   Weekday,
 } from '../api/types'
 import { Loaded } from '../components/loaded'
+import type { Choice } from '../components/options'
+import { Select } from '../components/select'
 import { Card, EditableText, SelChip, useConfirmTap } from '../components/ui'
 import { usePoll } from '../hooks'
 import { nav, releaseRoute } from '../router'
@@ -43,6 +45,20 @@ const POLL_MS = 5000
 const MAX_TARGETS = 16
 const MAX_POINTS = 24
 const SCHEDULE = fieldDraft<ScheduleForm>()
+const TIME_REFS: Choice<HclTimeRef>[] = [
+  ['absolute', 'absolute'],
+  ['sunrise', 'sunrise'],
+  ['sunset', 'sunset'],
+]
+const LEVEL_MODES: Choice<HclLevelMode>[] = [
+  ['absolute', 'absolute'],
+  ['last_active', 'last active'],
+  ['none', 'none'],
+]
+const SCOPES: Choice<HclTarget['scope']>[] = [
+  ['group', 'group'],
+  ['broadcast', 'broadcast'],
+]
 const CURVE_W = 720
 const CURVE_H = 168
 const CURVE_TOP = 10
@@ -462,12 +478,7 @@ function PointsPanel({
           {points.map((p, i) => (
             <tr key={i}>
               <td>
-                <select class="sel" value={p.time_ref}
-                  onChange={(e) => onChange(withTimeRef(points, i, (e.target as HTMLSelectElement).value as HclTimeRef))}>
-                  <option value="absolute">absolute</option>
-                  <option value="sunrise">sunrise</option>
-                  <option value="sunset">sunset</option>
-                </select>
+                <Select label={`Point ${i + 1}, what its time counts from`} value={p.time_ref} choices={TIME_REFS} pick={(time_ref) => onChange(withTimeRef(points, i, time_ref))} />
               </td>
               <td>
                 <EditableText cls="inp"
@@ -483,12 +494,7 @@ function PointsPanel({
                 />
               </td>
               <td>
-                <select class="sel" value={p.level_mode}
-                  onChange={(e) => setMode(i, (e.target as HTMLSelectElement).value as HclLevelMode)}>
-                  <option value="absolute">absolute</option>
-                  <option value="last_active">last active</option>
-                  <option value="none">none</option>
-                </select>
+                <Select label={`Point ${i + 1}, level mode`} value={p.level_mode} choices={LEVEL_MODES} pick={(level_mode) => setMode(i, level_mode)} />
               </td>
               <td>
                 <EditableText cls="inp" disabled={p.level_mode !== 'absolute'} inputMode="numeric"
@@ -574,14 +580,12 @@ function TargetsPanel({
       <div class="panel-body">
         {targets.map((t, i) => (
           <div class="trow" key={i}>
-            <select class="sel" value={t.scope}
-              onChange={(e) => {
-                const scope = (e.target as HTMLSelectElement).value as HclTarget['scope']
-                replace(i, { scope, group_ids: scope === 'group' ? (t.group_ids ?? [1]) : undefined })
-              }}>
-              <option value="group">group</option>
-              <option value="broadcast">broadcast</option>
-            </select>
+            <Select
+              label={`Target ${i + 1}`}
+              value={t.scope}
+              choices={SCOPES}
+              pick={(scope) => replace(i, { scope, group_ids: scope === 'group' ? (t.group_ids ?? [1]) : undefined })}
+            />
             {t.scope === 'group' ? (
               <span class="chips">
                 {Array.from({ length: GROUP_COUNT }, (_, g) => (

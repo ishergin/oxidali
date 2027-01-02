@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 
 import type { SceneRowState } from '../src/api/types.js'
-import { mergedDesired, rowRequest, rowsToSave, typedLevel, withRowEdit } from '../src/screens/scenes-view.js'
+import { mergedDesired, rowRequest, rowsToSave, typedLevel, withColourMode, withRowEdit } from '../src/screens/scenes-view.js'
 
 const OUT: SceneRowState = {
   included: false,
@@ -42,4 +42,13 @@ test('the request of a row carries its level and only the colour of its mode', (
   assert.deepEqual(rowRequest(WARM), { included: true, power: 'on', level: 100, color_mode: 'cct', color_temperature_kelvin: 2700 })
   const mixed = { ...WARM, color_mode: 'rgbwaf', rgb: { r: 1, g: 2, b: 3 }, waf: { w: 4, a: 5, f: 6 } }
   assert.deepEqual(rowRequest(mixed), { included: true, power: 'on', level: 100, color_mode: 'rgbwaf', rgbwaf: { r: 1, g: 2, b: 3, w: 4, a: 5, f: 6 } })
+})
+
+test('a colour mode brings the values it is made of, the held ones first', () => {
+  const row = { included: true, power: 'on', level: 100, color_mode: null, color_temperature_kelvin: 2700, rgb: { r: 9, g: 8, b: 7 } } as SceneRowState
+  assert.deepEqual(withColourMode(row, null), { color_mode: null })
+  assert.deepEqual(withColourMode(row, 'cct'), { color_mode: 'cct', color_temperature_kelvin: 2700 })
+  assert.deepEqual(withColourMode(row, 'rgb'), { color_mode: 'rgb', rgb: { r: 9, g: 8, b: 7 } })
+  assert.deepEqual(withColourMode(row, 'rgbwaf'), { color_mode: 'rgbwaf', rgb: { r: 9, g: 8, b: 7 }, waf: { w: 0, a: 0, f: 0 } })
+  assert.deepEqual(withColourMode(row, 'xy'), { color_mode: 'xy', xy: { x: 0, y: 0 } })
 })

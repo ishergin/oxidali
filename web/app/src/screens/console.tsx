@@ -6,6 +6,8 @@ import type {
   DaliCommandResponse,
 } from '../api/types'
 import { Notice } from '../components/notice'
+import type { Choice } from '../components/options'
+import { Select } from '../components/select'
 import { Badge, Chip } from '../components/ui'
 import { ADAPTER, hex2, hex4, timestamp } from '../format'
 import { errorMessage } from '../toast'
@@ -51,6 +53,16 @@ const COMMISSIONING_STEPS: CommissioningStepName[] = [
   'terminate',
 ]
 
+const STEP_CHOICES = COMMISSIONING_STEPS.map((step) => [step, step] as const)
+
+type InitialiseScope = 'all' | 'unaddressed' | 'short'
+
+const INITIALISE_SCOPES: Choice<InitialiseScope>[] = [
+  ['all', 'all'],
+  ['unaddressed', 'unaddressed'],
+  ['short', 'short'],
+]
+
 const STEPS_WITH_SHORT = new Set<CommissioningStepName>([
   'program-short-address',
   'verify-short-address',
@@ -59,7 +71,7 @@ const STEPS_WITH_SHORT = new Set<CommissioningStepName>([
 function CommissioningStepsPanel({ onLog }: { onLog: (entries: LogEntry[]) => void }) {
   const [open, setOpen] = useState(false)
   const [step, setStep] = useState<CommissioningStepName>('initialise')
-  const [scope, setScope] = useState<'all' | 'unaddressed' | 'short'>('all')
+  const [scope, setScope] = useState<InitialiseScope>('all')
   const [short, setShort] = useState('0')
   const [search, setSearch] = useState('0xFFFFFF')
   const [busy, setBusy] = useState(false)
@@ -116,31 +128,9 @@ function CommissioningStepsPanel({ onLog }: { onLog: (entries: LogEntry[]) => vo
       </button>
       {open && (
         <div class="comm-steps-body">
-          <select
-            class="sel sm"
-            value={step}
-            disabled={busy}
-            onChange={(e) => setStep((e.target as HTMLSelectElement).value as CommissioningStepName)}
-          >
-            {COMMISSIONING_STEPS.map((s) => (
-              <option key={s} value={s}>
-                {s}
-              </option>
-            ))}
-          </select>
+          <Select small label="Step" value={step} disabled={busy} choices={STEP_CHOICES} pick={setStep} />
           {step === 'initialise' && (
-            <select
-              class="sel sm"
-              value={scope}
-              disabled={busy}
-              onChange={(e) =>
-                setScope((e.target as HTMLSelectElement).value as 'all' | 'unaddressed' | 'short')
-              }
-            >
-              <option value="all">all</option>
-              <option value="unaddressed">unaddressed</option>
-              <option value="short">short</option>
-            </select>
+            <Select small label="Which devices" value={scope} disabled={busy} choices={INITIALISE_SCOPES} pick={setScope} />
           )}
           {needsShort && (
             <input

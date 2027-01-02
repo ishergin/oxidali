@@ -2,6 +2,7 @@ import { useState } from 'preact/hooks'
 import { api } from '../api/client'
 import type { PhysicalDeviceSummary, VirtualLamp, VirtualLampPatch } from '../api/types'
 import { Loaded } from '../components/loaded'
+import { Select } from '../components/select'
 import { EditableName, LampLevel, LampState, Switch, useConfirmTap } from '../components/ui'
 import { ADAPTER, pad2 } from '../format'
 import { useLive } from '../hooks'
@@ -22,6 +23,8 @@ function deviceOptionLabel(dev: PhysicalDeviceSummary): string {
   const name = dev.name ? ` · ${dev.name}` : ''
   return `SA ${pad2(dev.short_address)} · ${dev.device_type_effective}${name}`
 }
+
+const deviceChoice = ({ sa, label }: FreeDevice) => [sa, label] as const
 
 function ClusterCell({ node, id }: { node: number | null; id: number }) {
   if (node === null) return null
@@ -69,7 +72,7 @@ function LampRow({
   const sa = lamp.binding?.physical_short_address ?? null
 
   const [editingBind, setEditingBind] = useState(false)
-  const [bindSel, setBindSel] = useState('')
+  const [bindSel, setBindSel] = useState<number | null>(null)
   const [armed, confirmTap] = useConfirmTap<'unbind' | 'delete'>()
 
   const saveName = async (name: string) => {
@@ -83,16 +86,15 @@ function LampRow({
       : freeDevices
 
   const openBind = () => {
-    setBindSel(String(sa ?? bindOptions[0]?.sa ?? ''))
+    setBindSel(sa ?? bindOptions[0]?.sa ?? null)
     setEditingBind(true)
   }
 
   const applyBind = async () => {
-    const target = Number(bindSel)
-    if (!Number.isInteger(target)) return
+    if (bindSel === null) return
     setEditingBind(false)
-    if (target === sa) return
-    await mutate('Bind lamp', () => api.bindVirtualLamp(ADAPTER, id, target), onDone)
+    if (bindSel === sa) return
+    await mutate('Bind lamp', () => api.bindVirtualLamp(ADAPTER, id, bindSel), onDone)
   }
 
   const unbind = () =>
@@ -146,18 +148,8 @@ function LampRow({
       <td>
         {editingBind ? (
           <span class="bind-edit">
-            <select
-              class="sel"
-              value={bindSel}
-              onChange={(e) => setBindSel(e.currentTarget.value)}
-            >
-              {bindOptions.map((o) => (
-                <option key={o.sa} value={String(o.sa)}>
-                  {o.label}
-                </option>
-              ))}
-            </select>
-            <button class="btn sm primary" onClick={applyBind} disabled={bindSel === ''}>
+            <Select label={`Device of VL ${pad2(id)}`} value={bindSel} choices={bindOptions.map(deviceChoice)} pick={setBindSel} />
+            <button class="btn sm primary" onClick={applyBind} disabled={bindSel === null}>
               Apply
             </button>
             <button class="btn sm ghost" onClick={() => setEditingBind(false)}>
@@ -230,11 +222,12 @@ function NewLampRow({
   onCancel: () => void
   onDone: () => void
 }) {
-  const [vlId, setVlId] = useState(String(freeIds[0] ?? ''))
-  const [devSa, setDevSa] = useState(String(freeDevices[0]?.sa ?? ''))
+  const [vlId, setVlId] = useState(freeIds[0] ?? null)
+  const [devSa, setDevSa] = useState(freeDevices[0]?.sa ?? null)
 
   const create = async () => {
-    await mutate('New lamp', () => api.bindVirtualLamp(ADAPTER, Number(vlId), Number(devSa)), onDone)
+    if (vlId === null || devSa === null) return
+    await mutate('New lamp', () => api.bindVirtualLamp(ADAPTER, vlId, devSa), onDone)
   }
 
   return (
@@ -242,25 +235,13 @@ function NewLampRow({
       <td colSpan={columns}>
         <span class="bind-edit">
           <span class="lbl">New virtual lamp</span>
-          <select class="sel" value={vlId} onChange={(e) => setVlId(e.currentTarget.value)}>
-            {freeIds.map((i) => (
-              <option key={i} value={String(i)}>
-                VL {pad2(i)}
-              </option>
-            ))}
-          </select>
+          <Select label="New virtual lamp" value={vlId} choices={freeIds.map((free) => [free, `VL ${pad2(free)}`])} pick={setVlId} />
           <span class="lbl">bind to</span>
-          <select class="sel" value={devSa} onChange={(e) => setDevSa(e.currentTarget.value)}>
-            {freeDevices.map((o) => (
-              <option key={o.sa} value={String(o.sa)}>
-                {o.label}
-              </option>
-            ))}
-          </select>
+          <Select label="Device to bind to" value={devSa} choices={freeDevices.map(deviceChoice)} pick={setDevSa} />
           <button
             class="btn sm primary"
             onClick={create}
-            disabled={vlId === '' || devSa === ''}
+            disabled={vlId === null || devSa === null}
           >
             Create
           </button>

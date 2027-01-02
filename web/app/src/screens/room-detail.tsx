@@ -1,15 +1,17 @@
 import { useEffect, useState } from 'preact/hooks'
 
 import { api } from '../api/client'
-import type { Night, Room, RoomList, RoomRow, RoomRowRead } from '../api/types'
+import type { Night, Room, RoomList, RoomRow, RoomRowRead, RoomTarget } from '../api/types'
 import { useConfirmTap } from '../components/ui'
+import { Num } from '../components/number-text'
+import type { Option } from '../components/options'
+import { Select } from '../components/select'
 import { LEVEL_MAX } from '../format'
 import { usePoll } from '../hooks'
 import { nav, releaseRoute } from '../router'
 import { ButtonsToWrite, leaveInTheButtons } from './button-copies'
 import { copiesOfRooms } from './button-copies-view'
 import { ON_ITS_OWN } from './company-view'
-import { Num, Select } from './key-fields'
 import { asHeard, canGoByHcl, goesByHcl } from './hcl-row-view'
 import { type Lights, useLights } from './key-names'
 import { targetName } from './key-view'
@@ -54,38 +56,23 @@ const DELETE_CONFIRM_MS = 10_000
 const LIGHT_WIDTHS = ['92px', 'auto', '24%', '24%', '136px', '54px']
 
 function AddLight({ room, rooms, lights, locked, add, close }: { room: Room; rooms: readonly Room[]; lights: Lights; locked: boolean; add: (row: RoomRow) => void; close: () => void }) {
-  const [picked, pick] = useState('')
+  const [picked, pick] = useState<RoomTarget | null>(null)
   const [levels, setLevels] = useState({ usual: START_LEVEL.usual, night: 0 })
   const taken = standsIn(rooms)
   const free = lights.forRooms.map((group) => ({ ...group, options: group.options.filter(({ value }) => !taken.has(rowKey(value))) }))
   const elsewhere = lights.forRooms.flatMap(({ options }) => options).filter(({ value }) => (taken.get(rowKey(value))?.id ?? room.id) !== room.id)
   const choices = free.flatMap(({ options }) => options)
-  const target = choices.find(({ value }) => rowKey(value) === picked)?.value
+  const standsElsewhere = ({ value, label }: Option<RoomTarget>) => ({ value, label: `${label}, in ${taken.get(rowKey(value))?.name}`, off: true })
+  const target = choices.find(({ value }) => picked !== null && rowKey(value) === rowKey(picked))?.value ?? null
   return (
     <fieldset class="panel" disabled={locked}>
-      <select class="sel" aria-label="Light" value={picked} onChange={(e) => pick(e.currentTarget.value)}>
-        <option value="">{choices.length > 0 ? 'Choose a light' : 'No light is free'}</option>
-        {free
-          .filter(({ options }) => options.length > 0)
-          .map(({ label, options }) => (
-            <optgroup key={label} label={label}>
-              {options.map((option) => (
-                <option key={rowKey(option.value)} value={rowKey(option.value)}>
-                  {option.label}
-                </option>
-              ))}
-            </optgroup>
-          ))}
-        {elsewhere.length > 0 && (
-          <optgroup label="In another room">
-            {elsewhere.map((option) => (
-              <option key={rowKey(option.value)} disabled>
-                {option.label}, in {taken.get(rowKey(option.value))?.name}
-              </option>
-            ))}
-          </optgroup>
-        )}
-      </select>
+      <Select<RoomTarget | null>
+        label="Light"
+        value={target}
+        choices={[[null, choices.length > 0 ? 'Choose a light' : 'No light is free']]}
+        groups={elsewhere.length > 0 ? [...free, { label: 'In another room', options: elsewhere.map(standsElsewhere) }] : free}
+        pick={pick}
+      />
       {COLUMNS.map(([column, title]) => (
         <label class="lab" key={column}>
           {title}
@@ -99,11 +86,11 @@ function AddLight({ room, rooms, lights, locked, add, close }: { room: Room; roo
       </button>
       <button
         class="btn sm"
-        disabled={target === undefined}
+        disabled={target === null}
         onClick={() => {
-          if (target === undefined) return
+          if (target === null) return
           add({ target, usual: levels.usual || null, night: levels.night || null, usual_by_hcl: false, pause_ms: null, nightlight: false, comes_on_with: ON_ITS_OWN })
-          pick('')
+          pick(null)
         }}
       >
         Add

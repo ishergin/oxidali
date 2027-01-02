@@ -242,13 +242,13 @@ a.btn { text-decoration: none; display: inline-block; }
 .attr.text .v input { flex: 1; width: auto; min-width: 0; text-align: left; }
 .attr ~ .hint { margin: 8px 14px 4px; }
 .attr ~ .hintbox { margin-top: 12px; }
-.attr:has(.attr-enum) { grid-template-columns: minmax(84px, 1fr) minmax(116px, auto) 104px; }
-.attr .v:has(> .attr-enum) { min-width: 0; }
-.attr .v:has(> .attr-enum) .unit:empty { display: none; }
+.attr.enum { grid-template-columns: minmax(84px, 1fr) minmax(116px, auto) 104px; }
+.attr.enum .v { min-width: 0; }
+.attr.enum .v .unit:empty { display: none; }
 @media (max-width: 560px) {
-  .attr:has(.attr-enum) { grid-template-columns: minmax(0, 1fr) 104px; }
-  .attr:has(.attr-enum) .v { grid-area: 2 / 1 / auto / -1; }
-  .attr:has(.attr-enum) .note { grid-column: 1 / -1; }
+  .attr.enum { grid-template-columns: minmax(0, 1fr) 104px; }
+  .attr.enum .v { grid-area: 2 / 1 / auto / -1; }
+  .attr.enum .note { grid-column: 1 / -1; }
 }
 .attr .v input.n { width: 44px; }
 .attr .by { color: var(--text-faint); font-size: 11px; }
@@ -498,6 +498,7 @@ tr.editor-row td { background: var(--accent-soft); padding: 10px 12px; }
 .scenetbl { table-layout: fixed; min-width: 900px; }
 .ccell { display: flex; align-items: center; gap: 8px; min-height: 30px; }
 .modesel { width: 72px; flex: none; }
+.modesel .sel { width: 100%; }
 .cctl { width: 226px; flex: none; display: flex; align-items: center; gap: 6px; }
 .cctl.six { gap: 3px; }
 .cctl.six .rgb-in { width: 32px; }

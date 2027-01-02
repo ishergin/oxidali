@@ -3,6 +3,7 @@ import { ApiError, api } from '../api/client'
 import type { ClusterLamp, ClusterLamps, ClusterLampsNode, ClusterRecordItem, ClusterStatus, TargetStateRequest } from '../api/types'
 import type { WsEvent } from '../api/ws'
 import { LampColour } from '../components/lamp-colour'
+import { Select } from '../components/select'
 import { BlindLevel, Chip, LampState, LevelSlider } from '../components/ui'
 import { useLive, useTick } from '../hooks'
 import { later } from '../later'
@@ -403,14 +404,7 @@ function AddStrip({ p, onClose }: { p: BarProps; onClose: () => void }) {
       <span class="n">
         <b>{p.picks.length}</b> selected · add to
       </span>
-      <select class="sel" aria-label="Channel to add the selected lamps to" value={number ?? ''}
-        onChange={(e) => setNumber(Number(e.currentTarget.value))}>
-        {p.channels.map((c) => (
-          <option key={c.number} value={c.number}>
-            CH{c.number} · {c.name}
-          </option>
-        ))}
-      </select>
+      <Select label="Channel to add the selected lamps to" value={number} choices={p.channels.map((c) => [c.number, `CH${c.number} · ${c.name}`])} pick={setNumber} />
       <button class="btn sm primary" disabled={number === null} onClick={add}>
         Add to the draft
       </button>

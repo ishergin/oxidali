@@ -1,4 +1,5 @@
 import type { KeyTarget, LightSource, MasterBody, MasterNight, MasterOff, MasterOn, MasterRow, MasterSwitch, MasterTarget, Room, RoomTarget } from '../api/types.js'
+import type { OptionGroup } from '../components/options.js'
 import { sourceKey, sourceKind, sourceName } from './company-view.js'
 import { type KeyNames, masterCalled, timeText } from './key-view.js'
 import { ADAPTER, lightShare } from '../format.js'
@@ -294,7 +295,7 @@ function keysWithin(target: MasterTarget, { masters, rooms, members }: Known): s
   return steps.flatMap(({ target: place }) => [sourceKey(place), ...lights(place).flatMap((light) => [sourceKey(light), ...lampsOf(light)])])
 }
 
-export function placesToOffer(draft: MasterDraft, id: number | null, known: Known, lights: readonly { label: string; options: { value: RoomTarget; label: string }[] }[]) {
+export function placesToOffer(draft: MasterDraft, id: number | null, known: Known, lights: readonly OptionGroup<RoomTarget>[]) {
   const { masters, rooms, names } = known
   const here = new Set(draft.rows.map(({ target }) => placeKey(target)))
   const heldBy = (rows: readonly MasterRow[], where: string) =>

@@ -3,53 +3,11 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import { ApiError, api } from '../api/client'
 import { Chip } from '../components/ui'
 import { errorMessage } from '../toast'
-import { type Option, type Refusal, type RefusalScope, type Tone, type Verdict, refusalOf } from './cluster-view'
+import { type Refusal, type RefusalScope, type Tone, type Verdict, refusalOf } from './cluster-view'
 
 export function refusalFrom(e: unknown, scope: RefusalScope = 'settings'): Refusal {
   if (e instanceof ApiError) return refusalOf(e.status, e.code, e.message, scope)
   return { field: null, text: errorMessage(e) }
-}
-
-function selClass(bad: boolean, dirty: boolean): string {
-  if (bad) return 'sel err'
-  return dirty ? 'sel dirty' : 'sel'
-}
-
-export function Select({
-  value,
-  options,
-  disabled,
-  bad,
-  dirty = false,
-  label,
-  onPick,
-}: {
-  value: number | null
-  options: Option[]
-  disabled: boolean
-  bad: boolean
-  dirty?: boolean
-  label: string
-  onPick: (value: number | null) => void
-}) {
-  return (
-    <select
-      class={selClass(bad, dirty)}
-      aria-label={label}
-      disabled={disabled}
-      value={value === null ? '' : String(value)}
-      onChange={(e) => {
-        const raw = e.currentTarget.value
-        onPick(raw === '' ? null : Number(raw))
-      }}
-    >
-      {options.map((o) => (
-        <option key={o.label} value={o.value === null ? '' : String(o.value)}>
-          {o.label}
-        </option>
-      ))}
-    </select>
-  )
 }
 
 export function StandbyBanner({ peerUrl, children }: { peerUrl: string | null; children: ComponentChildren }) {

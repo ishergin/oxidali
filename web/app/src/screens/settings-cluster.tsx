@@ -5,9 +5,11 @@ import { type StatusRead, useClusterInfo, useClusterStatus } from '../cluster-fe
 import { Loaded } from '../components/loaded'
 import { Notice } from '../components/notice'
 import { Card, EditableText, FieldRow, SelChip, Switch, useConfirmTap } from '../components/ui'
+import { choicesOf } from '../components/options'
+import { Select } from '../components/select'
 import { type SettingsDraft, useSettingsDraft, useTick } from '../hooks'
 import { errorMessage, notify } from '../toast'
-import { ApplyBar, Dim, Select, StandbyBanner, VerdictChip, refusalFrom, usePeerUrl } from './cluster-shared'
+import { ApplyBar, Dim, StandbyBanner, VerdictChip, refusalFrom, usePeerUrl } from './cluster-shared'
 import {
   BLOCK_HINT,
   FOREIGN_HOLD,
@@ -153,10 +155,10 @@ function NodeNumberRow({
       <Select
         label="Node number"
         value={s.node_number}
-        options={nodeNumberOptions(status, s.node_number)}
+        choices={choicesOf(nodeNumberOptions(status, s.node_number))}
         disabled={readOnly || pinned !== null}
         bad={refusal?.field === 'node_number'}
-        onPick={(n) => n !== null && edit({ node_number: n })}
+        pick={(n) => n !== null && edit({ node_number: n })}
       />
       <FieldError refusal={refusal} field="node_number" />
     </FieldRow>
@@ -470,10 +472,10 @@ function DaliBus({
         <Select
           label="DALI bus"
           value={s.wire_same_as}
-          options={wireOptions(status, s.node_number, s.wire_same_as)}
+          choices={choicesOf(wireOptions(status, s.node_number, s.wire_same_as))}
           disabled={readOnly}
           bad={refusal?.field === 'wire_same_as'}
-          onPick={(wire) => edit({ wire_same_as: wire })}
+          pick={(wire) => edit({ wire_same_as: wire })}
         />
         <FieldError refusal={refusal} field="wire_same_as" />
       </FieldRow>

@@ -2,9 +2,11 @@ import { useRef, useState } from 'preact/hooks'
 
 import { api } from '../api/client'
 import type { InputDeviceDetail, InputDeviceSummary, Room, RoomSensor, RoomSensorAsked } from '../api/types'
+import { Num, useTyped } from '../components/number-text'
+import { Select } from '../components/select'
 import { ADAPTER, pad2 } from '../format'
 import { RECONCILE_MS, usePoll } from '../hooks'
-import { Field, Num, Select, useTyped } from './key-fields'
+import { Field } from './key-fields'
 import { EVERYBODY_LEFT } from './night-view'
 import type { WallKeys } from './room-keys'
 import {

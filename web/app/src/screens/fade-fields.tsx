@@ -1,18 +1,14 @@
 import { useState } from 'preact/hooks'
 
+import { useTyped } from '../components/number-text'
+import type { Choice } from '../components/options'
+import { Select } from '../components/select'
 import { EXTENDED_UNITS, MOST_TIMES, timesOf } from './fade-view'
-import { useTyped } from './key-fields'
 
-const UNTOLD = ''
 const NONE = 0
+const UNITS: Choice<number>[] = [[NONE, 'none'], ...EXTENDED_UNITS]
 
-export interface FadeLook {
-  number: string
-  by: string
-  unit: string
-}
-
-export function ExtendedFade({ ms, untold, look, change }: { ms: number | null; untold: string | null; look: FadeLook; change: (ms: number | null) => void }) {
+export function ExtendedFade({ ms, untold, dirty, change }: { ms: number | null; untold: string | null; dirty?: boolean; change: (ms: number | null) => void }) {
   const [picked, pick] = useState<{ times: number; unit: number } | null>(null)
   const isPicked = picked !== null && picked.times * picked.unit === ms
   const { times, unit } = isPicked ? picked : timesOf(ms ?? NONE)
@@ -28,24 +24,17 @@ export function ExtendedFade({ ms, untold, look, change }: { ms: number | null; 
     <>
       {ms !== null && ms !== NONE && (
         <>
-          <input class={look.number} inputMode="numeric" aria-label={`Extended fade time, 1 to ${MOST_TIMES}`} {...typed} />
-          <span class={look.by}>×</span>
+          <input class={dirty ? 'num dirty' : 'num'} inputMode="numeric" aria-label={`Extended fade time, 1 to ${MOST_TIMES}`} {...typed} />
+          <span class="unit">×</span>
         </>
       )}
-      <select
-        class={look.unit}
-        aria-label="Extended fade time, unit"
-        value={ms === null ? UNTOLD : String(unit)}
-        onChange={(e) => (e.currentTarget.value === UNTOLD ? change(null) : set({ times, unit: Number(e.currentTarget.value) }))}
-      >
-        {untold !== null && <option value={UNTOLD}>{untold}</option>}
-        <option value={String(NONE)}>none</option>
-        {EXTENDED_UNITS.map(([value, text]) => (
-          <option key={value} value={String(value)}>
-            {text}
-          </option>
-        ))}
-      </select>
+      <Select<number | null>
+        label="Extended fade time, unit"
+        dirty={dirty}
+        value={ms === null ? null : unit}
+        choices={untold === null ? UNITS : [[null, untold], ...UNITS]}
+        pick={(next) => (next === null ? change(null) : set({ times, unit: next }))}
+      />
     </>
   )
 }

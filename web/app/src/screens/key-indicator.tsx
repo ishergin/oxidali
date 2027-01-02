@@ -4,13 +4,15 @@ import { useState } from 'preact/hooks'
 import { api } from '../api/client'
 import type { KeyIndicator, KeyIndicatorBody, KeyRow } from '../api/types'
 import { Notice } from '../components/notice'
+import { Chips } from '../components/chips'
+import { Select } from '../components/select'
 import { ADAPTER } from '../format'
 import { RECONCILE_MS, usePoll } from '../hooks'
 import { mutateBusy } from '../toast'
 import { LampName } from './button-keys'
 import { nodesTakingPart } from './cluster-records'
 import { stored } from './key-editor'
-import { Chips, Field, Select } from './key-fields'
+import { Field } from './key-fields'
 import {
   EVERY_LAMP,
   INDICATOR_GESTURES,

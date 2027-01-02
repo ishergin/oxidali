@@ -1,8 +1,9 @@
 import { signal } from '@preact/signals'
 import { useState } from 'preact/hooks'
 import { api } from '../api/client'
-import type { SceneRowState, Waf } from '../api/types'
+import type { Group, SceneRowState, Waf } from '../api/types'
 import { Loaded } from '../components/loaded'
+import { Select } from '../components/select'
 import { Chip, EditableName, EditableText, RgbInputs } from '../components/ui'
 import { ADAPTER, kelvinCss, LEVEL_MAX, pad2 } from '../format'
 import { useLive } from '../hooks'
@@ -10,6 +11,7 @@ import { type ApplyOutcome, errorMessage, mutate, notify, saveThenApply } from '
 import { applyBar, boundLamps } from './apply-bar'
 import { entryDraft } from './draft-flow'
 import {
+  DEFAULT_SCENE_CCT_K,
   DEFAULT_SCENE_LEVEL,
   mergedDesired,
   type RowEdit,
@@ -17,11 +19,11 @@ import {
   rowRequest,
   rowsToSave,
   typedLevel,
+  withColourMode,
   withRowEdit,
 } from './scenes-view'
 import { useDraft } from './use-draft'
 
-const DEFAULT_SCENE_CCT_K = 3000
 const SCENES_POLL_MS = 10_000
 
 const RGBWAF_CHANNELS = ['r', 'g', 'b', 'w', 'a', 'f'] as const
@@ -30,6 +32,8 @@ const ZERO_RGB = { r: 0, g: 0, b: 0, w: 0, a: 0, f: 0 }
 function wafToChannels(waf: Waf | null | undefined) {
   return waf ? { w: waf.w, a: waf.a, f: waf.f } : {}
 }
+
+const groupChoice = ({ group_id, name }: Group) => [group_id, `G${group_id}${name ? ` · ${name}` : ''}`] as const
 
 const ROWS = entryDraft<number, RowEdit>()
 
@@ -155,22 +159,7 @@ export function Scenes({ sceneId }: { sceneId: number }) {
           <span class="pencil">✎</span>
         </span>
         <span class="spacer" />
-        <select
-          class="sel"
-          value={recallGroup === null ? '' : String(recallGroup)}
-          onChange={(e) => {
-            const v = (e.target as HTMLSelectElement).value
-            setRecallGroup(v === '' ? null : Number(v))
-          }}
-        >
-          <option value="">Whole bus</option>
-          {(groups ?? []).map((g) => (
-            <option key={g.group_id} value={String(g.group_id)}>
-              G{g.group_id}
-              {g.name ? ` · ${g.name}` : ''}
-            </option>
-          ))}
-        </select>
+        <Select label="Where to recall" value={recallGroup} choices={[[null, 'Whole bus'], ...(groups ?? []).map(groupChoice)]} pick={setRecallGroup} />
         <button class="btn recall" onClick={recall}>
           ▶ Recall scene {sceneId}
         </button>
@@ -279,37 +268,16 @@ export function Scenes({ sceneId }: { sceneId: number }) {
                         const six = { ...ZERO_RGB, ...d.rgb, ...wafToChannels(d.waf) }
                         return (
                           <span class="ccell">
-                            <select
-                              class="sel sm modesel"
-                              disabled={!inc || modes.length === 0}
-                              value={active ?? ''}
-                              onChange={(ev) => {
-                                const v = ev.currentTarget.value
-                                if (v === '') edit(vl, { color_mode: null })
-                                else if (v === 'cct')
-                                  edit(vl, {
-                                    color_mode: 'cct',
-                                    color_temperature_kelvin:
-                                      d.color_temperature_kelvin ?? DEFAULT_SCENE_CCT_K,
-                                  })
-                                else if (v === 'rgb')
-                                  edit(vl, { color_mode: 'rgb', rgb: d.rgb ?? { r: 0, g: 0, b: 0 } })
-                                else if (v === 'rgbwaf')
-                                  edit(vl, {
-                                    color_mode: 'rgbwaf',
-                                    rgb: d.rgb ?? { r: 0, g: 0, b: 0 },
-                                    waf: d.waf ?? { w: 0, a: 0, f: 0 },
-                                  })
-                                else edit(vl, { color_mode: 'xy', xy: d.xy ?? { x: 0, y: 0 } })
-                              }}
-                            >
-                              <option value="">—</option>
-                              {modes.map((m) => (
-                                <option key={m} value={m}>
-                                  {m}
-                                </option>
-                              ))}
-                            </select>
+                            <span class="modesel">
+                              <Select
+                                small
+                                label={`Colour of VL ${pad2(vl)}`}
+                                disabled={!inc || modes.length === 0}
+                                value={active}
+                                choices={[[null, '—'], ...modes.map((m) => [m, m] as const)]}
+                                pick={(mode) => edit(vl, withColourMode(d, mode))}
+                              />
+                            </span>
                             <span class={`cctl${active === 'rgbwaf' ? ' six' : ''}`}>
                               {inc && active === 'cct' && (
                                 <>

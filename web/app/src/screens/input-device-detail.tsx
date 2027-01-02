@@ -15,6 +15,7 @@ import {
 } from '../components/ui'
 import { Notice } from '../components/notice'
 import { Loaded } from '../components/loaded'
+import { Select } from '../components/select'
 import { ADAPTER, ago, daliVersion, deviceNow, hex2, pad2, registerDeviceNow } from '../format'
 import { useLastSent, useLive } from '../hooks'
 import { nav } from '../router'
@@ -164,34 +165,20 @@ function ByteSelects<F extends string>({
     setPicks({})
     send(() => withPicks(next, write), commit)
   }
-  const chosen = (field: F): string => {
-    if (shown !== null) return String(read(shown, field))
-    const picked = picks[field]
-    return picked === undefined ? '' : String(picked)
-  }
+  const chosen = (field: F) => (shown === null ? (picks[field] ?? null) : read(shown, field))
   return (
     <>
       {lead?.(shown)}
       {fields.map((field) => (
-        <select
+        <Select
           key={field}
-          class="sel sm"
-          aria-label={label(field)}
-          title={label(field)}
+          small
+          label={label(field)}
           disabled={disabled}
           value={chosen(field)}
-          onChange={(e) => {
-            const raw = e.currentTarget.value
-            pick(field, raw === '' ? null : Number(raw))
-          }}
-        >
-          {shown === null && <option value="">—</option>}
-          {options(field).map(([v, text]) => (
-            <option key={v} value={String(v)}>
-              {text}
-            </option>
-          ))}
-        </select>
+          choices={shown === null ? [[null, '—'], ...options(field)] : options(field)}
+          pick={(value) => pick(field, value)}
+        />
       ))}
     </>
   )

@@ -2,6 +2,8 @@ import { useState } from 'preact/hooks'
 
 import { api, awaitOperation } from '../api/client'
 import type { LampFade, Operation, Room } from '../api/types'
+import type { Choice } from '../components/options'
+import { Select } from '../components/select'
 import { ADAPTER } from '../format'
 import { RECONCILE_MS, useLive, usePoll } from '../hooks'
 import { failureOf } from '../toast'
@@ -33,22 +35,11 @@ import { useLeaveGuard } from './leave-guard'
 import { tooSlowText } from './sensors-view'
 
 const LEAVE = 'leave as it is'
-const UNTOLD = ''
-const LOOK = { number: 'num', by: 'unit', unit: 'sel' }
 
 const useFade = (id: number, revision: number) => useLive(() => api.roomFade(id), ['physical_devices', 'virtual_lamps', 'groups'], { deps: [id, revision] })
 
-function Choice({ label, value, choices, pick }: { label: string; value: number | null; choices: readonly (readonly [number, string])[]; pick: (value: number | null) => void }) {
-  return (
-    <select class="sel" aria-label={label} value={value === null ? UNTOLD : String(value)} onChange={(e) => pick(e.currentTarget.value === UNTOLD ? null : Number(e.currentTarget.value))}>
-      <option value={UNTOLD}>{LEAVE}</option>
-      {choices.map(([choice, text]) => (
-        <option key={choice} value={String(choice)}>
-          {text}
-        </option>
-      ))}
-    </select>
-  )
+function FadeChoice({ label, value, choices, pick }: { label: string; value: number | null; choices: readonly Choice<number>[]; pick: (value: number | null) => void }) {
+  return <Select<number | null> label={label} value={value} choices={[[null, LEAVE], ...choices]} pick={pick} />
 }
 
 function LampLink({ lamp, lights }: { lamp: LampFade; lights: Lights }) {
@@ -91,13 +82,13 @@ function Fields({ chosen, pick }: { chosen: FadeChoice; pick: (part: Partial<Fad
   return (
     <>
       <Field k="Fade time" hint="On, off and every change of level.">
-        <Choice label="Fade time" value={chosen.time} choices={[[0, '0, use the extended one'], ...FADE_TIMES]} pick={(time) => pick({ time })} />
+        <FadeChoice label="Fade time" value={chosen.time} choices={[[0, '0, use the extended one'], ...FADE_TIMES]} pick={(time) => pick({ time })} />
       </Field>
       <Field k="Extended fade time" hint={extendedHint(chosen)}>
-        <ExtendedFade ms={chosen.extended} untold={LEAVE} look={LOOK} change={(extended) => pick({ extended })} />
+        <ExtendedFade ms={chosen.extended} untold={LEAVE} change={(extended) => pick({ extended })} />
       </Field>
       <Field k="Fade rate" hint={`While a key is held.${chosen.rate === null ? '' : ` DALI value ${chosen.rate}.`}`}>
-        <Choice label="Fade rate" value={chosen.rate} choices={FADE_RATES.map(([rate, text]) => [rate, `${text} from dim to full`] as const)} pick={(rate) => pick({ rate })} />
+        <FadeChoice label="Fade rate" value={chosen.rate} choices={FADE_RATES.map(([rate, text]) => [rate, `${text} from dim to full`] as const)} pick={(rate) => pick({ rate })} />
       </Field>
     </>
   )

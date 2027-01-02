@@ -3,13 +3,15 @@ import { useEffect, useState } from 'preact/hooks'
 import { ApiError, api } from '../api/client'
 import type { MasterNight, MasterRow, MasterSwitch, MasterTarget } from '../api/types'
 import { useConfirmTap } from '../components/ui'
+import { Num } from '../components/number-text'
+import type { Option } from '../components/options'
+import { Select } from '../components/select'
 import { LEVEL_MAX, lightShare } from '../format'
 import { usePoll } from '../hooks'
 import { nav, releaseRoute } from '../router'
 import { errorMessage } from '../toast'
 import { ButtonsToWrite, leaveInTheButtons } from './button-copies'
 import { copiesOfMasters } from './button-copies-view'
-import { Num, Select } from './key-fields'
 import { type Lights, useLights } from './key-names'
 import { masterText } from './key-view'
 import { useLeaveGuard } from './leave-guard'
@@ -17,17 +19,18 @@ import { MasterRun } from './master-run'
 import { StateNow, TurnNow } from './masters'
 import {
   BLANK,
-  MASTER_NAME_PROBLEMS,
-  type MasterDraft,
-  NIGHTS,
-  NIGHT_LIGHT_MOST_S,
   draftOfMaster,
   isRoom,
   isSameMaster,
+  MASTER_NAME_PROBLEMS,
   masterBody,
+  type MasterDraft,
   masterRefusal,
   movedPlace,
+  NIGHT_LIGHT_MOST_S,
+  NIGHTS,
   offChoices,
+  type Offered,
   offOf,
   onChoices,
   onOf,
@@ -36,9 +39,9 @@ import {
   placeKey,
   placeName,
   placesToOffer,
+  withoutPlace,
   withPlace,
   withPlaceChange,
-  withoutPlace,
 } from './masters-view'
 import { KeysCard, useRoomKeys } from './room-keys'
 import { devicesInRoom, ledMaster, silentKeys } from './room-keys-view'
@@ -148,26 +151,19 @@ function PlaceRow({ draft, index, lights, change }: Omit<Editing, 'id' | 'master
   )
 }
 
+const optionOf = ({ target, label, why }: Offered): Option<MasterTarget> => ({ value: target, label: why === null ? label : `${label}: ${why}`, off: why !== null })
+
 function AddPlace({ draft, id, masters, lights, isNightUnchosen, change }: Editing) {
   const groups = placesToOffer(draft, id, { masters, rooms: lights.rooms, names: lights.names, members: lights.members }, lights.forRooms)
-  const offered = groups.flatMap(({ options }) => options)
-  const add = (key: string) => {
-    const target: MasterTarget | undefined = offered.find((one) => placeKey(one.target) === key)?.target
-    if (target) change(withPlace(draft, target, isNightUnchosen))
-  }
+  const isLeft = groups.some(({ options }) => options.some(({ why }) => why === null))
   return (
-    <select class="sel" aria-label="Add a room, a light or a master switch" value="" onChange={(e) => add(e.currentTarget.value)}>
-      <option value="">{offered.some(({ why }) => why === null) ? 'Add a room, a light or a master switch…' : 'Nothing is left to add'}</option>
-      {groups.map(({ label, options }) => (
-        <optgroup key={label} label={label}>
-          {options.map(({ target, label: name, why }) => (
-            <option key={placeKey(target)} value={placeKey(target)} disabled={why !== null}>
-              {why === null ? name : `${name}: ${why}`}
-            </option>
-          ))}
-        </optgroup>
-      ))}
-    </select>
+    <Select<MasterTarget | null>
+      label="Add a room, a light or a master switch"
+      value={null}
+      choices={[[null, isLeft ? 'Add a room, a light or a master switch…' : 'Nothing is left to add']]}
+      groups={groups.map(({ label, options }) => ({ label, options: options.map(optionOf) }))}
+      pick={(target) => target !== null && change(withPlace(draft, target, isNightUnchosen))}
+    />
   )
 }
 

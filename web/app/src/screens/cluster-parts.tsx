@@ -1,6 +1,8 @@
 import { useState } from 'preact/hooks'
 import type { ClusterLamp, ClusterNode, ClusterNodePart, ClusterRecord } from '../api/types'
 import { Chip, Switch } from '../components/ui'
+import { choicesOf } from '../components/options'
+import { Select } from '../components/select'
 import { type FieldErr, LANDED, type Outcome, type Verdict, type What, outcomesOf } from './cluster-apply'
 import { type Ctx, silentNode, statusNode } from './cluster-ctx'
 import {
@@ -33,7 +35,6 @@ import {
   partShown,
   recordLabel,
 } from './cluster-records'
-import { Select } from './cluster-shared'
 import { type StateView, partSilent, partState, wireFaultText } from './cluster-state'
 import { ageText, nodeHref } from './cluster-view'
 
@@ -429,9 +430,9 @@ function EditPart(p: EditProps) {
       <div class="mrow">
         <NodeHead ctx={ctx} node={node} tail={partHead(ctx, part, e.shown)} />
         {!taken && (
-          <Select value={e.shown.auto ? AUTO_LOCAL : e.shown.local} options={options} disabled={off} bad={err !== undefined}
-            dirty={e.key in ctx.draft.parts} label={`Node ${node}'s ${LOCAL_NOUN[ctx.kind]} in ${recordLabel(ctx.kind, rec.number)}`}
-            onPick={e.pick} />
+          <Select label={`Node ${node}'s ${LOCAL_NOUN[ctx.kind]} in ${recordLabel(ctx.kind, rec.number)}`}
+            value={e.shown.auto ? AUTO_LOCAL : e.shown.local} choices={choicesOf(options)}
+            dirty={e.key in ctx.draft.parts} bad={err !== undefined} disabled={off} pick={e.pick} />
         )}
         {(chips.length > 0 || addable) && (
           <span class="mchips">
