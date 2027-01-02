@@ -2040,6 +2040,33 @@ fn a_dim_from_an_unknown_level_is_skipped_and_counted() {
 }
 
 #[test]
+fn relative_steps_of_one_activation_count_from_its_snapshot_and_not_from_each_other() {
+    let dark = dali2rust_rules_runtime::runtime::engine::LampState { is_on: false, ..landing_lamp(Some(0)) };
+    let lit = || landing_lamp(Some(120));
+    for (kind, snippet, lamp, stated, skipped) in [
+        ("dim", "repeat 3 { lamp(0).dim(+10) }", lit(), (PowerState::On, Some(130), None), 0),
+        ("level", "lamp(0).level(+10)\n     lamp(0).level(-20)", lit(), (PowerState::On, Some(100), None), 0),
+        ("cct", "repeat 2 { lamp(0).cct(+200) }", lit(), (PowerState::Unknown, None, Some(3200)), 0),
+        ("on-then-dim", "lamp(0).on(level=100)\n     lamp(0).dim(+10)", dark, (PowerState::On, Some(100), None), 1),
+    ] {
+        let h = harness_with_lamps(Arc::new(dali2rust_test_support::fs::temp_slice_store(&format!("relative-{kind}"))), vec![lamp]);
+        publish_document(&h, 1, &landing_document(&format!("{snippet}\n     lamp(6).level(77)")), 0);
+        assert!(recv_signal(&h, 1).error.is_none(), "{snippet}");
+        run_rule(&h, 2, "под тестом");
+        let sent: Vec<_> = commands_before_the_marker(&h, 6)
+            .into_iter()
+            .filter_map(|command| match command {
+                dali2rust_contracts::msg::BusCommandPayload::DaliSetTargetStateCommand(ts) => Some(ts.setpoint),
+                _ => None,
+            })
+            .map(|sp| (sp.power, sp.level, sp.color.map(|color| color.color_temperature_kelvin)))
+            .collect();
+        assert_eq!(sent, [stated], "{snippet}");
+        assert_eq!(h.counters.effects_skipped_dark.load(std::sync::atomic::Ordering::Relaxed), skipped, "{snippet}");
+    }
+}
+
+#[test]
 fn a_computed_level_of_zero_goes_out_as_dapc_zero() {
     for (kind, snippet) in [
         ("level-zero", "lamp(0).level(0)"),

@@ -466,6 +466,19 @@ rule "пауза" {
 }
 
 #[test]
+fn a_relative_step_after_a_pause_counts_from_the_level_at_its_end() {
+    let lamp = resolver().resolve_lamp("коридор")[0];
+    let src = r#"rule "r" { when http trigger do lamp("коридор").level(+10) wait 1s lamp("коридор").level(+10) }"#;
+    let mut eng = engine(src, 0);
+    let mut level = |input, level, at| match eng.handle(input, &with_lamp(world(at), lamp, true, level))[0].effects[..] {
+        [Effect::Light { verb: LightVerb::Level { level }, .. }] => level,
+        ref other => panic!("{other:?}"),
+    };
+    assert_eq!(level(run("r"), 100, 1_000), 110);
+    assert_eq!(level(EngineInput::Tick, 150, 2_000), 160, "somebody moved the lamp while the rule waited");
+}
+
+#[test]
 fn replacing_the_document_cancels_pending_continuations() {
     let src = r#"rule "п" { when http trigger do wait 1s log("хвост") }"#;
     let mut eng = engine(src, 0);
