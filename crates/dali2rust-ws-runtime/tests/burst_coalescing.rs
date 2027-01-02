@@ -1,3 +1,4 @@
+use std::sync::mpsc::{sync_channel, Receiver};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -215,6 +216,7 @@ impl HeldStates {
         let mut held = self.0.lock().expect("states");
         held.retain(|(short, _)| !short_addresses.contains(short));
         held.extend(short_addresses.iter().map(|short| (*short, level)));
+        held.sort_unstable();
         runtime_frame(short_addresses.iter().copied().collect(), level)
     }
 }
@@ -567,6 +569,101 @@ fn a_line_of_different_lamps_reaches_a_page_on_both_channels_without_a_lost_fram
     let levels: std::collections::BTreeSet<u16> = h.states_told().iter().filter_map(|frame| level_told(frame)).collect();
     assert_eq!(levels, (1..=u16::from(A_LINE)).collect());
     assert_eq!(WsCounters::load(&h.counters.events_dropped_total), 0, "a page that reads loses nothing");
+}
+
+const TWO_PORTIONS: u8 = 16;
+const A_PORTION: u8 = TWO_PORTIONS / 2;
+const CHANGED_AGAIN: u8 = 100;
+
+fn commit_each(h: &Harness, lamps: std::ops::Range<u8>, from_level: u8) {
+    for lamp in lamps.clone() {
+        let _unsent = h.states.commit(&[lamp], from_level + lamp);
+    }
+    assert_eq!(h.publisher.try_publish(BusChannel::Events, runtime_frame(lamps.collect(), from_level)), PublishResult::Queued);
+}
+
+#[test]
+fn a_lamp_that_did_not_fit_goes_before_the_lamps_that_changed_again_meanwhile() {
+    let (h, hold) = spawn_held_harness();
+    h.subscribe(r#""virtual_lamps","input""#);
+    hold(true);
+    let sent = || WsCounters::load(&h.counters.events_sent_total);
+    commit_each(&h, 0..TWO_PORTIONS, 1);
+    wait_until(|| sent() == u32::from(A_PORTION), TOLD_WITHIN);
+    commit_each(&h, 0..A_PORTION, CHANGED_AGAIN);
+    assert_eq!(h.publisher.try_publish(BusChannel::Events, neighbour_press_frame(BUTTON_PRESSED)), PublishResult::Queued);
+    wait_until(|| sent() > u32::from(A_PORTION), TOLD_WITHIN);
+    hold(false);
+    let all_three = usize::from(TWO_PORTIONS + A_PORTION);
+    wait_until(|| h.states_told().len() == all_three, TOLD_WITHIN);
+    let told: Vec<u16> = h.states_told().iter().filter_map(|frame| level_told(frame)).collect();
+    let again = (0..A_PORTION).map(|lamp| CHANGED_AGAIN + lamp);
+    assert_eq!(told, (1..=TWO_PORTIONS).chain(again).map(u16::from).collect::<Vec<_>>());
+}
+
+struct SteppedSink {
+    frames: Arc<Mutex<Vec<String>>>,
+    steps: Mutex<Receiver<()>>,
+}
+
+impl WsSink for SteppedSink {
+    fn send_batch(&self, frames: &[Arc<str>]) -> Result<(), WsSinkError> {
+        if self.steps.lock().expect("steps").recv().is_err() {
+            return Ok(());
+        }
+        self.frames.lock().expect("frames").extend(frames.iter().map(|frame| frame.to_string()));
+        Ok(())
+    }
+    fn close(&self) {}
+}
+
+const READS_A_PORTION_FOR: Duration = Duration::from_millis(250);
+const A_LINE_READ_SLOWLY: Duration = Duration::from_secs(8);
+
+#[test]
+fn a_page_that_reads_slowly_is_waited_for_before_every_portion_of_a_long_line() {
+    let (read_on, steps) = sync_channel(1);
+    let h = spawn_harness_with(WsHubConfig::default(), |frames| Box::new(SteppedSink { frames, steps: Mutex::new(steps) }));
+    read_on.try_send(()).expect("the answer to the subscription is read at once");
+    h.subscribe(r#""virtual_lamps","physical_devices""#);
+    commit_each(&h, 0..A_LINE, 1);
+    let is_dropped = || WsCounters::load(&h.counters.events_dropped_total) > 0;
+    let given_up_at = Instant::now() + A_LINE_READ_SLOWLY;
+    while h.states_told().len() < usize::from(A_LINE) * 2 {
+        assert!(remains_false_for(is_dropped, READS_A_PORTION_FOR), "the line takes longer than the longest pause");
+        assert!(Instant::now() < given_up_at, "{} states were read", h.states_told().len());
+        let _is_still_reading = read_on.try_send(());
+    }
+}
+
+#[test]
+fn a_page_that_reads_nothing_holds_a_neighbour_back_only_once() {
+    let (h, hold) = spawn_held_harness();
+    h.subscribe(r#""virtual_lamps""#);
+    hold(true);
+    let read = Arc::new(Mutex::new(Vec::new()));
+    let reader = h.hub.register(Box::new(RecordingSink { frames: Arc::clone(&read) })).expect("register");
+    h.hub.handle_client_text(reader, r#"{"op":"subscribe","channels":["virtual_lamps"]}"#);
+    commit_each(&h, 0..A_LINE, 1);
+    let told = || read.lock().expect("frames").iter().filter(|frame: &&String| frame.contains("RuntimeStateChangedEvent")).count();
+    wait_until(|| told() == usize::from(A_LINE), TOLD_WITHIN);
+    hold(false);
+}
+
+#[test]
+fn a_page_that_reads_nothing_is_told_a_new_state_no_oftener_than_the_longest_pause() {
+    let (h, hold) = spawn_held_harness();
+    h.subscribe(r#""virtual_lamps""#);
+    hold(true);
+    let sent = || WsCounters::load(&h.counters.events_sent_total);
+    for level in 1..=2 {
+        h.commit(&[1], level);
+        wait_until(|| sent() == u32::from(level), TOLD_WITHIN);
+    }
+    h.commit(&[1], 3);
+    assert!(remains_false_for(|| sent() > 2, NOTHING_MORE), "its queue is not filled with the way of a slider");
+    hold(false);
+    wait_until(|| h.states_told().last().and_then(|frame| level_told(frame)) == Some(3), TOLD_WITHIN);
 }
 
 #[test]

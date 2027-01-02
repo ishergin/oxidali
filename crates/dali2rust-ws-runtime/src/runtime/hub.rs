@@ -1,5 +1,6 @@
 use std::sync::atomic::{AtomicU16, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 use dali2rust_views::ws::{
     error_frame, hello_frame, parse_client_request, subscription_ack_frame, Channel, ClientRequest,
@@ -94,6 +95,7 @@ struct Client {
     dropped: [u32; CHANNEL_COUNT],
     dropped_global: u32,
     log_level: Option<LogLevel>,
+    behind_since: Option<Instant>,
 }
 
 impl Client {
@@ -107,6 +109,14 @@ impl Client {
             .copied()
             .filter(|c| self.is_subscribed(*c))
             .collect()
+    }
+
+    fn behind_for(&mut self, now: Instant) -> Option<Duration> {
+        if self.queued_bytes.load(Ordering::Relaxed) == 0 {
+            self.behind_since = None;
+            return None;
+        }
+        Some(now.saturating_duration_since(*self.behind_since.get_or_insert(now)))
     }
 
     fn enqueue(&self, payload: Arc<str>) -> Result<(), std::sync::mpsc::TrySendError<Arc<str>>> {
@@ -202,6 +212,7 @@ impl WsHub {
             dropped: [0; CHANNEL_COUNT],
             dropped_global: 0,
             log_level: None,
+            behind_since: None,
         });
         self.counters.client_connected();
         self.arrived.notify_all();
@@ -406,17 +417,17 @@ impl WsHub {
         self.subscriptions.load(Ordering::Relaxed) & channel.bit() != 0
     }
 
-    pub fn is_behind(&self, channels: &[Channel]) -> bool {
-        let clients = self.lock();
-        let mut readers = clients.iter().filter(|client| channels.iter().any(|channel| client.is_subscribed(*channel)));
-        readers.any(|client| client.queued_bytes.load(Ordering::Relaxed) > 0)
+    pub fn behind_for(&self, channels: &[Channel], now: Instant) -> Option<Duration> {
+        let mut clients = self.lock();
+        let readers = clients.iter_mut().filter(|client| channels.iter().any(|channel| client.is_subscribed(*channel)));
+        readers.filter_map(|client| client.behind_for(now)).min()
     }
 
     pub fn has_clients(&self) -> bool {
         WsCounters::load(&self.counters.clients) > 0
     }
 
-    pub fn wait_for_clients(&self, timeout: std::time::Duration) {
+    pub fn wait_for_clients(&self, timeout: Duration) {
         let guard = self.lock();
         if !guard.is_empty() {
             return;

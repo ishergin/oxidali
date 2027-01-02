@@ -56,13 +56,15 @@ impl OwedStates {
         }
     }
 
-    pub fn owe_again(&mut self, portion: Portion, short_addresses: IdSet) {
-        self.oldest = Some(self.oldest.map_or(portion.since, |oldest| oldest.min(portion.since)));
-        self.add(portion.adapter_id, short_addresses);
+    pub fn did_not_fit(&mut self, portion: Portion, short_addresses: IdSet) {
+        if let Some(round) = self.round.as_mut().filter(|_| !short_addresses.is_empty()) {
+            round.left.push((portion.adapter_id, short_addresses));
+        }
     }
 
     pub fn refused(&mut self, portion: Portion, short_addresses: IdSet) {
-        self.owe_again(portion, short_addresses);
+        self.oldest = Some(self.oldest.map_or(portion.since, |oldest| oldest.min(portion.since)));
+        self.add(portion.adapter_id, short_addresses);
         if let Some(round) = self.round.as_mut() {
             round.is_refused = true;
         }
@@ -209,6 +211,22 @@ mod tests {
         assert_eq!(pause, Some(Duration::from_millis(120)), "the whole round counts");
         let later = owed.next(8).map(|portion| (portion.short_addresses, portion.since));
         assert_eq!(later, Some((IdSet::one(1), at(start, 1))), "what changed meanwhile goes with the next round");
+    }
+
+    #[test]
+    fn what_did_not_fit_goes_on_with_its_round_before_what_changed_meanwhile() {
+        let start = Instant::now();
+        let mut owed = OwedStates::default();
+        owed.note(ADAPTER, (0..20).collect(), start);
+        let portion = owed.next(ALL).expect("a portion");
+        owed.did_not_fit(portion, (8..20).collect());
+        owed.note(ADAPTER, (0..20).collect(), at(start, 5));
+        assert_eq!(owed.sent(Duration::from_millis(1), at(start, 5)), None, "the round goes on");
+        let rest = Portion { short_addresses: (8..20).collect(), ..portion };
+        assert_eq!(owed.next(ALL), Some(rest));
+        owed.did_not_fit(rest, IdSet::EMPTY);
+        assert_eq!(owed.sent(Duration::from_millis(1), at(start, 6)), Some(SHORTEST_PAUSE), "nothing is left");
+        assert_eq!(owed.next(ALL).map(|portion| (portion.short_addresses, portion.since)), Some(((0..20).collect(), at(start, 5))));
     }
 
     #[test]

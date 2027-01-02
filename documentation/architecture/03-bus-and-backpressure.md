@@ -252,8 +252,9 @@ composition subscribes (`dali2rust-adapters/src/runtime/bus_host.rs`).
   event only marks which lamps owe their state (`OwedStates` in `dali2rust-views`); the
   worker reads the current state from the registry when it sends it, first at once and then
   after a pause of four times what the last sending took, between 10 ms and 1 s. A long
-  sending goes in portions with the waiting events between them. The last state is always
-  told, and nothing else on the bus waits for it.
+  sending goes in portions with the waiting events between them, and what changes again
+  meanwhile waits for the next one. The last state is always told, and nothing else on the
+  bus waits for it.
 - The DALI worker coalesces its inbox per target: a later command for the same target
   displaces an earlier one that has not started (the keys:
   [DALI worker](../product-design/runtime-modules/dali-worker/README.md)).

@@ -42,9 +42,12 @@ right state and to move on the way there; it does not need every step.
    owed again and goes after the longest pause. A flood of events may hold an owed state
    back no longer than the longest pause.
 5. **A long sending goes in portions.** What many lamps owe is told a few at a time, and
-   the events that arrived meanwhile go between two portions. The WebSocket worker does not
-   start a portion while a page has not taken the previous one, up to the longest pause:
-   waiting costs nothing, because the state is read when it is sent.
+   the events that arrived meanwhile go between two portions. A lamp that changes again
+   meanwhile waits for the next sending, so the lamps at the end of a line are told as
+   often as those at its start. The WebSocket worker does not start a portion while a page
+   has not taken the previous one, up to the longest pause: waiting costs nothing, because
+   the state is read when it is sent. A page that has taken nothing for that long is not
+   waited for in the rest of the sending, so it holds the other pages back once.
 6. **The last state is always told.** What is owed stays owed until it is handed over; the
    pause delays it and never drops it. Past the hand-over the reader's own rules hold: a
    page that does not catch up within the longest pause loses frames and is told so by

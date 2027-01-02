@@ -21,7 +21,7 @@ use dali2rust_views::http::health_state::HealthHttpState;
 use dali2rust_views::http::stats_state::StatsHttpState;
 use dali2rust_bus::worker_counters::{mirror, raise};
 use dali2rust_bus::{BusFrame, BusSubscriberRx, EventInboxProbe};
-use dali2rust_contracts::msg::{BusEventPayload, ClusterSubject};
+use dali2rust_contracts::msg::{BusEventPayload, ClusterSubject, IdSet};
 use dali2rust_domain::registry::{RuntimeStateGroup, RuntimeStatesReadPort};
 use dali2rust_bsp::log_ring::LogRing;
 use dali2rust_bsp::stack_probe::StackLowWater;
@@ -219,29 +219,38 @@ fn send_states_if_due(hub: &WsHub, ports: &WsWorkerPorts, states: &mut OwedState
     if !states.is_due(started) {
         return;
     }
-    if hub.is_behind(RUNTIME_STATE_CHANNELS) && states.age(started) < LONGEST_PAUSE {
+    if is_a_page_waited_for(hub, states, started) {
         return states.hold_back(started);
     }
     let counters = hub.counters();
     raise(&counters.state_oldest_peak_ms, millis(states.age(started)));
     send_states(hub, ports, states, now_ms);
-    if let Some(pause) = states.sent(started.elapsed(), Instant::now()) {
-        mirror(&counters.state_pause_ms, millis(pause));
+    match states.sent(started.elapsed(), Instant::now()) {
+        Some(pause) => mirror(&counters.state_pause_ms, millis(pause)),
+        None => states.hold_back(Instant::now()),
     }
     WORKER_STACK.note("states");
+}
+
+fn is_a_page_waited_for(hub: &WsHub, states: &OwedStates, now: Instant) -> bool {
+    let behind = hub.behind_for(RUNTIME_STATE_CHANNELS, now);
+    behind.is_some_and(|behind| behind.min(states.age(now)) < LONGEST_PAUSE)
 }
 
 fn send_states(hub: &WsHub, ports: &WsWorkerPorts, states: &mut OwedStates, now_ms: u64) {
     let is_watched = RUNTIME_STATE_CHANNELS.iter().any(|channel| hub.any_subscriber(*channel));
     let mut room = STATES_IN_A_SENDING;
-    while let Some(portion) = states.next(usize::MAX) {
+    while room > 0 {
+        let Some(portion) = states.next(usize::MAX) else {
+            return;
+        };
         if !is_watched {
             continue;
         }
         let groups = ports.runtime_states.runtime_states(portion.adapter_id, portion.short_addresses);
         let (now, later) = groups.split_at(room.min(groups.len()));
         now.iter().for_each(|group| tell_state(hub, portion.adapter_id, group, now_ms));
-        later.iter().for_each(|group| states.owe_again(portion, group.short_addresses));
+        states.did_not_fit(portion, later.iter().fold(IdSet::EMPTY, |left, group| left.union(group.short_addresses)));
         room -= now.len();
     }
 }
