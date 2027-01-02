@@ -258,7 +258,9 @@ composition subscribes (`dali2rust-adapters/src/runtime/bus_host.rs`).
   [DALI worker](../product-design/runtime-modules/dali-worker/README.md)).
 - A displaced target-state setpoint of the survivor's origin gives the survivor every
   field the survivor does not state (`LightSetpoint::merge_from`); a level states the
-  power too, so a later bare level is never held dark by an earlier "off". Nothing of another
+  power too, so a later bare level is never held dark by an earlier "off". An "off" and then an
+  "on" without a level, both waiting, leave the lamp as it was: it never went out, so
+  nothing asks the table of the rooms for a level. Nothing of another
   origin is folded — the survivor's envelope carries the origin, which sets its priority
   and the runtime source of its commit — and nothing is folded across a lamp-driving
   frame that reaches the wire in between. A setpoint whose fields can be neither folded
