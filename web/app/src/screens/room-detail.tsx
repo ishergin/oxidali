@@ -314,7 +314,7 @@ export function RoomScreen({ id }: { id: number }) {
         <span class="spacer" />
         {why && <span class="lost">Not saved</span>}
         <SureButton word="Delete room" sure={confirming === 'delete'} disabled={locked} tap={() => tap('delete', () => void remove())} />
-        <SaveActions busy={busy} unsaved={edit !== null} closed={!edit || locked || problem !== null} discard={drop} save={() => void save()} />
+        <SaveActions busy={busy} unsaved={edit !== undefined} closed={!edit || locked || problem !== null} discard={drop} save={() => void save()} />
       </div>
       <TableNotes list={data} standby={standby} />
       <ButtonsToWrite place={`room ${id}`} copies={copiesOfRooms([polled ?? held])} wall={wall} locked={locked} changed={reread} />
