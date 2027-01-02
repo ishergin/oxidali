@@ -279,7 +279,7 @@ fn a_group_told_apart_stops_when_the_line_is_lost_and_when_the_house_is_left() {
     let bench = two_groups_lit_in_part();
     bench.leaves_by(LEAVES);
     bench.press(LEAVES);
-    bench.at(SECOND);
+    later(&bench, SECOND);
     bench.has_heard_everything();
     bench.sent_no_more();
 }
@@ -297,7 +297,7 @@ fn a_group_told_apart_at_the_end_of_a_turn() -> Bench {
 fn a_press_that_puts_the_room_out_takes_back_the_lamps_of_a_group_told_apart() {
     let bench = a_group_told_apart_at_the_end_of_a_turn();
     bench.press(TOGGLE);
-    bench.at(SECOND);
+    later(&bench, SECOND);
     (1..=7).rev().for_each(|id| bench.sent(&[&format!("{id} off")]));
     bench.sent_no_more();
 }
@@ -311,7 +311,7 @@ fn a_room_edited_or_put_to_the_night_lights_no_more_lamps_of_a_group_told_apart(
     let bench = a_group_told_apart_at_the_end_of_a_turn();
     bench.bind(9, HALL, RoomVerb::GoodNight);
     bench.press(9);
-    bench.at(SECOND);
+    later(&bench, SECOND);
     let told: Vec<String> = std::iter::from_fn(|| bench.next_soon()).collect();
     assert!(!told.is_empty() && told.iter().all(|told| told.ends_with("off")), "{told:?}");
 }

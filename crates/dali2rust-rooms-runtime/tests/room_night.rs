@@ -13,6 +13,7 @@ use dali2rust_domain::rooms::{Room, RoomRow, RoomsReadPort, Sight, WHOLE_HOUSE};
 use dali2rust_rooms_runtime::RoomsStore;
 use dali2rust_test_support::{publish_queued, remains_false_for, try_wait_until};
 
+use bench::sensing::later;
 use bench::{lamp, lamps, room_of, row, Bench, BATH, BRIGHTER, DEADLINE, DIMMER, HALL, HOLD, LEVEL, ONLY_OFF, QUIET, TOGGLE};
 
 #[allow(dead_code, reason = "each test crate that includes this module drives a part of it")]
@@ -556,7 +557,7 @@ fn a_light_asked_for_while_another_column_comes_on_takes_its_place() {
         bench.sent(&[&format!("1 on {to}"), &format!("2 on {to}")]);
         bench.press(then);
         bench.sent_no_more();
-        bench.at(PAUSE);
+        later(&bench, PAUSE);
         bench.sent(&[&format!("3 on {to}")]);
         bench.sent_no_more();
     }
