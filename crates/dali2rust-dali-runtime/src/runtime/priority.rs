@@ -435,7 +435,7 @@ fn row(variant: &str) -> Option<&'static WireClass> {
 
 fn refine_by_origin(variant: &str, default: WirePriority, origin: Origin) -> WirePriority {
     match (variant, origin) {
-        (READ_ATTRIBUTES | BUTTON_SETTINGS_READ, Origin::Poller) => WirePriority::Unattended,
+        (READ_ATTRIBUTES | BUTTON_SETTINGS_READ, Origin::Poller) | (LAMP_POWER_READ, Origin::Rooms) => WirePriority::Unattended,
         (SET_TARGET_STATE | RECALL_LAST_ACTIVE_LEVEL, Origin::Hcl) => WirePriority::Attended,
         (
             SET_TARGET_STATE | RECALL_LAST_ACTIVE_LEVEL | RECALL_SCENE | RECALL_LEVEL_PRESET,
@@ -459,6 +459,8 @@ fn refine_class_by_origin(
         (SET_TARGET_STATE | RECALL_LAST_ACTIVE_LEVEL, Origin::Hcl | Origin::ClusterHcl) => {
             TransactionPriority::Automatic
         }
+        // IEC 62386-103 §9.13.1
+        (LAMP_POWER_READ, Origin::Rooms) => TransactionPriority::PeriodicQuery,
         _ => default,
     }
 }
@@ -759,6 +761,12 @@ mod tests {
         assert_eq!(wire_priority(LAMP_POWER_READ, Origin::Rules), wire_priority(SET_TARGET_STATE, Origin::Rules));
         assert_eq!(wire_priority(LAMP_POWER_READ, Origin::Rules), Some(WirePriority::Interactive));
         assert_eq!(transaction_priority(LAMP_POWER_READ, Origin::Rules), Some(TransactionPriority::UserAction));
+    }
+
+    #[test]
+    fn the_question_the_rooms_ask_before_the_night_is_one_nobody_waits_for() {
+        assert_eq!(wire_priority(LAMP_POWER_READ, Origin::Rooms), Some(WirePriority::Unattended));
+        assert_eq!(transaction_priority(LAMP_POWER_READ, Origin::Rooms), Some(TransactionPriority::PeriodicQuery));
     }
 
     #[test]
