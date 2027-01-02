@@ -66,6 +66,7 @@ struct Bus {
     cancelled_when: Option<ButtonState>,
     preempted_reads: u32,
     misread_serials: u32,
+    version_misread_from: Option<u32>,
     unreadable: Option<u8>,
     replaced_at: Option<(u32, usize)>,
 }
@@ -120,6 +121,7 @@ impl Bus {
             cancelled_when: None,
             preempted_reads: 0,
             misread_serials: 0,
+            version_misread_from: None,
             unreadable: None,
             replaced_at: None,
         }
@@ -257,6 +259,9 @@ impl Bus {
             return Ok(Reading::Silence);
         };
         found.version = if back { OLD } else { found.version };
+        if self.version_misread_from.take_if(|from| self.now >= *from).is_some() {
+            found.version[0] ^= 1;
+        }
         if self.misread_serials > 0 {
             self.misread_serials -= 1;
             found.serial[0] ^= 1 << (self.misread_serials % 8);
@@ -1193,6 +1198,13 @@ fn a_serial_read_wrong_once_is_not_a_replacement() {
         bus.misread_serials = wrong;
         assert_eq!(states(&run(&mut bus)), [ButtonState::Updated; 2]);
     }
+}
+
+#[test]
+fn a_version_read_wrong_once_is_not_an_image_that_went_back() {
+    let mut bus = Bus::two().after(RESTART_1, |bus| bus.version_misread_from = Some(bus.now + 25 * MINUTE));
+    assert_eq!(states(&run(&mut bus)), [ButtonState::Updated; 2]);
+    assert!(bus.version_misread_from.is_none(), "nobody read a version after the trial");
 }
 
 #[test]

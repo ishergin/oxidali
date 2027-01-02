@@ -144,10 +144,12 @@ impl<L: UpdateLink> Transfer<'_, L> {
     }
 
     fn judge(&mut self, short_address: u8) -> ButtonState {
+        let mut seen = None;
         for _ in 0..VERDICT_TRIES {
             match self.occupant(short_address) {
                 Ok(Occupant::Same(Found { version, .. })) if version == self.record.version => return ButtonState::Updated,
-                Ok(Occupant::Same(_)) => return ButtonState::WentBack,
+                Ok(Occupant::Same(Found { version, .. })) if seen.replace(version) == Some(version) => return ButtonState::WentBack,
+                Ok(Occupant::Same(_)) => {}
                 Ok(Occupant::Another(_)) => return ButtonState::Replaced,
                 Ok(Occupant::Unread) if self.link.wait(VERDICT_RETRY_MS).is_ok() => {}
                 Ok(Occupant::Unread) | Err(Passive) => return ButtonState::Unjudged,
