@@ -2,6 +2,7 @@ use dali2rust_button_core::core::Core;
 use dali2rust_button_core::update::Progress;
 
 use super::{Machine, Power, Service};
+use crate::journal::{Journals, Kind, Saving};
 use crate::store;
 use crate::tag::{Message, Opcode, Outcome, Tag, TagBus};
 use crate::time::{sooner, Micros};
@@ -50,22 +51,25 @@ impl<B: TagBus, const PROVISION: bool> TagService<B, PROVISION> {
         Self { tag: Tag::new(bus), settings_storing: false }
     }
 
-    fn take_settings(&mut self, core: &mut Core, records_pending: bool, now: Micros) {
+    fn take_settings(&mut self, core: &mut Core, journals: &Journals, now: Micros) {
+        let stored = journals.saving(Kind::Settings) == Saving::Stored;
         if let Some(settings) = self.tag.take_settings() {
             self.settings_storing = core.offer_settings(settings, now);
             if !self.settings_storing {
                 self.tag.settings_outcome(false);
+            } else if !stored {
+                core.store_settings();
             }
         }
-        if !self.settings_storing || core.unsaved().settings || records_pending {
+        if !self.settings_storing || core.unsaved().settings || journals.is_pending() {
             return;
         }
         self.settings_storing = false;
-        self.tag.settings_outcome(true);
+        self.tag.settings_outcome(stored);
     }
 
-    fn take_offer(&mut self, core: &mut Core, records_pending: bool, now: Micros) {
-        self.take_settings(core, records_pending, now);
+    fn take_offer(&mut self, core: &mut Core, journals: &Journals, now: Micros) {
+        self.take_settings(core, journals, now);
         if let Some(message) = self.tag.take_message() {
             let outcome = message_outcome(core, &message);
             self.tag.message_outcome(outcome);
@@ -104,8 +108,7 @@ impl<B: TagBus, const PROVISION: bool> TagService<B, PROVISION> {
         if !self.tag.offers() && !self.settings_storing {
             return sooner(now, next, due);
         }
-        let records_pending = service.journals.is_pending();
-        machine.with_core(|core| self.take_offer(core, records_pending, now));
+        machine.with_core(|core| self.take_offer(core, &service.journals, now));
         sooner(now, next, now.wrapping_add(OFFER_RETRY_US))
     }
 

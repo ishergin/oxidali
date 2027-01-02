@@ -32,6 +32,7 @@ pub struct Chip {
     pub write_starts: Vec<u64>,
     pub lost_writes: usize,
     pub stores_the_choice: bool,
+    pub stores_records: bool,
     writing: Option<(u64, Writing)>,
 }
 
@@ -53,6 +54,7 @@ impl Chip {
             write_starts: Vec::new(),
             lost_writes: 0,
             stores_the_choice: true,
+            stores_records: true,
             writing: None,
         }
     }
@@ -129,7 +131,7 @@ impl Eeprom for Chip {
     }
 
     fn begin(&mut self, index: usize, value: u32) -> bool {
-        self.start(EEPROM_WRITE_US, Writing::Eeprom { index, value })
+        self.stores_records && self.start(EEPROM_WRITE_US, Writing::Eeprom { index, value })
     }
 
     fn poll(&mut self) -> Io {

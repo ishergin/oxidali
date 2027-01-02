@@ -473,6 +473,10 @@ impl Core {
         true
     }
 
+    pub const fn store_settings(&mut self) {
+        self.unsaved.settings = true;
+    }
+
     pub fn offer_block(&mut self, number: u32, bytes: &[u8]) -> bool {
         self.update.offer_block(number, bytes, &self.device.identity)
     }

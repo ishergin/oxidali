@@ -1,7 +1,7 @@
 use dali2rust_button_core::variables::VARIABLE_WORDS;
 use dali2rust_button_link::io::Io;
 use dali2rust_button_link::journal::{
-    power_ready, Bank, Eeprom, Journals, Kind, ADC_RESTART_US, BANK_WORDS, COALESCE_US, JOURNAL_WORDS, POLL_US,
+    power_ready, Bank, Eeprom, Journals, Kind, Saving, ADC_RESTART_US, BANK_WORDS, COALESCE_US, JOURNAL_WORDS, POLL_US,
     RETRY_US, SAMPLE_MAX_US, SETTINGS_RECORD_WORDS, SETTING_SLOTS, START_MV, VARIABLE_SLOTS, VARIABLE_STRIDE,
 };
 use dali2rust_button_link::store::STORE_TX_OV_START_MV;
@@ -266,6 +266,25 @@ fn a_record_is_given_up_after_its_attempts_until_it_is_asked_for_again() {
     chip.fail_next = false;
     chip.commit(&mut journals, Kind::Variables, 7, STEPS * RETRY_US);
     chip.assert_restores(Kind::Variables, 7);
+}
+
+#[test]
+fn the_same_record_asked_for_again_without_force_is_written_after_it_was_given_up() {
+    let mut chip = Chip::blank();
+    let mut journals = chip.boot();
+    request(&mut journals, Kind::Settings, 7, 0, false);
+    assert_eq!(journals.saving(Kind::Settings), Saving::Pending);
+    for step in 1..STEPS {
+        chip.complete();
+        chip.fail_next = journals.is_awaiting();
+        journals.service(&mut chip, step * RETRY_US, true);
+    }
+    chip.fail_next = false;
+    assert_eq!(journals.saving(Kind::Settings), Saving::NotStored);
+    request(&mut journals, Kind::Settings, 7, STEPS * RETRY_US, false);
+    chip.drain(&mut journals, (STEPS + 1) * RETRY_US);
+    assert_eq!(journals.saving(Kind::Settings), Saving::Stored);
+    chip.assert_restores(Kind::Settings, 7);
 }
 
 #[test]
