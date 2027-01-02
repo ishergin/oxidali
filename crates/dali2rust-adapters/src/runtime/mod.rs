@@ -490,10 +490,9 @@ struct OtaShared {
 
 impl Default for OtaShared {
     fn default() -> Self {
-        Self {
-            state: Arc::new(dali2rust_ota_runtime::OtaState::default()),
-            hold: Arc::new(dali2rust_platform::firmware::MaintenanceHold::new()),
-        }
+        let hold = Arc::new(dali2rust_platform::firmware::MaintenanceHold::new());
+        let _http_side = small_objects_in_psram();
+        Self { state: Arc::new(dali2rust_ota_runtime::OtaState::default()), hold }
     }
 }
 
