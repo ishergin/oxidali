@@ -220,11 +220,25 @@ impl Executor {
 
     pub(crate) fn wait(&self) -> Option<Duration> {
         let turn_ms = if self.turn.steps_left == 0 { self.turn.ends_at_ms } else { 0 };
-        let dim = (!self.holds.is_idle() || self.masters.has_steps()).then_some(turn_ms);
-        let step = self.passes.next_at_ms().into_iter().chain(self.masters.next_at_ms()).chain(self.by_hcl.next_move_at_ms()).min().map(|at_ms| at_ms.max(turn_ms));
-        let of_the_night = self.next_look_at_ms().into_iter().chain(self.next_ask_at_ms()).chain(self.shared.next_look_at_ms()).chain(self.next_minute_at_ms());
-        let at_ms = step.into_iter().chain(dim).chain(self.choice_ends_at_ms).chain(of_the_night).min()?;
+        let steps = self.steps_due_at_ms().into_iter().flatten().map(|at_ms| at_ms.max(turn_ms));
+        let at_ms = steps.chain(self.looks_due_at_ms().into_iter().flatten()).min()?;
         Some(Duration::from_millis(at_ms.saturating_sub(self.seams.clock.monotonic_ms()).min(LONGEST_WAIT_MS)))
+    }
+
+    fn steps_due_at_ms(&self) -> [Option<u64>; 6] {
+        let at_once = |is_waiting: bool| is_waiting.then_some(0);
+        [
+            self.passes.next_at_ms(),
+            at_once(self.masters.has_steps()),
+            self.masters.next_at_ms(),
+            at_once(!self.holds.is_idle()),
+            self.by_hcl.next_move_at_ms(),
+            self.next_ask_at_ms(),
+        ]
+    }
+
+    fn looks_due_at_ms(&self) -> [Option<u64>; 4] {
+        [self.next_look_at_ms(), self.shared.next_look_at_ms(), self.next_minute_at_ms(), self.choice_ends_at_ms]
     }
 
     fn send_what_is_due(&mut self, now_ms: u64) {

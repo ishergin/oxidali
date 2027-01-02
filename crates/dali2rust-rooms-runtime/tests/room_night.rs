@@ -1,3 +1,5 @@
+use std::sync::atomic::Ordering;
+
 use dali2rust_bus::{BusChannel, BusFrame};
 use dali2rust_contracts::bus::command_envelope;
 use dali2rust_contracts::msg::{
@@ -28,6 +30,7 @@ const LATE_AFTER_ELEVEN: u64 = 3 * 60 * MINUTE;
 const QUIET_LONG_ENOUGH: u64 = 61 * MINUTE;
 const UNTIL_NOON: u64 = 10 * 60 * MINUTE;
 const NO_ONE: &[u8] = &[];
+const A_FEW_TURNS: usize = 50;
 
 fn house_of(store: RoomsStore) -> Bench {
     let bench = Bench::on(store, &[(HALL, room_of("Hall", 0, &[lamp(1), lamp(2)])), (BATH, room_of("Bath", 0, &[lamp(3)]))]);
@@ -207,6 +210,32 @@ fn unknown_lamps_are_asked_once_an_evening_a_tenth_of_a_second_apart_and_a_lit_o
     bench.looks_at(2 * LOOKS_ANYWAY + 2 * DARK_LONG_ENOUGH);
     stays_night_in(&bench, &[]);
     bench.sent_no_more();
+}
+
+#[test]
+fn a_lamp_to_be_asked_waits_for_the_next_turn_without_a_loop() {
+    let nightlight = |id| RoomRow { is_nightlight: true, ..row(lamp(id)) };
+    let first = RoomRow { pause_ms: Some(MINUTE as u16), ..nightlight(10) };
+    let shelf = Room { rows: std::iter::once(first).chain((11..20).map(nightlight)).collect(), ..room_of("Shelf", 0, &[]) };
+    let mut bench = Bench::with(&[(HALL, room_of("Hall", 0, &[lamp(1)])), (BATH, shelf)]);
+    bench.wall.set_manual_ms(ELEVEN).expect("the wall clock is set");
+    bench.bind(LIGHT, BATH, RoomVerb::On);
+    asks_lamps(&mut bench);
+    bench.sees(&[1], NO_ONE);
+    bench.looks_at(LOOKS_ANYWAY);
+    bench.sees(NO_ONE, &[1]);
+    bench.looks_at(2 * LOOKS_ANYWAY);
+    is_dark_since(&bench, true);
+    bench.at(2 * LOOKS_ANYWAY + MINUTE);
+    bench.press(LIGHT);
+    bench.sent(&["10 on 200"]);
+    bench.looks_at(2 * LOOKS_ANYWAY + 2 * MINUTE);
+    (11..19).for_each(|id| bench.sent(&[&format!("{id} on 200")]));
+    let turns = || bench.seen.turns.load(Ordering::Relaxed);
+    let before = turns();
+    assert!(remains_false_for(|| turns() > before + A_FEW_TURNS, QUIET), "it waits without a pause");
+    bench.at(2 * LOOKS_ANYWAY + 2 * MINUTE + 100);
+    bench.sent(&["19 on 200", "1 read"]);
 }
 
 #[test]
