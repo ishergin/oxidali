@@ -28,17 +28,12 @@ impl Identifications {
     }
 }
 
-fn after_a_power_cycle(
-    controller: &mut impl DaliApplicationController,
-    env: &WorkerEnv<'_>,
-    (registry_adapter_id, short_address): (u8, u8),
-    answer: ButtonAnswer,
-) -> ButtonAnswer {
-    if env.identifications.goes_on((registry_adapter_id, short_address)) {
-        return left_for_after_the_identification(answer);
+fn heard(env: &WorkerEnv<'_>, device: (u8, u8), answer: ButtonAnswer) -> ButtonAnswer {
+    if env.identifications.goes_on(device) {
+        left_for_after_the_identification(answer)
+    } else {
+        answer
     }
-    note_a_power_cycle(controller, short_address, answer);
-    answer
 }
 
 pub(super) fn handle_button_status_read(
@@ -47,28 +42,29 @@ pub(super) fn handle_button_status_read(
     correlation_id: u64,
     cmd: &Dali103ButtonStatusReadCommand,
 ) {
-    let WorkerEnv { publisher, adapter_id, counters, .. } = *env;
-    let read = match read_button_status(controller, cmd.short_address, cmd.find_controllers_group) {
+    let Dali103ButtonStatusReadCommand { registry_adapter_id, short_address, find_controllers_group } = *cmd;
+    let read = match read_button_status(controller, short_address, find_controllers_group) {
         Ok(read) => read,
-        Err(error) => return end_unanswered(publisher, correlation_id, error, counters),
+        Err(error) => return end_unanswered(env.publisher, correlation_id, error, env.counters),
     };
-    let answer = after_a_power_cycle(controller, env, (cmd.registry_adapter_id, cmd.short_address), read.answer);
-    let ev = dali2rust_contracts::bus::event_envelope(
-        SOURCE_ID_UNSPECIFIED,
-        correlation_id,
-        adapter_id.0,
-        Some(Origin::Poller),
-        Dali103ButtonStatusReadEvent {
-            registry_adapter_id: cmd.registry_adapter_id,
-            short_address: cmd.short_address,
-            answer,
-            controllers_group: read.controllers_group,
-        },
-    );
-    if !publish_event_required(publisher, ev, counters, PublishKind::Singleton, "button-status") {
+    let answer = heard(env, (registry_adapter_id, short_address), read.answer);
+    let controllers_group = read.controllers_group;
+    let status = Dali103ButtonStatusReadEvent { registry_adapter_id, short_address, answer, controllers_group };
+    if publish_status(env, correlation_id, status) {
+        note_a_power_cycle(controller, short_address, answer);
+    }
+}
+
+fn publish_status(env: &WorkerEnv<'_>, correlation_id: u64, status: Dali103ButtonStatusReadEvent) -> bool {
+    let WorkerEnv { publisher, adapter_id, counters, .. } = *env;
+    let origin = Some(Origin::Poller);
+    let ev = dali2rust_contracts::bus::event_envelope(SOURCE_ID_UNSPECIFIED, correlation_id, adapter_id.0, origin, status);
+    let published = publish_event_required(publisher, ev, counters, PublishKind::Singleton, "button-status");
+    if !published {
         let lost = (ErrorCode::CommandsIngressOverload, BUTTON_STATUS_LOST);
         answer_each_failed(publisher, &[correlation_id], counters, lost);
     }
+    published
 }
 
 pub(super) fn end_unanswered(

@@ -9,7 +9,7 @@ use dali2rust_bus::{
     BusSubscriberRx, PublishResult,
 };
 use dali2rust_contracts::msg::{
-    BusCommandPayload, ConfirmationEnvelope, DaliProgramGroupMembershipCommand,
+    BusCommandPayload, ConfirmationEnvelope, Dali103ButtonStatusReadCommand, DaliProgramGroupMembershipCommand,
     DaliProgramSceneCommand, DaliProgramTarget, DaliRecallLastActiveLevelCommand,
     DaliRecallSceneCommand, DaliSetTargetStateCommand, DaliTargetScope, DeliveryStatus,
     ErrorCode, GroupMembershipAction, HclTargetScope, LightSetpoint,
@@ -20,6 +20,7 @@ use dali2rust_dali_runtime::{
     spawn_dali_worker, DaliController, DaliRuntimeConfig, DaliWorkerCounters, StdClock,
     DALI_WORKER_HANDLED_COMMANDS,
 };
+use dali2rust_domain::dali::dev103::bus_unit::STATUS_POWER_CYCLE_SEEN;
 use dali2rust_registry_runtime::RegistryStore;
 use dali2rust_test_support::{hold_the_events_ingress_full, try_wait_until};
 
@@ -30,6 +31,10 @@ const GROUP: u8 = 3;
 const SCENE: u8 = 4;
 const LEVEL: u8 = 42;
 const GEAR_ANSWER: u8 = 0xFF;
+const BUTTON: u8 = 5;
+const LOST_POWER: u8 = STATUS_POWER_CYCLE_SEEN;
+const ASK_BUTTON: [u8; 3] = [0x0B, 0xFE, 0x30];
+const KNOWS_THE_CYCLE: [u8; 3] = [0x0B, 0xFE, 0x01];
 const EVENTS_INGRESS: usize = 4;
 const WORKER_INBOX: usize = 16;
 const CONFIRMATION_TAP: usize = 1;
@@ -200,6 +205,31 @@ fn a_lost_applied_fact_fails_a_broadcast_request() {
         target_state(DaliTargetScope::Broadcast),
         None,
     );
+}
+
+fn frames24_of_a_button_that_lost_power(status_lost: bool) -> Vec<[u8; 3]> {
+    let stack = spawn_stack();
+    stack.transport.lock().expect("mock").script_frame24_answer(ASK_BUTTON, LOST_POWER);
+    let read = Dali103ButtonStatusReadCommand { registry_adapter_id: 0, short_address: BUTTON, find_controllers_group: false };
+    if status_lost {
+        let ingress = hold_the_request_before_its_closing_publish(&stack, read.into());
+        let lost = || stack.counters.event_publish_failed.load(Ordering::Relaxed) > 0;
+        assert!(try_wait_until(lost, STEP_DEADLINE), "inconclusive: the status event was not refused");
+        ingress.release();
+        next_confirmation(&stack.confirmations).expect("the poller is told the answer was lost");
+    } else {
+        publish_command(&stack.publisher, REQUEST_CORRELATION, read.into());
+        let told = || stack.transport.lock().expect("mock").sent_frames24().len() > 2;
+        assert!(try_wait_until(told, STEP_DEADLINE), "the button was never told that its power cycle is known");
+    }
+    let sent = stack.transport.lock().expect("mock").sent_frames24();
+    sent
+}
+
+#[test]
+fn a_power_cycle_nobody_heard_of_stays_in_the_button_for_the_next_question() {
+    assert_eq!(frames24_of_a_button_that_lost_power(true), [ASK_BUTTON]);
+    assert_eq!(frames24_of_a_button_that_lost_power(false), [ASK_BUTTON, KNOWS_THE_CYCLE, KNOWS_THE_CYCLE]);
 }
 
 #[test]
