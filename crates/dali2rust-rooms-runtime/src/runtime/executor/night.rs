@@ -52,6 +52,7 @@ pub(crate) struct ByHand {
 struct Asks {
     morning: Option<u32>,
     asked: LampSet,
+    asked_again: LampSet,
     answered_lit: LampSet,
     left: VecDeque<RoomLamp>,
     next_at_ms: u64,
@@ -65,6 +66,17 @@ impl Asks {
         let new = lamps.without(&self.asked);
         self.asked = self.asked.or(&new);
         self.left.extend(new.iter());
+    }
+
+    fn answered(&mut self, lamp: RoomLamp, lit: Option<bool>) {
+        let one = LampSet::one(lamp);
+        let others = self.answered_lit.without(&one);
+        self.answered_lit = if lit == Some(true) { others.or(&one) } else { others };
+        let is_first_silence = lit.is_none() && self.asked.contains(lamp) && !self.asked_again.contains(lamp);
+        if is_first_silence {
+            self.asked_again = self.asked_again.or(&one);
+            self.left.push_back(lamp);
+        }
     }
 }
 
@@ -272,9 +284,8 @@ impl Executor {
         if answer.scope != DaliTargetScope::VirtualLamp {
             return;
         }
-        let lamp = LampSet::one(RoomLamp { adapter_id: answer.registry_adapter_id, id: answer.virtual_lamp_id });
-        let others = self.keeper.asks.answered_lit.without(&lamp);
-        self.keeper.asks.answered_lit = if answer.lit == Some(true) { others.or(&lamp) } else { others };
+        let lamp = RoomLamp { adapter_id: answer.registry_adapter_id, id: answer.virtual_lamp_id };
+        self.keeper.asks.answered(lamp, answer.lit);
         self.keeper.is_moved = true;
     }
 

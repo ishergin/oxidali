@@ -255,6 +255,25 @@ fn an_answer_counts_only_while_the_lamp_is_unknown() {
 }
 
 #[test]
+fn a_question_without_an_answer_is_asked_once_more_that_evening() {
+    let mut bench = house();
+    asks_lamps(&mut bench);
+    bench.sees(&[3], &[1]);
+    bench.looks_at(LOOKS_ANYWAY);
+    bench.sees(NO_ONE, &[1]);
+    bench.looks_at(2 * LOOKS_ANYWAY);
+    let asked_at = 2 * LOOKS_ANYWAY + 2 * MINUTE;
+    bench.looks_at(asked_at);
+    for after in [100, 200] {
+        bench.sent(&["1 read"]);
+        answers(&bench, 1, None);
+        bench.at(asked_at + after);
+    }
+    bench.looks_at(asked_at + A_TICK);
+    bench.sent_no_more();
+}
+
+#[test]
 fn an_answer_of_a_group_or_of_silence_lights_no_lamp() {
     let mut bench = house();
     asks_lamps(&mut bench);
