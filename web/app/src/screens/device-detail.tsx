@@ -36,6 +36,7 @@ import { NumberText } from '../components/number-text'
 import type { Choice, Option } from '../components/options'
 import { SaveFoot } from '../components/save-bar'
 import { Select } from '../components/select'
+import { SureButton } from '../components/sure-button'
 import { SwitchLine } from '../components/switch'
 import { Tabs } from '../components/tabs'
 import { ensureProductsLoaded, productName } from '../products'
@@ -426,9 +427,7 @@ function CommissioningCard({
         <div class="comm-act">
           <div class="comm-title">Forget</div>
           <div class="comm-row">
-            <button class={armed ? 'btn sm sure' : 'btn sm danger'} disabled={busy} onClick={forget}>
-              {armed ? 'Sure?' : 'Forget device'}
-            </button>
+            <SureButton small word="Forget device" sure={armed !== null} disabled={busy} tap={forget} />
             {armed && <span class="comm-hint">Tap again to confirm</span>}
           </div>
           <div class="comm-hint">

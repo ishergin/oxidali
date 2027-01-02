@@ -143,6 +143,7 @@ td.mono { font-family: var(--mono); color: var(--text); }
    `margin: 0 0 14px` resets `margin-top`. */
 * + .warnbar { margin-top: 14px; }
 .btn.ghost { border-color: var(--border); color: var(--text-muted); background: transparent; }
+.btn.sure { color: var(--err); border-color: color-mix(in srgb, var(--err) 45%, transparent); background: var(--err-soft); }
 </style>
 </head>
 <body>
@@ -455,6 +456,21 @@ td.mono { font-family: var(--mono); color: var(--text); }
           <div class="d">There is no controllers&rsquo; group to ask yet: no button has been found on this bus. The answer names nobody, so a device this controller does not know would hide a dead one.</div>
         </div>
         <div class="ctl"><span class="val">the whole segment</span></div>
+      </div>
+    </div>
+  </div>
+
+
+  <div class="state-label"><span>The first press of Switch over asks, the second within 3 s acts</span><span class="ln"></span></div>
+  <div class="card">
+    <header><h2>Now</h2></header>
+    <div class="body">
+      <div class="srow">
+        <div class="lbl">
+          <div class="n">Hand the bus to the peer</div>
+          <div class="d">Enables the peer, then stands this one down. The lights do not move. Only the controller holding the bus can give it away &mdash; 103 §9.9.1 leaves a passive one no legal way to take it.</div>
+        </div>
+        <div class="ctl"><button class="btn sure">Sure?</button></div>
       </div>
     </div>
   </div>

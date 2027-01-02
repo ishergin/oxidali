@@ -15,6 +15,7 @@ function isImeComposing(e: KeyboardEvent): boolean {
 }
 
 const CONFIRM_MS = 3000
+export const CONFIRM_WITH_TEXT_MS = 10_000
 
 export function useConfirmTap<K extends string>(confirmMs = CONFIRM_MS): [K | null, (key: K, act: () => void) => void] {
   const [armed, setArmed] = useState<K | null>(null)

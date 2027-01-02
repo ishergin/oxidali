@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 
 import type { ClusterNode, ClusterOwn, ClusterSettings, ClusterStatus } from '../src/api/types.js'
-import { nextTap } from '../src/components/confirm-tap.js'
+import { nextTap, tapLabel } from '../src/components/confirm-tap.js'
 import {
   FOREIGN_HOLD,
   NO_DRAFT,
@@ -11,7 +11,6 @@ import {
   draftOnRead,
   editDraft,
   executorVerdict,
-  forgetLabel,
   forgetRefusal,
   forgettable,
   heardVerdict,
@@ -155,10 +154,10 @@ test('a record no node knows any more is said in words outside the settings', ()
 test('Forget acts only on the second press of the same node, and a press elsewhere re-arms', () => {
   const first = nextTap<string>(null, '2')
   assert.deepEqual(first, { armed: '2', act: false })
-  assert.equal(forgetLabel(first.armed === '2'), 'Sure?')
+  assert.equal(tapLabel('Forget', first.armed === '2'), 'Sure?')
   assert.deepEqual(nextTap(first.armed, '3'), { armed: '3', act: false })
   assert.deepEqual(nextTap(first.armed, '2'), { armed: null, act: true })
-  assert.equal(forgetLabel(false), 'Forget')
+  assert.equal(tapLabel('Forget', false), 'Forget')
 })
 
 test('Forget is offered only on a silent node and never on the standby', () => {

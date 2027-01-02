@@ -258,6 +258,7 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 .hintbox a, .warnbar a, .errbar a, .fielderr a { color: inherit; text-decoration: underline; }
 .comm-act > .hintbox { margin: 6px 0 0; }
 :is(.grid2, .comm-grid) > .card { margin-bottom: 0; }
+.btn.ghost { border-color: var(--border); color: var(--text-muted); background: transparent; }
 </style>
 </head>
 <body>
@@ -421,7 +422,7 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
         <div class="comm-act">
           <div class="comm-title">Forget</div>
           <div class="comm-row">
-            <button class="btn sm danger">Forget device</button>
+            <button class="btn sm ghost danger">Forget device</button>
           </div>
           <div class="comm-hint">The controller drops its record: name, notes, overrides,
             attributes and bank data. A bound virtual lamp survives but becomes unbound. This

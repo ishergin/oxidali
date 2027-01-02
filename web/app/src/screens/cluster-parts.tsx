@@ -4,6 +4,7 @@ import { FieldError } from '../components/notice'
 import { Chip } from '../components/ui'
 import { choicesOf } from '../components/options'
 import { Select } from '../components/select'
+import { SureButton } from '../components/sure-button'
 import { Switch } from '../components/switch'
 import { type FieldErr, LANDED, type Outcome, type Verdict, type What, outcomesOf } from './cluster-apply'
 import { type Ctx, silentNode, statusNode } from './cluster-ctx'
@@ -304,12 +305,14 @@ function PendingNote({ ctx, keyOf }: { ctx: Ctx; keyOf: string }) {
 
 function RemoveButton({ ctx, rec, node, part }: { ctx: Ctx; rec: ClusterRecord; node: number; part: ClusterNodePart }) {
   const tapKey = `rm:${partKey(ctx.kind, rec, node)}`
-  const sure = ctx.armed === tapKey
   return (
-    <button class={sure ? 'btn sm sure' : 'btn sm'} disabled={ctx.readOnly || ctx.busy}
-      onClick={() => ctx.tap(tapKey, () => ctx.removePart(rec, node, part))}>
-      {sure ? 'Sure?' : 'Remove'}
-    </button>
+    <SureButton
+      small
+      word="Remove"
+      sure={ctx.armed === tapKey}
+      disabled={ctx.readOnly || ctx.busy}
+      tap={() => ctx.tap(tapKey, () => ctx.removePart(rec, node, part))}
+    />
   )
 }
 

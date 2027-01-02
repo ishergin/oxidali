@@ -3,6 +3,7 @@ import type { ComponentChildren } from 'preact'
 import type { ButtonStep, KeyStep, KeyTarget } from '../api/types'
 import { Num } from '../components/number-text'
 import { type Choice, optionCode, type OptionGroup } from '../components/options'
+import { RemoveRow } from '../components/remove-row'
 import { Select } from '../components/select'
 import { SwitchLine } from '../components/switch'
 import { LEVEL_MAX, SCENE_COUNT } from '../format'
@@ -179,9 +180,7 @@ export function Steps<S extends KeyStep | ButtonStep>({
           ) : (
             <Operand step={step as AnyStep} names={names} change={(part) => put(index, { ...step, ...part } as S)} />
           )}
-          <button class="x" aria-label={`Remove command ${index + 1}`} onClick={() => change(steps.filter((_, at) => at !== index))}>
-            ×
-          </button>
+          <RemoveRow label={`Remove command ${index + 1}`} remove={() => change(steps.filter((_, at) => at !== index))} />
           {changesSettings(step as ButtonStep) && <span class="note">Changes settings inside devices, so it goes twice.</span>}
         </div>
       ))}

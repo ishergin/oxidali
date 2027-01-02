@@ -82,7 +82,7 @@ export function Dashboard() {
           <Card
             title="DALI bus"
             action={
-              <a class="act" href="#/diagnostics" style="text-decoration:none">
+              <a class="act" href="#/diagnostics">
                 Counters →
               </a>
             }
@@ -221,10 +221,10 @@ export function Dashboard() {
               <button class="btn primary" onClick={discover}>
                 ⌕ Discover devices
               </button>
-              <a class="btn" href="#/groups" style="text-decoration:none">
+              <a class="btn" href="#/groups">
                 ⊞ Open groups
               </a>
-              <a class="btn" href="#/scenes" style="text-decoration:none">
+              <a class="btn" href="#/scenes">
                 ✦ Open scenes
               </a>
             </div>
@@ -233,7 +233,7 @@ export function Dashboard() {
           <Card
             title="Recent operations"
             action={
-              <a class="act" href="#/operations" style="text-decoration:none">
+              <a class="act" href="#/operations">
                 All operations →
               </a>
             }

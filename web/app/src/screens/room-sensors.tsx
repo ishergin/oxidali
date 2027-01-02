@@ -4,6 +4,7 @@ import { api } from '../api/client'
 import type { InputDeviceDetail, InputDeviceSummary, Room, RoomSensor, RoomSensorAsked } from '../api/types'
 import { FieldError } from '../components/notice'
 import { Num, NumberText } from '../components/number-text'
+import { RemoveRow } from '../components/remove-row'
 import { Select } from '../components/select'
 import { Card } from '../components/ui'
 import { ADAPTER, pad2 } from '../format'
@@ -148,9 +149,7 @@ function SensorLine({ sensor, beside, heard, wall, remove }: Line) {
         <span class="badge addr">{sensorBadge(sensor)}</span>
         <span class={told.warn ? 'lost' : 'how'}>{told.text}</span>
       </span>
-      <button class="x" aria-label={`Take ${name} out of the room`} onClick={remove}>
-        ×
-      </button>
+      <RemoveRow label={`Take ${name} out of the room`} remove={remove} />
     </div>
   )
 }

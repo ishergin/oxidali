@@ -149,7 +149,8 @@ body {
 .btn:hover { background: var(--overlay); }
 .btn.primary { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 40%, transparent); color: var(--accent-strong); }
 .btn.sm { padding: 4px 9px; font-size: 11px; }
-a.btn { text-decoration: none; display: inline-block; }
+a.btn, a.act { text-decoration: none; }
+a.btn { display: inline-block; }
 .btn.ghost { border-color: var(--border); color: var(--text-muted); background: transparent; }
 .btn.icon { font-family: var(--mono); min-width: 34px; text-align: center; }
 .btn.recall { background: var(--info-soft); border-color: color-mix(in srgb, var(--info) 40%, transparent); color: var(--info); }
@@ -177,6 +178,9 @@ a.btn { text-decoration: none; display: inline-block; }
 
 .btn.sure { color: var(--err); border-color: color-mix(in srgb, var(--err) 45%, transparent); background: var(--err-soft); }
 .btn.danger:hover { border-color: color-mix(in srgb, var(--err) 55%, transparent); color: var(--err); background: var(--err-soft); }
+button.x { flex: none; width: 26px; height: 26px; padding: 0; border: 0; background: none; color: var(--text-muted); font-size: 15px; line-height: 1; cursor: pointer; }
+button.x:hover { color: var(--text); }
+button.x:disabled { opacity: .4; cursor: default; }
 
 .grid2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; }
 .grid2 .span2 { grid-column: span 2; }
@@ -927,7 +931,6 @@ table.hcl-points tr:hover td { background: var(--hover); }
   border: 1px solid var(--border-strong); }
 .input-devices tr.now td { background: var(--info-soft); }
 .input-devices tr.now td.faint { color: var(--info); font-weight: 600; }
-.input-devices .btn.warned { border-color: color-mix(in srgb, var(--warn) 50%, transparent); }
 .input-devices .emptyact { margin-top: 10px; }
 .input-devices .prov { font-size: 10px; font-variant-numeric: tabular-nums; }
 .input-devices .it { font-style: italic; }
@@ -994,10 +997,10 @@ table.hcl-points tr:hover td { background: var(--hover); }
 .input-devices .attr.kf .v .unit, .rooms .attr.kf .v .unit { width: auto; }
 .input-devices .tg, .rooms .tg { display: inline-flex; align-items: center; gap: 5px; padding: 1px 2px 1px 9px; border-radius: 999px;
   border: 1px solid var(--border-strong); background: var(--raised); font: 12px var(--font); }
-.input-devices .tg button, .rooms .tg button, .input-devices .step .x { width: 24px; height: 24px; border: 0; background: none; padding: 0;
+.input-devices .tg button, .rooms .tg button { width: 24px; height: 24px; border: 0; background: none; padding: 0;
   color: var(--text-muted); font-size: 14px; line-height: 1; cursor: pointer; }
-.input-devices .tg button:hover, .rooms .tg button:hover, .input-devices .step .x:hover { color: var(--text); }
-.input-devices .step { display: grid; grid-template-columns: 18px minmax(0, 1.5fr) minmax(0, 1fr) 84px 24px; gap: 6px; align-items: center;
+.input-devices .tg button:hover, .rooms .tg button:hover { color: var(--text); }
+.input-devices .step { display: grid; grid-template-columns: 18px minmax(0, 1.5fr) minmax(0, 1fr) 84px 26px; gap: 6px; align-items: center;
   padding: 7px 10px 7px 14px; border-bottom: 1px solid var(--border-soft); font-size: 12px; color: var(--text-muted); }
 .input-devices .step .sel, .input-devices .step .num, .input-devices .step input[type="color"] { width: 100%; box-sizing: border-box; }
 .input-devices .step .frame { text-transform: uppercase; }
@@ -1009,7 +1012,7 @@ table.hcl-points tr:hover td { background: var(--hover); }
 .input-devices .branch { padding: 8px 14px 6px; border-bottom: 1px solid var(--border-soft); font: 600 12px var(--font); color: var(--text-muted); }
 @media (max-width: 520px) {
   .input-devices .krow { padding-left: 6px; padding-right: 6px; gap: 6px; }
-  .input-devices .step { grid-template-columns: 18px minmax(0, 1fr) 84px 24px; }
+  .input-devices .step { grid-template-columns: 18px minmax(0, 1fr) 84px 26px; }
   .input-devices .step > :nth-child(3) { grid-column: 2 / 4; grid-row: 2; }
 }
 .src.stored .dot { background: var(--text-muted); }
@@ -1387,8 +1390,6 @@ tr.lastheard td .nm { color: var(--text-faint); font-weight: 400; }
 .rooms .ord .btn { padding: 3px 7px; }
 .rooms .pz { display: flex; align-items: center; gap: 6px; }
 .rooms .pz:has(> .fielderr), .rooms .lab:has(> .fielderr) { flex-wrap: wrap; }
-.rooms .x { width: 26px; height: 26px; border: 0; background: none; color: var(--text-muted); font-size: 15px; line-height: 1; cursor: pointer; }
-.rooms .x:hover { color: var(--text); }
 .rooms .roomstrip { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-bottom: 14px; padding: 9px 14px; border-radius: var(--radius-sm);
   font-size: 12.5px; color: var(--text-muted); background: var(--surface); border: 1px solid var(--border-strong); }
 .rooms .roomstrip b { font-weight: 600; color: var(--text); }

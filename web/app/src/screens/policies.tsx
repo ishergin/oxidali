@@ -4,9 +4,11 @@ import type { PhysicalDeviceSummary, Policies, PolicyException } from '../api/ty
 import { Loaded } from '../components/loaded'
 import { Notice } from '../components/notice'
 import { NumberText } from '../components/number-text'
+import { RemoveRow } from '../components/remove-row'
 import { Select } from '../components/select'
+import { SureButton } from '../components/sure-button'
 import { Switch } from '../components/switch'
-import { Card, FieldRow } from '../components/ui'
+import { Card, FieldRow, useConfirmTap } from '../components/ui'
 import { ADAPTER, pad2 } from '../format'
 import { usePoll, useSettingsDraft } from '../hooks'
 import { runOp } from '../toast'
@@ -57,15 +59,13 @@ function ExceptionsCard({
             label={`SA ${pad2(e.short_address)}`}
             hint={device ? device.name || '— unnamed' : 'No device at this address'}
           >
-            <button
-              class="btn sm"
+            <RemoveRow
+              label={`Take SA ${pad2(e.short_address)} off the exceptions`}
               disabled={busy}
-              onClick={() =>
+              remove={() =>
                 onChange(policy.exceptions.filter((x) => exceptionKey(x) !== exceptionKey(e)))
               }
-            >
-              Remove
-            </button>
+            />
           </FieldRow>
         )
       })}
@@ -95,6 +95,7 @@ export function PoliciesScreen() {
   const { data: list } = usePoll(() => api.physicalDevices(ADAPTER))
   const [edits, setEdits] = useState<PolicyEdits | null>(null)
   const [writing, setWriting] = useState(false)
+  const [armed, tap] = useConfirmTap<'apply'>()
   useEffect(() => {
     if (data) setEdits((now) => now && withEdit(now, {}, data))
   }, [data])
@@ -176,13 +177,13 @@ export function PoliciesScreen() {
           label="Every known device"
           hint="One write per device, paced, skipping the exceptions. A device that confirms nothing costs one timeout and is reported — silence from a gear the registry believes is present is a fault worth seeing."
         >
-          <button
-            class="btn"
+          <SureButton
+            word={writing ? 'Writing to devices…' : 'Apply to all'}
+            removes={false}
+            sure={armed !== null}
             disabled={busy || writing || dirty > 0 || !data.manages_anything}
-            onClick={writeToAll}
-          >
-            {writing ? 'Writing to devices…' : 'Apply to all'}
-          </button>
+            tap={() => tap('apply', () => void writeToAll())}
+          />
         </FieldRow>
       </Card>
 

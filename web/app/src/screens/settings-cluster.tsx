@@ -10,6 +10,7 @@ import { NumberText } from '../components/number-text'
 import { Card, EditableText, FieldRow, useConfirmTap } from '../components/ui'
 import { choicesOf } from '../components/options'
 import { Select } from '../components/select'
+import { SureButton } from '../components/sure-button'
 import { Switch } from '../components/switch'
 import { type SettingsDraft, useSettingsDraft, useTick } from '../hooks'
 import { errorMessage, notify } from '../toast'
@@ -29,7 +30,6 @@ import {
   draftOnRead,
   editDraft,
   executorVerdict,
-  forgetLabel,
   forgetRefusal,
   forgettable,
   heardVerdict,
@@ -254,13 +254,7 @@ function RowActions({
         Open
       </a>
       {forgettable(node, readOnly) && (
-        <button
-          class={armed ? 'btn sm sure' : 'btn sm danger'}
-          aria-label={`${forgetLabel(armed)} node ${node.node}`}
-          onClick={onForget}
-        >
-          {forgetLabel(armed)}
-        </button>
+        <SureButton small word="Forget" of={`node ${node.node}`} sure={armed} tap={onForget} />
       )}
     </span>
   )

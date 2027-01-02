@@ -3,11 +3,13 @@ import { useEffect, useState } from 'preact/hooks'
 import { ApiError, api } from '../api/client'
 import type { MasterNight, MasterRow, MasterSwitch, MasterTarget } from '../api/types'
 import { FieldError, Notice } from '../components/notice'
-import { Card, useConfirmTap } from '../components/ui'
+import { Card, CONFIRM_WITH_TEXT_MS, useConfirmTap } from '../components/ui'
 import { Num } from '../components/number-text'
 import type { Option } from '../components/options'
+import { RemoveRow } from '../components/remove-row'
 import { SaveActions } from '../components/save-bar'
 import { Select } from '../components/select'
+import { SureButton } from '../components/sure-button'
 import { LEVEL_MAX, lightShare } from '../format'
 import { usePoll } from '../hooks'
 import { nav, releaseRoute } from '../router'
@@ -50,7 +52,6 @@ import { devicesInRoom, ledMaster, silentKeys } from './room-keys-view'
 import { Pause, ShowHeld, Strip, TableNotes, useStandby } from './room-parts'
 import { nameProblem, pauseText, refusedBy, sentence } from './rooms-view'
 
-const DELETE_CONFIRM_MS = 10_000
 
 const WIDTHS = ['92px', 'auto', '27%', '25%', '128px', '54px']
 
@@ -145,9 +146,7 @@ function PlaceRow({ draft, index, lights, change }: Omit<Editing, 'id' | 'master
         )}
       </td>
       <td class="last">
-        <button class="x" aria-label={`Take ${name} out of the list`} onClick={() => change(withoutPlace(draft, index))}>
-          ×
-        </button>
+        <RemoveRow label={`Take ${name} out of the list`} remove={() => change(withoutPlace(draft, index))} />
       </td>
     </tr>
   )
@@ -270,7 +269,7 @@ export function MasterSwitchScreen({ id }: { id: number | null }) {
   const [why, setWhy] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [isNightChosen, setNightChosen] = useState(false)
-  const [confirming, tap] = useConfirmTap<'delete'>(DELETE_CONFIRM_MS)
+  const [confirming, tap] = useConfirmTap<'delete'>(CONFIRM_WITH_TEXT_MS)
   const drop = () => {
     setEdit(null)
     setNightChosen(false)
@@ -363,9 +362,7 @@ export function MasterSwitchScreen({ id }: { id: number | null }) {
         {why && <span class="lost">Not saved</span>}
         {now && !edit && <TurnNow master={now} masters={masters} lights={lights} locked={locked} />}
         {held && (
-          <button class={`btn ${confirming === 'delete' ? 'sure' : 'ghost'}`} disabled={locked} onClick={() => tap('delete', () => void remove(held))}>
-            {confirming === 'delete' ? 'Sure?' : 'Delete'}
-          </button>
+          <SureButton word="Delete" sure={confirming === 'delete'} disabled={locked} tap={() => tap('delete', () => void remove(held))} />
         )}
         <SaveActions
           busy={busy}

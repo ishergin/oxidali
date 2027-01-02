@@ -153,6 +153,10 @@ input.num:disabled, input.txt:disabled { color: var(--text-faint); background: t
 .hintbox a, .warnbar a, .errbar a, .fielderr a { color: inherit; text-decoration: underline; }
 .fielderr { display: block; order: 1; flex-basis: 100%; grid-column: 1 / -1; font-family: var(--font); font-size: 10.5px; color: var(--err); }
 .grid2 > .card { margin-bottom: 0; }
+.btn.danger:hover { border-color: color-mix(in srgb, var(--err) 55%, transparent); color: var(--err); background: var(--err-soft); }
+button.x { flex: none; width: 26px; height: 26px; padding: 0; border: 0; background: none; color: var(--text-muted); font-size: 15px; line-height: 1; cursor: pointer; }
+button.x:hover { color: var(--text); }
+button.x:disabled { opacity: .4; cursor: default; }
 </style>
 </head>
 <body>
@@ -163,7 +167,7 @@ input.num:disabled, input.txt:disabled { color: var(--text-faint); background: t
     <span class="spacer"></span>
     <!-- Delete takes two taps: the first turns it into the armed `btn sure` "Sure?"
          drawn in components/data-table.html, and only a second tap deletes. -->
-    <button class="btn ghost">Delete</button>
+    <button class="btn ghost danger">Delete</button>
     <button class="btn ghost">Discard</button>
     <!-- Save is closed while the form holds what the controller would refuse. The reason
          stands at the field and in the tooltip: here a point of the sun without a location. -->
@@ -216,7 +220,7 @@ input.num:disabled, input.txt:disabled { color: var(--text-faint); background: t
           <td><select class="sel"><option>absolute</option></select></td>
           <td><input class="num" value="80"></td>
           <td><input class="num" value="2700"></td>
-          <td><button class="btn sm ghost">&times;</button></td>
+          <td><button class="x" aria-label="Remove point 1">&times;</button></td>
         </tr>
         <tr>
           <td><select class="sel"><option>absolute</option></select></td>
@@ -224,7 +228,7 @@ input.num:disabled, input.txt:disabled { color: var(--text-faint); background: t
           <td><select class="sel"><option>absolute</option></select></td>
           <td><input class="num" value="200"></td>
           <td><input class="num" value="4000"></td>
-          <td><button class="btn sm ghost">&times;</button></td>
+          <td><button class="x" aria-label="Remove point 2">&times;</button></td>
         </tr>
         <tr>
           <td><select class="sel"><option>absolute</option></select></td>
@@ -232,7 +236,7 @@ input.num:disabled, input.txt:disabled { color: var(--text-faint); background: t
           <td><select class="sel"><option>absolute</option></select></td>
           <td><input class="num" value="254"></td>
           <td><input class="num" value="3000"></td>
-          <td><button class="btn sm ghost">&times;</button></td>
+          <td><button class="x" aria-label="Remove point 3">&times;</button></td>
         </tr>
         <tr>
           <td><select class="sel"><option>sunset</option></select></td>
@@ -240,7 +244,7 @@ input.num:disabled, input.txt:disabled { color: var(--text-faint); background: t
           <td><select class="sel"><option>last active</option></select></td>
           <td><input class="num" value="&mdash;" disabled></td>
           <td><input class="num" value="2200"></td>
-          <td><button class="btn sm ghost">&times;</button></td>
+          <td><button class="x" aria-label="Remove point 4">&times;</button></td>
         </tr>
       </tbody>
     </table>
@@ -265,13 +269,13 @@ input.num:disabled, input.txt:disabled { color: var(--text-faint); background: t
             <button class="selchip" aria-pressed="false">0</button><button class="selchip on" aria-pressed="true">1</button><button class="selchip" aria-pressed="false">2</button><button class="selchip" aria-pressed="false">3</button><button class="selchip" aria-pressed="false">4</button><button class="selchip on" aria-pressed="true">5</button><button class="selchip" aria-pressed="false">6</button><button class="selchip" aria-pressed="false">7</button><button class="selchip" aria-pressed="false">8</button><button class="selchip" aria-pressed="false">9</button><button class="selchip" aria-pressed="false">10</button><button class="selchip" aria-pressed="false">11</button><button class="selchip" aria-pressed="false">12</button><button class="selchip" aria-pressed="false">13</button><button class="selchip" aria-pressed="false">14</button><button class="selchip" aria-pressed="false">15</button>
           </span>
           <span class="spacer"></span>
-          <button class="btn sm ghost">&times;</button>
+          <button class="x" aria-label="Remove target 1">&times;</button>
         </div>
         <div class="trow">
           <select class="sel"><option>broadcast</option></select>
           <span class="hint">whole bus</span>
           <span class="spacer"></span>
-          <button class="btn sm ghost">&times;</button>
+          <button class="x" aria-label="Remove target 2">&times;</button>
         </div>
       </div>
       <div class="panel-foot">

@@ -174,7 +174,12 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 16p
 .h1-edit::placeholder { color: var(--text-faint); font-style: italic; font-weight: 400; }
 .cols { display: grid; gap: 14px; align-items: start; margin-top: 14px; } .cols.even { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); }
 .card > header .lab { display: inline-flex; align-items: center; gap: 7px; font-size: 12.5px; color: var(--text-muted); }
-.ord { display: flex; gap: 4px; } .ord .btn { padding: 3px 7px; } .rt .last { text-align: right; } .x { width: 26px; height: 26px; border: 0; background: none; color: var(--text-muted); font-size: 15px; line-height: 1; } .x:hover { color: var(--text); }
+.ord { display: flex; gap: 4px; } .ord .btn { padding: 3px 7px; } .rt .last { text-align: right; } 
+.btn.danger:hover { border-color: color-mix(in srgb, var(--err) 55%, transparent); color: var(--err); background: var(--err-soft); }
+button.x { flex: none; width: 26px; height: 26px; padding: 0; border: 0; background: none; color: var(--text-muted); font-size: 15px; line-height: 1; cursor: pointer; }
+button.x:hover { color: var(--text); }
+button.x:disabled { opacity: .4; cursor: default; }
+
 .pz { display: flex; align-items: center; gap: 6px; }
 .kdev + .kdev { border-top: 1px solid var(--border); } .kdev { padding: 9px 0 7px; }
 .kdev .kh { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 0 14px 4px; font-size: 13px; } .kh a { font-weight: 600; color: var(--text); text-decoration: none; } .kh a:hover { text-decoration: underline; } .kh .also { font-size: 11px; color: var(--text-muted); }
@@ -229,7 +234,7 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 16p
 <body>
 <div class="page rooms">
 <div class="crumbs"><a href="#masters">Master switches</a> / 1 этаж</div>
-<div class="head"><input class="h1-edit" value="1 этаж" placeholder="Name" aria-label="Name of the master switch"><span class="sub lamp on">lit</span><span class="spacer"></span><button class="btn sm">Switch off now</button><button class="btn ghost">Delete</button><button class="btn ghost" disabled>Discard</button><button class="btn primary" disabled>Save</button></div>
+<div class="head"><input class="h1-edit" value="1 этаж" placeholder="Name" aria-label="Name of the master switch"><span class="sub lamp on">lit</span><span class="spacer"></span><button class="btn sm">Switch off now</button><button class="btn ghost danger">Delete</button><button class="btn ghost" disabled>Discard</button><button class="btn primary" disabled>Save</button></div>
 <div class="stack">
 <section class="card"><header><h3>Order</h3><label class="lab">Pause between steps <input class="num" value="1.5" aria-label="Pause between steps, seconds"> s</label></header>
 <div class="rtw"><table class="rt"><colgroup><col style="width:92px"><col><col style="width:27%"><col style="width:25%"><col style="width:128px"><col style="width:54px"></colgroup><thead><tr><th scope="col">Order</th><th scope="col">Room, light or master switch</th><th scope="col">Switching off &#8595;</th><th scope="col">Switching on &#8593;</th><th scope="col">Pause to next</th><th scope="col"><span class="vh">Take out</span></th></tr></thead><tbody>
@@ -261,7 +266,7 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 16p
   <div class="state-label"><span>A list of lists</span><span class="ln"></span></div>
   <!-- The rows of an inner list are on the chart one by one, each with the list it comes
        from, and between two lists stands the pause of the outer one. -->
-<div class="head"><input class="h1-edit" value="весь дом" placeholder="Name" aria-label="Name of the master switch"><span class="sub lamp on">partly lit</span><span class="spacer"></span><button class="btn sm">Switch off now</button><button class="btn ghost">Delete</button><button class="btn ghost" disabled>Discard</button><button class="btn primary" disabled>Save</button></div>
+<div class="head"><input class="h1-edit" value="весь дом" placeholder="Name" aria-label="Name of the master switch"><span class="sub lamp on">partly lit</span><span class="spacer"></span><button class="btn sm">Switch off now</button><button class="btn ghost danger">Delete</button><button class="btn ghost" disabled>Discard</button><button class="btn primary" disabled>Save</button></div>
 <div class="stack">
 <section class="card"><header><h3>Order</h3><label class="lab">Pause between steps <input class="num" value="1" aria-label="Pause between steps, seconds"> s</label></header>
 <div class="rtw"><table class="rt"><colgroup><col style="width:92px"><col><col style="width:27%"><col style="width:25%"><col style="width:128px"><col style="width:54px"></colgroup><thead><tr><th scope="col">Order</th><th scope="col">Room, light or master switch</th><th scope="col">Switching off &#8595;</th><th scope="col">Switching on &#8593;</th><th scope="col">Pause to next</th><th scope="col"><span class="vh">Take out</span></th></tr></thead><tbody>

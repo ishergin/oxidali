@@ -165,7 +165,8 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 16p
 .h1-edit::placeholder { color: var(--text-faint); font-style: italic; font-weight: 400; }
 .cols { display: grid; gap: 14px; align-items: start; margin-top: 14px; } .cols.even { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); }
 .card > header .lab { display: inline-flex; align-items: center; gap: 7px; font-size: 12.5px; color: var(--text-muted); }
-.ord { display: flex; gap: 4px; } .ord .btn { padding: 3px 7px; } .rt .last { text-align: right; } .x { width: 26px; height: 26px; border: 0; background: none; color: var(--text-muted); font-size: 15px; line-height: 1; } .x:hover { color: var(--text); }
+.ord { display: flex; gap: 4px; } .ord .btn { padding: 3px 7px; } .rt .last { text-align: right; } 
+
 .pz { display: flex; align-items: center; gap: 6px; }
 .kdev + .kdev { border-top: 1px solid var(--border); } .kdev { padding: 9px 0 7px; }
 .kdev .kh { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 0 14px 4px; font-size: 13px; } .kh a { font-weight: 600; color: var(--text); text-decoration: none; } .kh a:hover { text-decoration: underline; } .kh .also { font-size: 11px; color: var(--text-muted); }
@@ -216,7 +217,7 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 16p
 </head>
 <body>
 <div class="page rooms">
-<div class="head"><h1>Master switches</h1><span class="spacer"></span><button class="btn">Add master switch</button></div>
+<div class="head"><h1>Master switches</h1><span class="spacer"></span><button class="btn primary">Add master switch</button></div>
 <div class="ptabs"><a class="ptab" href="#rooms">Rooms</a><a class="ptab" href="#masters" aria-current="page">Master switches</a></div>
 <div class="ptabline"></div>
 <section class="card"><ul class="mlist">
@@ -247,7 +248,7 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 16p
 <div class="roomstrip"><b>2 buttons hold older levels</b><span>лестница, 1 этаж and прихожая, у двери. This matters only while no controller answers.</span><span class="spacer"></span><button class="btn sm">Write to the buttons</button></div>
 <div class="roomstrip"><b>1 button still switches what was deleted</b><span>спальня, у кровати. Only while no controller answers, or always if the button works by itself.</span><span class="spacer"></span><button class="btn sm">Clear the button</button></div>
   <div class="state-label"><span>Eight are all</span><span class="ln"></span></div>
-<div class="head"><h1>Master switches</h1><span class="spacer"></span><span class="rowhint">8 master switches is all the controller keeps</span><button class="btn" disabled>Add master switch</button></div>
+<div class="head"><h1>Master switches</h1><span class="spacer"></span><span class="rowhint">8 master switches is all the controller keeps</span><button class="btn primary" disabled>Add master switch</button></div>
 <div class="ptabs"><a class="ptab" href="#rooms">Rooms</a><a class="ptab" href="#masters" aria-current="page">Master switches</a></div>
 <div class="ptabline"></div>
   <div class="state-label"><span>None yet</span><span class="ln"></span></div>

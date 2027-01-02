@@ -3,8 +3,9 @@ import type { RedundancyState as Pair } from '../api/types'
 import { Loaded } from '../components/loaded'
 import { Notice } from '../components/notice'
 import { NumberText } from '../components/number-text'
+import { SureButton } from '../components/sure-button'
 import { Switch } from '../components/switch'
-import { Card, FieldRow, EditableText } from '../components/ui'
+import { Card, EditableText, FieldRow, useConfirmTap } from '../components/ui'
 import { uptime } from '../format'
 import { usePoll } from '../hooks'
 import { mutate } from '../toast'
@@ -193,6 +194,7 @@ function RedundancyState({
   onSwitchover: () => void
   busy: boolean
 }) {
+  const [armed, tap] = useConfirmTap<'switchover'>()
   return (
     <>
       <Card title="Now">
@@ -237,9 +239,13 @@ function RedundancyState({
           label="Hand the bus to the peer"
           hint="Enables the peer, then stands this one down. The lights do not move. Only the controller holding the bus can give it away — 103 §9.9.1 leaves a passive one no legal way to take it."
         >
-          <button class="btn" disabled={busy || !state.active} onClick={onSwitchover}>
-            Switch over
-          </button>
+          <SureButton
+            word="Switch over"
+            removes={false}
+            sure={armed !== null}
+            disabled={busy || !state.active}
+            tap={() => tap('switchover', onSwitchover)}
+          />
         </FieldRow>
       </Card>
 

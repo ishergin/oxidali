@@ -18,8 +18,10 @@ import { Loaded } from '../components/loaded'
 import { FieldError, Notice } from '../components/notice'
 import { Clock, NumberText } from '../components/number-text'
 import type { Choice } from '../components/options'
+import { RemoveRow } from '../components/remove-row'
 import { SaveActions } from '../components/save-bar'
 import { Select } from '../components/select'
+import { SureButton } from '../components/sure-button'
 import { Switch } from '../components/switch'
 import { Card, EditableText, useConfirmTap } from '../components/ui'
 import { usePoll } from '../hooks'
@@ -413,8 +415,7 @@ export function HclScheduleEditor({ id }: { id: string }) {
         <h1>Schedule</h1>
         <span class="sid">{id}</span>
         <span class="spacer" />
-        <button class={armed ? 'btn sure' : 'btn ghost'} disabled={busy}
-          onClick={() => confirmTap('delete', () => void remove())}>{armed ? 'Sure?' : 'Delete'}</button>
+        <SureButton word="Delete" sure={armed !== null} disabled={busy} tap={() => confirmTap('delete', () => void remove())} />
         <SaveActions busy={busy} unsaved={isDirty} closed={!isDirty || problem !== null} why={problem ?? undefined} discard={discard} save={() => void save(write)} />
       </div>
 
@@ -504,8 +505,7 @@ function PointsPanel({
                 />
               </td>
               <td>
-                <button class="btn sm ghost" disabled={points.length <= 1}
-                  onClick={() => onChange(points.filter((_, j) => j !== i))}>×</button>
+                <RemoveRow label={`Remove point ${i + 1}`} disabled={points.length <= 1} remove={() => onChange(points.filter((_, j) => j !== i))} />
               </td>
             </tr>
           ))}
@@ -585,8 +585,7 @@ function TargetsPanel({
               <span class="hint">whole bus</span>
             )}
             <span class="spacer" />
-            <button class="btn sm ghost" disabled={targets.length <= 1}
-              onClick={() => onChange(targets.filter((_, j) => j !== i))}>×</button>
+            <RemoveRow label={`Remove target ${i + 1}`} disabled={targets.length <= 1} remove={() => onChange(targets.filter((_, j) => j !== i))} />
           </div>
         ))}
         <div class="panel-foot">

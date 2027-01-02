@@ -15,6 +15,7 @@ import { Notice } from '../components/notice'
 import { Loaded } from '../components/loaded'
 import { NumberText } from '../components/number-text'
 import { Select } from '../components/select'
+import { SureButton } from '../components/sure-button'
 import { Switch, TriSwitch } from '../components/switch'
 import { Tabs } from '../components/tabs'
 import { ADAPTER, ago, daliVersion, deviceNow, hex2, pad2, registerDeviceNow } from '../format'
@@ -51,6 +52,7 @@ import {
 import { carriesInputValue, eventCode } from './input-event-view'
 import { HaDeviceChoice, useClusterDevice } from './ha-device'
 import { haDeviceReason, haDeviceShown } from './ha-device-view'
+import { ScanInputs } from './scan-inputs'
 
 const DEV_CAPS: (readonly [number, string])[] = [
   [1 << 0, 'application controller'],
@@ -704,14 +706,7 @@ function AdvancedTab({
                 </>
               )}
               <div class="emptyact">
-                <button
-                  class="btn"
-                  onClick={() =>
-                    void runOp('input scan', () => api.scanInputDevices(ADAPTER)).then(afterScan)
-                  }
-                >
-                  ⌕ Scan
-                </button>
+                <ScanInputs done={afterScan} />
               </div>
             </div>
           )}
@@ -852,15 +847,7 @@ export function InputDeviceDetailScreen({
         <Badge>{d.instance_count} instances</Badge>
         <InputState device={d} button={button} />
         <span class="spacer" />
-        <button
-          class="btn"
-          title="Re-read every control device on the segment. Table 14/15 bytes are volatile and never persisted, so they are blank after a reboot until this runs."
-          onClick={() =>
-            void runOp('input scan', () => api.scanInputDevices(ADAPTER)).then(afterScan)
-          }
-        >
-          ⌕ Scan
-        </button>
+        <ScanInputs done={afterScan} />
         <button
           class="btn"
           disabled={d.redundancy_peer}
@@ -879,10 +866,11 @@ export function InputDeviceDetailScreen({
         >
           ⚲ Identify
         </button>
-        <button
-          class={armed ? 'btn sure' : 'btn ghost danger'}
+        <SureButton
+          word="Forget"
+          sure={armed !== null}
           title="Forget this device's record. It stays on the bus and the next scan finds it again."
-          onClick={() =>
+          tap={() =>
             confirmTap('forget', () => {
               void mutate('Forget input device', () => api.forgetInputDevice(ADAPTER, short), () => {
                 notify(`SA ${pad2(short)} forgotten`, 'succeeded')
@@ -890,9 +878,7 @@ export function InputDeviceDetailScreen({
               })
             })
           }
-        >
-          {armed ? 'Sure?' : 'Forget'}
-        </button>
+        />
       </div>
 
       {settling && (

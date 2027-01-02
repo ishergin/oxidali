@@ -254,10 +254,6 @@ export function forgetRefusal(node: number, status: number | undefined, message:
   return `Node ${node} was not forgotten${message ? ` — ${message}` : ''}.`
 }
 
-export function forgetLabel(armed: boolean): string {
-  return armed ? 'Sure?' : 'Forget'
-}
-
 export function forgettable(node: ClusterNode, readOnly: boolean): boolean {
   return !node.heard && !readOnly
 }

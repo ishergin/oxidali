@@ -134,6 +134,10 @@ input.num:disabled, input.txt:disabled { color: var(--text-faint); background: t
   padding: 9px 12px; font-size: 11.5px; color: var(--warn); margin: 0 0 14px; }
 .warnbar .mono { font-family: var(--mono); }
 .btn.ghost { border-color: var(--border); color: var(--text-muted); background: transparent; }
+button.x { flex: none; width: 26px; height: 26px; padding: 0; border: 0; background: none; color: var(--text-muted); font-size: 15px; line-height: 1; cursor: pointer; }
+button.x:hover { color: var(--text); }
+button.x:disabled { opacity: .4; cursor: default; }
+.btn.sure { color: var(--err); border-color: color-mix(in srgb, var(--err) 45%, transparent); background: var(--err-soft); }
 </style>
 </head>
 <body>
@@ -266,14 +270,14 @@ input.num:disabled, input.txt:disabled { color: var(--text-faint); background: t
           <div class="n">SA 05</div>
           <div class="d">Hall emergency luminaire</div>
         </div>
-        <div class="ctl"><button class="btn sm">Remove</button></div>
+        <div class="ctl"><button class="x" aria-label="Take the device off the exceptions">&times;</button></div>
       </div>
       <div class="srow">
         <div class="lbl">
           <div class="n">SA 17</div>
           <div class="d">No device at this address</div>
         </div>
-        <div class="ctl"><button class="btn sm">Remove</button></div>
+        <div class="ctl"><button class="x" aria-label="Take the device off the exceptions">&times;</button></div>
       </div>
       <div class="srow">
         <div class="lbl">
@@ -303,6 +307,21 @@ input.num:disabled, input.txt:disabled { color: var(--text-faint); background: t
   </div>
 
   <p class="warnbar">Save your changes before using Apply to all. Each write uses the saved policy.</p>
+
+
+  <div class="state-label"><span>The first press of Apply to all asks, the second within 3 s acts</span><span class="ln"></span></div>
+  <div class="card">
+    <header><h2>Write it to the installation</h2></header>
+    <div class="body">
+      <div class="srow">
+        <div class="lbl">
+          <div class="n">Every known device</div>
+          <div class="d">One write per device, paced, skipping the exceptions. A device that confirms nothing costs one timeout and is reported &mdash; silence from a gear the registry believes is present is a fault worth seeing.</div>
+        </div>
+        <div class="ctl"><button class="btn sure">Sure?</button></div>
+      </div>
+    </div>
+  </div>
 
   <div class="state-label"><span>A save merges pending exceptions into the current list</span><span class="ln"></span></div>
   <div class="head">

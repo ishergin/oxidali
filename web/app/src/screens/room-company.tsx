@@ -1,6 +1,7 @@
 import { useState } from 'preact/hooks'
 
 import type { ComesOnWith, LightSource, Room, RoomRowRead } from '../api/types'
+import { RemoveRow } from '../components/remove-row'
 import { Select } from '../components/select'
 import { SwitchLine } from '../components/switch'
 import { LINE_WIDTH, MOST_OTHERS, WHEN, companyText, howItsRoomLeads, ledFrom, neverComesOn, sourceKey, sourceKind, sourceName, troubleOf, whatCanLead, withLink, withTime, withoutLink } from './company-view'
@@ -65,9 +66,7 @@ export function CompanyRow({ room, row, rooms, lights, change }: { room: Room; r
                 <Select label={`${source}: when`} value={link.when} choices={WHEN} pick={(when) => change(withTime(row, link.source, when))} />
                 {trouble && <span class="lost">{trouble}</span>}
                 <span class="spacer" />
-                <button class="x" aria-label={`${name} no longer comes on with ${source}`} onClick={() => change(withoutLink(row, link.source))}>
-                  ×
-                </button>
+                <RemoveRow label={`${name} no longer comes on with ${source}`} remove={() => change(withoutLink(row, link.source))} />
               </span>
             )
           })}

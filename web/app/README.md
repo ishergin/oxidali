@@ -68,8 +68,8 @@ plays a foreign master and a wall panel (`press`, `release`, `foreign`,
   never sends `power`; free-running counters show a delta beside the absolute value —
   the rules behind all three are in
   [`web-ui/README.md`](../../documentation/product-design/web-ui/README.md).
-- **No modals, no `prompt()`**: inline editors, two-step "Sure?" for destructive
-  actions.
+- **No modals, no `prompt()`**: inline editors, and a `SureButton` with `useConfirmTap` for
+  what cannot be taken back; a row leaves a list with `RemoveRow`.
 - **Every interactive control uses a class from `app.css`** (`btn`, `sel`, `field`,
   `act`, …); a checkbox only picks rows of a
   list, what is on or off is a `Switch`. `ADAPTER = 0`: one adapter per

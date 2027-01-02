@@ -3,11 +3,13 @@ import { useEffect, useState } from 'preact/hooks'
 import { api } from '../api/client'
 import type { Night, Room, RoomList, RoomRow, RoomRowRead, RoomTarget } from '../api/types'
 import { FieldError, Notice } from '../components/notice'
-import { Card, useConfirmTap } from '../components/ui'
+import { Card, CONFIRM_WITH_TEXT_MS, useConfirmTap } from '../components/ui'
 import { Num } from '../components/number-text'
 import type { Option } from '../components/options'
+import { RemoveRow } from '../components/remove-row'
 import { SaveActions } from '../components/save-bar'
 import { Select } from '../components/select'
+import { SureButton } from '../components/sure-button'
 import { LEVEL_MAX } from '../format'
 import { usePoll } from '../hooks'
 import { nav, releaseRoute } from '../router'
@@ -52,8 +54,6 @@ const OFF_ORDERS = [
   ['reversed', 'from the bottom'],
   ['same', 'from the top too'],
 ] as const
-
-const DELETE_CONFIRM_MS = 10_000
 
 const LIGHT_WIDTHS = ['92px', 'auto', '24%', '24%', '136px', '54px']
 
@@ -169,9 +169,7 @@ function LightRow({ room, held, index, rooms, lights, isAtNight, change }: { roo
           )}
         </td>
         <td class="last">
-          <button class="x" aria-label={`Take ${name} out of the room`} onClick={() => change(withoutRow(room, row.target))}>
-            ×
-          </button>
+          <RemoveRow label={`Take ${name} out of the room`} remove={() => change(withoutRow(room, row.target))} />
         </td>
       </tr>
       {isUsualOpen && canGoByHcl(row, before) && <HowItIsUsual name={name} row={row} change={put} />}
@@ -275,7 +273,7 @@ export function RoomScreen({ id }: { id: number }) {
   const [edits, setEdits] = useState(NO_EDITS)
   const [why, setWhy] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  const [confirming, tap] = useConfirmTap<'delete'>(DELETE_CONFIRM_MS)
+  const [confirming, tap] = useConfirmTap<'delete'>(CONFIRM_WITH_TEXT_MS)
   const drop = () => {
     setEdits(NO_EDITS)
     setWhy(null)
@@ -352,9 +350,7 @@ export function RoomScreen({ id }: { id: number }) {
         <span class="sub">{roomSays(room, night.data, lights)}</span>
         <span class="spacer" />
         {why && <span class="lost">Not saved</span>}
-        <button class={`btn ${confirming === 'delete' ? 'sure' : 'ghost'}`} disabled={locked} onClick={() => tap('delete', () => void remove())}>
-          {confirming === 'delete' ? 'Sure?' : 'Delete room'}
-        </button>
+        <SureButton word="Delete room" sure={confirming === 'delete'} disabled={locked} tap={() => tap('delete', () => void remove())} />
         <SaveActions busy={busy} unsaved={edit !== null} closed={!edit || locked || problem !== null} discard={drop} save={() => void save()} />
       </div>
       <TableNotes list={data} standby={standby} />

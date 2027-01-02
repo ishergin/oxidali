@@ -23,6 +23,7 @@ import { Chips } from '../components/chips'
 import { FieldError, Notice } from '../components/notice'
 import type { Choice } from '../components/options'
 import { ApplyBar } from '../components/save-bar'
+import { SureButton } from '../components/sure-button'
 import { Tabs } from '../components/tabs'
 import { ADAPTER } from '../format'
 import { useLive } from '../hooks'
@@ -379,15 +380,14 @@ function NameField({ ctx, rec }: { ctx: Ctx; rec: ClusterRecord }) {
 
 function DeleteButton({ ctx, rec }: { ctx: Ctx; rec: ClusterRecord }) {
   const tapKey = deleteKey(ctx.kind, rec)
-  const sure = ctx.armed === tapKey
   return (
-    <button
-      class={sure ? 'btn sm sure' : 'btn sm'}
+    <SureButton
+      small
+      word="Delete"
+      sure={ctx.armed === tapKey}
       disabled={ctx.readOnly || ctx.busy}
-      onClick={() => ctx.tap(tapKey, () => deleteRecord(ctx, rec))}
-    >
-      {sure ? 'Sure?' : 'Delete'}
-    </button>
+      tap={() => ctx.tap(tapKey, () => deleteRecord(ctx, rec))}
+    />
   )
 }
 
@@ -479,7 +479,6 @@ function SwitchNote() {
 function OrphanRow({ ctx, part }: { ctx: Ctx; part: ClusterNodePart }) {
   const local = localOf(part)
   const key = finishKey(ctx.kind, part)
-  const sure = ctx.armed === key
   const face = strayFace(part)
   return (
     <tr>
@@ -492,13 +491,13 @@ function OrphanRow({ ctx, part }: { ctx: Ctx; part: ClusterNodePart }) {
       <td class="nodes">{localLabel(ctx.kind, local, part.adapter)} of this node</td>
       {ctx.kind === 'channel' && <td class="state-col" />}
       <td class="acts-col">
-        <button
-          class={sure ? 'btn sm sure' : 'btn sm'}
+        <SureButton
+          small
+          word={face.act}
+          sure={ctx.armed === key}
           disabled={ctx.readOnly || ctx.busy}
-          onClick={() => ctx.tap(key, () => ctx.removePart(null, ctx.me, part))}
-        >
-          {sure ? 'Sure?' : face.act}
-        </button>
+          tap={() => ctx.tap(key, () => ctx.removePart(null, ctx.me, part))}
+        />
       </td>
     </tr>
   )

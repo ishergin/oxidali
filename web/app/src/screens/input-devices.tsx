@@ -14,6 +14,7 @@ import { buttonNote } from './button-view'
 import { silentInputs } from './input-link'
 import { heardText } from './key-view'
 import { InputState } from './input-state'
+import { ScanInputs } from './scan-inputs'
 import { useButtons } from './use-buttons'
 
 function instanceTypeLabel(d: InputDeviceSummary) {
@@ -96,14 +97,6 @@ export function InputDevicesScreen() {
         <span class="spacer" />
         <button
           class="btn"
-          onClick={() =>
-            void runOp('input scan', () => api.scanInputDevices(ADAPTER)).then(afterScan)
-          }
-        >
-          ⌕ Scan
-        </button>
-        <button
-          class="btn warned"
           title="Opens a 15-minute INITIALISE session and silences event traffic while it runs"
           onClick={() =>
             void runOp('input commissioning', () => api.commissionInputDevices(ADAPTER)).then(afterScan)
@@ -111,6 +104,7 @@ export function InputDevicesScreen() {
         >
           Commission
         </button>
+        <ScanInputs main done={afterScan} />
       </div>
       <p class="hint">
         <b>Separate address space.</b> A control device at short address 3 and a luminaire at

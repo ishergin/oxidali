@@ -174,6 +174,8 @@ input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: c
 .note { font-size: 11.5px; color: var(--text-faint); margin: 8px 0 0; line-height: 1.5; }
 .note b { color: var(--text-muted); font-weight: 600; }
 .spacer { flex: 1; }
+.btn.danger:hover { border-color: color-mix(in srgb, var(--err) 55%, transparent); color: var(--err); background: var(--err-soft); }
+.btn.sm { padding: 4px 9px; font-size: 11px; }
 </style>
 </head>
 <body>
@@ -223,7 +225,7 @@ input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: c
         <thead><tr><th>Node</th><th>Board</th><th>Address</th><th>Heard</th><th>Settings</th><th class="acts-col"></th></tr></thead>
         <tbody>
           <tr><td class="g">1</td><td class="mono">dali-9b07e4</td><td class="mono">192.168.13.41</td><td><span class="verdict ok">3 s ago</span></td><td><span class="verdict">own bus</span> <span class="unit">has cluster publishing on</span></td><td class="acts-col"><a class="btn" href="#">Open</a></td></tr>
-          <tr><td class="g">2</td><td class="mono">dali-51c0aa</td><td class="mono">192.168.13.42</td><td><span class="verdict warn">4 min ago</span></td><td><span class="verdict">same bus as node 1</span> <span class="verdict warn">loop protection off</span></td><td class="acts-col"><a class="btn" href="#">Open</a> <button class="btn">Forget</button></td></tr>
+          <tr><td class="g">2</td><td class="mono">dali-51c0aa</td><td class="mono">192.168.13.42</td><td><span class="verdict warn">4 min ago</span></td><td><span class="verdict">same bus as node 1</span> <span class="verdict warn">loop protection off</span></td><td class="acts-col"><a class="btn" href="#">Open</a> <button class="btn sm ghost danger">Forget</button></td></tr>
         </tbody>
       </table>
     </div>
@@ -332,7 +334,7 @@ input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: c
       <table class="mt">
         <thead><tr><th>Node</th><th>Board</th><th>Address</th><th>Heard</th><th>Settings</th><th class="acts-col"></th></tr></thead>
         <tbody>
-          <tr><td class="g">2</td><td class="mono">dali-51c0aa</td><td class="mono">192.168.13.42</td><td><span class="verdict warn">4 min ago</span></td><td><span class="verdict">own bus</span></td><td class="acts-col"><a class="btn" href="#">Open</a> <button class="btn sure">Sure?</button></td></tr>
+          <tr><td class="g">2</td><td class="mono">dali-51c0aa</td><td class="mono">192.168.13.42</td><td><span class="verdict warn">4 min ago</span></td><td><span class="verdict">own bus</span></td><td class="acts-col"><a class="btn" href="#">Open</a> <button class="btn sm sure">Sure?</button></td></tr>
         </tbody>
       </table>
     </div>

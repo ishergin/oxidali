@@ -3,6 +3,7 @@ import { api } from '../api/client'
 import type { PhysicalDeviceSummary, VirtualLamp, VirtualLampPatch } from '../api/types'
 import { Loaded } from '../components/loaded'
 import { Select } from '../components/select'
+import { SureButton } from '../components/sure-button'
 import { Switch } from '../components/switch'
 import { EditableName, LampLevel, LampState, useConfirmTap } from '../components/ui'
 import { ADAPTER, pad2 } from '../format'
@@ -193,17 +194,15 @@ function LampRow({
             </button>
           )}
           {sa != null && (
-            <button class={`btn sm ghost${armed === 'unbind' ? ' sure' : ''}`} onClick={unbind}>
-              {armed === 'unbind' ? 'Sure?' : 'Unbind'}
-            </button>
+            <SureButton small word="Unbind" sure={armed === 'unbind'} tap={unbind} />
           )}
-          <button
-            class={`btn sm ghost danger${armed === 'delete' ? ' sure' : ''}`}
-            onClick={remove}
+          <SureButton
+            small
+            word="Delete"
+            sure={armed === 'delete'}
+            tap={remove}
             title="Forget this lamp: name, Home Assistant entity, binding, group row and scene rows. The gear keeps whatever is already programmed into it."
-          >
-            {armed === 'delete' ? 'Sure?' : 'Delete'}
-          </button>
+          />
         </span>
       </td>
     </tr>
