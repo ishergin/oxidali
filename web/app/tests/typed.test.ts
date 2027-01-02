@@ -20,7 +20,16 @@ test('a number out of its range is refused with the range, never dropped without
 test('a number within its range is taken whole', () => {
   assert.deepEqual(typedNumber('1', LEVELS), { value: 1 })
   assert.deepEqual(typedNumber('254', LEVELS), { value: 254 })
-  assert.deepEqual(typedNumber(' 12.5 ', LEVELS), { value: 13 })
+  assert.deepEqual(typedNumber(' 12 ', LEVELS), { value: 12 })
+})
+
+test('a comma or a point in a whole number is refused in words, never rounded away', () => {
+  for (const raw of ['12.5', '12,5', '12,0', '12.000']) {
+    assert.deepEqual(typedNumber(raw, LEVELS), { refusal: `${raw} is not taken: a whole number, 1 to 254` })
+  }
+  for (const raw of ['47,830', '47,000', '1,883', '1.883']) {
+    assert.deepEqual(typedNumber(raw, PORTS), { refusal: `${raw} is not taken: a whole number, 1 to 65535` })
+  }
 })
 
 test('a fraction keeps its decimals, with a comma as well as with a point', () => {

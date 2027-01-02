@@ -122,7 +122,12 @@ input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: c
       <span class="v"><input class="num" value="120" aria-label="Off after, seconds"><span class="unit">s</span>
         <span class="fielderr" role="alert">a number is needed: 1 to 86400</span></span>
     </div>
-    <p class="note">The line goes with the next key pressed in the field, and with any change of its value. The field itself stays calm: the number in it is a good one. A fraction is rounded, not refused.</p>
+    <div class="attr controls">
+      <span class="k">Port</span>
+      <span class="v"><input class="num" value="1883" aria-label="Port">
+        <span class="fielderr" role="alert">47,830 is not taken: a whole number, 1 to 65535</span></span>
+    </div>
+    <p class="note">The line goes with the next key pressed in the field, and with any change of its value. The field itself stays calm: the number in it is a good one. A field of whole numbers refuses a comma and a point: 47,830 may be meant as thousands or as a fraction, so nothing is guessed.</p>
   </div>
 
   <div class="card">

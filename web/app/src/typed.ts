@@ -1,6 +1,7 @@
 import { LEVEL_MAX } from './format.js'
 
 const TIME = /^\d{2}:\d{2}$/
+const WHOLE = /^[+−-]?\d+$/
 
 export const typedTime = (raw: string): string | null => (TIME.test(raw) ? raw : null)
 
@@ -32,7 +33,11 @@ export const numberOf = (raw: string) => (raw.trim() === '' ? Number.NaN : Numbe
 const within = (raw: string, value: number, { min, max }: NumberRange): Typed<number> =>
   value >= min && value <= max ? { value } : notTaken(raw, `${min} to ${max}`)
 
-export const typedNumber = (raw: string, range: NumberRange) => within(raw, Math.round(numberOf(raw)), range)
+export function typedNumber(raw: string, range: NumberRange): Typed<number> {
+  const value = numberOf(raw)
+  const isFraction = Number.isFinite(value) && !WHOLE.test(raw.trim())
+  return isFraction ? notTaken(raw, `a whole number, ${range.min} to ${range.max}`) : within(raw, value, range)
+}
 
 export const typedDecimal = (raw: string, range: NumberRange) => within(raw, numberOf(raw), range)
 
