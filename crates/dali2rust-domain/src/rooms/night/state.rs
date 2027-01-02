@@ -134,9 +134,16 @@ impl Night {
         self.usual_till_evening = self.usual_till_evening.and(plan.rooms);
         self.put_out_by_its_key = self.put_out_by_its_key.and(plan.by_themselves);
         self.lit = self.lit.and(plan.rooms);
-        self.watches.retain(|scope, _| plan.hours.contains_key(scope));
+        self.watch_the_hours_of(&plan, now_ms);
+        self.plan = plan;
+    }
+
+    fn watch_the_hours_of(&mut self, plan: &NightPlan, now_ms: u64) {
+        let is_the_first_room = self.is_past_a_restart && self.plan.rooms.is_empty() && !plan.rooms.is_empty();
+        self.watches.retain(|scope, _| !is_the_first_room && plan.hours.contains_key(scope));
         for (scope, hours) in &plan.hours {
-            let watch = self.watches.entry(*scope).or_insert_with(|| Watch::from(now_ms));
+            let new = || Watch { waits_for_dark: is_the_first_room, ..Watch::from(now_ms) };
+            let watch = self.watches.entry(*scope).or_insert_with(new);
             if self.plan.hours.get(scope).is_none_or(|before| before.clock != hours.clock) {
                 watch.reads_a_new_clock();
             }

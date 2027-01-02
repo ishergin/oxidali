@@ -245,8 +245,11 @@ Feature: Night — the keys that begin and end it, and what lights at night
   @id:NIGHT-043
   Scenario: A room made late at night is not at night by itself
     Given lamps 1 to 1 and a panel are on the line
-    And it is 01:30 on a Wednesday
-    And room 1 "Hall" is lit by
+    And it is 23:30 on a Wednesday
+    When it gets 01:30
+    Given room 1 "Hall" is lit by
       | light  | usual | night |
       | lamp 1 | 100   | 3     |
+    Then it should stay night nowhere for 2500 ms
+    When it gets 02:45
     Then it should stay night nowhere for 2500 ms

@@ -25,6 +25,8 @@ const WEDNESDAY: u64 = 1_782_259_200_000;
 const ELEVEN: u64 = WEDNESDAY + 23 * 60 * MINUTE;
 const DAY: u64 = 24 * 60 * MINUTE;
 const LATE_AFTER_ELEVEN: u64 = 3 * 60 * MINUTE;
+const QUIET_LONG_ENOUGH: u64 = 61 * MINUTE;
+const UNTIL_NOON: u64 = 10 * 60 * MINUTE;
 const NO_ONE: &[u8] = &[];
 
 fn house_of(store: RoomsStore) -> Bench {
@@ -142,10 +144,15 @@ fn a_lamp_lit_between_two_looks_and_unread_at_the_next_one_starts_no_count() {
 fn a_first_room_made_after_the_latest_hour_waits_for_the_next_evening() {
     let mut bench = Bench::with(&[]);
     assert!(try_wait_until(|| bench.store.night().is_known, DEADLINE), "there is no night, and that is known");
-    bench.wall.set_manual_ms(ELEVEN + LATE_AFTER_ELEVEN).expect("the wall clock is set");
+    bench.wall.set_manual_ms(ELEVEN).expect("the wall clock is set");
+    bench.at(LATE_AFTER_ELEVEN);
     bench.save(HALL, &room_of("Hall", 0, &[lamp(1)]));
-    bench.looks_at(LOOKS_ANYWAY);
-    stays_night_in(&bench, &[]);
+    for after in [LOOKS_ANYWAY, QUIET_LONG_ENOUGH, UNTIL_NOON] {
+        bench.looks_at(LATE_AFTER_ELEVEN + after);
+        stays_night_in(&bench, &[]);
+    }
+    bench.looks_at(DAY + LATE_AFTER_ELEVEN);
+    is_night_in(&bench, &[HALL]);
 }
 
 #[test]

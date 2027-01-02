@@ -145,7 +145,7 @@ Home Assistant, пара контроллеров и порядок — [`cases-
 | 3.31 | сбой | Часы ночи поменяли посреди вечера | Снятая ночь не возвращается, идущая кончается по новым часам | R20-C | NIGHT-028 |
 | 3.32 | сбой | Часы контроллера перевели назад, раньше «не раньше» | Ночь, которая пришла сама, снимается и приходит в своё время | R20-C | NIGHT-029, `dali2rust-domain::a_clock_set_back_before_the_evening_brings_the_night_in_its_time` |
 | 3.33 | сбой | «Спокойной ночи» всего дома нажали там, где комнат нет | Гаснут все лампы, ночи нет | R20-C | NIGHT-042 |
-| 3.34 | сбой | Первую комнату завели в 01:30 | Обычный свет | R20-C | NIGHT-043 |
+| 3.34 | сбой | Первую комнату завели в 01:30 | Обычный свет до следующего вечера, если её свет не гасили | R20-C | NIGHT-043, `dali2rust-rooms-runtime::a_first_room_made_after_the_latest_hour_waits_for_the_next_evening` |
 | 3.35 | сбой | Лампу зажгли и погасили быстрее, чем контроллер посмотрел на дом | Отсчёт темноты начинается | R20-C | `dali2rust-rooms-runtime::a_lamp_lit_and_put_out_between_two_looks_starts_the_count` |
 | 3.36 | сбой | Горевшую лампу убрали из комнаты или назвали ночником | Отсчёт темноты не начинается | R20-C | `dali2rust-rooms-runtime::a_lamp_that_became_a_nightlight_starts_no_count` |
 | 3.37 | сбой | Лампа молчала, а перед ночью ответила, что горит | Ночь отложена на этот вечер, на следующий её спрашивают снова | R20-C | NIGHT-018, `dali2rust-rooms-runtime::a_silent_lamp_that_answers_puts_the_night_off_until_the_next_evening` |
