@@ -10,6 +10,7 @@ use dali2rust_domain::rooms::WHOLE_HOUSE;
 use serde::{Serialize, Serializer};
 
 use super::button_settings::ButtonStandinDto;
+use super::json_node::name_of;
 use super::key_indicators::KeyIndicatorDto;
 
 mod parse;
@@ -253,13 +254,13 @@ impl From<KeyStep> for KeyStepDto {
             KeyVerb::Scene(scene) => Self { scene: Some(scene), ..with("scene") },
             KeyVerb::Temperature(kelvin) => Self { kelvin: Some(kelvin), ..with("temperature") },
             KeyVerb::Colour(rgb) => Self { rgb: Some(rgb), ..with("colour") },
-            plain => with(PLAIN_VERBS.iter().find(|(_, verb)| *verb == plain).map_or("", |(name, _)| name)),
+            plain => with(name_of(&PLAIN_VERBS, &plain)),
         }
     }
 }
 
 pub(super) fn verb_by_its_name<S: Serializer>(verb: &RoomVerb, serializer: S) -> Result<S::Ok, S::Error> {
-    serializer.serialize_str(ROOM_VERBS.iter().find(|(_, named)| named == verb).map_or("", |(name, _)| name))
+    serializer.serialize_str(name_of(&ROOM_VERBS, verb))
 }
 
 pub(super) fn clock(minute: u16) -> String {

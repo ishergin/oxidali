@@ -11,9 +11,9 @@ use dali2rust_domain::rooms::{RoomLamps, RoomTarget, Rooms};
 use serde::Serialize;
 use serde_json::{Map, Value};
 
-use super::json_node::Node;
+use super::json_node::{name_of, named, text, Node};
 use super::key_actions::{key_target, room_verb, KeyTargetDto};
-use super::rooms_state::{text, RoomKeyDto, RoomsHttpState};
+use super::rooms_state::{RoomKeyDto, RoomsHttpState};
 
 const NIGHTS: [(&str, MasterNight); 3] =
     [("nowhere", MasterNight::Nowhere), ("its_rooms", MasterNight::ItsRooms), ("whole_house", MasterNight::WholeHouse)];
@@ -117,7 +117,7 @@ impl RoomsHttpState {
             revision: master.revision(),
             name: master.name.clone(),
             pause_ms: master.pause_ms,
-            night: NIGHTS.iter().find(|(_, night)| *night == master.night).map_or("", |(name, _)| name),
+            night: name_of(&NIGHTS, &master.night),
             rows: master.rows.iter().map(|row| MasterRowDto::of(row, known)).collect(),
             part_of: known.0.masters_holding(*id).map(number_of_a_master).collect(),
             keys: self.copies_among(keys, *id),
@@ -168,7 +168,7 @@ pub fn parse_master(body: &Map<String, Value>) -> Result<Master, String> {
     let master = Master {
         name: node.read("name", text)?,
         pause_ms: node.number("pause_ms")?,
-        night: node.read("night", night)?,
+        night: node.read("night", |told| named(&NIGHTS, told))?,
         rows: node.each("rows", |row| self::row(&row))?,
     };
     master.check().map(|()| master)
@@ -180,11 +180,6 @@ pub fn parse_master_save(body: &Map<String, Value>) -> Result<MasterSave, String
 
 pub fn parse_master_turn(body: &Map<String, Value>) -> Result<RoomVerb, String> {
     Node::body(body).read("verb", |value| room_verb(value).filter(|verb| turns_a_master(*verb)))
-}
-
-fn night(value: &Value) -> Option<MasterNight> {
-    let given = value.as_str()?;
-    NIGHTS.iter().find(|(name, _)| *name == given).map(|(_, night)| *night)
 }
 
 fn row(node: &Node<'_>) -> Result<MasterRow, String> {

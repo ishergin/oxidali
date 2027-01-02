@@ -16,7 +16,7 @@ use dali2rust_platform::wall_clock::WallClock;
 use serde::Serialize;
 use serde_json::{Map, Value};
 
-use super::json_node::Node;
+use super::json_node::{name_of, named, text, Node};
 use super::key_actions::{key_target, verb_by_its_name, KeyTargetDto};
 use super::night_state::{night_begins, NightBeginsDto};
 use super::room_company::{comes_on_with, ComesOnWithDto};
@@ -232,7 +232,7 @@ impl RoomsHttpState {
             id: held.id,
             revision: room.revision(),
             name: room.name.clone(),
-            off_order: off_order_name(room.off_order),
+            off_order: name_of(&OFF_ORDERS, &room.off_order),
             pause_ms: room.pause_ms,
             rows: room.rows.iter().zip(&lamps).map(|row| RoomRowDto::of(held.id, row, known)).collect(),
             night: NightBeginsDto::of(held.id, &room.night, keys),
@@ -276,7 +276,7 @@ fn keys_among(keys: &[(KeyAddress, KeyRoom)], room_id: u8, copy: impl Fn(&KeyAdd
 }
 
 fn copy_name(copy: ButtonCopy) -> &'static str {
-    BUTTON_COPIES.iter().find(|(_, named)| *named == copy).map_or("", |(name, _)| name)
+    name_of(&BUTTON_COPIES, &copy)
 }
 
 struct Known<'a> {
@@ -336,10 +336,6 @@ impl RoomRowDto {
     }
 }
 
-fn off_order_name(order: OffOrder) -> &'static str {
-    OFF_ORDERS.iter().find(|(_, named)| *named == order).map_or("", |(name, _)| name)
-}
-
 pub fn parse_new_room(body: &Map<String, Value>) -> Result<Room, String> {
     checked(Room::named(&Node::body(body).read("name", text)?))
 }
@@ -348,7 +344,7 @@ pub fn parse_room_save(body: &Map<String, Value>) -> Result<RoomSave, String> {
     let node = Node::body(body);
     let room = Room {
         name: node.read("name", text)?,
-        off_order: node.read("off_order", off_order)?,
+        off_order: node.read("off_order", |told| named(&OFF_ORDERS, told))?,
         pause_ms: node.number("pause_ms")?,
         rows: node.each("rows", |row| self::row(&row))?,
         night: night_begins(&node.child("night")?)?,
@@ -377,15 +373,6 @@ pub fn parse_key_choice(body: &Map<String, Value>) -> Result<u8, String> {
 
 fn checked(room: Room) -> Result<Room, String> {
     room.check().map(|()| room)
-}
-
-pub(super) fn text(value: &Value) -> Option<String> {
-    value.as_str().map(str::to_owned)
-}
-
-fn off_order(value: &Value) -> Option<OffOrder> {
-    let given = value.as_str()?;
-    OFF_ORDERS.iter().find(|(name, _)| *name == given).map(|(_, order)| *order)
 }
 
 fn row(node: &Node<'_>) -> Result<RoomRow, String> {

@@ -4,7 +4,7 @@ use dali2rust_domain::rooms::RoomTarget;
 use serde::Serialize;
 use serde_json::Value;
 
-use super::json_node::Node;
+use super::json_node::{name_of, named, Node};
 use super::key_actions::{key_target, KeyTargetDto};
 
 const TIMES: [(&str, LinkTime); 3] = [("always", LinkTime::Always), ("after_sunset", LinkTime::AfterSunset), ("at_night", LinkTime::AtNight)];
@@ -54,7 +54,7 @@ impl ComesOnWithDto {
     pub(super) fn of(room: u8, with: &ComesOnWith, links: &Links<'_>) -> Self {
         let shown = |link: &Link| LinkDto {
             source: link.source.into(),
-            when: TIMES.iter().find(|(_, time)| *time == link.when).map_or("", |(name, _)| name),
+            when: name_of(&TIMES, &link.when),
             trouble: trouble(links.state(room, link.source)),
         };
         Self { own: with.own, others: with.others.iter().map(shown).collect() }
@@ -68,8 +68,7 @@ pub(super) fn comes_on_with(node: &Node<'_>) -> Result<ComesOnWith, String> {
 
 fn link(node: &Node<'_>) -> Result<Link, String> {
     node.only(LINK_FIELDS)?;
-    let time = |told: &Value| TIMES.iter().find(|(name, _)| told.as_str() == Some(*name)).map(|(_, time)| *time);
-    Ok(Link { source: source(node)?, when: node.read("when", time)? })
+    Ok(Link { source: source(node)?, when: node.read("when", |told| named(&TIMES, told))? })
 }
 
 fn source(node: &Node<'_>) -> Result<LightSource, String> {

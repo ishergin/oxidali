@@ -83,3 +83,19 @@ pub(super) fn channels(value: &Value) -> Option<[u8; 3]> {
     let channels: Option<Vec<u8>> = value.as_array()?.iter().map(|one| u8::try_from(one.as_u64()?).ok()).collect();
     channels?.try_into().ok()
 }
+
+pub(super) fn text(value: &Value) -> Option<String> {
+    value.as_str().map(str::to_owned)
+}
+
+pub(super) fn name_of<T: PartialEq>(names: &[(&'static str, T)], one: &T) -> &'static str {
+    names.iter().find(|(_, named)| named == one).map_or("", |(name, _)| name)
+}
+
+pub(super) fn by_name<T: Copy>(names: &[(&str, T)], given: &str) -> Option<T> {
+    names.iter().find(|(name, _)| *name == given).map(|(_, one)| *one)
+}
+
+pub(super) fn named<T: Copy>(names: &[(&str, T)], told: &Value) -> Option<T> {
+    by_name(names, told.as_str()?)
+}
