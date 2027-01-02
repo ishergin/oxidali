@@ -3,12 +3,14 @@ import test from 'node:test'
 
 import type { HclSchedule, HclSchedulePoint, HclTimeRef } from '../src/api/types.js'
 import {
+  COORDINATE_KEYPAD,
   firstProblem,
   formOf,
   NEEDS_LOCATION,
   problemsOf,
   schedulePatch,
   type ScheduleForm,
+  SUN_OFFSET_FIELD,
   typedCoordinate,
   typedSunOffset,
   withPoint,
@@ -53,6 +55,11 @@ test('minutes from the sun take either minus and are refused beyond half a day',
   assert.deepEqual(typedSunOffset('-45'), { value: -45 })
   assert.deepEqual(typedSunOffset('soon'), { refusal: 'soon is not taken: -720 to 720' })
   assert.deepEqual(typedSunOffset('721'), { refusal: '721 is not taken: -720 to 720' })
+})
+
+test('a field that may be negative asks for a keyboard with a minus', () => {
+  assert.equal(SUN_OFFSET_FIELD.inputMode, 'text')
+  assert.equal(COORDINATE_KEYPAD, 'text')
 })
 
 test('coordinates take a decimal comma, and what cannot be read stays to be seen', () => {

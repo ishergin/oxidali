@@ -1,7 +1,7 @@
 import type { ComponentChildren, TargetedEvent } from 'preact'
 import { useState } from 'preact/hooks'
 
-import { type Typed, typedNumber, typedTime } from '../typed'
+import { type Keypad, type Typed, typedNumber, typedTime } from '../typed'
 import { FieldError } from './notice'
 import { EditableText } from './ui'
 
@@ -93,7 +93,7 @@ export function NumberText<T>({
   disabled?: boolean
   dirty?: boolean
   wide?: boolean
-  inputMode?: 'numeric' | 'decimal'
+  inputMode?: Keypad
   change: (value: T) => void
   heard?: (typed: Typed<T> | null) => void
 }) {

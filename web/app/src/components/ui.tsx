@@ -4,6 +4,7 @@ import type { ObservedValue, RuntimeState } from '../api/types'
 import { ago, hex2, lampState, LEVEL_MAX, type OpOutcome, opStatusChip, opStatusLabel } from '../format'
 import { useVerifying } from '../observation'
 import { draftAfterPoll, draftAfterRefusal, type SliderDraft } from '../slider-draft'
+import type { Keypad } from '../typed'
 import { type BlindEvent, blindStep, UNTOUCHED } from './blind-level'
 import { type CctRange, cctSliderView } from './cct-view'
 import { nextTap } from './confirm-tap'
@@ -128,7 +129,7 @@ export function EditableText({
   placeholder?: string
   autoFocus?: boolean
   disabled?: boolean
-  inputMode?: 'numeric' | 'decimal' | 'text'
+  inputMode?: Keypad
   label?: string
   onCommit: (v: string) => void
   onCancel?: () => void

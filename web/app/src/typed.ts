@@ -16,6 +16,10 @@ export const KELVINS: NumberRange = { min: 1000, max: 20_000 }
 export const PORTS: NumberRange = { min: 1, max: 65_535 }
 export const SHARES: NumberRange = { min: 0, max: 1 }
 
+export type Keypad = 'numeric' | 'decimal' | 'text'
+
+export const keypadFor = ({ min }: NumberRange, unsigned: Keypad = 'numeric'): Keypad => (min < 0 ? 'text' : unsigned)
+
 export type Typed<T> = { value: T } | { refusal: string }
 
 export function notTaken(raw: string, takes: string): { refusal: string } {

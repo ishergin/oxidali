@@ -33,6 +33,7 @@ import { fieldDraft } from './draft-flow'
 import { fieldPatch, fieldsOnScreen } from './field-edits'
 import { type CurveVertex, cctSamples, curveLines, levelSamples } from './hcl-curve'
 import {
+  COORDINATE_KEYPAD,
   type Coordinates,
   firstProblem,
   type FormProblems,
@@ -40,8 +41,8 @@ import {
   problemsOf,
   type ScheduleForm,
   schedulePatch,
+  SUN_OFFSET_FIELD,
   typedCoordinate,
-  typedSunOffset,
   withPoint,
   withTimeRef,
 } from './hcl-form'
@@ -484,7 +485,7 @@ function PointsPanel({
                     <NumberText
                       label={`Point ${i + 1}, minutes from ${p.time_ref}`}
                       value={p.offset_minutes}
-                      read={typedSunOffset}
+                      {...SUN_OFFSET_FIELD}
                       change={(offset_minutes) => replace(i, { offset_minutes })}
                     />
                   )}
@@ -639,7 +640,7 @@ function BehaviourPanel({
 
   const { coordinates } = schedule
   const coordinate = (key: keyof Coordinates) => (
-    <EditableText cls="num wide" label={key === 'latitude' ? 'Latitude' : 'Longitude'} placeholder={key} inputMode="decimal"
+    <EditableText cls="num wide" label={key === 'latitude' ? 'Latitude' : 'Longitude'} placeholder={key} inputMode={COORDINATE_KEYPAD}
       value={coordinates[key]}
       onCommit={(raw) => onChange({ coordinates: { ...coordinates, [key]: typedCoordinate(raw) } })} />
   )

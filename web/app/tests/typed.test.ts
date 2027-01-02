@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { PORTS, SHARES, typedDecimal, typedNumber, typedOptional, typedTime } from '../src/typed.js'
+import { keypadFor, PORTS, SHARES, typedDecimal, typedNumber, typedOptional, typedTime } from '../src/typed.js'
 
 test('a cleared time is not a time, so it is not taken', () => {
   assert.equal(typedTime(''), null)
@@ -39,4 +39,10 @@ test('an emptied field takes the number away only where there may be none', () =
   assert.deepEqual(typedOptional('', LEVELS), { value: null })
   assert.deepEqual(typedOptional('7', LEVELS), { value: 7 })
   assert.deepEqual(typedOptional('255', LEVELS), { refusal: '255 is not taken: 1 to 254' })
+})
+
+test('a keypad of digits is asked for only where no number is negative', () => {
+  assert.equal(keypadFor(PORTS), 'numeric')
+  assert.equal(keypadFor(SHARES, 'decimal'), 'decimal')
+  assert.equal(keypadFor({ min: -1, max: 1 }), 'text')
 })

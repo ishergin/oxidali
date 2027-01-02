@@ -1,5 +1,5 @@
 import type { HclLocation, HclSchedule, HclSchedulePoint, HclTarget, HclTimeRef } from '../api/types.js'
-import { numberOf, typedNumber } from '../typed.js'
+import { keypadFor, numberOf, typedNumber } from '../typed.js'
 import { MINUTES_PER_DAY, pointTime } from './hcl-when.js'
 
 const MOST_SUN_OFFSET = 720
@@ -45,6 +45,8 @@ export function typedCoordinate(raw: string): string {
   const degrees = numberOf(raw)
   return Number.isFinite(degrees) ? String(degrees) : raw.trim()
 }
+
+export const COORDINATE_KEYPAD = keypadFor({ min: -MOST_LONGITUDE, max: MOST_LONGITUDE }, 'decimal')
 
 const isWithin = (typed: string, most: number) => Number.isFinite(Number(typed)) && Math.abs(Number(typed)) <= most
 
@@ -107,3 +109,5 @@ export function withTimeRef(points: readonly HclSchedulePoint[], index: number, 
 }
 
 export const typedSunOffset = (raw: string) => typedNumber(raw, SUN_OFFSETS)
+
+export const SUN_OFFSET_FIELD = { read: typedSunOffset, inputMode: keypadFor(SUN_OFFSETS) }
