@@ -76,7 +76,7 @@ import {
 } from '../format'
 import { useLive } from '../hooks'
 import { staysOn } from '../route-hold'
-import { nav } from '../router'
+import { navSettled } from '../router'
 import { errorMessage, mutate, notify, opCommitted, runOp } from '../toast'
 import { LEVELS, type NumberRange } from '../typed'
 import {
@@ -343,7 +343,7 @@ function CommissioningCard({
     setBusy(false)
     if (ok) {
       notify('Forget', 'succeeded', `SA ${pad2(short)} forgotten — a scan will re-create it empty`)
-      nav('#/devices')
+      navSettled('/devices')
     }
   }
 
@@ -1295,7 +1295,7 @@ export function DeviceDetail({ short, tab: rawTab }: { short: number; tab?: stri
             short={short}
             knownShorts={(siblings?.physical_devices ?? []).map((d) => d.short_address)}
             absent={absent}
-            onMoved={(next) => nav(`/devices/${next}`)}
+            onMoved={(next) => navSettled(`/devices/${next}`)}
             reload={reload}
           />
         )}

@@ -14,7 +14,7 @@ import { Select } from '../components/select'
 import { SureButton } from '../components/sure-button'
 import { LEVEL_MAX, lightShare } from '../format'
 import { usePoll } from '../hooks'
-import { nav, releaseRoute } from '../router'
+import { nav, navSettled } from '../router'
 import { errorMessage } from '../toast'
 import { ButtonsToWrite, leaveInTheButtons } from './button-copies'
 import { copiesOfMasters } from './button-copies-view'
@@ -289,8 +289,7 @@ export function MasterSwitchScreen({ id }: { id: number | null }) {
     attempt(async () => {
       if (held === null) {
         const added = await api.addMasterSwitch(masterBody(draft))
-        releaseRoute()
-        return nav(`/master-switches/${added.id}`)
+        return navSettled(`/master-switches/${added.id}`)
       }
       const saved = await api.saveMasterSwitch(held.id, masterBody(draft, held.revision))
       publish({ ...data, master_switches: masters.map((one) => (one.id === saved.id ? saved : one)) })
@@ -300,8 +299,7 @@ export function MasterSwitchScreen({ id }: { id: number | null }) {
     attempt(async () => {
       const { keys } = await api.deleteMasterSwitch(master.id, master.revision)
       leaveInTheButtons(keys)
-      releaseRoute()
-      nav('/master-switches')
+      navSettled('/master-switches')
     })
   const reread = () => Promise.all([reload(), wall.reload()])
   const now = polled ?? held

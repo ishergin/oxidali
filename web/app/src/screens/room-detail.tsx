@@ -14,7 +14,7 @@ import { Select } from '../components/select'
 import { SureButton } from '../components/sure-button'
 import { LEVEL_MAX } from '../format'
 import { usePoll } from '../hooks'
-import { nav, releaseRoute } from '../router'
+import { navSettled } from '../router'
 import { ButtonsToWrite, leaveInTheButtons } from './button-copies'
 import { copiesOfRooms } from './button-copies-view'
 import { ON_ITS_OWN } from './company-view'
@@ -293,8 +293,7 @@ export function RoomScreen({ id }: { id: number }) {
     attempt(async () => {
       const { keys } = await api.deleteRoom(id, held.revision)
       leaveInTheButtons(keys)
-      releaseRoute()
-      nav('/rooms')
+      navSettled('/rooms')
     })
   const silent = confirming === 'delete' ? silentKeys(devicesInRoom(held.keys, wall.devices, wall.nameOf)) : null
   return (

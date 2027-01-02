@@ -23,7 +23,7 @@ import { Switch, TriSwitch } from '../components/switch'
 import { Tabs } from '../components/tabs'
 import { ADAPTER, ago, daliVersion, deviceNow, hex2, pad2, registerDeviceNow } from '../format'
 import { useLastSent, useLive } from '../hooks'
-import { nav } from '../router'
+import { navSettled } from '../router'
 import { lastWrites } from '../last-write'
 import { mutate, notify, runOp } from '../toast'
 import { BYTES, typedNumber } from '../typed'
@@ -842,7 +842,7 @@ export function InputDeviceDetailScreen({
             confirmTap('forget', () => {
               void mutate('Forget input device', () => api.forgetInputDevice(ADAPTER, short), () => {
                 notify(`SA ${pad2(short)} forgotten`, 'succeeded')
-                nav('/input-devices')
+                navSettled('/input-devices')
               })
             })
           }

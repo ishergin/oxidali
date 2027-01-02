@@ -26,7 +26,7 @@ import { SureButton } from '../components/sure-button'
 import { Switch } from '../components/switch'
 import { Badge, Card, EditableText, useConfirmTap } from '../components/ui'
 import { usePoll } from '../hooks'
-import { nav, releaseRoute } from '../router'
+import { nav, navSettled } from '../router'
 import { errorMessage, mutateBusy, notify, opCommitted, trackOp } from '../toast'
 import { KELVINS, LEVELS, typedNumber, typedOptional } from '../typed'
 import { fieldDraft } from './draft-flow'
@@ -407,8 +407,7 @@ export function HclScheduleEditor({ id }: { id: string }) {
     setActing(true)
     try {
       await api.deleteHclSchedule(id)
-      releaseRoute()
-      nav('/hcl')
+      navSettled('/hcl')
     } catch (e) {
       notify(`Schedule ${id}`, 'failed', errorMessage(e))
       setActing(false)
