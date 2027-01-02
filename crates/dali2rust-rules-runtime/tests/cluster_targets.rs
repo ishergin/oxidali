@@ -245,8 +245,8 @@ fn the_second_press_on_a_channel_outlives_the_command_of_the_first() {
 fn a_scene_the_rule_recalled_itself_ends_no_question_of_its_own() {
     let port = known_cluster();
     let line = with_our_part(&port, our_part(false, 0b11, false));
-    for recall in ["cluster.scene(1).recall()", "scene(1).recall()", "scene(1).apply()"] {
-        for (by, waiting) in [(Commander::PerhapsThisRule, 1), (Commander::SomebodyElse, 0)] {
+    for (recall, after_ours) in [("cluster.scene(1).recall()", 1), ("scene(1).recall()", 1), ("scene(1).apply()", 0)] {
+        for (by, waiting) in [(Commander::PerhapsThisRule, after_ours), (Commander::SomebodyElse, 0)] {
             let mut eng = engine(&format!("rule \"far\" {{ when http trigger do {recall} group({OURS}).toggle() }}"));
             let out = eng.handle(EngineInput::RunRule { name: "far", dry: false }, &line);
             assert_eq!((only(&out).effects.len(), eng.counters().continuations_pending), (1, 1), "{recall}");

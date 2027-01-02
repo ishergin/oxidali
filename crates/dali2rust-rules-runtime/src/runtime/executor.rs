@@ -176,7 +176,7 @@ impl EffectExecutor<'_> {
             Effect::SceneRecall { scene, target, hold_hcl } => {
                 self.scene_recall(*scene, target, *hold_hcl, snapshot, corr)
             }
-            Effect::SceneApply { scene, .. } => self.scene_apply(*scene),
+            Effect::SceneApply { scene } => self.scene_apply(*scene),
             _ => self.misrouted(),
         }
     }

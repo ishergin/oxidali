@@ -14,6 +14,7 @@ mod indicator;
 mod input;
 mod job;
 mod knob;
+mod moves;
 mod night;
 mod outcome;
 mod own_light;

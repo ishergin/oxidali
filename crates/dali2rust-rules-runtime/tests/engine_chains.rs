@@ -74,15 +74,14 @@ fn every_effect_that_moves_what_its_trigger_hears_is_cut_at_the_depth() {
         "scene(5).recall()",
         "scene(5).recall(group(2))",
         "scene(5).recall(lamp(1))",
-        "scene(5).apply()",
         "scene.cycle(5, 6)",
     ] {
         cut(LAMP, verb, &lamp_lit);
     }
-    for verb in ["group(2).off()", "broadcast.off()", "scene(5).recall()", "scene(5).recall(broadcast)", "scene(5).apply()"] {
+    for verb in ["group(2).off()", "broadcast.off()", "scene(5).recall()", "scene(5).recall(broadcast)"] {
         cut(GROUP, verb, &group_lit);
     }
-    for verb in ["scene(5).recall(lamp(1))", "scene(5).recall()", "scene(5).apply()", "broadcast.off()"] {
+    for verb in ["scene(5).recall(lamp(1))", "scene(5).recall()", "broadcast.off()"] {
         cut(SCENE, verb, &scene_heard);
     }
     cut("hcl override starts for lamp(1)", "hcl.hold(lamp(1))", &override_started(lamp));
@@ -101,6 +100,9 @@ fn an_effect_elsewhere_makes_no_link_of_a_chain() {
     }
     free(GROUP, "lamp(1).off()", &group_lit);
     free(SCENE, "scene(6).recall(lamp(1))", &scene_heard);
+    free(LAMP, "scene(5).apply()", &lamp_lit);
+    free(GROUP, "scene(5).apply()", &group_lit);
+    free(SCENE, "scene(5).apply()", &scene_heard);
     free("mqtt \"t\"", "mqtt.publish(\"u\", \"x\")", &message);
     let lamp = LightTarget::Lamp(LampRef { adapter_id: 0, id: 1 });
     free("hcl override starts for lamp(1)", "hcl.hold(lamp(3))", &override_started(lamp));
