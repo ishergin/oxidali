@@ -9,7 +9,7 @@ import { nav } from '../router'
 import { handOffRule, keyRuleSkeleton } from '../rule-handoff'
 import { errorMessage, mutateBusy, notify, opCommitted, trackOp } from '../toast'
 import { Shape } from './button-keys'
-import { Chips, ColourPick, Field, KelvinOfMirek, Level, Num, OnePlace, type Place, Places, ScenePick, Select, Steps, YesNo } from './key-fields'
+import { Chips, Clock, ColourPick, Field, KelvinOfMirek, Level, Num, OnePlace, type Place, Places, ScenePick, Select, Steps, YesNo } from './key-fields'
 import { type Dims, dimsTheRoom, oneWayAction, oneWayOf } from './key-dims'
 import {
   type Choice,
@@ -202,9 +202,9 @@ function TimedOperands({ gesture, action, change, lights }: OperandsProps) {
             <Level label="By night" value={action.night_level} change={(night_level) => change({ ...action, night_level })} />
           </Field>
           <Field k="Night">
-            <input class="num" type="time" aria-label="Night starts at" value={action.from} onChange={(e) => change({ ...action, from: e.currentTarget.value })} />
+            <Clock label="Night starts at" value={action.from} change={(from) => change({ ...action, from })} />
             –
-            <input class="num" type="time" aria-label="Night ends at" value={action.to} onChange={(e) => change({ ...action, to: e.currentTarget.value })} />
+            <Clock label="Night ends at" value={action.to} change={(to) => change({ ...action, to })} />
           </Field>
         </>
       )

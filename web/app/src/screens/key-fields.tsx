@@ -3,6 +3,7 @@ import { useState } from 'preact/hooks'
 
 import type { ButtonStep, KeyStep, KeyTarget } from '../api/types'
 import { LEVEL_MAX, lightShare, SCENE_COUNT } from '../format'
+import { typedTime } from '../typed'
 import { KELVIN, MAX_PAUSE_MS, MAX_STEPS, OWN_STEP_CHOICES, STEP_CHOICES, hexOf, rgbOf, withCommand } from './key-form'
 import { changesSettings, isRaw, withFrame } from './key-frames'
 import { type KeyNames, kelvinOf, mirekOf, placeName, targetName } from './key-view'
@@ -105,6 +106,14 @@ export function useTyped(value: string, read: (raw: string) => void) {
     },
     onBlur: () => type(null),
   }
+}
+
+export function Clock({ label, value, change }: { label: string; value: string; change: (time: string) => void }) {
+  const typed = useTyped(value, (raw) => {
+    const time = typedTime(raw)
+    if (time !== null) change(time)
+  })
+  return <input class="num time" type="time" aria-label={label} {...typed} />
 }
 
 export function Num({

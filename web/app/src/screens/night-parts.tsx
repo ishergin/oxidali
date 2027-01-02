@@ -6,7 +6,7 @@ import type { KeyAddress, Night, NightHours, NightSettings, Room } from '../api/
 import { subscribe } from '../api/ws'
 import { usePoll } from '../hooks'
 import { mutateBusy } from '../toast'
-import { Chips, Field, Num, type Option, Places, Select, useTyped } from './key-fields'
+import { Chips, Clock, Field, Num, type Option, Places, Select, useTyped } from './key-fields'
 import type { NightVerb } from './key-form'
 import type { Lights } from './key-names'
 import { gestureOf, keyTitle, targetName } from './key-view'
@@ -88,11 +88,6 @@ export function NightPanel({ night, rooms, lights, wall, locked, turned }: { nig
       </span>
     </section>
   )
-}
-
-function Clock({ label, value, change }: { label: string; value: string; change: (time: string) => void }) {
-  const typed = useTyped(value, (time) => time !== '' && change(time))
-  return <input class="num time" type="time" aria-label={label} {...typed} />
 }
 
 function UntilHours({ hours, change }: { hours: NightHours; change: (part: Partial<NightHours>) => void }) {
