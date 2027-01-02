@@ -203,7 +203,7 @@ impl Executor {
             if is_by_a_sensor {
                 self.is_lit_again(room, &left, now_ms);
             }
-            self.move_by_a_sensor(&seen, Way::On, seen.light.lit_at(&left));
+            self.move_by_a_sensor(&seen, Walk::of(Way::On, None), seen.light.lit_at(&left));
         }
         true
     }
@@ -211,7 +211,7 @@ impl Executor {
     fn light_again(&mut self, room: u8, levels: &Levels) {
         let Some(seen) = self.look(room) else { return };
         self.is_lit_again(room, levels, seen.now_ms);
-        self.move_by_a_sensor(&seen, Way::On, seen.light.lit_at(levels));
+        self.move_by_a_sensor(&seen, Walk::of(Way::On, None), seen.light.lit_at(levels));
     }
 
     fn is_lit_again(&mut self, room: u8, levels: &Levels, now_ms: u64) {
@@ -232,7 +232,8 @@ impl Executor {
         }
         let fade_ms = self.seams.sight.slowest_fade_ms(&seen.light.lamps_in(column));
         watched.presence.lights(fade_ms, seen.light.are_nightlights_dark(&seen.sight), seen.now_ms);
-        self.move_by_a_sensor(&seen, Way::On, seen.light.turned_on_by_a_sensor(column, &seen.sight));
+        let walk = Walk { way: Way::On, column: Some(column), cause: None };
+        self.move_by_a_sensor(&seen, walk, seen.light.turned_on_by_a_sensor(column, &seen.sight));
     }
 
     pub(super) fn keep_the_presence(&mut self, now_ms: u64) {
@@ -266,7 +267,7 @@ impl Executor {
         presence.goes_out(levels.or(seen.light.levels_by_the_table(&seen.sight, column, with_nightlights)), seen.now_ms);
         let commands = seen.light.turned_off_by_a_sensor(&seen.sight, with_nightlights);
         self.the_company_is_left_by_the_sensors(room, with_nightlights);
-        self.move_by_a_sensor(&seen, Way::Off, commands);
+        self.move_by_a_sensor(&seen, Walk::of(Way::Off, None), commands);
     }
 
     fn halve_the_light(&mut self, seen: &Seen, (levels, half): (Levels, &Levels)) {
@@ -274,13 +275,13 @@ impl Executor {
         if let Some(watched) = self.watch.of(seen.room) {
             watched.presence.halves(levels, fade_ms, seen.now_ms);
         }
-        self.move_by_a_sensor(seen, Way::On, seen.light.lit_at(half));
+        self.move_by_a_sensor(seen, Walk::of(Way::On, None), seen.light.lit_at(half));
     }
 
-    fn move_by_a_sensor(&mut self, seen: &Seen, way: Way, commands: Vec<TimedCommand>) {
+    fn move_by_a_sensor(&mut self, seen: &Seen, walk: Walk, commands: Vec<TimedCommand>) {
         self.the_company_sees_the_sensors(&targets_lit_by(&commands), seen);
         self.holds.put_aside(seen.room);
-        self.passes.begin(seen.room, Walk::of(way, None), commands, seen.now_ms);
+        self.passes.begin(seen.room, walk, commands, seen.now_ms);
         self.passes.hurry(seen.room);
         self.the_room_moved_otherwise(seen.room);
     }

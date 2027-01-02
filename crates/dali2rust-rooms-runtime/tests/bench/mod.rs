@@ -35,6 +35,7 @@ pub const HALL: u8 = 1;
 pub const BATH: u8 = 2;
 pub const PAUSE: u16 = 1_000;
 pub const START: u64 = 10_000;
+pub const A_TURN: u64 = 100;
 pub const LEVEL: u8 = 200;
 pub const GROUP: u8 = 3;
 pub const CHANNEL: u8 = 7;

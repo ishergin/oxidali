@@ -108,6 +108,7 @@ Home Assistant, пара контроллеров и порядок — [`cases-
 | 2.58 | сбой | Клавишу отпустили, пока линию вёл другой контроллер | Удержание кончилось; следующее действует как обычно | R20-D | `dali2rust-rooms-runtime::a_key_let_go_while_the_wire_was_not_ours_is_held_anew` |
 | 2.59 | сбой | Спальню погасила её клавиша ночи, следом в темноте держат «тусклее» | Ни одного кадра, ночь начинается как обычно | R20-D | `dali2rust-rooms-runtime::a_hold_that_dims_a_dark_bedroom_leaves_the_night_to_its_key` |
 | 2.60 | сбой | Ночью нажали дважды, а комната ещё загорается ночным светом | Загорается обычный свет: новый столбец сменяет начатый | R20-C | NIGHT-091, `dali2rust-rooms-runtime::a_light_asked_for_while_another_column_comes_on_takes_its_place` |
+| 2.61 | сбой | Комнату зажигает датчик или мастер-выключатель, и нажали «только зажигает» | Начатое идёт дальше и без пауз; свет, который возвращали как был, переходит к столбцу | R20-G | `dali2rust-rooms-runtime::a_key_that_only_lights_lets_the_light_of_the_sensor_go_on`, `dali2rust-rooms-runtime::a_key_that_only_lights_lets_the_room_lit_by_a_master_go_on`, `dali2rust-rooms-runtime::a_key_that_only_lights_brings_a_room_coming_back_as_it_was_to_its_table` |
 
 ## 3. Ночь в доме
 

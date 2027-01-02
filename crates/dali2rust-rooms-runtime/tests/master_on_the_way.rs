@@ -11,7 +11,7 @@ use bench::masters::{
     NIGHT, NIGHT_LIGHT_S, ONLY_LIGHTS, ONLY_PUTS_OUT, TURNS, TURNS_THE_HOUSE,
 };
 use bench::sensing::{later, moves, sees, sensed, sensor, shows, DARK, DOES, EMPTY_FOR, HALL_SENSOR, SECOND};
-use bench::{lamp, room_of, row, Bench, BATH, CHANNEL, DEADLINE, GROUP, HALL};
+use bench::{lamp, room_of, row, Bench, A_TURN, BATH, CHANNEL, DEADLINE, GROUP, HALL, ONLY_ON, PAUSE};
 
 #[allow(dead_code, reason = "each test crate that includes this module drives a part of it")]
 mod bench;
@@ -566,4 +566,31 @@ fn a_row_with_a_night_light_that_is_left_alone_afterwards_goes_dark_and_stays() 
     bench.sent_no_more();
     later(&bench, SECOND + NIGHT_LIGHT);
     bench.sent(&["1 off"]);
+}
+
+#[test]
+fn a_key_that_only_lights_lets_the_room_lit_by_a_master_go_on() {
+    let mut bench = house_with(&floor(vec![room(HALL)]));
+    bench.save(HALL, &room_of("Hall", PAUSE, &(11..=22).map(lamp).collect::<Vec<_>>()));
+    bench.press(ONLY_LIGHTS);
+    (11..=18).for_each(|id| bench.sent(&[&format!("{id} on 200")]));
+    bench.press(ONLY_ON);
+    later(&bench, A_TURN);
+    (19..=22).for_each(|id| bench.sent(&[&format!("{id} on 200")]));
+    bench.sent_no_more();
+}
+
+#[test]
+fn a_key_that_only_lights_brings_a_room_coming_back_as_it_was_to_its_table() {
+    let every: Vec<u8> = (11..=19).collect();
+    let mut bench = house_with(&floor(vec![as_it_was(room(HALL))]));
+    bench.save(HALL, &room_of("Hall", 0, &every.iter().copied().map(lamp).collect::<Vec<_>>()));
+    bench.burn_at(&every.iter().map(|id| (*id, 120)).collect::<Vec<_>>());
+    shows(&bench, (&every, DARK), SECOND);
+    goes_dark_by(&bench, TURNS);
+    bench.press(ONLY_LIGHTS);
+    (11..=18).for_each(|id| bench.sent(&[&format!("{id} on 120")]));
+    bench.press(ONLY_ON);
+    later(&bench, AT_REST + A_TURN);
+    (11..=18).for_each(|id| bench.sent(&[&format!("{id} on 200")]));
 }
