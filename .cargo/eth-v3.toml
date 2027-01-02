@@ -1,0 +1,2 @@
+[env]
+ESP_IDF_SDKCONFIG_DEFAULTS = { value = "sdkconfig.p4.defaults;sdkconfig.eth-v3.defaults", force = true }
