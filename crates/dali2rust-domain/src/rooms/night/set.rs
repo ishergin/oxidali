@@ -27,11 +27,6 @@ impl RoomSet {
     }
 
     #[must_use]
-    pub const fn contains_all(self, rooms: Self) -> bool {
-        rooms.without(self).is_empty()
-    }
-
-    #[must_use]
     pub const fn is_empty(self) -> bool {
         self.0 == 0
     }
