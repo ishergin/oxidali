@@ -5,6 +5,7 @@ import type { WsEvent } from '../api/ws'
 import { LampColour } from '../components/lamp-colour'
 import { BlindLevel, Chip, LampState, LevelSlider } from '../components/ui'
 import { useLive, useTick } from '../hooks'
+import { later } from '../later'
 import { ObservedElsewhere } from '../observation'
 import { coalesced, newerRead } from './cluster-inputs-view'
 import {
@@ -459,9 +460,11 @@ function without<T>(map: Record<string, T>, key: string): Record<string, T> {
 function useCommands(me: number, refetch: (node: number) => void) {
   const [errs, setErrs] = useState<Record<string, RowErr>>({})
   const [sent, setSent] = useState<Record<string, Sent>>({})
+  const [checks] = useState(later)
+  useEffect(() => checks.forget, [checks])
   const watch = (key: string, node: number, body: TargetStateRequest) => {
     setSent((now) => ({ ...now, [key]: { at: Date.now(), node, body } }))
-    setTimeout(() => refetch(node), NO_CHANGE_MS + CHECK_SLACK_MS)
+    checks.after(NO_CHANGE_MS + CHECK_SLACK_MS, () => refetch(node))
   }
   const settle = (key: string, node: number, body: TargetStateRequest, out: LampOutcome): boolean => {
     if (out.kind === 'refused') {
