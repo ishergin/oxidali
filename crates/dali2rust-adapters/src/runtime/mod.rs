@@ -1,5 +1,4 @@
 mod app_router;
-pub mod time_settings;
 mod bus_host;
 pub use bus_host::NAMED_EVENT_SUBSCRIBERS;
 mod display_source;
@@ -20,12 +19,17 @@ pub use dali2rust_cluster_runtime::{
     fixed_boot_epoch, mixed_boot_epoch, wall_clock_now, ClusterComposition, EpochSource,
 };
 use dali2rust_cluster_runtime::{
-    spawn_cluster_worker, ClusterInboxes, ClusterSeams, ClusterWireGroups, ClusterWorkerPorts, ClusterWorkerThreads,
+    command_refusal, spawn_cluster_worker, ClusterInboxes, ClusterPresence, ClusterPresenceReadPort, ClusterSeams, ClusterWireGroups, ClusterWorkerPorts, ClusterWorkerThreads,
 };
+use dali2rust_cluster_runtime::http_state::{
+    ClusterInfoBridge, ClusterInputsBridge, ClusterLampsBridge, ClusterRegistryPorts, ClusterStatusBridge, OwnLampPorts,
+};
+use dali2rust_contracts::msg::{ClusterChannelKind, ClusterSourceClass};
 use dali2rust_dali_runtime::DaliRuntimeConfig;
 pub use dali2rust_display_runtime::{DisplayView, HardwareDisplay};
 use dali2rust_platform::dali::DaliTransport;
 use dali2rust_platform::slice_store::SliceStore;
+use dali2rust_platform::wall_clock::WallClock;
 use dali2rust_redundancy_runtime::{PersistedConfigMark, WakeOnPersistSliceStore};
 pub use dali2rust_registry_runtime::RegistryStore;
 use dali2rust_domain::rooms::masters::{LightOfMasters, MasterLightReadPort};
@@ -158,10 +162,10 @@ pub fn build_router_with_bus_and_transport<T: DaliTransport + Send + 'static>(
     options: StackOptions,
 ) -> (Router, Arc<WsHub>, Box<BusStackRuntime>) {
     let (mut booted, rest) = boot_from_options(version, options);
-    let cluster_seams = ClusterSeams::new(&rest.cluster);
-    let controller_summary = controller_summary_source(&booted, rest.gauges.link.clone(), &cluster_seams);
+    let cluster = ClusterSlice::open(&rest.cluster, &booted.diagnostics_store);
+    let controller_summary = controller_summary_source(&booted, rest.gauges.link.clone(), &cluster.seams);
     let (workers, read_models) =
-        spawn_fleet((version, transport, hardware_display), &mut booted, &rest, cluster_seams);
+        spawn_fleet((version, transport, hardware_display), &mut booted, &rest, cluster);
     let _http_side = small_objects_in_psram();
     let router = assemble_router(
         RouterParts {
@@ -173,7 +177,6 @@ pub fn build_router_with_bus_and_transport<T: DaliTransport + Send + 'static>(
             dispatch: booted.dispatch,
             registry_http: booted.registry.http,
             wall_clock: booted.scheduling.wall_clock,
-            persist_timezone: booted.scheduling.persist_timezone,
             read_models,
             controller_summary,
             room_fade: workers::fade_of_rooms(&(Arc::clone(&booted.rooms_store) as _), &booted.diagnostics_store),
@@ -195,22 +198,22 @@ fn spawn_fleet<T: DaliTransport + Send + 'static>(
     (version, transport, hardware_display): (&'static str, Arc<Mutex<T>>, HardwareDisplay),
     booted: &mut BootedStack,
     rest: &PostBootOptions,
-    cluster_seams: ClusterSeams,
+    slice: ClusterSlice,
 ) -> (workers::SpawnedWorkers, ReadModelPorts) {
     let WorkerChannels { pipeline, services, ws_ev, cluster, rooms } =
         booted.bus.channels.take().expect("worker inboxes taken twice");
     let ws_ev = ws_ev.attach(&booted.bus.publisher);
-    let inputs = worker_inputs(rest, booted, hardware_display, (pipeline, services), &cluster_seams);
-    let seams = room_light_seams(booted, rest, room_sight(&booted.diagnostics_store, &cluster_seams));
+    let inputs = worker_inputs(rest, booted, hardware_display, (pipeline, services), &slice);
+    let seams = room_light_seams(booted, rest, room_sight(&booted.diagnostics_store, &slice));
     let rooms = spawn_rooms(booted, rooms, seams);
     let (mut workers, counter_handles) = spawn_bus_workers(transport, inputs);
-    let cluster_threads = spawn_cluster_slice(booted, rest, &cluster_seams, cluster);
+    let cluster_threads = spawn_cluster_slice(booted, rest, &slice.seams, cluster);
     registry_init::log_internal_free("after workers");
     let read_models = boot_read_models(
         version,
         booted,
         rest,
-        (counter_handles, cluster_seams),
+        (counter_handles, slice),
         &rest.clock,
         Arc::clone(&workers.arbitration_transitions),
     );
@@ -220,20 +223,19 @@ fn spawn_fleet<T: DaliTransport + Send + 'static>(
     (workers, read_models)
 }
 
-fn room_sight(store: &Arc<RegistryStore>, seams: &ClusterSeams) -> Arc<dyn RoomSightReadPort> {
-    let info = cluster_info_bridge(store, seams, cluster_lamps_bridge(store, seams));
-    Arc::new(http_bridges::RoomSightBridge { store: Arc::clone(store), info })
+fn room_sight(store: &Arc<RegistryStore>, cluster: &ClusterSlice) -> Arc<dyn RoomSightReadPort> {
+    Arc::new(http_bridges::RoomSightBridge { store: Arc::clone(store), info: Arc::clone(&cluster.info) })
 }
 
-fn light_of_masters(booted: &BootedStack, seams: &ClusterSeams) -> Arc<dyn MasterLightReadPort> {
+fn light_of_masters(booted: &BootedStack, cluster: &ClusterSlice) -> Arc<dyn MasterLightReadPort> {
     let store = &booted.diagnostics_store;
     let rooms = Arc::clone(&booted.rooms_store) as _;
-    Arc::new(LightOfMasters { rooms, lamps: Arc::clone(store) as _, sight: room_sight(store, seams) })
+    Arc::new(LightOfMasters { rooms, lamps: Arc::clone(store) as _, sight: room_sight(store, cluster) })
 }
 
-fn mqtt_slice(booted: &BootedStack, seams: &ClusterSeams) -> Option<workers::MqttSlice> {
+fn mqtt_slice(booted: &BootedStack, cluster: &ClusterSlice) -> Option<workers::MqttSlice> {
     let deps = booted.mqtt.lock().expect("mqtt wiring lock").take()?;
-    Some(workers::MqttSlice { deps, cluster: mqtt_cluster_ports(booted, seams), masters: light_of_masters(booted, seams) })
+    Some(workers::MqttSlice { deps, cluster: mqtt_cluster_ports(cluster), masters: light_of_masters(booted, cluster) })
 }
 
 fn room_light_seams(booted: &BootedStack, rest: &PostBootOptions, sight: Arc<dyn RoomSightReadPort>) -> RoomLightSeams {
@@ -313,7 +315,7 @@ fn boot_read_models(
     version: &'static str,
     booted: &mut BootedStack,
     rest: &PostBootOptions,
-    (counter_handles, cluster): (RuntimeCounterHandles, ClusterSeams),
+    (counter_handles, cluster): (RuntimeCounterHandles, ClusterSlice),
     clock: &Arc<dyn dali2rust_platform::clock::Clock>,
     transitions: dali2rust_redundancy_runtime::SharedTransitionLog,
 ) -> ReadModelPorts {
@@ -361,7 +363,7 @@ fn worker_inputs(
     booted: &BootedStack,
     hardware_display: HardwareDisplay,
     (pipeline_channels, service_channels): (workers::PipelineChannels, workers::ServiceChannels),
-    cluster: &ClusterSeams,
+    cluster: &ClusterSlice,
 ) -> Box<WorkerSpawnInputs> {
     Box::new(WorkerSpawnInputs {
         runtime_config: rest.runtime_config,
@@ -383,37 +385,33 @@ fn worker_inputs(
         button_update: button_update_seams(rest, booted),
         persisted: Arc::clone(&booted.persisted),
         bus_unit_identity: booted.bus_unit_identity,
-        cluster_presence: Arc::clone(&cluster.presence) as _,
-        cluster_wire: Arc::new(ClusterWireGroups::new(Arc::clone(&cluster.presence) as _, Arc::clone(&cluster.info) as _)),
+        cluster_presence: Arc::clone(&cluster.seams.presence) as _,
+        cluster_wire: Arc::new(ClusterWireGroups::new(Arc::clone(&cluster.seams.presence) as _, Arc::clone(&cluster.seams.info) as _)),
     })
 }
 
-fn rules_cluster_reader(store: &Arc<RegistryStore>, seams: &ClusterSeams) -> dali2rust_rules_runtime::ClusterReader {
-    let lamps = cluster_lamps_bridge(store, seams);
+fn rules_cluster_reader(cluster: &ClusterSlice) -> dali2rust_rules_runtime::ClusterReader {
+    let ClusterSlice { seams, info, lamps, .. } = cluster;
     dali2rust_rules_runtime::ClusterReader(Arc::new(http_bridges::RulesClusterBridge {
-        info: cluster_info_bridge(store, seams, Arc::clone(&lamps)),
-        lamps,
+        info: Arc::clone(info),
+        lamps: Arc::clone(lamps),
         lamp_cache: Arc::clone(&seams.lamps) as _,
         input_cache: Arc::clone(&seams.inputs) as _,
         presence: Arc::clone(&seams.presence) as _,
     }))
 }
 
-fn rules_worker_deps(booted: &BootedStack, cluster: &ClusterSeams) -> workers::RulesWorkerDeps {
+fn rules_worker_deps(booted: &BootedStack, cluster: &ClusterSlice) -> workers::RulesWorkerDeps {
     workers::RulesWorkerDeps {
-        store: Arc::clone(&booted.rules_store),
-        compiler: Arc::new(dali2rust_rules_lang::RulesLangV1),
-        resolver: Arc::new(http_bridges::RegistryNameResolver::new(
-            Arc::clone(&booted.diagnostics_store),
-            0,
-        )),
+        store: Arc::clone(&booted.rules.store),
+        language: booted.rules.language.clone(),
         slices: booted.registry.deps.persistence_slices(),
         registry: Arc::clone(&booted.diagnostics_store),
         rooms: Arc::clone(&booted.rooms_store) as _,
         night: Arc::clone(&booted.rooms_store) as _,
         wall: Arc::clone(&booted.scheduling.wall_clock),
         correlation: Arc::clone(&booted.dispatch.correlation),
-        cluster: rules_cluster_reader(&booted.diagnostics_store, cluster),
+        cluster: rules_cluster_reader(cluster),
     }
 }
 
@@ -428,13 +426,9 @@ fn assemble_router(parts: RouterParts, workers: &workers::SpawnedWorkers) -> Rou
 fn rules_http_deps(booted: &BootedStack) -> app_router::RulesHttpDeps {
     app_router::RulesHttpDeps {
         state: Arc::new(http_bridges::RulesHttpBridge::new(Arc::clone(
-            &booted.rules_store,
+            &booted.rules.store,
         ))),
-        compiler: Arc::new(dali2rust_rules_lang::RulesLangV1),
-        resolver: Arc::new(http_bridges::RegistryNameResolver::new(
-            Arc::clone(&booted.diagnostics_store),
-            0,
-        )),
+        language: booted.rules.language.clone(),
         keys: Arc::new(key_actions_bridge(booted)),
     }
 }
@@ -442,9 +436,29 @@ fn rules_http_deps(booted: &BootedStack) -> app_router::RulesHttpDeps {
 fn key_actions_bridge(booted: &BootedStack) -> http_bridges::KeyActionsBridge {
     http_bridges::KeyActionsBridge {
         store: Arc::clone(&booted.diagnostics_store),
-        rules: Arc::clone(&booted.rules_store),
+        rules: Arc::clone(&booted.rules.store),
         rooms: Arc::clone(&booted.rooms_store) as _,
     }
+}
+
+#[derive(Clone)]
+pub(crate) struct RulesLanguage {
+    pub(crate) compiler: Arc<dyn dali2rust_rules_model::RuleCompiler>,
+    pub(crate) resolver: Arc<dyn dali2rust_rules_model::NameResolver>,
+}
+
+impl RulesLanguage {
+    fn of_the_names_in(store: &Arc<RegistryStore>) -> Self {
+        Self {
+            compiler: Arc::new(dali2rust_rules_lang::RulesLangV1),
+            resolver: Arc::new(http_bridges::RegistryNameResolver::new(Arc::clone(store), 0)),
+        }
+    }
+}
+
+struct RulesSlice {
+    store: Arc<dali2rust_rules_runtime::RulesStore>,
+    language: RulesLanguage,
 }
 
 struct BootedStack {
@@ -455,7 +469,7 @@ struct BootedStack {
     registry: registry_init::RegistrySlice,
     scheduling: SchedulingDeps,
     diagnostics_store: Arc<RegistryStore>,
-    rules_store: Arc<dali2rust_rules_runtime::RulesStore>,
+    rules: RulesSlice,
     rooms_store: Arc<RoomsStore>,
     diagnostics_slots: Arc<dali2rust_api::confirmation_bridge::PendingConfirmationSlots>,
     interactive: Arc<dali2rust_platform::dali::WireActivity>,
@@ -476,10 +490,9 @@ struct OtaShared {
 
 impl Default for OtaShared {
     fn default() -> Self {
-        Self {
-            state: Arc::new(dali2rust_ota_runtime::OtaState::default()),
-            hold: Arc::new(dali2rust_platform::firmware::MaintenanceHold::new()),
-        }
+        let hold = Arc::new(dali2rust_platform::firmware::MaintenanceHold::new());
+        let _http_side = small_objects_in_psram();
+        Self { state: Arc::new(dali2rust_ota_runtime::OtaState::default()), hold }
     }
 }
 
@@ -603,7 +616,7 @@ fn boot_stack(args: BootArgs) -> Box<BootedStack> {
     let interactive = Arc::new(dali2rust_platform::dali::WireActivity::new());
     let bus = spawn_bus_subscribers(args.bus_config, args.bus_id, Arc::clone(&interactive));
     let dispatch = HttpBusDispatch::for_bus(args.bus_config, args.bus_id, bus.publisher.clone());
-    let (clock_wiring, registry, persisted) = boot_clock_and_registry(&args, &bus);
+    let (wall_clock, registry, persisted) = boot_clock_and_registry(&args, &bus);
     let rules_store = Arc::new(dali2rust_rules_runtime::RulesStore::new());
     let rooms_store = open_rooms(&registry);
     let mqtt = boot_mqtt(
@@ -614,7 +627,7 @@ fn boot_stack(args: BootArgs) -> Box<BootedStack> {
     let scheduling = resolve_scheduling_deps(
         (&registry.deps.store, &rooms_store),
         &dispatch.correlation,
-        clock_wiring,
+        wall_clock,
         args.hcl_config,
         args.poller_config,
         (&ota.hold, button_updates.hold()),
@@ -626,9 +639,9 @@ fn boot_stack(args: BootArgs) -> Box<BootedStack> {
         diagnostics_slots: Arc::clone(&dispatch.slots),
         dispatch,
         diagnostics_store: Arc::clone(&registry.deps.store),
+        rules: RulesSlice { language: RulesLanguage::of_the_names_in(&registry.deps.store), store: rules_store },
         registry,
         scheduling,
-        rules_store,
         rooms_store,
         interactive,
         ws: wire_websocket(),
@@ -679,20 +692,20 @@ fn wire_mqtt(
 fn boot_clock_and_registry(
     args: &BootArgs,
     bus: &crate::runtime::bus_host::BusSubscribers,
-) -> (ClockWiring, registry_init::RegistrySlice, Arc<PersistedConfigMark>) {
+) -> (Arc<dyn WallClock>, registry_init::RegistrySlice, Arc<PersistedConfigMark>) {
     let persisted = Arc::new(args.persistence_slices.clone().map_or_else(PersistedConfigMark::default, PersistedConfigMark::over));
     let slices = watch_persisted_config(args, &bus.publisher, &persisted);
-    let clock_wiring = wire_wall_clock(args.wall_clock.clone(), &slices);
+    let wall_clock = wire_wall_clock(args.wall_clock.clone(), &slices);
     let registry = init_registry_slice(
         args.adapter_count,
         slices,
         &bus.publisher,
         args.controller_hardware_id,
-        Arc::clone(&clock_wiring.0),
+        Arc::clone(&wall_clock),
         Arc::clone(&persisted),
     );
     persisted.edits.follow(Arc::new(http_bridges::OwnWritesBridge(Arc::clone(&registry.deps.store))));
-    (clock_wiring, registry, persisted)
+    (wall_clock, registry, persisted)
 }
 
 fn watch_persisted_config(
@@ -714,7 +727,6 @@ struct SchedulingDeps {
     hcl: HclSchedulerDeps,
     poller: PollerWorkerDeps,
     wall_clock: Arc<dyn dali2rust_platform::wall_clock::WallClock>,
-    persist_timezone: dali2rust_api::http::handlers::time::TimezonePersist,
 }
 
 type MaintenanceHolds<'a> =
@@ -723,37 +735,29 @@ type MaintenanceHolds<'a> =
 fn resolve_scheduling_deps(
     (store, rooms): (&Arc<RegistryStore>, &Arc<RoomsStore>),
     correlation: &Arc<dali2rust_bus::CorrelationIdAllocator>,
-    clock_wiring: ClockWiring,
+    wall_clock: Arc<dyn WallClock>,
     hcl_config: dali2rust_hcl_runtime::HclConfig,
     poller_config: dali2rust_poller_runtime::PollerConfig,
     (hold, transfer): MaintenanceHolds<'_>,
 ) -> SchedulingDeps {
-    let (wall_clock, persist_timezone) = clock_wiring;
     let hcl = hcl_deps((store, rooms), &wall_clock, correlation, hcl_config, hold);
     let poller = poller_deps(store, correlation, (hold, transfer), poller_config);
     SchedulingDeps {
         hcl,
         poller,
         wall_clock,
-        persist_timezone,
     }
 }
-
-type ClockWiring = (
-    Arc<dyn dali2rust_platform::wall_clock::WallClock>,
-    dali2rust_api::http::handlers::time::TimezonePersist,
-);
 
 fn wire_wall_clock(
     provided: Option<Arc<dali2rust_bsp::wall_clock::SystemWallClock>>,
     persistence_slices: &Option<Arc<dyn SliceStore>>,
-) -> ClockWiring {
-    let clock: Arc<dyn dali2rust_platform::wall_clock::WallClock> = provided
-        .map(|clock| clock as Arc<dyn dali2rust_platform::wall_clock::WallClock>)
-        .unwrap_or_else(|| Arc::new(dali2rust_bsp::wall_clock::SystemWallClock::new()));
-    time_settings::hydrate_timezone(clock.as_ref(), persistence_slices.as_ref());
-    let persist = time_settings::timezone_writer(persistence_slices.clone());
-    (clock, persist)
+) -> Arc<dyn WallClock> {
+    let clock = provided.unwrap_or_else(|| Arc::new(dali2rust_bsp::wall_clock::SystemWallClock::new()));
+    if let Some(slices) = persistence_slices {
+        dali2rust_registry_runtime::hydrate_timezone(clock.as_ref(), slices.as_ref());
+    }
+    clock
 }
 
 fn hcl_deps(
@@ -825,7 +829,7 @@ struct ReadModelArgs {
     ota: OtaShared,
     button_updates: Arc<ButtonUpdates>,
     firmware_port: Option<Arc<dyn dali2rust_platform::firmware::FirmwareUpdatePort>>,
-    cluster: ClusterSeams,
+    cluster: ClusterSlice,
     relay: (BusId, dali2rust_cluster_runtime::relay::RelayComposition),
 }
 
@@ -843,10 +847,8 @@ fn redundancy_bridge(args: &ReadModelArgs) -> http_bridges::RedundancyBridge {
 fn read_model_ports(args: ReadModelArgs) -> ReadModelPorts {
     let redundancy = Arc::new(redundancy_bridge(&args));
     let uptime = dali2rust_platform::clock::Uptime::start(args.clock);
-    let cluster_lamps = cluster_lamps_bridge(&args.store, &args.cluster);
-    let cluster_info = cluster_info_bridge(&args.store, &args.cluster, Arc::clone(&cluster_lamps));
-    let cluster_inputs = cluster_inputs_bridge(&args.store, &args.cluster);
-    let cluster_relay = cluster_relay(&args.publisher, &args.cluster, args.relay);
+    let ClusterSlice { seams: cluster, info: cluster_info, lamps: cluster_lamps, inputs: cluster_inputs } = args.cluster;
+    let cluster_relay = cluster_relay(&args.publisher, &cluster, args.relay);
     ReadModelPorts {
         diagnostics: Arc::new(http_bridges::DiagnosticsBridge::new(
             uptime.clone(),
@@ -858,16 +860,16 @@ fn read_model_ports(args: ReadModelArgs) -> ReadModelPorts {
         redundancy,
         stats_causes: Arc::new(http_bridges::StatsCausesBridge::new(
             args.counters.clone(),
-            Arc::clone(&args.cluster.counters),
+            Arc::clone(&cluster.counters),
         )),
         stats: Arc::new(http_bridges::StatsBridge::new(
             uptime.clone(),
             args.publisher,
             args.slots,
-            (args.counters, Arc::clone(&args.cluster.counters)),
+            (args.counters, Arc::clone(&cluster.counters)),
             args.gauges,
         )),
-        cluster: Arc::new(http_bridges::ClusterStatusBridge::new(args.cluster.presence)),
+        cluster: Arc::new(ClusterStatusBridge::new(cluster.presence)),
         cluster_info,
         cluster_lamps,
         cluster_inputs,
@@ -882,19 +884,35 @@ fn read_model_ports(args: ReadModelArgs) -> ReadModelPorts {
     }
 }
 
-fn mqtt_cluster_ports(booted: &BootedStack, seams: &ClusterSeams) -> dali2rust_mqtt_runtime::ClusterHaPorts {
-    let store = &booted.diagnostics_store;
-    let lamps = cluster_lamps_bridge(store, seams);
-    let info = cluster_info_bridge(store, seams, Arc::clone(&lamps));
-    let commands = Arc::new(ClusterCommandGate(lamps));
-    dali2rust_mqtt_runtime::ClusterHaPorts { face: Arc::clone(&seams.presence) as _, commands, info }
+fn mqtt_cluster_ports(cluster: &ClusterSlice) -> dali2rust_mqtt_runtime::ClusterHaPorts {
+    let presence = &cluster.seams.presence;
+    let commands = Arc::new(ClusterCommandGate(Arc::clone(presence)));
+    dali2rust_mqtt_runtime::ClusterHaPorts { face: Arc::clone(presence) as _, commands, info: Arc::clone(&cluster.info) }
 }
 
-struct ClusterCommandGate(Arc<dyn dali2rust_views::http::cluster_lamps_state::ClusterLampsHttpState>);
+struct ClusterCommandGate(Arc<ClusterPresence>);
 
 impl dali2rust_mqtt_runtime::ClusterCommandGate for ClusterCommandGate {
-    fn command_refusal(&self) -> Option<&'static str> {
-        self.0.command_refusal()
+    fn command_refusal(&self, channel: ClusterChannelKind) -> Option<&'static str> {
+        command_refusal(self.0.own_status().mode, ClusterSourceClass::HomeAssistant, channel)
+    }
+}
+
+struct ClusterSlice {
+    seams: ClusterSeams,
+    info: Arc<dyn dali2rust_views::http::cluster_info_state::ClusterInfoHttpState>,
+    lamps: Arc<dyn dali2rust_views::http::cluster_lamps_state::ClusterLampsHttpState>,
+    inputs: Arc<dyn dali2rust_views::http::cluster_inputs_state::ClusterInputsHttpState>,
+}
+
+impl ClusterSlice {
+    fn open(composition: &ClusterComposition, store: &Arc<RegistryStore>) -> Self {
+        let seams = ClusterSeams::new(composition);
+        let _http_side = small_objects_in_psram();
+        let lamps = cluster_lamps_bridge(store, &seams);
+        let info = cluster_info_bridge(store, &seams, Arc::clone(&lamps));
+        let inputs = cluster_inputs_bridge(store, &seams);
+        Self { seams, info, lamps, inputs }
     }
 }
 
@@ -903,7 +921,7 @@ fn cluster_info_bridge(
     seams: &ClusterSeams,
     lamps: Arc<dyn dali2rust_views::http::cluster_lamps_state::ClusterLampsHttpState>,
 ) -> Arc<dyn dali2rust_views::http::cluster_info_state::ClusterInfoHttpState> {
-    let registry = http_bridges::ClusterRegistryPorts {
+    let registry = ClusterRegistryPorts {
         settings: Arc::clone(store) as _,
         records: Arc::clone(store) as _,
         parts: Arc::clone(store) as _,
@@ -911,7 +929,7 @@ fn cluster_info_bridge(
         groups: Arc::clone(store) as _,
     };
     let (info, presence) = (Arc::clone(&seams.info) as _, Arc::clone(&seams.presence) as _);
-    Arc::new(http_bridges::ClusterInfoBridge::new(registry, (info, lamps), (presence, Arc::clone(&seams.switches) as _)))
+    Arc::new(ClusterInfoBridge::new(registry, (info, lamps), (presence, Arc::clone(&seams.switches) as _)))
 }
 
 fn cluster_relay(
@@ -933,21 +951,21 @@ fn cluster_lamps_bridge(
     store: &Arc<RegistryStore>,
     seams: &ClusterSeams,
 ) -> Arc<dyn dali2rust_views::http::cluster_lamps_state::ClusterLampsHttpState> {
-    let own = http_bridges::OwnLampPorts {
+    let own = OwnLampPorts {
         settings: Arc::clone(store) as _,
         lamps: Arc::clone(store) as _,
         virtual_lamps: Arc::clone(store) as _,
         parts: Arc::clone(store) as _,
     };
     let (cache, info, presence) = (Arc::clone(&seams.lamps) as _, Arc::clone(&seams.info) as _, Arc::clone(&seams.presence) as _);
-    Arc::new(http_bridges::ClusterLampsBridge::new(own, (cache, info), presence))
+    Arc::new(ClusterLampsBridge::new(own, (cache, info), presence))
 }
 
 fn cluster_inputs_bridge(
     store: &Arc<RegistryStore>,
     seams: &ClusterSeams,
 ) -> Arc<dyn dali2rust_views::http::cluster_inputs_state::ClusterInputsHttpState> {
-    Arc::new(http_bridges::ClusterInputsBridge {
+    Arc::new(ClusterInputsBridge {
         settings: Arc::clone(store) as _,
         home_assistant: Arc::clone(store) as _,
         registry: Arc::clone(store) as _,
@@ -1034,13 +1052,13 @@ mod tests {
             gauges: http_bridges::PlatformGauges::default(),
             redundancy_settings: Arc::clone(&store)
                 as Arc<dyn dali2rust_domain::registry::RedundancySettingsReadPort>,
-            dali_settings: store as Arc<dyn dali2rust_domain::registry::DaliSettingsReadPort>,
+            dali_settings: Arc::clone(&store) as Arc<dyn dali2rust_domain::registry::DaliSettingsReadPort>,
             transitions: Arc::default(),
             persisted: Arc::default(),
             button_updates: Arc::new(ButtonUpdates::open(None)),
             ota: OtaShared::default(),
             firmware_port: None,
-            cluster: ClusterSeams::new(&ClusterComposition::default()),
+            cluster: ClusterSlice::open(&ClusterComposition::default(), &store),
             relay: (BusId::default(), dali2rust_cluster_runtime::relay::RelayComposition::default()),
         });
 

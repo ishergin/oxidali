@@ -11,13 +11,13 @@ use crate::DaliWorld;
 
 const FOLLOWS_WITHIN: Duration = Duration::from_secs(20);
 
-// CLU-433 CLU-434 CLU-435 CLU-436 CLU-437 CLU-438
+// CLU-433 CLU-434 CLU-435 CLU-436 CLU-437 CLU-438 CLU-447
 #[given(regex = r#"^a neighbour board "([0-9a-f:]{17})" at "([0-9.]+)" with a lit button at address (\d+) runs on the cluster hub$"#)]
 async fn a_neighbour_with_a_button(world: &mut DaliWorld, mac: String, address: String, button: u8) {
     start_the_neighbour(world, (&mac, &address), ButtonRig::with_a_lit_button_at(button));
 }
 
-// CLU-433 CLU-434 CLU-435 CLU-436 CLU-437 CLU-438
+// CLU-433 CLU-434 CLU-435 CLU-436 CLU-437 CLU-438 CLU-447
 #[when("this controller and the neighbour are nodes 0 and 1 of one cluster")]
 async fn one_cluster(world: &mut DaliWorld) {
     join_one_cluster(world);
@@ -30,7 +30,7 @@ async fn person_holds_there(world: &mut DaliWorld, key: u8, address: u8, duratio
     hold_a_key(|| neighbour.line(), (key, address), duration);
 }
 
-// CLU-433 CLU-434 CLU-435 CLU-437 CLU-438
+// CLU-433 CLU-434 CLU-435 CLU-437 CLU-438 CLU-447
 #[then(regex = r#"^the lit indicators of button (\d+) of the neighbour are eventually "([^"]*)"$"#)]
 async fn lit_there(world: &mut DaliWorld, address: u8, expected: String) {
     let (neighbour, expected) = (&world.others[NEIGHBOUR], numbers(&expected));

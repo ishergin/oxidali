@@ -85,8 +85,6 @@ button { cursor: pointer; }
 :focus-visible { outline: 2px solid var(--info); outline-offset: 1px; }
 .page { max-width: 1132px; margin: 0 auto; padding: 22px 24px 60px; }
 .rooms fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
-.crumbs { font-size: 12px; color: var(--text-faint); margin-bottom: 10px; }
-.crumbs a { color: var(--text-muted); text-decoration: none; }
 .head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 14px; }
 .head h1 { font-size: 20px; font-weight: 650; letter-spacing: -.01em; margin: 0; }
 .spacer { flex: 1; }
@@ -97,9 +95,11 @@ button { cursor: pointer; }
 .btn.primary { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 40%, transparent); color: var(--accent-strong); }
 .btn.ghost { background: transparent; border-color: var(--border); color: var(--text-muted); }
 .btn.sm { padding: 4px 9px; font-size: 11px; }
-.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
-.card > header { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 9px 14px; min-height: 44px; border-bottom: 1px solid var(--border); }
-.card h3 { margin: 0; font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--text-faint); }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden;
+  margin-bottom: 14px; }
+.card > header { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px;
+  padding: 9px 14px; background: var(--raised); border-bottom: 1px solid var(--border); }
+.card > header :is(h2, h3) { margin: 0 auto 0 0; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--text-muted); font-weight: 600; }
 .stack { display: grid; gap: 14px; }
 .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .lamp { display: inline-flex; align-items: center; gap: 7px; } .lamp.on::before, .lamp.off::before { content: ""; box-sizing: border-box; flex: none; width: 8px; height: 8px; border-radius: 50%; border: 1px solid var(--text-faint); }
@@ -108,13 +108,26 @@ button { cursor: pointer; }
 .hint a, .foot a, .v > a:not([class]), .roomstrip a:not([class]), .rt a.away { color: inherit; text-decoration: underline; }
 .attr { display: grid; grid-template-columns: minmax(84px, 1fr) minmax(0, auto); column-gap: 14px; align-items: center; padding: 9px 14px; border-bottom: 1px solid var(--border); min-height: 42px; }
 .attr:last-child { border-bottom: none; }
-.attr .k { color: var(--text-muted); font-size: 13px; } .rowhint { display: block; font-size: 11px; color: var(--text-muted); }
+.attr .k { color: var(--text-muted); font-size: 13px; } 
+.rowhint { display: block; font-size: 11px; font-weight: 400; color: var(--text-muted); }
+
 .attr .v { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; font-size: 13px; }
-.selchip { font: 11px var(--font); padding: 3px 9px; border-radius: 999px; border: 1px solid var(--border); background: var(--raised); color: var(--text-muted); }
-.selchip:hover { color: var(--text); }
-.selchip[aria-pressed="true"] { background: var(--info-soft); border-color: color-mix(in srgb, var(--info) 40%, transparent); color: var(--info); }
-.num { padding: 5px 8px; background: var(--raised); border: 1px solid var(--border-strong); border-radius: var(--radius-sm); font: 12px var(--mono); max-width: 100%; }
-.num { width: 54px; text-align: right; } .num.time { width: 66px; text-align: center; } .num.name { width: 230px; text-align: left; font-family: var(--font); }
+.selchip { font: 11px var(--font); padding: 3px 9px; border-radius: 999px; border: 1px solid var(--border);
+  background: var(--raised); color: var(--text-muted); cursor: pointer; }
+.selchip.on { background: var(--info-soft); border-color: color-mix(in srgb, var(--info) 40%, transparent); color: var(--info); }
+.selchip:disabled { cursor: default; }
+.selchip:disabled:not(.on) { opacity: .45; }
+.picks { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+input.num, input.txt { box-sizing: border-box; max-width: 100%; padding: 5px 8px; background: var(--raised); color: var(--text);
+  border: 1px solid var(--border-strong); border-radius: var(--radius-sm); font: 12px/16px var(--mono); }
+input.num { width: 64px; text-align: right; }
+input.num.time { width: 84px; text-align: center; }
+input.txt { width: 200px; font-family: var(--font); }
+input.txt.code { font-family: var(--mono); }
+input.num::placeholder, input.txt::placeholder { color: var(--text-faint); }
+input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: color-mix(in srgb, var(--err) 55%, transparent); background: var(--err-soft); }
+.num.dirty, .txt.dirty { border-color: var(--dirty); background: var(--dirty-soft); }
+
 .unit { font: 11px var(--mono); color: var(--text-muted); white-space: nowrap; }
 input[type="range"] { width: 100%; height: 16px; margin: 0; background: none; appearance: none; -webkit-appearance: none; }
 input[type="range"]::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: linear-gradient(90deg, var(--accent) var(--p, 50%), var(--raised) var(--p, 50%)); }
@@ -124,7 +137,10 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 16p
 .tg button { width: 24px; height: 24px; border: 0; background: none; padding: 0; color: var(--text-muted); font-size: 14px; line-height: 1; } .tg button:hover { color: var(--text); }
 .foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--border); font-size: 11.5px; color: var(--text-muted); } .attr + .foot { border-top: 0; }
 .lost { color: var(--warn); }
-.empty { padding: 26px 18px; font-size: 13px; color: var(--text-muted); text-align: center; } .empty b { display: block; margin-bottom: 4px; font-size: 14px; font-weight: 600; color: var(--text); } .empty .btn { margin-top: 12px; }
+.empty { padding: 32px; text-align: center; color: var(--text-faint); font-size: 13px; }
+.empty strong { display: block; margin-bottom: 4px; font-size: 14px; font-weight: 600; color: var(--text); }
+.empty .btn { margin-top: 12px; }
+
 .g { display: inline-flex; gap: 3px; justify-content: center; color: var(--text-muted); vertical-align: middle; }
 .g i { width: 7px; height: 7px; border-radius: 50%; background: currentColor; } .g i.long { width: 19px; border-radius: 4px; }
 .ptabs { display: flex; gap: 2px; margin: 16px 0 0; }
@@ -134,23 +150,26 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 16p
 .ptabline { height: 1px; background: var(--border); margin-bottom: 14px; }
 .state-label { display: flex; align-items: center; gap: 10px; margin: 30px 0 12px; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--text-faint); }
 .state-label .ln { flex: 1; height: 1px; background: var(--border); }
-.rtw { overflow-x: auto; }
-.rt { border-collapse: collapse; width: 100%; table-layout: fixed; }
-.rt th { text-align: left; font-weight: 400; }
-.rt thead th { padding: 9px 14px; background: var(--raised); border-bottom: 1px solid var(--border); font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .07em; color: var(--text-muted); }
-.rt tbody th, .rt td { padding: 5px 14px; height: 40px; border-bottom: 1px solid var(--border-soft); font-size: 13px; vertical-align: middle; }
-.rt tbody:last-child tr:last-child > * { border-bottom: 0; }
+.table-wrap { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+  overflow: auto; scrollbar-color: var(--border-strong) transparent; scrollbar-width: thin; }
+.table-wrap table { border-collapse: collapse; width: 100%; }
+.table-wrap thead th { text-align: left; padding: 9px 12px; background: var(--raised); border-bottom: 1px solid var(--border);
+  font-size: 11px; text-transform: uppercase; letter-spacing: .07em; color: var(--text-muted); font-weight: 600; white-space: nowrap; }
+.table-wrap tbody td { padding: 8px 12px; border-bottom: 1px solid var(--border-soft); vertical-align: middle; white-space: nowrap; font-size: 13px; }
+.table-wrap tbody:last-child tr:last-child > * { border-bottom: 0; }
+.table-wrap tbody tr:hover td { background: var(--hover); }
+.rt { table-layout: fixed; }
+.rt tbody th { text-align: left; font-weight: 400; }
+.rt tbody th, .rt tbody td { padding: 5px 14px; height: 40px; border-bottom: 1px solid var(--border-soft); font-size: 13px; white-space: normal; vertical-align: middle; }
 .rt .away { font-size: 11px; color: var(--text-muted); }
-.now { display: inline-block; margin-left: 6px; padding: 0 7px; border-radius: 999px; font: 11px/1.6 var(--font); letter-spacing: 0; text-transform: none; color: var(--info); background: var(--info-soft); }
-.roomlvl { display: grid; grid-template-columns: minmax(40px, 1fr) 54px 46px; gap: 8px; align-items: center; }
+.now { margin-left: 6px; letter-spacing: 0; text-transform: none; }
+.roomlvl { display: grid; grid-template-columns: minmax(40px, 1fr) 64px 46px; gap: 8px; align-items: center; }
 .hcl { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; font-size: 13px; } .hcl b { font-weight: 600; } .hcl .how { font-size: 11px; color: var(--text-muted); }
 .off0 { padding: 4px 0; border: 0; background: none; font-size: 12.5px; color: var(--text-muted); } .off0:hover { color: var(--text); text-decoration: underline; }
-.num.draft { border-color: color-mix(in srgb, var(--warn) 55%, transparent); }
 .roomstrip { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-bottom: 14px; padding: 9px 14px; border-radius: var(--radius-sm); font-size: 12.5px; color: var(--text-muted); background: var(--surface); border: 1px solid var(--border-strong); }
 .roomstrip b { font-weight: 600; color: var(--text); }
-.roomstrip.err { background: var(--err-soft); border-color: color-mix(in srgb, var(--err) 35%, transparent); } .roomstrip.err b { color: var(--err); }
-.roomstrip.info { background: var(--info-soft); border-color: color-mix(in srgb, var(--info) 30%, transparent); } .roomstrip.info b { color: var(--info); }
-.num[aria-invalid="true"] { border-color: var(--err); background: var(--err-soft); }
+
+
 .cols { display: grid; gap: 14px; align-items: start; } .cols.nightly { grid-template: auto 1fr / minmax(0, 1fr) 308px; } .cols.nightly > .card { grid-column: 2; } .cols.nightly > .lights { grid-area: 1 / 1 / span 2 / auto; }
 .rr > * { background: var(--raised); } .rt .rr th { font-weight: 600; } .rt .rr th a { color: var(--text); text-decoration: none; } .rt .rr th a:hover { text-decoration: underline; }
 .rr .away { font-weight: 400; } .rt .away.lost { color: var(--warn); } .rr .now { margin-left: 0; } .rr .edit { display: flex; align-items: center; justify-content: flex-end; }
@@ -161,24 +180,45 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 16p
 .nowbox { display: grid; gap: 3px; padding: 12px 14px 13px; border-bottom: 1px solid var(--border); font-size: 12px; color: var(--text-muted); } .nowbox:last-child { border-bottom: 0; }
 .nowbox b { font-size: 14px; font-weight: 600; color: var(--text); } .nowbox .btn { justify-self: start; margin-top: 7px; }
 .nset { display: grid; gap: 7px; padding: 11px 14px; border-bottom: 1px solid var(--border-soft); font-size: 13px; } .nset:last-child { border-bottom: 0; }
-.nset .ln1 { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; } .pz { display: flex; align-items: center; gap: 6px; } .nset .rowhint { font-size: 11.5px; } .nset .num { width: 42px; } .nset .num.time { width: 62px; }
-.nset label { display: flex; gap: 9px; align-items: flex-start; } .nset input[type="checkbox"] { flex: none; margin-top: 3px; accent-color: var(--info); }
+.nset .ln1 { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; } .pz { display: flex; align-items: center; gap: 6px; } 
+.switch { position: relative; display: inline-block; box-sizing: content-box; width: 32px; height: 18px; padding: 0; border-radius: 999px;
+  background: var(--raised); border: 1px solid var(--border-strong); vertical-align: middle; cursor: pointer; flex-shrink: 0; }
+.switch .knob { position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%;
+  background: var(--text-faint); transition: left .15s; }
+.switch.on { background: var(--info-soft); border-color: color-mix(in srgb, var(--info) 50%, transparent); }
+.switch.on .knob { left: 16px; background: var(--info); }
+.switch:disabled { opacity: .5; cursor: default; }
+.switchline { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text-muted); cursor: pointer; }
+
 .tri { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; }
 @media (max-width: 1160px) { .cols.nightly { grid-template: none / minmax(0, 1fr); } .cols.nightly > .card, .cols.nightly > .lights { grid-area: auto; } }
 @media (max-width: 640px) { .page { padding-left: 12px; padding-right: 12px; } .rt, .rt tbody { display: block; } .rt thead, .rt colgroup, .rt td:empty { display: none; }
-  .rt tr { display: grid; grid-template-columns: 1fr 1fr; border-bottom: 1px solid var(--border-soft); } .rt tbody th, .rt td { height: auto; padding: 6px 12px; border-bottom: 0; }
+  .rt tr { display: grid; grid-template-columns: 1fr 1fr; border-bottom: 1px solid var(--border-soft); } 
   .rt tbody th, .rt td[colspan] { grid-column: 1 / -1; } .rt tbody th { padding-bottom: 0; } .rt .in { padding-left: 12px; } .rt td[data-c]::before { content: attr(data-c); display: block; font-size: 11px; color: var(--text-faint); }
-  .rt .rr { display: flex; align-items: center; background: var(--raised); } .rt .rr th { flex: 1; padding-bottom: 6px; } .rr .edit { gap: 10px; } .rr .now::before { content: attr(data-c) ", "; } .roomlvl { grid-template-columns: 54px 1fr; } .roomlvl input[type="range"] { grid-column: 1 / -1; } }
+  .rt .rr { display: flex; align-items: center; background: var(--raised); } .rt .rr th { flex: 1; padding-bottom: 6px; } .rr .edit { gap: 10px; } .rr .now::before { content: attr(data-c) ", "; } .roomlvl { grid-template-columns: 64px 1fr; } .roomlvl input[type="range"] { grid-column: 1 / -1; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+.errbar { margin: 0 0 14px; padding: 9px 12px; border-radius: var(--radius-sm); background: var(--err-soft);
+  border: 1px solid color-mix(in srgb, var(--err) 45%, transparent); font-size: 12px; line-height: 1.5; color: var(--err); max-width: 78ch; }
+.hintbox:has(> .btn), .warnbar:has(> .btn), .errbar:has(> .btn) { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.hintbox > div:first-child, .warnbar > div:first-child, .errbar > div:first-child { flex: 1 1 240px; min-width: 0; }
+.hintbox a, .warnbar a, .errbar a, .fielderr a { color: inherit; text-decoration: underline; }
+.fielderr { display: block; order: 1; flex-basis: 100%; grid-column: 1 / -1; font-family: var(--font); font-size: 10.5px; color: var(--err); }
+.cols > .card { margin-bottom: 0; }
+.chip { display: inline-flex; align-items: center; gap: 6px; padding: 2px 9px; border-radius: 999px;
+  font-size: 11px; font-weight: 500; border: 1px solid transparent; white-space: nowrap; }
+.chip .dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex-shrink: 0; }
+.chip.info, .chip.run { color: var(--info); background: var(--info-soft); }
+.rt thead th { white-space: normal; }
+.table-wrap + .hint { margin-top: 14px; }
 </style>
 </head>
 <body>
 <div class="page rooms">
-<div class="head"><h1>Rooms</h1><span class="spacer"></span><button class="btn">Add room</button><button class="btn ghost" disabled>Cancel</button><button class="btn primary" disabled>Save</button></div>
+<div class="head"><h1>Rooms</h1><span class="spacer"></span><button class="btn">Add room</button><button class="btn ghost" disabled>Discard</button><button class="btn primary" disabled>Save</button></div>
 <div class="ptabs"><a class="ptab" href="#rooms" aria-current="page">Rooms</a><a class="ptab" href="#masters">Master switches</a></div>
 <div class="ptabline"></div>
 <div class="cols nightly"><section class="card"><div class="nowbox"><b>Usual light</b><span>The night waits for the last lamp to go off after 21:30. Lit: зал, 2 lights.</span><button class="btn sm">Begin the night now</button></div></section>
-<div class="lights"><div class="card rtw"><table class="rt"><colgroup><col style="width:32%"><col style="width:34%"><col style="width:34%"></colgroup><thead><tr><th scope="col">Light</th><th scope="col">Usual <span class="now">now</span></th><th scope="col">Night</th></tr></thead>
+<div class="lights"><div class="table-wrap"><table class="rt"><colgroup><col style="width:32%"><col style="width:34%"><col style="width:34%"></colgroup><thead><tr><th scope="col">Light</th><th scope="col">Usual <span class="now"><span class="chip info"><span class="dot"></span>now</span></span></th><th scope="col">Night</th></tr></thead>
 <tbody><tr class="rr"><th scope="rowgroup"><a href="#room">зал</a></th><td></td><td><span class="edit"><span class="spacer"></span><a class="btn sm" href="#room" aria-label="Edit зал">Edit</a></span></td></tr>
 <tr><th scope="row" class="in"><span class="lamp on">люстра<span class="vh">, on</span></span></th><td data-c="Usual"><span class="roomlvl"><input type="range" min="0" max="254" value="200" style="--p:78.7%" aria-label="зал, люстра, usual"><input class="num" type="number" min="0" max="254" value="200" aria-label="зал, люстра, usual, 0 to 254"><span class="unit">23 %</span></span></td><td data-c="Night"><button class="off0" aria-label="зал, люстра, night: stays off, change">stays off</button></td></tr>
 <tr><th scope="row" class="in"><span class="lamp on">торшер<span class="vh">, on</span></span></th><td data-c="Usual"><span class="hcl"><b>by HCL</b> <span>10 % now</span></span></td><td data-c="Night"><span class="roomlvl"><input type="range" min="0" max="254" value="96" style="--p:37.8%" aria-label="зал, торшер, night"><input class="num" type="number" min="0" max="254" value="96" aria-label="зал, торшер, night, 0 to 254"><span class="unit">1.3 %</span></span></td></tr>
@@ -211,7 +251,7 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 16p
 <div class="nset"><span class="rowhint">At the latest</span><span class="ln1"><input class="num time" value="01:00" aria-label="Night begins at the latest"><span class="pz">if no key was pressed for <input class="num" value="60" aria-label="Minutes without a key"> min</span></span></div>
 <div class="nset"><span class="rowhint">Until</span><span class="ln1"><input class="num time" value="07:00" aria-label="Night ends, Monday to Friday"> Mon to Fri</span><span class="ln1"><input class="num time" value="09:00" aria-label="Night ends, Saturday and Sunday"> Sat, Sun</span><span>Or at once: Key <a href="#keys" style="color:inherit">спальня, у кровати, K1, twice</a>, Home Assistant, a rule, this page</span><span class="rowhint">A room whose night begins by itself can have its own hours: Edit, «Night here».</span></div>
 <div class="nset"><span class="rowhint">At once</span><span>Key <a href="#keys" style="color:inherit">спальня, у кровати, K2, hold</a>, Home Assistant, a rule, this page</span></div>
-<div class="nset"><span class="rowhint">Does not hold up the night</span><span>Nightlights, lamps in no room, lamps that do not answer</span><label><input type="checkbox"><span>Ask lamps of unknown state once, just before the night<span class="rowhint">After a restart only. Without it such a lamp counts as dark.</span></span></label></div>
+<div class="nset"><span class="rowhint">Does not hold up the night</span><span>Nightlights, lamps in no room, lamps that do not answer</span><label class="switchline"><button class="switch" role="switch" aria-checked="false" aria-label="Ask lamps of unknown state once, just before the night"><span class="knob"></span></button> Ask lamps of unknown state once, just before the night</label><span class="rowhint">After a restart only. Without it such a lamp counts as dark.</span></div>
 </section></div>
 
   <div class="state-label"><span>What the night panel says</span><span class="ln"></span></div>
@@ -233,11 +273,11 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 16p
 
   <div class="state-label"><span>Rooms in different columns</span><span class="ln"></span></div>
   <!-- The head has no «now» then: it would be wrong for somebody. -->
-<div class="card rtw"><table class="rt"><colgroup><col style="width:32%"><col style="width:34%"><col style="width:34%"></colgroup><thead><tr><th scope="col">Light</th><th scope="col">Usual</th><th scope="col">Night</th></tr></thead>
-<tbody><tr class="rr"><th scope="rowgroup"><a href="#room">зал</a></th><td><span class="now" data-c="usual">now</span></td><td><span class="edit"><span class="spacer"></span><a class="btn sm" href="#room" aria-label="Edit зал">Edit</a></span></td></tr>
+<div class="table-wrap"><table class="rt"><colgroup><col style="width:32%"><col style="width:34%"><col style="width:34%"></colgroup><thead><tr><th scope="col">Light</th><th scope="col">Usual</th><th scope="col">Night</th></tr></thead>
+<tbody><tr class="rr"><th scope="rowgroup"><a href="#room">зал</a></th><td><span class="now" data-c="usual"><span class="chip info"><span class="dot"></span>now</span></span></td><td><span class="edit"><span class="spacer"></span><a class="btn sm" href="#room" aria-label="Edit зал">Edit</a></span></td></tr>
 <tr><th scope="row" class="in"><span class="lamp on">торшер<span class="vh">, on</span></span></th><td data-c="Usual"><span class="roomlvl"><input type="range" min="0" max="254" value="170" style="--p:66.9%" aria-label="зал, торшер, usual"><input class="num" type="number" min="0" max="254" value="170" aria-label="зал, торшер, usual, 0 to 254"><span class="unit">10 %</span></span></td><td data-c="Night"><span class="roomlvl"><input type="range" min="0" max="254" value="96" style="--p:37.8%" aria-label="зал, торшер, night"><input class="num" type="number" min="0" max="254" value="96" aria-label="зал, торшер, night, 0 to 254"><span class="unit">1.3 %</span></span></td></tr>
 </tbody>
-<tbody><tr class="rr"><th scope="rowgroup"><a href="#room">коридор</a> <span class="away">night with спальня</span></th><td></td><td><span class="edit"><span class="now" data-c="night">now</span><span class="spacer"></span><a class="btn sm" href="#room" aria-label="Edit коридор">Edit</a></span></td></tr>
+<tbody><tr class="rr"><th scope="rowgroup"><a href="#room">коридор</a> <span class="away">night with спальня</span></th><td></td><td><span class="edit"><span class="now" data-c="night"><span class="chip info"><span class="dot"></span>now</span></span><span class="spacer"></span><a class="btn sm" href="#room" aria-label="Edit коридор">Edit</a></span></td></tr>
 <tr><th scope="row" class="in"><span class="lamp off">коридор<span class="vh">, off</span></span> <span class="badge">group 4</span></th><td data-c="Usual"><span class="roomlvl"><input type="range" min="0" max="254" value="200" style="--p:78.7%" aria-label="коридор, коридор, usual"><input class="num" type="number" min="0" max="254" value="200" aria-label="коридор, коридор, usual, 0 to 254"><span class="unit">23 %</span></span></td><td data-c="Night"><button class="off0" aria-label="коридор, коридор, night: stays off, change">stays off</button></td></tr>
 <tr><th scope="row" class="in"><span class="lamp on">подсветка пола<span class="vh">, on</span></span></th><td data-c="Usual"><button class="off0" aria-label="коридор, подсветка пола, usual: stays off, change">stays off</button></td><td data-c="Night"><span class="roomlvl"><input type="range" min="0" max="254" value="80" style="--p:31.5%" aria-label="коридор, подсветка пола, night"><input class="num" type="number" min="0" max="254" value="80" aria-label="коридор, подсветка пола, night, 0 to 254"><span class="unit">0.9 %</span></span></td></tr>
 </tbody>
@@ -245,30 +285,30 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 16p
 
   <div class="state-label"><span>No rooms yet</span><span class="ln"></span></div>
   <!-- The night has nothing to choose between yet, so its panel is not shown. -->
-<div class="head"><h1>Rooms</h1><span class="spacer"></span><button class="btn">Add room</button><button class="btn ghost" disabled>Cancel</button><button class="btn primary" disabled>Save</button></div>
-<div class="card"><div class="empty"><b>No rooms yet</b>A room keeps two brightnesses for each of its lights: the usual one and the one for the night.<br>It starts with its name; the lights and the keys are added on its page.<br><button class="btn primary">Add room</button></div></div>
+<div class="head"><h1>Rooms</h1><span class="spacer"></span><button class="btn">Add room</button><button class="btn ghost" disabled>Discard</button><button class="btn primary" disabled>Save</button></div>
+<div class="empty"><strong>No rooms yet</strong>A room keeps two brightnesses for each of its lights: the usual one and the one for the night.<br>It starts with its name; the lights and the keys are added on its page.<br><button class="btn primary">Add room</button></div>
 
   <div class="state-label"><span>Adding a room</span><span class="ln"></span></div>
   <!-- The name is all it takes. «Add» makes the room and opens its page. The limits are
        said where they are met, with what to do about it. -->
-<div class="roomstrip"><b>New room</b><input class="num name" value="балкон" aria-label="Name of the room"><span class="spacer"></span><button class="btn sm ghost">Cancel</button><button class="btn sm primary">Add</button></div>
-<div class="roomstrip"><b>New room</b><input class="num name" value="Кухня" aria-label="Name of the room" aria-invalid="true"><span class="lost">there is a room with this name</span><span class="spacer"></span><button class="btn sm ghost">Cancel</button><button class="btn sm primary" disabled>Add</button></div>
-<div class="roomstrip err" role="alert"><b>32 rooms is all the controller keeps</b><span>Delete one, or put the lights into a room there is.</span></div>
+<div class="roomstrip"><b>New room</b><input class="txt" value="балкон" aria-label="Name of the room"><span class="spacer"></span><button class="btn sm ghost">Cancel</button><button class="btn sm primary">Add</button></div>
+<div class="roomstrip"><b>New room</b><input class="txt" value="Кухня" aria-label="Name of the room" aria-invalid="true"><span class="fielderr">there is a room with this name</span><span class="spacer"></span><button class="btn sm ghost">Cancel</button><button class="btn sm primary" disabled>Add</button></div>
+<div class="errbar" role="alert"><b>32 rooms is all the controller keeps.</b> Delete one, or put the lights into a room there is.</div>
 
   <div class="state-label"><span>Saved in part</span><span class="ln"></span></div>
   <!-- The table is written room by room. A room that did not get through keeps its
        draft and says why; Save sends only what is left. The button by its name
        drops the draft of that room alone. -->
-<div class="head"><h1>Rooms</h1><span class="spacer"></span><span class="lost">Not saved</span><button class="btn">Add room</button><button class="btn ghost">Cancel</button><button class="btn primary">Save</button></div>
-<div class="roomstrip err" role="alert"><b>1 of 2 rooms not saved</b><span>кухня: the controller could not write it to flash. The table it had before is in force. <button class="btn sm ghost">Show what the controller holds</button></span><span class="spacer"></span><button class="btn sm">Save again</button></div>
-<div class="card rtw"><table class="rt"><colgroup><col style="width:32%"><col style="width:34%"><col style="width:34%"></colgroup><thead><tr><th scope="col">Light</th><th scope="col">Usual <span class="now">now</span></th><th scope="col">Night</th></tr></thead>
+<div class="head"><h1>Rooms</h1><span class="spacer"></span><span class="lost">Not saved</span><button class="btn">Add room</button><button class="btn ghost">Discard</button><button class="btn primary">Save</button></div>
+<div class="errbar" role="alert"><div><b>1 of 2 rooms not saved.</b> кухня: the controller could not write it to flash. The table it had before is in force. <button class="btn sm ghost">Show what the controller holds</button></div><button class="btn sm">Save again</button></div>
+<div class="table-wrap"><table class="rt"><colgroup><col style="width:32%"><col style="width:34%"><col style="width:34%"></colgroup><thead><tr><th scope="col">Light</th><th scope="col">Usual <span class="now"><span class="chip info"><span class="dot"></span>now</span></span></th><th scope="col">Night</th></tr></thead>
 <tbody><tr class="rr"><th scope="rowgroup"><a href="#room">зал</a></th><td></td><td><span class="edit"><span class="spacer"></span><a class="btn sm" href="#room" aria-label="Edit зал">Edit</a></span></td></tr>
 <tr><th scope="row" class="in"><span class="lamp on">люстра<span class="vh">, on</span></span></th><td data-c="Usual"><span class="roomlvl"><input type="range" min="0" max="254" value="210" style="--p:82.7%" aria-label="зал, люстра, usual"><input class="num" type="number" min="0" max="254" value="210" aria-label="зал, люстра, usual, 0 to 254"><span class="unit">30 %</span></span></td><td data-c="Night"><button class="off0" aria-label="зал, люстра, night: stays off, change">stays off</button></td></tr>
 <tr><th scope="row" class="in"><span class="lamp on">торшер<span class="vh">, on</span></span></th><td data-c="Usual"><span class="roomlvl"><input type="range" min="0" max="254" value="170" style="--p:66.9%" aria-label="зал, торшер, usual"><input class="num" type="number" min="0" max="254" value="170" aria-label="зал, торшер, usual, 0 to 254"><span class="unit">10 %</span></span></td><td data-c="Night"><span class="roomlvl"><input type="range" min="0" max="254" value="96" style="--p:37.8%" aria-label="зал, торшер, night"><input class="num" type="number" min="0" max="254" value="96" aria-label="зал, торшер, night, 0 to 254"><span class="unit">1.3 %</span></span></td></tr>
 </tbody>
 <tbody><tr class="rr"><th scope="rowgroup"><a href="#room">кухня</a> <span class="away lost">not saved</span></th><td></td><td><span class="edit"><span class="spacer"></span><a class="btn sm" href="#room" aria-label="Edit кухня">Edit</a></span></td></tr>
 <tr><th scope="row" class="in"><span class="lamp off">кухня<span class="vh">, off</span></span> <span class="badge">group 3</span></th><td data-c="Usual"><span class="roomlvl"><input type="range" min="0" max="254" value="230" style="--p:90.6%" aria-label="кухня, кухня, usual"><input class="num" type="number" min="0" max="254" value="230" aria-label="кухня, кухня, usual, 0 to 254"><span class="unit">52 %</span></span></td><td data-c="Night"><button class="off0" aria-label="кухня, кухня, night: stays off, change">stays off</button></td></tr>
-<tr><th scope="row" class="in"><span class="lamp off">стол<span class="vh">, off</span></span></th><td data-c="Usual"><span class="roomlvl"><input type="range" min="0" max="254" value="180" style="--p:70.9%" aria-label="кухня, стол, usual"><input class="num draft" type="number" min="0" max="254" value="180" aria-label="кухня, стол, usual, 0 to 254"><span class="unit">13 %</span></span></td><td data-c="Night"><span class="roomlvl"><input type="range" min="0" max="254" value="110" style="--p:43.3%" aria-label="кухня, стол, night"><input class="num draft" type="number" min="0" max="254" value="110" aria-label="кухня, стол, night, 0 to 254"><span class="unit">2 %</span></span></td></tr>
+<tr><th scope="row" class="in"><span class="lamp off">стол<span class="vh">, off</span></span></th><td data-c="Usual"><span class="roomlvl"><input type="range" min="0" max="254" value="180" style="--p:70.9%" aria-label="кухня, стол, usual"><input class="num dirty" type="number" min="0" max="254" value="180" aria-label="кухня, стол, usual, 0 to 254"><span class="unit">13 %</span></span></td><td data-c="Night"><span class="roomlvl"><input type="range" min="0" max="254" value="110" style="--p:43.3%" aria-label="кухня, стол, night"><input class="num dirty" type="number" min="0" max="254" value="110" aria-label="кухня, стол, night, 0 to 254"><span class="unit">2 %</span></span></td></tr>
 </tbody>
 </table></div>
 
@@ -284,7 +324,7 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 16p
 <div class="roomstrip"><b>2 buttons hold older levels</b><span>зал, у двери and кухня. This matters only while no controller answers.</span><span class="spacer"></span><button class="btn sm">Write to the buttons</button></div>
 <div class="roomstrip"><b>2 buttons hold older levels</b><span>зал, у двери and кухня. This matters only while no controller answers.<span class="rowhint lost">кухня, K2, press: the button did not confirm it</span></span><span class="spacer"></span><button class="btn sm" disabled>Key 2 of 5…</button></div>
 <div class="roomstrip"><b>1 button still switches what was deleted</b><span>вход. Only while no controller answers, or always if the button works by itself.</span><span class="spacer"></span><button class="btn sm">Clear the button</button></div>
-<div class="card rtw"><table class="rt"><colgroup><col style="width:32%"><col style="width:34%"><col style="width:34%"></colgroup><thead><tr><th scope="col">Light</th><th scope="col">Usual <span class="now">now</span></th><th scope="col">Night</th></tr></thead>
+<div class="table-wrap"><table class="rt"><colgroup><col style="width:32%"><col style="width:34%"><col style="width:34%"></colgroup><thead><tr><th scope="col">Light</th><th scope="col">Usual <span class="now"><span class="chip info"><span class="dot"></span>now</span></span></th><th scope="col">Night</th></tr></thead>
 <tbody><tr class="rr"><th scope="rowgroup"><a href="#room">кухня</a></th><td></td><td><span class="edit"><span class="spacer"></span><a class="btn sm" href="#room" aria-label="Edit кухня">Edit</a></span></td></tr>
 <tr><th scope="row" class="in"><span class="lamp off">кухня<span class="vh">, off</span></span> <span class="badge">group 3</span><span class="rowhint"><span class="lost">бра is in this group and has its own row in зал: that row counts</span></span></th><td data-c="Usual"><span class="roomlvl"><input type="range" min="0" max="254" value="230" style="--p:90.6%" aria-label="кухня, кухня, usual"><input class="num" type="number" min="0" max="254" value="230" aria-label="кухня, кухня, usual, 0 to 254"><span class="unit">52 %</span></span></td><td data-c="Night"><button class="off0" aria-label="кухня, кухня, night: stays off, change">stays off</button></td></tr>
 <tr><th scope="row" class="in"><span class="lamp">стол</span><span class="rowhint lost">no such lamp</span></th><td data-c="Usual"><span class="roomlvl"><input type="range" min="0" max="254" value="200" style="--p:78.7%" aria-label="кухня, стол, usual"><input class="num" type="number" min="0" max="254" value="200" aria-label="кухня, стол, usual, 0 to 254"><span class="unit">23 %</span></span></td><td data-c="Night"><span class="edit"><span class="roomlvl"><input type="range" min="0" max="254" value="86" style="--p:33.9%" aria-label="кухня, стол, night"><input class="num" type="number" min="0" max="254" value="86" aria-label="кухня, стол, night, 0 to 254"><span class="unit">1 %</span></span></span></td></tr>

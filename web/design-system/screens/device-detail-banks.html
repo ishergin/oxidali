@@ -85,10 +85,11 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 
 /* Section grid */
 .grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; }
-.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
-.card header { display: flex; align-items: center; justify-content: space-between;
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden;
+  margin-bottom: 14px; }
+.card > header { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px;
   padding: 9px 14px; background: var(--raised); border-bottom: 1px solid var(--border); }
-.card header h3 { margin: 0; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--text-muted); font-weight: 600; }
+.card > header :is(h2, h3) { margin: 0 auto 0 0; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--text-muted); font-weight: 600; }
 .act { font-size: 11px; color: var(--info); background: none; border: none; cursor: pointer; font-family: var(--font); }
 
 .attr { display: grid; grid-template-columns: 1fr 116px 104px; column-gap: 12px; row-gap: 3px;
@@ -119,20 +120,19 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 .mono { font-family: var(--mono); font-size: 12px; }
 .raw { font-family: var(--mono); font-size: 10px; color: var(--text-faint); margin-left: 6px; }
 
-.chip { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; padding: 2px 8px; border-radius: 999px; }
-.chip .dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.chip { display: inline-flex; align-items: center; gap: 6px; padding: 2px 9px; border-radius: 999px;
+  font-size: 11px; font-weight: 500; border: 1px solid transparent; white-space: nowrap; }
+.chip .dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex-shrink: 0; }
 .chip.ok { color: var(--ok); background: var(--ok-soft); }
 .chip.warn { color: var(--warn); background: var(--warn-soft); }
 .chip.muted { color: var(--text-faint); background: var(--raised); }
-.chip.tmask { color: var(--info); background: var(--info-soft); }
+.chip.info, .chip.run { color: var(--info); background: var(--info-soft); }
 /* A TMASK held past DiiA 252 §9.2.4's 30 s stops being "settling" and starts
    being evidence of a fault, so it earns the warn hue rather than the info one.
    Amber is NOT available here: it is reserved for lamp state and levels. */
-.chip.tmask.stale { color: var(--warn); background: var(--warn-soft); }
 /* A Part 251 value outside its OWN field's range of validity — the gear saying
    "unknown", which differs from a location never read (that row is absent).
    Muted, not warn: an unprogrammed asset field is ordinary, not a fault. */
-.chip.unknown { color: var(--text-faint); background: var(--raised); }
 
 .cond { display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 10px;
   padding: 5px 14px; border-top: 1px solid var(--border); }
@@ -163,34 +163,41 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 .empty { padding: 22px 14px; text-align: center; color: var(--text-faint); font-size: 12px; }
 .empty .btn { margin-top: 10px; }
 
-/* Bank 1 editor. Write is a plain button, never amber: amber is lamp state and
-   levels, and a memory write is neither. Discard is the ghost beside it. */
+/* Bank 1 editor. Apply is the main button of its foot, as in every form, and
+   Discard is the ghost beside it. */
 .btns { display: flex; gap: 6px; }
 .card header .btns { align-items: center; }
 .btn.sm { padding: 4px 9px; font-size: 11px; }
 .btn.ghost { border-color: var(--border); color: var(--text-muted); background: transparent; }
 .btn:disabled { opacity: .45; cursor: default; }
-.attr .v input { width: 64px; flex: none; padding: 4px 7px; background: var(--raised); color: var(--text);
-  border: 1px solid var(--border-strong); border-radius: var(--radius-sm); font-family: var(--mono);
-  font-size: 12px; text-align: right; }
-.attr .v input.dirty { border-color: var(--dirty); background: var(--dirty-soft); }
+input.num, input.txt { box-sizing: border-box; max-width: 100%; padding: 5px 8px; background: var(--raised); color: var(--text);
+  border: 1px solid var(--border-strong); border-radius: var(--radius-sm); font: 12px/16px var(--mono); }
+input.num { width: 64px; text-align: right; }
+input.txt { width: 200px; font-family: var(--font); }
+input.num:disabled, input.txt:disabled { color: var(--text-faint); background: transparent; border-color: var(--border); cursor: default; }
+.num.dirty, .txt.dirty { border-color: var(--dirty); background: var(--dirty-soft); }
+input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: color-mix(in srgb, var(--err) 55%, transparent); background: var(--err-soft); }
+.attr.text .v .txt { flex: 1; width: auto; min-width: 0; }
 /* A number the client cannot send as typed. Red, not the dirty hue: dirty
    means "will be written", this means "cannot be written as typed". */
-.attr .v input[aria-invalid="true"] { border-color: var(--err); background: var(--err-soft); }
-.attr .v input:disabled { color: var(--text-faint); cursor: default; }
-.attr.text .v input { flex: 1; width: auto; min-width: 0; text-align: left; }
-.err-box { margin: 12px 16px; padding: 8px 10px; border-radius: var(--radius-sm);
-  background: var(--err-soft); border: 1px solid rgba(242,85,90,.3); font-size: 12px; }
 .hintbox { margin: 0 14px 14px; padding: 8px 10px; border-radius: var(--radius-sm);
-  background: var(--warn-soft); border: 1px solid rgba(227,160,8,.28); font-size: 11px; color: var(--warn); }
+  background: var(--warn-soft); border: 1px solid color-mix(in srgb, var(--warn) 28%, transparent); font-size: 11px; color: var(--warn); }
+.errbar { margin: 0 0 14px; padding: 9px 12px; border-radius: var(--radius-sm); background: var(--err-soft);
+  border: 1px solid color-mix(in srgb, var(--err) 45%, transparent); font-size: 12px; line-height: 1.5; color: var(--err); max-width: 78ch; }
+.hintbox a, .warnbar a, .errbar a, .fielderr a { color: inherit; text-decoration: underline; }
 .attr ~ .hintbox { margin-top: 12px; }
 .crumbs { font-size: 12px; color: var(--text-faint); margin-bottom: 10px; }
 .crumbs a { color: var(--text-muted); text-decoration: none; }
+.footacts { display: flex; gap: 8px; margin-left: auto; }
+.card .foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 14px; font-size: 11.5px; color: var(--text-muted); }
+.card .foot > span:first-child:not(.footacts) { flex: 1 1 200px; min-width: 0; }
+.btn.primary { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 40%, transparent); color: var(--accent-strong); }
+.grid > .card { margin-bottom: 0; }
 </style>
 </head>
 <body>
 <div class="page">
-  <div class="crumbs"><a href="#">Adapter 0</a> / SA 04 · Memory banks</div>
+  <nav class="crumbs" aria-label="Path"><a href="#">Physical devices</a> / SA 04</nav>
 
 
   <div class="taglabel">Tab · Identity — <span class="mono">?sections=memory_identity,memory_profile,memory_bus_unit,memory_luminaire</span> + <span class="mono">GET …/memory-banks</span></div>
@@ -231,14 +238,14 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
       <div class="attr"><span class="k">Last accessible memory bank</span><span class="v plain">1<span class="unit"></span></span><span class="src readback"><span class="dot"></span>readback · 0 s</span></div>
       <div class="attr wide"><span class="k">OEM GTIN</span><span class="v">96908197035263<span class="hex">0x582332A8FCFF</span></span><span class="src readback"><span class="dot"></span>readback · 0 s</span></div>
       <div class="attr wide"><span class="k">OEM serial number</span><span class="v">17942340919319566000<span class="hex">0xF9000000E6FF9B00</span></span><span class="src readback"><span class="dot"></span>readback · 0 s</span></div>
-      <div class="attr wide"><span class="k">Bank 1 lock byte</span><span class="v rowv">0x06 <span class="chip warn">locked</span></span><span class="src readback"><span class="dot"></span>readback · 0 s</span></div>
+      <div class="attr wide"><span class="k">Bank 1 lock byte</span><span class="v rowv">0x06 <span class="chip warn"><span class="dot"></span>locked</span></span><span class="src readback"><span class="dot"></span>readback · 0 s</span></div>
       <!-- Memory bank 0 above 0x1A — DiiA(SW)098bp §7.2.7. NOT in IEC 62386-102:2014,
            whose Table 9 calls [0x1B,0x7F] "Reserved - not implemented": a gear that
            answers nothing here is conforming, and the row is simply absent.
            Table 5's rows 0-8 are illegible in the repository's copy of 098bp, so a
            configuration in that range is rendered as a bare number with no name —
            inventing a label would be worse than admitting the source is missing. -->
-      <div class="attr wide"><span class="k">Bus unit configuration</span><span class="v rowv">2 <span class="chip muted">unnamed row</span></span><span class="src readback"><span class="dot"></span>readback · 0 s</span></div>
+      <div class="attr wide"><span class="k">Bus unit configuration</span><span class="v rowv">2 <span class="chip muted"><span class="dot"></span>unnamed row</span></span><span class="src readback"><span class="dot"></span>readback · 0 s</span></div>
       <!-- 0x1C is one byte: bit x is Part 15x (bit 0 = Part 150, bit 4 = Part 154), and
            the firmware sends the part numbers. A byte with any of bits 5-7 set is outside
            the range Table 4 gives it and claims no part: the value is a warn chip
@@ -276,10 +283,10 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
       <!-- MASK-1 at 0x21/0x22 is not "temporarily unavailable" — Part 251 has no
            TMASK at all. It means Part 209 is implemented, i.e. the luminaire is
            tunable and a single CCT is not a meaningful answer. -->
-      <div class="attr wide"><span class="k">CCT</span><span class="v rowv"><span class="chip muted">tunable · Part 209</span></span><span class="src readback"><span class="dot"></span>readback · 0 s</span></div>
+      <div class="attr wide"><span class="k">CCT</span><span class="v rowv"><span class="chip muted"><span class="dot"></span>tunable · Part 209</span></span><span class="src readback"><span class="dot"></span>readback · 0 s</span></div>
       <div class="attr wide"><span class="k">Light distribution type</span><span class="v rowv">Type II</span><span class="src readback"><span class="dot"></span>readback · 0 s</span></div>
       <!-- Week 0 is the standard's "unknown" encoding, not week zero. -->
-      <div class="attr wide"><span class="k">Manufactured (week)</span><span class="v rowv">— <span class="chip unknown">unknown</span></span><span class="src readback"><span class="dot"></span>readback · 0 s</span></div>
+      <div class="attr wide"><span class="k">Manufactured (week)</span><span class="v rowv">— <span class="chip muted"><span class="dot"></span>unknown</span></span><span class="src readback"><span class="dot"></span>readback · 0 s</span></div>
     </div>
   </div>
 
@@ -297,53 +304,56 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
        because the bus command carries one.
 
        A field joins the draft at its first keystroke and the draft wins over
-       the poll. Write sends every field touched in this draft, with the dirty
+       the poll. Apply sends every field touched in this draft, with the dirty
        border, even one equal to the screen ("Power at minimum" below): after
        an outcome that is not known the screen may be stale, and a diff
        against it would silently drop a revert to the old value. An emptied
-       number blocks Write; an emptied text is sent empty. Discard drops the
+       number blocks Apply; an emptied text is sent empty. Discard drops the
        draft and closes the editor. -->
   <div class="grid">
     <div class="card" style="grid-column: span 2;">
-      <header><h3>Luminaire data</h3><span class="btns"><button class="btn sm ghost">Discard</button><button class="btn sm">Write</button></span></header>
-      <div class="attr"><span class="k">Manufactured (year)</span><span class="v"><input value="23"><span class="unit"></span></span><span class="src readback"><span class="dot"></span>readback · 4 m</span></div>
-      <div class="attr"><span class="k">Manufactured (week)</span><span class="v"><input value=""><span class="unit"></span></span><span class="src readback"><span class="dot"></span>readback · 4 m</span></div>
-      <div class="attr"><span class="k">Nominal input power</span><span class="v"><input class="dirty" value="35"><span class="unit">W</span></span><span class="src readback"><span class="dot"></span>readback · 4 m</span></div>
-      <div class="attr"><span class="k">Power at minimum</span><span class="v"><input class="dirty" value="3"><span class="unit">W</span></span><span class="src readback"><span class="dot"></span>readback · 4 m</span></div>
-      <div class="attr"><span class="k">CRI</span><span class="v"><input value="81"><span class="unit"></span></span><span class="src readback"><span class="dot"></span>readback · 4 m</span></div>
-      <div class="attr"><span class="k">Light distribution type</span><span class="v"><input value="2"><span class="unit"></span></span><span class="src readback"><span class="dot"></span>readback · 4 m</span></div>
-      <div class="attr text"><span class="k">Luminaire identification</span><span class="src readback"><span class="dot"></span>readback · 4 m</span><span class="v"><input class="dirty" value="DALI2RUST BENCH LUMINAIRE 0002"></span></div>
-      <div class="attr text"><span class="k">Luminaire colour</span><span class="src readback"><span class="dot"></span>readback · 4 m</span><span class="v"><input value="warm white"></span></div>
+      <header><h3>Luminaire data</h3></header>
+      <div class="attr"><span class="k">Manufactured (year)</span><span class="v"><input class="num" value="23"><span class="unit"></span></span><span class="src readback"><span class="dot"></span>readback · 4 m</span></div>
+      <div class="attr"><span class="k">Manufactured (week)</span><span class="v"><input class="num" value=""><span class="unit"></span></span><span class="src readback"><span class="dot"></span>readback · 4 m</span></div>
+      <div class="attr"><span class="k">Nominal input power</span><span class="v"><input class="num dirty" value="35"><span class="unit">W</span></span><span class="src readback"><span class="dot"></span>readback · 4 m</span></div>
+      <div class="attr"><span class="k">Power at minimum</span><span class="v"><input class="num dirty" value="3"><span class="unit">W</span></span><span class="src readback"><span class="dot"></span>readback · 4 m</span></div>
+      <div class="attr"><span class="k">CRI</span><span class="v"><input class="num" value="81"><span class="unit"></span></span><span class="src readback"><span class="dot"></span>readback · 4 m</span></div>
+      <div class="attr"><span class="k">Light distribution type</span><span class="v"><input class="num" value="2"><span class="unit"></span></span><span class="src readback"><span class="dot"></span>readback · 4 m</span></div>
+      <div class="attr text"><span class="k">Luminaire identification</span><span class="src readback"><span class="dot"></span>readback · 4 m</span><span class="v"><input class="txt dirty" value="DALI2RUST BENCH LUMINAIRE 0002"></span></div>
+      <div class="attr text"><span class="k">Luminaire colour</span><span class="src readback"><span class="dot"></span>readback · 4 m</span><span class="v"><input class="txt" value="warm white"></span></div>
+      <div class="foot"><span class="footacts"><button class="btn ghost">Discard</button><button class="btn primary">Apply</button></span></div>
     </div>
 
-    <!-- A draft the client will not send: Write is disabled and each reason
+    <!-- A draft the client will not send: Apply is disabled and each reason
          is one line under the rows. -->
     <div class="card" style="grid-column: span 2;">
-      <header><h3>Luminaire data</h3><span class="btns"><button class="btn sm ghost">Discard</button><button class="btn sm" disabled>Write</button></span></header>
-      <div class="attr"><span class="k">Nominal minimum mains voltage</span><span class="v"><input class="dirty" aria-invalid="true" value="8,5"><span class="unit">V</span></span><span class="src readback"><span class="dot"></span>readback · 4 m</span></div>
-      <div class="attr text"><span class="k">Luminaire identification</span><span class="src readback"><span class="dot"></span>readback · 4 m</span><span class="v"><input class="dirty" value="DALI2RUST BENCH LUMINAIRE 0002"></span></div>
-      <div class="attr text"><span class="k">Luminaire colour</span><span class="src readback"><span class="dot"></span>readback · 4 m</span><span class="v"><input class="dirty" value="neutral white"></span></div>
+      <header><h3>Luminaire data</h3></header>
+      <div class="attr"><span class="k">Nominal minimum mains voltage</span><span class="v"><input class="num dirty" aria-invalid="true" value="8,5"><span class="unit">V</span></span><span class="src readback"><span class="dot"></span>readback · 4 m</span></div>
+      <div class="attr text"><span class="k">Luminaire identification</span><span class="src readback"><span class="dot"></span>readback · 4 m</span><span class="v"><input class="txt dirty" value="DALI2RUST BENCH LUMINAIRE 0002"></span></div>
+      <div class="attr text"><span class="k">Luminaire colour</span><span class="src readback"><span class="dot"></span>readback · 4 m</span><span class="v"><input class="txt dirty" value="neutral white"></span></div>
       <p class="hint">A number here is whole, non-negative and decimal.</p>
       <p class="hint">One text field per write: the controller takes one per request.</p>
+      <div class="foot"><span class="footacts"><button class="btn ghost">Discard</button><button class="btn primary" disabled>Apply</button></span></div>
     </div>
   </div>
 
   <div class="taglabel">Identity · Luminaire data — the write running</div>
-  <!-- Write is one PATCH on the app's generic operation path, the one every
+  <!-- Apply is one PATCH on the app's generic operation path, the one every
        202 screen uses: the operation toast carries its progress, and a run
        that stands down for an operator command is sent again up to three
        times, as everywhere. While that path runs, the inputs, Discard and
-       Write lock. When it returns, a success closes the editor at once, so the
+       Apply lock. When it returns, a success closes the editor at once, so the
        draft just written cannot be sent again; any other end unlocks the form.
        Either way the device is read again. Nothing outlives the request: no
        lock, no state per device, nothing outside the card; leaving the page
        drops the draft. -->
   <div class="grid">
     <div class="card" style="grid-column: span 2;">
-      <header><h3>Luminaire data</h3><span class="btns"><button class="btn sm ghost" disabled>Discard</button><button class="btn sm" disabled>Writing…</button></span></header>
-      <div class="attr"><span class="k">Nominal input power</span><span class="v"><input class="dirty" value="35" disabled><span class="unit">W</span></span><span class="src readback"><span class="dot"></span>readback · 4 m</span></div>
-      <div class="attr"><span class="k">Power at minimum</span><span class="v"><input class="dirty" value="3" disabled><span class="unit">W</span></span><span class="src readback"><span class="dot"></span>readback · 4 m</span></div>
-      <div class="attr text"><span class="k">Luminaire identification</span><span class="src readback"><span class="dot"></span>readback · 4 m</span><span class="v"><input class="dirty" value="DALI2RUST BENCH LUMINAIRE 0002" disabled></span></div>
+      <header><h3>Luminaire data</h3></header>
+      <div class="attr"><span class="k">Nominal input power</span><span class="v"><input class="num dirty" value="35" disabled><span class="unit">W</span></span><span class="src readback"><span class="dot"></span>readback · 4 m</span></div>
+      <div class="attr"><span class="k">Power at minimum</span><span class="v"><input class="num dirty" value="3" disabled><span class="unit">W</span></span><span class="src readback"><span class="dot"></span>readback · 4 m</span></div>
+      <div class="attr text"><span class="k">Luminaire identification</span><span class="src readback"><span class="dot"></span>readback · 4 m</span><span class="v"><input class="txt dirty" value="DALI2RUST BENCH LUMINAIRE 0002" disabled></span></div>
+      <div class="foot"><span class="footacts"><button class="btn ghost" disabled>Discard</button><button class="btn primary" disabled>Applying…</button></span></div>
     </div>
   </div>
 
@@ -363,35 +373,39 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 
        Anything whose end is not known — no answer, a 5xx such as 504, a follow
        that lost the operation or gave up, timed_out, cancelled, or a refusal
-       after an earlier attempt of the same Write was accepted — says so and
+       after an earlier attempt of the same Apply was accepted — says so and
        points at the read, in the warn hue because the gear may now differ from
        the screen. A write that stood down for an operator command says the
-       gear may hold part of it. Write stays allowed: the read is the operator's call, not a
+       gear may hold part of it. Apply stays allowed: the read is the operator's call, not a
        lock. The toast of such a run never says failed, so the two surfaces
        agree. -->
   <div class="grid">
     <div class="card" style="grid-column: span 2;">
-      <header><h3>Luminaire data</h3><span class="btns"><button class="btn sm ghost">Discard</button><button class="btn sm">Write</button></span></header>
-      <div class="attr"><span class="k">Nominal input power</span><span class="v"><input class="dirty" value="35"><span class="unit">W</span></span><span class="src readback"><span class="dot"></span>readback · 4 m</span></div>
-      <div class="err-box">409 conflict — bank1_not_read</div>
+      <header><h3>Luminaire data</h3></header>
+      <div class="attr"><span class="k">Nominal input power</span><span class="v"><input class="num dirty" value="35"><span class="unit">W</span></span><span class="src readback"><span class="dot"></span>readback · 4 m</span></div>
+      <div class="errbar">409 conflict — bank1_not_read</div>
+      <div class="foot"><span class="footacts"><button class="btn ghost">Discard</button><button class="btn primary">Apply</button></span></div>
     </div>
 
     <div class="card" style="grid-column: span 2;">
-      <header><h3>Luminaire data</h3><span class="btns"><button class="btn sm ghost">Discard</button><button class="btn sm">Write</button></span></header>
-      <div class="attr"><span class="k">Nominal input power</span><span class="v"><input class="dirty" value="35"><span class="unit">W</span></span><span class="src readback"><span class="dot"></span>readback · 4 m</span></div>
-      <div class="err-box">verify_failed — nominal_input_power_w</div>
+      <header><h3>Luminaire data</h3></header>
+      <div class="attr"><span class="k">Nominal input power</span><span class="v"><input class="num dirty" value="35"><span class="unit">W</span></span><span class="src readback"><span class="dot"></span>readback · 4 m</span></div>
+      <div class="errbar">verify_failed — nominal_input_power_w</div>
+      <div class="foot"><span class="footacts"><button class="btn ghost">Discard</button><button class="btn primary">Apply</button></span></div>
     </div>
 
     <div class="card" style="grid-column: span 2;">
-      <header><h3>Luminaire data</h3><span class="btns"><button class="btn sm ghost">Discard</button><button class="btn sm">Write</button></span></header>
-      <div class="attr"><span class="k">Nominal input power</span><span class="v"><input class="dirty" value="35"><span class="unit">W</span></span><span class="src readback"><span class="dot"></span>readback · 4 m</span></div>
-      <div class="err-box">verify_failed — the bank 1 lock byte did not read back as the write found it, and the fields may be held — read bank 1</div>
+      <header><h3>Luminaire data</h3></header>
+      <div class="attr"><span class="k">Nominal input power</span><span class="v"><input class="num dirty" value="35"><span class="unit">W</span></span><span class="src readback"><span class="dot"></span>readback · 4 m</span></div>
+      <div class="errbar">verify_failed — the bank 1 lock byte did not read back as the write found it, and the fields may be held — read bank 1</div>
+      <div class="foot"><span class="footacts"><button class="btn ghost">Discard</button><button class="btn primary">Apply</button></span></div>
     </div>
 
     <div class="card" style="grid-column: span 2;">
-      <header><h3>Luminaire data</h3><span class="btns"><button class="btn sm ghost">Discard</button><button class="btn sm">Write</button></span></header>
-      <div class="attr"><span class="k">Nominal input power</span><span class="v"><input class="dirty" value="35"><span class="unit">W</span></span><span class="src readback"><span class="dot"></span>readback · 4 m</span></div>
+      <header><h3>Luminaire data</h3></header>
+      <div class="attr"><span class="k">Nominal input power</span><span class="v"><input class="num dirty" value="35"><span class="unit">W</span></span><span class="src readback"><span class="dot"></span>readback · 4 m</span></div>
       <div class="hintbox">Outcome not known. Read bank 1 to see what the gear holds.</div>
+      <div class="foot"><span class="footacts"><button class="btn ghost">Discard</button><button class="btn primary">Apply</button></span></div>
     </div>
   </div>
 
@@ -424,9 +438,9 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
       <div class="attr"><span class="k">Active energy</span><span class="v plain">112 345<span class="scale">x10^0 Wh</span></span><span class="src readback"><span class="dot"></span>readback · 3 m</span></div>
       <div class="attr"><span class="k">Active power</span><span class="v plain">18 500<span class="scale">x10^-3 W</span></span><span class="src readback"><span class="dot"></span>readback · 12 s</span></div>
       <div class="attr"><span class="k">Apparent energy</span><span class="v plain">117 962<span class="scale">x10^0 VAh</span></span><span class="src readback"><span class="dot"></span>readback · 3 m</span></div>
-      <div class="attr wide"><span class="k">Apparent power</span><span class="v rowv"><span class="chip tmask">temporarily unavailable</span></span><span class="src readback"><span class="dot"></span>readback · 12 s</span></div>
-      <div class="attr wide"><span class="k">Apparent power</span><span class="v rowv"><span class="chip tmask stale">unavailable &gt; 30 s</span></span><span class="src readback"><span class="dot"></span>readback · 44 s</span></div>
-      <div class="attr wide"><span class="k">Load-side energy</span><span class="v rowv"><span class="chip muted">not implemented</span></span><span class="src stale">never read</span></div>
+      <div class="attr wide"><span class="k">Apparent power</span><span class="v rowv"><span class="chip info"><span class="dot"></span>temporarily unavailable</span></span><span class="src readback"><span class="dot"></span>readback · 12 s</span></div>
+      <div class="attr wide"><span class="k">Apparent power</span><span class="v rowv"><span class="chip warn"><span class="dot"></span>unavailable &gt; 30 s</span></span><span class="src readback"><span class="dot"></span>readback · 44 s</span></div>
+      <div class="attr wide"><span class="k">Load-side energy</span><span class="v rowv"><span class="chip muted"><span class="dot"></span>not implemented</span></span><span class="src stale">never read</span></div>
       <div class="attr"><span class="k">Load-side power</span><span class="v plain">0<span class="scale">x10^-3 W</span></span><span class="src readback"><span class="dot"></span>readback · 12 s</span></div>
     </div>
 
@@ -475,7 +489,7 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
       <div class="cond"><span class="k">Overall failure</span><span class="chip ok"><span class="dot"></span>clear</span><span class="n">0</span></div>
       <div class="cond"><span class="k">Undervoltage</span><span class="chip ok"><span class="dot"></span>clear</span><span class="n">2</span></div>
       <div class="cond"><span class="k">Overvoltage</span><span class="chip ok"><span class="dot"></span>clear</span><span class="n">0</span></div>
-      <div class="cond"><span class="k">Output power limitation</span><span class="chip muted">not implemented</span><span class="n">—</span></div>
+      <div class="cond"><span class="k">Output power limitation</span><span class="chip muted"><span class="dot"></span>not implemented</span><span class="n">—</span></div>
       <div class="cond"><span class="k">Thermal derating</span><span class="chip warn"><span class="dot"></span>active</span><span class="n">7</span></div>
       <div class="cond"><span class="k">Thermal shutdown</span><span class="chip ok"><span class="dot"></span>clear</span><span class="n">0</span></div>
     </div>
@@ -502,7 +516,7 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
     <div class="card" style="grid-column: span 2;">
       <header><h3>Luminaire maintenance data</h3><span class="badge">bank 207</span></header>
       <div class="attr"><span class="k">Rated median useful life</span><span class="v plain">50 000 h<span class="unit"></span></span><span class="src readback"><span class="dot"></span>readback · 1 h</span></div>
-      <div class="attr wide"><span class="k">Reference gear temperature</span><span class="v rowv"><span class="chip muted">unknown</span></span><span class="src readback"><span class="dot"></span>readback · 1 h</span></div>
+      <div class="attr wide"><span class="k">Reference gear temperature</span><span class="v rowv"><span class="chip muted"><span class="dot"></span>unknown</span></span><span class="src readback"><span class="dot"></span>readback · 1 h</span></div>
       <div class="attr"><span class="k">Rated median useful starts</span><span class="v plain">500 000<span class="unit"></span></span><span class="src readback"><span class="dot"></span>readback · 1 h</span></div>
     </div>
   </div>

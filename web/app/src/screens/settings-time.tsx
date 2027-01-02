@@ -1,6 +1,8 @@
 import { useState } from 'preact/hooks'
 import { api, ApiError } from '../api/client'
 import type { ControllerTime, ControllerTimePut } from '../api/types'
+import { Loaded } from '../components/loaded'
+import { FieldError, Notice } from '../components/notice'
 import { Card, Chip, EditableText, FieldRow } from '../components/ui'
 import { usePoll, useTick } from '../hooks'
 import {
@@ -11,6 +13,10 @@ import {
   utcOffsetLabel,
 } from '../time-zone'
 import { errorMessage, notify } from '../toast'
+import { TEXT_DRAFT } from './draft-flow'
+import { SettingsActions } from './field-settings'
+import { SETTINGS_DRAFT } from './leave-guard'
+import { useDraft } from './use-draft'
 
 const TICK_MS = 1000
 const INVALID_VALUE = 'invalid_value'
@@ -32,71 +38,62 @@ export function SettingsTime() {
     async (): Promise<TimeRead> => ({ time: await api.time(), readAtMs: Date.now() }),
   )
   const now = useTick(TICK_MS)
-  const [draft, setDraft] = useState<string | null>(null)
+  const { edits: draft, isDirty, busy, change, discard, save, leaveBar } = useDraft({
+    kind: TEXT_DRAFT,
+    what: SETTINGS_DRAFT,
+    latest: [data],
+    pending: (zone) => (zone === data?.time.timezone ? null : zone),
+    reload,
+  })
   const [refused, setRefused] = useState<string | null>(null)
-  const [busy, setBusy] = useState(false)
 
-  if (!data) {
-    return <div class="empty">{error ? `Time unavailable — ${error}` : 'Loading time…'}</div>
-  }
+  if (!data) return <Loaded what="the time" data={data} error={error} />
   const { time, readAtMs } = data
   const zone = draft ?? time.timezone
-  const dirty = draft !== null && draft !== time.timezone
   const controllerMs = time.unix_ms === null ? null : time.unix_ms + (now - readAtMs)
   const browserZone = posixTzFromBrowser(browserUtcOffsetMinutes, now)
 
   const write = async (title: string, body: ControllerTimePut) => {
-    setBusy(true)
     try {
       await api.setTime(body)
-      setDraft(null)
       setRefused(null)
       notify(title, 'succeeded')
-      void reload()
+      return true
     } catch (e) {
       if (e instanceof ApiError && e.code === INVALID_VALUE && body.timezone !== undefined) {
         setRefused(body.timezone)
       }
       notify(title, 'failed', errorMessage(e))
-    } finally {
-      setBusy(false)
+      return false
     }
   }
 
   const takeOver = () =>
-    void write(
-      'Time from this browser',
-      time.source === 'sntp'
-        ? { timezone: browserZone }
-        : { timezone: browserZone, unix_ms: Date.now() },
+    void save(() =>
+      write(
+        'Time from this browser',
+        time.source === 'sntp'
+          ? { timezone: browserZone }
+          : { timezone: browserZone, unix_ms: Date.now() },
+      ),
     )
 
   return (
-    <div>
+    <Loaded what="the time" data={data} error={error}>
       <div class="head">
         <h1>Time</h1>
         <span class="sub">
           The controller's wall clock and zone. HCL schedules and time-of-day rule conditions
           run only on an anchored clock, in local time of this zone.
         </span>
-        <span class="spacer" />
-        <button class="btn" disabled={busy || !dirty} onClick={() => setDraft(null)}>
-          Discard
-        </button>
-        <button
-          class="btn primary"
-          disabled={busy || !dirty || zone.trim() === ''}
-          onClick={() => void write('Time zone', { timezone: zone.trim() })}
-        >
-          Apply
-        </button>
+        <SettingsActions busy={busy} dirty={isDirty ? 1 : 0} blocked={zone.trim() === ''} discard={discard} apply={() => void save(() => write('Time zone', { timezone: zone.trim() }))} />
       </div>
 
       {!time.synced && (
-        <p class="warnbar">
+        <Notice tone="warning">
           The clock is not anchored: every HCL schedule and every time-of-day rule condition
           is paused until SNTP syncs or a time is set here.
-        </p>
+        </Notice>
       )}
 
       <ClockCard
@@ -104,7 +101,7 @@ export function SettingsTime() {
         controllerMs={controllerMs}
         zone={zone}
         zoneRefused={refused !== null && refused === zone}
-        onZone={(raw) => setDraft(raw.trim())}
+        onZone={(raw) => change(() => raw.trim())}
       />
       <BrowserCard
         time={time}
@@ -114,7 +111,8 @@ export function SettingsTime() {
         busy={busy}
         onTakeOver={takeOver}
       />
-    </div>
+      {leaveBar}
+    </Loaded>
   )
 }
 
@@ -164,12 +162,12 @@ function ClockCard({
         label="Zone"
         hint="POSIX TZ. The controller has no zone database, so the daylight-saving rule is part of the string. Stored in flash."
       >
-        <EditableText cls={zoneRefused ? 'txt err' : 'txt'} value={zone} onCommit={onZone} />
+        <EditableText cls="txt code" label="Zone" bad={zoneRefused} value={zone} onCommit={onZone} />
         {zoneRefused && (
-          <p class="req">
+          <FieldError>
             Refused (422): the controller takes a POSIX TZ string such as {ZONE_EXAMPLE}, not
             a zone name.
-          </p>
+          </FieldError>
         )}
       </FieldRow>
     </Card>

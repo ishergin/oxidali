@@ -1,28 +1,8 @@
 import { useState } from 'preact/hooks'
 import type { CapabilityFlags, ColorTemperatureRange, RuntimeState, TargetStateRequest } from '../api/types'
-import { notify } from '../toast'
-import { CctSlider, RgbInputs, type RgbwafChannel } from './ui'
-
-const CHANNEL_MAX = 255
-const SIX: readonly RgbwafChannel[] = ['r', 'g', 'b', 'w', 'a', 'f']
-const THREE: readonly RgbwafChannel[] = ['r', 'g', 'b']
-
-function rgbShown(state: RuntimeState): Record<RgbwafChannel, string> {
-  const { rgb, waf } = state
-  return {
-    r: String(rgb?.r ?? 0),
-    g: String(rgb?.g ?? 0),
-    b: String(rgb?.b ?? 0),
-    w: String(waf?.w ?? 0),
-    a: String(waf?.a ?? 0),
-    f: String(waf?.f ?? 0),
-  }
-}
-
-function rgbBody(six: boolean, values: number[]): TargetStateRequest {
-  const [r, g, b, w, a, f] = values
-  return six ? { color_mode: 'rgbwaf', rgbwaf: { r, g, b, w, a, f } } : { color_mode: 'rgb', rgb: { r, g, b } }
-}
+import { NO_COLOUR, RGB_CHANNELS, RGBWAF_CHANNELS, colourHeld, colourShown, colourToSend, isSetOpen, typedChannel, typing } from './colour-draft'
+import { RgbInputs } from './rgb-inputs'
+import { CctSlider } from './ui'
 
 export function LampColour({
   capabilities,
@@ -41,18 +21,14 @@ export function LampColour({
   disabled?: boolean
   onTarget: (body: TargetStateRequest) => Promise<boolean>
 }) {
-  const [draft, setDraft] = useState<Record<RgbwafChannel, string> | null>(null)
-  const six = capabilities.rgbwaf
-  const channels = six ? SIX : THREE
-  const values = draft ?? rgbShown(state)
+  const [draft, setDraft] = useState(NO_COLOUR)
+  const isSix = capabilities.rgbwaf
+  const held = colourHeld(state, isSix)
   const applyRgb = () => {
-    const numbers = channels.map((c) => Number(values[c]))
-    if (numbers.some((v) => !Number.isFinite(v) || v < 0 || v > CHANNEL_MAX)) {
-      notify('Set RGB', 'failed', 'components must be 0–255')
-      return
-    }
-    setDraft(null)
-    void onTarget(rgbBody(six, numbers))
+    const body = colourToSend(draft, held, isSix)
+    if (body === null) return
+    setDraft(NO_COLOUR)
+    void onTarget(body)
   }
   return (
     <>
@@ -67,15 +43,15 @@ export function LampColour({
         </div>
       )}
       {capabilities.rgb && (
-        <div class={block}>
+        <div class={block} onInput={() => setDraft(typing)}>
           <RgbInputs
-            values={values}
-            channels={channels}
-            compact={compact}
+            label="Colour"
+            values={colourShown(draft, held)}
+            channels={isSix ? RGBWAF_CHANNELS : RGB_CHANNELS}
             disabled={disabled}
-            onInput={(c, raw) => setDraft({ ...values, [c]: raw })}
+            typed={(channel, typed) => setDraft((now) => typedChannel(now, held, channel, typed))}
           />
-          <button class={compact ? 'btn sm' : 'btn'} disabled={disabled} onClick={applyRgb}>
+          <button class={compact ? 'btn sm' : 'btn'} disabled={disabled || !isSetOpen(draft, held, isSix)} onClick={applyRgb}>
             Set
           </button>
         </div>

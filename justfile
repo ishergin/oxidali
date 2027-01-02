@@ -86,7 +86,7 @@ fmt:
     cargo fmt --all
 
 clippy:
-    cargo clippy --target {{default_host}} --all-targets {{host_crates}} -- -D warnings -D clippy::allow_attributes_without_reason -D clippy::undocumented_unsafe_blocks
+    cargo clippy --target {{default_host}} --all-targets {{host_crates}} -p dali2rust-bdd -- -D warnings -D clippy::allow_attributes_without_reason -D clippy::undocumented_unsafe_blocks
 
 [doc("Advisory pedantic clippy over the host crates, minus the allowlist.")]
 clippy-pedantic-advisory:
@@ -108,6 +108,7 @@ verify:
     python3 scripts/verify_comments.py
     python3 scripts/verify_imports_at_module_level.py
     python3 scripts/verify_spawn_sites.py
+    python3 scripts/verify_log_targets.py
     bash scripts/verify_web_assets.sh
     python3 scripts/verify_web_classes_styled.py
     python3 scripts/verify_design_vocabulary.py

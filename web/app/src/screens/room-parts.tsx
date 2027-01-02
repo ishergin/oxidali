@@ -1,15 +1,18 @@
-import type { ComponentChildren, Ref } from 'preact'
+import type { ComponentChildren } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 
 import { ApiError, controllerRole } from '../api/client'
 import type { Room, RoomList, RoomRowRead } from '../api/types'
-import { LEVEL_MAX } from '../format'
+import { LevelField } from '../components/level-field'
+import { Notice } from '../components/notice'
+import { NumberText } from '../components/number-text'
+import { Tabs } from '../components/tabs'
+import { Badge, Chip } from '../components/ui'
 import { errorMessage } from '../toast'
 import { StandbyBanner, usePeerUrl } from './cluster-shared'
-import { Num, useTyped } from './key-fields'
 import type { Lights } from './key-names'
 import { type KeyNames, targetName } from './key-view'
-import { type Column, DIAGNOSTICS, START_LEVEL, badgeOf, lightShare, pauseOf, pauseText, refusal, refusedBy, rowNotes } from './rooms-view'
+import { type Column, DIAGNOSTICS, START_LEVEL, badgeOf, pauseText, refusal, refusedBy, rowNotes, typedPause } from './rooms-view'
 
 export const useStandby = () => controllerRole.value === 'standby'
 
@@ -20,43 +23,9 @@ export function whyRefused(e: unknown, room: Room | null, rooms: readonly Room[]
 
 export const InForce = ({ title }: { title: string }) => (
   <span class="now" data-c={title}>
-    now
+    <Chip cls="info">now</Chip>
   </span>
 )
-
-export function LevelField({
-  label,
-  level,
-  least,
-  set,
-  slider,
-  unit = lightShare(level),
-}: {
-  label: string
-  level: number
-  least: number
-  set: (level: number) => void
-  slider?: Ref<HTMLInputElement>
-  unit?: string
-}) {
-  return (
-    <>
-      <input
-        type="range"
-        class="slider mini"
-        min={least}
-        max={LEVEL_MAX}
-        value={level}
-        ref={slider}
-        aria-label={label}
-        style={`--pct:${(level / LEVEL_MAX) * 100}%`}
-        onInput={(e) => set(Number(e.currentTarget.value))}
-      />
-      <Num label={`${label}, ${least} to ${LEVEL_MAX}`} value={level} min={least} max={LEVEL_MAX} change={set} />
-      <span class="unit">{unit}</span>
-    </>
-  )
-}
 
 export function LevelCell({
   light,
@@ -86,7 +55,7 @@ export function LevelCell({
       change(held ?? START_LEVEL[column])
     }
     return (
-      <button class={`off0${draft ? ' draft' : ''}`} disabled={disabled} aria-label={`${label}: stays off, change`} onClick={start}>
+      <button class={`off0${draft ? ' dirty' : ''}`} disabled={disabled} aria-label={`${label}: stays off, change`} onClick={start}>
         stays off
       </button>
     )
@@ -98,14 +67,14 @@ export function LevelCell({
   }
   return (
     <fieldset
-      class={`roomlvl${draft ? ' draft' : ''}`}
+      class="roomlvl"
       disabled={disabled}
       onFocusIn={() => take(true)}
       onFocusOut={(e) => {
         if (!e.currentTarget.contains(e.relatedTarget as Node | null)) take(false)
       }}
     >
-      <LevelField label={label} level={level} least={0} set={set} slider={slider} unit={value === null ? 'off' : undefined} />
+      <LevelField label={label} level={level} least={0} set={set} slider={slider} dirty={draft} unit={value === null ? 'off' : undefined} />
     </fieldset>
   )
 }
@@ -125,10 +94,10 @@ export function LightName({ row, rooms, lights }: { row: RoomRowRead; rooms: rea
         {name}
         {lit !== null && <span class="vh">{lit ? ', on' : ', off'}</span>}
       </span>{' '}
-      {badge && badge !== name && <span class="badge">{badge}</span>}
+      {badge && badge !== name && <Badge>{badge}</Badge>}
       {row.nightlight && <span class="rowhint">nightlight</span>}
       {rowNotes(row, rooms, lights.names).map((note) => (
-        <span class="rowhint warn" key={note}>
+        <span class="rowhint lost" key={note}>
           {note}
         </span>
       ))}
@@ -138,40 +107,27 @@ export function LightName({ row, rooms, lights }: { row: RoomRowRead; rooms: rea
 }
 
 export function Pause({ label, value, placeholder, disabled, change }: { label: string; value: number | null; placeholder?: string; disabled?: boolean; change: (ms: number | null) => void }) {
-  const typed = useTyped(pauseText(value), (raw) => {
-    const ms = pauseOf(raw)
-    if (ms !== undefined) change(ms)
-  })
   return (
-    <input
-      class="num"
+    <NumberText
+      label={label}
+      value={value}
+      text={pauseText(value)}
+      read={typedPause}
       inputMode="decimal"
-      aria-label={label}
       placeholder={placeholder}
       disabled={disabled}
-      {...typed}
+      change={change}
     />
   )
 }
 
 const TABS = [
-  ['rooms', 'Rooms'],
-  ['master-switches', 'Master switches'],
+  { value: 'rooms', text: 'Rooms', href: '#/rooms' },
+  { value: 'master-switches', text: 'Master switches', href: '#/master-switches' },
 ] as const
 
-export function RoomTabs({ active }: { active: (typeof TABS)[number][0] }) {
-  return (
-    <>
-      <nav class="ptabs" aria-label="Rooms and master switches">
-        {TABS.map(([tab, title]) => (
-          <a key={tab} class={`ptab${tab === active ? ' active' : ''}`} href={`#/${tab}`} aria-current={tab === active ? 'page' : undefined}>
-            {title}
-          </a>
-        ))}
-      </nav>
-      <div class="ptabline" />
-    </>
-  )
+export function RoomTabs({ active }: { active: (typeof TABS)[number]['value'] }) {
+  return <Tabs label="Rooms and master switches" tabs={TABS} on={active} />
 }
 
 export function ShowHeld({ show }: { show: () => void }) {
@@ -182,9 +138,9 @@ export function ShowHeld({ show }: { show: () => void }) {
   )
 }
 
-export function Strip({ title, error, children }: { title: string; error?: boolean; children: ComponentChildren }) {
+export function Strip({ title, children }: { title: string; children: ComponentChildren }) {
   return (
-    <div class={`roomstrip${error ? ' err' : ''}`} role={error ? 'alert' : undefined}>
+    <div class="roomstrip">
       <b>{title}</b>
       {children}
     </div>
@@ -198,9 +154,9 @@ export function TableNotes({ list, standby }: { list: Pick<RoomList, 'diagnostic
     <>
       {standby && <StandbyBanner peerUrl={peer}>This controller is the standby and copies the rooms from the other one.</StandbyBanner>}
       {trouble && (
-        <Strip title={trouble[0]} error>
-          <span>{trouble[1]}</span>
-        </Strip>
+        <Notice tone="error" title={`${trouble[0]}.`}>
+          {trouble[1]}
+        </Notice>
       )}
     </>
   )

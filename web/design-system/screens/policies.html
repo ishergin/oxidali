@@ -58,7 +58,6 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 
 .head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 4px; }
 .head h1 { font-size: 20px; font-weight: 650; margin: 0; }
-.crumb { font-size: 12px; color: var(--text-faint); }
 .sub { font-size: 12.5px; color: var(--text-muted); margin: 0 0 16px; }
 
 
@@ -70,32 +69,44 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 .state-label span { font-size: 10.5px; color: var(--text-faint); text-transform: uppercase; letter-spacing: .08em; }
 .state-label:first-child { margin-top: 0; }
 
-.panel { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); margin-bottom: 14px; }
-.panel > h2 { font-size: 11px; color: var(--text-faint); text-transform: uppercase; letter-spacing: .07em;
-  font-weight: 500; margin: 0; padding: 10px 15px; border-bottom: 1px solid var(--border); }
-.panel .body { padding: 14px 15px; }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden;
+  margin-bottom: 14px; }
+.card > header { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px;
+  padding: 9px 14px; background: var(--raised); border-bottom: 1px solid var(--border); }
+.card > header :is(h2, h3) { margin: 0 auto 0 0; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--text-muted); font-weight: 600; }
+.card .body { padding: 14px 15px; }
 
-.srow { display: flex; align-items: flex-start; gap: 14px; padding: 10px 0; }
-.srow + .srow { border-top: 1px solid var(--border-soft); }
-.srow .lbl { flex: 1; }
-.srow .lbl .n { font-size: 13px; color: var(--text); font-weight: 500; }
-.srow .lbl .d { font-size: 11.5px; color: var(--text-faint); margin-top: 2px; }
-.srow .ctl { flex: none; padding-top: 1px; }
+.rowhint { display: block; font-size: 11px; font-weight: 400; color: var(--text-muted); }
+.attr { display: grid; grid-template-columns: 1fr 116px 104px; column-gap: 12px; row-gap: 3px;
+  align-items: center; padding: 8px 14px; border-bottom: 1px solid var(--border); }
+.attr:last-child { border-bottom: none; }
+.attr .k { color: var(--text-muted); font-size: 13px; }
+.attr .v { font-family: var(--mono); font-size: 13px;
+  display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
+.attr .v .unit { color: var(--text-faint); font-size: 11px; width: 20px; text-align: left; flex: none; }
+.attr.controls { grid-template-columns: minmax(84px, 1fr) minmax(0, auto); }
+.attr.controls .v, .attr.below.bare .v { flex-wrap: wrap; min-width: 0; padding-right: 0; font-family: var(--font); }
+.attr.controls .v .unit, .attr.below.bare .v .unit { width: auto; }
+.attr .v .mono { font-size: inherit; }
+.attr .v > a:not([class]) { color: inherit; text-decoration: underline; }
+.attr .k .rowhint { max-width: 78ch; }
 
-.toggle { width: 34px; height: 19px; border-radius: 999px; background: var(--overlay);
-  border: 1px solid var(--border-strong); position: relative; cursor: pointer; flex: none; }
-.toggle i { position: absolute; top: 2px; left: 2px; width: 13px; height: 13px; border-radius: 50%;
-  background: var(--text-faint); }
-.toggle.on { background: var(--accent-soft); border-color: rgba(240,180,41,.5); }
-.toggle.on i { left: 17px; background: var(--accent); }
+.switch { position: relative; display: inline-block; box-sizing: content-box; width: 32px; height: 18px; padding: 0; border-radius: 999px;
+  background: var(--raised); border: 1px solid var(--border-strong); vertical-align: middle; cursor: pointer; flex-shrink: 0; }
+.switch .knob { position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%;
+  background: var(--text-faint); transition: left .15s; }
+.switch.on { background: var(--info-soft); border-color: color-mix(in srgb, var(--info) 50%, transparent); }
+.switch.on .knob { left: 16px; background: var(--info); }
+.switch:disabled { opacity: .5; cursor: default; }
 
-/* A level is an arc-power value and therefore amber; `unmanaged` is a
-   placeholder and stays faint, because "this controller writes nothing" is the
-   absence of a level and must not be read as one. */
-.inp { background: var(--raised); border: 1px solid var(--border); border-radius: var(--radius-sm);
-  color: var(--accent-strong); font-size: 12px; padding: 5px 8px; font-family: var(--mono);
-  width: 96px; text-align: right; }
-.inp.unset { color: var(--text-faint); font-family: var(--font); font-style: italic; }
+/* `unmanaged` is a placeholder and stays faint, because "this controller writes
+   nothing" is the absence of a level and must not be read as one. */
+input.num, input.txt { box-sizing: border-box; max-width: 100%; padding: 5px 8px; background: var(--raised); color: var(--text);
+  border: 1px solid var(--border-strong); border-radius: var(--radius-sm); font: 12px/16px var(--mono); }
+input.num { width: 64px; text-align: right; }
+input.num.wide { width: 96px; }
+input.num::placeholder, input.txt::placeholder { color: var(--text-faint); }
+input.num:disabled, input.txt:disabled { color: var(--text-faint); background: transparent; border-color: var(--border); cursor: default; }
 
 .btn { padding: 6px 14px; border-radius: var(--radius-sm); border: 1px solid var(--border-strong);
   background: var(--raised); color: var(--text); font-size: 12px; font-weight: 500; cursor: pointer; }
@@ -129,6 +140,11 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 .warnbar { background: var(--warn-soft); border: 1px solid rgba(227,160,8,.35); border-radius: var(--radius-sm);
   padding: 9px 12px; font-size: 11.5px; color: var(--warn); margin: 0 0 14px; }
 .warnbar .mono { font-family: var(--mono); }
+.btn.ghost { border-color: var(--border); color: var(--text-muted); background: transparent; }
+button.x { flex: none; width: 26px; height: 26px; padding: 0; border: 0; background: none; color: var(--text-muted); font-size: 15px; line-height: 1; cursor: pointer; }
+button.x:hover { color: var(--text); }
+button.x:disabled { opacity: .4; cursor: default; }
+.btn.sure { color: var(--err); border-color: color-mix(in srgb, var(--err) 45%, transparent); background: var(--err-soft); }
 </style>
 </head>
 <body>
@@ -138,69 +154,62 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
   <div class="state-label"><span>Default — nothing is managed</span><span class="ln"></span></div>
   <div class="head">
     <h1>Policies</h1>
-    <span class="crumb">Settings</span>
     <span class="spacer"></span>
     <span class="btnbar">
-      <button class="btn" disabled>Discard</button>
-      <button class="btn primary" disabled>Apply</button>
+      <button class="btn ghost" disabled>Discard</button>
+      <button class="btn primary" disabled>Save</button>
     </span>
   </div>
   <p class="sub">What a luminaire does when the bus falls silent or mains returns. These are the gear&rsquo;s own NVM variables, not settings of ours.</p>
 
-  <div class="panel">
-    <h2>Fallback levels</h2>
-    <div class="body">
-      <div class="srow">
-        <div class="lbl">
-          <div class="n">System failure level</div>
-          <div class="d">Where the gear goes when the bus has been silent for more than 500&nbsp;ms (102 §9.12). Empty = unmanaged: this controller writes it on no device. 0&ndash;254.</div>
-        </div>
-        <div class="ctl"><input class="inp unset" value="unmanaged" readonly></div>
+  <div class="card">
+    <header><h2>Fallback levels</h2></header>
+    <div class="attr controls">
+      <div class="k">
+        System failure level
+        <div class="rowhint">Where the gear goes when the bus has been silent for more than 500&nbsp;ms (102 §9.12). Empty = unmanaged: this controller writes it on no device. 0&ndash;254.</div>
       </div>
-      <div class="srow">
-        <div class="lbl">
-          <div class="n">Power-on level</div>
-          <div class="d">Where the gear goes when mains returns. Empty = unmanaged. 0&ndash;254.</div>
-        </div>
-        <div class="ctl"><input class="inp unset" value="unmanaged" readonly></div>
+      <div class="v"><input class="num wide" placeholder="unmanaged"></div>
+    </div>
+    <div class="attr controls">
+      <div class="k">
+        Power-on level
+        <div class="rowhint">Where the gear goes when mains returns. Empty = unmanaged. 0&ndash;254.</div>
       </div>
-      <!-- Discovery is the only moment a new device is guaranteed to be
-           addressable and idle, so the choice belongs beside the levels rather
-           than on the discovery screen: it is a property of the policy, not of
-           the scan. -->
-      <div class="srow">
-        <div class="lbl">
-          <div class="n">Write to a device as it is discovered</div>
-          <div class="d">Otherwise the policy reaches a device only when you apply it below.</div>
-        </div>
-        <div class="ctl"><span class="toggle"><i></i></span></div>
+      <div class="v"><input class="num wide" placeholder="unmanaged"></div>
+    </div>
+    <!-- Discovery is the only moment a new device is guaranteed to be
+         addressable and idle, so the choice belongs beside the levels rather
+         than on the discovery screen: it is a property of the policy, not of
+         the scan. -->
+    <div class="attr controls">
+      <div class="k">
+        Write to a device as it is discovered
+        <div class="rowhint">Otherwise the policy reaches a device only when you apply it below.</div>
       </div>
+      <div class="v"><button class="switch" role="switch" aria-checked="false" aria-label="Write to a device as it is discovered"><span class="knob"></span></button></div>
     </div>
   </div>
 
-  <div class="panel">
-    <h2>Exceptions</h2>
-    <div class="body">
-      <div class="srow">
-        <div class="lbl">
-          <div class="n">Except a device</div>
-          <div class="d">The policy writes nothing to it, and an apply names it as skipped. The entry follows the device to a new address and leaves with it when the device is forgotten. At most 32.</div>
-        </div>
-        <div class="ctl"><select class="sel sm"><option>device&hellip;</option></select></div>
+  <div class="card">
+    <header><h2>Exceptions</h2></header>
+    <div class="attr controls">
+      <div class="k">
+        Except a device
+        <div class="rowhint">The policy writes nothing to it, and an apply names it as skipped. The entry follows the device to a new address and leaves with it when the device is forgotten. At most 32.</div>
       </div>
+      <div class="v"><select class="sel sm"><option>device&hellip;</option></select></div>
     </div>
   </div>
 
-  <div class="panel">
-    <h2>Write it to the installation</h2>
-    <div class="body">
-      <div class="srow">
-        <div class="lbl">
-          <div class="n">Every known device</div>
-          <div class="d">One write per device, paced, skipping the exceptions. A device that confirms nothing costs one timeout and is reported &mdash; silence from a gear the registry believes is present is a fault worth seeing.</div>
-        </div>
-        <div class="ctl"><button class="btn" disabled>Apply to all</button></div>
+  <div class="card">
+    <header><h2>Write it to the installation</h2></header>
+    <div class="attr controls">
+      <div class="k">
+        Every known device
+        <div class="rowhint">One write per device, paced, skipping the exceptions. A device that confirms nothing costs one timeout and is reported &mdash; silence from a gear the registry believes is present is a fault worth seeing.</div>
       </div>
+      <div class="v"><button class="btn" disabled>Apply to all</button></div>
     </div>
   </div>
 
@@ -209,39 +218,36 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
   <div class="state-label"><span>Managed, with an unsaved edit</span><span class="ln"></span></div>
   <div class="head">
     <h1>Policies</h1>
-    <span class="crumb">Settings</span>
     <span class="spacer"></span>
     <span class="btnbar">
-      <button class="btn">Discard</button>
-      <button class="btn primary">Apply (1)</button>
+      <button class="btn ghost">Discard</button>
+      <button class="btn primary">Save (1)</button>
     </span>
   </div>
   <p class="sub">What a luminaire does when the bus falls silent or mains returns. These are the gear&rsquo;s own NVM variables, not settings of ours.</p>
 
-  <div class="panel">
-    <h2>Fallback levels</h2>
-    <div class="body">
-      <div class="srow">
-        <div class="lbl">
-          <div class="n">System failure level</div>
-          <div class="d">Where the gear goes when the bus has been silent for more than 500&nbsp;ms (102 §9.12). Empty = unmanaged: this controller writes it on no device. 0&ndash;254.</div>
-        </div>
-        <div class="ctl"><input class="inp" value="128" readonly></div>
+  <div class="card">
+    <header><h2>Fallback levels</h2></header>
+    <div class="attr controls">
+      <div class="k">
+        System failure level
+        <div class="rowhint">Where the gear goes when the bus has been silent for more than 500&nbsp;ms (102 §9.12). Empty = unmanaged: this controller writes it on no device. 0&ndash;254.</div>
       </div>
-      <div class="srow">
-        <div class="lbl">
-          <div class="n">Power-on level</div>
-          <div class="d">Where the gear goes when mains returns. Empty = unmanaged. 0&ndash;254.</div>
-        </div>
-        <div class="ctl"><input class="inp" value="200" readonly></div>
+      <div class="v"><input class="num wide" value="128"></div>
+    </div>
+    <div class="attr controls">
+      <div class="k">
+        Power-on level
+        <div class="rowhint">Where the gear goes when mains returns. Empty = unmanaged. 0&ndash;254.</div>
       </div>
-      <div class="srow">
-        <div class="lbl">
-          <div class="n">Write to a device as it is discovered</div>
-          <div class="d">Otherwise the policy reaches a device only when you apply it below.</div>
-        </div>
-        <div class="ctl"><span class="toggle on"><i></i></span></div>
+      <div class="v"><input class="num wide" value="200"></div>
+    </div>
+    <div class="attr controls">
+      <div class="k">
+        Write to a device as it is discovered
+        <div class="rowhint">Otherwise the policy reaches a device only when you apply it below.</div>
       </div>
+      <div class="v"><button class="switch on" role="switch" aria-checked="true" aria-label="Write to a device as it is discovered"><span class="knob"></span></button></div>
     </div>
   </div>
 
@@ -249,34 +255,32 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
        registry record it names, so it moves with an address change and leaves
        with a forgotten device. An entry whose address holds no device is kept
        until the operator removes it, and says so rather than looking like a
-       named device. Apply re-reads the policy and sends only what the operator
+       named device. Save re-reads the policy and sends only what the operator
        changed against that read: a field left alone shows what the controller
        holds, and an exception edit is replayed as additions and removals on the
        list just read, sorted by address as the controller stores it. -->
-  <div class="panel">
-    <h2>Exceptions</h2>
-    <div class="body">
-      <div class="srow">
-        <div class="lbl">
-          <div class="n">SA 05</div>
-          <div class="d">Hall emergency luminaire</div>
-        </div>
-        <div class="ctl"><button class="btn sm">Remove</button></div>
+  <div class="card">
+    <header><h2>Exceptions</h2></header>
+    <div class="attr controls">
+      <div class="k">
+        SA 05
+        <div class="rowhint">Hall emergency luminaire</div>
       </div>
-      <div class="srow">
-        <div class="lbl">
-          <div class="n">SA 17</div>
-          <div class="d">No device at this address</div>
-        </div>
-        <div class="ctl"><button class="btn sm">Remove</button></div>
+      <div class="v"><button class="x" aria-label="Take the device off the exceptions">&times;</button></div>
+    </div>
+    <div class="attr controls">
+      <div class="k">
+        SA 17
+        <div class="rowhint">No device at this address</div>
       </div>
-      <div class="srow">
-        <div class="lbl">
-          <div class="n">Except a device</div>
-          <div class="d">The policy writes nothing to it, and an apply names it as skipped. The entry follows the device to a new address and leaves with it when the device is forgotten. At most 32.</div>
-        </div>
-        <div class="ctl"><select class="sel sm"><option>device&hellip;</option></select></div>
+      <div class="v"><button class="x" aria-label="Take the device off the exceptions">&times;</button></div>
+    </div>
+    <div class="attr controls">
+      <div class="k">
+        Except a device
+        <div class="rowhint">The policy writes nothing to it, and an apply names it as skipped. The entry follows the device to a new address and leaves with it when the device is forgotten. At most 32.</div>
       </div>
+      <div class="v"><select class="sel sm"><option>device&hellip;</option></select></div>
     </div>
   </div>
 
@@ -284,36 +288,45 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
        says why in the operator's terms. The write sends the STORED policy, so
        a screen-versus-flash mismatch would program the gear from values the
        operator can see and did not choose. -->
-  <div class="panel">
-    <h2>Write it to the installation</h2>
-    <div class="body">
-      <div class="srow">
-        <div class="lbl">
-          <div class="n">Every known device</div>
-          <div class="d">One write per device, paced, skipping the exceptions. A device that confirms nothing costs one timeout and is reported &mdash; silence from a gear the registry believes is present is a fault worth seeing.</div>
-        </div>
-        <div class="ctl"><button class="btn" disabled>Apply to all</button></div>
+  <div class="card">
+    <header><h2>Write it to the installation</h2></header>
+    <div class="attr controls">
+      <div class="k">
+        Every known device
+        <div class="rowhint">One write per device, paced, skipping the exceptions. A device that confirms nothing costs one timeout and is reported &mdash; silence from a gear the registry believes is present is a fault worth seeing.</div>
       </div>
+      <div class="v"><button class="btn" disabled>Apply to all</button></div>
     </div>
   </div>
 
   <p class="warnbar">Save your changes before using Apply to all. Each write uses the saved policy.</p>
 
+
+  <div class="state-label"><span>The first press of Apply to all asks, the second within 3 s acts</span><span class="ln"></span></div>
+  <div class="card">
+    <header><h2>Write it to the installation</h2></header>
+    <div class="attr controls">
+      <div class="k">
+        Every known device
+        <div class="rowhint">One write per device, paced, skipping the exceptions. A device that confirms nothing costs one timeout and is reported &mdash; silence from a gear the registry believes is present is a fault worth seeing.</div>
+      </div>
+      <div class="v"><button class="btn sure">Sure?</button></div>
+    </div>
+  </div>
+
   <div class="state-label"><span>A save merges pending exceptions into the current list</span><span class="ln"></span></div>
   <div class="head">
     <h1>Policies</h1>
     <span class="spacer"></span>
-    <button class="btn" disabled>Discard</button>
-    <button class="btn primary" disabled aria-live="polite">Applying…</button>
+    <button class="btn ghost" disabled>Discard</button>
+    <button class="btn primary" disabled aria-live="polite">Saving…</button>
   </div>
   <div class="state-label"><span>Writing the saved policy — new edits stay in the draft for the next write</span><span class="ln"></span></div>
-  <div class="panel">
-    <h2>Write it to the installation</h2>
-    <div class="body">
-      <div class="srow">
-        <div class="lbl"><div class="n">Every known device</div></div>
-        <div class="ctl"><button class="btn" disabled>Writing to devices…</button></div>
-      </div>
+  <div class="card">
+    <header><h2>Write it to the installation</h2></header>
+    <div class="attr controls">
+      <div class="k">Every known device</div>
+      <div class="v"><button class="btn" disabled>Writing to devices…</button></div>
     </div>
   </div>
 </div>

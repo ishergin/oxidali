@@ -63,20 +63,16 @@ h2:first-of-type { margin-top: 0; }
 .demo { background: var(--bg); border: 1px dashed var(--border); border-radius: var(--radius);
   padding: 14px; margin-bottom: 6px; }
 
-/* ── Page-level tab bar ──────────────────────────────────────────────────
-   DELIBERATELY NOT `.tabs`/`.tab`. Those exist already (DALI console) and
-   live INSIDE a card, between its header and its body: their `padding:
-   10px 14px 0` is card-body padding, and `app.css` is one flat unscoped
-   sheet, so reusing the name would silently re-style the console the moment
-   the page bar needed different geometry. Separate names, no inheritance.
+/* ── The tab bar ─────────────────────────────────────────────────────────
+   One bar for a page and for a card: on a page it stands on the background,
+   in a card between the header and the body, 14 px from the edges.
 
-   Colour: the active tab is FULL-STRENGTH TEXT on the page surface, never
-   the amber the console uses. Amber is reserved for lamp state and levels,
-   and this bar sits directly under the amber level strip — an amber tab
-   would compete with the one thing on the screen that is allowed to be
-   amber. The folder-tab shape (open bottom edge, line broken under the
-   active tab) carries the selection instead of hue, so it survives being
-   read without colour at all. */
+   Colour: the active tab is FULL-STRENGTH TEXT on the surface below it.
+   Amber is reserved for lamp state and levels, and the bar of a device sits
+   directly under the amber level strip — an amber tab would compete with the
+   one thing on the screen that is allowed to be amber. The folder-tab shape
+   (open bottom edge, line broken under the active tab) carries the selection
+   instead of hue, so it survives being read without colour at all. */
 .ptabs { display: flex; gap: 2px; align-items: stretch; margin-top: 16px; }
 /* One line, hint inline after the label. Stacked (label over hint), the three
    bank tabs would stand taller than the other three and, with any vertical
@@ -104,6 +100,11 @@ h2:first-of-type { margin-top: 0; }
    selected tab reads as continuous with the panel below it. */
 .ptabline { height: 1px; background: var(--border); margin-bottom: 14px; }
 
+.box { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
+.box > .ptabs { margin: 10px 14px 0; }
+.box > .ptabline { margin: 0 14px; }
+.inbox { padding: 14px; color: var(--text-faint); font-size: 12px; }
+
 /* Panel below the bar, shown only so the folder-tab join is visible. */
 .panel { background: var(--surface); border: 1px solid var(--border); border-top: none;
   border-radius: 0 0 var(--radius) var(--radius); padding: 14px; color: var(--text-faint); font-size: 12px; }
@@ -116,7 +117,7 @@ h2:first-of-type { margin-top: 0; }
 .level-num .max { font-size: 11px; color: var(--text-faint); }
 .track { position: relative; flex: 1; height: 6px; border-radius: 3px; background: var(--raised); }
 .track .fill { position: absolute; inset: 0 auto 0 0; width: 70%; border-radius: 3px;
-  background: linear-gradient(90deg, #8a6a14, var(--accent)); box-shadow: 0 0 12px var(--accent-glow); }
+  background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 57%, black), var(--accent)); box-shadow: 0 0 12px var(--accent-glow); }
 .track .thumb { position: absolute; top: 50%; left: 70%; width: 16px; height: 16px; border-radius: 50%;
   transform: translate(-50%,-50%); background: var(--accent-strong); border: 2px solid #0e1116;
   box-shadow: 0 0 0 1px var(--accent), 0 0 10px var(--accent-glow); }
@@ -163,8 +164,8 @@ h2:first-of-type { margin-top: 0; }
 .stab .nm { font-size: 12px; color: var(--text-muted); }
 .stab .rows { font-size: 10px; color: var(--text-faint); font-variant-numeric: tabular-nums; }
 .stab:hover { background: var(--raised); }
-.stab.active { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
-.stab.active .sn, .stab.active .nm { color: var(--accent-strong); font-weight: 600; }
+.stab.active { background: var(--info-soft); border-color: color-mix(in srgb, var(--info) 45%, transparent); }
+.stab.active .sn, .stab.active .nm { color: var(--info); font-weight: 600; }
 .stab.dirty .nm::after { content: " •"; color: var(--dirty); }
 .narrow { max-width: 520px; }
 </style>
@@ -293,8 +294,19 @@ h2:first-of-type { margin-top: 0; }
     </div>
   </div>
 
-  <h2>Anchors, not buttons</h2>
-  <p class="note">Each tab is an <code>&lt;a href="#/devices/4/energy"&gt;</code>, the same shape the
+  <h2>In a card</h2>
+  <p class="note">The console and the editor of the rules choose what one card shows. That choice
+    is not an address, so these tabs are buttons; everything else is the same.</p>
+  <div class="demo">
+    <div class="box">
+      <nav class="ptabs"><button class="ptab active">Command</button><button class="ptab">Level</button><button class="ptab">Raw</button></nav>
+      <div class="ptabline"></div>
+      <div class="inbox">Short address and opcode.</div>
+    </div>
+  </div>
+
+  <h2>Anchors on a page</h2>
+  <p class="note">A tab of a page is an <code>&lt;a href="#/devices/4/energy"&gt;</code>, the same shape the
     scene selector uses. The tab is then linkable, survives a reload, and comes back from a
     browser Back — and the fetch for a tab’s sections hangs off the route rather than off local
     component state, so there is one place that decides what is being requested.</p>

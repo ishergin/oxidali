@@ -6,7 +6,7 @@ use crate::dali::banks::luminaire_write::Bank1Layout;
 use crate::dali::banks::IdentityRead;
 
 use super::buttons::{ButtonSettingsCopy, InputInstanceCopy};
-use crate::dali::db4b::ButtonSerial;
+use crate::dali::db4b::{ButtonSerial, KnownButton};
 use crate::key_actions::save::ListeningKey;
 use super::apply_diff::{GroupApplySnapshot, SceneApplySnapshot};
 use super::attributes::{AttributeSectionKind, AttributeSectionView};
@@ -232,7 +232,7 @@ pub trait RegistryReadPort: InputInstanceTypeReadPort {
     ) -> bool;
     fn physical_device_identity(&self, adapter_id: u8, short_address: u8) -> IdentityRead;
     fn button_settings(&self, adapter_id: u8, short_address: u8) -> Option<ButtonSettingsCopy>;
-    fn button_serial(&self, adapter_id: u8, short_address: u8) -> Option<ButtonSerial>;
+    fn known_button(&self, adapter_id: u8, short_address: u8) -> Option<KnownButton>;
     fn button_replacing(&self, adapter_id: u8, short_address: u8, new_short_address: u8) -> Option<ButtonSerial>;
     fn listening_keys(&self, adapter_id: u8, short_address: u8) -> Vec<ListeningKey>;
     fn events_are_set_up(&self, adapter_id: u8, short_address: u8, instances: u8) -> bool;

@@ -1,0 +1,139 @@
+<!-- @dsCard group="Components" name="Notice and reading" subtitle="The three messages — note, warning, error — and what a screen shows while it reads, when it cannot, and when a later read failed" -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Notice and reading — dali2rust</title>
+<style>
+:root {
+  /* Surfaces */
+  --bg: #0e1116;
+  --surface: #161b22;
+  --raised: #1d242e;
+  --overlay: #232c38;
+  --border: #2a3340;
+  --border-strong: #3a4656;
+
+  /* Text */
+  --text: #e7edf4;
+  --text-muted: #93a1b0;
+  --text-faint: #5c6773;
+
+  /* Lamp accent — warm amber, the "light is on" color */
+  --accent: #f0b429;
+  --accent-strong: #ffc84d;
+  --accent-soft: rgba(240, 180, 41, 0.14);
+  --accent-glow: rgba(240, 180, 41, 0.35);
+
+  /* Status */
+  --ok: #46c26a;
+  --ok-soft: rgba(70, 194, 106, 0.14);
+  --warn: #e3a008;
+  --warn-soft: rgba(227, 160, 8, 0.15);
+  --err: #f2555a;
+  --err-soft: rgba(242, 85, 90, 0.13);
+  --info: #4da3ff;
+  --info-soft: rgba(77, 163, 255, 0.13);
+  /* Desired ≠ applied ("dirty") shares the warn hue */
+  --dirty: #e3a008;
+  --dirty-soft: rgba(227, 160, 8, 0.12);
+
+  /* Derived surfaces: row hover wash, soft row separators, floating shadow,
+   * text on solid accent fills (readable on amber in both themes). */
+  --hover: rgba(35, 44, 56, 0.5);
+  --border-soft: rgba(42, 51, 64, 0.5);
+  --shadow: 0 8px 28px rgba(0, 0, 0, 0.45);
+  --accent-contrast: #14161a;
+
+  /* Shape & type */
+  --radius: 10px;
+  --radius-sm: 6px;
+  --font: "Inter", -apple-system, "Segoe UI", system-ui, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+
+  /* Spacing scale (px): 4 8 12 16 24 32 */
+}
+body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font); font-size:14px; line-height:1.45; -webkit-font-smoothing:antialiased; }
+.page { max-width: 760px; margin: 0 auto; padding: 28px 24px 48px; }
+h1 { font-size: 20px; font-weight: 650; margin: 0 0 6px; }
+.lede { font-size: 13px; color: var(--text-muted); margin: 0 0 22px; max-width: 62ch; }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px 18px; margin-bottom: 14px; }
+.card h3 { margin: 0 0 10px; font-size: 13px; font-weight: 600; color: var(--text-muted); }
+.note { font-size: 12px; color: var(--text-faint); margin: 12px 0 0; max-width: 62ch; }
+
+/* The component: one element, three tones. */
+.hintbox { margin: 0 14px 14px; padding: 8px 10px; border-radius: var(--radius-sm);
+  background: var(--warn-soft); border: 1px solid color-mix(in srgb, var(--warn) 28%, transparent); font-size: 11px; color: var(--warn); }
+.warnbar { margin: 0 0 14px; padding: 9px 12px; border-radius: var(--radius-sm);
+  background: var(--warn-soft); border: 1px solid color-mix(in srgb, var(--warn) 28%, transparent);
+  font-size: 12px; line-height: 1.5; color: var(--warn); max-width: 78ch; }
+.errbar { margin: 0 0 14px; padding: 9px 12px; border-radius: var(--radius-sm); background: var(--err-soft);
+  border: 1px solid color-mix(in srgb, var(--err) 45%, transparent); font-size: 12px; line-height: 1.5; color: var(--err); max-width: 78ch; }
+.hintbox:has(> .btn), .warnbar:has(> .btn), .errbar:has(> .btn) { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.hintbox > div:first-child, .warnbar > div:first-child, .errbar > div:first-child { flex: 1 1 240px; min-width: 0; }
+.hintbox a, .warnbar a, .errbar a, .fielderr a { color: inherit; text-decoration: underline; }
+.fielderr { display: block; order: 1; flex-basis: 100%; grid-column: 1 / -1; font-family: var(--font); font-size: 10.5px; color: var(--err); }
+input.num, input.txt { box-sizing: border-box; max-width: 100%; padding: 5px 8px; background: var(--raised); color: var(--text);
+  border: 1px solid var(--border-strong); border-radius: var(--radius-sm); font: 12px/16px var(--mono); }
+input.num { width: 64px; text-align: right; }
+input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: color-mix(in srgb, var(--err) 55%, transparent); background: var(--err-soft); }
+.btn { padding: 6px 12px; border-radius: var(--radius-sm); border: 1px solid var(--border-strong);
+  background: var(--raised); color: var(--text); font-size: 12px; font-weight: 500; cursor: pointer; font-family: var(--font); }
+.btn.sm { padding: 4px 9px; font-size: 11px; }
+.btn.ghost { border-color: var(--border); color: var(--text-muted); background: transparent; }
+.card .hintbox, .card .warnbar, .card .errbar { margin: 0 0 10px; }
+.fielderr { margin-top: 4px; }
+.empty { padding: 32px; text-align: center; color: var(--text-faint); font-size: 13px; }
+.empty strong { display: block; margin-bottom: 4px; font-size: 14px; font-weight: 600; color: var(--text); }
+.empty .btn { margin-top: 12px; }
+.btn.primary { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 40%, transparent); color: var(--accent-strong); }
+</style>
+</head>
+<body>
+<div class="page">
+  <h1>Notice and reading</h1>
+  <p class="lede">A message has one of three tones, and every screen takes it from the
+  same component. A screen that reads says so in one way as well, so a read that failed
+  never looks like one that is still going on.</p>
+
+  <div class="card">
+    <h3>Tones</h3>
+    <div class="hintbox">A note stands inside a card, next to the field it is about.</div>
+    <div class="warnbar">A warning stands above what it changes: the page works, and something in it is not what it seems.</div>
+    <div class="errbar" role="alert">An error says what was not done. It is the only tone a screen reader speaks at once.</div>
+  </div>
+
+  <div class="card">
+    <h3>A message with something to do about it</h3>
+    <div class="warnbar"><div><b>Could not refresh firmware status.</b> Showing the last known state. Retrying automatically.</div><button class="btn sm">Retry now</button></div>
+    <div class="errbar" role="alert"><div><b>Not saved.</b> The controller did not take the change in time.</div><button class="btn sm ghost">Show what it holds</button></div>
+    <p class="note">What happened comes first, in bold, then what it means. The button stands at the right edge, and under the text where the line is narrow. A link in a message has the colour of the message and a line under it.</p>
+  </div>
+
+  <div class="card">
+    <h3>One field</h3>
+    <input class="num" value="700" aria-invalid="true" aria-label="Level"> <span class="fielderr" role="alert">From 1 to 254</span>
+    <p class="note">What is wrong with one field stands under that field and needs no frame: the field itself is red.</p>
+  </div>
+
+  <div class="card">
+    <h3>The first read</h3>
+    <div class="empty">Loading the group matrix…</div>
+    <div class="empty">The group matrix could not be read: 503 unavailable</div>
+    <p class="note">Every screen and every card uses these words: “Loading …” while it waits, “… could not be read” with the cause when it cannot. The screen goes on asking, and the page replaces the line with the first answer.</p>
+  </div>
+
+  <div class="card">
+    <h3>Nothing there</h3>
+    <div class="empty"><strong>No rooms yet</strong>It starts with its name; the lights are added on its page.<br><button class="btn primary">Add room</button></div>
+    <p class="note">A list that is empty says what belongs there and offers the first step. Inside a card or on the page, it looks the same.</p>
+  </div>
+
+  <div class="card">
+    <h3>A later read</h3>
+    <div class="warnbar">The schedule could not be read again: signal timed out. What is here was read before.</div>
+    <p class="note">What was read stays, and so does everything typed: one lost poll must not take an open form away. The line stands above the page and goes with the next good answer.</p>
+  </div>
+</div>
+</body>
+</html>

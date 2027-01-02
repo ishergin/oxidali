@@ -2,6 +2,8 @@ import { useState } from 'preact/hooks'
 
 import { api } from '../api/client'
 import type { MasterRow, MasterSwitch } from '../api/types'
+import { Loaded } from '../components/loaded'
+import { Badge } from '../components/ui'
 import { usePoll } from '../hooks'
 import { nav } from '../router'
 import { mutateBusy } from '../toast'
@@ -21,13 +23,13 @@ function StepChip({ row, pause, last, lights }: { row: MasterRow; pause: number;
     <li>
       <span class="step">
         <span>
-          {href ? <a href={href}>{name}</a> : <b>{name}</b>} {row.target.scope !== 'room' && <span class="badge">{placeBadge(row.target)}</span>}
+          {href ? <a href={href}>{name}</a> : <b>{name}</b>} {row.target.scope !== 'room' && <Badge>{placeBadge(row.target)}</Badge>}
         </span>
-        <span class={`rowhint${row.missing ? ' warn' : ''}`}>{row.missing ? 'not there any more' : says}</span>
+        <span class={`rowhint${row.missing ? ' lost' : ''}`}>{row.missing ? 'not there any more' : says}</span>
       </span>
       {!last && (
         <span class={`arrow${row.pause_ms === null ? '' : ' own'}`}>
-          <span class="vh">pause </span>
+          <span class="vh">{row.pause_ms === null ? 'pause ' : 'own pause '}</span>
           {pauseSays(pause)} <span aria-hidden="true">→</span>
         </span>
       )}
@@ -99,8 +101,8 @@ function MasterItem({ wall, ...shown }: Shown & { wall: WallKeys }) {
 
 function NoMasters({ disabled }: { disabled: boolean }) {
   return (
-    <div class="card empty">
-      <b>No master switches yet</b>
+    <div class="empty">
+      <strong>No master switches yet</strong>
       One key for a floor or for the whole house: a list of rooms and lights that go out one after another and come on in the reverse order.
       <br />
       <button class="btn primary" disabled={disabled} onClick={() => nav('/master-switches/new')}>
@@ -122,10 +124,10 @@ export function MasterSwitchesScreen() {
   return (
     <div class="rooms">
       <div class="head">
-        <h1>Rooms</h1>
+        <h1>Master switches</h1>
         <span class="spacer" />
         {isFull && <span class="sub">{data.limits.master_switches} master switches is all the controller keeps</span>}
-        <button class="btn" disabled={locked || !data || isFull} onClick={() => nav('/master-switches/new')}>
+        <button class="btn primary" disabled={locked || !data || isFull} onClick={() => nav('/master-switches/new')}>
           Add master switch
         </button>
       </div>
@@ -133,7 +135,7 @@ export function MasterSwitchesScreen() {
       <TableNotes list={data} standby={standby} />
       <ButtonsToWrite place="every master switch" copies={copiesOfMasters(masters)} wall={wall} locked={locked} changed={reread} />
       <ButtonsToClear wall={wall} locked={locked} changed={reread} />
-      {!data && <div class="card empty">{error ? `The master switches could not be read: ${error}` : 'Reading the master switches…'}</div>}
+      {!data && <Loaded what="the master switches" data={data} error={error} />}
       {data && masters.length === 0 && data.diagnostic !== 'unreadable' && <NoMasters disabled={locked} />}
       {masters.length > 0 && (
         <>
@@ -145,7 +147,7 @@ export function MasterSwitchesScreen() {
             </ul>
           </section>
           <p class="hint">
-            Switching off goes from left to right, switching on comes back. A yellow pause is set in that step. A key that switches both ways turns the master switch back when it is
+            Switching off goes from left to right, switching on comes back. A pause in bold is set in that step, the others are the common one. A key that switches both ways turns the master switch back when it is
             pressed again on the way. A light somebody touches with its own key meanwhile is left alone.
           </p>
         </>

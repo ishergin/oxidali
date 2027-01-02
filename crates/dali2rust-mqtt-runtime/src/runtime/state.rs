@@ -10,7 +10,7 @@ use dali2rust_views::ha::{
 };
 
 use crate::runtime::discovery::{
-    announce, entities_of_the_house, input_entities, input_view, of_a_master, Announced, Entity, EntityKey, Gate, NIGHT,
+    announce, entities_of_the_house, input_entities, input_view, of_a_master, shows_a_switch, Announced, Entity, EntityKey, Gate, NIGHT,
 };
 use crate::runtime::face::wake_face;
 use crate::runtime::ha_out::HaOut;
@@ -80,7 +80,7 @@ fn publish_state(out: &mut HaOut<'_>, key: EntityKey, payload: &str, gate: State
     }
     let published = out.publish(&state_topic(out.topics, key), payload, retain);
     if published {
-        out.session.stated.insert(key, digest);
+        out.session.note_stated(key, digest);
     } else {
         out.session.stated.remove(&key);
     }
@@ -139,7 +139,7 @@ fn publish_master_states(out: &mut HaOut<'_>, gate: StateGate, is_asked: impl Fn
 
 fn owe_the_refused(out: &mut HaOut<'_>, tell: impl FnOnce(&mut HaOut<'_>) -> bool) {
     if !tell(out) {
-        out.session.house.later();
+        out.session.switches.house.later();
     }
 }
 
@@ -175,17 +175,39 @@ fn republish_input_state(out: &mut HaOut<'_>, adapter_id: u8, (short_address, in
 }
 
 fn republish_key_switch(out: &mut HaOut<'_>, (adapter_id, short_address, instance_number): (u8, u8, u8), gate: StateGate) {
+    let view = out.ports.read_port.ha_input_view(adapter_id, short_address);
+    if view.and_then(|view| shows_a_switch(out.settings, &view, instance_number)) != Some(true) {
+        return;
+    }
     let Some(lit) = out.ports.key_lights.key_is_lit(adapter_id, short_address, instance_number) else {
         return;
     };
-    publish_state(out, (adapter_id, Entity::KeySwitch(short_address, instance_number)), switch_state(Some(lit)), gate);
+    let key = (adapter_id, Entity::KeySwitch(short_address, instance_number));
+    if !publish_state(out, key, switch_state(Some(lit)), gate) {
+        out.session.switches.owe(key);
+    }
+}
+
+fn announce_or_owe(out: &mut HaOut<'_>, key @ (adapter_id, entity): EntityKey) {
+    if announce(out, adapter_id, entity, Gate::IfChanged) == Announced::Refused {
+        out.session.switches.owe(key);
+    }
+}
+
+#[inline(never)]
+pub(super) fn tell_the_keys_owed(out: &mut HaOut<'_>) {
+    for (adapter_id, entity) in out.session.switches.keys.due() {
+        announce_or_owe(out, (adapter_id, entity));
+        republish_state(out, adapter_id, entity, StateGate::IfMoved);
+    }
+    out.session.switches.keys.go_on();
 }
 
 #[inline(never)]
 pub(super) fn publish_key_switch(out: &mut HaOut<'_>, body: &KeyIndicatorChangedEvent) {
     let (adapter_id, entity) = (body.registry_adapter_id, Entity::KeySwitch(body.short_address, body.instance_number));
     if !shown(out.session, (adapter_id, entity)) {
-        announce(out, adapter_id, entity, Gate::IfChanged);
+        announce_or_owe(out, (adapter_id, entity));
     }
     republish_state(out, adapter_id, entity, StateGate::IfMoved);
 }
@@ -349,7 +371,7 @@ pub(super) fn republish_input_configs(out: &mut HaOut<'_>, adapter_id: u8, short
         return;
     };
     for entity in input_entities(&view) {
-        announce(out, adapter_id, entity, Gate::IfChanged);
+        announce_or_owe(out, (adapter_id, entity));
     }
 }
 

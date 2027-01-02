@@ -2,9 +2,13 @@ import { useRef, useState } from 'preact/hooks'
 
 import { api } from '../api/client'
 import type { InputDeviceDetail, InputDeviceSummary, Room, RoomSensor, RoomSensorAsked } from '../api/types'
+import { FieldError } from '../components/notice'
+import { Num, NumberText } from '../components/number-text'
+import { RemoveRow } from '../components/remove-row'
+import { Select } from '../components/select'
+import { Badge, Card, FieldRow } from '../components/ui'
 import { ADAPTER, pad2 } from '../format'
 import { RECONCILE_MS, usePoll } from '../hooks'
-import { Field, Num, Select, useTyped } from './key-fields'
 import { EVERYBODY_LEFT } from './night-view'
 import type { WallKeys } from './room-keys'
 import {
@@ -19,7 +23,7 @@ import {
   minutesText,
   mqttProblem,
   mqttSensor,
-  secondsOf,
+  typedHold,
   sensorBadge,
   sensorKey,
   sensorName,
@@ -44,7 +48,7 @@ function Word({ label, value, wide, placeholder, change }: { label: string; valu
   return (
     <label class="lab">
       {label}
-      <input class={`num ${wide ? 'topic' : 'word'}`} value={value} placeholder={placeholder} spellcheck={false} onInput={(e) => change(e.currentTarget.value)} />
+      <input class={wide ? 'txt code' : 'txt code word'} value={value} placeholder={placeholder} spellcheck={false} onInput={(e) => change(e.currentTarget.value)} />
     </label>
   )
 }
@@ -63,7 +67,7 @@ function FromTheBroker({ taken, add }: { taken: ReadonlySet<string>; add: Add })
       <span class="addrow wide">
         <Word label="Somebody" value={draft.somebody} change={(somebody) => put({ somebody })} />
         <Word label="Nobody" value={draft.nobody} placeholder="never says it" change={(nobody) => put({ nobody })} />
-        {why && <span class="lost">{why}</span>}
+        {why && <FieldError>{why}</FieldError>}
       </span>
       <span class="spacer" />
       <button class="btn sm" disabled={sensor === null || why !== null} onClick={() => sensor && add(sensor)}>
@@ -91,14 +95,14 @@ function FromTheLine({ wall, taken, add }: { wall: WallKeys; taken: ReadonlySet<
   const [picked, pick] = useState('')
   const free = data?.found.filter(({ sensor }) => !taken.has(sensorKey(sensor))) ?? []
   const chosen = free.find(({ sensor }) => sensorKey(sensor) === picked) ?? free[0]
-  if (wall.error !== null) return <span class="wide lost">The input devices could not be read: {wall.error}</span>
-  if (!wall.read || !data) return <span class="wide">Reading the input devices…</span>
+  if (wall.error !== null) return <FieldError>The input devices could not be read: {wall.error}</FieldError>
+  if (!wall.read || !data) return <span class="wide">Loading the input devices…</span>
   return (
     <>
       <span class="addrow wide">
         {free.length === 0 && <span>{data.found.length > 0 ? 'The room listens to every sensor on the line already.' : 'No occupancy sensor is known on the line. Find it on the page Input devices.'}</span>}
         {chosen && <Select label="Sensor" value={sensorKey(chosen.sensor)} choices={free.map(({ sensor, label }) => [sensorKey(sensor), label] as const)} pick={pick} />}
-        {data.unread.length > 0 && <span class="lost">{data.unread.map((short) => `SA ${pad2(short)}`).join(', ')} could not be read.</span>}
+        {data.unread.length > 0 && <FieldError>{data.unread.map((short) => `SA ${pad2(short)}`).join(', ')} could not be read.</FieldError>}
       </span>
       <span class="spacer" />
       <button class="btn sm" disabled={!chosen} onClick={() => chosen && add(chosen.sensor)}>
@@ -141,12 +145,10 @@ function SensorLine({ sensor, beside, heard, wall, remove }: Line) {
     <div class="sline">
       <span class="swho">
         <span class="sname">{sensor.source === 'dali' ? <a href={`#/input-devices/${sensor.short_address}`}>{name}</a> : name}</span>
-        <span class="badge addr">{sensorBadge(sensor)}</span>
+        <Badge cls="addr">{sensorBadge(sensor)}</Badge>
         <span class={told.warn ? 'lost' : 'how'}>{told.text}</span>
       </span>
-      <button class="x" aria-label={`Take ${name} out of the room`} onClick={remove}>
-        ×
-      </button>
+      <RemoveRow label={`Take ${name} out of the room`} remove={remove} />
     </div>
   )
 }
@@ -170,14 +172,10 @@ function BridgeNote() {
 }
 
 function Hold({ label, seconds, change }: { label: string; seconds: number; change: (seconds: number) => void }) {
-  const typed = useTyped(minutesText(seconds), (raw) => {
-    const next = secondsOf(raw)
-    if (next !== null) change(next)
-  })
   return (
     <span class="pz">
       off after
-      <input class="num" inputMode="decimal" aria-label={label} {...typed} />
+      <NumberText label={label} value={seconds} text={minutesText(seconds)} read={typedHold} inputMode="decimal" change={change} />
       <span class="unit">min</span>
     </span>
   )
@@ -188,18 +186,18 @@ function WhatItDoes({ room, change }: { room: Room; change: (room: Room) => void
   const put = (part: Partial<typeof does>) => change({ ...room, by_sensor: { ...does, ...part } })
   return (
     <>
-      <Field k="Usually">
+      <FieldRow label="Usually">
         <Select label="Usually, when somebody comes in" value={does.usual} choices={USUALLY} pick={(usual) => put({ usual })} />
         <Hold label="Usually, off after, minutes" seconds={does.usual_hold_s} change={(usual_hold_s) => put({ usual_hold_s })} />
-      </Field>
-      <Field k="At night">
+      </FieldRow>
+      <FieldRow label="At night">
         <Select label="At night, when somebody comes in" value={does.night} choices={AT_NIGHT} pick={(night) => put({ night })} />
         <Hold label="At night, off after, minutes" seconds={does.night_hold_s} change={(night_hold_s) => put({ night_hold_s })} />
-      </Field>
-      <Field k="Half the light before that" hint="0 for none.">
+      </FieldRow>
+      <FieldRow label="Half the light before that" hint="0 for none.">
         <Num label="Half the light, seconds" value={does.half_light_s} {...HALF_LIGHT_S} change={(half_light_s) => put({ half_light_s })} />
         <span class="unit">s</span>
-      </Field>
+      </FieldRow>
     </>
   )
 }
@@ -216,15 +214,18 @@ export function SensorsCard({ room, held, heard, wall, locked, isLeft, change }:
     opener.current?.focus()
   }
   return (
-    <section class="card">
-      <header>
-        <h3>Sensors</h3>
-        <span class="spacer" />
-        {isFull && <span class="rowhint">{MOST_IN_A_ROOM} is all a room listens to</span>}
-        <button ref={opener} class="btn sm" aria-expanded={adding} disabled={locked || !hasLights || isFull} onClick={() => setAdding(!adding)}>
-          Add sensor
-        </button>
-      </header>
+    <Card
+      as="section"
+      title="Sensors"
+      action={
+        <>
+          {isFull && <span class="rowhint">{MOST_IN_A_ROOM} is all a room listens to</span>}
+          <button ref={opener} class="btn sm" aria-expanded={adding} disabled={locked || !hasLights || isFull} onClick={() => setAdding(!adding)}>
+            Add sensor
+          </button>
+        </>
+      }
+    >
       {sensors.length === 0 && !adding && (
         <div class="empty">{hasLights ? 'No sensor here. One lights the room for whoever comes in and puts it out when nobody is left.' : 'A sensor can be added once the room holds a light.'}</div>
       )}
@@ -256,7 +257,7 @@ export function SensorsCard({ room, held, heard, wall, locked, isLeft, change }:
           </span>
         </div>
       )}
-    </section>
+    </Card>
   )
 }
 

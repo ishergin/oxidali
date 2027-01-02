@@ -41,7 +41,6 @@ pub const RULES_WORKER_HANDLED_EVENTS: &[&str] = &[
     "GroupChangedEvent",
     "SceneChangedEvent",
     "InputDeviceChangedEvent",
-    "RedundancyTransitionEvent",
     "DaliInputManualConfigEvent",
     "RegistrySliceReloadedEvent",
     "MqttRuleMessageEvent",

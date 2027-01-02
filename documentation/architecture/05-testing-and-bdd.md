@@ -119,10 +119,10 @@ Decided in [`ADR-004`](decisions/ADR-004-bdd-black-box-boundary.md).
   passes in (`GearFleet::advance_to_ms`), which RANDOMISE's 100 ms settling and the fades
   of `fadeTime` read. The fades of `fadeRate` are instant; the send-twice 100 ms window, the identification and
   commissioning timers and the running of the Part 301/303 timers (their variables are
-  modelled) are not simulated; neither are system-failure behaviour, memory-bank writes
-  and the bank-1 lock, the xy gamut, or Part 302/304 instances. No host test proves any
-  of them. A power cycle (`GearFleet::power_cycle`: power-on level, `powerCycleSeen`)
-  is modelled, but only the model's own tests drive it.
+  modelled) are not simulated; neither are system-failure behaviour, the xy gamut or
+  Part 304 instances, and no host test proves any of them. Memory-bank writes with the
+  bank-1 lock, a power cycle (`GearFleet::power_cycle`: power-on level, `powerCycleSeen`)
+  and the instance of the DB4B's knob (Part 302), without its events, are modelled.
 - The gear model's bench-conformance allowlist (`KNOWN_DIVERGENCE`) is pinned to one
   corpus capture, never "the latest", and only shrinks: every entry states its reason,
   "not modelled yet" is not one, and an entry that no longer diverges is removed.

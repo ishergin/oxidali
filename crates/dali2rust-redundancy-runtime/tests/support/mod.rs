@@ -3,7 +3,7 @@
 pub mod hand_set;
 pub mod peer_night;
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
@@ -144,6 +144,12 @@ impl ReplicationSink for Flash {
 
 type Hook = Box<dyn Fn() + Send + Sync>;
 
+struct Slow {
+    paths: Vec<&'static str>,
+    answer_ms: u32,
+    clock_ms: Arc<AtomicU32>,
+}
+
 #[derive(Default)]
 pub struct Link {
     peer: Mutex<Option<Arc<Board>>>,
@@ -153,6 +159,7 @@ pub struct Link {
     pub during_a_body: Mutex<Option<Hook>>,
     pub wakes: Mutex<usize>,
     pub asked_for_holds: Mutex<Vec<FetchBounds>>,
+    slow: Mutex<Option<Slow>>,
 }
 
 impl Link {
@@ -162,6 +169,18 @@ impl Link {
 
     pub fn reaches(&self, peer: Option<&Arc<Board>>) {
         *self.peer.lock().unwrap_or_else(PoisonError::into_inner) = peer.cloned();
+    }
+
+    pub fn takes(&self, answer_ms: u32, paths: &[&'static str], clock_ms: &Arc<AtomicU32>) {
+        *self.slow.lock().expect("slow") = Some(Slow { paths: paths.to_vec(), answer_ms, clock_ms: Arc::clone(clock_ms) });
+    }
+
+    fn answers_in_time(&self, request: &FetchRequest<'_>) -> bool {
+        let slow = self.slow.lock().expect("slow");
+        let Some(slow) = slow.as_ref().filter(|slow| slow.paths.contains(&request.path)) else { return true };
+        let deadline_ms = u32::try_from(request.bounds.deadline.as_millis()).unwrap_or(u32::MAX);
+        slow.clock_ms.fetch_add(slow.answer_ms.min(deadline_ms), Ordering::Relaxed);
+        slow.answer_ms < deadline_ms
     }
 
     fn redundancy_of(&self, peer: &Board) -> Vec<u8> {
@@ -194,6 +213,9 @@ impl HttpFetch for Link {
     fn exchange(&self, _base: &str, request: &FetchRequest<'_>) -> Result<FetchResponse, FetchError> {
         if request.path == HCL_HOLDS_PATH {
             self.asked_for_holds.lock().expect("asked").push(request.bounds);
+        }
+        if !self.answers_in_time(request) {
+            return Err(FetchError::Deadline);
         }
         let peer = self.peer.lock().expect("peer").clone().filter(|_| !self.down.load(Ordering::Relaxed));
         let peer = peer.ok_or_else(|| FetchError::Connect("no answer".to_string()))?;

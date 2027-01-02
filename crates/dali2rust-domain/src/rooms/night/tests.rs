@@ -4,6 +4,7 @@ use super::*;
 use crate::rooms::{Room, RoomLamps, Rooms};
 
 const DAY: u32 = 24 * 60;
+const A_DAY_MS: u64 = 24 * 60 * 60_000;
 const MONDAY: u32 = 4;
 const TUESDAY: u32 = 5;
 const WEDNESDAY: u32 = 6;
@@ -340,6 +341,17 @@ fn without_a_clock_night_comes_only_by_hand() {
     assert_eq!(house.cause(), Some(NightCause::Screen), "the clock does not begin it anew");
     house.comes(TUESDAY, hm(7, 0));
     assert_eq!(house.at_night(), NOWHERE);
+}
+
+#[test]
+fn a_master_pressed_before_the_clock_is_set_leaves_the_night_of_a_restart() {
+    for within in [only(&EVERYWHERE), NightScope::House] {
+        let night = Night::new(NightPlan::of(&rooms_of(&[])), 0);
+        let mut house = House { night, lit: RoomSet::default(), now: Now { mono_ms: 5_000, local_minute: None } };
+        assert!(house.begins_by_a_master(within).is_nothing());
+        house.is_told(TUESDAY, hm(2, 0));
+        assert_eq!((house.at_night(), house.cause()), (EVERYWHERE.to_vec(), Some(NightCause::Restart)), "{within:?}");
+    }
 }
 
 #[test]
@@ -776,6 +788,45 @@ fn a_first_room_made_after_the_latest_hour_is_not_at_night() {
     house.follows(&rooms_of(&[]));
     house.pass(1);
     assert_eq!(house.at_night(), NOWHERE);
+}
+
+fn without_rooms_since_yesterday() -> House {
+    let mut night = Night::new(NightPlan::of(&Rooms::default()), 0);
+    night.starts_without_rooms();
+    House { night, lit: RoomSet::default(), now: Now { mono_ms: A_DAY_MS, local_minute: Some(TUESDAY * DAY + u32::from(hm(1, 30))) } }
+}
+
+#[test]
+fn the_first_room_made_at_night_waits_for_the_evening_however_long_the_controller_had_run() {
+    let mut house = without_rooms_since_yesterday();
+    house.follows(&rooms_of(&[(BEDROOM, by_itself(&[]))]));
+    house.comes(TUESDAY, hm(6, 59));
+    assert_eq!(house.at_night(), NOWHERE);
+    house.comes(WEDNESDAY, hm(0, 59));
+    assert_eq!(house.at_night(), NOWHERE);
+    house.comes(WEDNESDAY, hm(1, 0));
+    assert_eq!(house.at_night(), EVERYWHERE);
+}
+
+#[test]
+fn a_room_made_at_night_after_the_last_one_was_deleted_waits_for_the_evening_too() {
+    let mut house = House::usual(MONDAY, hm(12, 0));
+    house.follows(&Rooms::default());
+    house.now = Now { mono_ms: house.now.mono_ms + A_DAY_MS, local_minute: Some(TUESDAY * DAY + u32::from(hm(1, 30))) };
+    house.follows(&rooms_of(&[]));
+    house.comes(TUESDAY, hm(6, 59));
+    assert_eq!(house.at_night(), NOWHERE);
+}
+
+#[test]
+fn a_first_room_put_out_at_night_is_at_night_after_its_dark_minutes() {
+    let mut house = without_rooms_since_yesterday();
+    house.follows(&rooms_of(&[]));
+    house.pass(1);
+    house.lights(&[HALL]);
+    house.goes_out(&[HALL]);
+    house.pass(3);
+    assert_eq!(house.cause(), Some(NightCause::Dark));
 }
 
 #[test]

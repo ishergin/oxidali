@@ -168,6 +168,7 @@ RoomFadeDto RoomFade
 RoomKeyDto RoomKey
 RoomNightDto RoomNight
 RoomRowDto RoomRowRead
+RuleRuntimeDto RuleRuntime
 RulesWorkerDto RulesWorkerCounters
 SceneDto Scene
 SceneMatrixDto SceneMatrix
@@ -227,10 +228,9 @@ unchecked ErrorBody built with json! in crates/dali2rust-api/src/http/handlers/c
 unchecked DaliCommandResponse built with serde_json::Map in crates/dali2rust-views/src/bus_codec.rs
 unchecked CommissioningStepResult built with serde_json::Map in crates/dali2rust-api/src/http/handlers/commissioning.rs typed_result
 unchecked RulesDocument built with json! in crates/dali2rust-api/src/http/handlers/rules.rs get
-unchecked RulesDocumentJson built with json! in crates/dali2rust-api/src/http/handlers/rules.rs get
-unchecked RulesJsonProjection serde of the compiled rule set in dali2rust-rules-model, runtime attached by crates/dali2rust-api/src/http/handlers/rules.rs
-unchecked RuleJson serde of the compiled rule in dali2rust-rules-model, runtime attached by crates/dali2rust-api/src/http/handlers/rules.rs
-unchecked RuleRuntime built with json! in crates/dali2rust-api/src/http/handlers/rules.rs runtime_json
+unchecked RulesDocumentJson built with write! in crates/dali2rust-views/src/http/rules_state.rs (rules streamed one at a time)
+unchecked RulesJsonProjection built with write! in crates/dali2rust-views/src/http/rules_state.rs (rules streamed one at a time)
+unchecked RuleJson serde of the compiled rule in dali2rust-rules-model, flattened beside RuleRuntimeDto
 unchecked RuleParseSummary built with json! in crates/dali2rust-api/src/http/handlers/rules.rs parse
 unchecked RulesParseOk built with json! in crates/dali2rust-api/src/http/handlers/rules.rs parse
 unchecked RulesParseError built with json! in crates/dali2rust-api/src/http/handlers/rules.rs parse

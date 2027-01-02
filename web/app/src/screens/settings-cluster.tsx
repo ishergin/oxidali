@@ -1,11 +1,21 @@
+import type { ComponentChildren } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
 import { ApiError, api } from '../api/client'
 import type { ClusterInfo, ClusterNode, ClusterOwn, ClusterSettings, ClusterStatus } from '../api/types'
+import { ChipSet } from '../components/chips'
 import { type StatusRead, useClusterInfo, useClusterStatus } from '../cluster-feed'
-import { Card, EditableText, FieldRow, SelChip, Switch, useConfirmTap } from '../components/ui'
+import { Loaded } from '../components/loaded'
+import { FieldError, Notice } from '../components/notice'
+import { NumberText } from '../components/number-text'
+import { Card, EditableText, FieldRow, useConfirmTap } from '../components/ui'
+import { choicesOf } from '../components/options'
+import { Select } from '../components/select'
+import { SureButton } from '../components/sure-button'
+import { Switch } from '../components/switch'
 import { type SettingsDraft, useSettingsDraft, useTick } from '../hooks'
 import { errorMessage, notify } from '../toast'
-import { ApplyBar, Dim, Select, StandbyBanner, VerdictChip, refusalFrom, usePeerUrl } from './cluster-shared'
+import { PORTS, typedNumber } from '../typed'
+import { Dim, StandbyBanner, VerdictChip, refusalFrom, usePeerUrl } from './cluster-shared'
 import {
   BLOCK_HINT,
   FOREIGN_HOLD,
@@ -20,7 +30,6 @@ import {
   draftOnRead,
   editDraft,
   executorVerdict,
-  forgetLabel,
   forgetRefusal,
   forgettable,
   heardVerdict,
@@ -31,7 +40,6 @@ import {
   nodesEmptyText,
   nodeSummary,
   ownVerdict,
-  parsePort,
   pinReason,
   settingsShown,
   sharesWire,
@@ -41,18 +49,16 @@ import {
   wireOptions,
 } from './cluster-view'
 import { fieldPatch, withoutSent } from './field-edits'
+import { SettingsActions } from './field-settings'
+import { SETTINGS_DRAFT, useLeaveGuard } from './leave-guard'
 import { applyDraft } from './settings-draft'
 import { ownPublisherLine } from './home-assistant-view'
 
 type Edit = (change: Partial<ClusterSettings>) => void
 
-function FieldError({ refusal, field }: { refusal: Refusal | null; field: ClusterField }) {
+function Refused({ refusal, field }: { refusal: Refusal | null; field: ClusterField }) {
   if (refusal?.field !== field) return null
-  return (
-    <span class="fielderr">
-      {refusal.text}
-    </span>
-  )
+  return <FieldError>{refusal.text}</FieldError>
 }
 
 interface PanelProps {
@@ -77,20 +83,20 @@ function ThisNode({
         label="Enabled"
         hint="Off by default. Talks to the other nodes over this network; only the active board of a pair transmits."
       >
-        <Switch on={s.enabled} disabled={readOnly} onToggle={() => edit({ enabled: !s.enabled })} />
+        <Switch label="Enabled" on={s.enabled} disabled={readOnly} onToggle={() => edit({ enabled: !s.enabled })} />
       </FieldRow>
       <FieldRow
         label="Cluster name"
         hint="Required to enable. Boards with another name are ignored, and listed below."
       >
         <EditableText
-          cls={refusal?.field === 'cluster_name' ? 'txt err' : 'txt'}
+          bad={refusal?.field === 'cluster_name'}
           value={s.cluster_name}
           label="Cluster name"
           disabled={readOnly}
           onCommit={(raw) => edit({ cluster_name: clipName(raw) })}
         />
-        <FieldError refusal={refusal} field="cluster_name" />
+        <Refused refusal={refusal} field="cluster_name" />
       </FieldRow>
       <NodeNumberRow s={s} edit={edit} refusal={refusal} readOnly={readOnly} status={status} info={info} />
       <ContestRow status={status} />
@@ -150,12 +156,12 @@ function NodeNumberRow({
       <Select
         label="Node number"
         value={s.node_number}
-        options={nodeNumberOptions(status, s.node_number)}
+        choices={choicesOf(nodeNumberOptions(status, s.node_number))}
         disabled={readOnly || pinned !== null}
         bad={refusal?.field === 'node_number'}
-        onPick={(n) => n !== null && edit({ node_number: n })}
+        pick={(n) => n !== null && edit({ node_number: n })}
       />
-      <FieldError refusal={refusal} field="node_number" />
+      <Refused refusal={refusal} field="node_number" />
     </FieldRow>
   )
 }
@@ -184,17 +190,7 @@ function ContestRow({ status }: { status: ClusterStatus | null }) {
 function PortRow({ s, edit, readOnly }: PanelProps) {
   return (
     <FieldRow label="Port" hint="UDP, 1–65535, the same on every node.">
-      <EditableText
-        cls="num"
-        inputMode="numeric"
-        value={String(s.port)}
-        label="Port"
-        disabled={readOnly}
-        onCommit={(raw) => {
-          const port = parsePort(raw)
-          if (port !== null) edit({ port })
-        }}
-      />
+      <NumberText label="Port" value={s.port} disabled={readOnly} read={(raw) => typedNumber(raw, PORTS)} change={(port) => edit({ port })} />
     </FieldRow>
   )
 }
@@ -258,13 +254,7 @@ function RowActions({
         Open
       </a>
       {forgettable(node, readOnly) && (
-        <button
-          class={armed ? 'btn sm sure' : 'btn sm danger'}
-          aria-label={`${forgetLabel(armed)} node ${node.node}`}
-          onClick={onForget}
-        >
-          {forgetLabel(armed)}
-        </button>
+        <SureButton small word="Forget" of={`node ${node.node}`} sure={armed} tap={onForget} />
       )}
     </span>
   )
@@ -388,15 +378,15 @@ function Forwarding({ s, edit, readOnly, status }: PanelProps & { status: Cluste
       <FieldRow
         stacked
         label="Sources"
-        hint="Commands to this node's own groups go to the cluster when their source is on. Rules forwards what this node's rules do to its own groups."
+        hint="Commands to this node's own groups go to the cluster when their source is on. Rules stands for this node's rules, rooms and master switches: while it is off, what they do to its own groups stays on this node."
       >
-        <div class="chips">
-          {SOURCES.map(([key, label]) => (
-            <SelChip key={key} on={s[key]} disabled={readOnly} onClick={() => edit({ [key]: !s[key] })}>
-              {label}
-            </SelChip>
-          ))}
-        </div>
+        <ChipSet
+          label="Sources"
+          choices={SOURCES}
+          on={SOURCES.map(([key]) => key).filter((key) => s[key])}
+          disabled={readOnly}
+          toggle={(key) => edit({ [key]: !s[key] })}
+        />
       </FieldRow>
       {hold && <p class="hint">{FOREIGN_HOLD}</p>}
     </Card>
@@ -410,7 +400,7 @@ function ShareAccept({ s, edit, readOnly }: PanelProps) {
         label="Send “all lamps” commands"
         hint="A broadcast given on this node's DALI bus is sent to every node."
       >
-        <Switch
+        <Switch label="Send “all lamps” commands"
           on={s.send_all_lamps}
           disabled={readOnly}
           onToggle={() => edit({ send_all_lamps: !s.send_all_lamps })}
@@ -420,7 +410,7 @@ function ShareAccept({ s, edit, readOnly }: PanelProps) {
         label="Accept “all lamps” commands"
         hint="A cluster-wide “all” becomes a broadcast on this node's DALI bus."
       >
-        <Switch
+        <Switch label="Accept “all lamps” commands"
           on={s.accept_all_lamps}
           disabled={readOnly}
           onToggle={() => edit({ accept_all_lamps: !s.accept_all_lamps })}
@@ -430,7 +420,7 @@ function ShareAccept({ s, edit, readOnly }: PanelProps) {
         label="Share input events"
         hint="Key presses and sensor reports of this node's input devices reach the other nodes, which list them under Control → Cluster → Inputs. This changes no light by itself."
       >
-        <Switch
+        <Switch label="Share input events"
           on={s.share_input_events}
           disabled={readOnly}
           onToggle={() => edit({ share_input_events: !s.share_input_events })}
@@ -467,12 +457,12 @@ function DaliBus({
         <Select
           label="DALI bus"
           value={s.wire_same_as}
-          options={wireOptions(status, s.node_number, s.wire_same_as)}
+          choices={choicesOf(wireOptions(status, s.node_number, s.wire_same_as))}
           disabled={readOnly}
           bad={refusal?.field === 'wire_same_as'}
-          onPick={(wire) => edit({ wire_same_as: wire })}
+          pick={(wire) => edit({ wire_same_as: wire })}
         />
-        <FieldError refusal={refusal} field="wire_same_as" />
+        <Refused refusal={refusal} field="wire_same_as" />
       </FieldRow>
       <FieldRow
         label="On the shared bus"
@@ -485,12 +475,12 @@ function DaliBus({
         label="Loop protection"
         hint="Cannot be turned off while the foreign master is forwarded and the bus is shared."
       >
-        <Switch
+        <Switch label="Loop protection"
           on={s.wire_protection}
           disabled={readOnly}
           onToggle={() => edit({ wire_protection: !s.wire_protection })}
         />
-        <FieldError refusal={refusal} field="wire_protection" />
+        <Refused refusal={refusal} field="wire_protection" />
       </FieldRow>
     </Card>
   )
@@ -532,7 +522,7 @@ function useClusterDraft(
   return { draft, edit, discard: () => setDraft(NO_DRAFT), apply }
 }
 
-function ClusterHead() {
+function ClusterHead({ children }: { children: ComponentChildren }) {
   return (
     <div class="head">
       <h1>Cluster</h1>
@@ -540,6 +530,7 @@ function ClusterHead() {
         Up to eight controllers in one Ethernet segment act as one lighting system. Channels and
         scenes of the cluster live under Control; this page holds this node's own parameters.
       </span>
+      {children}
     </div>
   )
 }
@@ -548,26 +539,30 @@ const STANDBY_TEXT =
   'This board is the standby of its pair: the settings come from the active board and are replaced every 30 s.'
 
 export function SettingsCluster() {
-  const { data, busy, save } = useSettingsDraft(() => api.clusterSettings())
+  const { data, error, busy, save } = useSettingsDraft(() => api.clusterSettings())
   const { read, reload } = useClusterStatus()
   const { info } = useClusterInfo()
   const { draft, edit, discard, apply } = useClusterDraft(data, busy, save)
   const peerUrl = usePeerUrl(data?.read_only ?? false)
-  if (!data) return <div class="empty">Loading cluster settings…</div>
+  const patch = data && draft.edits && !data.read_only ? fieldPatch(draft.edits, data) : {}
+  const dirty = Object.keys(patch).length
+  const [, leaveBar] = useLeaveGuard(dirty > 0 ? SETTINGS_DRAFT : null, discard)
+  if (!data) return <Loaded what="the cluster settings" data={data} error={error} />
   const readOnly = data.read_only
   const status = read?.status ?? null
   const refusal = draft.refusal
-  const patch = draft.edits && !readOnly ? fieldPatch(draft.edits, data) : {}
   const props: PanelProps = { s: settingsShown(draft, data), edit, refusal, readOnly }
 
   return (
-    <div>
-      <ClusterHead />
+    <Loaded what="the cluster settings" data={data} error={error}>
+      <ClusterHead>
+        {!readOnly && <SettingsActions busy={busy} dirty={dirty} fields={unsavedLine(patch)} discard={discard} apply={apply} />}
+      </ClusterHead>
       {readOnly && <StandbyBanner peerUrl={peerUrl}>{STANDBY_TEXT}</StandbyBanner>}
       {refusal && (
-        <p class="errbar" role="alert">
-          Not applied: {refusal.text}
-        </p>
+        <Notice tone="error">
+          Not saved: {refusal.text}
+        </Notice>
       )}
       <Dim on={readOnly}>
         <ThisNode {...props} status={status} info={info} storedPort={data.port} />
@@ -579,15 +574,7 @@ export function SettingsCluster() {
         <ShareAccept {...props} />
         <DaliBus {...props} status={status} stored={data.wire_protection} />
       </Dim>
-      {!readOnly && (
-        <ApplyBar
-          line={unsavedLine(patch)}
-          dirty={Object.keys(patch).length > 0}
-          busy={busy}
-          onDiscard={discard}
-          onApply={apply}
-        />
-      )}
-    </div>
+      {leaveBar}
+    </Loaded>
   )
 }

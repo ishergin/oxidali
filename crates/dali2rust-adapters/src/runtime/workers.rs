@@ -210,8 +210,7 @@ pub(crate) struct PollerWorkerDeps {
 
 pub(crate) struct RulesWorkerDeps {
     pub store: Arc<dali2rust_rules_runtime::RulesStore>,
-    pub compiler: Arc<dyn dali2rust_rules_model::RuleCompiler>,
-    pub resolver: Arc<dyn dali2rust_rules_model::NameResolver>,
+    pub language: super::RulesLanguage,
     pub slices: Option<Arc<dyn SliceStore>>,
     pub registry: Arc<RegistryStore>,
     pub rooms: Arc<dyn dali2rust_domain::rooms::RoomsReadPort>,
@@ -727,8 +726,8 @@ fn spawn_rules(
         bus_id,
         dali2rust_rules_runtime::RulesWorkerSeams {
             store: rules_deps.store,
-            compiler: rules_deps.compiler,
-            resolver: rules_deps.resolver,
+            compiler: rules_deps.language.compiler,
+            resolver: rules_deps.language.resolver,
             slices: rules_deps.slices,
             world,
             keys: rules_deps.registry,

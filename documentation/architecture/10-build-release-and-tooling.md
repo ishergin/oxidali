@@ -44,7 +44,7 @@ BDD conventions → [05](05-testing-and-bdd.md); updates over the network →
 
 | Group | Recipes |
 | --- | --- |
-| Host | `check`, `test` (`--all-targets` over `scripts/host_crates.txt`, so no doc-tests), `quick <crates…>` (check all, test the named crates and BDD), `clippy` (`-D warnings`), `clippy-pedantic-advisory`, `fmt` (manual; rustfmt is no gate — wrap only lines you touch) |
+| Host | `check`, `test` (`--all-targets` over `scripts/host_crates.txt`, so no doc-tests), `quick <crates…>` (check all, test the named crates and BDD), `clippy` (`-D warnings`, the BDD crate too), `clippy-pedantic-advisory`, `fmt` (manual; rustfmt is no gate — wrap only lines you touch) |
 | BDD | `bdd` (`bdd_shards=N` over N processes), `bdd-check`, `bdd-stage`, `check-stage-clean` |
 | Gates | `verify`; `ci` = clippy, test, bdd, verify, `esp-check`, `gear-sim-check`, `button-fw-check`; `contracts-check`; `verify-release` (the maintainer's sync state: UI bundle, pushed cards) |
 | Firmware | `esp-check` (clippy on the P4 triple, denying only an undocumented `unsafe`), `p4-fw-build`, `p4-isr-iram-check`, `p4-fw-flash` |
@@ -224,7 +224,7 @@ unchecked image, and `hil flash` refuses one unless told `--allow-red-isr`.
 | Script | Holds |
 | --- | --- |
 | `verify_contracts_codegen.sh` → `verify_native_contracts.sh` | `msg/` + `postcard` only; no FlatBuffers or byte round-trip builders |
-| `verify_docs.py` | every markdown link resolves; size caps (`scripts/doc_size_caps.txt`); no dated text; no passage of 40 words repeated between documents |
+| `verify_docs.py` | every markdown link resolves, its `#anchor` to a heading; a backticked name of five or more words, such as a test's, is spelled somewhere in the code; size caps (`scripts/doc_size_caps.txt`); no dated text; no passage of 40 words repeated between documents |
 | `verify_issue_ids.py` | every issue number cited in a tracked or new text file or file name — `ISSUE-NN`, `issueNN` in an identifier — resolves to one issue-registry row, and only the registry cites a closed one |
 | `verify_bdd_ids.sh`, `verify_bdd_coverage.sh` (+ tree policy, `verify_bdd_stages.py`), `verify_room_cases.py`, `verify_bdd_layers.sh`, `verify_no_bdd_production_hooks.sh`, `verify_test_layers.sh` (+ `verify_duplication.sh`) | [05](05-testing-and-bdd.md) |
 | `verify_runtime_boundaries.sh` | no `#[path]` in a host crate, the firmware, the BDD crate or the gear emulator; fixed composition file set |
@@ -232,6 +232,7 @@ unchecked image, and `hil flash` refuses one unless told `--allow-red-isr`.
 | `verify_comments.py` | no comment outside the one-line markers; budget `scripts/comment_budget.txt` |
 | `verify_imports_at_module_level.py` | no `use` inside a function body, over the same trees as `#[path]` and the button's firmware |
 | `verify_spawn_sites.py` | every std thread start in non-test source — a call of the `esp_thread` or gear-emulator spawn helper, or a direct `std::thread` — has its line in `scripts/spawn_sites.txt` under a literal task name, every line has its call, a `host` line sits in code compiled off ESP-IDF only, and thread-per-occasion lines stay within a small cap ([02](02-runtime-and-threading.md)); tasks ESP-IDF creates itself, such as esp-mqtt's task per connect, are out of its reach |
+| `verify_log_targets.py` | every module of the image that logs at info is in the firmware's `PROJECT_LOG_TARGETS`, without which its lines never reach the serial log, or in `scripts/log_targets_silent.txt` with the reason it stays silent; neither list names a module that logs nothing |
 | `verify_web_assets.sh` | every embedded file present, `tsc -b`, UI tests |
 | `verify_web_classes_styled.py` | every `web/app` class has a CSS rule |
 | `verify_design_vocabulary.py` | every card's `:root` is the one in `tokens.css`; every class a card uses has a rule; a card's only dates are ones its mocked UI shows, each with its time, and none in a comment; `web/app` speaks card vocabulary; a `var()` without a fallback names a custom property its card or `web/app` declares |

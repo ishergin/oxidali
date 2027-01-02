@@ -10,7 +10,7 @@ use super::keys::{rules_started_by, KeySource};
 use super::persistence::{record_enabled, RuleManifestEntry};
 use super::rule_runtime::{record, retain_for, Firing, RuleRuntime};
 
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct RulesDocument {
     pub source: String,
     pub lang_id: u8,
@@ -40,6 +40,16 @@ impl RulesStore {
 
     pub fn revision(&self) -> u32 {
         self.inner.read().expect("rules store poisoned").revision
+    }
+
+    pub fn has_rule(&self, name: &str) -> bool {
+        let held = self.inner.read().expect("rules store poisoned");
+        held.compiled.as_ref().is_some_and(|set| set.rule(name).is_some())
+    }
+
+    pub fn does_not_compile(&self) -> bool {
+        let held = self.inner.read().expect("rules store poisoned");
+        held.compiled.is_none() && held.diagnostic.is_some()
     }
 
     pub fn generation(&self) -> u32 {
@@ -90,10 +100,12 @@ impl RulesStore {
         retain_for(&mut self.runtime.write().expect("rules runtime poisoned"), set);
     }
 
-    pub(crate) fn replace(&self, doc: RulesDocument) {
+    pub(crate) fn replace(&self, doc: RulesDocument) -> bool {
         let mut held = self.inner.write().expect("rules store poisoned");
+        let is_another = *held != doc;
         *held = doc;
         self.generation.fetch_add(1, Ordering::Release);
+        is_another
     }
 
     pub(crate) fn toggled(&self, name: &str, enabled: bool) -> Option<RulesDocument> {

@@ -1,4 +1,4 @@
-use crate::crc::crc32_of;
+use dali2rust_button_core::crc::crc32;
 use dali2rust_button_core::update::{PAGES_MAX, PAGE_BYTES};
 
 pub const IMAGE_ADDRESS: u32 = 0x0800_1000;
@@ -28,7 +28,7 @@ pub struct SoftwareCrc;
 
 impl Checksum for SoftwareCrc {
     fn crc32(&mut self, first: &[u32], second: &[u32]) -> u32 {
-        crc32_of(first.iter().chain(second).copied())
+        crc32(first.iter().chain(second).copied())
     }
 }
 

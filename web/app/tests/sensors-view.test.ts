@@ -11,6 +11,7 @@ import {
   mqttProblem,
   mqttSensor,
   secondsOf,
+  typedHold,
   sensorBadge,
   sensorKey,
   sensorLinks,
@@ -172,4 +173,10 @@ test('a refused sensor is told of in words', () => {
   assert.match(said('room_sensor_unknown'), /no such sensor/)
   assert.match(said('room_sensor_topic_is_ours'), /itself speaks/)
   assert.match(said('home_place_unknown'), /sunset/)
+})
+
+test('a hold out of its range is refused with the range in minutes', () => {
+  assert.deepEqual(typedHold('0,5'), { value: 30 })
+  assert.deepEqual(typedHold('241'), { refusal: '241 is not taken: 0.17 to 240 min' })
+  assert.deepEqual(typedHold(''), { refusal: 'a number is needed: 0.17 to 240 min' })
 })

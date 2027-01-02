@@ -196,7 +196,11 @@ impl KeyActions {
             let keys = self.take(home);
             self.keep(gone, keys);
         }
-        let mut brought = self.displaced.remove(&arrival.serial).unwrap_or_default();
+        let returning = self.displaced.remove(&arrival.serial).unwrap_or_default();
+        if !returning.is_empty() {
+            self.take(home);
+        }
+        let mut brought = self.if_they_fit(arrival.serial, returning);
         for left in &arrival.left {
             brought.join(self.take(*left));
         }
@@ -207,26 +211,43 @@ impl KeyActions {
         self.held != before
     }
 
+    fn if_they_fit(&self, serial: ButtonSerial, keys: Keys) -> Keys {
+        let (rows, indicators) = (keys.rows.len(), keys.indicators.len());
+        if rows <= self.rows_left() && indicators <= self.indicators_left() {
+            return keys;
+        }
+        log::warn!("registry: no room for the {rows} key actions and {indicators} indicators of button {serial:02X?} that came back, they are gone");
+        Keys::default()
+    }
+
     fn awaited_action<'a>(&'a self, key: &KeyAddress, row: &'a KeyRow) -> Option<&'a KeyAction> {
         self.saves.values().find_map(|save| save.action_for(key)).unwrap_or(Some(&row.action))
     }
 
-    fn has_room_for(&self, key: &KeyAddress) -> bool {
+    fn rows_left(&self) -> usize {
         let is_new = |save: &KeySave| match save.ready.as_ref() {
             Some((at, Awaited::Action(Some(_)))) => !self.held.rows.contains_key(at),
             _ => false,
         };
         let coming = self.saves.values().filter(|save| is_new(save)).count();
-        self.held.rows.contains_key(key) || self.held.rows.len() + coming < MAX_KEY_ACTIONS
+        MAX_KEY_ACTIONS.saturating_sub(self.held.rows.len() + coming)
     }
 
-    fn has_room_for_an_indicator(&self, place: &KeyPlace) -> bool {
+    fn indicators_left(&self) -> usize {
         let is_new = |save: &KeySave| match save.ready.as_ref() {
             Some((at, Awaited::Indicator(Some(_)))) => !self.held.indicators.contains_key(&at.into()),
             _ => false,
         };
         let coming = self.saves.values().filter(|save| is_new(save)).count();
-        self.held.indicators.contains_key(place) || self.held.indicators.len() + coming < MAX_KEY_INDICATORS
+        MAX_KEY_INDICATORS.saturating_sub(self.held.indicators.len() + coming)
+    }
+
+    fn has_room_for(&self, key: &KeyAddress) -> bool {
+        self.held.rows.contains_key(key) || self.rows_left() > 0
+    }
+
+    fn has_room_for_an_indicator(&self, place: &KeyPlace) -> bool {
+        self.held.indicators.contains_key(place) || self.indicators_left() > 0
     }
 
     fn is_open_to(&self, key: &KeyAddress) -> Result<(), Refusal> {

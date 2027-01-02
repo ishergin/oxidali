@@ -12,6 +12,7 @@ import {
   isSameMaster,
   lastsSays,
   masterBody,
+  masterDoors,
   masterRefusal,
   movedPlace,
   offChoices,
@@ -280,4 +281,22 @@ test('a refusal of the controller is said with the names of the places', () => {
   assert.match(says({ message: 'master_stale_revision' }) ?? '', /changed on another screen/)
   assert.match(says({ message: 'master_name_taken' }) ?? '', /with this name/)
   assert.deepEqual([says({ message: 'invalid_value' }), masterRefusal(undefined, null, names)], [null, null])
+})
+
+test('a master switch is saved once it is changed, and never with a list just emptied', () => {
+  const rows = [row(KITCHEN)]
+  const page = { held: rows, edited: null, isLocked: false, problem: null }
+  assert.deepEqual(masterDoors(page), { unsaved: false, closed: true })
+  assert.deepEqual(masterDoors({ ...page, edited: rows }), { unsaved: true, closed: false })
+  assert.deepEqual(masterDoors({ ...page, edited: [] }), { unsaved: true, closed: true })
+  assert.deepEqual(masterDoors({ ...page, held: [], edited: [] }), { unsaved: true, closed: false }, 'its rooms were deleted, a new name is saved')
+  assert.deepEqual(masterDoors({ ...page, edited: rows, problem: 'empty' }), { unsaved: true, closed: true })
+  assert.deepEqual(masterDoors({ ...page, edited: rows, isLocked: true }), { unsaved: true, closed: true })
+})
+
+test('a new master switch can be cancelled from the start and added with its first row', () => {
+  const page = { held: null, edited: null, isLocked: false, problem: null }
+  assert.deepEqual(masterDoors(page), { unsaved: true, closed: true })
+  assert.deepEqual(masterDoors({ ...page, edited: [] }), { unsaved: true, closed: true })
+  assert.deepEqual(masterDoors({ ...page, edited: [row(KITCHEN)] }), { unsaved: true, closed: false })
 })

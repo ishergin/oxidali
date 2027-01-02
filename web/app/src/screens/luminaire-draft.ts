@@ -43,9 +43,12 @@ export function draftNotes(draft: LuminaireDraft): string[] {
   return notes
 }
 
+export function isTouched(draft: LuminaireDraft): boolean {
+  return Object.keys(draft.numbers).length + Object.keys(draft.texts).length > 0
+}
+
 export function canWrite(draft: LuminaireDraft): boolean {
-  const touched = Object.keys(draft.numbers).length + Object.keys(draft.texts).length
-  return touched > 0 && draftNotes(draft).length === 0
+  return isTouched(draft) && draftNotes(draft).length === 0
 }
 
 export function patchBody(draft: LuminaireDraft): MemoryLuminairePatch {

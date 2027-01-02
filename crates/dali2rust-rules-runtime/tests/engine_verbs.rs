@@ -100,7 +100,7 @@ fn scene_and_hcl_verbs() -> Vec<(&'static str, Effect)> {
     vec![
         ("scene(15).recall()", recall(15, None)),
         ("scene(3).recall(group(4))", recall(3, Some(of_group(4)))),
-        ("scene(3).apply()", Effect::SceneApply { scene: 3, hold_hcl: true }),
+        ("scene(3).apply()", Effect::SceneApply { scene: 3 }),
         ("scene.cycle(7, 8)", recall(7, None)),
         ("scene.cycle(7, 8, lamp(1))", recall(7, Some(local(1)))),
         ("hcl.resume(group(4))", Effect::HclResume { target: of_group(4) }),
@@ -208,20 +208,19 @@ fn a_verb_whose_value_is_not_known_or_out_of_range_does_nothing_and_the_next_one
 #[test]
 fn a_rule_that_holds_no_schedule_says_so_in_every_verb_that_carries_it() {
     let source = "rule \"r\" hold_hcl false { when http trigger do lamp(1).on() lamp(1).off(hold_hcl=true) \
-                  scene(1).recall() scene(1).apply() cluster.lamp(2, 6).off() cluster.scene(1).recall() }";
+                  scene(1).recall() cluster.lamp(2, 6).off() cluster.scene(1).recall() }";
     let mut eng = engine(source);
     let held: Vec<bool> = effects_of(&eng.handle(run("r"), &house(0)))
         .iter()
         .map(|effect| match effect {
             Effect::Light { hold_hcl, .. }
             | Effect::SceneRecall { hold_hcl, .. }
-            | Effect::SceneApply { hold_hcl, .. }
             | Effect::ClusterLight { hold_hcl, .. }
             | Effect::ClusterScene { hold_hcl, .. } => *hold_hcl,
             other => panic!("{other:?}"),
         })
         .collect();
-    assert_eq!(held, [false, true, false, false, false, false]);
+    assert_eq!(held, [false, true, false, false, false]);
 }
 
 fn texts(eng: &mut Engine, what: EngineInput<'_>, now_ms: u64) -> Vec<String> {

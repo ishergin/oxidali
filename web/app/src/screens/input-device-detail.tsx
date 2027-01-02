@@ -1,7 +1,9 @@
-import { useEffect, useRef, useState } from 'preact/hooks'
+import { useEffect, useState } from 'preact/hooks'
 
 import { api } from '../api/client'
 import type { InputDeviceDetail, InputInstance } from '../api/types'
+import { ChipSet } from '../components/chips'
+import { Crumbs } from '../components/crumbs'
 import {
   Badge,
   BitChips,
@@ -9,20 +11,29 @@ import {
   Chip,
   EditableName,
   EditableText,
-  Switch,
-  TriSwitch,
+  FieldRow,
   useConfirmTap,
 } from '../components/ui'
+import { Notice } from '../components/notice'
+import { Loaded } from '../components/loaded'
+import { NumberText } from '../components/number-text'
+import { Select } from '../components/select'
+import { SureButton } from '../components/sure-button'
+import { Switch, TriSwitch } from '../components/switch'
+import { Tabs } from '../components/tabs'
 import { ADAPTER, ago, daliVersion, deviceNow, hex2, pad2, registerDeviceNow } from '../format'
-import { useLive } from '../hooks'
-import { nav } from '../router'
+import { useLastSent, useLive } from '../hooks'
+import { navSettled } from '../router'
+import { lastWrites } from '../last-write'
 import { mutate, notify, runOp } from '../toast'
+import { BYTES, typedNumber } from '../typed'
 import { KeysTab } from './button-keys'
 import { ButtonSettingsTab } from './button-settings'
 import { ButtonStatisticsTab } from './button-statistics'
 import { DeviceManualConfig, InstanceManualConfig } from './input-manual-config'
 import { ApplicationControllerRow, Row } from './input-rows'
 import { InputState } from './input-state'
+import { type GroupSlots, EVENT_PRIORITIES, EVENT_SCHEMES, INSTANCE_TIMERS, typedGroup, typedTimer, withEventToggled, withGroupIn } from './instance-edits'
 import { useButtons } from './use-buttons'
 import {
   CHANNELS,
@@ -45,6 +56,7 @@ import {
 import { carriesInputValue, eventCode } from './input-event-view'
 import { HaDeviceChoice, useClusterDevice } from './ha-device'
 import { haDeviceReason, haDeviceShown } from './ha-device-view'
+import { ScanInputs } from './scan-inputs'
 
 const DEV_CAPS: (readonly [number, string])[] = [
   [1 << 0, 'application controller'],
@@ -138,29 +150,15 @@ function ByteSelects<F extends string>({
   disabled?: boolean
   onCommit: (next: number) => Promise<unknown>
 }) {
-  const [draft, setDraft] = useState<number | null>(null)
   const [picks, setPicks] = useState<Picks<F>>({})
-  const sent = useRef<number | null>(null)
-  const latest = useRef(0)
-  const shown = draft ?? byte
+  const { shown, send } = useLastSent(byte)
+  const commit = (next: number | null) => (next === null ? Promise.resolve() : onCommit(next))
   useEffect(() => {
     if (byte !== null) setPicks((held) => (Object.keys(held).length === 0 ? held : {}))
   }, [byte])
-  const send = (next: number) => {
-    latest.current += 1
-    const ticket = latest.current
-    sent.current = next
-    setDraft(next)
-    const settle = () => {
-      if (latest.current !== ticket) return
-      sent.current = null
-      setDraft(null)
-    }
-    void onCommit(next).then(settle, settle)
-  }
   const pick = (field: F, value: number | null) => {
     if (shown !== null) {
-      if (value !== null) send(write(sent.current ?? shown, field, value))
+      if (value !== null) send((held) => (held === null ? null : write(held, field, value)), commit)
       return
     }
     if (value === null) {
@@ -173,36 +171,22 @@ function ByteSelects<F extends string>({
       return
     }
     setPicks({})
-    send(withPicks(next, write))
+    send(() => withPicks(next, write), commit)
   }
-  const chosen = (field: F): string => {
-    if (shown !== null) return String(read(shown, field))
-    const picked = picks[field]
-    return picked === undefined ? '' : String(picked)
-  }
+  const chosen = (field: F) => (shown === null ? (picks[field] ?? null) : read(shown, field))
   return (
     <>
       {lead?.(shown)}
       {fields.map((field) => (
-        <select
+        <Select
           key={field}
-          class="sel sm"
-          aria-label={label(field)}
-          title={label(field)}
+          small
+          label={label(field)}
           disabled={disabled}
           value={chosen(field)}
-          onChange={(e) => {
-            const raw = e.currentTarget.value
-            pick(field, raw === '' ? null : Number(raw))
-          }}
-        >
-          {shown === null && <option value="">—</option>}
-          {options(field).map(([v, text]) => (
-            <option key={v} value={String(v)}>
-              {text}
-            </option>
-          ))}
-        </select>
+          choices={shown === null ? [[null, '—'], ...options(field)] : options(field)}
+          pick={(value) => pick(field, value)}
+        />
       ))}
     </>
   )
@@ -227,7 +211,7 @@ function ColourChannels({
       write={withColourChannel}
       options={(channel) => CHANNEL_LEVELS.map((level) => [level, channelLabel(channel, level)])}
       label={(channel) => `${scope} ${CHANNEL_NAMES[channel]}`}
-      lead={(shown) => <span class="fb-swatch" style={{ background: colourCss(shown) }} />}
+      lead={(shown) => <span class="swatch" style={{ background: colourCss(shown) }} />}
       disabled={disabled}
       onCommit={onCommit}
     />
@@ -244,87 +228,46 @@ function InstancePanel({
   refresh: () => void
 }) {
   const a = ADAPTER
-  const filter = inst.event_filter.value
+  const events = useLastSent(inst.event_filter.value)
+  const filter = events.shown
   const isButton = inst.instance_type === 1
   const schemeBad = inst.event_scheme.value !== null && !inst.event_scheme_confirmed
   const instanceActive =
     inst.instance_status === null ? null : (inst.instance_status & INSTANCE_ACTIVE) !== 0
 
-  const setInstanceEnabled = (enabled: boolean) => {
-    void runOp('instance enabled', () =>
-      api.configureInputInstance(a, short, inst.instance_number, { enabled }),
-    ).then(refresh)
-  }
+  const [stamp] = useState(lastWrites)
+  const configure = (title: string, body: Parameters<typeof api.configureInputInstance>[3]) =>
+    runOp(title, () => api.configureInputInstance(a, short, inst.instance_number, body), stamp(title)).then(refresh)
+  const configureFeedback = (title: string, field: string, value: number) =>
+    runOp(title, () => api.configureInputFeedback(a, short, inst.instance_number, { [field]: value }), stamp(field)).then(refresh)
+  const setInstanceEnabled = (enabled: boolean) => configure('instance enabled', { enabled })
   const ed1 = inst.feedback.opcode_map === 'ed1'
-  const commitFeedback = (raw: string, field: string) => {
-    const value = Number(raw)
-    if (!Number.isInteger(value) || value < 0 || value > 255) return
-    void runOp('feedback config', () =>
-      api.configureInputFeedback(a, short, inst.instance_number, { [field]: value }),
-    ).then(refresh)
+  const commitFeedback = (field: string, value: number | null) => value !== null && void configureFeedback('feedback config', field, value)
+  const commitFeedbackColour = (field: string, value: number) => configureFeedback('feedback colour', field, value)
+  const commitTiming = (next: number) => configureFeedback('feedback timing', 'timing', next)
+  const groups = useLastSent<GroupSlots>(inst.instance_groups.map((g) => g.value ?? null))
+  const writeGroups = (next: GroupSlots) => configure('instance groups', { instance_groups: [...next] })
+  const putGroup = (slot: number) => (group: number | null) => groups.send((held) => withGroupIn(held, slot, group), writeGroups)
+  const timerRow = (slot: number, title: string, tip: string, hint?: string) => {
+    const { field, unit, unitName } = INSTANCE_TIMERS[slot]
+    const held = inst.timers[slot]?.value ?? null
+    return (
+      <Row k={title} title={tip} hint={hint} prov={inst.timers[slot]}>
+        <NumberText
+          label={`${title}, ${unitName}`}
+          value={held === null ? null : held * unit}
+          placeholder="—"
+          read={(raw) => typedTimer(raw, INSTANCE_TIMERS[slot])}
+          change={(value) => value !== null && configure(field, { timers: { [field]: value } })}
+        />
+        <span class="unit">{unitName}</span>
+      </Row>
+    )
   }
-  const commitFeedbackColour = (field: string, value: number) =>
-    runOp('feedback colour', () =>
-      api.configureInputFeedback(a, short, inst.instance_number, { [field]: value }),
-    ).then(refresh)
-  const commitTiming = (next: number) =>
-    runOp('feedback timing', () =>
-      api.configureInputFeedback(a, short, inst.instance_number, { timing: next }),
-    ).then(refresh)
-  const commitGroup = (raw: string, slot: number) => {
-    const trimmed = raw.trim()
-    const groups: (number | null)[] = inst.instance_groups.map((g) => g.value ?? null)
-    if (trimmed === '' || trimmed === '—') {
-      groups[slot] = null
-    } else {
-      const value = Number(trimmed)
-      if (!Number.isInteger(value) || value < 0 || value > 31) return
-      groups[slot] = value
-    }
-    void runOp('instance groups', () =>
-      api.configureInputInstance(a, short, inst.instance_number, { instance_groups: groups }),
-    ).then(refresh)
-  }
-  const timerRow = (
-    slot: number,
-    field: string,
-    unitMs: number,
-    unit: string,
-    title: string,
-    tip: string,
-    hint?: string,
-  ) => (
-    <Row k={title} title={tip} hint={hint} prov={inst.timers[slot]}>
-      <EditableText
-        value={
-          inst.timers[slot]?.value === null || inst.timers[slot] === undefined
-            ? ''
-            : String((inst.timers[slot].value ?? 0) * unitMs)
-        }
-        placeholder="—"
-        inputMode="numeric"
-        onCommit={(raw: string) => {
-          const v = Number(raw)
-          if (!Number.isInteger(v) || v < 0 || (v === 0 && field !== 't_double_ms')) return
-          void runOp(field, () =>
-            api.configureInputInstance(a, short, inst.instance_number, {
-              timers: { [field]: v },
-            }),
-          ).then(refresh)
-        }}
-      />
-      <span class="unit">{unit}</span>
-    </Row>
-  )
 
-  const toggleBit = (bit: number) => {
-    if (filter === null) return
-    const next = filter.slice()
-    next[0] = (next[0] ?? 0) ^ (1 << bit)
-    void runOp('instance config', () =>
-      api.configureInputInstance(a, short, inst.instance_number, { event_filter: next }),
-    ).then(refresh)
-  }
+  const writeFilter = (next: number[] | null) => configure('instance config', { event_filter: next ?? undefined })
+  const toggleBit = (bit: number) =>
+    events.send((held) => withEventToggled(held ?? [], bit), writeFilter)
 
   return (
     <div class="grid2">
@@ -340,7 +283,7 @@ function InstancePanel({
               <span class="mono faint">{hex2(inst.instance_status)}</span>
             </>
           )}
-          <TriSwitch on={instanceActive} set={setInstanceEnabled} />
+          <TriSwitch label="Instance active" on={instanceActive} set={setInstanceEnabled} />
         </Row>
         {inst.resolution !== null && !isButton && (
           <Row
@@ -362,17 +305,12 @@ function InstancePanel({
             {filter === null ? (
               <span class="faint">—</span>
             ) : (
-              <span class="evs">
-                {FILTER_BITS.map(({ bit, label }) => (
-                  <button
-                    key={label}
-                    class={`ev ${((filter[0] ?? 0) >> bit) & 1 ? 'on' : 'off'}`}
-                    onClick={() => toggleBit(bit)}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </span>
+              <ChipSet
+                label="Events sent"
+                choices={FILTER_BITS.map(({ bit, label }) => [bit, label] as const)}
+                on={FILTER_BITS.filter(({ bit }) => ((filter[0] ?? 0) >> bit) & 1).map(({ bit }) => bit)}
+                toggle={toggleBit}
+              />
             )}
           </Row>
         )}
@@ -382,34 +320,28 @@ function InstancePanel({
           title="Group 0 is the Part 332 radio-button option; group 1 the panel set one SELECT frame switches. 0..31; anything else the device discards in silence."
           prov={inst.instance_groups[0]}
         >
-          <span class="gsel">
-            {inst.instance_groups.map((g, slot) => (
-              <EditableText
-                key={slot}
-                value={g.value === null || g.value === undefined ? '' : String(g.value)}
-                placeholder="—"
-                inputMode="numeric"
-                onCommit={(raw: string) => commitGroup(raw, slot)}
-              />
-            ))}
-          </span>
+          {groups.shown.map((group, slot) => (
+            <NumberText
+              key={slot}
+              label={`Instance group ${slot}`}
+              value={group}
+              placeholder="—"
+              read={typedGroup}
+              change={putGroup(slot)}
+            />
+          ))}
         </Row>
         <Row
           k="Event scheme"
           title="Scheme 2 is what names the source — short address plus instance number. A scan never changes it: Set up events, above, gives it to every instance. Scheme 0 is the factory default and carries no identity at all, so no rule keyed on this panel can match its events. The device reverts to 0 silently when it loses its short address (103 §9.6.2), which is why the value shown is the read-back and not what we wrote."
           prov={inst.event_scheme}
         >
-          <EditableText
-            value={inst.event_scheme.value === null ? '' : String(inst.event_scheme.value)}
+          <NumberText
+            label="Event scheme"
+            value={inst.event_scheme.value}
             placeholder="—"
-            inputMode="numeric"
-            onCommit={(raw: string) => {
-              const v = Number(raw)
-              if (!Number.isInteger(v) || v < 0 || v > 4) return
-              void runOp('event scheme', () =>
-                api.configureInputInstance(a, short, inst.instance_number, { event_scheme: v }),
-              ).then(refresh)
-            }}
+            read={(raw) => typedNumber(raw, EVENT_SCHEMES)}
+            change={(event_scheme) => event_scheme !== null && configure('event scheme', { event_scheme })}
           />
           <span class="unit" />
         </Row>
@@ -419,17 +351,12 @@ function InstancePanel({
           hint="2 is refused (422)"
           prov={inst.event_priority}
         >
-          <EditableText
-            value={inst.event_priority.value === null ? '' : String(inst.event_priority.value)}
+          <NumberText
+            label="Event priority"
+            value={inst.event_priority.value}
             placeholder="—"
-            inputMode="numeric"
-            onCommit={(raw: string) => {
-              const v = Number(raw)
-              if (!Number.isInteger(v) || v < 3 || v > 5) return
-              void runOp('event priority', () =>
-                api.configureInputInstance(a, short, inst.instance_number, { event_priority: v }),
-              ).then(refresh)
-            }}
+            read={(raw) => typedNumber(raw, EVENT_PRIORITIES)}
+            change={(event_priority) => event_priority !== null && configure('event priority', { event_priority })}
           />
           <span class="unit" />
         </Row>
@@ -439,34 +366,22 @@ function InstancePanel({
       <Card title="Timing">
         {timerRow(
           0,
-          't_short_ms',
-          20,
-          'ms',
           'T_short',
           'Short vs long press boundary, in ms (steps of 20). Lives on the device and is adjustable there (Part 333) — never persisted here, blank until read.',
         )}
         {timerRow(
           1,
-          't_double_ms',
-          20,
-          'ms',
           'T_double',
           'The standard has no way to tell a single click from the first of a double until this window closes.',
           '0 = off (factory); any other value delays every single click',
         )}
         {timerRow(
           2,
-          't_repeat_ms',
-          20,
-          'ms',
           'T_repeat',
           'Long-press repeat interval. A rule that dims with dim_up or dim_down sends one UP or DOWN per repeat, and each frame fades the gear for 200 ms at its own rate; a longer interval makes the dimming pause between repeats.',
         )}
         {timerRow(
           3,
-          't_stuck_s',
-          1,
-          's',
           'T_stuck',
           'How long a held button counts as stuck before the panel reports it, in seconds (5–255). A stuck button is a fault the panel announces, not an event to act on.',
         )}
@@ -478,9 +393,8 @@ function InstancePanel({
           <span class="mono">{inst.runtime.event_count}</span>
           <span class="unit" />
         </Row>
-        <Row
-          controls
-          k="Last event"
+        <FieldRow
+          label="Last event"
           title="What this instance last sent: our name for the event, then the code the device numbered it with. 103 names an event by its instance type and this code together, so a code no table of ours covers leaves the code standing alone."
         >
           {inst.runtime.last_event !== null && (
@@ -493,7 +407,7 @@ function InstancePanel({
             {inst.runtime.last_event_at_ms === null ? '—' : ago(inst.runtime.last_event_at_ms)}
           </span>
           <span class="unit" />
-        </Row>
+        </FieldRow>
         {carriesInputValue(inst.instance_type_name) && (
           <Row
             k="Input value"
@@ -509,120 +423,107 @@ function InstancePanel({
 
       {inst.feedback.present && (
         <Card title="Indicator · Part 332" span2>
-          <Row
-            controls
-            k="Brightness"
+          <FieldRow
+            label="Brightness"
             title="Active / inactive brightness live in the panel's NVM; the lit-or-not state is re-asserted by rules after every panel power cycle."
             hint={ed1 ? '2017 opcode map: writes are refused (422)' : undefined}
           >
-            <span class="fbctl">
-              <EditableText
-                value={
-                  inst.feedback.active_brightness === null
-                    ? ''
-                    : String(inst.feedback.active_brightness)
-                }
-                placeholder="active"
-                inputMode="numeric"
-                disabled={ed1}
-                onCommit={(raw) => commitFeedback(raw, 'active_brightness')}
-              />
-              <EditableText
-                value={
-                  inst.feedback.inactive_brightness === null
-                    ? ''
-                    : String(inst.feedback.inactive_brightness)
-                }
-                placeholder="inactive"
-                inputMode="numeric"
-                disabled={ed1}
-                onCommit={(raw) => commitFeedback(raw, 'inactive_brightness')}
-              />
-              {inst.feedback.capability === null ? (
-                <span class="faint">capability not read</span>
-              ) : (
-                (inst.feedback.capability & FB_CAP_BRIGHTNESS) === 0 && (
-                  <Chip cls="warn">on/off only</Chip>
-                )
-              )}
-            </span>
-          </Row>
+            <NumberText
+              wide
+              label="Indicator, active brightness"
+              value={inst.feedback.active_brightness}
+              placeholder="active"
+              disabled={ed1}
+              read={(raw) => typedNumber(raw, BYTES)}
+              change={(value) => commitFeedback('active_brightness', value)}
+            />
+            <NumberText
+              wide
+              label="Indicator, inactive brightness"
+              value={inst.feedback.inactive_brightness}
+              placeholder="inactive"
+              disabled={ed1}
+              read={(raw) => typedNumber(raw, BYTES)}
+              change={(value) => commitFeedback('inactive_brightness', value)}
+            />
+            {inst.feedback.capability === null ? (
+              <span class="faint">capability not read</span>
+            ) : (
+              (inst.feedback.capability & FB_CAP_BRIGHTNESS) === 0 && (
+                <Chip cls="warn">on/off only</Chip>
+              )
+            )}
+          </FieldRow>
           {((inst.feedback.capability ?? 0) & FB_CAP_COLOUR) !== 0 && (
-            <Row
-              controls
-              k="Colour"
+            <FieldRow
+              label="Colour"
               title="332 §9.5.3: two bits a channel, red in bits 1–0, green in 3–2, blue in 5–4, and the two bits above them are ignored. A channel is lit against the strongest of the three, so the three together name the hue and brightness above is what dims it. Nothing lit is not a colour."
               hint={colourHint(ed1, inst.feedback.active_colour, inst.feedback.inactive_colour)}
             >
-              <span class="fbctl">
-                <ColourChannels
-                  colour={inst.feedback.active_colour}
-                  scope="active"
-                  disabled={ed1}
-                  onCommit={(next) => commitFeedbackColour('active_colour', next)}
-                />
-                <ColourChannels
-                  colour={inst.feedback.inactive_colour}
-                  scope="inactive"
-                  disabled={ed1}
-                  onCommit={(next) => commitFeedbackColour('inactive_colour', next)}
-                />
-              </span>
-            </Row>
+              <ColourChannels
+                colour={inst.feedback.active_colour}
+                scope="active"
+                disabled={ed1}
+                onCommit={(next) => commitFeedbackColour('active_colour', next)}
+              />
+              <ColourChannels
+                colour={inst.feedback.inactive_colour}
+                scope="inactive"
+                disabled={ed1}
+                onCommit={(next) => commitFeedbackColour('inactive_colour', next)}
+              />
+            </FieldRow>
           )}
-          <Row
-            controls
-            k="Blink"
+          <FieldRow
+            label="Blink"
             title="332 Table 2: the period, how much of it the indicator is active, and how many periods it runs before the panel clears feedbackActive by itself. A full duty cycle that never ends is a steady light, not a blink."
             hint={byteHint(ed1, inst.feedback.timing, 'the blink is one byte: all three before it is sent')}
           >
-            <span class="fbctl">
-              <ByteSelects
-                byte={inst.feedback.timing}
-                fields={TIMING_FIELDS}
-                read={(byte, field) => decodeTiming(byte)[field]}
-                write={(byte, field, value) =>
-                  encodeTiming({ ...decodeTiming(byte), [field]: value })
-                }
-                options={timingOptions}
-                label={(field) => field}
-                lead={(shown) => (
-                  <span class="faint">{shown === null ? '—' : timingText(shown)}</span>
-                )}
-                disabled={ed1}
-                onCommit={commitTiming}
-              />
-            </span>
-          </Row>
+            <ByteSelects
+              byte={inst.feedback.timing}
+              fields={TIMING_FIELDS}
+              read={(byte, field) => decodeTiming(byte)[field]}
+              write={(byte, field, value) =>
+                encodeTiming({ ...decodeTiming(byte), [field]: value })
+              }
+              options={timingOptions}
+              label={(field) => field}
+              lead={(shown) => (
+                <span class="faint">{shown === null ? '—' : timingText(shown)}</span>
+              )}
+              disabled={ed1}
+              onCommit={commitTiming}
+            />
+          </FieldRow>
           {inst.feedback.capability !== null && (
-            <Row
-              controls
-              k="Declared capability"
+            <FieldRow
+              label="Declared capability"
               title="What the instance answered to QUERY FEEDBACK CAPABILITY, decoded. Absent from this list is absent on the panel, not absent from the product."
             >
-              <span class="chips">
+              <span class="picks">
                 <BitChips value={inst.feedback.capability} bits={FB_CAPS} />
               </span>
-            </Row>
+            </FieldRow>
           )}
           {inst.feedback.colour_capability !== null && (
-            <Row
-              controls
-              k="Declared colour capability"
+            <FieldRow
+              label="Declared colour capability"
               title="QUERY FEEDBACK COLOUR CAPABILITY, decoded — the corrected opcode map only, since the 2017 edition has no such query."
             >
-              <span class="chips">
+              <span class="picks">
                 <BitChips value={inst.feedback.colour_capability} bits={FB_COLOUR_CAPS} />
               </span>
-            </Row>
+            </FieldRow>
           )}
         </Card>
       )}
       <InstanceManualConfig short={short} inst={inst} reload={refresh} />
       {schemeBad && (
-        <div class="warnbar span2">
+        <div class="span2">
+          <Notice tone="warning">
           The event scheme reverted on the device: its events no longer name it, so no rule
           keyed on this panel can match them.
+          </Notice>
         </div>
       )}
     </div>
@@ -643,16 +544,11 @@ function ButtonTabs({ short, tab, own, first }: { short: number; tab: DeviceTab;
     ['advanced', 'Advanced', String(first)],
   ]
   return (
-    <>
-      <div class="ptabs">
-        {tabs.map(([name, text, path]) => (
-          <a key={name} class={`ptab${tab === name ? ' active' : ''}`} href={`#/input-devices/${short}/${path}`}>
-            {text}
-          </a>
-        ))}
-      </div>
-      <div class="ptabline" />
-    </>
+    <Tabs
+      label="Input device"
+      on={tab}
+      tabs={tabs.map(([value, text, path]) => ({ value, text, href: `#/input-devices/${short}/${path}` }))}
+    />
   )
 }
 
@@ -708,14 +604,14 @@ function AdvancedTab({
             </span>
             <span class="unit" />
           </Row>
-          <Row
-            controls
-            k="Notes"
+          <FieldRow
+            label="Notes"
             title="Ours, not the device's: 48 bytes in the controller's own record, refused above that. It survives a reboot and is dropped when the device is forgotten."
             hint="48 bytes; a Cyrillic letter is two"
           >
             <EditableText
-              cls="inp notes-in"
+              cls="txt notes-in"
+              label="Notes"
               value={d.notes ?? ''}
               placeholder="—"
               inputMode="text"
@@ -728,12 +624,12 @@ function AdvancedTab({
                 )
               }}
             />
-          </Row>
+          </FieldRow>
           <Row
             k="Home Assistant"
             title="Per-device opt-in. The global switch lives in Settings · Home Assistant."
           >
-            <Switch
+            <Switch label="Home Assistant"
               on={d.ha_expose}
               onToggle={() =>
                 void mutate(
@@ -745,9 +641,8 @@ function AdvancedTab({
             />
           </Row>
           {haDeviceShown(cluster, [d.ha_device]) && (
-            <Row
-              controls
-              k="HA device"
+            <FieldRow
+              label="HA device"
               title="Where Home Assistant shows this device's entities: under this controller's device or under the cluster's."
               hint={haDeviceReason(cluster) ?? undefined}
             >
@@ -758,7 +653,7 @@ function AdvancedTab({
                   void mutate('HA device', () => api.patchInputDevice(ADAPTER, short, { ha_device: next }), reload)
                 }
               />
-            </Row>
+            </FieldRow>
           )}
         </Card>
 
@@ -778,46 +673,36 @@ function AdvancedTab({
                   Only the status is read since boot. Run a scan to read the rest.
                 </>
               )}
-              <div class="emptyact">
-                <button
-                  class="btn"
-                  onClick={() =>
-                    void runOp('input scan', () => api.scanInputDevices(ADAPTER)).then(afterScan)
-                  }
-                >
-                  ⌕ Scan
-                </button>
-              </div>
+              <br />
+              <ScanInputs done={afterScan} />
             </div>
           )}
           {(d.device_capabilities !== null || d.device_status !== null) && (
             <>
               {d.device_capabilities !== null && (
-                <Row
-                  controls
-                  k="Capabilities"
+                <FieldRow
+                  label="Capabilities"
                   title="103 Table 14, answered to QUERY DEVICE CAPABILITIES. Read-only — the device declares these, a controller cannot set them."
                 >
-                  <span class="chips">
+                  <span class="picks">
                     <BitChips value={d.device_capabilities} bits={DEV_CAPS} />
                   </span>
-                </Row>
+                </FieldRow>
               )}
               {d.device_status !== null && (
-                <Row
-                  controls
-                  k="Status"
+                <FieldRow
+                  label="Status"
                   title="103 Table 15. Volatile by construction, never persisted — blank after a reboot until the next scan or, for a DB4B, its first answer."
                 >
-                  <span class="chips">
+                  <span class="picks">
                     <BitChips value={d.device_status} bits={DEV_STATUS} />
                   </span>
-                </Row>
+                </FieldRow>
               )}
               {d.product === 'db4b' && (
-                <Row controls k="Application controller" title="On in two of the three modes of the button.">
+                <FieldRow label="Application controller" title="On in two of the three modes of the button.">
                   <a href={`#/input-devices/${short}/settings`}>set by the mode on Settings</a>
-                </Row>
+                </FieldRow>
               )}
               {d.product !== 'db4b' && hasApplicationController(d) && (
                 <ApplicationControllerRow
@@ -839,19 +724,16 @@ function AdvancedTab({
 
       {d.instances.length > 0 && (
         <>
-          <div class="ptabs">
-            {d.instances.map((i) => (
-              <a
-                key={i.instance_number}
-                class={`ptab${i.instance_number === active?.instance_number ? ' active' : ''}`}
-                href={`#/input-devices/${short}/${i.instance_number}`}
-              >
-                {i.instance_type_name ?? `type ${i.instance_type ?? '?'}`}
-                <span class="hint">#{i.instance_number}</span>
-              </a>
-            ))}
-          </div>
-          <div class="ptabline" />
+          <Tabs
+            label="Instances"
+            on={active?.instance_number ?? null}
+            tabs={d.instances.map((i) => ({
+              value: i.instance_number,
+              text: i.instance_type_name ?? `type ${i.instance_type ?? '?'}`,
+              hint: `#${i.instance_number}`,
+              href: `#/input-devices/${short}/${i.instance_number}`,
+            }))}
+          />
           {active && (
             <InstancePanel
               key={active.instance_number}
@@ -878,7 +760,7 @@ export function InputDeviceDetailScreen({
   short: number
   instance?: string
 }) {
-  const { data: d, reload } = useLive<InputDeviceDetail>(
+  const { data: d, error, reload } = useLive<InputDeviceDetail>(
     () => api.inputDevice(ADAPTER, short).then(inDeviceTime),
     ['input'],
     { deps: [short] },
@@ -886,7 +768,13 @@ export function InputDeviceDetailScreen({
   const { buttons, reload: reloadButtons } = useButtons(d ? [d] : [])
   const afterScan = () => Promise.all([reload(), reloadButtons()])
   const [armed, confirmTap] = useConfirmTap<'forget'>()
-  if (!d) return <div class="empty">Loading control device SA {pad2(short)}…</div>
+  if (!d)
+    return (
+      <>
+        <Crumbs up="#/input-devices" list="Input devices" here={`SA ${pad2(short)}`} />
+        <Loaded what={`control device SA ${pad2(short)}`} data={d} error={error} />
+      </>
+    )
 
   const isButton = d.product === 'db4b'
   const hasKeys = d.instances.some((one) => one.instance_type === PUSH_BUTTON)
@@ -900,10 +788,8 @@ export function InputDeviceDetailScreen({
 
   return (
     <div class="input-devices">
-      <div class="crumbs">
-        <a href="#/">Adapter {ADAPTER}</a> / <a href="#/input-devices">Input devices</a> / SA{' '}
-        {pad2(short)}
-      </div>
+      <Loaded what={`control device SA ${pad2(short)}`} data={d} error={error} />
+      <Crumbs up="#/input-devices" list="Input devices" here={`SA ${pad2(short)}`} />
 
       <div class="head">
         <span class="h1-wrap" title="Click to rename">
@@ -929,15 +815,7 @@ export function InputDeviceDetailScreen({
         <Badge>{d.instance_count} instances</Badge>
         <InputState device={d} button={button} />
         <span class="spacer" />
-        <button
-          class="btn"
-          title="Re-read every control device on the segment. Table 14/15 bytes are volatile and never persisted, so they are blank after a reboot until this runs."
-          onClick={() =>
-            void runOp('input scan', () => api.scanInputDevices(ADAPTER)).then(afterScan)
-          }
-        >
-          ⌕ Scan
-        </button>
+        <ScanInputs done={afterScan} />
         <button
           class="btn"
           disabled={d.redundancy_peer}
@@ -956,27 +834,26 @@ export function InputDeviceDetailScreen({
         >
           ⚲ Identify
         </button>
-        <button
-          class={armed ? 'btn sure' : 'btn ghost danger'}
+        <SureButton
+          word="Forget"
+          sure={armed !== null}
           title="Forget this device's record. It stays on the bus and the next scan finds it again."
-          onClick={() =>
+          tap={() =>
             confirmTap('forget', () => {
               void mutate('Forget input device', () => api.forgetInputDevice(ADAPTER, short), () => {
                 notify(`SA ${pad2(short)} forgotten`, 'succeeded')
-                nav('/input-devices')
+                navSettled('/input-devices')
               })
             })
           }
-        >
-          {armed ? 'Sure?' : 'Forget'}
-        </button>
+        />
       </div>
 
       {settling && (
-        <div class="warnbar">
+        <Notice tone="warning">
           Settings settling — a config written in the last 30 s may not survive a power cycle
           yet.
-        </div>
+        </Notice>
       )}
 
       {(isButton || hasKeys) && (

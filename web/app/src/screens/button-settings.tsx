@@ -2,7 +2,12 @@ import { useEffect, useState } from 'preact/hooks'
 
 import { api } from '../api/client'
 import type { ButtonMode, ButtonRecord, ButtonSettings, InputButton, InputDeviceDetail, OperationAccepted } from '../api/types'
-import { Card, TriSwitch } from '../components/ui'
+import { Chips } from '../components/chips'
+import { notYetText } from '../components/loaded-view'
+import { Notice } from '../components/notice'
+import { SaveFoot } from '../components/save-bar'
+import { TriSwitch } from '../components/switch'
+import { Card, FieldRow } from '../components/ui'
 import { ADAPTER, ago } from '../format'
 import { RECONCILE_MS, useLive, usePoll } from '../hooks'
 import { opCommitted, runOp } from '../toast'
@@ -40,42 +45,8 @@ import {
   modeCost,
   modeWork,
 } from './button-view'
-import { Row } from './input-rows'
 import { keyCells, keysDoingLess } from './key-view'
 import { useLeaveGuard } from './leave-guard'
-
-function Picks<T extends string>({
-  label,
-  choices,
-  value,
-  disabled,
-  blocked = () => null,
-  pick,
-}: {
-  label: string
-  choices: readonly (readonly [T, string])[]
-  value: T | null
-  disabled: boolean
-  blocked?: (choice: T) => string | null
-  pick: (choice: T) => void
-}) {
-  return (
-    <span class="picks" role="group" aria-label={label}>
-      {choices.map(([choice, text]) => (
-        <button
-          key={choice}
-          class={`selchip${choice === value ? ' on' : ''}`}
-          aria-pressed={choice === value}
-          disabled={disabled || blocked(choice) !== null}
-          title={blocked(choice) ?? undefined}
-          onClick={() => pick(choice)}
-        >
-          {text}
-        </button>
-      ))}
-    </span>
-  )
-}
 
 const DIRECTIONS = [
   ['more', 'More'],
@@ -93,33 +64,33 @@ function RecordRows({
 }) {
   return (
     <>
-      <Row controls k="Connected">
-        <Picks
+      <FieldRow label="Connected">
+        <Chips
           label="Connected"
           choices={PORT_MODE_CHOICES}
-          value={record.port_mode}
+          on={record.port_mode}
           disabled={disabled}
           pick={(port_mode) => edit({ port_mode })}
         />
-      </Row>
+      </FieldRow>
       {hasKnob(record.port_mode) && (
-        <Row controls k="Turning right">
-          <Picks
+        <FieldRow label="Turning right">
+          <Chips
             label="Turning right"
             choices={DIRECTIONS}
-            value={record.encoder_reversed ? 'less' : 'more'}
+            on={record.encoder_reversed ? 'less' : 'more'}
             disabled={disabled}
             pick={(way) => edit({ encoder_reversed: way === 'less' })}
           />
-        </Row>
+        </FieldRow>
       )}
-      <Row controls k="Indicator LEDs" hint="On when the board has them.">
-        <TriSwitch
+      <FieldRow label="Indicator LEDs" hint="On when the board has them.">
+        <TriSwitch label="Indicator LEDs"
           on={record.indicators_fitted}
           set={(indicators_fitted) => edit({ indicators_fitted })}
           disabled={disabled}
         />
-      </Row>
+      </FieldRow>
     </>
   )
 }
@@ -127,7 +98,7 @@ function RecordRows({
 function PortChangeCost({ short }: { short: number }) {
   const { data } = usePoll(() => api.rulesJson(), RECONCILE_MS, [short])
   const rules = data?.rules ? rulesOnKeys(data.rules.rules, ADAPTER, short) : null
-  return <div class="hintbox">{portChangeCost(rules)}</div>
+  return <Notice tone="note">{portChangeCost(rules)}</Notice>
 }
 
 function ModeAfterwards({
@@ -140,18 +111,18 @@ function ModeAfterwards({
   pick: (mode: ButtonMode) => void
 }) {
   return (
-    <Row below k="At a press the button" hint={modeAfterwards(mode)}>
-      <Picks label="At a press the button then" choices={MODES_WITHOUT_COMMANDS} value={mode} disabled={disabled} pick={pick} />
-    </Row>
+    <FieldRow stacked label="At a press the button" hint={modeAfterwards(mode)}>
+      <Chips label="At a press the button then" choices={MODES_WITHOUT_COMMANDS} on={mode} disabled={disabled} pick={pick} />
+    </FieldRow>
   )
 }
 
 function BothVersions({ held, mine }: { held: ButtonRecord; mine: ButtonRecord }) {
   return (
-    <div class="hintbox">
+    <Notice tone="note">
       The settings were changed on the button meanwhile, with a phone or by another controller. On the button:{' '}
       {recordText(held)}. Yours: {recordText(mine)}.
-    </div>
+    </Notice>
   )
 }
 
@@ -178,17 +149,9 @@ function EditFoot({
   save: () => void
 }) {
   return (
-    <div class="foot">
+    <SaveFoot busy={busy} unsaved closed={blocked} word={draft.edits.port_mode === undefined ? 'Apply' : 'Change'} discard={cancel} save={save}>
       <span>{busy ? 'Writing to the button…' : unsavedButtonLine(draft)}</span>
-      <span class="footacts">
-        <button class="btn ghost" disabled={busy} onClick={cancel}>
-          Cancel
-        </button>
-        <button class="btn primary" disabled={busy || blocked} onClick={save}>
-          {draft.edits.port_mode === undefined ? 'Save' : 'Change'}
-        </button>
-      </span>
-    </div>
+    </SaveFoot>
   )
 }
 
@@ -210,9 +173,9 @@ function ChoiceFoot({ busy, theirs, mine }: { busy: boolean; theirs: () => void;
 function EventsFoot({ busy, setUp }: { busy: boolean; setUp: () => void }) {
   return (
     <>
-      <div class="hintbox">
+      <Notice tone="note">
         The settings are in force on the button, but not every key sends its events yet. No rule starts from such a key.
-      </div>
+      </Notice>
       <div class="foot">
         <span class="footacts">
           <button class="btn primary" disabled={busy} onClick={setUp}>
@@ -291,7 +254,7 @@ function HeldRecord({
       )}
       {draft && !conflict && (
         <>
-          {parts !== null && <div class="hintbox">{parts}</div>}
+          {parts !== null && <Notice tone="note">{parts}</Notice>}
           {draft.edits.port_mode !== undefined && <PortChangeCost short={short} />}
           {asked && <ModeAfterwards mode={mode} disabled={busy || silent} pick={pickMode} />}
           <EditFoot
@@ -309,7 +272,7 @@ function HeldRecord({
 
 function notShown(read: ButtonSettings | null, error: string | null): string {
   if (read !== null) return 'The settings of this button have not been read yet.'
-  return error === null ? 'Loading…' : `Could not load the settings: ${error}`
+  return notYetText('the settings', error)
 }
 
 function ButtonCard({
@@ -369,7 +332,7 @@ function ModeCost({
   const { data } = usePoll(() => api.keys(ADAPTER, short), RECONCILE_MS, [short])
   const rows = data?.keys ?? []
   const cells = keyCells(instances, held.settings.port_mode, rows)
-  return <div class="hintbox">{modeCost(mode, keysDoingLess(rows, cells))}</div>
+  return <Notice tone="note">{modeCost(mode, keysDoingLess(rows, cells))}</Notice>
 }
 
 function ModeChoice({
@@ -403,30 +366,22 @@ function ModeChoice({
   }
   return (
     <>
-      <Row below k="At a press the button" hint={modeWork(wanted ?? read.mode)}>
-        <Picks
+      <FieldRow stacked label="At a press the button" hint={modeWork(wanted ?? read.mode)}>
+        <Chips
           label="At a press the button"
           choices={MODE_CHOICES}
-          value={wanted ?? read.mode}
+          on={wanted ?? read.mode}
           disabled={busy || silent || device.redundancy_peer}
           blocked={(mode) => modeBlock(mode, read)}
           pick={ask}
         />
-      </Row>
+      </FieldRow>
       {wanted && (
         <>
           <ModeCost short={short} instances={device.instances} held={held} mode={wanted} />
-          <div class="foot">
+          <SaveFoot busy={busy} unsaved closed={silent} word="Change" away="Cancel" discard={() => ask(null)} save={() => void change(wanted)}>
             <span>{busy ? 'Writing to the button…' : 'Not saved'}</span>
-            <span class="footacts">
-              <button class="btn ghost" disabled={busy} onClick={() => ask(null)}>
-                Cancel
-              </button>
-              <button class="btn primary" disabled={busy || silent} onClick={() => void change(wanted)}>
-                Change
-              </button>
-            </span>
-          </div>
+          </SaveFoot>
         </>
       )}
     </>
@@ -458,13 +413,12 @@ function WithoutControllerCard({
         <>
           <ModeChoice short={short} device={device} read={read} held={held} silent={silent} reload={reload} unsaved={unsaved} />
           {read.mode === 'spare' && (
-            <Row
-              controls
-              k="Whom it asks"
+            <FieldRow
+              label="Whom it asks"
               hint="The controllers, both of a pair. Never the lamps while a controller answers."
             >
               {group === null ? <span class="faint">no group yet</span> : `Device group ${group}`}
-            </Row>
+            </FieldRow>
           )}
         </>
       ) : (
@@ -504,7 +458,7 @@ export function ButtonSettingsTab({
   return (
     <>
       {silent && (
-        <div class="warnbar">
+        <Notice tone="warning">
           The button does not answer{device.last_seen_ms !== null ? `, last heard ${ago(device.last_seen_ms)}` : ''}. Its
           settings can be changed when it answers again.
           {replaceBlock(button, settingsRead) === null && (
@@ -516,7 +470,7 @@ export function ButtonSettingsTab({
               </button>
             </>
           )}
-        </div>
+        </Notice>
       )}
       <div class="cols">
         <div class="stack">

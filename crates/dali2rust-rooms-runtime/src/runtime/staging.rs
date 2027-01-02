@@ -37,25 +37,69 @@ impl Staging {
 
 #[cfg(test)]
 mod tests {
-    use dali2rust_domain::rooms::together::ComesOnWith;
+    use dali2rust_contracts::msg::KeyAddress;
+    use dali2rust_domain::dali::dev103::ButtonEvent;
+    use dali2rust_domain::key_actions::KeyGesture;
     use dali2rust_domain::rooms::masters::{master_bytes, FIRST_MASTER_ID};
+    use dali2rust_domain::rooms::night::{NightBegins, NightClock, OwnNight, RoomSet, DARK_MINUTES};
+    use dali2rust_domain::rooms::sensors::{
+        BySensor, MqttSensor, RoomSensor, MAX_HALF_LIGHT_S, MAX_ROOM_SENSORS, MAX_SENSOR_KEY_BYTES, MAX_SENSOR_TOPIC_BYTES, MAX_SENSOR_WORD_BYTES, SENSOR_HOLD_S,
+    };
+    use dali2rust_domain::rooms::together::{ComesOnWith, LightSource, Link, LinkTime, MAX_LINKS, MAX_OTHERS_OF_A_LIGHT};
     use dali2rust_domain::rooms::{room_bytes, room_chunks, RoomRow, RoomTarget, FIRST_ROOM_ID, MAX_ROOM_NAME_BYTES, MAX_ROOM_PAUSE_MS, MAX_ROOM_ROWS};
 
     use super::*;
 
     const SAVE: u64 = 7;
+    const LONGEST_ROOM_BYTES: usize = 3_010;
+
+    fn light(at: usize) -> RoomTarget {
+        RoomTarget::Lamp { adapter_id: (at / 64) as u8, id: (at % 64) as u8 }
+    }
+
+    fn with_as_many_as_a_light_may(at: usize) -> ComesOnWith {
+        let others = (1..=MAX_OTHERS_OF_A_LIGHT).map(|next| Link { source: LightSource::Light(light(at + next)), when: LinkTime::AtNight });
+        ComesOnWith { own: true, others: others.filter(|_| at < MAX_LINKS / MAX_OTHERS_OF_A_LIGHT).collect() }
+    }
+
+    fn longest_night() -> NightBegins {
+        let gesture = KeyGesture::Button(ButtonEvent::LongPressStop).code();
+        let key = KeyAddress { registry_adapter_id: 1, short_address: 63, instance_number: 31, gesture };
+        let clock = NightClock { not_before: 23 * 60, at_latest: 23 * 60 + 30, until_weekday: 9 * 60, until_weekend: 11 * 60 };
+        NightBegins::ByItself(OwnNight { key: Some(key), clock: Some(clock), dark_minutes: Some(*DARK_MINUTES.end()), takes_along: RoomSet::from_mask(u32::MAX) })
+    }
+
+    fn longest_sensor(at: usize) -> RoomSensor {
+        let of = |sign: char, bytes: usize| format!("{at}{}", sign.to_string().repeat(bytes - 1));
+        RoomSensor::Mqtt(MqttSensor {
+            topic: of('t', MAX_SENSOR_TOPIC_BYTES),
+            key: Some(of('k', MAX_SENSOR_KEY_BYTES)),
+            somebody: of('s', MAX_SENSOR_WORD_BYTES),
+            nobody: Some(of('n', MAX_SENSOR_WORD_BYTES)),
+        })
+    }
 
     fn longest_room() -> Room {
         let row = |at: usize| RoomRow {
-            target: RoomTarget::Lamp { adapter_id: (at / 64) as u8, id: (at % 64) as u8 },
+            target: light(at),
             usual: Some(254),
             night: Some(254),
             pause_ms: Some(MAX_ROOM_PAUSE_MS),
             is_nightlight: true,
-            is_by_hcl: false,
-            with: ComesOnWith::default(),
+            is_by_hcl: true,
+            with: with_as_many_as_a_light_may(at),
         };
-        Room { name: "n".repeat(MAX_ROOM_NAME_BYTES), rows: (0..MAX_ROOM_ROWS).map(row).collect(), ..Room::default() }
+        let does = BySensor { usual_hold_s: *SENSOR_HOLD_S.end(), night_hold_s: *SENSOR_HOLD_S.end(), half_light_s: MAX_HALF_LIGHT_S, ..BySensor::default() };
+        let rows = (0..MAX_ROOM_ROWS).map(row).collect();
+        let room = Room { pause_ms: MAX_ROOM_PAUSE_MS, rows, night: longest_night(), ..Room::named(&"n".repeat(MAX_ROOM_NAME_BYTES)) };
+        room.sensed_by((0..MAX_ROOM_SENSORS).map(longest_sensor).collect(), Some(does))
+    }
+
+    #[test]
+    fn the_longest_room_is_one_the_table_takes_and_as_long_as_adr_040_says() {
+        let room = longest_room();
+        assert_eq!((room.check(), room.links()), (Ok(()), MAX_LINKS));
+        assert_eq!(room_bytes(&room).len(), LONGEST_ROOM_BYTES);
     }
 
     fn staged(chunks: impl Iterator<Item = RoomStageCommand>) -> Staging {

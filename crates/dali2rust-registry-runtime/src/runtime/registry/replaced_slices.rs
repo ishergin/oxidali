@@ -10,6 +10,7 @@ use dali2rust_platform::slice_store::SliceKey;
 use log::warn;
 
 use super::physical_device_banks::{bank_bit, short_bit};
+use super::physical_devices::ScanEviction;
 use super::publish::{
     adapter_settings_frame, cluster_settings_changed, dali_settings_changed, display_settings_changed, group_changed,
     group_matrix_changed, hcl_schedule_changed, home_assistant_settings_changed, input_device_changed, key_actions_changed, policies_changed, button_presence_changed,
@@ -552,6 +553,25 @@ impl RegistryStore {
         replaced.queue_into(&mut self.announcements.queue().pending);
     }
 
+    pub(crate) fn queue_rows_of_a_matrix(&self, adapter_id: u8, shorts: &[u8], matrix: Announcement) {
+        if shorts.is_empty() {
+            return;
+        }
+        let rows = shorts.iter().map(|&short_address| Announcement::Device { adapter_id, short_address });
+        self.queue_each(rows.chain([matrix]));
+    }
+
+    pub(crate) fn queue_eviction(&self, adapter_id: u8, ScanEviction { evicted, unbound }: &ScanEviction) {
+        let gone = evicted.iter().map(|&short_address| Announcement::Device { adapter_id, short_address });
+        let left = unbound.unbound_lamps.iter().map(|&virtual_lamp_id| Announcement::Lamp { adapter_id, virtual_lamp_id });
+        self.queue_each(gone.chain(left));
+        self.queue_each(unbound.groups_changed.then_some(Announcement::GroupMatrix(adapter_id)));
+    }
+
+    fn queue_each(&self, announcements: impl IntoIterator<Item = Announcement>) {
+        self.announcements.queue().pending.extend(announcements);
+    }
+
     #[inline(never)]
     pub(crate) fn announce_queued(
         &self,
@@ -647,22 +667,28 @@ mod tests {
     use std::sync::mpsc::Receiver;
     use std::time::{Duration, Instant};
 
-    use dali2rust_bus::{BusConfig, BusFrame, BusHost, BusPublisher, PublishResult};
-    use dali2rust_contracts::msg::{fixed_text_32, BusEventPayload, EVENT_VARIANT_NAMES};
+    use dali2rust_bsp::psram::PsramBox;
+    use dali2rust_bus::{BusConfig, BusFrame, BusHost, BusId, BusPublisher, PublishResult};
+    use dali2rust_contracts::msg::{fixed_text_32, BusEventPayload, DaliDiscoveryScanReconciledEvent, EVENT_VARIANT_NAMES};
+    use dali2rust_contracts::CORRELATION_NONE;
     use dali2rust_platform::slice_store::SliceKey;
     use dali2rust_test_support::{hold_the_events_ingress_full, wait_until};
 
     use super::{CLUSTER_SETTINGS,
-        AnnouncementPacing, ReplacedEntities, ANNOUNCED_EVENTS, POLLER_SETTINGS, SETTINGS,
+        AnnouncementPacing, ReplacedEntities, ANNOUNCED_EVENTS, ID_SPACE, POLLER_SETTINGS, SETTINGS,
     };
+    use crate::runtime::registry::physical_devices::{PhysicalDeviceRecord, DISCOVERY_EVICT_MISS_THRESHOLD};
+    use crate::runtime::registry::publish::registry_event_frame;
     use crate::runtime::registry::RegistryStore;
-    use crate::runtime::registry_worker::ANNOUNCEMENT_PACING;
+    use crate::runtime::registry_events_worker::apply_event_frame;
+    use crate::runtime::registry_worker::{RegistryEventsCounters, ANNOUNCEMENT_PACING};
 
     const INBOX: usize = 128;
     const QUEUED_LAMPS: u8 = 40;
     const REFUSED_LAMPS: u8 = 3;
     const LATER_INTERVAL_MS: u32 = 4_321;
     const WAIT: Duration = Duration::from_secs(2);
+    const SETTLED: Duration = Duration::from_millis(200);
     const TARGET: u16 = 1;
     const EVERY_CALL: AnnouncementPacing =
         AnnouncementPacing { window: Duration::ZERO, ..ANNOUNCEMENT_PACING };
@@ -700,6 +726,30 @@ mod tests {
             BusEventPayload::VirtualLampChangedEvent(ev) => Some(ev.virtual_lamp_id),
             _ => None,
         }
+    }
+
+    fn store_with_a_full_segment_never_verified() -> RegistryStore {
+        let store = RegistryStore::with_adapter_count(1);
+        let mut inner = store.write_inner();
+        for id in 0..ID_SPACE {
+            let mut record = PhysicalDeviceRecord::empty(id);
+            record.scan_miss_count = DISCOVERY_EVICT_MISS_THRESHOLD - 1;
+            inner.physical_devices.insert((0, id), PsramBox::new(record));
+            inner.lamps.entry((0, id)).or_default().binding_short = Some(id);
+        }
+        drop(inner);
+        store
+    }
+
+    #[test]
+    fn a_scan_that_evicts_a_full_segment_queues_what_it_has_to_tell() {
+        let store = store_with_a_full_segment_never_verified();
+        let (_host, publisher, events) = observed();
+        let body = DaliDiscoveryScanReconciledEvent { registry_adapter_id: 0, confirmed_mask: 0 };
+        let frame = registry_event_frame(CORRELATION_NONE, TARGET, body);
+        apply_event_frame(frame, &publisher, BusId::default(), &store, &RegistryEventsCounters::default());
+        assert_eq!(store.announcements_queued(), 2 * usize::from(ID_SPACE), "each device and the lamp it left");
+        assert!(events.recv_timeout(SETTLED).is_err(), "a burst went past the queue");
     }
 
     #[test]

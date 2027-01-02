@@ -1,4 +1,4 @@
-use dali2rust_contracts::msg::{ClusterCommandCommand, ClusterSourceClass, ErrorCode};
+use dali2rust_contracts::msg::{ClusterChannelKind, ClusterCommandCommand, ClusterSourceClass, ErrorCode};
 use dali2rust_platform::liveness::monotonic_ms;
 
 use crate::frame::{encode, Action, Command, Frame, Header, Target};
@@ -8,6 +8,7 @@ use super::super::counters::bump;
 use super::super::execute::{is_supported, Gate};
 use super::super::hint::{hint, publish_hint};
 use super::super::landing::Way;
+use super::super::refusal::command_refusal;
 use super::super::outgoing::{is_relative, Admission, Due, Queued, Repeat, TargetKey};
 use super::{confirm, ClusterWorkerPorts, NodeSender, Reading};
 
@@ -20,17 +21,26 @@ const SUPERSEDED: &str = "superseded";
 impl NodeSender<'_> {
     pub(super) fn on_command(&mut self, correlation_id: u64, request: &ClusterCommandCommand) {
         let reading = Reading::of(self.ports);
-        if let Some(ask) = self.switch_asked(&request.action, reading.settings.node_number) {
-            return self.answer_switch(correlation_id, &reading, ask);
+        let switch = self.switch_asked(&request.action, reading.settings.node_number);
+        let asked = if switch.is_some() { ClusterChannelKind::Switch } else { ClusterChannelKind::Lamps };
+        if let Some(cause) = self.refusal(&reading, request.source, asked) {
+            return self.refuse(correlation_id, ErrorCode::Conflict, cause);
         }
-        if let Some(cause) = self.refusal(&reading, request) {
+        match switch {
+            Some(ask) => self.answer_switch(correlation_id, &reading, ask),
+            None => self.take_request(correlation_id, &reading, request),
+        }
+    }
+
+    fn take_request(&mut self, correlation_id: u64, reading: &Reading, request: &ClusterCommandCommand) {
+        if let Some(cause) = action_refusal(&request.action, reading.settings.node_number) {
             return self.refuse(correlation_id, ErrorCode::Conflict, cause);
         }
         let queued = Queued { correlation_id, request: request.clone(), forwarded: false, ran_here: false, turn: 0 };
-        if self.mode == OwnMode::Listening {
-            self.keep_until_running(&reading, queued);
+        if self.mode_now(reading) == OwnMode::Listening {
+            self.keep_until_running(reading, queued);
         } else {
-            self.admit_request(&reading, queued);
+            self.admit_request(reading, queued);
         }
     }
 
@@ -61,21 +71,15 @@ impl NodeSender<'_> {
         }
     }
 
-    fn refusal(&self, reading: &Reading, request: &ClusterCommandCommand) -> Option<&'static str> {
-        let node_number = reading.settings.node_number;
-        let of_mode = if request.source == ClusterSourceClass::Rules { rule_refusal } else { command_refusal };
-        self.refusal_by(reading, of_mode).or_else(|| action_refusal(&request.action, node_number))
-    }
-
-    pub(super) fn mode_refusal(&self, reading: &Reading) -> Option<&'static str> {
-        self.refusal_by(reading, command_refusal)
-    }
-
-    fn refusal_by(&self, reading: &Reading, of_mode: fn(OwnMode) -> Option<&'static str>) -> Option<&'static str> {
+    fn refusal(&self, reading: &Reading, source: ClusterSourceClass, asked: ClusterChannelKind) -> Option<&'static str> {
         if !reading.active {
             return Some(CONTROLLER_PASSIVE);
         }
-        of_mode(self.mode)
+        command_refusal(self.mode_now(reading), source, asked)
+    }
+
+    pub(super) fn mode_refusal(&self, reading: &Reading) -> Option<&'static str> {
+        self.refusal(reading, ClusterSourceClass::Operator, ClusterChannelKind::Lamps)
     }
 
     fn delayed(&self, superseded: Option<Queued>) {
@@ -188,23 +192,6 @@ fn action_refusal(action: &Action, node_number: u8) -> Option<&'static str> {
 
 const fn names_own_lamp(action: &Action, node_number: u8) -> bool {
     matches!(action, Action::Light { target: Target::Lamp(lamp), .. } if lamp.node == node_number)
-}
-
-pub const fn command_refusal(mode: OwnMode) -> Option<&'static str> {
-    match mode {
-        OwnMode::Off => Some(CLUSTER_OFF),
-        OwnMode::NoAddress => Some(CLUSTER_NO_ADDRESS),
-        OwnMode::Standby => Some(CONTROLLER_PASSIVE),
-        OwnMode::Running => None,
-        OwnMode::BindFailed | OwnMode::Listening | OwnMode::Waiting => Some(CLUSTER_NOT_RUNNING),
-    }
-}
-
-pub const fn rule_refusal(mode: OwnMode) -> Option<&'static str> {
-    match mode {
-        OwnMode::Listening => None,
-        settled => command_refusal(settled),
-    }
 }
 
 fn count_unsent(ports: &ClusterWorkerPorts, queued: &Queued) {

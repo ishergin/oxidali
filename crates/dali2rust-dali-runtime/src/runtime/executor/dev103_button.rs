@@ -1,8 +1,8 @@
-use dali2rust_contracts::msg::{ButtonIdentity, ButtonReadout};
+use dali2rust_contracts::msg::{ButtonIdentity, ButtonPortMode, ButtonReadout};
 use dali2rust_domain::dali::controller::DaliApplicationController;
 use dali2rust_domain::dali::db4b::{
-    bears_mark, parse_identity, port_mode_from, BankSpan, ButtonSerial, RecordState, SettingsHeader, HEADER, IDENTITY, LAST_BANK,
-    MARK, PORT_MODE, SETTINGS_BANK,
+    bears_mark, parse_identity, port_mode_from, settled, BankSpan, ButtonSerial, KnownButton, Occupant, RecordState, SettingsHeader,
+    HEADER, IDENTITY, LAST_BANK, MARK, PORT_MODE, SETTINGS_BANK,
 };
 use dali2rust_domain::dali::dev103::Device103Address;
 
@@ -13,6 +13,7 @@ use super::memory_bank::{
 use crate::runtime::executor::SemanticDaliError;
 
 pub(super) const RECORD_IN_CHANGE: &str = "button_record_in_change";
+const READINGS_DISAGREE: SemanticDaliError = SemanticDaliError::OperationFailed(MEMORY_MISALIGNED);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ButtonVerdict {
@@ -24,11 +25,12 @@ pub enum ButtonVerdict {
 pub fn recognise_buttons(
     controller: &mut impl DaliApplicationController,
     short_addresses: &[u8],
+    known: &dyn Fn(u8) -> Option<KnownButton>,
     on_verdict: &mut dyn FnMut(u8, ButtonVerdict),
 ) -> Result<(), SemanticDaliError> {
     for short_address in short_addresses {
         let holder = BankHolder::Device(Device103Address::Short(*short_address));
-        let verdict = match judge(controller, holder) {
+        let verdict = match judge(controller, holder, known(*short_address)) {
             Err(error) if says_nothing_of_the_device(error) => ButtonVerdict::Unsettled(error.message()),
             judged => judged?,
         };
@@ -49,17 +51,20 @@ fn disturbed(error: SemanticDaliError) -> bool {
 fn judge(
     controller: &mut impl DaliApplicationController,
     holder: BankHolder,
+    known: Option<KnownButton>,
 ) -> Result<ButtonVerdict, SemanticDaliError> {
-    let last_bank = read_span(controller, holder, LAST_BANK)?;
-    if last_bank.iter().any(|last| *last < SETTINGS_BANK) {
+    if lacks_the_settings(controller, holder)? && (known.is_none() || lacks_the_settings(controller, holder)?) {
         return Ok(ButtonVerdict::NotAButton);
     }
-    let Some(identity) = read_identity(controller, holder)? else {
-        return Ok(ButtonVerdict::NotAButton);
+    let (identity, known_mode) = match occupant(controller, holder, known.map(|known| known.serial))? {
+        None => return Ok(ButtonVerdict::NotAButton),
+        Some(Occupant::Unread) => return Err(READINGS_DISAGREE),
+        Some(Occupant::Same(identity)) => (identity, known.map(|known| known.port_mode)),
+        Some(Occupant::Another(identity)) => (identity, None),
     };
     match read_header(controller, holder)? {
         [_, Some(header)] if header.state == RecordState::Applied => {
-            let port_mode = read_span(controller, holder, PORT_MODE)?.first().copied().and_then(port_mode_from);
+            let port_mode = read_port_mode(controller, holder, known_mode)?;
             Ok(ButtonVerdict::Button(ButtonReadout { identity, port_mode, generation: header.generation }))
         }
         [None, None] => Ok(ButtonVerdict::NotAButton),
@@ -67,12 +72,41 @@ fn judge(
     }
 }
 
-pub fn read_serial(
+fn lacks_the_settings(
+    controller: &mut impl DaliApplicationController,
+    holder: BankHolder,
+) -> Result<bool, SemanticDaliError> {
+    Ok(read_span(controller, holder, LAST_BANK)?.iter().any(|last| *last < SETTINGS_BANK))
+}
+
+fn read_port_mode(
+    controller: &mut impl DaliApplicationController,
+    holder: BankHolder,
+    known: Option<Option<ButtonPortMode>>,
+) -> Result<Option<ButtonPortMode>, SemanticDaliError> {
+    let mut code = || Ok(read_span(controller, holder, PORT_MODE)?.first().copied());
+    let first = code()?.ok_or(READINGS_DISAGREE)?;
+    let judge = (|code: &u8| *code, |code| known == Some(port_mode_from(code)));
+    settled(first, judge, code)?.believed().map(port_mode_from).ok_or(READINGS_DISAGREE)
+}
+
+pub fn answers_as(
     controller: &mut impl DaliApplicationController,
     short_address: u8,
-) -> Result<Option<ButtonSerial>, SemanticDaliError> {
-    let identity = read_identity(controller, BankHolder::Device(Device103Address::Short(short_address)))?;
-    Ok(identity.map(|identity| identity.serial))
+    serial: ButtonSerial,
+) -> Result<bool, SemanticDaliError> {
+    let found = occupant(controller, BankHolder::Device(Device103Address::Short(short_address)), Some(serial))?;
+    Ok(matches!(found, Some(Occupant::Same(_))))
+}
+
+fn occupant(
+    controller: &mut impl DaliApplicationController,
+    holder: BankHolder,
+    known: Option<ButtonSerial>,
+) -> Result<Option<Occupant<ButtonIdentity>>, SemanticDaliError> {
+    let Some(first) = read_identity(controller, holder)? else { return Ok(None) };
+    let judge = (|identity: &ButtonIdentity| identity.serial, |serial| known == Some(serial));
+    settled(first, judge, || read_identity(controller, holder)).map(Some)
 }
 
 fn read_identity(

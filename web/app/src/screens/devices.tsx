@@ -3,7 +3,10 @@ import { ensureProductsLoaded, productName } from '../products'
 
 import { api } from '../api/client'
 import type { DiscoveryMode, PhysicalDeviceSummary, VirtualLamp } from '../api/types'
-import { Badge, Chip, LampState } from '../components/ui'
+import { Loaded } from '../components/loaded'
+import { Notice } from '../components/notice'
+import { SureButton } from '../components/sure-button'
+import { Badge, Chip, LampState, useConfirmTap } from '../components/ui'
 import {
   ADAPTER,
   ago,
@@ -73,7 +76,7 @@ function DeviceRow({ dev, lamp }: { dev: PhysicalDeviceSummary; lamp: VirtualLam
 
 export function Devices() {
   ensureProductsLoaded()
-  const { data, reload } = useLive(async () => {
+  const { data, error, reload } = useLive(async () => {
     const [devices, lamps] = await Promise.all([
       api.physicalDevices(ADAPTER),
       api.virtualLamps(ADAPTER),
@@ -93,7 +96,8 @@ export function Devices() {
     void reload()
   }
   const scan = () => runDiscovery('Scan bus', 'scan_known_short_addresses')
-  const commission = () => runDiscovery('Commission unaddressed', 'commission_unaddressed')
+  const [armed, tap] = useConfirmTap()
+  const commission = () => tap('commission', () => void runDiscovery('Commission unaddressed', 'commission_unaddressed'))
 
   const boundBySa = new Map<number, VirtualLamp>()
   for (const lamp of data?.lamps ?? []) {
@@ -103,54 +107,51 @@ export function Devices() {
 
   return (
     <>
-      <div class="crumbs">
-        <a href="#/">Adapter {ADAPTER}</a> / Physical devices
-      </div>
       {commissioning && (
-        <div class="warnbar">
+        <Notice tone="warning">
           Commissioning the bus — level and colour commands wait until it finishes.
           It cannot be interrupted safely.
-        </div>
+        </Notice>
       )}
       <div class="head">
         <h1>Physical devices</h1>
         <span class="sub">{data ? `${data.devices.length} discovered` : '…'}</span>
         <span class="spacer" />
-        <button class="btn" onClick={commission}>
-          Commission unaddressed
-        </button>
+        <SureButton word="Commission unaddressed" removes={false} sure={armed !== null} tap={commission} />
         <button class="btn primary" onClick={scan}>
           ⌕ Scan bus
         </button>
       </div>
 
-      <div class="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>SA</th>
-              <th>Name</th>
-              <th>Type</th>
-              <th>State</th>
-              <th>Status</th>
-              <th>Bound VL</th>
-              <th>Last seen</th>
-            </tr>
-          </thead>
-          <tbody>
-            {data?.devices.map((dev) => (
-              <DeviceRow
-                key={dev.short_address}
-                dev={dev}
-                lamp={boundBySa.get(dev.short_address)}
-              />
-            ))}
-          </tbody>
-        </table>
-        {data && data.devices.length === 0 && (
-          <div class="empty">No devices discovered yet — run "Scan bus".</div>
-        )}
-      </div>
+      <Loaded what="the devices" data={data} error={error}>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>SA</th>
+                <th>Name</th>
+                <th>Type</th>
+                <th>State</th>
+                <th>Status</th>
+                <th>Bound VL</th>
+                <th>Last seen</th>
+              </tr>
+            </thead>
+            <tbody>
+              {data?.devices.map((dev) => (
+                <DeviceRow
+                  key={dev.short_address}
+                  dev={dev}
+                  lamp={boundBySa.get(dev.short_address)}
+                />
+              ))}
+            </tbody>
+          </table>
+          {data && data.devices.length === 0 && (
+            <div class="empty">No devices discovered yet — run "Scan bus".</div>
+          )}
+        </div>
+      </Loaded>
     </>
   )
 }

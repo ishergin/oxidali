@@ -149,11 +149,6 @@ pub(crate) fn execute_apply<C: PacedCell>(run: &RunState<'_>, diff: Option<Vec<C
 }
 
 pub(crate) fn pace_cells<C: PacedCell>(run: &RunState<'_>, diff: &[C]) -> Result<Failure, AbortCause> {
-    debug_assert!(
-        super::apply_orchestrator_worker::APPLY_ORCHESTRATOR_HANDLED_EVENTS
-            .contains(&C::OUTCOME_EVENT),
-        "a paced family must be routed its own outcome kind (ADR-015)",
-    );
     let mut hard_error: Option<(ErrorCode, String)> = None;
     let mut i = 0;
     while i < diff.len() {
@@ -236,6 +231,11 @@ fn wait_skip_loopbacks<C: PacedCell>(run: &RunState<'_>, cells: &[C]) -> CellWai
 }
 
 pub(crate) fn pace_one_cell<C: PacedCell>(run: &RunState<'_>, cell: C) -> CellWait {
+    debug_assert!(
+        super::apply_orchestrator_worker::APPLY_ORCHESTRATOR_HANDLED_EVENTS
+            .contains(&C::OUTCOME_EVENT),
+        "a paced family must be routed its own outcome kind (ADR-015)",
+    );
     let mut left = cell;
     for _ in 0..C::YIELDS {
         match pace_until_an_outcome(run, &mut left) {

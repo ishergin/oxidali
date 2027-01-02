@@ -421,14 +421,7 @@ dali2rust_contracts::dispatch_bus_commands! {
         probe,
         counters,
     ),
-    Dali103ScanCommand(sc) => handle_103_scan(
-        controller,
-        publisher,
-        adapter_id,
-        correlation_id,
-        sc,
-        counters,
-    ),
+    Dali103ScanCommand(sc) => handle_103_scan(controller, env, correlation_id, sc),
     Dali103CommissionCommand(cm) => handle_103_commission(
         controller,
         publisher,

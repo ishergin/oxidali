@@ -55,6 +55,7 @@ struct Table {
     ahead_ms: u64,
     own_node: u8,
     settled: bool,
+    deaf: bool,
 }
 
 pub struct SwitchBoard {
@@ -112,6 +113,10 @@ impl SwitchBoard {
 
     pub(crate) fn settle(&self) {
         self.lock().settled = true;
+    }
+
+    pub(crate) fn note_deaf(&self, deaf: bool) {
+        self.lock().deaf = deaf;
     }
 
     pub(crate) fn holds(&self, record: RecordRef) -> bool {
@@ -190,7 +195,7 @@ impl Table {
     }
 
     fn reading(&self, held: &Held) -> Option<bool> {
-        (held.is_touched() || self.settled).then_some(held.on)
+        (held.is_touched() || self.settled || self.deaf).then_some(held.on)
     }
 
     const fn clock(&self, now_ms: u64) -> u64 {
@@ -237,6 +242,7 @@ fn placed_table() -> PsramBox<Table> {
             ptr::addr_of_mut!((*table).ahead_ms).write(0);
             ptr::addr_of_mut!((*table).own_node).write(0);
             ptr::addr_of_mut!((*table).settled).write(false);
+            ptr::addr_of_mut!((*table).deaf).write(false);
         })
     }
 }

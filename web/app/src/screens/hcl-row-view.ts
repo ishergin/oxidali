@@ -1,5 +1,6 @@
 import type { HclSays, Room, RoomRow, RoomRowRead, RoomTarget } from '../api/types.js'
-import { lightShare, rowKey } from './rooms-view.js'
+import { lightShare } from '../format.js'
+import { rowKey } from './rooms-view.js'
 
 export const LEAST_LEVEL = 1
 

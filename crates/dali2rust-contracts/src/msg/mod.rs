@@ -135,7 +135,7 @@ pub use commands::DaliBusHealthProbeCommand;
 pub use commands::{
     ClusterLampsExecuteCommand, ClusterLampsUpdateCommand, ClusterPlacementUpdateCommand, DaliGroupPresenceProbeCommand, DaliLampPowerReadCommand, KeyIndicatorCommitCommand, KeyOwnStateSetCommand,
     FadeWrite, NO_EXTENDED_FADE_TIME, RoomCommitCommand, RoomDeleteCommand, RoomFadeExecuteCommand, RoomKeyChoiceCommand, RoomKeysForgetCommand, RoomLightCommand, RoomStageCommand,
-    NightAdoptCommand, NightSettingsSetCommand, NightTurnCommand,
+    NightAdoptCommand, NightSettingsSetCommand, NightTurnCommand, TimezoneUpdateCommand,
     HomeAssistantDeviceMovedCommand,
 };
 pub use commands::DaliStopFadeCommand;

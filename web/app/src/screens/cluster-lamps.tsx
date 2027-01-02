@@ -3,8 +3,11 @@ import { ApiError, api } from '../api/client'
 import type { ClusterLamp, ClusterLamps, ClusterLampsNode, ClusterRecordItem, ClusterStatus, TargetStateRequest } from '../api/types'
 import type { WsEvent } from '../api/ws'
 import { LampColour } from '../components/lamp-colour'
-import { Chip, LampState, LevelSlider } from '../components/ui'
+import { Search } from '../components/search'
+import { Select } from '../components/select'
+import { BlindLevel, Chip, LampState, LevelSlider } from '../components/ui'
 import { useLive, useTick } from '../hooks'
+import { later } from '../later'
 import { ObservedElsewhere } from '../observation'
 import { coalesced, newerRead } from './cluster-inputs-view'
 import {
@@ -34,7 +37,7 @@ import {
   sendLamp,
   skipWhy,
 } from './cluster-lamps-view'
-import { BlindLevel, useNewNodes } from './cluster-shared'
+import { useNewNodes } from './cluster-shared'
 import { RuleButton } from './rule-button'
 import { nav } from '../router'
 
@@ -402,14 +405,7 @@ function AddStrip({ p, onClose }: { p: BarProps; onClose: () => void }) {
       <span class="n">
         <b>{p.picks.length}</b> selected · add to
       </span>
-      <select class="sel" aria-label="Channel to add the selected lamps to" value={number ?? ''}
-        onChange={(e) => setNumber(Number(e.currentTarget.value))}>
-        {p.channels.map((c) => (
-          <option key={c.number} value={c.number}>
-            CH{c.number} · {c.name}
-          </option>
-        ))}
-      </select>
+      <Select label="Channel to add the selected lamps to" value={number} choices={p.channels.map((c) => [c.number, `CH${c.number} · ${c.name}`])} pick={setNumber} />
       <button class="btn sm primary" disabled={number === null} onClick={add}>
         Add to the draft
       </button>
@@ -459,9 +455,11 @@ function without<T>(map: Record<string, T>, key: string): Record<string, T> {
 function useCommands(me: number, refetch: (node: number) => void) {
   const [errs, setErrs] = useState<Record<string, RowErr>>({})
   const [sent, setSent] = useState<Record<string, Sent>>({})
+  const [checks] = useState(later)
+  useEffect(() => checks.forget, [checks])
   const watch = (key: string, node: number, body: TargetStateRequest) => {
     setSent((now) => ({ ...now, [key]: { at: Date.now(), node, body } }))
-    setTimeout(() => refetch(node), NO_CHANGE_MS + CHECK_SLACK_MS)
+    checks.after(NO_CHANGE_MS + CHECK_SLACK_MS, () => refetch(node))
   }
   const settle = (key: string, node: number, body: TargetStateRequest, out: LampOutcome): boolean => {
     if (out.kind === 'refused') {
@@ -567,13 +565,7 @@ function LampsList({ me, readOnly, status, channels, addToChannel }: TabProps) {
   return (
     <>
       <div class="toolbar">
-        <input
-          class="search"
-          placeholder="Search all nodes by name or address"
-          aria-label="Search the lamps of all nodes"
-          value={query}
-          onInput={(e) => setQuery(e.currentTarget.value)}
-        />
+        <Search label="Search the lamps of all nodes" placeholder="Search all nodes by name or address" value={query} change={setQuery} />
         <span class="unit">{lampTotals(shown)}</span>
       </div>
       <PickOutcomes outcomes={sel.outcomes} onClose={sel.close} />

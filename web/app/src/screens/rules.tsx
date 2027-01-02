@@ -3,12 +3,18 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import { api, ApiError, isRulesParseError } from '../api/client'
 import type {
   RuleJson,
+  RuleOutcome,
   RuleRuntime,
   RulesDocument,
   RulesDocumentJson,
-  RulesParseResult,
 } from '../api/types'
+import { Loaded } from '../components/loaded'
+import { Notice } from '../components/notice'
 import { connection, subscribe, type WsChannel, type WsEvent } from '../api/ws'
+import { SaveActions } from '../components/save-bar'
+import { Switch } from '../components/switch'
+import { Tabs } from '../components/tabs'
+import { Card, Chip, type ChipTone } from '../components/ui'
 import { ADAPTER, deviceClock, isRuleSetConflict, timestamp, UNANCHORED_CLOCK_HINT } from '../format'
 import { freshSource, settle } from '../fresh-source'
 import { usePoll } from '../hooks'
@@ -69,9 +75,30 @@ import { takeRuleHandoff } from '../rule-handoff'
 import { addressHints, type AddressHint, clusterRefs, hintText } from '../rule-cluster-names'
 import { NEWLINE } from '../rule-lexis'
 import { nameQueue, type NameQueue } from '../rule-name-reads'
+import { SNIPPETS } from '../rule-snippets'
 import { useClusterNames } from './rule-cluster-feed'
 import { ruleCauseText } from './cluster-view'
+import {
+  type Check,
+  CHECK_FAILED,
+  checked,
+  checkingAgain,
+  dryRunOf,
+  NOT_CHECKED,
+  verdictOf,
+} from './rules-check'
+import {
+  isOvertaken,
+  onBase,
+  type PutOutcome,
+  putOnBase,
+  RULES_DRAFT,
+  type RulesDraft,
+  rulesToSave,
+  typedRules,
+} from './rules-draft'
 import { SetOnKeys } from './set-on-keys-panel'
+import { useDraft } from './use-draft'
 
 const MAX_RULES_SOURCE_BYTES = 12_240
 
@@ -111,101 +138,6 @@ const ACTIVATION_EVENT = 'RulesActivationEvent'
 
 const UTF8 = new TextEncoder()
 
-const SNIPPETS: { label: string; code: string }[] = [
-  {
-    label: 'toggle button',
-    code: `rule "коридор: вкл/выкл" {
-  when input(dev=3, inst=0) is short_press
-  do   lamp("коридор").toggle()
-}
-
-rule "коридор: диммирование" {
-  when input(dev=3, inst=0) is long_press_repeat
-  do   lamp("коридор").dim_up()           # UP на каждом повторе
-}
-
-rule "коридор: полный свет" {
-  when input(dev=3, inst=0) is double_press
-  do   lamp("коридор").on(level=254)
-}`,
-  },
-  {
-    label: 'night light',
-    code: `def "ночной контур" {
-  scene(13).recall(group("ночь"))         # 30/254 и 2200 K одним кадром
-  timer("ночь-выкл").cancel()
-}
-
-rule "ночь: вход" {
-  when input(dev=5, inst=0) becomes occupied
-  when input(dev=3, inst=0) is short_press
-  if   time in 23:00 .. sunrise
-  do   call("ночной контур")
-}
-
-rule "ночь: погашение" {
-  when input(dev=5, inst=0) becomes vacant
-  if   time in 23:00 .. sunrise
-  do   group("ночь").level(10)   # притухли: «сейчас выключусь»
-       timer("ночь-выкл").start(30s)
-}
-
-rule "ночь: выключение" {
-  when timer("ночь-выкл") fires
-  do   group("ночь").off()
-       hcl.resume(group("ночь"))
-}`,
-  },
-  {
-    label: 'staircase timer',
-    code: `rule "лестница: свет по кнопке" {
-  when input(dev=3, inst=0) is short_press
-  do   lamp("лестница").on(level=200)
-       timer("лестница-выкл").restart(2m)   # повторное нажатие продлевает
-}
-
-rule "лестница: автовыключение" {
-  when timer("лестница-выкл") fires
-  do   lamp("лестница").off()
-}`,
-  },
-  {
-    label: 'away',
-    code: `rule "ушёл" {
-  when input(dev=3, inst=2) is long_press_start
-  do   broadcast.off()
-       var("режим").set("нет дома")
-       mqtt.publish("dali2rust/mode", "away", retain=true)
-       after 5m do { hcl.resume(broadcast) }
-}`,
-  },
-  {
-    label: 'scene panel + LEDs',
-    code: `rule "зал: сцены с панели" {
-  when input(group=4, type=button) is short_press
-  do   scene(event.option).recall(group("зал"))
-       panel_select(group=4, selected=event.option)
-}
-
-rule "зал: вернуть индикацию" {
-  when input device(dev=3) power cycled
-  do   panel_select(group=4, selected=var("зал-сцена"))
-}`,
-  },
-  {
-    label: 'LED follows a group',
-    code: `rule "индикатор: свет горит" {
-  when group("кухня") becomes any_on
-  do   input(dev=3, inst=0).feedback.on()
-}
-
-rule "индикатор: свет погашен" {
-  when group("кухня") becomes all_off
-  do   input(dev=3, inst=0).feedback.off()
-}`,
-  },
-]
-
 function ruleSummary(r: RuleJson): string {
   const n = (k: number, word: string) => `${k} ${word}${k === 1 ? '' : 's'}`
   const parts = [n(r.triggers.length, 'trigger')]
@@ -215,6 +147,8 @@ function ruleSummary(r: RuleJson): string {
   if (r.hold_hcl) parts.push('holds HCL')
   return parts.join(' · ')
 }
+
+const OUTCOME_TONE: Record<RuleOutcome, ChipTone> = { ok: 'ok', partial: 'warn', failed: 'err', refused: 'refused' }
 
 const PARTIAL_REASONS: Record<number, string> = {
   1: 'partial — condition',
@@ -519,17 +453,32 @@ function SuggestList({
   )
 }
 
+async function putText(text: string, revision: number): Promise<PutOutcome> {
+  try {
+    const op = await trackOp('Rules document', await api.putRules(text, revision))
+    if (opCommitted(op)) return 'saved'
+    return isRuleSetConflict(op?.error?.code, op?.error?.message) ? 'conflict' : 'failed'
+  } catch (e) {
+    if (e instanceof ApiError && isRuleSetConflict(e.code, e.message)) return 'conflict'
+    throw e
+  }
+}
+
 export function RulesScreen() {
   const doc = usePoll(async (): Promise<{ text: RulesDocument; json: RulesDocumentJson }> => {
     const [text, json] = await Promise.all([api.rules(), api.rulesJson()])
     return { text, json }
   })
-  const [draft, setDraft] = useState<string | null>(null)
-  const [baseRev, setBaseRev] = useState<number | null>(null)
-  const [busy, setBusy] = useState(false)
+  const { edits, busy, change, discard: drop, save, leaveBar } = useDraft({
+    kind: RULES_DRAFT,
+    what: 'The rules document',
+    latest: [doc.data],
+    pending: (now) => (doc.data ? rulesToSave(now, doc.data.text) : now),
+    reload: doc.reload,
+  })
+  const draft = edits?.text ?? null
   const [refused, setRefused] = useState(false)
-  const [parse, setParse] = useState<RulesParseResult | null>(null)
-  const [checking, setChecking] = useState(false)
+  const [check, setCheck] = useState<Check>(NOT_CHECKED)
   const [scrollTop, setScrollTop] = useState(0)
   const [scrollLeft, setScrollLeft] = useState(0)
   const [scope, setScope] = useState<RuleScope | null>(null)
@@ -541,29 +490,27 @@ export function RulesScreen() {
   const names = useRegistryNames(nameReadQueue)
   const completion = useNameCompletion(taRef, names.data, names.refresh)
 
-  const parseErr = parse !== null && 'error' in parse ? parse : null
+  const parseErr = check.result !== null && 'error' in check.result ? check.result : null
+
+  const checkText = async (source: string, failed: (e: unknown) => void) => {
+    const seq = ++parseSeq.current
+    const isLast = () => parseSeq.current === seq
+    setCheck(checkingAgain)
+    try {
+      const result = await api.parseRules(source)
+      if (isLast()) setCheck(checked(result))
+    } catch (e) {
+      if (!isLast()) return
+      setCheck(CHECK_FAILED)
+      failed(e)
+    }
+  }
 
   useEffect(() => {
-    if (draft === null) {
-      setParse(null)
-      setChecking(false)
-      return
-    }
-    setChecking(true)
-    const seq = ++parseSeq.current
-    const id = setTimeout(() => {
-      void api
-        .parseRules(draft)
-        .then((r) => {
-          if (parseSeq.current === seq) {
-            setParse(r)
-            setChecking(false)
-          }
-        })
-        .catch(() => {
-          if (parseSeq.current === seq) setChecking(false)
-        })
-    }, PARSE_DEBOUNCE_MS)
+    parseSeq.current++
+    if (draft === null) return setCheck(NOT_CHECKED)
+    setCheck(checkingAgain)
+    const id = setTimeout(() => void checkText(draft, () => undefined), PARSE_DEBOUNCE_MS)
     return () => clearTimeout(id)
   }, [draft])
 
@@ -573,9 +520,9 @@ export function RulesScreen() {
   const [handoff, setHandoff] = useState<string | null>(() => takeRuleHandoff())
   useEffect(() => {
     if (handoff === null || !doc.data) return
-    if (draft === null) setBaseRev(doc.data.text.revision)
+    const { text } = doc.data
     setScope(null)
-    setDraft(prependBlock(full, handoff))
+    change((now) => typedRules(now, prependBlock(now?.text ?? text.source, handoff), text))
     setHandoff(null)
   }, [doc.data, handoff])
   const current = currentScope(scope, full)
@@ -593,11 +540,10 @@ export function RulesScreen() {
     }
   }, [errRow])
 
-  if (!doc.data) return <div class="empty">Loading rules…</div>
+  if (!doc.data) return <Loaded what="the rules" data={doc.data} error={doc.error} />
   const data = doc.data
   const text = data.text
   const rules = data.json.rules?.rules ?? null
-  const source = text.source
   const shown = current === null ? full : ruleText(full, current.span)
   const shownLines = shown.split(NEWLINE)
   const hints = addressHints(shown, clusterNames.names)
@@ -609,8 +555,8 @@ export function RulesScreen() {
     const same = hint !== null && hovered !== null && hint.ref.row === hovered.row && hint.ref.from === hovered.from
     if (!same) setHovered(hint === null ? null : { row: hint.ref.row, from: hint.ref.from })
   }
-  const dirty = draft !== null && draft !== source
-  const drift = draft !== null && baseRev !== null && text.revision > baseRev
+  const dirty = edits !== null
+  const drift = isOvertaken(edits, text, busy)
   const bytes = UTF8.encode(full).length
   const suggestAt =
     completion.list !== null && completion.items.length > 0 && taRef.current !== null
@@ -620,21 +566,18 @@ export function RulesScreen() {
         })
       : null
 
+  const type = (next: string) => change((now) => typedRules(now, next, text))
+
   const editDraft = (value: string) => {
-    if (draft === null) setBaseRev(data.text.revision)
-    if (current === null) {
-      setDraft(value)
-      return
-    }
+    if (current === null) return type(value)
     const next = editInScope(current, value)
     setScope(next)
-    setDraft(next.base)
+    type(next.base)
   }
 
   const editWhole = (next: string) => {
-    if (draft === null) setBaseRev(data.text.revision)
     setScope(null)
-    setDraft(next)
+    type(next)
   }
 
   const pickName = (s: Suggestion) => {
@@ -643,72 +586,42 @@ export function RulesScreen() {
   }
 
   const discard = () => {
-    setDraft(null)
-    setBaseRev(null)
+    drop()
     setRefused(false)
   }
 
-  const check = () => {
-    setChecking(true)
-    const seq = ++parseSeq.current
-    void api
-      .parseRules(full)
-      .then((r) => {
-        if (parseSeq.current === seq) {
-          setParse(r)
-          setChecking(false)
-        }
-      })
-      .catch((e) => {
-        if (parseSeq.current === seq) {
-          setChecking(false)
-          notify('Rules parse', 'failed', errorMessage(e))
-        }
-      })
+  const checkNow = () => void checkText(full, (e) => notify('Rules parse', 'failed', errorMessage(e)))
+
+  const saveFailed = (e: unknown) => {
+    if (!(e instanceof ApiError && e.code === 'parse_error' && isRulesParseError(e.body))) {
+      return notify('Rules document', 'failed', errorMessage(e))
+    }
+    setCheck(checked(e.body))
+    notify('Rules document', 'failed', `parse error at ${e.body.line}:${e.body.column}`)
   }
 
-  const save = async () => {
-    if (draft === null) return
-    const rev = baseRev ?? text.revision
-    setBusy(true)
+  const write = async (sent: RulesDraft | null) => {
+    if (sent === null) return false
     try {
-      const op = await trackOp('Rules document', await api.putRules(draft, rev))
-      if (!opCommitted(op)) {
-        if (isRuleSetConflict(op?.error?.code, op?.error?.message)) {
-          setRefused(true)
-        }
-        return
-      }
-      setDraft(null)
-      setBaseRev(null)
-      setRefused(false)
-      doc.reload()
+      const outcome = await putOnBase(sent.base, { put: (revision) => putText(sent.text, revision), read: api.rules })
+      setRefused(outcome === 'conflict')
+      return outcome === 'saved'
     } catch (e) {
-      if (e instanceof ApiError && isRuleSetConflict(e.code, e.message)) {
-        setRefused(true)
-        return
-      }
-      if (e instanceof ApiError && e.code === 'parse_error' && isRulesParseError(e.body)) {
-        setParse(e.body)
-        notify('Rules document', 'failed', `parse error at ${e.body.line}:${e.body.column}`)
-        return
-      }
-      notify('Rules document', 'failed', errorMessage(e))
-    } finally {
-      setBusy(false)
+      saveFailed(e)
+      return false
     }
   }
 
   const reloadTheirs = () => {
     discard()
-    setParse(null)
+    setCheck(NOT_CHECKED)
     doc.reload()
   }
 
   const keepMine = async () => {
     try {
       const fresh = await api.rules()
-      setBaseRev(fresh.revision)
+      change((now) => onBase(now, fresh))
       setRefused(false)
       notify('Rules document', 'info', `re-armed on revision ${fresh.revision} — Save again to overwrite`)
     } catch (e) {
@@ -732,43 +645,35 @@ export function RulesScreen() {
     if (taRef.current) taRef.current.scrollTop = 0
   }
 
-  const state = checking
-    ? { cls: '', label: '… checking' }
-    : parse !== null
-      ? 'ok' in parse
-        ? { cls: 'state-ok', label: `✓ ok · ${parse.rules.length} rule${parse.rules.length === 1 ? '' : 's'}` }
-        : { cls: 'state-err', label: '✗ parse error' }
-      : text.diagnostic
-        ? { cls: 'state-err', label: '✗ document inactive' }
-        : { cls: 'state-ok', label: `✓ ${text.rule_count} rule${text.rule_count === 1 ? '' : 's'}` }
+  const state = verdictOf(check, text)
+  const dryRun = dryRunOf(dirty, current?.name ?? null, rules?.map(({ name }) => name) ?? [])
+  const runDry = async (name: string) => {
+    try {
+      await trackOp(`Dry run «${name}»`, await api.runRule(name, true))
+      void doc.reload()
+    } catch (e) {
+      notify(`Dry run «${name}»`, 'failed', errorMessage(e))
+    }
+  }
 
   return (
     <div class="rules">
+      <Loaded what="the rules" data={doc.data} error={doc.error} />
       <div class="head">
         <h1>Rules</h1>
         <span class="spacer" />
-        <button class="btn" disabled={busy} onClick={check}>
+        <button class="btn" disabled={busy} onClick={checkNow}>
           Check
         </button>
         <button
           class="btn"
-          disabled={busy || parse === null || 'error' in parse || parse.rules.length === 0}
-          title="Evaluate the first parsed rule on the device without executing anything"
-          onClick={() => {
-            const name = parse !== null && !('error' in parse) ? parse.rules[0]?.name : undefined
-            if (name) void mutate('Dry run', () => api.runRule(name, true), doc.reload)
-          }}
+          disabled={busy || dryRun.name === null}
+          title={dryRun.why}
+          onClick={() => dryRun.name !== null && void runDry(dryRun.name)}
         >
           Dry-run
         </button>
-        {draft !== null && (
-          <button class="btn ghost" disabled={busy} onClick={discard}>
-            Cancel
-          </button>
-        )}
-        <button class="btn primary" disabled={busy || !dirty} onClick={() => void save()}>
-          Save
-        </button>
+        <SaveActions busy={busy} unsaved={draft !== null} closed={!dirty} discard={discard} save={() => void save(write)} />
       </div>
       <p class="sub">
         One document, plain text — the device stores your bytes, comments included. Validation
@@ -777,44 +682,43 @@ export function RulesScreen() {
       </p>
 
       {text.diagnostic && (
-        <div class="warnbar">
-          <b>Stored document is not active:</b> {text.diagnostic}
-        </div>
+        <Notice tone="warning" title="Stored document is not active:">
+          {text.diagnostic}
+        </Notice>
       )}
 
       {(refused || drift) && (
-        <div class="conflict">
-          <b>Document changed on the device.</b>{' '}
+        <Notice
+          tone="warning"
+          title="Document changed on the device."
+          action={
+            <>
+              <button class="btn sm" disabled={busy} onClick={reloadTheirs}>
+                Reload theirs
+              </button>
+              <button class="btn sm ghost" disabled={busy} onClick={() => void keepMine()}>
+                Keep mine
+              </button>
+            </>
+          }
+        >
           {refused
             ? 'The save was refused (409 rule_set_conflict) — your draft was built on an older revision.'
-            : `Someone saved revision ${text.revision} while you edit revision ${baseRev} — saving now would be refused (409).`}
-          <div class="acts">
-            <button class="btn sm" disabled={busy} onClick={reloadTheirs}>
-              Reload theirs
-            </button>
-            <button class="btn sm ghost" disabled={busy} onClick={() => void keepMine()}>
-              Keep mine
-            </button>
-            <span class="d">
-              Reload replaces your draft; Keep mine re-arms Save against the fresh revision —
-              the overwrite still needs a second explicit Save.
-            </span>
-          </div>
-        </div>
+            : `Someone saved revision ${text.revision} while you edit revision ${edits?.base.revision} — saving now would be refused (409).`}{' '}
+          Reload replaces your draft; Keep mine re-arms Save against the fresh revision —
+          the overwrite still needs a second explicit Save.
+        </Notice>
       )}
 
       <div class="cols">
         <div class="editor">
-          <div class="tabs">
-            <span
-              class={current === null ? 't on' : 't'}
-              onClick={() => setScope(null)}
-            >
-              Whole document
-            </span>
-            {current !== null && <span class="t on">{current.name}</span>}
-          </div>
-          <div class="bar">
+          <Tabs
+            label="What the editor shows"
+            on={current === null ? 'document' : 'rule'}
+            tabs={[{ value: 'document', text: 'Whole document' }, ...(current === null ? [] : [{ value: 'rule', text: current.name }])]}
+            pick={(tab) => tab === 'document' && setScope(null)}
+          />
+          <div class="edbar">
             <span class={state.cls}>{state.label}</span>
             <span>·</span>
             <span>revision {text.revision}</span>
@@ -894,8 +798,7 @@ export function RulesScreen() {
             onSelect={(name) => setScope(scopeRule(name, full))}
           />
           <SetOnKeys />
-          <div class="panel">
-            <h2>Snippets</h2>
+          <Card title="Snippets">
             <div class="snips">
               {SNIPPETS.map((s) => (
                 <button class="snip" key={s.label} onClick={() => insertSnippet(s.code)}>
@@ -903,11 +806,12 @@ export function RulesScreen() {
                 </button>
               ))}
             </div>
-          </div>
+          </Card>
         </div>
       </div>
 
       <LiveFeed ruleCount={text.rule_count} onPrefill={prefill} />
+      {leaveBar}
     </div>
   )
 }
@@ -928,16 +832,15 @@ function RulesPanel({
   onSelect: (name: string) => void
 }) {
   return (
-    <div class="panel">
-      <h2>Rules</h2>
+    <Card title="Rules">
       {rules === null ? (
-        <div class="pempty">
+        <div class="empty">
           {diagnostic
             ? 'The stored document is not active — see the banner above.'
             : 'No typed projection from the device yet.'}
         </div>
       ) : rules.length === 0 ? (
-        <div class="pempty">No rules yet — write one in the editor, or start from a snippet.</div>
+        <div class="empty">No rules yet — write one in the editor, or start from a snippet.</div>
       ) : (
         rules.map((r) => (
           <div
@@ -945,14 +848,7 @@ function RulesPanel({
             key={r.name}
             onClick={() => onSelect(r.name)}
           >
-            <button
-              class={r.enabled ? 'toggle on' : 'toggle'}
-              disabled={busy}
-              aria-label={r.enabled ? `Disable "${r.name}"` : `Enable "${r.name}"`}
-              onClick={() => onToggle(r)}
-            >
-              <i />
-            </button>
+            <Switch label={`Rule ${r.name}`} on={r.enabled} disabled={busy} onToggle={() => onToggle(r)} />
             <span class="rbody">
               <span class={r.enabled ? 'n' : 'n dis'} title={`Edit "${r.name}"`}>
                 {r.name}
@@ -961,12 +857,12 @@ function RulesPanel({
               <RuntimeLine runtime={r.runtime} />
             </span>
             {r.runtime.last_outcome !== null && (
-              <span class={`out ${r.runtime.last_outcome}`}>{r.runtime.last_outcome}</span>
+              <Chip cls={OUTCOME_TONE[r.runtime.last_outcome]}>{r.runtime.last_outcome}</Chip>
             )}
           </div>
         ))
       )}
-    </div>
+    </Card>
   )
 }
 
@@ -1045,23 +941,19 @@ function LiveFeed({
   const list = rows.slice().reverse()
 
   return (
-    <div class="panel feed">
-      <h2>
-        Live input events
-        {dropped > 0 && <span class="lag">dropped_since: {dropped}</span>}
-      </h2>
+    <Card title="Live input events" cls="feed" action={dropped > 0 && <span class="lag">dropped_since: {dropped}</span>}>
       {ruleCount === 0 && <div class="fhint">No rules yet — every event below passes by unmatched.</div>}
       {connection.value !== 'live' && (
         <div class="fnote">push channel is {connection.value} — the feed fills only while the socket is live</div>
       )}
       <div class="fscroll">
         {list.length === 0 ? (
-          <div class="pempty">Listening — press a button on the bus and its event lands here.</div>
+          <div class="empty">Listening — press a button on the bus and its event lands here.</div>
         ) : (
           list.map((row) => <FeedLine key={row.seq} row={row} onPrefill={onPrefill} />)
         )}
       </div>
-    </div>
+    </Card>
   )
 }
 
@@ -1098,7 +990,7 @@ function FeedOutcome({ row, onPrefill }: { row: FeedRow; onPrefill: (row: FeedRo
           <span class="rule">
             <span class="none">source unattributable</span>
           </span>
-          <span class="mk amb">ambiguous</span>
+          <Chip cls="warn">ambiguous</Chip>
         </>
       )
     case 'pending':
@@ -1111,10 +1003,10 @@ function FeedOutcome({ row, onPrefill }: { row: FeedRow; onPrefill: (row: FeedRo
       return (
         <>
           <span class="rule">«{row.rule}»</span>
-          <span class={`mk ${row.partial ? 'amb' : 'ok'}`}>
+          <Chip cls={row.partial ? 'warn' : 'ok'}>
             {row.partial ? PARTIAL_REASONS[row.partial] ?? 'partial' : 'ok'}
-          </span>
-          {row.ms !== null && row.ms !== undefined && <span class="mk mk-ms">{row.ms} ms</span>}
+          </Chip>
+          {row.ms !== null && row.ms !== undefined && <span class="ms">{row.ms} ms</span>}
           {row.cause && <Cause cause={row.cause} />}
         </>
       )
@@ -1124,7 +1016,7 @@ function FeedOutcome({ row, onPrefill }: { row: FeedRow; onPrefill: (row: FeedRo
           <span class="rule">
             <span class="none">no rule fired</span>
           </span>
-          <button class="mkbtn" onClick={() => onPrefill(row)}>
+          <button class="btn sm" onClick={() => onPrefill(row)}>
             create a rule for this
           </button>
         </>

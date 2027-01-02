@@ -1,7 +1,7 @@
 pub mod runtime;
 
 pub use runtime::arbitration::{
-    arbitration_step, ArbitrationAction, ArbitrationState, TransitionReason,
+    arbitration_step, ArbitrationAction, ArbitrationState, AskedRole, TransitionReason, ROLE_SHOWS_WITHIN_MS,
 };
 pub use runtime::arbitration_worker::{
     run_turn, spawn_arbitration_worker, ArbitrationWorkerCounters, ArbitrationWorkerDeps, RecordedTransition,
@@ -14,6 +14,7 @@ pub use runtime::peer_night::{PeerNight, NIGHT_PATH};
 pub use runtime::peer_wake::{
     should_wake, PersistedConfigMark, WakeOnPersistSliceStore, PEER_WAKE_PATH, PEER_WAKE_QUIET_MS,
 };
+pub use runtime::questions::PeerQuestions;
 pub use runtime::replication::{
     run_pass, should_pull, slices_to_pull, spawn_replication_worker, take_what_the_peer_changed, wake_peer_when_quiet,
     PassOutcome, PeerVersion, PulledSlice, ReplicationCounters, ReplicationDeps, ReplicationLedger, ReplicationSink,

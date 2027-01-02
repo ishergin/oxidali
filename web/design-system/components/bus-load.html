@@ -62,10 +62,11 @@ h2:first-of-type { margin-top: 0; }
 .note code { font-family: var(--mono); font-size: 11px; color: var(--text-muted); }
 .demo { background: var(--bg); border: 1px dashed var(--border); border-radius: var(--radius);
   padding: 14px; margin-bottom: 6px; }
-.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
-.card header { display: flex; align-items: center; gap: 10px; padding: 11px 14px; border-bottom: 1px solid var(--border); }
-.card header h3 { margin: 0; font-size: 11px; font-weight: 600; letter-spacing: .08em;
-  text-transform: uppercase; color: var(--text-faint); flex: 1; }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden;
+  margin-bottom: 14px; }
+.card > header { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px;
+  padding: 9px 14px; background: var(--raised); border-bottom: 1px solid var(--border); }
+.card > header :is(h2, h3) { margin: 0 auto 0 0; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--text-muted); font-weight: 600; }
 .act { font-size: 11px; color: var(--info); background: none; border: none; cursor: pointer; font-family: var(--font); }
 
 /* The verdict block, as components/bus-status specifies it. */

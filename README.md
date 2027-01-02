@@ -54,11 +54,18 @@ Inside the code the project keeps its working name, `dali2rust`: in crate names,
 **Model and integrations**
 - A persistent registry of physical devices, virtual lamps, groups and scenes. Group
   and scene changes are applied as tracked operations.
+- Rooms: one table of the brightness of a room's lights, usual and at night, led by keys
+  and by room sensors (DALI and MQTT); a night that the house begins and ends by itself;
+  master switches that put out and light several rooms and lamps in order.
+- Key actions: a key of an input device is given what it does without writing a rule.
+- A bus-powered DALI-2 key-input board of our own
+  ([`hardware/dali-button/`](hardware/dali-button/README.md)), set up over NFC and updated
+  over the bus; not yet proved on hardware.
 - A REST API (`/api/v1/*`) and a WebSocket push channel (`/api/v1/ws`). A long job
   answers `202` with an operation id that the client can poll.
 - An embedded web UI (Preact + TypeScript) served from flash. Its screens cover the
-  dashboard, physical devices, virtual lamps, input devices, groups, scenes, HCL, rules
-  and the cluster; operations, statistics, a DALI console and sniffer, the log,
+  dashboard, physical devices, virtual lamps, input devices, rooms, master switches,
+  groups, scenes, HCL, rules and the cluster; operations, statistics, a DALI console and sniffer, the log,
   diagnostics and firmware; the settings of the poller, display, DALI, time, Home
   Assistant, redundancy and the cluster; and gear policies.
 - Home Assistant over MQTT discovery: lights, groups, a scene selector and input-device
@@ -227,7 +234,8 @@ The cluster sits on the same bus as one more module. Its sender and receiver car
 commands, records, state and input events between controllers over UDP, and its relay
 hands an edit to the node that owns the record. Each runtime slice is a crate of its
 own: the DALI worker, registry, operations, state fan-out, display, HCL, poller,
-WebSocket hub, MQTT bridge, rules, rooms, redundancy, OTA and cluster. The crates and
+WebSocket hub, MQTT bridge, rules, rooms, redundancy, OTA, button firmware update and
+cluster. The crates and
 their roles are listed in [01 §Crates](documentation/architecture/01-overview.md#crates).
 
 ### One request, end to end
@@ -307,7 +315,7 @@ curl http://127.0.0.1:8080/api/v1/health
 ```
 
 The server's stdin is a console that plays a foreign master and a wall panel: `press`,
-`release`, `foreign`, `occupancy`. Set `DALI2RUST_DEV_SERVER_FLEET=bench` for a full
+`release`, `event`, `foreign`, `occupancy`, `unplug`, `plug`. Set `DALI2RUST_DEV_SERVER_FLEET=bench` for a full
 64-address line. Two such servers on one machine form a cluster over loopback; the
 variables are in
 [10 §Host dev server](documentation/architecture/10-build-release-and-tooling.md#host-dev-server).
@@ -404,9 +412,6 @@ Beyond the roadmap:
   timing, settling windows, collision detection and frame capture; the host keeps the
   application. It also allows a host-based standby, such as a wall panel
   ([ADR-019](documentation/architecture/decisions/ADR-019-standby-dali-endpoint.md)).
-- **A DALI-2 push-button.** A bus-powered wall-box input device with two to four
-  buttons, RGB feedback per button, NFC tap-to-bind and BLE updates, speaking Parts 103,
-  301 and 332.
 
 ## Repository layout
 
@@ -417,6 +422,7 @@ Beyond the roadmap:
 | `web/app/` | The web UI embedded in the firmware |
 | `web/design-system/` | A design card for every screen and component |
 | `hardware/enclosure/` | The DIN-rail enclosure: the FreeCAD model and its exports |
+| `hardware/dali-button/` | The bus-powered DALI button: its board, production files and firmware |
 | `tools/hil/` | The hardware-in-the-loop test toolkit |
 | `tools/dali-gear-sim/`, `tools/dali-arbiter/` | The gear emulator (the pair's second ESP32-P4) and the specification of a wire witness (ESP32-C6, not ported; no board exists) |
 | `tools/cluster-sim/`, `tools/debug/` | Cluster scenarios on host nodes over an isolated Linux network segment; a core-dump decoder |
@@ -451,7 +457,7 @@ The software is licensed under either of
 - MIT license ([`LICENSE-MIT`](LICENSE-MIT)),
 
 at your option. The hardware design files in [`hardware/`](hardware/) (the enclosure
-model and its exports) are licensed
+model and its exports, the button board) are licensed
 under the CERN Open Hardware Licence Version 2 – Permissive
 ([`hardware/LICENSE`](hardware/LICENSE)).
 

@@ -8,6 +8,7 @@ mod role;
 use std::sync::Arc;
 
 use dali2rust_views::http::cluster_info_state::ClusterInfoHttpState;
+use dali2rust_contracts::msg::ClusterChannelKind;
 use dali2rust_domain::registry::ClusterFaceReadPort;
 
 pub use bucket::{FACE_PUBLISH_BURST, FACE_PUBLISH_RATE_PER_S};
@@ -21,7 +22,7 @@ pub(in crate::runtime) use retire::{advance_retirement, enqueue_move, leave_face
 pub(in crate::runtime) use role::Role;
 
 pub trait ClusterCommandGate: Send + Sync {
-    fn command_refusal(&self) -> Option<&'static str>;
+    fn command_refusal(&self, channel: ClusterChannelKind) -> Option<&'static str>;
 }
 
 pub struct ClusterHaPorts {

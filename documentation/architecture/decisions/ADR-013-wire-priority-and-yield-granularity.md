@@ -33,7 +33,7 @@ Which kinds sit where is that table's business; the rule it implements is in
 
 | Priority | Who is waiting |
 | --- | --- |
-| `Interactive` | a human is waiting now: an HTTP caller blocked on a confirmation, or a rule acting on a button press ([ADR-016](ADR-016-input-devices-and-rule-engine.md)) |
+| `Interactive` | a human is waiting now: an HTTP caller blocked on a confirmation, or a rule or a room acting on a button press ([ADR-016](ADR-016-input-devices-and-rule-engine.md), [ADR-040](ADR-040-one-table-of-brightness-for-rooms.md)) |
 | `Attended` | an operator watches an operation; nobody is blocked |
 | `Unattended` | nobody asked |
 
@@ -60,7 +60,8 @@ priority winner drives the lamps.
 | `Step` | configuration writes | each field is a proven `DTR0 → SET → read back` triple, and the executor stops at the first failure reporting what it confirmed | one triple (~0.5 s) |
 | `Never` | sessions and short units | a session or a short unit that is its own boundary | the whole run |
 
-`Never` work takes no lease, and neither does `Interactive` work whatever its row says.
+`Interactive` work takes no lease, whatever its row says; `Never` work holds one whose
+granularity allows no yield inside the unit.
 
 ### Displaced work
 

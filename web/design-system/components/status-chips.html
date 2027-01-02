@@ -93,6 +93,8 @@ h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: v
 .badge.declared .prov { color: var(--warn); }
 .note { color: var(--text-muted); font-size: 13px; line-height: 1.55; max-width: 62ch; margin: 8px 0 0; }
 .note code { font-family: var(--mono, ui-monospace, monospace); color: var(--text); font-size: 12px; }
+.chip.muted { color: var(--text-faint); background: var(--raised); }
+.chip.refused { color: var(--err); border: 1px dashed color-mix(in srgb, var(--err) 45%, transparent); }
 </style>
 </head>
 <body>
@@ -216,6 +218,23 @@ h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: v
     dirty on gear.
   </p>
 
+  <h2>Answers and outcomes</h2>
+  <div class="row">
+    <span class="chip ok"><span class="dot"></span>connected</span>
+    <span class="chip warn"><span class="dot"></span>not sent</span>
+    <span class="chip err"><span class="dot"></span>refused</span>
+    <span class="chip refused"><span class="dot"></span>refused</span>
+    <span class="chip info"><span class="dot"></span>now</span>
+    <span class="chip muted"><span class="dot"></span>own bus</span>
+    <span class="chip muted"><span class="dot"></span>not implemented</span>
+  </div>
+  <p class="note">
+    What a node, a rule or a memory bank answered is the same chip: green it is so,
+    amber it waits or needs a look, red it did not happen, hollow red the
+    rule engine declined and attempted nothing, blue it runs or is in force,
+    grey it says nothing of the kind.
+  </p>
+
   <h2>Type & address badges</h2>
   <div class="row">
     <span class="badge addr">SA 04</span>
@@ -226,7 +245,13 @@ h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: v
     <span class="badge declared">dt8_color<span class="prov">· manual</span></span>
     <span class="badge">301 button</span>
     <span class="badge">2 instances</span>
+    <span class="badge">interpolated</span>
+    <span class="badge">Bank 1 · 17 B · 2 min ago</span>
   </div>
+  <p class="note">
+    A badge is a fact and has no dot: an address, a type, a kind, a bank. What can change by
+    itself is a chip.
+  </p>
 </div>
 </body>
 </html>

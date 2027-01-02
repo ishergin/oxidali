@@ -102,13 +102,12 @@ h2:first-of-type { margin-top: 0; }
   border: 1px solid var(--border); background: var(--raised); font-family: var(--mono);
   font-size: 11px; color: var(--text-muted); }
 .badge.addr { color: var(--text); }
-.chip { display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 999px;
-  font-size: 11px; border: 1px solid var(--border); color: var(--text-muted); }
-.chip .dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
-.chip.ok { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 40%, transparent); background: var(--ok-soft); }
-.chip.warn { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 40%, transparent); background: var(--warn-soft); }
-.chip.err { color: var(--err); border-color: color-mix(in srgb, var(--err) 40%, transparent); background: var(--err-soft); }
-.chip.idle { color: var(--text-faint); }
+.chip { display: inline-flex; align-items: center; gap: 6px; padding: 2px 9px; border-radius: 999px;
+  font-size: 11px; font-weight: 500; border: 1px solid transparent; white-space: nowrap; }
+.chip .dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex-shrink: 0; }
+.chip.ok { color: var(--ok); background: var(--ok-soft); }
+.chip.warn { color: var(--warn); background: var(--warn-soft); }
+.chip.idle, .chip.stood-down { color: var(--text-muted); background: var(--raised); border-color: var(--border); }
 .btn { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: var(--radius-sm);
   border: 1px solid var(--border-strong); background: var(--raised); color: var(--text);
   font-family: var(--font); font-size: 12.5px; cursor: pointer; }
@@ -124,50 +123,64 @@ h2:first-of-type { margin-top: 0; }
 .btn.danger:hover { border-color: color-mix(in srgb, var(--err) 55%, transparent); color: var(--err); background: var(--err-soft); }
 
 .grid2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; }
-.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
-.card header { padding: 11px 14px; border-bottom: 1px solid var(--border); }
-.card header h3 { margin: 0; font-size: 11px; font-weight: 600; letter-spacing: .08em;
-  text-transform: uppercase; color: var(--text-faint); }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden;
+  margin-bottom: 14px; }
+.card > header { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px;
+  padding: 9px 14px; background: var(--raised); border-bottom: 1px solid var(--border); }
+.card > header :is(h2, h3) { margin: 0 auto 0 0; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--text-muted); font-weight: 600; }
 
 /* The SAME three-column grid the physical-device cards use. That is the point:
    label, value on a fixed right edge, provenance in its own slot. */
+.rowhint { display: block; font-size: 11px; font-weight: 400; color: var(--text-muted); }
 .attr { display: grid; grid-template-columns: 1fr 116px 104px; column-gap: 12px; row-gap: 3px;
   align-items: center; padding: 8px 14px; border-bottom: 1px solid var(--border); }
 .attr:last-child { border-bottom: none; }
 .attr .k { color: var(--text-muted); font-size: 13px; }
-.attr .v { font-family: var(--mono); font-size: 13px; display: flex; align-items: center;
-  justify-content: flex-end; gap: 6px; }
+.attr .v { font-family: var(--mono); font-size: 13px;
+  display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
 .attr .v .unit { color: var(--text-faint); font-size: 11px; width: 20px; text-align: left; flex: none; }
+.attr.controls { grid-template-columns: minmax(84px, 1fr) minmax(0, auto); }
+.attr.controls.srccol { grid-template-columns: 1fr minmax(0, auto) 104px; }
+.attr.below { grid-template-columns: 1fr 104px; }
+.attr.below .k { grid-column: 1; }
+.attr.below .v { grid-column: 1 / -1; justify-content: flex-start; padding-right: 0; }
+.attr.controls .v, .attr.below.bare .v { flex-wrap: wrap; min-width: 0; padding-right: 0; font-family: var(--font); }
+.attr.controls .v .unit, .attr.below.bare .v .unit { width: auto; }
+.attr .v .picks { justify-content: flex-end; }
+.attr.below .picks { justify-content: flex-start; }
+.attr .v .mono { font-size: inherit; }
+.attr .v > a:not([class]) { color: inherit; text-decoration: underline; }
+.attr .k .rowhint { max-width: 78ch; }
 .attr .v .raw { font-family: var(--mono); font-size: 10px; color: var(--text-faint); margin-left: 6px; }
-.attr .v input { width: 64px; flex: none; padding: 4px 7px; background: var(--raised); color: var(--text);
-  border: 1px solid var(--border-strong); border-radius: var(--radius-sm); font-family: var(--mono);
-  font-size: 12px; text-align: right; }
+input.num, input.txt { box-sizing: border-box; max-width: 100%; padding: 5px 8px; background: var(--raised); color: var(--text);
+  border: 1px solid var(--border-strong); border-radius: var(--radius-sm); font: 12px/16px var(--mono); }
+input.num { width: 64px; text-align: right; }
+input.num.wide { width: 96px; }
+input.txt { width: 200px; font-family: var(--font); }
+input.num::placeholder, input.txt::placeholder { color: var(--text-faint); }
+input.num:disabled, input.txt:disabled { color: var(--text-faint); background: transparent; border-color: var(--border); cursor: default; }
+.notes-in { width: 232px; }
 /* A cluster (chips, several fields) gets its own slot and wraps inside it. */
-.attr.controls { grid-template-columns: 1fr auto 0; }
-.attr.controls .v { justify-content: flex-end; padding-right: 0; }
 /* A cluster whose value was read keeps the provenance slot: the chip belongs to
    the column every other row reads down, never inside the cluster. */
-.attr.controls.srccol { grid-template-columns: 1fr minmax(0, auto) 104px; }
 /* A row whose value is a wide set of chips: the label and the provenance chip
    hold the first line, the set takes the full width under them. Squeezing eight
    chips beside the label leaves the label two words wide. */
-.attr.below { grid-template-columns: 1fr 104px; }
-.attr.below .k { grid-column: 1; }
 .attr.below .src { grid-column: 2; grid-row: 1; }
-.attr.below .v { grid-column: 1 / -1; justify-content: flex-start; padding-right: 0; }
 .attr.below .evs { justify-content: flex-start; }
 
 /* The one caption kept on screen, and it is a caption: faint, small, under
    the label, never competing with it. */
-.k .rowhint { display: block; font-size: 10.5px; color: var(--text-faint); font-weight: 400; }
 
 /* HA device: the two-way choice shared with Virtual lamps and the group
    popover, in the info tint of every Home Assistant affordance. */
-.hadev { display: inline-flex; flex-wrap: wrap; gap: 4px; }
-.selchip { font-size: 11px; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--border);
-  background: var(--raised); color: var(--text-muted); cursor: pointer; font-family: var(--font); }
-.selchip.on { background: var(--info-soft); border-color: rgba(77,163,255,.4); color: var(--info); }
-.selchip:disabled { opacity: .45; cursor: default; }
+.selchip { font: 11px var(--font); padding: 3px 9px; border-radius: 999px; border: 1px solid var(--border);
+  background: var(--raised); color: var(--text-muted); cursor: pointer; }
+.selchip.on { background: var(--info-soft); border-color: color-mix(in srgb, var(--info) 40%, transparent); color: var(--info); }
+.selchip:disabled { cursor: default; }
+.selchip:disabled:not(.on) { opacity: .45; }
+.picks { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.attr .v .picks { justify-content: flex-end; }
 
 /* Every provenance chip fills the column, so the dots make one vertical line
    down the card whatever the words are: right-anchored chips of different
@@ -187,14 +200,7 @@ h2:first-of-type { margin-top: 0; }
 .src.stored { color: var(--text-muted); background: var(--raised); }
 .src.stale { color: var(--text-faint); background: var(--raised); }
 
-.chips { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
-.gsel { display: flex; align-items: center; justify-content: flex-end; gap: 6px; flex-wrap: wrap; }
-.gsel input { width: 46px; }
-.fbctl { display: flex; align-items: center; justify-content: flex-end; gap: 6px; flex-wrap: wrap; }
-.fbctl input { width: 60px; }
-.fb-swatch { width: 14px; height: 14px; border-radius: 4px; flex: none; border: 1px solid var(--border-strong); }
-.attr .v input.notes-in { width: 232px; text-align: left; }
-.attr .v input:disabled { color: var(--text-faint); cursor: default; }
+.swatch { display: inline-block; flex: none; width: 14px; height: 14px; border: 1px solid var(--border-strong); border-radius: 4px; }
 /* The drop-down list of components/select.html, verbatim. */
 .sel { --arrow-inset: 10px; appearance: none; box-sizing: border-box; max-width: 100%; margin: 0;
   padding: 5px calc(var(--arrow-inset) + 18px) 5px 10px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm);
@@ -210,11 +216,8 @@ h2:first-of-type { margin-top: 0; }
 .sel.dirty { border-color: var(--dirty); background-color: var(--dirty-soft); }
 .sel.err, .sel[aria-invalid="true"] { border-color: color-mix(in srgb, var(--err) 55%, transparent); background-color: var(--err-soft); }
 .sel option { background: var(--raised); color: var(--text); }
-.evs { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 5px; }
 .ev { font-family: var(--mono); font-size: 10.5px; padding: 2px 8px; border-radius: 999px;
   background: none; cursor: pointer; color: var(--text-faint); }
-.ev.on { color: var(--text); border: 1px solid var(--border-strong); }
-.ev.off { color: var(--text-faint); border: 1px dashed var(--border); }
 .mono { font-family: var(--mono); }
 .faint { color: var(--text-faint); }
 
@@ -226,36 +229,38 @@ h2:first-of-type { margin-top: 0; }
 .ptab.active { color: var(--text); background: var(--surface); border-color: var(--border); }
 .ptab .hint { font-family: var(--mono); font-size: 10px; color: var(--text-faint); font-weight: 400; }
 .ptabline { height: 1px; background: var(--border); margin-bottom: 14px; }
-.switch { width: 30px; height: 17px; border-radius: 999px; background: var(--border-strong);
-  display: inline-block; position: relative; cursor: pointer; }
-.switch.on { background: var(--accent); }
-.switch .knob { position: absolute; top: 2px; left: 2px; width: 13px; height: 13px; border-radius: 50%;
-  background: var(--surface); }
-.switch.on .knob { left: auto; right: 2px; background: var(--accent-contrast); }
+.switch { position: relative; display: inline-block; box-sizing: content-box; width: 32px; height: 18px; padding: 0; border-radius: 999px;
+  background: var(--raised); border: 1px solid var(--border-strong); vertical-align: middle; cursor: pointer; flex-shrink: 0; }
+.switch .knob { position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%;
+  background: var(--text-faint); transition: left .15s; }
+.switch.on { background: var(--info-soft); border-color: color-mix(in srgb, var(--info) 50%, transparent); }
+.switch.on .knob { left: 16px; background: var(--info); }
+.switch:disabled { opacity: .5; cursor: default; }
+.switch.unknown { background: transparent; border-style: dashed; border-color: var(--text-muted);
+  cursor: default; }
+.switch.unknown .knob { left: 9px; background: var(--text-muted); pointer-events: none; }
+.switch .half { position: absolute; top: 0; bottom: 0; width: 50%; padding: 0;
+  background: none; border: 0; border-radius: 999px; cursor: pointer; }
+.switch .half.lo { left: 0; }
+.switch .half.hi { right: 0; }
 /* The switch has a third position for a state nothing proved: an empty dashed
    track and the knob between the ends. It is never the "off" look, because off
    is a state the device told us and this is the absence of one. Its two halves
    are the two commands, so the direction is the operator's: the left half
    disables, the right half enables. */
-.switch.unknown { box-sizing: border-box; background: transparent;
-  border: 1px dashed var(--text-muted); }
-.switch.unknown .knob { left: 7px; background: var(--text-muted); }
-.switch .half { position: absolute; top: 0; bottom: 0; width: 50%; padding: 0;
-  background: none; border: 0; border-radius: 999px; cursor: pointer; }
-.switch .half.lo { left: 0; }
-.switch .half.hi { right: 0; }
 /* An empty state that names an action must carry the control for it.
    Everything 103 Table 14/15 reports is volatile and never persisted, so this
    card is blank after EVERY reboot, and the empty state that says "run a scan"
    carries its own Scan button, as the header does. */
-.empty { padding: 14px; font-size: 12px; color: var(--text-faint); }
-.emptyact { margin-top: 10px; }
+.empty { padding: 32px; text-align: center; color: var(--text-faint); font-size: 13px; }
+.empty .btn { margin-top: 12px; }
 .hint a, .hintbox a, .v > a:not([class]) { color: inherit; text-decoration: underline; }
+.grid2 > .card { margin-bottom: 0; }
 </style>
 </head>
 <body>
 <div class="page">
-  <div class="crumbs">Adapter 0 / Input devices / SA 00</div>
+  <nav class="crumbs" aria-label="Path"><a href="#">Input devices</a> / SA 00</nav>
   <div class="head">
     <h1>Kitchen panel</h1>
     <span class="badge addr">SA 00</span>
@@ -288,28 +293,28 @@ h2:first-of-type { margin-top: 0; }
            wide because a note is prose, not a value, and it closes the run of
            the device's own facts rather than opening it. -->
       <div class="attr controls"><span class="k" title="Ours, not the device's: 48 bytes in the controller's own record, refused above that. It survives a reboot and is dropped when the device is forgotten.">Notes<span class="rowhint">48 bytes; a Cyrillic letter is two</span></span>
-        <span class="v"><input class="notes-in" value="under the stairs, 2 gang"></span><span></span></div>
+        <span class="v"><input class="txt notes-in" value="under the stairs, 2 gang"></span><span></span></div>
       <div class="attr"><span class="k" title="Per-device opt-in. The global switch lives in Settings · Home Assistant.">Home Assistant</span>
-        <span class="v"><span class="switch on"><span class="knob"></span></span></span><span></span></div>
+        <span class="v"><button class="switch on" role="switch" aria-checked="true"><span class="knob"></span></button></span><span></span></div>
       <!-- HA device: where Home Assistant shows this device's entities. The row
            is there while this node names a cluster device (the cluster on and
            named), and the cluster chip carries that name; a click moves the
            entities at once. A new device starts with the node's default from
            Settings · Home Assistant. -->
       <div class="attr controls"><span class="k" title="Where Home Assistant shows this device's entities: under this controller's device or under the cluster's.">HA device</span>
-        <span class="v"><span class="hadev"><button class="selchip">Controller</button><button class="selchip on">Cluster “hall”</button></span></span><span></span></div>
+        <span class="v"><span class="picks"><button class="selchip" aria-pressed="false">Controller</button><button class="selchip on" aria-pressed="true">Cluster “hall”</button></span></span><span></span></div>
     </div>
 
     <div class="card">
       <header><h3>What the device declares</h3></header>
       <div class="attr controls"><span class="k" title="103 Table 14, answered to QUERY DEVICE CAPABILITIES. Read-only.">Capabilities</span>
-        <span class="v"><span class="chips">
+        <span class="v"><span class="picks">
           <span class="chip ok"><span class="dot"></span>application controller</span>
           <span class="chip ok"><span class="dot"></span>has instances</span>
           <span class="mono faint">0x03</span>
         </span></span><span></span></div>
       <div class="attr controls"><span class="k" title="103 Table 15. Volatile by construction, never persisted — blank after a reboot until the next scan or, for a DB4B, its first answer.">Status</span>
-        <span class="v"><span class="chips">
+        <span class="v"><span class="picks">
           <span class="chip idle"><span class="dot"></span>device error</span>
           <span class="chip idle"><span class="dot"></span>quiescent</span>
           <span class="chip idle"><span class="dot"></span>address is MASK</span>
@@ -331,7 +336,7 @@ h2:first-of-type { margin-top: 0; }
            "switched by redundancy handover" instead of the switch: the role
            handover is the only thing that may switch that controller. -->
       <div class="attr"><span class="k" title="103 §9.9.1 — this unit drives gear by itself. Switched off it sends no forward frames, still answers queries, and its instances keep sending events. Kept in the device's NVM; proved by status bit 3. While it is on it answers the redundancy probe, so a standby controller sees the bus as owned.">Application controller</span>
-        <span class="v"><span class="switch on"><span class="knob"></span></span></span><span></span></div>
+        <span class="v"><button class="switch on" role="switch" aria-checked="true"><span class="knob"></span></button></span><span></span></div>
       <!-- Shown when the device answered the Part 333 device-level query: which
            device variables are set on the device itself, one chip per variable,
            amber when held because a bus write to a held variable is discarded
@@ -340,7 +345,7 @@ h2:first-of-type { margin-top: 0; }
            that releases its short address un-addresses itself. The redundancy
            peer gets the rows without the button. -->
       <div class="attr controls"><span class="k" title="IEC 62386-333 — a variable listed here is set on the device itself. The device discards a bus write to it, silently, until it is handed back.">Local control</span>
-        <span class="v"><span class="chips">
+        <span class="v"><span class="picks">
           <span class="chip warn"><span class="dot"></span>short address</span>
           <span class="chip idle"><span class="dot"></span>device groups</span>
           <span class="chip idle"><span class="dot"></span>operating mode</span>
@@ -361,7 +366,7 @@ h2:first-of-type { margin-top: 0; }
         Table 15 moves when another master enables the application and a mains cycle sets
         <i>power cycle seen</i>, so it is never persisted and reads blank after every reboot.
         Run a scan to fill it.
-        <div class="emptyact"><button class="btn">⌕ Scan</button></div>
+        <br><button class="btn">⌕ Scan</button>
       </div>
     </div>
     <!-- A DB4B answers for its status by itself, so its card is never wholly
@@ -372,10 +377,10 @@ h2:first-of-type { margin-top: 0; }
       <header><h3>What the device declares — a DB4B after a reboot</h3></header>
       <div class="empty">
         Only the status is read since boot. Run a scan to read the rest.
-        <div class="emptyact"><button class="btn">⌕ Scan</button></div>
+        <br><button class="btn">⌕ Scan</button>
       </div>
       <div class="attr controls"><span class="k">Status</span>
-        <span class="v"><span class="chips">
+        <span class="v"><span class="picks">
           <span class="chip ok"><span class="dot"></span>application active</span>
           <span class="mono faint">0x08</span>
         </span></span><span></span></div>
@@ -401,25 +406,25 @@ h2:first-of-type { margin-top: 0; }
            status bit 1 and the byte beside it is what the device answered. A
            status the device never gave takes the third position, below. -->
       <div class="attr"><span class="k" title="103 Table 16 bit 1, written by ENABLE / DISABLE INSTANCE.">Instance active</span>
-        <span class="v"><span class="mono faint">0x02</span><span class="switch on"><span class="knob"></span></span></span><span></span></div>
+        <span class="v"><span class="mono faint">0x02</span><button class="switch on" role="switch" aria-checked="true"><span class="knob"></span></button></span><span></span></div>
       <div class="attr below"><span class="k" title="A rule bound to a disabled event can never fire.">Events sent<span class="rowhint">double_press delays every single click by 0.2–2 s</span></span>
         <span class="src readback"><span class="dot"></span>read · 4 s</span>
-        <span class="v"><span class="evs">
-          <button class="ev on">release</button><button class="ev on">press</button>
-          <button class="ev on">short_press</button><button class="ev off">double_press</button>
-          <button class="ev on">long_press_start</button><button class="ev off">long_press_repeat</button>
-          <button class="ev on">long_press_stop</button><button class="ev off">stuck_free</button>
+        <span class="v"><span class="picks" role="group" aria-label="Events sent">
+          <button type="button" class="selchip on" aria-pressed="true">release</button><button type="button" class="selchip on" aria-pressed="true">press</button>
+          <button type="button" class="selchip on" aria-pressed="true">short_press</button><button type="button" class="selchip" aria-pressed="false">double_press</button>
+          <button type="button" class="selchip on" aria-pressed="true">long_press_start</button><button type="button" class="selchip" aria-pressed="false">long_press_repeat</button>
+          <button type="button" class="selchip on" aria-pressed="true">long_press_stop</button><button type="button" class="selchip" aria-pressed="false">stuck_free</button>
         </span></span></div>
       <div class="attr controls srccol"><span class="k" title="Group 0 is the Part 332 radio-button option; group 1 the panel set one SELECT frame switches.">Instance groups</span>
-        <span class="v"><span class="gsel">
-          <input value="3"><input value="—"><input value="—">
-        </span></span>
+        <span class="v">
+          <input class="num" value="3"><input class="num" value="" placeholder="—"><input class="num" value="" placeholder="—">
+        </span>
         <span class="src readback"><span class="dot"></span>read · 4 s</span></div>
       <div class="attr"><span class="k" title="Scheme 2 is what names the source. Scheme 0 carries no identity at all. A scan never changes it: Set up events, above, gives scheme 2 to every instance.">Event scheme</span>
-        <span class="v"><input value="2"><span class="unit"></span></span>
+        <span class="v"><input class="num" value="2"><span class="unit"></span></span>
         <span class="src readback"><span class="dot"></span>read · 4 s</span></div>
       <div class="attr"><span class="k" title="103 §9.4.1 wants a slot left for the controller's own answers.">Event priority<span class="rowhint">2 is refused (422)</span></span>
-        <span class="v"><input value="3"><span class="unit"></span></span>
+        <span class="v"><input class="num" value="3"><span class="unit"></span></span>
         <span class="src stored"><span class="dot"></span>stored</span></div>
     </div>
 
@@ -429,16 +434,16 @@ h2:first-of-type { margin-top: 0; }
     <div class="card">
       <header><h3>Timing</h3></header>
       <div class="attr"><span class="k" title="Short vs long press boundary, in ms (steps of 20).">T_short</span>
-        <span class="v"><input value="300"><span class="unit">ms</span></span>
+        <span class="v"><input class="num" value="300"><span class="unit">ms</span></span>
         <span class="src readback"><span class="dot"></span>read · 4 s</span></div>
       <div class="attr"><span class="k" title="The standard has no way to tell a single click from the first of a double until this window closes.">T_double<span class="rowhint">0 = off (factory); any other value delays every single click</span></span>
-        <span class="v"><input value="0"><span class="unit">ms</span></span>
+        <span class="v"><input class="num" value="0"><span class="unit">ms</span></span>
         <span class="src readback"><span class="dot"></span>read · 4 s</span></div>
       <div class="attr"><span class="k" title="Long-press repeat interval.">T_repeat</span>
-        <span class="v"><input value="200"><span class="unit">ms</span></span>
+        <span class="v"><input class="num" value="200"><span class="unit">ms</span></span>
         <span class="src stale"><span class="dot"></span>never read</span></div>
       <div class="attr"><span class="k" title="A stuck button is a fault the panel announces, not an event to act on.">T_stuck</span>
-        <span class="v"><input value="20"><span class="unit">s</span></span>
+        <span class="v"><input class="num" value="20"><span class="unit">s</span></span>
         <span class="src stale"><span class="dot"></span>never read</span></div>
     </div>
 
@@ -485,11 +490,11 @@ h2:first-of-type { margin-top: 0; }
     <div class="card">
       <header><h3>Behaviour · light sensor</h3></header>
       <div class="attr"><span class="k" title="103 Table 16 bit 1, written by ENABLE / DISABLE INSTANCE.">Instance active</span>
-        <span class="v"><span class="mono faint">0x02</span><span class="switch on"><span class="knob"></span></span></span><span></span></div>
+        <span class="v"><span class="mono faint">0x02</span><button class="switch on" role="switch" aria-checked="true"><span class="knob"></span></button></span><span></span></div>
       <div class="attr"><span class="k" title="Bits of `inputValue` this instance reports (302/304). Read-only — a property of the sensor, not a setting.">Resolution</span>
         <span class="v">16<span class="unit">bit</span></span><span></span></div>
       <div class="attr"><span class="k" title="Scheme 2 is what names the source. Scheme 0 carries no identity at all. A scan never changes it: Set up events, above, gives scheme 2 to every instance.">Event scheme</span>
-        <span class="v"><input value="2"><span class="unit"></span></span>
+        <span class="v"><input class="num" value="2"><span class="unit"></span></span>
         <span class="src readback"><span class="dot"></span>read · 4 s</span></div>
     </div>
 
@@ -509,7 +514,7 @@ h2:first-of-type { margin-top: 0; }
     <div class="card">
       <header><h3>Information · no cluster device</h3></header>
       <div class="attr controls"><span class="k" title="Where Home Assistant shows this device's entities: under this controller's device or under the cluster's.">HA device<span class="rowhint">No cluster device: the cluster is off or unnamed on this node.</span></span>
-        <span class="v"><span class="hadev" title="No cluster device: the cluster is off or unnamed on this node."><button class="selchip" disabled>Controller</button><button class="selchip on" disabled>Cluster</button></span></span><span></span></div>
+        <span class="v"><span class="picks" title="No cluster device: the cluster is off or unnamed on this node."><button class="selchip" aria-pressed="false" disabled>Controller</button><button class="selchip on" aria-pressed="true" disabled>Cluster</button></span></span><span></span></div>
     </div>
 
     <div class="card" style="grid-column: span 2">
@@ -524,9 +529,9 @@ h2:first-of-type { margin-top: 0; }
            never read says that instead, and then the colour and both declared
            rows are absent, because an unread byte declares nothing. -->
       <div class="attr controls"><span class="k" title="Active / inactive brightness live in the panel's NVM.">Brightness</span>
-        <span class="v"><span class="fbctl">
-          <input value="200"><input value="20">
-        </span></span><span></span></div>
+        <span class="v">
+          <input class="num" value="200"><input class="num" value="20">
+        </span><span></span></div>
       <!-- A channel each, not the packed byte: the byte is three two-bit fields
            and nobody reads 48 as blue. Each channel keeps its letter on the
            control, so six of them in one row stay apart, and the swatch before
@@ -546,16 +551,16 @@ h2:first-of-type { margin-top: 0; }
            not empty, on a panel whose capability byte does not declare
            colour. -->
       <div class="attr controls"><span class="k" title="332 §9.5.3: two bits a channel, red in bits 1–0, green in 3–2, blue in 5–4, and the two bits above them are ignored. A channel is lit against the strongest of the three, so the three together name the hue and brightness above is what dims it. Nothing lit is not a colour.">Colour<span class="rowhint">nothing lit is not a colour: refused (422)</span></span>
-        <span class="v"><span class="fbctl">
-          <span class="fb-swatch" style="background:rgb(255,0,0)"></span>
+        <span class="v">
+          <span class="swatch" style="background:rgb(255,0,0)"></span>
           <select class="sel sm" title="active red"><option>R3</option></select>
           <select class="sel sm" title="active green"><option>G0</option></select>
           <select class="sel sm" title="active blue"><option>B0</option></select>
-          <span class="fb-swatch" style="background:rgb(0,0,255)"></span>
+          <span class="swatch" style="background:rgb(0,0,255)"></span>
           <select class="sel sm" title="inactive red"><option>R0</option></select>
           <select class="sel sm" title="inactive green"><option>G0</option></select>
           <select class="sel sm" title="inactive blue"><option>B3</option></select>
-        </span></span><span></span></div>
+        </span><span></span></div>
       <!-- The byte is three fields, so it is three controls and not one number.
            The decoded line leads because that is what the operator is checking; a
            full duty cycle that never ends is a steady light, and says so. A byte
@@ -567,14 +572,14 @@ h2:first-of-type { margin-top: 0; }
            fields nobody chose; the `.rowhint` is there only while that is
            so. -->
       <div class="attr controls"><span class="k" title="332 Table 2: the period, how much of it the indicator is active, and how many periods it runs before the panel clears feedbackActive by itself. A full duty cycle that never ends is a steady light, not a blink.">Blink</span>
-        <span class="v"><span class="fbctl">
+        <span class="v">
           <span class="faint">1.0 s · 4/8 · 2 cycles</span>
           <select class="sel sm" title="period"><option>1.0 s</option></select>
           <select class="sel sm" title="duty"><option>4/8</option></select>
           <select class="sel sm" title="cycles"><option>2 cycles</option></select>
-        </span></span><span></span></div>
+        </span><span></span></div>
       <div class="attr controls"><span class="k" title="Absent from this list is absent on the panel, not absent from the product.">Declared capability</span>
-        <span class="v"><span class="chips">
+        <span class="v"><span class="picks">
           <span class="chip ok"><span class="dot"></span>visible</span>
           <span class="chip ok"><span class="dot"></span>brightness</span>
           <span class="chip ok"><span class="dot"></span>colour</span>
@@ -587,7 +592,7 @@ h2:first-of-type { margin-top: 0; }
       <!-- Only on a panel that declares colour: the row is absent, not empty,
            when the device answered no colour capability at all. -->
       <div class="attr controls"><span class="k" title="332 Table 7: which of the six colour channels the indicator declares.">Declared colour capability</span>
-        <span class="v"><span class="chips">
+        <span class="v"><span class="picks">
           <span class="chip ok"><span class="dot"></span>red</span>
           <span class="chip ok"><span class="dot"></span>green</span>
           <span class="chip ok"><span class="dot"></span>blue</span>
@@ -607,27 +612,27 @@ h2:first-of-type { margin-top: 0; }
     <div class="card" style="grid-column: span 2">
       <header><h3>Indicator · never written</h3></header>
       <div class="attr controls"><span class="k" title="Active / inactive brightness live in the panel's NVM.">Brightness</span>
-        <span class="v"><span class="fbctl">
-          <input value="" placeholder="—"><input value="" placeholder="—">
-        </span></span><span></span></div>
+        <span class="v">
+          <input class="num" value="" placeholder="—"><input class="num" value="" placeholder="—">
+        </span><span></span></div>
       <div class="attr controls"><span class="k" title="332 §9.5.3: two bits a channel, red in bits 1–0, green in 3–2, blue in 5–4, and the two bits above them are ignored. A channel is lit against the strongest of the three, so the three together name the hue and brightness above is what dims it. Nothing lit is not a colour.">Colour<span class="rowhint">a colour is one byte: all three before it is sent</span></span>
-        <span class="v"><span class="fbctl">
-          <span class="fb-swatch" style="background:transparent"></span>
+        <span class="v">
+          <span class="swatch" style="background:transparent"></span>
           <select class="sel sm" title="active red"><option>—</option></select>
           <select class="sel sm" title="active green"><option>—</option></select>
           <select class="sel sm" title="active blue"><option>—</option></select>
-          <span class="fb-swatch" style="background:transparent"></span>
+          <span class="swatch" style="background:transparent"></span>
           <select class="sel sm" title="inactive red"><option>—</option></select>
           <select class="sel sm" title="inactive green"><option>—</option></select>
           <select class="sel sm" title="inactive blue"><option>—</option></select>
-        </span></span><span></span></div>
+        </span><span></span></div>
       <div class="attr controls"><span class="k" title="332 Table 2: the period, how much of it the indicator is active, and how many periods it runs before the panel clears feedbackActive by itself. A full duty cycle that never ends is a steady light, not a blink.">Blink<span class="rowhint">the blink is one byte: all three before it is sent</span></span>
-        <span class="v"><span class="fbctl">
+        <span class="v">
           <span class="faint">—</span>
           <select class="sel sm" title="period"><option>—</option></select>
           <select class="sel sm" title="duty"><option>—</option></select>
           <select class="sel sm" title="cycles"><option>—</option></select>
-        </span></span><span></span></div>
+        </span><span></span></div>
     </div>
 
     <!-- A 2017-map panel, which is the same panel with every write refused, so
@@ -638,27 +643,27 @@ h2:first-of-type { margin-top: 0; }
     <div class="card" style="grid-column: span 2">
       <header><h3>Indicator · 2017 map</h3></header>
       <div class="attr controls"><span class="k" title="Active / inactive brightness live in the panel's NVM.">Brightness<span class="rowhint">2017 opcode map: writes are refused (422)</span></span>
-        <span class="v"><span class="fbctl">
-          <input value="" placeholder="—" disabled><input value="" placeholder="—" disabled>
-        </span></span><span></span></div>
+        <span class="v">
+          <input class="num" value="" placeholder="—" disabled><input class="num" value="" placeholder="—" disabled>
+        </span><span></span></div>
       <div class="attr controls"><span class="k" title="332 §9.5.3: two bits a channel, red in bits 1–0, green in 3–2, blue in 5–4, and the two bits above them are ignored. A channel is lit against the strongest of the three, so the three together name the hue and brightness above is what dims it. Nothing lit is not a colour.">Colour</span>
-        <span class="v"><span class="fbctl">
-          <span class="fb-swatch" style="background:transparent"></span>
+        <span class="v">
+          <span class="swatch" style="background:transparent"></span>
           <select class="sel sm" title="active red" disabled><option>—</option></select>
           <select class="sel sm" title="active green" disabled><option>—</option></select>
           <select class="sel sm" title="active blue" disabled><option>—</option></select>
-          <span class="fb-swatch" style="background:transparent"></span>
+          <span class="swatch" style="background:transparent"></span>
           <select class="sel sm" title="inactive red" disabled><option>—</option></select>
           <select class="sel sm" title="inactive green" disabled><option>—</option></select>
           <select class="sel sm" title="inactive blue" disabled><option>—</option></select>
-        </span></span><span></span></div>
+        </span><span></span></div>
       <div class="attr controls"><span class="k" title="332 Table 2: the period, how much of it the indicator is active, and how many periods it runs before the panel clears feedbackActive by itself. A full duty cycle that never ends is a steady light, not a blink.">Blink</span>
-        <span class="v"><span class="fbctl">
+        <span class="v">
           <span class="faint">—</span>
           <select class="sel sm" title="period" disabled><option>—</option></select>
           <select class="sel sm" title="duty" disabled><option>—</option></select>
           <select class="sel sm" title="cycles" disabled><option>—</option></select>
-        </span></span><span></span></div>
+        </span><span></span></div>
     </div>
 
     <!-- Shown when any Part 333 byte of the instance is known: the three bytes
@@ -670,7 +675,7 @@ h2:first-of-type { margin-top: 0; }
     <div class="card" style="grid-column: span 2">
       <header><h3>Local control · Part 333</h3><button class="btn sm" title="SET MANUAL CONFIGURATION with 0 for every part that holds a variable: proved DTR0, a send-twice pair, read back.">Hand back to bus</button></header>
       <div class="attr controls"><span class="k" title="IEC 62386-333 — a variable listed here is set on the device itself. The device discards a bus write to it, silently, until it is handed back.">Part 103 variables</span>
-        <span class="v"><span class="chips">
+        <span class="v"><span class="picks">
           <span class="chip idle"><span class="dot"></span>instance group 0</span>
           <span class="chip idle"><span class="dot"></span>instance group 1</span>
           <span class="chip idle"><span class="dot"></span>instance group 2</span>
@@ -681,7 +686,7 @@ h2:first-of-type { margin-top: 0; }
           <span class="mono faint">0x60</span>
         </span></span><span></span></div>
       <div class="attr controls"><span class="k">Type variables</span>
-        <span class="v"><span class="chips">
+        <span class="v"><span class="picks">
           <span class="chip warn"><span class="dot"></span>short timer</span>
           <span class="chip idle"><span class="dot"></span>double timer</span>
           <span class="chip idle"><span class="dot"></span>repeat timer</span>

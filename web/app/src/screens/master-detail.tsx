@@ -2,14 +2,22 @@ import { useEffect, useState } from 'preact/hooks'
 
 import { ApiError, api } from '../api/client'
 import type { MasterNight, MasterRow, MasterSwitch, MasterTarget } from '../api/types'
-import { useConfirmTap } from '../components/ui'
-import { LEVEL_MAX } from '../format'
+import { Crumbs } from '../components/crumbs'
+import { Loaded } from '../components/loaded'
+import { FieldError, Notice } from '../components/notice'
+import { Badge, Card, CONFIRM_WITH_TEXT_MS, useConfirmTap } from '../components/ui'
+import { Num } from '../components/number-text'
+import type { Option } from '../components/options'
+import { RemoveRow } from '../components/remove-row'
+import { SaveActions } from '../components/save-bar'
+import { Select } from '../components/select'
+import { SureButton } from '../components/sure-button'
+import { LEVEL_MAX, lightShare } from '../format'
 import { usePoll } from '../hooks'
-import { holdRoute, nav } from '../router'
+import { nav, navSettled } from '../router'
 import { errorMessage } from '../toast'
 import { ButtonsToWrite, leaveInTheButtons } from './button-copies'
 import { copiesOfMasters } from './button-copies-view'
-import { Num, Select } from './key-fields'
 import { type Lights, useLights } from './key-names'
 import { masterText } from './key-view'
 import { useLeaveGuard } from './leave-guard'
@@ -17,17 +25,19 @@ import { MasterRun } from './master-run'
 import { StateNow, TurnNow } from './masters'
 import {
   BLANK,
-  MASTER_NAME_PROBLEMS,
-  type MasterDraft,
-  NIGHTS,
-  NIGHT_LIGHT_MOST_S,
   draftOfMaster,
   isRoom,
   isSameMaster,
+  MASTER_NAME_PROBLEMS,
   masterBody,
+  masterDoors,
+  type MasterDraft,
   masterRefusal,
   movedPlace,
+  NIGHT_LIGHT_MOST_S,
+  NIGHTS,
   offChoices,
+  type Offered,
   offOf,
   onChoices,
   onOf,
@@ -36,18 +46,19 @@ import {
   placeKey,
   placeName,
   placesToOffer,
+  withoutPlace,
   withPlace,
   withPlaceChange,
-  withoutPlace,
 } from './masters-view'
+import { OrderCell, OrderedTable, PauseCell } from './ordered-table'
 import { KeysCard, useRoomKeys } from './room-keys'
 import { devicesInRoom, ledMaster, silentKeys } from './room-keys-view'
 import { Pause, ShowHeld, Strip, TableNotes, useStandby } from './room-parts'
-import { lightShare, nameProblem, pauseText, refusedBy, sentence } from './rooms-view'
+import { nameProblem, refusedBy, sentence } from './rooms-view'
 
-const DELETE_CONFIRM_MS = 10_000
 
 const WIDTHS = ['92px', 'auto', '27%', '25%', '128px', '54px']
+const HEADS = ['Room, light or master switch', 'Switching off ↓', 'Switching on ↑']
 
 interface Editing {
   draft: MasterDraft
@@ -63,8 +74,8 @@ function PlaceName({ row, lights }: { row: MasterRow; lights: Lights }) {
   const [name, href] = [placeName(target, lights.names), placeHref(target)]
   return (
     <>
-      {href ? <a href={href}>{name}</a> : name} <span class="badge">{placeBadge(target)}</span>
-      {row.missing && <span class="rowhint warn">not there any more</span>}
+      {href ? <a href={href}>{name}</a> : name} <Badge>{placeBadge(target)}</Badge>
+      {row.missing && <span class="rowhint lost">not there any more</span>}
     </>
   )
 }
@@ -107,16 +118,7 @@ function PlaceRow({ draft, index, lights, change }: Omit<Editing, 'id' | 'master
   const put = (part: Partial<MasterRow>) => change(withPlaceChange(draft, index, part))
   return (
     <tr>
-      <td class="o">
-        <span class="ord">
-          <button class="btn sm ghost" disabled={index === 0} aria-label={`Move ${name} up`} onClick={() => change(movedPlace(draft, index, -1))}>
-            ↑
-          </button>
-          <button class="btn sm ghost" disabled={last} aria-label={`Move ${name} down`} onClick={() => change(movedPlace(draft, index, 1))}>
-            ↓
-          </button>
-        </span>
-      </td>
+      <OrderCell name={name} index={index} isLast={last} move={(by) => change(movedPlace(draft, index, by))} />
       <th scope="row">
         <PlaceName row={row} lights={lights} />
       </th>
@@ -126,48 +128,33 @@ function PlaceRow({ draft, index, lights, change }: Omit<Editing, 'id' | 'master
       <td data-c="Switching on">
         <OnCell row={row} name={name} lights={lights} change={put} />
       </td>
-      <td data-c="Pause to the next">
-        {!last && (
-          <span class={`pz${row.pause_ms === null ? '' : ' own'}`}>
-            <Pause
-              label={`Pause between ${name} and the next row, seconds; empty is the common one`}
-              value={row.pause_ms}
-              placeholder={pauseText(draft.pause_ms)}
-              change={(pause_ms) => put({ pause_ms })}
-            />
-            <span class="unit">s</span>
-          </span>
-        )}
-      </td>
+      <PauseCell
+        label={`Pause between ${name} and the next row`}
+        isLast={last}
+        value={row.pause_ms}
+        common={draft.pause_ms}
+        change={(pause_ms) => put({ pause_ms })}
+      />
       <td class="last">
-        <button class="x" aria-label={`Take ${name} out of the list`} onClick={() => change(withoutPlace(draft, index))}>
-          ×
-        </button>
+        <RemoveRow label={`Take ${name} out of the list`} remove={() => change(withoutPlace(draft, index))} />
       </td>
     </tr>
   )
 }
 
+const optionOf = ({ target, label, why }: Offered): Option<MasterTarget> => ({ value: target, label: why === null ? label : `${label}: ${why}`, off: why !== null })
+
 function AddPlace({ draft, id, masters, lights, isNightUnchosen, change }: Editing) {
   const groups = placesToOffer(draft, id, { masters, rooms: lights.rooms, names: lights.names, members: lights.members }, lights.forRooms)
-  const offered = groups.flatMap(({ options }) => options)
-  const add = (key: string) => {
-    const target: MasterTarget | undefined = offered.find((one) => placeKey(one.target) === key)?.target
-    if (target) change(withPlace(draft, target, isNightUnchosen))
-  }
+  const isLeft = groups.some(({ options }) => options.some(({ why }) => why === null))
   return (
-    <select class="sel" aria-label="Add a room, a light or a master switch" value="" onChange={(e) => add(e.currentTarget.value)}>
-      <option value="">{offered.some(({ why }) => why === null) ? 'Add a room, a light or a master switch…' : 'Nothing is left to add'}</option>
-      {groups.map(({ label, options }) => (
-        <optgroup key={label} label={label}>
-          {options.map(({ target, label: name, why }) => (
-            <option key={placeKey(target)} value={placeKey(target)} disabled={why !== null}>
-              {why === null ? name : `${name}: ${why}`}
-            </option>
-          ))}
-        </optgroup>
-      ))}
-    </select>
+    <Select<MasterTarget | null>
+      label="Add a room, a light or a master switch"
+      value={null}
+      choices={[[null, isLeft ? 'Add a room, a light or a master switch…' : 'Nothing is left to add']]}
+      groups={groups.map(({ label, options }) => ({ label, options: options.map(optionOf) }))}
+      pick={(target) => target !== null && change(withPlace(draft, target, isNightUnchosen))}
+    />
   )
 }
 
@@ -175,48 +162,28 @@ function OrderCard({ most, locked, chooseNight, ...editing }: Editing & { most: 
   const { draft, lights, change } = editing
   const isFull = draft.rows.length >= most
   return (
-    <section class="card">
-      <header>
-        <h3>Order</h3>
-        <span class="spacer" />
+    <Card
+      as="section"
+      title="Order"
+      action={
         <label class="lab">
           Pause between steps
           <Pause label="Pause between steps, seconds" value={draft.pause_ms} disabled={locked} change={(pause_ms) => change({ ...draft, pause_ms: pause_ms ?? 0 })} />s
         </label>
-      </header>
+      }
+    >
       {draft.rows.length === 0 && (
         <div class="empty">
-          <b>The list is empty</b>
+          <strong>The list is empty</strong>
           Add what goes out first, then the next one. Switching on comes back from the last row to the first.
         </div>
       )}
       {draft.rows.length > 0 && (
-        <fieldset class="rtw" disabled={locked}>
-          <table class="rt">
-            <colgroup>
-              {WIDTHS.map((width, index) => (
-                <col key={index} style={{ width }} />
-              ))}
-            </colgroup>
-            <thead>
-              <tr>
-                <th scope="col">Order</th>
-                <th scope="col">Room, light or master switch</th>
-                <th scope="col">Switching off ↓</th>
-                <th scope="col">Switching on ↑</th>
-                <th scope="col">Pause to next</th>
-                <th scope="col">
-                  <span class="vh">Take out</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {draft.rows.map((row, index) => (
-                <PlaceRow key={placeKey(row.target)} draft={draft} index={index} lights={lights} change={change} />
-              ))}
-            </tbody>
-          </table>
-        </fieldset>
+        <OrderedTable widths={WIDTHS} heads={HEADS} locked={locked}>
+          {draft.rows.map((row, index) => (
+            <PlaceRow key={placeKey(row.target)} draft={draft} index={index} lights={lights} change={change} />
+          ))}
+        </OrderedTable>
       )}
       <fieldset class="panel" disabled={locked}>
         {isFull ? <span>{most} rows is all a master switch holds.</span> : <AddPlace {...editing} />}
@@ -231,7 +198,7 @@ function OrderCard({ most, locked, chooseNight, ...editing }: Editing & { most: 
           </span>
         )}
       </fieldset>
-    </section>
+    </Card>
   )
 }
 
@@ -271,7 +238,7 @@ export function MasterSwitchScreen({ id }: { id: number | null }) {
   const [why, setWhy] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [isNightChosen, setNightChosen] = useState(false)
-  const [confirming, tap] = useConfirmTap<'delete'>(DELETE_CONFIRM_MS)
+  const [confirming, tap] = useConfirmTap<'delete'>(CONFIRM_WITH_TEXT_MS)
   const drop = () => {
     setEdit(null)
     setNightChosen(false)
@@ -290,13 +257,10 @@ export function MasterSwitchScreen({ id }: { id: number | null }) {
   if (!data || (id !== null && !held)) {
     return (
       <div class="rooms">
-        <div class="crumbs">
-          <a href="#/master-switches">Master switches</a>
-        </div>
+        <Crumbs up="#/master-switches" list="Master switches" />
         <TableNotes list={data} standby={standby} />
-        {data?.diagnostic !== 'unreadable' && (
-          <div class="card empty">{data ? 'There is no such master switch.' : error ? `The master switches could not be read: ${error}` : 'Reading the master switch…'}</div>
-        )}
+        {!data && <Loaded what="the master switches" data={data} error={error} />}
+        {data && data.diagnostic !== 'unreadable' && <div class="empty">There is no such master switch.</div>}
       </div>
     )
   }
@@ -326,8 +290,7 @@ export function MasterSwitchScreen({ id }: { id: number | null }) {
     attempt(async () => {
       if (held === null) {
         const added = await api.addMasterSwitch(masterBody(draft))
-        holdRoute(null)
-        return nav(`/master-switches/${added.id}`)
+        return navSettled(`/master-switches/${added.id}`)
       }
       const saved = await api.saveMasterSwitch(held.id, masterBody(draft, held.revision))
       publish({ ...data, master_switches: masters.map((one) => (one.id === saved.id ? saved : one)) })
@@ -337,17 +300,14 @@ export function MasterSwitchScreen({ id }: { id: number | null }) {
     attempt(async () => {
       const { keys } = await api.deleteMasterSwitch(master.id, master.revision)
       leaveInTheButtons(keys)
-      holdRoute(null)
-      nav('/master-switches')
+      navSettled('/master-switches')
     })
   const reread = () => Promise.all([reload(), wall.reload()])
   const now = polled ?? held
   const silent = held && confirming === 'delete' ? silentKeys(devicesInRoom(held.keys, wall.devices, wall.nameOf, masterText), 'master switch') : null
   return (
     <div class="rooms">
-      <div class="crumbs">
-        <a href="#/master-switches">Master switches</a> / {held?.name ?? 'New'}
-      </div>
+      <Crumbs up="#/master-switches" list="Master switches" here={held?.name ?? 'New'} />
       <div class="head">
         <input
           class={`h1-edit${held && draft.name !== held.name ? ' dirty' : ''}`}
@@ -358,22 +318,22 @@ export function MasterSwitchScreen({ id }: { id: number | null }) {
           aria-invalid={problem !== null && !isUntouched}
           onInput={(e) => change({ ...draft, name: e.currentTarget.value })}
         />
-        {problem && !isUntouched && <span class="lost">{MASTER_NAME_PROBLEMS[problem]}</span>}
+        {problem && !isUntouched && <FieldError>{MASTER_NAME_PROBLEMS[problem]}</FieldError>}
         {now && !edit && <StateNow master={now} masters={masters} lights={lights} />}
         <span class="spacer" />
         {why && <span class="lost">Not saved</span>}
         {now && !edit && <TurnNow master={now} masters={masters} lights={lights} locked={locked} />}
         {held && (
-          <button class={`btn ${confirming === 'delete' ? 'sure' : 'ghost'}`} disabled={locked} onClick={() => tap('delete', () => void remove(held))}>
-            {confirming === 'delete' ? 'Sure?' : 'Delete'}
-          </button>
+          <SureButton word="Delete" sure={confirming === 'delete'} disabled={locked} tap={() => tap('delete', () => void remove(held))} />
         )}
-        <button class="btn ghost" disabled={busy || (held !== null && !edit)} onClick={held === null && !edit ? () => nav('/master-switches') : drop}>
-          Cancel
-        </button>
-        <button class="btn primary" disabled={!edit || locked || problem !== null || (draft.rows.length === 0 && start.rows.length > 0) || (id === null && draft.rows.length === 0)} onClick={() => void save()}>
-          {held === null ? 'Add' : 'Save'}
-        </button>
+        <SaveActions
+          busy={busy}
+          {...masterDoors({ held: held?.rows ?? null, edited: edit?.draft.rows ?? null, isLocked: locked, problem })}
+          word={held === null ? 'Add' : 'Save'}
+          away={held === null ? 'Cancel' : 'Discard'}
+          discard={held === null && !edit ? () => nav('/master-switches') : drop}
+          save={() => void save()}
+        />
       </div>
       <TableNotes list={data} standby={standby} />
       {now && <ButtonsToWrite place={`master switch ${now.id}`} copies={copiesOfMasters([now])} wall={wall} locked={locked} changed={reread} />}
@@ -383,11 +343,9 @@ export function MasterSwitchScreen({ id }: { id: number | null }) {
         </Strip>
       )}
       {why && (
-        <Strip title={edit ? 'Not saved' : 'Not done'} error>
-          <span>{sentence(why)}</span>
-          <span class="spacer" />
-          {edit && held && <ShowHeld show={drop} />}
-        </Strip>
+        <Notice tone="error" title={edit ? 'Not saved.' : 'Not done.'} action={edit && held && <ShowHeld show={drop} />}>
+          {sentence(why)}
+        </Notice>
       )}
       <OrderCard
         draft={draft}

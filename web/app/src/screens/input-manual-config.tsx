@@ -2,7 +2,8 @@ import type { ComponentChildren } from 'preact'
 
 import { api } from '../api/client'
 import type { InputDeviceDetail, InputInstance } from '../api/types'
-import { BitChips, Card } from '../components/ui'
+import { Notice } from '../components/notice'
+import { BitChips, Card, FieldRow } from '../components/ui'
 import { ADAPTER } from '../format'
 import { runOp } from '../toast'
 
@@ -55,17 +56,11 @@ const HELD_TITLE =
 function Held({ k, value, bits }: { k: string; value: number | null; bits: Bits }) {
   if (value === null) return null
   return (
-    <div class="attr controls">
-      <span class="k" title={HELD_TITLE}>
-        {k}
+    <FieldRow label={k} title={HELD_TITLE}>
+      <span class="picks">
+        <BitChips value={value} bits={bits} />
       </span>
-      <span class="v">
-        <span class="chips">
-          <BitChips value={value} bits={bits} />
-        </span>
-      </span>
-      <span />
-    </div>
+    </FieldRow>
   )
 }
 
@@ -115,9 +110,9 @@ export function InstanceManualConfig({
       />
       <Held k="Indicator variables" value={held.feature} bits={FEATURE_BITS} />
       {inst.manual_config_active && (
-        <div class="warnbar">
+        <Notice tone="warning">
           Variables under local control: the device discards bus writes to them, silently.
-        </div>
+        </Notice>
       )}
     </Card>
   )
@@ -146,16 +141,13 @@ export function DeviceManualConfig({
       <Held k="Local control" value={held.device} bits={DEVICE_BITS} />
       <Held k="Local indicator" value={held.feature} bits={FEATURE_BITS} />
       {offered && (
-        <div class="attr controls">
-          <span class="k" />
-          <span class="v">
-            <HandBack
-              label="Hand back to bus"
-              title="Hands every device-level variable back except the short address: a device that releases its short address un-addresses itself (333 §9.4.5.2), so that bit is left as it is."
-              send={send}
-            />
-          </span>
-          <span />
+        <div class="foot">
+          <span class="spacer" />
+          <HandBack
+            label="Hand back to bus"
+            title="Hands every device-level variable back except the short address: a device that releases its short address un-addresses itself (333 §9.4.5.2), so that bit is left as it is."
+            send={send}
+          />
         </div>
       )}
     </>

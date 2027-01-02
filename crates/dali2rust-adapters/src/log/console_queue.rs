@@ -1,6 +1,6 @@
 #![cfg_attr(not(target_os = "espidf"), allow(dead_code, reason = "only the ESP build calls this"))]
 
-use core::sync::atomic::{AtomicU32, Ordering};
+use core::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
 use dali2rust_bsp::psram::PsramBox;
 use dali2rust_platform::logs::{ConsoleLogCounters, LogLevel};
@@ -10,12 +10,9 @@ const SLOT_COUNT: usize = 24;
 const RESERVED_SLOTS: usize = 4;
 const RESERVE_ATTEMPTS: usize = 4;
 
-pub const fn slot_count() -> usize {
-    SLOT_COUNT
-}
-
 const SLOT_EMPTY: u32 = 0;
 const SLOT_WRITING: u32 = u32::MAX;
+const SLOT_READING: u32 = u32::MAX - 1;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PopOutcome {
@@ -45,13 +42,14 @@ struct QueueData {
 pub struct ConsoleQueue {
     tail: AtomicU32,
     head: AtomicU32,
+    drained: AtomicBool,
     slots: [AtomicU32; SLOT_COUNT],
     slot0: *mut [u8; SLOT_BYTES],
     _arena: PsramBox<QueueData>,
     counters: &'static ConsoleLogCounters,
 }
 
-// SAFETY: a slot is addressed only by its reserving producer or, once published, by the one consumer.
+// SAFETY: a slot is addressed only by its reserving producer or, once published, by the reader that claimed it.
 unsafe impl Sync for ConsoleQueue {}
 // SAFETY: as above; the owned arena moves with the value.
 unsafe impl Send for ConsoleQueue {}
@@ -68,6 +66,7 @@ impl ConsoleQueue {
         Some(Self {
             tail: AtomicU32::new(0),
             head: AtomicU32::new(0),
+            drained: AtomicBool::new(false),
             slots: [const { AtomicU32::new(SLOT_EMPTY) }; SLOT_COUNT],
             slot0,
             _arena: arena,
@@ -123,18 +122,25 @@ impl ConsoleQueue {
         true
     }
 
+    fn claim(&self, ticket: u32) -> Option<(usize, usize)> {
+        let index = (ticket % SLOT_COUNT as u32) as usize;
+        let state = self.slots[index].load(Ordering::Acquire);
+        if matches!(state, SLOT_EMPTY | SLOT_WRITING | SLOT_READING) {
+            return None;
+        }
+        let claimed = self.slots[index].compare_exchange(state, SLOT_READING, Ordering::AcqRel, Ordering::Relaxed);
+        claimed.is_ok().then_some((index, (state - 1) as usize))
+    }
+
     pub fn try_pop(&self, output: &mut [u8; SLOT_BYTES]) -> PopOutcome {
         let head = self.head.load(Ordering::Relaxed);
-        if head == self.tail.load(Ordering::Acquire) {
+        if self.drained.load(Ordering::Acquire) || head == self.tail.load(Ordering::Acquire) {
             return PopOutcome::Empty;
         }
-        let index = (head % SLOT_COUNT as u32) as usize;
-        let state = self.slots[index].load(Ordering::Acquire);
-        if state == SLOT_WRITING || state == SLOT_EMPTY {
+        let Some((index, len)) = self.claim(head) else {
             return PopOutcome::Busy;
-        }
-        let len = (state - 1) as usize;
-        // SAFETY: the slot is published, so its producer is done with it, and this is the only consumer.
+        };
+        // SAFETY: the slot is published and claimed, so neither its producer nor the other reader touches it.
         let slot = unsafe { &*self.slot0.add(index) };
         output[..len].copy_from_slice(&slot[..len]);
         self.slots[index].store(SLOT_EMPTY, Ordering::Release);
@@ -142,23 +148,16 @@ impl ConsoleQueue {
         PopOutcome::Line(len)
     }
 
-    pub fn pop_in_place(&self, mut write: impl FnMut(&[u8])) -> bool {
-        let head = self.head.load(Ordering::Relaxed);
-        if head == self.tail.load(Ordering::Acquire) {
-            return false;
+    pub fn drain_for_good(&self, mut write: impl FnMut(&[u8])) {
+        self.drained.store(true, Ordering::Release);
+        let first = self.head.load(Ordering::Acquire);
+        let waiting = self.tail.load(Ordering::Acquire).wrapping_sub(first);
+        for ticket in (0..waiting).map(|behind| first.wrapping_add(behind)) {
+            let Some((index, len)) = self.claim(ticket) else { continue };
+            // SAFETY: as `try_pop`: a published slot this reader has claimed.
+            write(unsafe { &(&*self.slot0.add(index))[..len] });
+            self.slots[index].store(SLOT_EMPTY, Ordering::Release);
         }
-        let index = (head % SLOT_COUNT as u32) as usize;
-        let state = self.slots[index].load(Ordering::Acquire);
-        if state == SLOT_WRITING || state == SLOT_EMPTY {
-            return false;
-        }
-        let len = (state - 1) as usize;
-        // SAFETY: as `try_pop`: published slot, single consumer; the borrow ends before the slot is released.
-        let slot = unsafe { &*self.slot0.add(index) };
-        write(&slot[..len]);
-        self.slots[index].store(SLOT_EMPTY, Ordering::Release);
-        self.head.store(head.wrapping_add(1), Ordering::Release);
-        true
     }
 }
 
@@ -260,6 +259,44 @@ mod tests {
                 }
             }
         }
+    }
+
+    fn queue_of_lines(counters: &'static ConsoleLogCounters, lines: u8) -> ConsoleQueue {
+        let queue = ConsoleQueue::try_new(counters).unwrap();
+        for line in 0..lines {
+            assert!(queue.try_push(LogLevel::Info, |slot| {
+                slot[0] = line;
+                FillResult::complete(1)
+            }));
+        }
+        queue
+    }
+
+    #[test]
+    fn a_panic_drain_beside_the_writer_loses_no_line_and_repeats_none() {
+        static PANIC: ConsoleLogCounters = ConsoleLogCounters::new();
+        let queue = queue_of_lines(&PANIC, 6);
+        let (mut drained, mut written, mut line) = (Vec::new(), Vec::new(), [0u8; SLOT_BYTES]);
+        queue.drain_for_good(|bytes| {
+            drained.push(bytes[0]);
+            for _ in 0..2 {
+                if let PopOutcome::Line(_) = queue.try_pop(&mut line) {
+                    written.push(line[0]);
+                }
+            }
+        });
+        assert_eq!((drained, written), ((0..6).collect(), vec![]));
+    }
+
+    #[test]
+    fn a_panic_drain_passes_over_a_line_someone_else_holds() {
+        static HELD: ConsoleLogCounters = ConsoleLogCounters::new();
+        let queue = queue_of_lines(&HELD, 4);
+        assert_eq!(queue.claim(0), Some((0, 1)), "the writer stopped in the middle of its line");
+        queue.slots[2].store(SLOT_WRITING, Ordering::Relaxed);
+        let mut drained = Vec::new();
+        queue.drain_for_good(|bytes| drained.push(bytes[0]));
+        assert_eq!(drained, [1, 3]);
     }
 
     #[test]

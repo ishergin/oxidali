@@ -1,7 +1,7 @@
 use dali2rust_bus::{BusChannel, BusFrame};
 use dali2rust_contracts::bus::command_envelope;
 use dali2rust_contracts::msg::{
-    BusCommandPayload, DaliTargetScope, fixed_text_32, RegistrySliceReloadedEvent, RoomDeleteCommand, RoomKeyChoiceCommand,
+    BusCommandPayload, DaliTargetScope, fixed_text_32, PowerState, RegistrySliceReloadedEvent, RoomDeleteCommand, RoomKeyChoiceCommand,
     RoomLightCommand, RoomVerb, RuntimeSource, SetpointDimensions,
 };
 use dali2rust_contracts::{rules_chain_correlation, rules_chain_depth, SOURCE_ID_UNSPECIFIED};
@@ -10,6 +10,7 @@ use dali2rust_domain::rooms::{Room, RoomTarget};
 use dali2rust_platform::slice_store::{SliceKey, SliceStore};
 use dali2rust_test_support::{publish_queued, recv_command_matching, write_slice};
 
+use bench::sensing::{later, moves, SECOND};
 use bench::{lamp, room_of, told, Bench, BATH, BRIGHTER, CHANNEL, DEADLINE, DIMMER, GROUP, HALL, ONLY_OFF, ONLY_ON, PAUSE, TOGGLE};
 
 #[allow(dead_code, reason = "each test crate that includes this module drives a part of it")]
@@ -118,6 +119,59 @@ fn a_lamp_still_fading_is_believed_by_the_command_until_somebody_else_moves_it()
     bench.sent_no_more();
     bench.press(TOGGLE);
     bench.sent(&["1 on 200"]);
+}
+
+#[test]
+fn a_lamp_somebody_turned_before_its_turn_came_is_left_to_them() {
+    let hands = [RuntimeSource::Api, RuntimeSource::Mqtt, RuntimeSource::Rules, RuntimeSource::Cluster, RuntimeSource::Sniffer];
+    let others = [RuntimeSource::Poller, RuntimeSource::Readback, RuntimeSource::Hcl];
+    for source in hands.into_iter().chain(others) {
+        let bench = Bench::hall(PAUSE, &[lamp(1), lamp(2), lamp(3)]);
+        bench.press(ONLY_ON);
+        bench.sent(&["1 on 200"]);
+        moves(&bench, 2, PowerState::Off, source);
+        later(&bench, 2 * SECOND);
+        if others.contains(&source) {
+            bench.sent(&["2 on 200"]);
+        }
+        bench.sent(&["3 on 200"]);
+        bench.sent_no_more();
+    }
+}
+
+#[test]
+fn a_lamp_somebody_lit_while_its_room_was_going_out_stays_lit() {
+    let bench = Bench::hall(PAUSE, &[lamp(1), lamp(2), lamp(3)]);
+    bench.sees(&[1, 2, 3], &[]);
+    bench.press(TOGGLE);
+    bench.sent(&["3 off"]);
+    moves(&bench, 2, PowerState::On, RuntimeSource::Mqtt);
+    later(&bench, 2 * SECOND);
+    bench.sent(&["1 off"]);
+    bench.sent_no_more();
+}
+
+#[test]
+fn a_lamp_turned_by_hand_leaves_the_rest_of_its_group_to_the_room() {
+    let bench = Bench::hall(PAUSE, &[lamp(1), RoomTarget::Group { adapter_id: 0, id: GROUP }]);
+    bench.press(ONLY_ON);
+    bench.sent(&["1 on 200"]);
+    moves(&bench, 22, PowerState::Off, RuntimeSource::Api);
+    later(&bench, SECOND);
+    bench.sent(&["20 on 200", "21 on 200", "23 on 200"]);
+    bench.sent_no_more();
+}
+
+#[test]
+fn a_key_that_only_lights_begins_anew_once_a_lamp_was_taken_from_it() {
+    let bench = Bench::hall(PAUSE, &[lamp(1), lamp(2)]);
+    bench.press(ONLY_ON);
+    bench.sent(&["1 on 200"]);
+    moves(&bench, 2, PowerState::Off, RuntimeSource::Api);
+    bench.press(ONLY_ON);
+    bench.sent(&["1 on 200"]);
+    later(&bench, SECOND);
+    bench.sent(&["2 on 200"]);
 }
 
 #[test]

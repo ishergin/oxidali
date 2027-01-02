@@ -6,6 +6,9 @@ import type {
 } from '../api/types.js'
 import { pad2 } from '../format.js'
 
+export const PROBE_INTERVAL_MS = { min: 250, max: 60_000 }
+export const MISSED_PROBES = { min: 1, max: 5 }
+
 type TakeoverBlock = RedundancyState['takeover_blocked_by']
 
 export type AskedWhom = {

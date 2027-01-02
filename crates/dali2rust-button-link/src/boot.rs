@@ -64,7 +64,7 @@ impl BootState {
     pub fn record(&self) -> BootRecord {
         let trial = self.attempts_left.map_or(0, |left| TRIAL | u32::from(left) << 8);
         let choice = self.slot as u32 | trial << 8;
-        [self.sequence, choice, crc32(&[self.sequence, choice])]
+        [self.sequence, choice, crc32([self.sequence, choice])]
     }
 
     #[must_use]
@@ -77,7 +77,7 @@ impl BootState {
             _ => return None,
         };
         let state = Self { sequence, slot, attempts_left: (trial != 0).then_some(attempts) };
-        let possible = attempts <= ATTEMPTS && check == crc32(&[sequence, choice]);
+        let possible = attempts <= ATTEMPTS && check == crc32([sequence, choice]);
         (possible && state.record() == *record).then_some(state)
     }
 

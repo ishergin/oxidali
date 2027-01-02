@@ -2,6 +2,9 @@ import { useEffect, useState } from 'preact/hooks'
 
 import { api } from '../api/client'
 import type { FirmwareState } from '../api/types'
+import { Loaded } from '../components/loaded'
+import { FieldError, Notice } from '../components/notice'
+import { Progress } from '../components/progress'
 import { Card, FieldRow } from '../components/ui'
 import { usePoll } from '../hooks'
 import { bytes } from '../format'
@@ -40,7 +43,7 @@ function isActive(state: FirmwareState['update']['state']): boolean {
   return state === 'downloading' || state === 'finishing' || state === 'ready_to_reboot'
 }
 
-function Progress({ update }: { update: FirmwareState['update'] }) {
+function Download({ update }: { update: FirmwareState['update'] }) {
   const pct = update.percent
   return (
     <div class="body">
@@ -56,9 +59,7 @@ function Progress({ update }: { update: FirmwareState['update'] }) {
       {pct == null ? (
         <div class="fw-hint">The server did not report the image size. Progress is shown in bytes.</div>
       ) : (
-        <div class="fw-prog" role="progressbar" aria-label="Firmware download" aria-valuenow={pct}>
-          <i style={{ width: `${pct}%` }} />
-        </div>
+        <Progress label="Firmware download" percent={pct} />
       )}
       <div class="fw-hint">
         Background polling is held off until this finishes, and the controller reboots on its
@@ -70,14 +71,9 @@ function Progress({ update }: { update: FirmwareState['update'] }) {
 
 function Failure({ code }: { code: string }) {
   return (
-    <div class="body">
-      <div class="fw-fail">
-        <div>
-          <div class="code">{code}</div>
-          <div class="why">{WHY[code] ?? 'The update did not complete.'}</div>
-        </div>
-      </div>
-    </div>
+    <Notice tone="error" title={code}>
+      {WHY[code] ?? 'The update did not complete.'}
+    </Notice>
   )
 }
 
@@ -114,7 +110,7 @@ function UpdateForm({
     <div class="body">
       <div class="fw-urlrow">
         <input
-          class={`fw-url${problem ? ' err' : ''}`}
+          class="txt code"
           value={draft}
           aria-label="Firmware image URL"
           aria-describedby="firmware-hint"
@@ -133,9 +129,12 @@ function UpdateForm({
           {state.update.state === 'failed' ? 'Retry' : 'Update'}
         </button>
       </div>
-      <div id="firmware-hint" aria-live="polite" class={`fw-hint${problem ? ' err' : ''}`}>
-        {problem ??
-          `http or https, up to ${URL_MAX} bytes. The controller downloads it, writes the other slot and reboots — about a minute.`}
+      <div id="firmware-hint" class="fw-hint">
+        {problem ? (
+          <FieldError>{problem}</FieldError>
+        ) : (
+          `http or https, up to ${URL_MAX} bytes. The controller downloads it, writes the other slot and reboots — about a minute.`
+        )}
       </div>
     </div>
   )
@@ -152,15 +151,19 @@ function ControllerFirmware() {
   return (
     <section aria-labelledby="firmware-controller">
       <h2 id="firmware-controller">Controller</h2>
-      {!data && !error && <div class="empty" role="status">Loading firmware state…</div>}
-      {error && (
-        <div class="fw-verify" role="status">
-          <span class="t">
-            <b>Could not refresh firmware status.</b> {data ? 'Showing the last known state. ' : ''}
-            Retrying automatically.
-          </span>
-          <button class="btn" onClick={() => void reload()}>Retry now</button>
-        </div>
+      {!data && <Loaded what="the firmware state" data={data} error={error} />}
+      {data && error && (
+        <Notice
+          tone="warning"
+          title="Could not refresh firmware status."
+          action={
+            <button class="btn sm" onClick={() => void reload()}>
+              Retry now
+            </button>
+          }
+        >
+          Showing the last known state. Retrying automatically.
+        </Notice>
       )}
       {data && <FirmwareDetails data={data} offline={!!error} reload={reload} />}
     </section>
@@ -172,7 +175,6 @@ export function FirmwareScreen() {
     <div class="firmware">
       <div class="head">
         <h1>Firmware</h1>
-        <span class="sub">System</span>
       </div>
       <ControllerFirmware />
       <ButtonFirmwareSection />
@@ -190,15 +192,12 @@ function FirmwareDetails({ data, offline, reload }: FirmwareDetailsProps) {
   return (
     <>
       {data.pending_verify && (
-        <div class="fw-verify">
-          <span class="t">
-            <b>Verifying the new image.</b> A reset before verification finishes will restore
-            the previous image.
-          </span>
-        </div>
+        <Notice tone="warning" title="Verifying the new image.">
+          A reset before verification finishes will restore the previous image.
+        </Notice>
       )}
 
-      <Card title="Running image">
+      <Card level={3} title="Running image">
         <FieldRow label="Slot" hint="The partition running the current image.">
           <span class="fw-slot">{data.running_slot || '—'}</span>
         </FieldRow>
@@ -213,19 +212,19 @@ function FirmwareDetails({ data, offline, reload }: FirmwareDetailsProps) {
       </Card>
 
       {isActive(data.update.state) && (
-        <Card title="Update in progress">
-          <Progress update={data.update} />
+        <Card level={3} title="Update in progress">
+          <Download update={data.update} />
         </Card>
       )}
 
       {data.update.state === 'failed' && data.update.error && (
-        <Card title="Last update">
+        <Card level={3} title="Last update">
           <Failure code={data.update.error} />
         </Card>
       )}
 
       {data.ota_capable && (
-        <Card title="Update from a URL">
+        <Card level={3} title="Update from a URL">
           <UpdateForm state={data} offline={offline} onStarted={reload} />
         </Card>
       )}

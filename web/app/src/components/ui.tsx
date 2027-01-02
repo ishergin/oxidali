@@ -1,9 +1,11 @@
-import type { ComponentChildren } from 'preact'
-import { useEffect, useRef, useState } from 'preact/hooks'
+import type { ComponentChildren, RefObject } from 'preact'
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import type { ObservedValue, RuntimeState } from '../api/types'
-import { ago, hex2, lampState, LEVEL_MAX } from '../format'
+import { ago, hex2, lampState, LEVEL_MAX, type OpOutcome, opStatusChip, opStatusLabel } from '../format'
 import { useVerifying } from '../observation'
 import { draftAfterPoll, draftAfterRefusal, type SliderDraft } from '../slider-draft'
+import type { Keypad } from '../typed'
+import { type BlindEvent, blindStep, UNTOUCHED } from './blind-level'
 import { type CctRange, cctSliderView } from './cct-view'
 import { nextTap } from './confirm-tap'
 import { blurCommits } from './text-commit'
@@ -15,10 +17,12 @@ function isImeComposing(e: KeyboardEvent): boolean {
 }
 
 const CONFIRM_MS = 3000
+export const CONFIRM_WITH_TEXT_MS = 10_000
 
 export function useConfirmTap<K extends string>(confirmMs = CONFIRM_MS): [K | null, (key: K, act: () => void) => void] {
   const [armed, setArmed] = useState<K | null>(null)
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const tappedAt = useRef(Number.NEGATIVE_INFINITY)
   useEffect(
     () => () => {
       if (timer.current != null) clearTimeout(timer.current)
@@ -28,13 +32,21 @@ export function useConfirmTap<K extends string>(confirmMs = CONFIRM_MS): [K | nu
   const tap = (key: K, act: () => void) => {
     if (timer.current != null) clearTimeout(timer.current)
     timer.current = null
-    const next = nextTap(armed, key)
+    const now = performance.now()
+    const next = nextTap(armed, key, now - tappedAt.current)
+    tappedAt.current = now
     setArmed(next.armed)
     if (next.act) return act()
     timer.current = setTimeout(() => setArmed(null), confirmMs)
   }
   return [armed, tap]
 }
+
+export function OpStatus({ op }: { op: OpOutcome }) {
+  return <Chip {...opStatusChip(op)}>{opStatusLabel(op)}</Chip>
+}
+
+export type ChipTone = 'ok' | 'warn' | 'err' | 'info' | 'run' | 'idle' | 'muted' | 'refused'
 
 export function Chip({
   cls,
@@ -57,33 +69,45 @@ export function Chip({
 
 export function Badge({
   cls,
+  title,
   children,
 }: {
   cls?: string
-  children: ComponentChildren
-}) {
-  return <span class={`badge${cls ? ` ${cls}` : ''}`}>{children}</span>
-}
-
-export function Card({
-  title,
-  action,
-  span2,
-  children,
-}: {
-  title: string
-  action?: ComponentChildren
-  span2?: boolean
+  title?: string
   children: ComponentChildren
 }) {
   return (
-    <div class={`card${span2 ? ' span2' : ''}`}>
+    <span class={`badge${cls ? ` ${cls}` : ''}`} title={title}>
+      {children}
+    </span>
+  )
+}
+
+interface CardProps {
+  title: ComponentChildren
+  action?: ComponentChildren
+  as?: 'div' | 'section' | 'aside'
+  level?: 2 | 3
+  cls?: string
+  span2?: boolean
+  box?: RefObject<HTMLElement>
+  heading?: RefObject<HTMLHeadingElement>
+  children: ComponentChildren
+}
+
+export function Card({ title, action, as = 'div', level = 2, cls, span2, box, heading, children }: CardProps) {
+  const Box = as as 'div'
+  const Heading = `h${level}` as 'h2'
+  return (
+    <Box class={`card${span2 ? ' span2' : ''}${cls ? ` ${cls}` : ''}`} ref={box as RefObject<HTMLDivElement>}>
       <header>
-        <h3>{title}</h3>
+        <Heading ref={heading} tabIndex={heading && -1}>
+          {title}
+        </Heading>
         {action}
       </header>
       {children}
-    </div>
+    </Box>
   )
 }
 
@@ -93,6 +117,7 @@ export function EditableText({
   placeholder,
   autoFocus,
   disabled,
+  bad,
   inputMode,
   label,
   onCommit,
@@ -100,15 +125,16 @@ export function EditableText({
 }: {
   value: string
   cls?: string
+  bad?: boolean
   placeholder?: string
   autoFocus?: boolean
   disabled?: boolean
-  inputMode?: 'numeric' | 'decimal' | 'text'
+  inputMode?: Keypad
   label?: string
   onCommit: (v: string) => void
   onCancel?: () => void
 }) {
-  const klass = cls ?? 'inp'
+  const klass = cls ?? 'txt'
   const [draft, setDraft] = useState<string | null>(null)
   const cancelled = useRef(false)
   const atFocus = useRef<string | null>(null)
@@ -121,6 +147,7 @@ export function EditableText({
       disabled={disabled}
       inputMode={inputMode}
       aria-label={label}
+      aria-invalid={bad}
       ref={(el) => {
         if (autoFocus && el && !didAutoFocus.current) {
           didAutoFocus.current = true
@@ -162,7 +189,7 @@ export function EditableName({
   title,
   onCommit,
   onCancel,
-  onDismiss,
+  onTyped,
 }: {
   value: string
   cls?: string
@@ -172,12 +199,13 @@ export function EditableName({
   title?: string
   onCommit: (v: string) => void
   onCancel?: () => void
-  onDismiss?: () => void
+  onTyped?: (isTyped: boolean) => void
 }) {
   const [draft, setDraft] = useState<string | null>(null)
   const didAutoFocus = useRef(false)
   const dirty = draft !== null && draft !== value
   const klass = cls ?? 'name-edit'
+  useLayoutEffect(() => onTyped?.(dirty), [dirty])
 
   const commit = () => {
     const next = draft === null ? null : draft.trim()
@@ -212,10 +240,7 @@ export function EditableName({
           if (e.key === 'Escape') cancel()
         }}
         onBlur={() => {
-          if (!dirty) {
-            setDraft(null)
-            onDismiss?.()
-          }
+          if (!dirty) setDraft(null)
         }}
       />
       {dirty && (
@@ -254,11 +279,6 @@ export function LampState({ state }: { state: RuntimeState }) {
       {s.qualifier && <span class="lampcq">{s.qualifier}</span>}
     </span>
   )
-}
-
-export function clampInt(raw: string, lo: number, hi: number, fallback: number): number {
-  const n = Number.parseInt(raw, 10)
-  return Number.isNaN(n) ? fallback : Math.min(hi, Math.max(lo, n))
 }
 
 export function Src({ ov }: { ov: ObservedValue<unknown> | undefined }) {
@@ -327,9 +347,9 @@ export function AttrRow({
       <span class="k">{k}</span>
       <span class={plain ? 'v plain' : 'v'}>
         {v}
-        <span class="unit" />
+        {!controls && <span class="unit" />}
       </span>
-      <span />
+      {!controls && <span />}
     </div>
   )
 }
@@ -395,6 +415,62 @@ export function LevelSlider({
   )
 }
 
+export function BlindLevel({
+  label,
+  off = false,
+  mini = true,
+  onLevel,
+}: {
+  label: string
+  off?: boolean
+  mini?: boolean
+  onLevel: (level: number) => void
+}) {
+  const touch = useRef(UNTOUCHED)
+  const on = (event: BlindEvent) => (e: { currentTarget: HTMLInputElement }) => {
+    const step = blindStep(touch.current, event)
+    const level = Number(e.currentTarget.value)
+    touch.current = step.touch
+    if (step.sends || event === 'leave') e.currentTarget.value = '0'
+    if (step.sends) onLevel(level)
+  }
+  return (
+    <input
+      class={`slider${mini ? ' mini' : ''} blind`}
+      type="range"
+      min="0"
+      max={LEVEL_MAX}
+      defaultValue="0"
+      disabled={off}
+      aria-label={`Level of ${label}`}
+      title="Drag and release to send; with the keyboard, move and press Enter"
+      onPointerDown={on('press')}
+      onInput={on('move')}
+      onChange={on('release')}
+      onKeyDown={(e) => e.key === 'Enter' && on('enter')(e)}
+      onBlur={on('leave')}
+    />
+  )
+}
+
+export function LampLevel({
+  lamp,
+  level,
+  onCommit,
+}: {
+  lamp: string
+  level: number | null
+  onCommit: (level: number) => Promise<boolean>
+}) {
+  if (level !== null) return <LevelSlider readout mini label={`Level of ${lamp}`} value={level} onCommit={onCommit} />
+  return (
+    <span class="lvlcell">
+      <BlindLevel label={lamp} onLevel={(next) => void onCommit(next)} />
+      <span class="lvlnum">—</span>
+    </span>
+  )
+}
+
 export function CctSlider({
   kelvin,
   onCommit,
@@ -434,120 +510,27 @@ export function CctSlider({
   )
 }
 
-export type RgbwafChannel = 'r' | 'g' | 'b' | 'w' | 'a' | 'f'
-
-export function RgbInputs({
-  values,
-  dirty,
-  compact,
-  channels = ['r', 'g', 'b'],
-  disabled,
-  onInput,
-}: {
-  values: Partial<Record<RgbwafChannel, string | number>>
-  dirty?: boolean
-  compact?: boolean
-  disabled?: boolean
-  channels?: readonly RgbwafChannel[]
-  onInput: (channel: RgbwafChannel, raw: string) => void
-}) {
-  const num = (v: string | number | undefined) =>
-    typeof v === 'number' ? v : Number(v ?? 0) || 0
-  return (
-    <>
-      <span
-        class="swatch"
-        style={`background:rgb(${num(values.r)},${num(values.g)},${num(values.b)})`}
-      />
-      {channels.map((c) => (
-        <input
-          key={c}
-          class={`rgb-in${compact ? ' sm' : ''}${dirty ? ' dirty' : ''}`}
-          value={values[c] ?? 0}
-          title={c.toUpperCase()}
-          disabled={disabled}
-          onInput={(e) => onInput(c, e.currentTarget.value)}
-        />
-      ))}
-    </>
-  )
-}
-
-export function SelChip({
-  on,
-  onClick,
-  disabled,
-  children,
-}: {
-  on: boolean
-  onClick: () => void
-  disabled?: boolean
-  children: string
-}) {
-  return (
-    <button type="button" class={on ? 'selchip on' : 'selchip'} disabled={disabled} onClick={onClick}>
-      {children}
-    </button>
-  )
-}
-
 export function FieldRow({
   label,
   hint,
+  title,
   stacked,
   children,
 }: {
   label: string
-  hint?: preact.ComponentChildren
+  hint?: ComponentChildren
+  title?: string
   stacked?: boolean
-  children: preact.ComponentChildren
+  children: ComponentChildren
 }) {
   return (
-    <div class={stacked ? 'fieldrow stacked' : 'fieldrow'}>
-      <div class="fl">
-        <label>{label}</label>
-        {hint ? <p class="hint">{hint}</p> : null}
+    <div class={stacked ? 'attr below bare' : 'attr controls'}>
+      <div class="k" title={title}>
+        {label}
+        {hint && <div class="rowhint">{hint}</div>}
       </div>
-      <div class="fc">{children}</div>
+      <div class="v">{children}</div>
     </div>
-  )
-}
-
-export function Switch({ on, onToggle, disabled }: { on: boolean; onToggle: () => void; disabled?: boolean }) {
-  return (
-    <span
-      class={`switch${on ? ' on' : ''}`}
-      role="switch"
-      aria-checked={on}
-      aria-disabled={disabled}
-      onClick={disabled ? undefined : onToggle}
-    >
-      <span class="knob" />
-    </span>
-  )
-}
-
-export function TriSwitch({
-  on,
-  set,
-  disabled,
-}: {
-  on: boolean | null
-  set: (enabled: boolean) => void
-  disabled?: boolean
-}) {
-  if (on !== null) return <Switch on={on} onToggle={() => set(!on)} disabled={disabled} />
-  return (
-    <span
-      class="switch unknown"
-      role="group"
-      aria-label="State never read: disable or enable"
-      title="Nothing proved this state: the left half disables, the right half enables"
-    >
-      <button class="half lo" aria-label="Disable" disabled={disabled} onClick={() => set(false)} />
-      <button class="half hi" aria-label="Enable" disabled={disabled} onClick={() => set(true)} />
-      <span class="knob" />
-    </span>
   )
 }
 

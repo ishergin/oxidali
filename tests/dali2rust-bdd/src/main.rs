@@ -74,7 +74,7 @@ pub struct DaliWorld {
     mqtt_mock: Arc<dali2rust_mqtt_runtime::MockMqttClient>,
     display_panel: Arc<Mutex<RecordingPanel>>,
     persistence_slices: Option<Arc<UnreadableSlices>>,
-    network_link: Option<([u8; 6], Option<[u8; 4]>, String)>,
+    pub(crate) network_link: Option<Arc<MockNetworkLink>>,
     cpu_load: Option<Arc<steps::stats_steps::MeteredProcessor>>,
     runtime_config: DaliRuntimeConfig,
     poller_config: PollerConfig,
@@ -242,7 +242,7 @@ impl DaliWorld {
     }
 
     pub fn run_on_network_link(&mut self, mac: [u8; 6], ipv4: Option<[u8; 4]>, hostname: String) {
-        self.network_link = Some((mac, ipv4, hostname));
+        self.network_link = Some(Arc::new(MockNetworkLink::new(mac, ipv4, &hostname)));
         self.restart_server();
     }
 
@@ -254,9 +254,7 @@ impl DaliWorld {
     fn test_ports(&mut self) -> HttpTestPorts {
         let (mqtt_mock, mqtt_bundle) = dali2rust_mqtt_runtime::MockMqttClient::bundle();
         self.mqtt_mock = mqtt_mock;
-        let network_link = self.network_link.as_ref().map(|(mac, ipv4, hostname)| {
-            Arc::new(MockNetworkLink::new(*mac, *ipv4, hostname)) as Arc<dyn NetworkLink>
-        });
+        let network_link = self.network_link.clone().map(|link| link as Arc<dyn NetworkLink>);
         self.display_panel = Arc::new(Mutex::new(RecordingPanel::default()));
         let display_panel: Arc<Mutex<dyn DisplayPanel>> = self.display_panel.clone();
         HttpTestPorts {

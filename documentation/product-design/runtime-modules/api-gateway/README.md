@@ -56,7 +56,7 @@ HTTP-слой контроллера для web UI, внешних клиент�
 - Recall сцены — только нативный `DaliRecallSceneCommand` со строгим разбором тела
   ([`scenes`](../../rest-api/resources/scenes.md) §`POST …/recall`).
 - Заголовок роли ставит роутер в одном месте, отказ записи на стэндбае приходит из
-  гейта `DaliWorker` ([`redundancy`](../../rest-api/resources/redundancy.md)).
+  гейта `DaliWorker`, а записи настроек пары (`PAIR_CONFIG_ROUTES`) — из самого роутера ([`redundancy`](../../rest-api/resources/redundancy.md)).
 
 ## Тесты
 

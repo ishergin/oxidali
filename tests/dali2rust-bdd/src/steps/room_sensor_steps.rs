@@ -127,7 +127,7 @@ async fn i_leave_fields_out(world: &mut DaliWorld, room: u8, fields: String, lef
     save(world, changed(told, &fields));
 }
 
-// ROOM-170 ROOM-160 ROOM-161 ROOM-162 ROOM-163 ROOM-164 ROOM-165 ROOM-166 ROOM-171 ROOM-172 ROOM-173 ROOM-174 ROOM-175 ROOM-176 ROOM-177 ROOM-178 ROOM-179 ROOM-180 ROOM-181 ROOM-182 ROOM-183 ROOM-184 ROOM-185 ROOM-186 ROOM-187 ROOM-188 ROOM-198 ROOM-200 ROOM-201 ROOM-202 ROOM-203 ROOM-204 ROOM-205 ROOM-206 ROOM-207 ROOM-208 ROOM-210 ROOM-211 ROOM-212 ROOM-220 ROOM-221 ROOM-222 ROOM-223 ROOM-224 ROOM-225 ROOM-226 ROOM-227 ROOM-228 ROOM-229 ROOM-230 ROOM-231 ROOM-232 ROOM-233 ROOM-234 ROOM-235 ROOM-236 ROOM-237 ROOM-238 ROOM-239 ROOM-240 ROOM-248 ROOM-249 MASTER-035 ROOM-250 ROOM-251 ROOM-252 ROOM-253 ROOM-254 ROOM-255 ROOM-256 ROOM-257 ROOM-258 ROOM-259 ROOM-260 ROOM-261 ROOM-262 ROOM-265 ROOM-266 ROOM-267 ROOM-268 ROOM-269 ROOM-270 ROOM-271 ROOM-272 ROOM-273 ROOM-274 ROOM-275 ROOM-276 ROOM-277 ROOM-278 ROOM-279
+// ROOM-170 ROOM-160 ROOM-161 ROOM-162 ROOM-163 ROOM-164 ROOM-165 ROOM-166 ROOM-171 ROOM-172 ROOM-173 ROOM-174 ROOM-175 ROOM-176 ROOM-177 ROOM-178 ROOM-179 ROOM-180 ROOM-181 ROOM-182 ROOM-183 ROOM-184 ROOM-185 ROOM-186 ROOM-187 ROOM-188 ROOM-198 ROOM-200 ROOM-201 ROOM-202 ROOM-203 ROOM-204 ROOM-205 ROOM-206 ROOM-207 ROOM-208 ROOM-210 ROOM-211 ROOM-212 ROOM-220 ROOM-221 ROOM-222 ROOM-223 ROOM-224 ROOM-225 ROOM-226 ROOM-227 ROOM-228 ROOM-229 ROOM-230 ROOM-231 ROOM-232 ROOM-233 ROOM-234 ROOM-235 ROOM-236 ROOM-237 ROOM-238 ROOM-239 ROOM-240 ROOM-248 ROOM-249 MASTER-035 ROOM-250 ROOM-251 ROOM-252 ROOM-253 ROOM-254 ROOM-255 ROOM-256 ROOM-257 ROOM-258 ROOM-259 ROOM-260 ROOM-261 ROOM-262 ROOM-265 ROOM-266 ROOM-267 ROOM-268 ROOM-269 ROOM-270 ROOM-271 ROOM-272 ROOM-273 ROOM-274 ROOM-275 ROOM-276 ROOM-277 ROOM-278 ROOM-279 ROOM-213
 #[given(regex = r"^motion sensors (\d+) and (\d+) are on the line$")]
 async fn motion_sensors_are_on_the_line(world: &mut DaliWorld, one: u8, other: u8) {
     for short in [one, other] {
@@ -141,7 +141,7 @@ async fn the_input_devices_are_found(world: &mut DaliWorld) {
     succeeds(world, "POST", "/api/v1/adapters/0/input-devices/scan", &json!({}));
 }
 
-// ROOM-170 ROOM-171 ROOM-172 ROOM-173 ROOM-174 ROOM-175 ROOM-176 ROOM-177 ROOM-178 ROOM-179 ROOM-180 ROOM-181 ROOM-182 ROOM-183 ROOM-184 ROOM-185 ROOM-186 ROOM-187 ROOM-188 ROOM-198 ROOM-200 ROOM-201 ROOM-202 ROOM-203 ROOM-204 ROOM-205 ROOM-206 ROOM-207 ROOM-208 ROOM-210 ROOM-211 ROOM-212 ROOM-227 ROOM-228 ROOM-229 ROOM-234 ROOM-238 ROOM-248 ROOM-249 MASTER-035 ROOM-254 ROOM-272
+// ROOM-170 ROOM-171 ROOM-172 ROOM-173 ROOM-174 ROOM-175 ROOM-176 ROOM-177 ROOM-178 ROOM-179 ROOM-180 ROOM-181 ROOM-182 ROOM-183 ROOM-184 ROOM-185 ROOM-186 ROOM-187 ROOM-188 ROOM-198 ROOM-200 ROOM-201 ROOM-202 ROOM-203 ROOM-204 ROOM-205 ROOM-206 ROOM-207 ROOM-208 ROOM-210 ROOM-211 ROOM-212 ROOM-227 ROOM-228 ROOM-229 ROOM-234 ROOM-238 ROOM-248 ROOM-249 MASTER-035 ROOM-254 ROOM-272 ROOM-213
 #[given(regex = r"^room (\d+) listens to motion sensors? (\d+)(?: and (\d+))?$")]
 async fn a_room_listens(world: &mut DaliWorld, room: u8, one: u8, other: String) {
     let sensors: Vec<Value> = std::iter::once(one).chain(other.parse().ok()).map(of_the_line).collect();
@@ -158,7 +158,7 @@ fn does(room: &mut Value, columns: &Value) {
     room["by_sensor"] = holds.chain(columns).collect::<Map<String, Value>>().into();
 }
 
-// ROOM-174 ROOM-175 ROOM-182 ROOM-200 ROOM-201 ROOM-202 ROOM-203 ROOM-204 ROOM-205 ROOM-206 ROOM-207 ROOM-208 ROOM-209 ROOM-272
+// ROOM-174 ROOM-175 ROOM-182 ROOM-200 ROOM-201 ROOM-202 ROOM-203 ROOM-204 ROOM-205 ROOM-206 ROOM-207 ROOM-208 ROOM-209 ROOM-272 ROOM-213
 #[given(regex = r"^room (\d+) does by its sensors (\{.*\})$")]
 async fn a_room_does(world: &mut DaliWorld, room: u8, columns: String) {
     let mut told = read(world, &path(room));
@@ -167,7 +167,7 @@ async fn a_room_does(world: &mut DaliWorld, room: u8, columns: String) {
     assert_eq!(world.last_response().expect("a response").status, 200, "{}", last_json(world));
 }
 
-// ROOM-170 ROOM-171 ROOM-172 ROOM-173 ROOM-174 ROOM-175 ROOM-176 ROOM-177 ROOM-178 ROOM-179 ROOM-180 ROOM-181 ROOM-182 ROOM-185 ROOM-186 ROOM-187 ROOM-188 ROOM-198 ROOM-200 ROOM-201 ROOM-202 ROOM-203 ROOM-204 ROOM-205 ROOM-206 ROOM-207 ROOM-208 ROOM-210 ROOM-211 ROOM-212 ROOM-227 ROOM-228 ROOM-229 ROOM-234 ROOM-238 ROOM-248 ROOM-249 MASTER-035 ROOM-254 ROOM-272
+// ROOM-170 ROOM-171 ROOM-172 ROOM-173 ROOM-174 ROOM-175 ROOM-176 ROOM-177 ROOM-178 ROOM-179 ROOM-180 ROOM-181 ROOM-182 ROOM-185 ROOM-186 ROOM-187 ROOM-188 ROOM-198 ROOM-200 ROOM-201 ROOM-202 ROOM-203 ROOM-204 ROOM-205 ROOM-206 ROOM-207 ROOM-208 ROOM-210 ROOM-211 ROOM-212 ROOM-227 ROOM-228 ROOM-229 ROOM-234 ROOM-238 ROOM-248 ROOM-249 MASTER-035 ROOM-254 ROOM-272 ROOM-213
 #[given(regex = r"^sensor (\d+) has seen (somebody|nobody)$")]
 #[when(regex = r"^sensor (\d+) sees (somebody|nobody)$")]
 async fn a_sensor_sees(world: &mut DaliWorld, short: u8, whom: String) {
@@ -207,7 +207,7 @@ async fn the_lamps_are_dark(world: &mut DaliWorld, lamps: String) {
     assert!(try_wait_until(are_dark, HEARD_WITHIN), "lamps {lamps} burn");
 }
 
-// ROOM-190 ROOM-191 ROOM-192 ROOM-193 ROOM-194 ROOM-195 ROOM-196 ROOM-198 ROOM-189 ROOM-199 ROOM-209
+// ROOM-190 ROOM-191 ROOM-192 ROOM-193 ROOM-194 ROOM-195 ROOM-196 ROOM-198 ROOM-189 ROOM-199 ROOM-209 ROOM-219
 #[given(regex = r#"^room (\d+) listens to the topic "([^"]+)"(?: by the key "([^"]+)")? for (\S+)(?: and (\S+))?$"#)]
 async fn a_room_listens_to_a_topic(world: &mut DaliWorld, room: u8, topic: String, key: String, somebody: String, nobody: String) {
     let or_null = |text: String| Some(text).filter(|text| !text.is_empty());
@@ -219,7 +219,7 @@ async fn a_room_listens_to_a_topic(world: &mut DaliWorld, room: u8, topic: Strin
     assert_eq!(world.last_response().expect("a response").status, 200, "{}", last_json(world));
 }
 
-// ROOM-190 ROOM-191 ROOM-193 ROOM-194 ROOM-195 ROOM-196 ROOM-198 ROOM-189 ROOM-209
+// ROOM-190 ROOM-191 ROOM-193 ROOM-194 ROOM-195 ROOM-196 ROOM-198 ROOM-189 ROOM-209 ROOM-219
 #[when(regex = r#"^the topic "([^"]+)" says (\S+)$"#)]
 async fn a_topic_says(world: &mut DaliWorld, topic: String, message: String) {
     says(world, &topic, &message);
@@ -231,7 +231,7 @@ async fn the_broker_keeps(world: &mut DaliWorld, message: String, topic: String)
     world.mqtt_mock().broker_keeps(&topic, message.as_bytes());
 }
 
-// ROOM-190 ROOM-191 ROOM-192 ROOM-193 ROOM-194 ROOM-198 ROOM-189
+// ROOM-190 ROOM-191 ROOM-192 ROOM-193 ROOM-194 ROOM-198 ROOM-189 ROOM-219
 #[then(regex = r#"^the sensors of room (\d+) should soon have told "([^"]+)"$"#)]
 async fn the_sensors_soon_tell(world: &mut DaliWorld, room: u8, words: String) {
     let port = world.server_port();

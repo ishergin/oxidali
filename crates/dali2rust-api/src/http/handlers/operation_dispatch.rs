@@ -7,6 +7,11 @@ use dali2rust_views::http::types::HttpResponse;
 
 pub use dali2rust_contracts::msg::{OPERATION_FINISHED_RETENTION_MS, OPERATION_TTL_MS};
 
+const SERIES_BUDGET_MS: u32 = {
+    let [first, drained] = dali2rust_bus::HANDLER_PUBLISH_BACKOFF_MS;
+    (first + drained) as u32
+};
+
 fn publish_worker_failed_ingress(
     publisher: &BusPublisher,
     bus_id: BusId,
@@ -87,15 +92,17 @@ pub fn publish_begin_then_operation_series(
     {
         return Err(json_err(503, "commands_ingress_overload"));
     }
+    let mut budget_ms = SERIES_BUDGET_MS;
     for frame in frames {
         let outcome = dali2rust_bus::publish_required(
             publisher,
             BusChannel::Commands,
             frame,
             &dali2rust_bus::HANDLER_PUBLISH_BACKOFF_MS,
-            dali2rust_bus::REQUIRED_PUBLISH_UNCAPPED,
+            budget_ms,
             "operation-series",
         );
+        budget_ms = budget_ms.saturating_sub(outcome.slept_ms);
         if !outcome.queued {
             publish_worker_failed_ingress(publisher, bus_id, workflow, "chunk_ingress_overload");
             return Err(json_err(503, "commands_ingress_overload"));

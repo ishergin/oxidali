@@ -126,10 +126,11 @@ function RoleChip() {
   if (controllerRole.value !== 'standby') return null
   return (
     <a
-      class="rolechip"
+      class="chip warn"
       href="#/settings/redundancy"
       title="This controller is not driving the bus. Reads work; anything that touches the wire is refused."
     >
+      <span class="dot" />
       standby
     </a>
   )

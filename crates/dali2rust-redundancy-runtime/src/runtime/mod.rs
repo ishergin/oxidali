@@ -5,6 +5,7 @@ pub mod hand_set;
 pub mod pair_edits;
 pub mod peer_night;
 pub mod peer_wake;
+pub mod questions;
 pub mod replication;
 pub mod supervisor;
 pub mod telling;

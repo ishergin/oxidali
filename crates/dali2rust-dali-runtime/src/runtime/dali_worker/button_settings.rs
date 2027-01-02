@@ -18,7 +18,7 @@ use super::dev103::{
     configured_event_base, confirm_request, publish_device_configured, publish_verdict, put_the_probe, set_application_controller_and_tell,
 };
 use super::event_setup::{open_key_events, set_up_events, EVENTS_NOT_SET_UP};
-use crate::runtime::executor::dev103_button::{read_serial, recognise_buttons};
+use crate::runtime::executor::dev103_button::{answers_as, recognise_buttons};
 use crate::runtime::executor::dev103_button_status::read_device_status;
 use crate::runtime::executor::dev103_feedback::probe_feedback;
 use crate::runtime::executor::dev103_button_settings::{
@@ -214,8 +214,9 @@ impl ButtonJob<'_> {
     }
 
     fn identify_again(&self, controller: &mut impl DaliApplicationController) -> Result<(), SemanticDaliError> {
-        let WorkerEnv { publisher, adapter_id, counters, .. } = *self.env;
-        recognise_buttons(controller, &[self.short_address], &mut |short_address, verdict| {
+        let WorkerEnv { publisher, adapter_id, counters, read_port, .. } = *self.env;
+        let known = |short_address| read_port.known_button(self.registry_adapter_id, short_address);
+        recognise_buttons(controller, &[self.short_address], &known, &mut |short_address, verdict| {
             let device = (self.registry_adapter_id, short_address);
             publish_verdict(publisher, (adapter_id, self.correlation_id), device, verdict, counters);
         })
@@ -256,14 +257,14 @@ impl ButtonJob<'_> {
     }
 
     fn recentre(&self, controller: &mut impl DaliApplicationController) -> Result<(), SemanticDaliError> {
-        let known = self.env.read_port.button_serial(self.registry_adapter_id, self.short_address);
-        self.prove_the_serial(controller, known.ok_or(SemanticDaliError::Conflict(NOT_A_BUTTON))?)?;
+        let known = self.env.read_port.known_button(self.registry_adapter_id, self.short_address);
+        self.prove_the_serial(controller, known.ok_or(SemanticDaliError::Conflict(NOT_A_BUTTON))?.serial)?;
         recentre_knob(controller, self.short_address)
     }
 
     pub(super) fn prove_the_button(&self, controller: &mut impl DaliApplicationController) -> Result<(), SemanticDaliError> {
-        let known = self.env.read_port.button_serial(self.registry_adapter_id, self.short_address);
-        known.map_or(Ok(()), |serial| self.prove_the_serial(controller, serial))
+        let known = self.env.read_port.known_button(self.registry_adapter_id, self.short_address);
+        known.map_or(Ok(()), |known| self.prove_the_serial(controller, known.serial))
     }
 
     pub(super) fn prove_the_serial(
@@ -271,7 +272,7 @@ impl ButtonJob<'_> {
         controller: &mut impl DaliApplicationController,
         serial: ButtonSerial,
     ) -> Result<(), SemanticDaliError> {
-        if read_serial(controller, self.short_address)? == Some(serial) {
+        if answers_as(controller, self.short_address, serial)? {
             return Ok(());
         }
         self.identify_again(controller)?;

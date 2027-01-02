@@ -140,13 +140,13 @@ record in a DT8 colour mode, and a record without colour keeps its mode.
   on the raw `storage` partition, two banks per slot, each bank with a sequence number
   and a CRC32 and its header written last: a torn write leaves the previous bank
   current. The superseded bank is erased after a successful commit, not before the next
-  one. There is no filesystem on the device; on the host the same slices are files,
-  written to a temporary file and renamed into place.
+  one. There is no filesystem on the device; on the host the same slices are files.
+- A read takes no lock. One that a commit overtook reads again, and after a few attempts
+  answers `Deferred`, never `Missing`, which a reader takes for an empty table.
 - The store's logic is host-compiled behind the `RawFlash` trait
   (`dali2rust-bsp::slice_store_core`); only the `esp_partition_*` binding is ESP-only.
-  Its test fake has NOR semantics — a program only clears bits, only an erase sets them
-  — which the file store cannot express. It does not replace a real power cut on the
-  bench.
+  Its test fake has NOR semantics, which the file store cannot express; it does not
+  replace a real power cut on the bench.
 - A slice's slot is fixed arithmetic over its key, with no directory, and an installed
   slot never moves: a new slice gets a region after the last one, because an inserted
   slot re-addresses every slice behind it. The device-bank authority below depends on
@@ -158,8 +158,7 @@ record in a DT8 colour mode, and a record without colour keeps its mode.
   an address cut to three bytes is still the same address; `storage` goes on above the
   line, and nothing is kept there. The region opens only if it lies after the slices and
   inside the partition, which a test checks against `partitions-p4.csv` and the start
-  against the partition found. The slices end at `0xF16000` and may grow up to the
-  region, at `0xFE0000`: 808 KiB. Its header is written after the data, so a
+  against the partition found. The package's header is written after the data, so a
   torn upload leaves no package, and it is not part of a configuration export.
 - Physical devices are stored in banks of four short addresses, and a bank that loads is
   authoritative for its addresses even when it is empty. The registry never writes the
@@ -510,11 +509,11 @@ record in a DT8 colour mode, and a record without colour keeps its mode.
   through the same helpers: the records the slice holds afterwards and the ones memory
   held before, so a dropped one is announced too. The slices an import wrote count, and so
   do the waiting slices the reload settled. A reload that fails announces no record.
-- The announcements are paced, because a whole-configuration import names more records
-  than the events ingress or a parked subscriber's inbox holds. The registry worker queues
-  them, one entry per record however often it is queued, settings and schedules first, and
-  drains them after its turns, the idle one included, at most `ANNOUNCEMENT_PACING` per
-  receive window however many turns fall in it, sized so that a subscriber parked for a
+- The announcements are paced, because an import, a foreign write or a scan's eviction can
+  name more records than the events ingress or a parked subscriber's inbox holds. The
+  registry worker queues them, one entry per record however often it is queued, settings
+  and schedules first, and drains them after its turns, the idle one included, at most
+  `ANNOUNCEMENT_PACING` per receive window, sized so that a subscriber parked for a
   heartbeat still has room for them. One the ingress refuses stays queued for the next
   window. Each announcement reads its record when it goes out;
   `RegistrySliceReloadedEvent` is not queued.

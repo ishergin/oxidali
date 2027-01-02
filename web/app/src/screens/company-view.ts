@@ -1,10 +1,6 @@
 import type { ComesOnWith, KeyTarget, LightSource, LinkTime, Room, RoomLink, RoomRow, RoomRowRead, RoomTarget } from '../api/types.js'
+import type { OptionGroup } from '../components/options.js'
 import { type KeyNames, roomCalled, targetName } from './key-view.js'
-
-interface Choices<T> {
-  label: string
-  options: { value: T; label: string }[]
-}
 
 export const ON_ITS_OWN: ComesOnWith = { own: true, others: [] }
 
@@ -74,11 +70,11 @@ export function ledFrom(id: number, rooms: readonly Room[]): LedHere[] {
   )
 }
 
-export function whatCanLead(room: Room, row: RoomRow, rooms: readonly Room[], lights: readonly Choices<RoomTarget>[]): Choices<LightSource>[] {
+export function whatCanLead(room: Room, row: RoomRow, rooms: readonly Room[], lights: readonly OptionGroup<RoomTarget>[]): OptionGroup<LightSource>[] {
   const led = rooms.flatMap(({ rows }) => rows.filter((one) => one.comes_on_with.others.length > 0))
   const out = new Set([...led.map(({ target }) => target), row.target, ...row.comes_on_with.others.map(({ source }) => source)].map(sourceKey))
   const others = rooms.filter(({ id }) => id !== room.id).map(({ id, name }) => ({ value: { scope: 'room' as const, id }, label: name }))
-  const groups: Choices<LightSource>[] = [{ label: 'Rooms', options: others }, ...lights]
+  const groups: OptionGroup<LightSource>[] = [{ label: 'Rooms', options: others }, ...lights]
   return groups.map(({ label, options }) => ({ label, options: options.filter(({ value }) => !out.has(sourceKey(value))) })).filter(({ options }) => options.length > 0)
 }
 

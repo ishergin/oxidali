@@ -107,6 +107,10 @@ Home Assistant, пара контроллеров и порядок — [`cases-
 | 2.57 | сбой | Удержанием остановили гашение спальни её клавишей, а погасили её потом с экрана | Ночь в спальне не начинается | R20-D | `dali2rust-rooms-runtime::a_hold_that_stops_the_putting_out_takes_the_night_from_its_key` |
 | 2.58 | сбой | Клавишу отпустили, пока линию вёл другой контроллер | Удержание кончилось; следующее действует как обычно | R20-D | `dali2rust-rooms-runtime::a_key_let_go_while_the_wire_was_not_ours_is_held_anew` |
 | 2.59 | сбой | Спальню погасила её клавиша ночи, следом в темноте держат «тусклее» | Ни одного кадра, ночь начинается как обычно | R20-D | `dali2rust-rooms-runtime::a_hold_that_dims_a_dark_bedroom_leaves_the_night_to_its_key` |
+| 2.60 | сбой | Ночью нажали дважды, а комната ещё загорается ночным светом | Загорается обычный свет: новый столбец сменяет начатый | R20-C | NIGHT-091, `dali2rust-rooms-runtime::a_light_asked_for_while_another_column_comes_on_takes_its_place` |
+| 2.61 | сбой | Комнату зажигает датчик или мастер-выключатель, и нажали «только зажигает» | Начатое идёт дальше и без пауз; свет, который возвращали как был, переходит к столбцу | R20-G | `dali2rust-rooms-runtime::a_key_that_only_lights_lets_the_light_of_the_sensor_go_on`, `dali2rust-rooms-runtime::a_key_that_only_lights_lets_the_room_lit_by_a_master_go_on`, `dali2rust-rooms-runtime::a_key_that_only_lights_brings_a_room_coming_back_as_it_was_to_its_table` |
+| 2.62 | сбой | Лампу погасили или зажгли с её страницы, из Home Assistant, правилом или чужим мастером, пока она ждёт своей очереди | Она остаётся такой, остальные идут дальше; «только зажигает» после этого начинает с начала | R20-B | ROOM-214, `dali2rust-rooms-runtime::a_lamp_somebody_turned_before_its_turn_came_is_left_to_them`, `dali2rust-rooms-runtime::a_lamp_somebody_lit_while_its_room_was_going_out_stays_lit`, `dali2rust-rooms-runtime::a_key_that_only_lights_begins_anew_once_a_lamp_was_taken_from_it` |
+| 2.63 | сбой | То же с одной лампой группы, которая стоит строкой целиком, и с лампой, которая загорается вместе с другой | Остальные лампы загораются по одной | R20-B | `dali2rust-rooms-runtime::a_lamp_turned_by_hand_leaves_the_rest_of_its_group_to_the_room`, `dali2rust-rooms-runtime::a_lamp_turned_by_hand_before_it_came_on_with_another_is_left_to_the_hand` |
 
 ## 3. Ночь в доме
 
@@ -145,11 +149,12 @@ Home Assistant, пара контроллеров и порядок — [`cases-
 | 3.31 | сбой | Часы ночи поменяли посреди вечера | Снятая ночь не возвращается, идущая кончается по новым часам | R20-C | NIGHT-028 |
 | 3.32 | сбой | Часы контроллера перевели назад, раньше «не раньше» | Ночь, которая пришла сама, снимается и приходит в своё время | R20-C | NIGHT-029, `dali2rust-domain::a_clock_set_back_before_the_evening_brings_the_night_in_its_time` |
 | 3.33 | сбой | «Спокойной ночи» всего дома нажали там, где комнат нет | Гаснут все лампы, ночи нет | R20-C | NIGHT-042 |
-| 3.34 | сбой | Первую комнату завели в 01:30 | Обычный свет | R20-C | NIGHT-043 |
+| 3.34 | сбой | Первую комнату завели в 01:30 | Обычный свет до следующего вечера, если её свет не гасили | R20-C | NIGHT-043, `dali2rust-rooms-runtime::a_first_room_made_after_the_latest_hour_waits_for_the_next_evening` |
 | 3.35 | сбой | Лампу зажгли и погасили быстрее, чем контроллер посмотрел на дом | Отсчёт темноты начинается | R20-C | `dali2rust-rooms-runtime::a_lamp_lit_and_put_out_between_two_looks_starts_the_count` |
 | 3.36 | сбой | Горевшую лампу убрали из комнаты или назвали ночником | Отсчёт темноты не начинается | R20-C | `dali2rust-rooms-runtime::a_lamp_that_became_a_nightlight_starts_no_count` |
 | 3.37 | сбой | Лампа молчала, а перед ночью ответила, что горит | Ночь отложена на этот вечер, на следующий её спрашивают снова | R20-C | NIGHT-018, `dali2rust-rooms-runtime::a_silent_lamp_that_answers_puts_the_night_off_until_the_next_evening` |
 | 3.38 | обычный | До крайнего часа ещё далеко, или его отодвинула клавиша | Ответ говорит, во сколько он принесёт ночь | R20-C | NIGHT-089 |
+| 3.39 | сбой | После перезагрузки ночью мастера «ночь в комнатах списка» нажали раньше, чем контроллер узнал время | Время пришло — в доме ночь, как после перезагрузки без мастера | R20-C | `dali2rust-domain::a_master_pressed_before_the_clock_is_set_leaves_the_night_of_a_restart` |
 
 ## 4. Ночь в одной комнате
 

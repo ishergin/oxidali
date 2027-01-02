@@ -55,7 +55,6 @@
 }
 body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font); font-size:14px; line-height:1.45; -webkit-font-smoothing:antialiased; }
 .page { max-width: 1240px; margin: 0 auto; padding: 20px 24px 80px; }
-.crumbs { font-size: 12px; color: var(--text-faint); margin-bottom: 10px; }
 
 .head { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; flex-wrap: wrap; }
 .head h1 { font-size: 20px; font-weight: 650; margin: 0; letter-spacing: -0.01em; }
@@ -64,8 +63,7 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 .btn { padding: 6px 12px; border-radius: var(--radius-sm); border: 1px solid var(--border-strong);
   background: var(--raised); color: var(--text); font-size: 12px; font-weight: 500; cursor: pointer; font-family: var(--font); }
 .btn:hover { background: var(--overlay); }
-.search { padding: 6px 10px; background: var(--raised); border: 1px solid var(--border-strong);
-  border-radius: var(--radius-sm); color: var(--text); font-size: 12px; width: 200px; font-family: var(--font); }
+.search { box-sizing: border-box; width: 250px; max-width: 100%; padding: 6px 10px; background: var(--raised); border: 1px solid var(--border-strong); border-radius: var(--radius-sm); color: var(--text); font: 12px var(--font); }
 .search::placeholder { color: var(--text-faint); }
 
 .chip { display: inline-flex; align-items: center; gap: 6px; padding: 2px 9px; border-radius: 999px;
@@ -84,6 +82,7 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 .matrix-wrap thead th { position: sticky; top: 0; background: var(--raised); z-index: 2;
   padding: 8px 4px 6px; border-bottom: 1px solid var(--border); }
 .matrix-wrap thead th.gname { font-family: var(--mono); font-size: 10px; color: var(--text-muted); font-weight: 500; min-width: 42px; cursor: pointer; }
+.matrix-wrap thead .ghead { display: block; width: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; letter-spacing: inherit; text-transform: inherit; text-align: inherit; cursor: inherit; }
 .matrix-wrap thead th.gname .cnt { display: block; font-size: 9px; color: var(--text-faint); font-weight: 400;
   max-width: 64px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin: 0 auto; }
 .matrix-wrap thead th.gname.dirty { color: var(--dirty); }
@@ -124,20 +123,21 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 .cell.lock.on { color: var(--text-faint); border-color: var(--border); }
 .chref { color: var(--info); text-decoration: none; }
 .pop .pnote { font-size: 12px; color: var(--text-muted); line-height: 1.45; font-family: var(--font); white-space: normal; }
-.lockhint { font-size: 12px; color: var(--text-faint); margin: 10px 2px 0; max-width: 90ch; line-height: 1.5; }
+.hint { font-size: 12px; color: var(--text-faint); margin: 0 0 14px; }
+.hint b { color: var(--text-muted); font-weight: 550; }
 
 /* Apply bar */
-.applybar { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%);
-  display: flex; align-items: center; gap: 14px; background: var(--overlay);
-  border: 1px solid var(--border-strong); border-radius: 12px; padding: 10px 14px;
-  box-shadow: var(--shadow); z-index: 40; }
-.applybar .txt { font-size: 13px; }
-.applybar .txt b { color: var(--text); }
-.btn.apply { background: var(--accent); border-color: var(--accent); color: var(--accent-contrast); font-weight: 600; padding: 7px 18px; }
-.btn.discard { color: var(--text-muted); }
+.footer-bar { position: sticky; bottom: 0; display: flex; align-items: center; gap: 10px; padding: 11px 15px;
+  background: var(--overlay); border: 1px solid var(--border-strong); border-radius: var(--radius);
+  box-shadow: var(--shadow); z-index: 30; }
+.footer-bar .n { font-size: 12px; color: var(--text-muted); min-width: 0; }
+.footer-bar .n b { color: var(--text); }
+.footacts { display: flex; gap: 8px; margin-left: auto; }
 
 /* ── Rename popover (shown open on G1) ───────────────────────────────────
-   A click on a group header opens it. It says the three things a form has to
+   The head of a column is a button and opens it. Tab walks the name, the switch
+   and the device; the popover goes when the focus leaves it, unless a name is
+   half typed. It says the three things a form has to
    say: WHAT it edits (the heading, plus the arrow that anchors the panel to its
    column), WHAT the control does (a settings row with the same `Switch` the
    settings screens use), and HOW to leave (✓ / Enter, ✕ / Esc — blur does not
@@ -163,13 +163,14 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 .pop .prow { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .pop .prow .pl { font-size: 12px; color: var(--text-muted); }
 /* HA device: the same two-way choice as on Virtual lamps, in the info tint.
-   Buttons, not a select: the popover swallows mousedown so the name field's
-   blur cannot close it first, and a native select would not open. */
-.hadev { display: inline-flex; flex-wrap: wrap; gap: 4px; }
-.selchip { font-size: 11px; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--border);
-  background: var(--raised); color: var(--text-muted); cursor: pointer; font-family: var(--font); }
-.selchip.on { background: var(--info-soft); border-color: rgba(77,163,255,.4); color: var(--info); }
-.selchip:disabled { opacity: .45; cursor: default; }
+   Buttons, not a select: the popover swallows mousedown so a press
+   keeps the focus in the name field, and a native select would not open. */
+.selchip { font: 11px var(--font); padding: 3px 9px; border-radius: 999px; border: 1px solid var(--border);
+  background: var(--raised); color: var(--text-muted); cursor: pointer; }
+.selchip.on { background: var(--info-soft); border-color: color-mix(in srgb, var(--info) 40%, transparent); color: var(--info); }
+.selchip:disabled { cursor: default; }
+.selchip:disabled:not(.on) { opacity: .45; }
+.picks { display: inline-flex; flex-wrap: wrap; gap: 4px; }
 .name-edit-wrap { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; }
 .pop .name-edit-wrap { flex-direction: column; align-items: stretch; gap: 6px; }
 .name-edit { display: inline-flex; align-items: center; gap: 7px; padding: 4px 8px; border-radius: var(--radius-sm);
@@ -190,12 +191,13 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 .namebtn.ok { border-color: color-mix(in srgb, var(--ok) 55%, transparent); color: var(--ok); background: var(--ok-soft); }
 .namebtn.ok:hover { background: color-mix(in srgb, var(--ok) 22%, transparent); }
 .namebtn.no:hover { border-color: color-mix(in srgb, var(--err) 45%, transparent); color: var(--err); }
-.switch { position: relative; display: inline-block; width: 32px; height: 18px; border-radius: 999px;
+.switch { position: relative; display: inline-block; box-sizing: content-box; width: 32px; height: 18px; padding: 0; border-radius: 999px;
   background: var(--raised); border: 1px solid var(--border-strong); vertical-align: middle; cursor: pointer; flex-shrink: 0; }
 .switch .knob { position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%;
   background: var(--text-faint); transition: left .15s; }
-.switch.on { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 50%, transparent); }
-.switch.on .knob { left: 16px; background: var(--accent-strong); }
+.switch.on { background: var(--info-soft); border-color: color-mix(in srgb, var(--info) 50%, transparent); }
+.switch.on .knob { left: 16px; background: var(--info); }
+.switch:disabled { opacity: .5; cursor: default; }
 
 /* A demo of a state with no place in the screen above gets its own heading. */
 .state-label { display: flex; align-items: center; gap: 8px; margin: 36px 0 14px; }
@@ -212,15 +214,21 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
   overflow: hidden; text-overflow: ellipsis; }
 .toasts .op .close { background: none; border: none; color: var(--text-faint); cursor: pointer; font-size: 13px; padding: 0 2px; }
 .bar { height: 4px; border-radius: 2px; background: var(--raised); margin-top: 10px; overflow: hidden; }
-.bar .fill { height: 100%; width: 54%; background: var(--info); border-radius: 2px; }
+.bar .fill { height: 100%; background: var(--info); border-radius: 2px; }
 .bar.indet .fill { width: 30%; animation: slide 1.4s ease-in-out infinite; }
 @keyframes slide { 0% { transform: translateX(-100%); } 100% { transform: translateX(340%); } }
+.btn.ghost { border-color: var(--border); color: var(--text-muted); background: transparent; }
+.btn.primary { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 40%, transparent); color: var(--accent-strong); }
+.warnbar { margin: 0 0 14px; padding: 9px 12px; border-radius: var(--radius-sm);
+  background: var(--warn-soft); border: 1px solid color-mix(in srgb, var(--warn) 28%, transparent);
+  font-size: 12px; line-height: 1.5; color: var(--warn); max-width: 78ch; }
+.errbar { margin: 0 0 14px; padding: 9px 12px; border-radius: var(--radius-sm); background: var(--err-soft);
+  border: 1px solid color-mix(in srgb, var(--err) 45%, transparent); font-size: 12px; line-height: 1.5; color: var(--err); max-width: 78ch; }
+.hintbox a, .warnbar a, .errbar a, .fielderr a { color: inherit; text-decoration: underline; }
 </style>
 </head>
 <body>
 <div class="page">
-  <div class="crumbs">Adapter 0 / Groups</div>
-
   <div class="head">
     <h1>Groups</h1>
     <span class="sub">Adapter 0 · 64 virtual lamps × 16 groups</span>
@@ -232,7 +240,7 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
          on the bar a number its Discard can only partly clear. -->
     <span class="chip warn"><span class="dot"></span>12 rows dirty on gear</span>
     <span class="spacer"></span>
-    <input class="search" placeholder="Filter lamps…">
+    <input class="search" type="search" placeholder="Filter lamps…">
   </div>
 
   <div class="matrix-wrap">
@@ -240,8 +248,8 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
       <thead>
         <tr>
           <th class="lamp">Virtual lamp</th>
-          <th class="gname" title="Click to rename">G0<span class="cnt">Hall · 5</span></th>
-          <th class="gname dirty" title="Click to rename">G1<span class="cnt">Kitchen · 3</span>
+          <th class="gname" title="Click to rename"><button type="button" class="ghead">G0<span class="cnt">Hall · 5</span></button></th>
+          <th class="gname dirty" title="Click to rename"><button type="button" class="ghead">G1<span class="cnt">Kitchen · 3</span></button>
             <!-- Click a group header → rename popover. The HA opt-out lives
                  here (`ha_entity_enabled`, default on) with the HA device
                  choice (`ha_device`): both are group metadata, so they ride
@@ -258,29 +266,29 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
                 </span>
                 <span class="prow">
                   <span class="pl">Home Assistant</span>
-                  <span class="switch on" role="switch" aria-checked="true"><span class="knob"></span></span>
+                  <button class="switch on" role="switch" aria-checked="true" aria-label="Home Assistant"><span class="knob"></span></button>
                 </span>
                 <span class="prow">
                   <span class="pl">HA device</span>
-                  <span class="hadev"><button class="selchip on">Controller</button><button class="selchip">Cluster “hall”</button></span>
+                  <span class="picks"><button class="selchip on" aria-pressed="true">Controller</button><button class="selchip" aria-pressed="false">Cluster “hall”</button></span>
                 </span>
               </span>
             </span>
           </th>
-          <th class="gname" title="Click to rename">G2<span class="cnt">— · 0</span></th>
-          <th class="gname locked" title="Taken for CH2 · Corridor: click for the channel">G3<span class="cnt">CH2 · 2</span></th>
-          <th class="gname" title="Click to rename">G4<span class="cnt">— · 1</span></th>
-          <th class="gname locked" title="Linked to CH5 · Hall: click for the channel">G5<span class="cnt">CH5 · 0</span></th>
-          <th class="gname" title="Click to rename">G6<span class="cnt">— · 5</span></th>
-          <th class="gname" title="Click to rename">G7<span class="cnt">— · 0</span></th>
-          <th class="gname" title="Click to rename">G8<span class="cnt">— · 0</span></th>
-          <th class="gname" title="Click to rename">G9<span class="cnt">— · 0</span></th>
-          <th class="gname" title="Click to rename">G10<span class="cnt">— · 0</span></th>
-          <th class="gname" title="Click to rename">G11<span class="cnt">— · 0</span></th>
-          <th class="gname" title="Click to rename">G12<span class="cnt">— · 0</span></th>
-          <th class="gname" title="Click to rename">G13<span class="cnt">— · 0</span></th>
-          <th class="gname" title="Click to rename">G14<span class="cnt">— · 0</span></th>
-          <th class="gname" title="Click to rename">G15<span class="cnt">— · 0</span></th>
+          <th class="gname" title="Click to rename"><button type="button" class="ghead">G2<span class="cnt">— · 0</span></button></th>
+          <th class="gname locked" title="Taken for CH2 · Corridor: click for the channel"><button type="button" class="ghead">G3<span class="cnt">CH2 · 2</span></button></th>
+          <th class="gname" title="Click to rename"><button type="button" class="ghead">G4<span class="cnt">— · 1</span></button></th>
+          <th class="gname locked" title="Linked to CH5 · Hall: click for the channel"><button type="button" class="ghead">G5<span class="cnt">CH5 · 0</span></button></th>
+          <th class="gname" title="Click to rename"><button type="button" class="ghead">G6<span class="cnt">— · 5</span></button></th>
+          <th class="gname" title="Click to rename"><button type="button" class="ghead">G7<span class="cnt">— · 0</span></button></th>
+          <th class="gname" title="Click to rename"><button type="button" class="ghead">G8<span class="cnt">— · 0</span></button></th>
+          <th class="gname" title="Click to rename"><button type="button" class="ghead">G9<span class="cnt">— · 0</span></button></th>
+          <th class="gname" title="Click to rename"><button type="button" class="ghead">G10<span class="cnt">— · 0</span></button></th>
+          <th class="gname" title="Click to rename"><button type="button" class="ghead">G11<span class="cnt">— · 0</span></button></th>
+          <th class="gname" title="Click to rename"><button type="button" class="ghead">G12<span class="cnt">— · 0</span></button></th>
+          <th class="gname" title="Click to rename"><button type="button" class="ghead">G13<span class="cnt">— · 0</span></button></th>
+          <th class="gname" title="Click to rename"><button type="button" class="ghead">G14<span class="cnt">— · 0</span></button></th>
+          <th class="gname" title="Click to rename"><button type="button" class="ghead">G15<span class="cnt">— · 0</span></button></th>
         </tr>
       </thead>
       <tbody>
@@ -365,23 +373,19 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
     </table>
   </div>
 
-  <p class="lockhint">G3 was taken for cluster channel CH2 · Corridor and G5 is linked to CH5 · Hall. A group in a channel, taken or linked, is the channel's: its column is closed here — no tick changes and no rename — and a click on its header opens the channel and the Home Assistant switch, not a name field. Its lamps are changed in the channel's row on Control → Cluster. <a class="chref" href="#">Edit CH2's lamps</a> · <a class="chref" href="#">Edit CH5's lamps</a></p>
+  <p class="hint">G3 was taken for cluster channel CH2 · Corridor and G5 is linked to CH5 · Hall. A group in a channel, taken or linked, is the channel's: its column is closed here — no tick changes and no rename — and a click on its header opens the channel and the Home Assistant switch, not a name field. Its lamps are changed in the channel's row on Control → Cluster. <a class="chref" href="#">Edit CH2's lamps</a> · <a class="chref" href="#">Edit CH5's lamps</a></p>
 
   <!-- With unsaved edits the apply bar counts those edits alone, and Discard
        clears exactly what it counts. With none, it stays while a bound row
        differs from its gear, and offers only the apply (shown below). -->
-  <div class="applybar">
-    <span class="txt"><b>3 pending edits</b> — 2 add · 1 remove</span>
-    <button class="btn discard">Discard</button>
-    <button class="btn apply">Apply to bus</button>
-  </div>
+  <div class="footer-bar"><span class="n"><b>3 pending edits</b> — 2 add · 1 remove</span><span class="footacts"><button class="btn ghost">Discard</button><button class="btn primary">Apply</button></span></div>
 
   <div class="state-label"><span>The cluster's channel parts could not be read</span><span class="ln"></span></div>
-  <p class="lockhint">The cluster’s channel parts could not be read, so a column whose group is in a cluster channel is not marked here.</p>
+  <div class="warnbar">The cluster’s channel parts could not be read, so a column whose group is in a cluster channel is not marked here.</div>
 
   <div class="state-label"><span>A change refused because the group is in a channel</span><span class="ln"></span></div>
-  <p class="lockhint" style="color: var(--err)">Not saved: G5 is in cluster channel CH5, so its lamps and name are changed in the channel, not here. <a class="chref" href="#">Edit CH5's lamps</a></p>
-  <p class="lockhint">When the controller refuses a rename or a tick because the group joined a channel after this page read the parts (<b>409 cluster_group_linked</b>), the toast says so in words and links the channel the answer names; the column closes on the next read.</p>
+  <div class="errbar" role="alert">Not saved: G5 is in cluster channel CH5, so its lamps and name are changed in the channel, not here. <a class="chref" href="#">Edit CH5's lamps</a></div>
+  <p class="hint">When the controller refuses a rename or a tick because the group joined a channel after this page read the parts (<b>409 cluster_group_linked</b>), the toast says so in words and links the channel the answer names; the column closes on the next read.</p>
 
   <div class="state-label"><span>A closed column — its header opened, taken and linked</span><span class="ln"></span></div>
   <div class="matrix-wrap" style="max-height: none; padding-bottom: 200px;">
@@ -389,18 +393,18 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
       <thead>
         <tr>
           <th class="lamp">Virtual lamp</th>
-          <th class="gname locked" title="Taken for CH2 · Corridor: click for the channel">G3<span class="cnt">CH2 · 2</span>
+          <th class="gname locked" title="Taken for CH2 · Corridor: click for the channel"><button type="button" class="ghead">G3<span class="cnt">CH2 · 2</span></button>
             <span class="pop">
               <span class="ph">Group G3 · taken for CH2</span>
               <span class="pb">
                 <span class="pnote">Taken for cluster channel CH2 · Corridor: its lamps are edited in the channel, not here. <a class="chref" href="#">Edit CH2's lamps</a></span>
                 <span class="prow">
                   <span class="pl">Home Assistant</span>
-                  <span class="switch on" role="switch" aria-checked="true"><span class="knob"></span></span>
+                  <button class="switch on" role="switch" aria-checked="true" aria-label="Home Assistant"><span class="knob"></span></button>
                 </span>
                 <span class="prow">
                   <span class="pl">HA device</span>
-                  <span class="hadev"><button class="selchip">Controller</button><button class="selchip on">Cluster “hall”</button></span>
+                  <span class="picks"><button class="selchip" aria-pressed="false">Controller</button><button class="selchip on" aria-pressed="true">Cluster “hall”</button></span>
                 </span>
               </span>
             </span>
@@ -414,18 +418,18 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
       <thead>
         <tr>
           <th class="lamp">Virtual lamp</th>
-          <th class="gname locked" title="Linked to CH5 · Hall: click for the channel">G5<span class="cnt">CH5 · 0</span>
+          <th class="gname locked" title="Linked to CH5 · Hall: click for the channel"><button type="button" class="ghead">G5<span class="cnt">CH5 · 0</span></button>
             <span class="pop">
               <span class="ph">Group G5 · linked to CH5</span>
               <span class="pb">
                 <span class="pnote">Linked to cluster channel CH5 · Hall as it is: it keeps its name, and its lamps are edited in the channel, written into this group itself. <a class="chref" href="#">Edit CH5's lamps</a></span>
                 <span class="prow">
                   <span class="pl">Home Assistant</span>
-                  <span class="switch on" role="switch" aria-checked="true"><span class="knob"></span></span>
+                  <button class="switch on" role="switch" aria-checked="true" aria-label="Home Assistant"><span class="knob"></span></button>
                 </span>
                 <span class="prow">
                   <span class="pl">HA device</span>
-                  <span class="hadev"><button class="selchip">Controller</button><button class="selchip on">Cluster “hall”</button></span>
+                  <span class="picks"><button class="selchip" aria-pressed="false">Controller</button><button class="selchip on" aria-pressed="true">Cluster “hall”</button></span>
                 </span>
               </span>
             </span>
@@ -441,7 +445,7 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
       <thead>
         <tr>
           <th class="lamp">Virtual lamp</th>
-          <th class="gname" title="Click to rename">G0<span class="cnt">Hall · 5</span>
+          <th class="gname" title="Click to rename"><button type="button" class="ghead">G0<span class="cnt">Hall · 5</span></button>
             <span class="pop">
               <span class="ph">Group G0</span>
               <span class="pb">
@@ -454,11 +458,11 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
                 </span>
                 <span class="prow">
                   <span class="pl">Home Assistant</span>
-                  <span class="switch on" role="switch" aria-checked="true"><span class="knob"></span></span>
+                  <button class="switch on" role="switch" aria-checked="true" aria-label="Home Assistant"><span class="knob"></span></button>
                 </span>
                 <span class="prow">
                   <span class="pl">HA device</span>
-                  <span class="hadev" title="No cluster device: the cluster is off or unnamed on this node."><button class="selchip" disabled>Controller</button><button class="selchip on" disabled>Cluster</button></span>
+                  <span class="picks" title="No cluster device: the cluster is off or unnamed on this node."><button class="selchip" aria-pressed="false" disabled>Controller</button><button class="selchip on" aria-pressed="true" disabled>Cluster</button></span>
                 </span>
                 <span class="pnote">No cluster device: the cluster is off or unnamed on this node.</span>
               </span>
@@ -468,7 +472,7 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
       </thead>
     </table>
   </div>
-  <p class="lockhint">The <b>HA device</b> row says where Home Assistant shows the group: under this controller’s device or under the cluster’s, whose name the cluster chip carries. A click moves it at once; a new group starts with the node’s default from Settings › Home Assistant. The row is there while this node names a cluster device — the cluster on and named in Settings › Cluster — or while the group is still stored on the cluster: then both chips are disabled, the stored choice stays lit, and the note under them says why. A group on the controller with no cluster device has no HA device row.</p>
+  <p class="hint">The <b>HA device</b> row says where Home Assistant shows the group: under this controller’s device or under the cluster’s, whose name the cluster chip carries. A click moves it at once; a new group starts with the node’s default from Settings › Home Assistant. The row is there while this node names a cluster device — the cluster on and named in Settings › Cluster — or while the group is still stored on the cluster: then both chips are disabled, the stored choice stays lit, and the note under them says why. A group on the controller with no cluster device has no HA device row.</p>
 
   <div class="state-label"><span>Save and apply — one toast per operation</span><span class="ln"></span></div>
   <!--
@@ -511,14 +515,11 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
   <div class="state-label"><span>Rows differ from the gear, nothing edited</span><span class="ln"></span></div>
   <!--
     With no edits, the bar counts the bound rows whose gear differs from them
-    and offers only Apply to bus: there is nothing to discard, and the apply
+    and offers only Apply: there is nothing to discard, and the apply
     programs those rows again. It is how the two rows the failed apply above
     leaves dirty are retried. An unbound row never counts: it has no gear.
   -->
-  <div class="applybar" style="position: static; transform: none; display: inline-flex;">
-    <span class="txt"><b>2 rows</b> differ from the gear</span>
-    <button class="btn apply">Apply to bus</button>
-  </div>
+  <div class="footer-bar"><span class="n"><b>2 rows</b> differ from the gear</span><span class="footacts"><button class="btn primary">Apply</button></span></div>
 </div>
 </body>
 </html>

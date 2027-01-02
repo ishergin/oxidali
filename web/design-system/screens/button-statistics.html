@@ -67,11 +67,10 @@ button { cursor: pointer; }
 .spacer { flex: 1; }
 .badge { display: inline-flex; align-items: center; padding: 2px 7px; border-radius: var(--radius-sm); border: 1px solid var(--border); background: var(--raised); font-family: var(--mono); font-size: 11px; color: var(--text-muted); white-space: nowrap; }
 .badge.addr { color: var(--text); }
-.chip { display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 999px; font-size: 11px; border: 1px solid var(--border); color: var(--text-muted); white-space: nowrap; }
-.chip::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
-.chip.ok { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 40%, transparent); background: var(--ok-soft); }
-.chip.idle { color: var(--text-faint); }
-.chip.warn { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 40%, transparent); background: var(--warn-soft); }
+.chip { display: inline-flex; align-items: center; gap: 6px; padding: 2px 9px; border-radius: 999px;
+  font-size: 11px; font-weight: 500; border: 1px solid transparent; white-space: nowrap; }
+.chip .dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex-shrink: 0; }
+.chip.ok { color: var(--ok); background: var(--ok-soft); }
 .btn { display: inline-flex; align-items: center; padding: 6px 12px; border-radius: var(--radius-sm); border: 1px solid var(--border-strong); background: var(--raised); color: var(--text); font: 500 12px/1.45 var(--font); white-space: nowrap; text-decoration: none; }
 .btn { flex: none; }
 .btn:hover { background: var(--overlay); } .btn:disabled { opacity: .45; cursor: default; }
@@ -84,22 +83,29 @@ button { cursor: pointer; }
 .ptab:hover { color: var(--text); background: var(--raised); }
 .ptab[aria-current="page"] { color: var(--text); background: var(--surface); border-color: var(--border); }
 .ptabline { height: 1px; background: var(--border); margin-bottom: 14px; }
-.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
-.card > header { display: flex; align-items: center; gap: 8px; padding: 9px 14px; min-height: 44px; border-bottom: 1px solid var(--border); }
-.card h3 { margin: 0; outline: none; font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--text-faint); }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden;
+  margin-bottom: 14px; }
+.card > header { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px;
+  padding: 9px 14px; background: var(--raised); border-bottom: 1px solid var(--border); }
+.card > header :is(h2, h3) { margin: 0 auto 0 0; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--text-muted); font-weight: 600; }
 .stack { display: grid; gap: 14px; }
 .cols { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 14px; align-items: start; }
 @media (max-width: 900px) { .cols { grid-template-columns: minmax(0, 1fr); } }
 .attr { display: grid; grid-template-columns: minmax(84px, 1fr) minmax(0, auto); column-gap: 14px; align-items: center; padding: 9px 14px; border-bottom: 1px solid var(--border); min-height: 42px; }
 .attr:last-child { border-bottom: none; }
-.attr .k { color: var(--text-muted); font-size: 13px; } .rowhint { display: block; font-size: 11px; color: var(--text-muted); }
+.attr .k { color: var(--text-muted); font-size: 13px; } 
+.rowhint { display: block; font-size: 11px; font-weight: 400; color: var(--text-muted); }
+
 .attr .v { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; font-family: var(--mono); font-size: 13px; }
-.picks { display: inline-flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; }
-.selchip { font: 11px var(--font); padding: 3px 9px; border-radius: 999px; border: 1px solid var(--border); background: var(--raised); color: var(--text-muted); }
-.selchip:disabled { cursor: default; } .selchip:disabled:not(.on) { opacity: .45; }
+.selchip { font: 11px var(--font); padding: 3px 9px; border-radius: 999px; border: 1px solid var(--border);
+  background: var(--raised); color: var(--text-muted); cursor: pointer; }
 .selchip.on { background: var(--info-soft); border-color: color-mix(in srgb, var(--info) 40%, transparent); color: var(--info); }
-.switch { width: 30px; height: 17px; border-radius: 999px; border: 0; padding: 0; background: var(--border-strong); position: relative; flex: none; } .switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 13px; height: 13px; border-radius: 50%; background: var(--surface); }
-.switch[aria-checked="true"] { background: var(--accent); } .switch[aria-checked="true"]::after { left: 15px; background: var(--accent-contrast); }
+.selchip:disabled { cursor: default; }
+.selchip:disabled:not(.on) { opacity: .45; }
+.picks { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+
+
+
 .hintbox { margin: 10px 14px; padding: 8px 10px; border-radius: var(--radius-sm); background: var(--warn-soft); border: 1px solid color-mix(in srgb, var(--warn) 28%, transparent); font-size: 11px; color: var(--warn); }
 .foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--border); font-size: 11.5px; color: var(--text-muted); } .attr + .foot{ border-top: 0; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
@@ -108,6 +114,8 @@ button { cursor: pointer; }
 .foot + .attr { border-top: 1px solid var(--border-soft); }
 .footacts { display: flex; gap: 8px; margin-left: auto; }
 .empty { padding: 26px 14px; text-align: center; font-size: 12px; color: var(--text-muted); }
+:is(.stack, .cols) > .card { margin-bottom: 0; }
+.crumbs a { color: var(--text-muted); text-decoration: none; }
 </style>
 </head>
 <body>
@@ -118,8 +126,8 @@ button { cursor: pointer; }
      traffic, so the two rows it grows say so.
      The order is the order of questions a person has: who does the work, was a
      press lost, is the line at fault. Plain traffic comes last. -->
-<div class="crumbs">Adapter 0 / Input devices / SA 05</div>
-<div class="head"><h1>Hall, by the door</h1><span class="badge addr">SA 05</span><span class="badge">DB4B</span><span class="badge">4 instances</span><span class="chip ok">present</span><span class="spacer"></span><button class="btn">⌕ Scan</button><button class="btn">Set up events</button><button class="btn">⚲ Identify</button></div>
+<nav class="crumbs" aria-label="Path"><a href="#">Input devices</a> / SA 05</nav>
+<div class="head"><h1>Hall, by the door</h1><span class="badge addr">SA 05</span><span class="badge">DB4B</span><span class="badge">4 instances</span><span class="chip ok"><span class="dot"></span>present</span><span class="spacer"></span><button class="btn">⌕ Scan</button><button class="btn">Set up events</button><button class="btn">⚲ Identify</button></div>
 <div class="ptabs"><a class="ptab" href="#keys">Keys</a><a class="ptab" href="#settings">Settings</a><a class="ptab" href="#statistics" aria-current="page">Statistics</a><a class="ptab" href="#advanced">Advanced</a></div>
 <div class="ptabline"></div>
 <div class="cols">
@@ -169,8 +177,8 @@ button { cursor: pointer; }
      again by itself, so only a power cut makes a number smaller. A dropped action
      is not called a dead press: the controller may have done its work, or only the
      rest of it was dropped. -->
-<div class="crumbs">Adapter 0 / Input devices / SA 05</div>
-<div class="head"><h1>Hall, by the door</h1><span class="badge addr">SA 05</span><span class="badge">DB4B</span><span class="badge">4 instances</span><span class="chip ok">present</span><span class="spacer"></span><button class="btn">⌕ Scan</button><button class="btn">Set up events</button><button class="btn">⚲ Identify</button></div>
+<nav class="crumbs" aria-label="Path"><a href="#">Input devices</a> / SA 05</nav>
+<div class="head"><h1>Hall, by the door</h1><span class="badge addr">SA 05</span><span class="badge">DB4B</span><span class="badge">4 instances</span><span class="chip ok"><span class="dot"></span>present</span><span class="spacer"></span><button class="btn">⌕ Scan</button><button class="btn">Set up events</button><button class="btn">⚲ Identify</button></div>
 <div class="ptabs"><a class="ptab" href="#keys">Keys</a><a class="ptab" href="#settings">Settings</a><a class="ptab" href="#statistics" aria-current="page">Statistics</a><a class="ptab" href="#advanced">Advanced</a></div>
 <div class="ptabline"></div>
 <div class="cols">

@@ -5,6 +5,7 @@ import type {
   MqttBridgeCounters,
   SubscriberCounters,
 } from '../api/types'
+import { Loaded } from '../components/loaded'
 import { Badge, Card, Chip } from '../components/ui'
 import { CounterRows, type Flat, useDeltas } from '../counters'
 import { uptime } from '../format'
@@ -142,7 +143,7 @@ function RedundancyCards() {
   if (!pair) {
     return (
       <Card title="Redundancy">
-        <div class="empty">{error ? `Unavailable — ${error}` : 'Loading…'}</div>
+        <Loaded what="the state of redundancy" data={pair} error={error} />
       </Card>
     )
   }
@@ -207,13 +208,7 @@ export function DiagnosticsScreen() {
   const data = snapshot.latest ?? polled
   const deltas = useDeltas(data, data?.uptime_ms ?? null)
 
-  if (!data) {
-    return (
-      <div class="empty">
-        {error ? `Diagnostics unavailable — ${error}` : 'Loading diagnostics…'}
-      </div>
-    )
-  }
+  if (!data) return <Loaded what="the diagnostics" data={data} error={error} />
 
   const bus = data.bus
   const channels = [

@@ -10,12 +10,14 @@ import {
   firstChoice,
   isRunning,
   type KnownButton,
+  notKeptText,
   outcomeHint,
   outcomeTitle,
   refusalText,
   retryable,
   sendingText,
   shownUpdate,
+  wholeState,
 } from '../src/screens/button-firmware-view.js'
 
 const serialOf = (short: number) => `DB4B0000000000${String(short).padStart(2, '0')}`
@@ -183,7 +185,7 @@ test('only a button that can take the file now is offered it again', () => {
 
 test('a list not read, a list that failed and an empty one are three things', () => {
   assert.equal(emptyText(null, null), 'Loading the buttons…')
-  assert.equal(emptyText(null, 'timeout'), 'Could not read the buttons: timeout')
+  assert.equal(emptyText(null, 'timeout'), 'The buttons could not be read: timeout')
   assert.equal(emptyText([], null), 'No DB4B button is known. Scan the input devices first.')
   assert.equal(emptyText([candidate(5)], 'timeout'), null)
 })
@@ -220,4 +222,18 @@ test('no code of the resource reaches the operator as it is', () => {
     'package_changed', 'button_replaced', 'identity_unknown', 'another_product', 'another_hardware', 'another_firmware', 'another_serial', 'up_to_date',
   ]
   for (const code of codes) assert.doesNotMatch(refusalText({ code, message: code }), /_|refused it/, code)
+})
+
+test('a file the controller could not keep says why', () => {
+  const failed = { status: 'failed' as const, error: { code: 'execution_failed', message: 'flash write failed at 0x4000' } }
+  assert.equal(notKeptText(failed), 'The controller could not keep the file: execution_failed — flash write failed at 0x4000')
+  assert.equal(notKeptText({ status: 'timed_out' }), 'The controller could not keep the file. Try again.')
+  const busy = { code: 'conflict', message: 'update_in_progress' }
+  assert.equal(notKeptText({ status: 'failed', error: busy }), 'An update is running. The file can be changed when it ends.')
+})
+
+test('only a frame with the whole state stands in for a read of it', () => {
+  const state = { package: null, update: null }
+  assert.equal(wholeState({ type: 'ButtonFirmware', payload: state }), state)
+  assert.equal(wholeState({ type: 'OperationUpdatedEvent', payload: { operation_id: 'op-1' } }), null)
 })

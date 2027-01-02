@@ -1,162 +1,18 @@
-import type { ComponentChildren, TargetedEvent } from 'preact'
-import { useState } from 'preact/hooks'
 
 import type { ButtonStep, KeyStep, KeyTarget } from '../api/types'
+import { Num } from '../components/number-text'
+import { type Choice, optionCode, type OptionGroup } from '../components/options'
+import { RemoveRow } from '../components/remove-row'
+import { Select } from '../components/select'
+import { SwitchLine } from '../components/switch'
 import { LEVEL_MAX, SCENE_COUNT } from '../format'
 import { KELVIN, MAX_PAUSE_MS, MAX_STEPS, OWN_STEP_CHOICES, STEP_CHOICES, hexOf, rgbOf, withCommand } from './key-form'
 import { changesSettings, isRaw, withFrame } from './key-frames'
-import { type KeyNames, kelvinOf, levelText, mirekOf, placeName, targetName } from './key-view'
+import { type KeyNames, kelvinOf, mirekOf, placeName, targetName } from './key-view'
 
 export type Place = NonNullable<ButtonStep['target']>
-export type Option<T> = { value: T; label: string }
-export type OptionGroup<T> = { label: string; options: Option<T>[] }
 
 const SCENES = Array.from({ length: SCENE_COUNT }, (_, scene) => scene)
-const code = (value: unknown) => JSON.stringify(value)
-
-export function Field({ k, hint, children }: { k: string; hint?: string; children: ComponentChildren }) {
-  return (
-    <div class="attr kf">
-      <span class="k">
-        {k}
-        {hint && <span class="rowhint">{hint}</span>}
-      </span>
-      <span class="v">{children}</span>
-    </div>
-  )
-}
-
-export function Select<T extends string>({
-  label,
-  value,
-  choices,
-  disabled,
-  pick,
-}: {
-  label: string
-  value: T
-  choices: readonly (readonly [T, string])[]
-  disabled?: boolean
-  pick: (choice: T) => void
-}) {
-  return (
-    <select class="sel" aria-label={label} value={value} disabled={disabled} onChange={(e) => pick(e.currentTarget.value as T)}>
-      {choices.map(([choice, text]) => (
-        <option key={choice} value={choice}>
-          {text}
-        </option>
-      ))}
-    </select>
-  )
-}
-
-export function YesNo({ label, value, change }: { label: string; value: boolean; change: (value: boolean) => void }) {
-  return (
-    <span class="picks" role="group" aria-label={label}>
-      <button class={`selchip${value ? ' on' : ''}`} aria-pressed={value} onClick={() => change(true)}>
-        yes
-      </button>
-      <button class={`selchip${value ? '' : ' on'}`} aria-pressed={!value} onClick={() => change(false)}>
-        no
-      </button>
-    </span>
-  )
-}
-
-export function Chips<T extends string>({
-  label,
-  choices,
-  on,
-  blocked = () => null,
-  pick,
-}: {
-  label: string
-  choices: readonly (readonly [T, string])[]
-  on: T
-  blocked?: (choice: T) => string | null
-  pick: (choice: T) => void
-}) {
-  return (
-    <span class="picks" role="group" aria-label={label}>
-      {choices.map(([choice, text]) => (
-        <button
-          key={choice}
-          class={`selchip${choice === on ? ' on' : ''}`}
-          aria-pressed={choice === on}
-          disabled={blocked(choice) !== null}
-          title={blocked(choice) ?? undefined}
-          onClick={() => choice !== on && pick(choice)}
-        >
-          {text}
-        </button>
-      ))}
-    </span>
-  )
-}
-
-export function useTyped(value: string, read: (raw: string) => void) {
-  const [typed, type] = useState<string | null>(null)
-  return {
-    value: typed ?? value,
-    onInput: (e: TargetedEvent<HTMLInputElement>) => type(e.currentTarget.value),
-    onChange: (e: TargetedEvent<HTMLInputElement>) => {
-      read(e.currentTarget.value)
-      type(null)
-    },
-    onBlur: () => type(null),
-  }
-}
-
-export function Num({
-  label,
-  value,
-  min,
-  max,
-  step,
-  change,
-}: {
-  label: string
-  value: number
-  min: number
-  max: number
-  step?: number
-  change: (value: number) => void
-}) {
-  const read = (raw: string) => {
-    const typed = Math.round(Number(raw))
-    if (raw !== '' && typed >= min && typed <= max) change(typed)
-  }
-  const typed = useTyped(String(value), read)
-  return (
-    <input
-      class="num"
-      type="number"
-      aria-label={label}
-      min={min}
-      max={max}
-      step={step}
-      {...typed}
-    />
-  )
-}
-
-export function OptionGroups<T>({ groups }: { groups: readonly OptionGroup<T>[] }) {
-  return (
-    <>
-      {groups
-        .filter((group) => group.options.length > 0)
-        .map((group) => (
-          <optgroup key={group.label} label={group.label}>
-            {group.options.map(({ value, label }) => (
-              <option key={code(value)} value={code(value)}>
-                {label}
-              </option>
-            ))}
-          </optgroup>
-        ))}
-    </>
-  )
-}
 
 export function OnePlace<T>({
   label,
@@ -173,20 +29,10 @@ export function OnePlace<T>({
   none?: string
   pick: (value: T | null) => void
 }) {
-  const listed = groups.some((group) => group.options.some((option) => code(option.value) === code(value)))
-  return (
-    <select
-      class="sel"
-      aria-label={label}
-      aria-invalid={value === undefined}
-      value={value == null ? '' : code(value)}
-      onChange={(e) => pick(e.currentTarget.value === '' ? null : (JSON.parse(e.currentTarget.value) as T))}
-    >
-      {(none !== undefined || value == null) && <option value="">{none ?? 'pick a lamp'}</option>}
-      {value != null && !listed && <option value={code(value)}>{text(value)}</option>}
-      <OptionGroups groups={groups} />
-    </select>
-  )
+  const listed = groups.some((group) => group.options.some((option) => optionCode(option.value) === optionCode(value)))
+  const choices: Choice<T | null>[] = none !== undefined || value == null ? [[null, none ?? 'pick a lamp']] : []
+  if (value != null && !listed) choices.push([value, text(value)])
+  return <Select<T | null> label={label} bad={value === undefined} value={value ?? null} choices={choices} groups={groups} pick={pick} />
 }
 
 export function Places<T>({
@@ -206,12 +52,12 @@ export function Places<T>({
   optional?: boolean
   change: (values: T[]) => void
 }) {
-  const taken = values.map(code)
-  const left = groups.map((group) => ({ ...group, options: group.options.filter(({ value }) => !taken.includes(code(value))) }))
+  const taken = values.map(optionCode)
+  const left = groups.map((group) => ({ ...group, options: group.options.filter(({ value }) => !taken.includes(optionCode(value))) }))
   return (
     <>
       {values.map((value) => (
-        <span class="tg" key={code(value)}>
+        <span class="tg" key={optionCode(value)}>
           {text(value)}
           <button aria-label={`Remove ${text(value)}`} onClick={() => change(values.filter((one) => one !== value))}>
             ×
@@ -219,47 +65,22 @@ export function Places<T>({
         </span>
       ))}
       {values.length < most && (
-        <select
-          class="sel"
-          aria-label={`Add ${label}`}
-          aria-invalid={!optional && values.length === 0}
-          value=""
-          onChange={(e) => {
-            const picked = e.currentTarget.value
-            e.currentTarget.value = ''
-            if (picked !== '') change([...values, JSON.parse(picked) as T])
-          }}
-        >
-          <option value="">+ add</option>
-          <OptionGroups groups={left} />
-        </select>
+        <Select<T | null>
+          label={`Add ${label}`}
+          bad={!optional && values.length === 0}
+          value={null}
+          choices={[[null, '+ add']]}
+          groups={left}
+          pick={(picked) => picked !== null && change([...values, picked])}
+        />
       )}
-    </>
-  )
-}
-
-export function Level({ label, value, change }: { label: string; value: number; change: (level: number) => void }) {
-  return (
-    <>
-      <input
-        class="lvl"
-        type="range"
-        min="1"
-        max={LEVEL_MAX}
-        value={value}
-        aria-label={label}
-        onChange={(e) => change(Number(e.currentTarget.value))}
-      />
-      <Num label={`${label}, level`} value={value} min={1} max={LEVEL_MAX} change={change} />
-      <span class="unit">{levelText(value)}</span>
     </>
   )
 }
 
 export function ScenePick({ value, names, pick }: { value: number; names: KeyNames; pick: (scene: number) => void }) {
   const text = (scene: number) => (names.scenes.get(scene) ? `${scene} · ${names.scenes.get(scene)}` : `scene ${scene}`)
-  const choices = SCENES.map((scene) => [String(scene), text(scene)] as const)
-  return <Select label="Scene" value={String(value)} choices={choices} pick={(scene) => pick(Number(scene))} />
+  return <Select label="Scene" value={value} choices={SCENES.map((scene) => [scene, text(scene)])} pick={pick} />
 }
 
 export function ColourPick({ value, pick }: { value: readonly number[]; pick: (rgb: [number, number, number]) => void }) {
@@ -278,12 +99,7 @@ function FrameField({ step, change }: { step: ButtonStep; change: (step: ButtonS
 }
 
 function TwiceField({ step, change }: { step: ButtonStep; change: (step: ButtonStep) => void }) {
-  return (
-    <label class="twice">
-      <input type="checkbox" checked={step.twice} disabled={changesSettings(step)} onChange={(e) => change({ ...step, twice: e.currentTarget.checked })} />
-      twice
-    </label>
-  )
+  return <SwitchLine text="twice" on={step.twice === true} disabled={changesSettings(step)} onToggle={() => change({ ...step, twice: !step.twice })} />
 }
 
 function Operand({ step, names, change }: { step: AnyStep; names: KeyNames; change: (step: Partial<AnyStep>) => void }) {
@@ -300,20 +116,9 @@ function Operand({ step, names, change }: { step: AnyStep; names: KeyNames; chan
 
 function CommandPick({ step, choices, pick }: { step: AnyStep; choices: typeof STEP_CHOICES; pick: (command: string) => void }) {
   const known = choices.some(([, commands]) => commands.some(([command]) => command === step.command))
-  return (
-    <select class="sel" aria-label="Command" value={step.command} onChange={(e) => pick(e.currentTarget.value)}>
-      {!known && <option value={step.command}>{step.command.replaceAll('_', ' ')}</option>}
-      {choices.map(([label, commands]) => (
-        <optgroup key={label} label={label}>
-          {commands.map(([command, text]) => (
-            <option key={command} value={command}>
-              {text}
-            </option>
-          ))}
-        </optgroup>
-      ))}
-    </select>
-  )
+  const groups = choices.map(([label, commands]) => ({ label, options: commands.map(([value, text]) => ({ value, label: text })) }))
+  const unlisted: Choice<string>[] = known ? [] : [[step.command, step.command.replaceAll('_', ' ')]]
+  return <Select<string> label="Command" value={step.command} choices={unlisted} groups={groups} pick={pick} />
 }
 
 export function Steps<S extends KeyStep | ButtonStep>({
@@ -362,9 +167,7 @@ export function Steps<S extends KeyStep | ButtonStep>({
           ) : (
             <Operand step={step as AnyStep} names={names} change={(part) => put(index, { ...step, ...part } as S)} />
           )}
-          <button class="x" aria-label={`Remove command ${index + 1}`} onClick={() => change(steps.filter((_, at) => at !== index))}>
-            ×
-          </button>
+          <RemoveRow label={`Remove command ${index + 1}`} remove={() => change(steps.filter((_, at) => at !== index))} />
           {changesSettings(step as ButtonStep) && <span class="note">Changes settings inside devices, so it goes twice.</span>}
         </div>
       ))}

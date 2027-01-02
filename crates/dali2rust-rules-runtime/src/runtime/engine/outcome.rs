@@ -43,7 +43,7 @@ pub enum Effect {
         target: Option<LightTarget>,
         hold_hcl: bool,
     },
-    SceneApply { scene: u8, hold_hcl: bool },
+    SceneApply { scene: u8 },
     HclResume { target: LightTarget },
     HclHold { target: LightTarget },
     HclSchedule { schedule: String, enabled: bool },

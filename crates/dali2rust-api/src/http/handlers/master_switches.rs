@@ -13,7 +13,7 @@ use dali2rust_views::http::rooms_state::{parse_seen_revision, RoomDeletedDto, Ro
 use dali2rust_views::http::types::HttpResponse;
 use serde_json::{json, Value};
 
-use super::rooms::{commit, is_refused_by_the_table, read_table, refusal_told, tell};
+use super::rooms::{commit, explained, read_table, refusal_told, tell};
 use crate::http::dispatcher::ApiBusContext;
 use crate::http::handler::ApiHandler;
 use crate::http::handlers::common::{json_err, json_stream_dto, parse_body_object, parse_resource_id_param};
@@ -95,17 +95,12 @@ impl MasterSwitchesHandler {
     fn write(&self, rooms: &Rooms, id: u8, master: Master, seen_revision: Option<u32>) -> Answer {
         let (bytes, revision) = (master_bytes(&master), master.revision());
         rooms.with_master(id, master.clone(), &self.state.lamps()).map_err(|refusal| refused(&refusal))?;
-        commit(&self.bus, id, &bytes, (revision, seen_revision)).map_err(|answer| self.explained(answer, id, master, seen_revision))?;
+        let asked_again = |rooms: &Rooms| {
+            let changed = rooms.check_seen_master(id, seen_revision).and_then(|()| rooms.with_master(id, master, &self.state.lamps()));
+            changed.err().map(|refusal| refused(&refusal))
+        };
+        commit(&self.bus, id, &bytes, (revision, seen_revision)).map_err(|answer| explained(answer, &self.state, asked_again))?;
         self.shown(id)
-    }
-
-    fn explained(&self, answer: HttpResponse, id: u8, master: Master, seen_revision: Option<u32>) -> HttpResponse {
-        if !is_refused_by_the_table(&answer) {
-            return answer;
-        }
-        let rooms = &self.state.table().rooms;
-        let again = rooms.check_seen_master(id, seen_revision).and_then(|()| rooms.with_master(id, master, &self.state.lamps()));
-        again.map_or_else(|refusal| refused(&refusal), |_| answer)
     }
 
     fn delete(&self, id: u8, body: &[u8]) -> Answer {

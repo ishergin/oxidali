@@ -40,8 +40,10 @@
 прошлая отправка, но не меньше 10 мс и не больше 1 с, и отправляет состояние, которое
 лампа имеет в этот момент. Промежуточные значения сливаются, последнее приходит всегда.
 Лампы и устройства в одном состоянии — один кадр. Много разных состояний уходят порциями,
-а события — между ними. Пока страница не дочитала прошлую порцию, следующая ждёт, но не
-дольше 1 с: дальше медленная страница теряет кадры и узнаёт об этом из `DropNotice`. Пауза и самое долгое ожидание —
+а события — между ними; лампа, которая тем временем изменилась снова, ждёт следующей
+отправки, поэтому конец линии не отстаёт от её начала. Пока страница не дочитала прошлую
+порцию, следующая ждёт, но не дольше 1 с: страница, которая за это время ничего не прочла,
+остальных больше не держит, теряет кадры и узнаёт об этом из `DropNotice`. Пауза и самое долгое ожидание —
 `websocket.state_pause_ms` и `websocket.state_oldest_peak_ms` в
 [`diagnostics`](diagnostics.md).
 
@@ -63,7 +65,7 @@
 | `ButtonPresenceChangedEvent` | `input` | Полная: `adapter_id`, `short_address` и поля `presence` из [`GET …/button`](input-devices.md#get-button). Уходит, когда хоть одно из них изменилось; кадры одной кнопки, не успевшие уйти, сливаются в последний. |
 | `ClusterInputEventObservedEvent` | `input` | Полная: событие входного устройства другого узла кластера в форме `DaliInputEventObservedEvent` и `node` — номер узла; `instance_groups` — три группы экземпляра, `instance_group` — первая из них, `device_group` — `null`. Не сливается никогда. |
 | `NightChangedEvent` | `rooms` | Полная: `rooms` — номера комнат, в которых ночь, `everywhere` — во всех ли. Причина и часы — в [`GET /night`](night.md). |
-| `RulesChangedEvent` | `rules` | `revision`, `rule_count`, `lang_id`: документ сменился, перечитать `/rules`. |
+| `RulesChangedEvent` | `rules` | `revision`, `rule_count`, `lang_id`: документ сменился, перестал или снова начал компилироваться (`rule_count` 0 — правил в работе нет), перечитать `/rules`. |
 | `RulesActivationEvent` | `rules` | `rule_name`, `dry`, `effects`, `partial`, `cause` (the name `partial` stands for, `null` when whole), `trigger_to_publish_ms`. |
 | `StatsSnapshot` | `stats` | Тело `GET /api/v1/stats`; серверный снимок, а не событие шины. |
 | `DiagnosticsSnapshot` | `diagnostics` | Тело `GET /api/v1/diagnostics`. |

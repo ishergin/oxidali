@@ -19,16 +19,16 @@ use dali2rust_domain::rooms::masters::is_a_master_id;
 use dali2rust_domain::rooms::night::NightCause;
 use dali2rust_domain::rooms::sensors::SunReadPort;
 use dali2rust_domain::rooms::{
-    Brightness, LampSet, RoomLampsReadPort, RoomLight, RoomSightReadPort, RoomTarget, Rooms, RoomsReadPort, SchedulesSayReadPort, Sight, TimedCommand,
+    Column, LampSet, RoomLampsReadPort, RoomLight, RoomSightReadPort, RoomTarget, Rooms, RoomsReadPort, SchedulesSayReadPort, Sight, TimedCommand,
 };
 use dali2rust_platform::clock::Clock;
 use dali2rust_platform::wall_clock::WallClock;
 
 use super::asked::{Asked, Lights};
 use super::holds::Holds;
-use super::passes::{Passes, Way};
+use super::passes::{Passes, Walk, Way};
 use super::store::RoomsStore;
-use by_hcl::{Apart, ByHcl, Told};
+use by_hcl::{ByHcl, Told};
 use company::Shared;
 use masters::Masters;
 use night::Keeper;
@@ -129,6 +129,13 @@ impl Executor {
         }
     }
 
+    fn the_passes_see_a_hand(&mut self, event: &RuntimeStateChangedEvent) {
+        if !event.commit_source.is_hcl() && self.passes.next_at_ms().is_some() {
+            let (touched, lamps) = (LampSet::of_adapter(event.adapter_id, event.virtual_lamps.mask()), self.lamps.room_lamps());
+            self.passes.leave_to_a_hand(&touched, |target| lamps.lit_by(target));
+        }
+    }
+
     pub(crate) fn on_state(&mut self, event: &RuntimeStateChangedEvent) {
         if event.commit_dimensions.level {
             self.the_light_moved(event);
@@ -140,6 +147,7 @@ impl Executor {
         if !ours && event.commit_dimensions.level {
             self.somebody_moved_the_lamps(event);
             self.the_masters_see_a_hand(event);
+            self.the_passes_see_a_hand(event);
             self.asked.forget(Lights::Lamps(LampSet::of_adapter(event.adapter_id, event.virtual_lamps.mask())));
         }
     }
@@ -204,7 +212,6 @@ impl Executor {
         if self.is_moving_the_light() && !self.seams.sight.is_the_wire_ours() {
             self.passes.stop_all();
             self.holds.stop_all();
-            self.shared.stops();
             self.masters.stop();
             self.by_hcl.stops();
         }
@@ -216,18 +223,30 @@ impl Executor {
     }
 
     fn is_moving_the_light(&self) -> bool {
-        let is_led = !self.holds.is_idle() || self.passes.next_at_ms().is_some() || self.by_hcl.has_steps();
-        is_led || self.shared.has_steps() || self.masters.are_at_work()
+        !self.holds.is_idle() || self.passes.next_at_ms().is_some() || self.by_hcl.has_steps() || self.masters.are_at_work()
     }
 
     pub(crate) fn wait(&self) -> Option<Duration> {
         let turn_ms = if self.turn.steps_left == 0 { self.turn.ends_at_ms } else { 0 };
-        let has_steps = self.shared.has_steps() || self.masters.has_steps() || self.by_hcl.has_lights_apart();
-        let dim = (!self.holds.is_idle() || has_steps).then_some(turn_ms);
-        let step = self.passes.next_at_ms().into_iter().chain(self.masters.next_at_ms()).chain(self.by_hcl.next_move_at_ms()).min().map(|at_ms| at_ms.max(turn_ms));
-        let of_the_night = self.next_look_at_ms().into_iter().chain(self.next_ask_at_ms()).chain(self.shared.next_look_at_ms()).chain(self.next_minute_at_ms());
-        let at_ms = step.into_iter().chain(dim).chain(self.choice_ends_at_ms).chain(of_the_night).min()?;
+        let steps = self.steps_due_at_ms().into_iter().flatten().map(|at_ms| at_ms.max(turn_ms));
+        let at_ms = steps.chain(self.looks_due_at_ms().into_iter().flatten()).min()?;
         Some(Duration::from_millis(at_ms.saturating_sub(self.seams.clock.monotonic_ms()).min(LONGEST_WAIT_MS)))
+    }
+
+    fn steps_due_at_ms(&self) -> [Option<u64>; 6] {
+        let at_once = |is_waiting: bool| is_waiting.then_some(0);
+        [
+            self.passes.next_at_ms(),
+            at_once(self.masters.has_steps()),
+            self.masters.next_at_ms(),
+            at_once(!self.holds.is_idle()),
+            self.by_hcl.next_move_at_ms(),
+            self.next_ask_at_ms(),
+        ]
+    }
+
+    fn looks_due_at_ms(&self) -> [Option<u64>; 4] {
+        [self.next_look_at_ms(), self.shared.next_look_at_ms(), self.next_minute_at_ms(), self.choice_ends_at_ms]
     }
 
     fn send_what_is_due(&mut self, now_ms: u64) {
@@ -240,18 +259,18 @@ impl Executor {
     }
 
     fn has_a_step_due(&self, now_ms: u64) -> bool {
-        let has_steps = self.shared.has_steps() || self.masters.has_steps() || self.by_hcl.has_lights_apart();
-        has_steps || self.passes.next_at_ms().is_some_and(|at_ms| at_ms <= now_ms)
+        self.masters.has_steps() || self.passes.next_at_ms().is_some_and(|at_ms| at_ms <= now_ms)
     }
 
     fn send_next(&mut self, now_ms: u64) -> bool {
         while !self.has_a_step_due(now_ms) && self.a_master_takes_its_turn(now_ms) {}
-        if let Some(Apart { lamp, level, cause }) = self.by_hcl.next_apart() {
-            self.send_light((lamp.into(), Told::At(Brightness::Level(level))), cause, now_ms);
-        } else if let Some(step) = self.shared.next_step().or_else(|| self.passes.due(now_ms)) {
-            self.send_light((step.target, step.level.map_or(Told::Off, Told::At)), step.cause, now_ms);
-        } else if let Some((light, cause)) = self.masters.next_step() {
-            self.send_light(light, cause, now_ms);
+        if let Some(step) = self.passes.first_due(now_ms) {
+            let light = (step.target, step.level.map_or(Told::Off, Told::At));
+            let lamp_by_lamp = self.send_light_or_name_its_lamps(light, step.cause, now_ms);
+            self.passes.the_first_is_told(now_ms, &lamp_by_lamp);
+        } else if let Some((light, cause)) = self.masters.first_step() {
+            let lamp_by_lamp = self.send_light_or_name_its_lamps(light, cause, now_ms);
+            self.masters.the_first_is_told(&lamp_by_lamp);
         } else if let Some(dim) = self.holds.next() {
             self.send_dim(&dim, now_ms);
         } else if let Some(told) = self.by_hcl.next_move(now_ms) {
@@ -294,38 +313,50 @@ impl Executor {
     }
 
     fn switch(&mut self, verb: RoomVerb, seen: &Seen, cause: Option<u64>) -> Way {
-        let running = self.passes.running(seen.room);
-        let column = self.column(&seen.light, seen.room, verb);
-        let is_on = running.map_or_else(|| seen.light.is_on(column, &seen.sight), |way| way == Way::On);
+        let is_half_lit = self.is_half_lit(seen.room);
         let way = match verb {
             RoomVerb::Off => Way::OffInAnyCase,
-            RoomVerb::Toggle if is_on && !self.a_toggle_keeps_the_light(seen) => Way::Off,
+            RoomVerb::Toggle if !is_half_lit && self.is_on(seen) => Way::Off,
             _ => Way::On,
         };
-        let is_half_lit = self.is_half_lit(seen.room);
-        let commands = self.commands_of((verb, way), seen);
+        if verb == RoomVerb::Toggle && way == Way::Off && self.guards_the_light(seen) {
+            return self.leave_the_light(seen);
+        }
+        let (column, commands) = self.commands_of((verb, way), seen);
         self.a_hand_moved(seen.room, way, seen.now_ms);
         self.the_company_sees_a_hand(way, &targets_lit_by(&commands), seen);
-        let goes_on = running == Some(way) && !self.passes.lost_a_step(seen.room);
-        if verb != RoomVerb::Toggle && goes_on && !is_half_lit {
+        let walk = Walk { way, column, cause };
+        if verb != RoomVerb::Toggle && !is_half_lit && self.passes.goes_on(seen.room, walk) {
             return way;
         }
         self.holds.put_aside(seen.room);
-        self.passes.begin(seen.room, (way, cause), commands, seen.now_ms);
+        self.passes.begin(seen.room, walk, commands, seen.now_ms);
         way
     }
 
-    fn commands_of(&mut self, (verb, way): (RoomVerb, Way), seen: &Seen) -> Vec<TimedCommand> {
+    fn is_on(&self, seen: &Seen) -> bool {
+        let is_lit = || seen.light.is_on(self.column(&seen.light, seen.room, RoomVerb::Toggle), &seen.sight);
+        self.passes.running(seen.room).map_or_else(is_lit, |way| way == Way::On)
+    }
+
+    fn leave_the_light(&mut self, seen: &Seen) -> Way {
+        self.a_hand_moved(seen.room, Way::On, seen.now_ms);
+        self.the_company_sees_a_hand(Way::On, &seen.light.lit_targets(&seen.sight), seen);
+        Way::On
+    }
+
+    fn commands_of(&mut self, (verb, way): (RoomVerb, Way), seen: &Seen) -> (Option<Column>, Vec<TimedCommand>) {
         let half_light = if verb == RoomVerb::Toggle { self.the_light_before_the_half(seen) } else { None };
         match way {
-            Way::On => half_light.unwrap_or_else(|| self.lit_up(verb, seen)),
-            Way::OffInAnyCase => seen.light.turned_off_in_any_case(&seen.sight),
-            Way::Off => seen.light.turned_off(&seen.sight),
+            Way::On => half_light.map_or_else(|| self.lit_up(verb, seen), |levels| (None, levels)),
+            Way::OffInAnyCase => (None, seen.light.turned_off_in_any_case(&seen.sight)),
+            Way::Off => (None, seen.light.turned_off(&seen.sight)),
         }
     }
 
-    fn lit_up(&self, verb: RoomVerb, seen: &Seen) -> Vec<TimedCommand> {
-        seen.light.turned_on(self.column(&seen.light, seen.room, verb), &seen.sight)
+    fn lit_up(&self, verb: RoomVerb, seen: &Seen) -> (Option<Column>, Vec<TimedCommand>) {
+        let column = self.column(&seen.light, seen.room, verb);
+        (Some(column), seen.light.turned_on(column, &seen.sight))
     }
 
     fn send_told(&mut self, (target, setpoint): (RoomTarget, LightSetpoint), cause: Option<u64>, now_ms: u64) {

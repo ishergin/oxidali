@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 
 import type { ClusterNode, ClusterOwn, ClusterSettings, ClusterStatus } from '../src/api/types.js'
-import { nextTap } from '../src/components/confirm-tap.js'
+import { nextTap, tapLabel } from '../src/components/confirm-tap.js'
 import {
   FOREIGN_HOLD,
   NO_DRAFT,
@@ -11,7 +11,6 @@ import {
   draftOnRead,
   editDraft,
   executorVerdict,
-  forgetLabel,
   forgetRefusal,
   forgettable,
   heardVerdict,
@@ -23,7 +22,6 @@ import {
   nodesEmptyText,
   nodeSummary,
   ownVerdict,
-  parsePort,
   pinReason,
   refusalOf,
   clipName,
@@ -156,10 +154,10 @@ test('a record no node knows any more is said in words outside the settings', ()
 test('Forget acts only on the second press of the same node, and a press elsewhere re-arms', () => {
   const first = nextTap<string>(null, '2')
   assert.deepEqual(first, { armed: '2', act: false })
-  assert.equal(forgetLabel(first.armed === '2'), 'Sure?')
+  assert.equal(tapLabel('Forget', first.armed === '2'), 'Sure?')
   assert.deepEqual(nextTap(first.armed, '3'), { armed: '3', act: false })
   assert.deepEqual(nextTap(first.armed, '2'), { armed: null, act: true })
-  assert.equal(forgetLabel(false), 'Forget')
+  assert.equal(tapLabel('Forget', false), 'Forget')
 })
 
 test('Forget is offered only on a silent node and never on the standby', () => {
@@ -204,11 +202,7 @@ test('the node number select names the board that holds a number', () => {
   assert.equal(labels[1], '1')
 })
 
-test('the port and the name are kept within what the controller accepts', () => {
-  assert.equal(parsePort('47810'), 47810)
-  assert.equal(parsePort('0'), null)
-  assert.equal(parsePort('65536'), null)
-  assert.equal(parsePort('12a'), null)
+test('the name is kept within what the controller accepts', () => {
   assert.equal(clipName(`  ${'ж'.repeat(40)}  `).length, 32)
 })
 
@@ -324,7 +318,7 @@ test('the own status names a port that is not bound, and a waiting node names th
 })
 
 test('an unread status is not drawn as a cluster that is off', () => {
-  assert.equal(nodesEmptyText(null), 'Reading the cluster status…')
+  assert.equal(nodesEmptyText(null), 'Loading the state of the cluster…')
   assert.equal(nodesEmptyText(status(own({ state: 'off' }))), 'Nothing is heard while the cluster is off.')
   assert.equal(nodesEmptyText(status(own())), 'No other node heard yet.')
 })

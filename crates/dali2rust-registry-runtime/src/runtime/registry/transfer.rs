@@ -210,7 +210,14 @@ impl RegistryStore {
 }
 
 fn offered(slices: &dyn SliceStore, key: SliceKey) -> Option<Vec<u8>> {
-    let stored = slices.load(key).ok()?;
+    let stored = match slices.load(key) {
+        Ok(stored) => stored,
+        Err(StoreError::Missing) => return None,
+        Err(error) => {
+            log::warn!("registry: {} could not be read and is offered as absent: {error}", key.label());
+            return None;
+        }
+    };
     let rewritten = (key == SliceKey::Buttons).then(|| with_no_device_left_behind(&stored)).flatten();
     Some(rewritten.unwrap_or(stored))
 }

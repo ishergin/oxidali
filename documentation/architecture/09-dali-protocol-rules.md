@@ -38,10 +38,10 @@ implement → [conformance gaps](../reference/iec62386-conformance-gaps.md).
   attribute and memory-bank reads, a firmware transfer and both probes at 5 (the arbitration probe by DiiA 351
   §7).
 - `WirePriority` says who is waiting: `Interactive` (a caller holds the HTTP task),
-  `Attended` (answered `202` + operation id; someone watches), `Unattended` (nobody).
+  `Attended` (answered `202`; someone watches), `Unattended` (nobody).
   A lease is revoked only by a strictly higher arrival. `Origin` refines only kinds whose
-  producers answer differently: a poller read is `Unattended`, HCL, Home Assistant and
-  cluster light commands are `Attended`, a rule's are `Interactive`. The bank 1
+  producers answer differently: a poller's and the rooms' reads are `Unattended`, HCL, Home
+  Assistant and cluster light commands `Attended`, a rule's and a room's `Interactive`. The bank 1
   `memory_luminaire` write is `Attended` like `write-attributes`: a Home Assistant or HCL
   light command waits for all of it, as yielding between text stages empties the field.
 - `YieldGranularity` says where a sequence may stop: `Frame` for reads and the

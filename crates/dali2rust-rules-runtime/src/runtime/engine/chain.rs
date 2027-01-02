@@ -3,6 +3,7 @@ use dali2rust_rules_model::LightTarget;
 use super::broker_chain;
 use super::cluster_chain;
 use super::input::{ChangeOrigin, EngineInput as In};
+use super::moves::Moves;
 use super::outcome::Effect;
 use super::world::{HclTargetKey, WorldSnapshot};
 
@@ -231,14 +232,13 @@ pub(crate) fn group_keys(world: &WorldSnapshot, adapter_id: u8, group_id: u16) -
 }
 
 fn effect_keys(world: &WorldSnapshot, effect: &Effect) -> Vec<ChainKey> {
-    match effect {
-        Effect::Light { target, .. } => target_keys(world, target),
-        Effect::SceneRecall { scene, target, .. } => scene_keys(world, *scene, target.unwrap_or(UNTARGETED_SCENE)),
-        Effect::SceneApply { scene, .. } => scene_keys(world, *scene, UNTARGETED_SCENE),
-        Effect::HclResume { target } | Effect::HclHold { target } => vec![ChainKey::Hcl(*target)],
-        Effect::MqttPublish { topic, .. } => vec![ChainKey::BrokerTopic(topic.clone())],
-        Effect::NightTurn { .. } => vec![ChainKey::Night],
-        _ => Vec::new(),
+    match effect.moves() {
+        Moves::Light(target) => target_keys(world, &target),
+        Moves::Scene { scene, target } => scene_keys(world, scene, target.unwrap_or(UNTARGETED_SCENE)),
+        Moves::Hcl(target) => vec![ChainKey::Hcl(target)],
+        Moves::Topic(topic) => vec![ChainKey::BrokerTopic(topic.to_owned())],
+        Moves::Night => vec![ChainKey::Night],
+        Moves::Cluster(_) | Moves::Rooms | Moves::Nothing => Vec::new(),
     }
 }
 

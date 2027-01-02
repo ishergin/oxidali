@@ -263,6 +263,37 @@ fn a_composition_that_wires_no_cluster_port_shows_bind_failed() {
     assert!(node.status()["own"]["boot_epoch"].is_null(), "{:?}", node.status());
 }
 
+const PARTY: &str = r#"{"number":4,"name":"Party","kind":"switch"}"#;
+const PARTY_RULE: &str = "rule \"party\" cooldown 0ms {\n  when http trigger\n  do cluster.channel(4).toggle()\n}\n";
+
+fn a_rule_turns_its_own_switch_on(node: &Node, state: &str) {
+    node.send("POST", "/api/v1/cluster/channels", PARTY);
+    node.join(0);
+    assert!(try_wait_until(|| node.state() == state, SETTLE), "state {}", node.state());
+    let is = |on: bool| move || node.read("/api/v1/cluster/channels/4")["state"]["on"] == on;
+    assert!(try_wait_until(is(false), SETTLE), "{state}: nobody turned it, so it is off: {}", node.read("/api/v1/cluster/channels/4"));
+    let document = serde_json::json!({ "base_revision": 0, "source": PARTY_RULE }).to_string();
+    node.router.dispatch("PUT", "/api/v1/rules", document.as_bytes());
+    let rules = || node.read("/api/v1/rules?format=json");
+    assert!(try_wait_until(|| rules()["revision"] == 1, SETTLE), "{}", rules());
+    for on in [true, false] {
+        node.router.dispatch("POST", "/api/v1/rules/party/run", b"{}");
+        assert!(try_wait_until(is(on), SETTLE), "{state}: {}", rules());
+    }
+}
+
+#[test]
+fn a_rule_turns_the_own_switch_of_a_node_without_an_address() {
+    let node = composed(MockNetworkLink::new(FIRST.mac, None, "cluster-node"), None, None);
+    a_rule_turns_its_own_switch_on(&node, "no_address");
+}
+
+#[test]
+fn a_rule_turns_the_own_switch_of_a_node_that_got_no_port() {
+    let node = composed(MockNetworkLink::new(FIRST.mac, Some(FIRST.address), "cluster-node"), None, None);
+    a_rule_turns_its_own_switch_on(&node, "bind_failed");
+}
+
 #[test]
 fn two_nodes_learn_each_other_s_records_and_parts_and_a_rename_crosses_over() {
     let hub = Arc::new(ClusterHub::new());

@@ -79,9 +79,11 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 .ptabline { height: 1px; background: var(--border); margin-bottom: 14px; }
 .hint { font-size: 12px; color: var(--text-faint); margin: 0 0 14px; }
 
-.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; margin-bottom: 14px; }
-.card > header { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 14px; border-bottom: 1px solid var(--border); }
-.card > header h3 { margin: 0; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--text-muted); font-weight: 600; }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden;
+  margin-bottom: 14px; }
+.card > header { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px;
+  padding: 9px 14px; background: var(--raised); border-bottom: 1px solid var(--border); }
+.card > header :is(h2, h3) { margin: 0 auto 0 0; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--text-muted); font-weight: 600; }
 .btns { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 .empty { padding: 32px; text-align: center; color: var(--text-faint); font-size: 13px; }
 
@@ -101,12 +103,17 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 .chip.warn { color: var(--warn); background: var(--warn-soft); }
 .chip.err { color: var(--err); background: var(--err-soft); }
 .chip.muted { color: var(--text-faint); background: var(--raised); }
+.chip.info, .chip.run { color: var(--info); background: var(--info-soft); }
+.chip.idle, .chip.stood-down { color: var(--text-muted); background: var(--raised); border-color: var(--border); }
+.chip.spin .dot, .chip.run .dot { animation: pulse 1.2s ease-in-out infinite; }
 
-.switch { position: relative; display: inline-block; width: 32px; height: 18px; border-radius: 999px;
-  background: var(--raised); border: 1px solid var(--border-strong); vertical-align: middle; flex-shrink: 0; }
-.switch .knob { position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%; background: var(--text-faint); }
-.switch.on { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 50%, transparent); }
-.switch.on .knob { left: 16px; background: var(--accent-strong); }
+.switch { position: relative; display: inline-block; box-sizing: content-box; width: 32px; height: 18px; padding: 0; border-radius: 999px;
+  background: var(--raised); border: 1px solid var(--border-strong); vertical-align: middle; cursor: pointer; flex-shrink: 0; }
+.switch .knob { position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%;
+  background: var(--text-faint); transition: left .15s; }
+.switch.on { background: var(--info-soft); border-color: color-mix(in srgb, var(--info) 50%, transparent); }
+.switch.on .knob { left: 16px; background: var(--info); }
+.switch:disabled { opacity: .5; cursor: default; }
 /* The drop-down list of components/select.html, verbatim. */
 .sel { --arrow-inset: 10px; appearance: none; box-sizing: border-box; max-width: 100%; margin: 0;
   padding: 5px calc(var(--arrow-inset) + 18px) 5px 10px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm);
@@ -123,11 +130,13 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 .sel.err, .sel[aria-invalid="true"] { border-color: color-mix(in srgb, var(--err) 55%, transparent); background-color: var(--err-soft); }
 .sel option { background: var(--raised); color: var(--text); }
 .members .sel { max-width: 240px; }
-.txt.dirty { border-color: var(--dirty); background: var(--dirty-soft); }
-.txt.err { border-color: color-mix(in srgb, var(--err) 55%, transparent); background: var(--err-soft); }
-.txt { padding: 5px 8px; background: var(--raised); color: var(--text); border: 1px solid var(--border-strong);
-  border-radius: var(--radius-sm); font-size: 12px; font-family: var(--font); width: 200px; }
-.txt.num { width: 64px; font-family: var(--mono); }
+input.num, input.txt { box-sizing: border-box; max-width: 100%; padding: 5px 8px; background: var(--raised); color: var(--text);
+  border: 1px solid var(--border-strong); border-radius: var(--radius-sm); font: 12px/16px var(--mono); }
+input.num { width: 64px; text-align: right; }
+input.txt { width: 200px; font-family: var(--font); }
+input.num::placeholder, input.txt::placeholder { color: var(--text-faint); }
+input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: color-mix(in srgb, var(--err) 55%, transparent); background: var(--err-soft); }
+.num.dirty, .txt.dirty { border-color: var(--dirty); background: var(--dirty-soft); }
 .unit { font-size: 11px; color: var(--text-faint); }
 .mono { font-family: var(--mono); font-size: 12px; }
 .faint { color: var(--text-faint); }
@@ -136,14 +145,23 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 
 /* The house data table: the record column is mono because CH3 and CS1 are
    addresses, typed into rules and read in the REST paths. */
-.table-wrap { background: var(--surface); overflow: auto; }
+.table-wrap { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+  overflow: auto; scrollbar-color: var(--border-strong) transparent; scrollbar-width: thin; }
 .table-wrap table { border-collapse: collapse; width: 100%; }
 .table-wrap thead th { text-align: left; padding: 9px 12px; background: var(--raised); border-bottom: 1px solid var(--border);
   font-size: 11px; text-transform: uppercase; letter-spacing: .07em; color: var(--text-muted); font-weight: 600; white-space: nowrap; }
-.table-wrap tbody td { padding: 8px 12px; border-bottom: 1px solid var(--border-soft); vertical-align: middle; white-space: nowrap; }
-.table-wrap tbody tr:last-child td { border-bottom: none; }
+.table-wrap tbody td { padding: 8px 12px; border-bottom: 1px solid var(--border-soft); vertical-align: middle; white-space: nowrap; font-size: 13px; }
+.table-wrap tbody:last-child tr:last-child > * { border-bottom: 0; }
+.table-wrap tbody tr:hover td { background: var(--hover); }
+.card > .table-wrap { border: 0; border-radius: 0; background: none; }
+.card > .table-wrap tr > :where(:first-child) { padding-left: 14px; }
+.card > .table-wrap tr > :where(:last-child) { padding-right: 14px; }
 .acts-col { position: sticky; right: 0; background: var(--surface); border-left: 1px solid var(--border); text-align: right; }
 thead .acts-col { background: var(--raised); }
+@media (max-width: 560px) {
+  .acts-col .acts { flex-direction: column; align-items: stretch; width: auto; }
+  .acts-col :is(.btns, .lampctl) { display: flex; flex-wrap: wrap; width: 150px; }
+}
 td .nm { font-size: 13px; font-weight: 550; }
 .name-faint { color: var(--text-faint); font-style: italic; font-weight: 400; }
 
@@ -153,6 +171,7 @@ td .nm { font-size: 13px; font-weight: 550; }
 .ctable td.num { font-family: var(--mono); color: var(--text-muted); width: 76px; }
 .ctable td.nm-col { white-space: normal; }
 .ctable td.nm-col .chip { margin-left: 6px; }
+@media (max-width: 560px) { .ctable td.nm-col .chip { margin-left: 0; white-space: normal; } }
 .exprow { cursor: pointer; }
 .exprow:hover td { background: var(--hover); }
 .exprow.open > td { border-bottom-color: transparent; }
@@ -173,7 +192,7 @@ td .nm { font-size: 13px; font-weight: 550; }
    once; from the keyboard, Enter does. The − and + beside it send one DALI
    step down or up on every node that accepts. */
 .slider { -webkit-appearance: none; appearance: none; flex: 1; min-width: 160px; height: 6px; border-radius: 3px;
-  background: linear-gradient(90deg, #8a6a14, var(--accent)) 0 / var(--pct, 0%) 100% no-repeat, var(--raised);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 57%, black), var(--accent)) 0 / var(--pct, 0%) 100% no-repeat, var(--raised);
   outline: none; cursor: pointer; margin: 0; vertical-align: middle; }
 .slider::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; border-radius: 50%;
   background: var(--accent-strong); border: 2px solid var(--bg); box-shadow: 0 0 0 1px var(--accent), 0 0 10px var(--accent-glow); }
@@ -209,13 +228,10 @@ td .nm { font-size: 13px; font-weight: 550; }
 
 /* A fault the cluster reports but does not act on, in words in the row of
    the node it concerns, with a way to that node. */
-.wirefault { font-size: 11.5px; color: var(--err); }
-.wirefault a { color: var(--info); text-decoration: none; }
 
 /* The Inputs list: every node's devices, grouped by node under a group row.
    A node heard no more keeps its devices, faded, as last heard. */
-.search { padding: 6px 10px; background: var(--raised); border: 1px solid var(--border-strong);
-  border-radius: var(--radius-sm); color: var(--text); font-size: 12px; width: 260px; font-family: var(--font); }
+.search { box-sizing: border-box; width: 250px; max-width: 100%; padding: 6px 10px; background: var(--raised); border: 1px solid var(--border-strong); border-radius: var(--radius-sm); color: var(--text); font: 12px var(--font); }
 .search::placeholder { color: var(--text-faint); }
 .toolbar { display: flex; align-items: center; gap: 10px; margin: 0 0 12px; flex-wrap: wrap; }
 tr.group-row td { background: var(--raised); color: var(--text-muted); font-size: 12px; font-weight: 550; padding: 7px 12px; }
@@ -230,8 +246,8 @@ tr.lastheard td .nm { color: var(--text-faint); font-weight: 400; }
    lamp's state and level. A level that is not known gets the dashed slider
    that holds no position, never a thumb at 0. */
 .ctable td.pick { width: 22px; padding-right: 0; }
-.lampctl { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
-.lampctl + .lampctl { margin-top: 6px; }
+.lampctl { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.lampctl + .lampctl, .lampctl + .btn { margin-top: 6px; }
 .lampctl .lvlcell { width: 150px; }
 .lampctl .kelvin { font-size: 12px; min-width: 52px; }
 .lvlcell { display: flex; align-items: center; gap: 8px; min-width: 0; }
@@ -246,9 +262,8 @@ tr.lastheard td .nm { color: var(--text-faint); font-weight: 400; }
 .cct-range { font-size: 11px; color: var(--text-faint); white-space: nowrap; }
 .swatch { display: inline-block; width: 14px; height: 14px; border-radius: 4px; vertical-align: -2px;
   margin-right: 6px; border: 1px solid var(--border-strong); }
-.rgb-in { box-sizing: border-box; width: 52px; padding: 4px 6px; background: var(--raised); color: var(--text);
-  border: 1px solid var(--border-strong); border-radius: var(--radius-sm); font-family: var(--mono); font-size: 12px; text-align: right; }
-.rgb-in.sm { width: 44px; margin-right: 0; }
+.channels { --gap: 4px; display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--gap); }
+.channels .num { width: 44px; }
 
 /* A command another node may drop without an answer is followed: when the
    lamp's state has not moved a few seconds after the frame left, the row says
@@ -268,22 +283,25 @@ tr.lastheard td .nm { color: var(--text-faint); font-weight: 400; }
 
 /* A refusal is put in words beside the field or the row it concerns: an
    error code on a toast says what went wrong but not where to look. */
-.fielderr { flex-basis: 100%; font-size: 10.5px; color: var(--err); }
+.warnbar { margin: 0 0 14px; padding: 9px 12px; border-radius: var(--radius-sm);
+  background: var(--warn-soft); border: 1px solid color-mix(in srgb, var(--warn) 28%, transparent);
+  font-size: 12px; line-height: 1.5; color: var(--warn); max-width: 78ch; }
+.card > .warnbar, .card > .errbar { margin: 12px 14px; }
+.hintbox a, .warnbar a, .errbar a, .fielderr a { color: inherit; text-decoration: underline; }
+.fielderr { display: block; order: 1; flex-basis: 100%; grid-column: 1 / -1; font-family: var(--font); font-size: 10.5px; color: var(--err); }
 .table-wrap .rowerr td { padding-top: 0; font-size: 11.5px; color: var(--err); white-space: normal; }
 .rowerr a { color: var(--info); text-decoration: none; }
 .notshared a { color: var(--info); text-decoration: none; }
-.errbar { margin: 0 0 14px; padding: 9px 12px; border-radius: var(--radius-sm); background: var(--err-soft);
-  border: 1px solid color-mix(in srgb, var(--err) 45%, transparent); font-size: 12px; color: var(--err); }
-.req { background: var(--warn-soft); border: 1px solid color-mix(in srgb, var(--warn) 35%, transparent); border-radius: var(--radius-sm);
-  padding: 8px 11px; font-size: 12px; color: var(--warn); margin: 0 0 14px; }
-.req a { color: var(--info); text-decoration: none; font-weight: 600; }
 
 /* New record and the presets open as a strip under the card header: the
    page has no modals. */
 .newrec { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 10px 14px; border-bottom: 1px solid var(--border); background: var(--raised); }
-.selchip { font-size: 11px; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--border);
-  background: var(--raised); color: var(--text-muted); font-family: var(--mono); }
-.selchip.on { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 40%, transparent); color: var(--accent-strong); }
+.selchip { font: 11px var(--font); padding: 3px 9px; border-radius: 999px; border: 1px solid var(--border);
+  background: var(--raised); color: var(--text-muted); cursor: pointer; }
+.selchip.on { background: var(--info-soft); border-color: color-mix(in srgb, var(--info) 40%, transparent); color: var(--info); }
+.selchip:disabled { cursor: default; }
+.selchip:disabled:not(.on) { opacity: .45; }
+.picks { display: inline-flex; flex-wrap: wrap; gap: 4px; }
 .plan { padding: 6px 14px 10px; border-bottom: 1px solid var(--border); background: var(--raised); }
 .planrow { display: grid; grid-template-columns: 22px 150px 1fr auto; align-items: center; gap: 8px; padding: 5px 0; font-size: 12px; }
 .planrow + .planrow { border-top: 1px solid var(--border-soft); }
@@ -340,11 +358,6 @@ tr.lastheard td .nm { color: var(--text-faint); font-weight: 400; }
 
 /* After Apply each node's row of the channel says what happened there, in
    words, with its verdict: a partial success is drawn as it is. */
-.verdict { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; padding: 2px 9px; border-radius: 999px;
-  border: 1px solid var(--border); background: var(--raised); color: var(--text-muted); white-space: nowrap; }
-.verdict.ok { color: var(--ok); background: var(--ok-soft); border-color: color-mix(in srgb, var(--ok) 40%, transparent); }
-.verdict.warn { color: var(--warn); background: var(--warn-soft); border-color: color-mix(in srgb, var(--warn) 35%, transparent); }
-.verdict.err { color: var(--err); background: var(--err-soft); border-color: color-mix(in srgb, var(--err) 45%, transparent); }
 .mout { font-size: 11.5px; color: var(--text-muted); flex: 1; min-width: 200px; }
 .mout a { color: var(--info); text-decoration: none; }
 .mout .word { font-family: var(--mono); font-size: 10.5px; color: var(--text-faint); }
@@ -363,6 +376,12 @@ tr.lastheard td .nm { color: var(--text-faint); font-weight: 400; }
 .rulepop { display: inline-flex; align-items: center; gap: 6px; padding: 4px 6px 4px 9px; border: 1px solid var(--border);
   border-radius: var(--radius-sm); background: var(--surface); }
 .rulepop code { font-family: var(--mono); font-size: 11.5px; color: var(--text); }
+.footacts { display: flex; gap: 8px; margin-left: auto; }
+.btn.danger:hover { border-color: color-mix(in srgb, var(--err) 55%, transparent); color: var(--err); background: var(--err-soft); }
+button.x { flex: none; width: 26px; height: 26px; padding: 0; border: 0; background: none; color: var(--text-muted); font-size: 15px; line-height: 1; cursor: pointer; }
+button.x:hover { color: var(--text); }
+button.x:disabled { opacity: .4; cursor: default; }
+@keyframes pulse { 50% { opacity: .25; } }
 </style>
 </head>
 <body>
@@ -407,15 +426,15 @@ tr.lastheard td .nm { color: var(--text-faint); font-weight: 400; }
           <tr class="exprow"><td class="num"><button class="chev" aria-expanded="false" aria-label="Open CH37"></button>CH37</td><td class="nm-col"><span class="nm">Dock</span><span class="chip muted"><span class="dot"></span>home node 2 silent</span></td><td class="unit">node 2</td><td class="nodes"><span class="silent" title="silent">2</span></td><td class="state-col"><span class="lampstate unknown"><span class="lampdot"></span><span class="lamplv">not known</span><span class="lampcq">4 not known · node 2 not heard</span></span></td><td class="acts-col"><span class="btns"><button class="btn sm">On</button><button class="btn sm">Off</button><button class="btn sm" aria-label="Step CH37 down" title="One step down">−</button><button class="btn sm" aria-label="Step CH37 up" title="One step up">+</button><input class="slider mini blind" type="range" min="0" max="254" aria-label="Level of CH37"></span></td></tr>
           <tr class="exprow"><td class="num"><button class="chev" aria-expanded="false" aria-label="Open CH6"></button>CH6</td><td class="nm-col"><span class="nm">Spare</span></td><td class="unit">this node</td><td class="nodes"></td><td class="state-col"><span class="lampstate unknown"><span class="lampdot"></span><span class="lamplv">no lamps</span></span></td><td class="acts-col"><span class="btns"><button class="btn sm">On</button><button class="btn sm">Off</button><button class="btn sm" aria-label="Step CH6 down" title="One step down">−</button><button class="btn sm" aria-label="Step CH6 up" title="One step up">+</button><input class="slider mini blind" type="range" min="0" max="254" aria-label="Level of CH6"></span></td></tr>
           <tr class="exprow"><td class="num"><button class="chev" aria-expanded="false" aria-label="Open CH7"></button>CH7</td><td class="nm-col"><span class="nm">Movie mode</span><span class="chip muted"><span class="dot"></span>switch, no lamps</span></td><td class="unit">this node</td><td class="nodes">every node</td><td class="state-col"><span class="lampstate on"><span class="lampdot"></span><span class="lamplv">on</span></span></td><td class="acts-col"><span class="btns"><button class="btn sm">On</button><button class="btn sm">Off</button></span></td></tr>
-          <tr><td class="num">CH0</td><td class="nm-col"><span class="nm name-faint">deleted channel</span><span class="chip muted"><span class="dot"></span>left over</span></td><td class="unit">this node</td><td class="nodes">G7 of this node</td><td></td><td class="acts-col"><button class="btn sm">Finish delete</button></td></tr>
-          <tr><td class="num">CH40</td><td class="nm-col"><span class="nm name-faint">channel not heard yet</span><span class="chip muted"><span class="dot"></span>home node 2 not heard</span></td><td class="unit">this node</td><td class="nodes">G8 of this node</td><td></td><td class="acts-col"><button class="btn sm">Unlink</button></td></tr>
+          <tr><td class="num">CH0</td><td class="nm-col"><span class="nm name-faint">deleted channel</span><span class="chip muted"><span class="dot"></span>left over</span></td><td class="unit">this node</td><td class="nodes">G7 of this node</td><td></td><td class="acts-col"><button class="btn sm ghost danger">Finish delete</button></td></tr>
+          <tr><td class="num">CH40</td><td class="nm-col"><span class="nm name-faint">channel not heard yet</span><span class="chip muted"><span class="dot"></span>home node 2 not heard</span></td><td class="unit">this node</td><td class="nodes">G8 of this node</td><td></td><td class="acts-col"><button class="btn sm ghost danger">Unlink</button></td></tr>
         </tbody>
       </table>
     </div>
   </div>
   <p class="note"><b>Home</b> is the node that issued the record: this node, or node k for a record read from that node's announcements (<b>cached</b>). A record whose home node went silent (<b>stale</b>) keeps its last announced name under <b>home node k silent</b>; its number fades in Nodes. A record whose home node is not heard at all is shown from the copy this node keeps for its own part, under <b>home node k not heard</b>.</p>
   <p class="note"><b>State</b> says how many members of the channel are lit, of those whose state is known, and never a level: a channel has no level of its own. The dot is filled when some node reports its part on, empty when every member is known to be dark, and dashed otherwise. Members not known are said in words after the count, with the nodes that are not heard: <b>3 of 5 known lit · 4 of 9 not known · node 2 not heard</b>. A part whose link cannot be checked gives no members to the count and is named as a part: <b>1 part not known</b>. A node not heard is named even when every counted member is known, since its own members may not be counted; a part on a node behind the node that owns its bus is not counted, as on the controller. Lit members that no node knows to have been switched on through the channel leave the state unknown, as on <b>CH19</b>: after a restart a node does not remember being commanded. A stale or copied record keeps its row with the state not known, and a channel with no member reads <b>no lamps</b>, never off.</p>
-  <p class="note"><b>On</b>, <b>Off</b>, the steps and the level act at once on every node that accepts. <b>−</b> and <b>+</b> send one DALI step down or up; there is no hold-to-dim, as on the product's group controls. The slider holds no position: releasing it sends that level once, and from the keyboard the arrows move it and Enter sends. <b>node k ignores</b>: a node takes part with Accept off. A refusal stays under its row, in words, until the next command to that channel: <b>cluster_busy</b> when four steps already wait for the channel, and the causes of a cluster that is off or not running. The row <b>CH0 · deleted channel</b> is this node's part that still names a record deleted on its home node: it gets no commands, and <b>Finish delete</b> removes it in two presses. The row <b>CH40 · channel not heard yet</b> is this node's part naming a record whose home node has not been heard, so whether the record lives is unknown: <b>Unlink</b> frees its group in two presses. A node whose parts cannot be read is named after the nodes of every row, <b>node 3 not read</b>, rather than drawn as taking no part.</p>
+  <p class="note"><b>On</b>, <b>Off</b>, the steps and the level act at once on every node that accepts. <b>−</b> and <b>+</b> send one DALI step down or up; there is no hold-to-dim, as on the product's group controls. On a phone the level stands under the buttons, so the channel and its name stay in sight beside them. The slider holds no position: releasing it sends that level once, and from the keyboard the arrows move it and Enter sends. <b>node k ignores</b>: a node takes part with Accept off. A refusal stays under its row, in words, until the next command to that channel: <b>cluster_busy</b> when four steps already wait for the channel, and the causes of a cluster that is off or not running. The row <b>CH0 · deleted channel</b> is this node's part that still names a record deleted on its home node: it gets no commands, and <b>Finish delete</b> removes it in two presses. The row <b>CH40 · channel not heard yet</b> is this node's part naming a record whose home node has not been heard, so whether the record lives is unknown: <b>Unlink</b> frees its group in two presses. A node whose parts cannot be read is named after the nodes of every row, <b>node 3 not read</b>, rather than drawn as taking no part.</p>
 </div>
 
 <div class="page">
@@ -428,27 +447,27 @@ tr.lastheard td .nm { color: var(--text-faint); font-weight: 400; }
         <tbody>
           <tr class="exprow open"><td class="num"><button class="chev" aria-expanded="true" aria-label="Close CH2"></button>CH2</td><td class="nm-col"><span class="nm">Corridor</span><span class="chip warn"><span class="dot"></span>3 edits</span></td><td class="unit">this node</td><td class="nodes">0 · 1 · <span class="silent" title="silent">2</span></td><td class="state-col"><span class="lampstate on"><span class="lampdot"></span><span class="lamplv">7 of 9 lit</span></span></td><td class="acts-col"><span class="btns"><button class="btn sm">On</button><button class="btn sm">Off</button><button class="btn sm" aria-label="Step CH2 down" title="One step down">−</button><button class="btn sm" aria-label="Step CH2 up" title="One step up">+</button><input class="slider mini blind" type="range" min="0" max="254" aria-label="Level of CH2"></span></td></tr>
           <tr class="expdetail"><td></td><td colspan="5"><div class="members">
-            <div class="mrow"><span class="mnode">Name</span><input class="txt dirty" value="Corridor east" aria-label="Name of CH2"><span class="unit">kept on this node, the home of CH2</span><span class="mgrow"></span><button class="btn sm ghost">Use in a rule</button><button class="btn sm">Delete</button></div>
-            <div class="mrow"><span class="mnode">Node 0 · this node<em>G4 · taken for this channel</em></span><span class="mchips"><span class="mchip"><span class="ldot"></span>N0·VL2 <b>Corridor 1</b><button class="x" aria-label="Take N0·VL2 out of CH2">×</button></span><span class="mchip"><span class="ldot"></span>N0·VL3 <b>Corridor 2</b><button class="x" aria-label="Take N0·VL3 out of CH2">×</button></span><span class="mchip"><span class="ldot off"></span>N0·VL9 <b>Stairs</b><span class="mk">waiting</span><button class="x" aria-label="Take N0·VL9 out of CH2">×</button></span><span class="mchip leaving"><span class="ldot"></span>N0·VL7 <b>Hall 3</b><span class="mk">leaving</span></span><span class="mchip add"><span class="ldot off"></span>N0·VL11 <b>Lift</b><span class="mk">to add</span><button class="x" aria-label="Do not add N0·VL11">×</button></span><button class="btn sm">Add lamps</button></span><span class="flag">Send <span class="switch on" role="switch" aria-checked="true"><span class="knob"></span></span></span><span class="flag">Accept <span class="switch on" role="switch" aria-checked="true"><span class="knob"></span></span></span><span class="lampstate on"><span class="lampdot"></span><span class="lamplv">3 of 4 lit</span></span><button class="btn sm">Write again</button><button class="btn sm">Remove</button></div>
+            <div class="mrow"><span class="mnode">Name</span><input class="txt dirty" value="Corridor east" aria-label="Name of CH2"><span class="unit">kept on this node, the home of CH2</span><span class="mgrow"></span><button class="btn sm ghost">Use in a rule</button><button class="btn sm ghost danger">Delete</button></div>
+            <div class="mrow"><span class="mnode">Node 0 · this node<em>G4 · taken for this channel</em></span><span class="mchips"><span class="mchip"><span class="ldot"></span>N0·VL2 <b>Corridor 1</b><button class="x" aria-label="Take N0·VL2 out of CH2">×</button></span><span class="mchip"><span class="ldot"></span>N0·VL3 <b>Corridor 2</b><button class="x" aria-label="Take N0·VL3 out of CH2">×</button></span><span class="mchip"><span class="ldot off"></span>N0·VL9 <b>Stairs</b><span class="mk">waiting</span><button class="x" aria-label="Take N0·VL9 out of CH2">×</button></span><span class="mchip leaving"><span class="ldot"></span>N0·VL7 <b>Hall 3</b><span class="mk">leaving</span></span><span class="mchip add"><span class="ldot off"></span>N0·VL11 <b>Lift</b><span class="mk">to add</span><button class="x" aria-label="Do not add N0·VL11">×</button></span><button class="btn sm">Add lamps</button></span><span class="flag">Send <button class="switch on" role="switch" aria-checked="true" aria-label="Send"><span class="knob"></span></button></span><span class="flag">Accept <button class="switch on" role="switch" aria-checked="true" aria-label="Accept"><span class="knob"></span></button></span><span class="lampstate on"><span class="lampdot"></span><span class="lamplv">3 of 4 lit</span></span><button class="btn sm">Write again</button><button class="btn sm ghost danger">Remove</button></div>
             <div class="mrow"><span class="mnote">N0·VL9 is in the channel, but the gear has not confirmed it yet: <b>Write again</b> sends the same lamps. N0·VL7 left the channel and the gear still holds it in G4.</span></div>
-            <div class="mrow"><span class="mnode">Node 1 · dali-9b07e4<em>G3 · taken for this channel</em></span><span class="mchips"><span class="mchip"><span class="ldot"></span>N1·VL12 <b>Corridor 4</b><button class="x" aria-label="Take N1·VL12 out of CH2">×</button></span><span class="mchip rem"><span class="ldot off"></span>N1·VL14 <b>Landing</b><span class="mk">to remove</span><button class="x" aria-label="Keep N1·VL14 in CH2">↺</button></span><span class="mchip"><span class="ldot unknown"></span>N1·VL20 <b>Exit</b><button class="x" aria-label="Take N1·VL20 out of CH2">×</button></span><button class="btn sm">Add lamps</button></span><span class="flag">Send <span class="switch on" role="switch" aria-checked="true"><span class="knob"></span></span></span><span class="flag">Accept <span class="switch on" role="switch" aria-checked="true"><span class="knob"></span></span></span><span class="lampstate on"><span class="lampdot"></span><span class="lamplv">2 of 3 lit</span></span><button class="btn sm">Remove</button><a class="btn sm ghost" href="#">Open</a></div>
+            <div class="mrow"><span class="mnode">Node 1 · dali-9b07e4<em>G3 · taken for this channel</em></span><span class="mchips"><span class="mchip"><span class="ldot"></span>N1·VL12 <b>Corridor 4</b><button class="x" aria-label="Take N1·VL12 out of CH2">×</button></span><span class="mchip rem"><span class="ldot off"></span>N1·VL14 <b>Landing</b><span class="mk">to remove</span><button class="x" aria-label="Keep N1·VL14 in CH2">↺</button></span><span class="mchip"><span class="ldot unknown"></span>N1·VL20 <b>Exit</b><button class="x" aria-label="Take N1·VL20 out of CH2">×</button></span><button class="btn sm">Add lamps</button></span><span class="flag">Send <button class="switch on" role="switch" aria-checked="true" aria-label="Send"><span class="knob"></span></button></span><span class="flag">Accept <button class="switch on" role="switch" aria-checked="true" aria-label="Accept"><span class="knob"></span></button></span><span class="lampstate on"><span class="lampdot"></span><span class="lamplv">2 of 3 lit</span></span><button class="btn sm ghost danger">Remove</button><a class="btn sm ghost" href="#">Open</a></div>
             <div class="mrow"><span class="mnode">Node 2 · dali-51c0aa<em>silent 4 min</em></span><span class="mchips"><span class="mchip"><span class="ldot unknown"></span>N2·VL16 <b>Dock 1</b></span></span><span class="mnote">Silent: its lamps can be changed when it answers again.</span><span class="mgrow"></span><a class="btn sm ghost" href="#">Open</a></div>
             <div class="mrow"><span class="mnode">Node 3 · dali-77aa10<em>not in this channel</em></span><select class="sel dirty" aria-label="Node 3's group in CH2"><option>Not in this channel</option><option selected>Automatic · a free group</option><option>G1 · Yard</option><option>G6</option></select><span class="mchips"><span class="mchip add"><span class="ldot"></span>N3·VL4 <b>Gate</b><span class="mk">to add</span><button class="x" aria-label="Do not add N3·VL4">×</button></span><button class="btn sm">Add lamps</button></span><span class="mnote">takes a free DALI group on node 3: 9 of 16 free · Send and Accept on once taken</span></div>
             <div class="mrow"><span class="mnode">Node 4 · dali-c41d02<em>not read</em></span><span class="mnote">Its parts could not be read, so nothing is drawn or offered for node 4 until they are.</span></div>
           </div></td></tr>
           <tr class="exprow open"><td class="num"><button class="chev" aria-expanded="true" aria-label="Close CH5"></button>CH5</td><td class="nm-col"><span class="nm">Hall</span></td><td class="unit">this node</td><td class="nodes">0 · 1</td><td class="state-col"><span class="lampstate off"><span class="lampdot"></span><span class="lamplv">0 of 6 lit</span></span></td><td class="acts-col"><span class="btns"><button class="btn sm">On</button><button class="btn sm">Off</button><button class="btn sm" aria-label="Step CH5 down" title="One step down">−</button><button class="btn sm" aria-label="Step CH5 up" title="One step up">+</button><input class="slider mini blind" type="range" min="0" max="254" aria-label="Level of CH5"></span></td></tr>
           <tr class="expdetail"><td></td><td colspan="5"><div class="members">
-            <div class="mrow"><span class="mnode">Name</span><input class="txt" value="Hall" aria-label="Name of CH5"><span class="unit">kept on this node, the home of CH5</span><span class="mgrow"></span><button class="btn sm ghost">Use in a rule</button><button class="btn sm">Delete</button></div>
-            <div class="mrow"><span class="mnode">Node 0 · this node<em>G5 Hall spots · linked as it is</em></span><select class="sel" aria-label="This node's group in CH5"><option>Automatic · a free group</option><option selected>G5 · Hall spots · 3 lamps</option><option>G7 · part of CH0 · left over</option></select><span class="mchips"><span class="mchip"><span class="ldot off"></span>N0·VL5 <b>Hall 1</b><button class="x" aria-label="Take N0·VL5 out of CH5">×</button></span><span class="mchip"><span class="ldot off"></span>N0·VL6 <b>Hall 2</b><button class="x" aria-label="Take N0·VL6 out of CH5">×</button></span><span class="mchip"><span class="ldot off"></span>N0·VL8 <b>Hall 4</b><button class="x" aria-label="Take N0·VL8 out of CH5">×</button></span><button class="btn sm">Add lamps</button></span><span class="flag">Send <span class="switch on" role="switch" aria-checked="true"><span class="knob"></span></span></span><span class="flag">Accept <span class="switch" role="switch" aria-checked="false"><span class="knob"></span></span></span><span class="lampstate off"><span class="lampdot"></span><span class="lamplv">0 of 3 lit</span></span><button class="btn sm">Remove</button></div>
+            <div class="mrow"><span class="mnode">Name</span><input class="txt" value="Hall" aria-label="Name of CH5"><span class="unit">kept on this node, the home of CH5</span><span class="mgrow"></span><button class="btn sm ghost">Use in a rule</button><button class="btn sm ghost danger">Delete</button></div>
+            <div class="mrow"><span class="mnode">Node 0 · this node<em>G5 Hall spots · linked as it is</em></span><select class="sel" aria-label="This node's group in CH5"><option>Automatic · a free group</option><option selected>G5 · Hall spots · 3 lamps</option><option>G7 · part of CH0 · left over</option></select><span class="mchips"><span class="mchip"><span class="ldot off"></span>N0·VL5 <b>Hall 1</b><button class="x" aria-label="Take N0·VL5 out of CH5">×</button></span><span class="mchip"><span class="ldot off"></span>N0·VL6 <b>Hall 2</b><button class="x" aria-label="Take N0·VL6 out of CH5">×</button></span><span class="mchip"><span class="ldot off"></span>N0·VL8 <b>Hall 4</b><button class="x" aria-label="Take N0·VL8 out of CH5">×</button></span><button class="btn sm">Add lamps</button></span><span class="flag">Send <button class="switch on" role="switch" aria-checked="true" aria-label="Send"><span class="knob"></span></button></span><span class="flag">Accept <button class="switch" role="switch" aria-checked="false" aria-label="Accept"><span class="knob"></span></button></span><span class="lampstate off"><span class="lampdot"></span><span class="lamplv">0 of 3 lit</span></span><button class="btn sm ghost danger">Remove</button></div>
             <div class="mrow"><span class="mnote">G5 is linked as it is: it keeps its name, and its lamps are edited here, written into G5 itself. Automatic instead unlinks G5, which stays an ordinary group with its lamps, and takes a free group for the channel. Accept is off: this node will ignore commands for CH5 from other nodes. On, Off and the level given on this page still reach G5.</span></div>
-            <div class="mrow"><span class="mnode">Node 1 · dali-9b07e4<em>G6 · taken for this channel</em></span><span class="mchips"><span class="mchip"><span class="ldot off"></span>N1·VL0 <b>Storage 1</b><button class="x" disabled title="The last lamp leaves with Remove, in two presses" aria-label="Take N1·VL0 out of CH5">×</button></span><button class="btn sm">Add lamps</button></span><span class="flag">Send <span class="switch on" role="switch" aria-checked="true"><span class="knob"></span></span></span><span class="flag">Accept <span class="switch" role="switch" aria-checked="false"><span class="knob"></span></span></span><button class="btn sm sure">Sure?</button><a class="btn sm ghost" href="#">Open</a></div>
+            <div class="mrow"><span class="mnode">Node 1 · dali-9b07e4<em>G6 · taken for this channel</em></span><span class="mchips"><span class="mchip"><span class="ldot off"></span>N1·VL0 <b>Storage 1</b><button class="x" disabled title="The last lamp leaves with Remove, in two presses" aria-label="Take N1·VL0 out of CH5">×</button></span><button class="btn sm">Add lamps</button></span><span class="flag">Send <button class="switch on" role="switch" aria-checked="true" aria-label="Send"><span class="knob"></span></button></span><span class="flag">Accept <button class="switch" role="switch" aria-checked="false" aria-label="Accept"><span class="knob"></span></button></span><button class="btn sm sure">Sure?</button><a class="btn sm ghost" href="#">Open</a></div>
             <div class="mrow"><span class="mnote">Removing node 1's part frees G6 and takes its lamps out of it on the gear. Node 1 has Accept off: it will ignore commands for CH5, so nothing sent from here changes its lamps.</span></div>
           </div></td></tr>
         </tbody>
       </table>
     </div>
   </div>
-  <div class="footer-bar"><span class="n"><b>4</b> unsaved changes on <b>3</b> nodes · CH2 name, CH2 lamps on node 0, CH2 lamps on node 1, CH2 part on node 3</span><span class="spacer"></span><button class="btn ghost">Discard</button><button class="btn primary">Apply</button></div>
+  <div class="footer-bar"><span class="n"><b>4</b> unsaved changes on <b>3</b> nodes · CH2 name, CH2 lamps on node 0, CH2 lamps on node 1, CH2 part on node 3</span><span class="footacts"><button class="btn ghost">Discard</button><button class="btn primary">Apply</button></span></div>
   <p class="note">Every node's part is edited where it is read, this node's and every other node's alike. A part made of lamps — a group the node <b>took</b> for the channel — lists its lamps as chips: the dot is the lamp's own state, amber only for a lit lamp. <b>written</b> is a plain chip: the lamp is in the channel and the gear holds it. <b>waiting</b> is in the channel, but the gear has not confirmed it, and <b>leaving</b> has left the channel while the gear still holds it; both are desired ≠ applied, so they say so in the dirty hue, and <b>Write again</b> sends the same lamps. <b>×</b> takes a lamp out in the draft, and an unsaved addition or removal is dashed until Apply; the last lamp of a part is taken out only with <b>Remove</b>, because it frees the group on the gear. <b>Add lamps</b> opens the node's lamp list.</p>
   <p class="note">A node with no part gets one by adding lamps — <b>Automatic · a free group</b>: the node takes a group no node on its bus uses and writes these lamps into it — or by choosing one of its existing groups, linked as it is. A taken part starts with Send and Accept on, as the node takes it; they can be changed once it exists. A linked group keeps its name and stays linked while its lamps are edited here, as a taken part's are: <b>×</b> takes a lamp out, <b>Add lamps</b> adds one, and on Apply the node writes them into that group itself, without looking for a free one. Its last lamp has no <b>×</b>: <b>Remove</b> unlinks the group, which keeps its lamps. Choosing <b>Automatic</b> instead unlinks it and takes a free group for the channel; the old group stays an ordinary group with its lamps. A silent node's part is read-only until it answers; a node whose parts could not be read is named, and nothing is offered for it.</p>
   <p class="note">Edits of any channel on any node gather in one draft, and survive a change of tab; the bar counts them, names them and the nodes they are on, and <b>Discard</b> drops them all. A draft beats a poll: an edit the controller catches up with drops out of it.</p>
@@ -493,26 +512,26 @@ tr.lastheard td .nm { color: var(--text-faint); font-weight: 400; }
       <table class="ctable">
         <tbody>
           <tr class="expdetail"><td class="num">CH2</td><td colspan="5"><div class="members">
-            <div class="mrow"><span class="mnode">Node 0 · this node<em>G4</em></span><span class="mout">Writing to the gear: 2 of 3 lamps</span><span class="verdict">in progress</span></div>
-            <div class="mrow"><span class="mnode">Node 0 · this node<em>G4</em></span><span class="mout">2 of 3 lamps written · N0·VL9 Stairs waiting: the gear has not confirmed it yet.</span><span class="verdict warn">1 waiting</span><button class="btn sm">Write again</button></div>
-            <div class="mrow"><span class="mnode">Node 0 · this node<em>G4</em></span><span class="mout">2 of 3 lamps written · N0·VL10 Lobby failed: no answer from the gear.</span><span class="verdict err">1 failed</span><button class="btn sm">Write again</button></div>
-            <div class="mrow"><span class="mnode">Node 1 · dali-9b07e4<em>G3</em></span><span class="mout">Accepted by node 1: it writes the lamps on its gear, and its next announcement shows them.</span><span class="verdict ok">applied</span></div>
-            <div class="mrow"><span class="mnode">Node 2 · dali-51c0aa<em>silent 4 min</em></span><span class="mout">Node 2 is silent, so nothing was sent. Its part stays as it was. <span class="word">cluster_node_silent</span></span><span class="verdict warn">not sent</span></div>
-            <div class="mrow"><span class="mnode">Node 3 · dali-77aa10<em>0 of 16 free</em></span><span class="mout">No free DALI group on node 3: every group is used on its bus. Free one on node 3's <a href="#">Groups screen</a>, or link a group that already holds these lamps.</span><span class="verdict err">refused</span></div>
-            <div class="mrow"><span class="mnode">Node 4 · dali-c41d02<em>G1</em></span><span class="mout">Node 4 refused: The record was deleted or created again since this page read it; nothing was linked. <span class="word">409 conflict · cluster_record_not_live</span></span><span class="verdict err">refused</span></div>
-            <div class="mrow"><span class="mnode">Node 5 · dali-0be7f3<em>G2</em></span><span class="mout">Not sent: node 5 could not be reached (connect failed). Its part stays as it was.</span><span class="verdict err">unreachable</span></div>
-            <div class="mrow"><span class="mnode">Node 6 · dali-93a55e<em>G1</em></span><span class="mout">Node 6 has unapplied changes on G1 of its <a href="#">Groups screen</a>. Apply or discard them there first.</span><span class="verdict err">refused</span></div>
-            <div class="mrow"><span class="mnode">Node 7 · dali-2f61b8<em>G4</em></span><span class="mout">Sent, no answer yet — node 7's next announcement decides. The edit stays in its row until then.</span><span class="verdict">unknown</span></div>
-            <div class="mrow"><span class="mnode">Node 7 · dali-2f61b8<em>G4</em></span><span class="mout">Not applied: node 7's announcement after the request does not show it. The edit stays in the draft.</span><span class="verdict err">not applied</span></div>
-            <div class="mrow"><span class="mnode">Node 1 · dali-9b07e4<em>G3</em></span><span class="mout">Held back: an earlier batch on node 1 did not land, so no lamp is taken out of a channel there.</span><span class="verdict">held back</span></div>
-            <div class="mrow"><span class="mnode">Node 0 · this node<em>G5</em></span><span class="mout">No group was taken, so G5 is linked to CH5 again, as it was.</span><span class="verdict ok">restored</span></div>
-            <div class="mrow"><span class="mnode">Node 1 · dali-9b07e4<em>G3</em></span><span class="mout">Another change to this part is still on its way to node 1; it is followed first. Apply again when it ends. <span class="word">cluster_relay_pending</span></span><span class="verdict warn">waiting</span></div>
+            <div class="mrow"><span class="mnode">Node 0 · this node<em>G4</em></span><span class="mout">Writing to the gear: 2 of 3 lamps</span><span class="chip run"><span class="dot"></span>in progress</span></div>
+            <div class="mrow"><span class="mnode">Node 0 · this node<em>G4</em></span><span class="mout">2 of 3 lamps written · N0·VL9 Stairs waiting: the gear has not confirmed it yet.</span><span class="chip warn"><span class="dot"></span>1 waiting</span><button class="btn sm">Write again</button></div>
+            <div class="mrow"><span class="mnode">Node 0 · this node<em>G4</em></span><span class="mout">2 of 3 lamps written · N0·VL10 Lobby failed: no answer from the gear.</span><span class="chip err"><span class="dot"></span>1 failed</span><button class="btn sm">Write again</button></div>
+            <div class="mrow"><span class="mnode">Node 1 · dali-9b07e4<em>G3</em></span><span class="mout">Accepted by node 1: it writes the lamps on its gear, and its next announcement shows them.</span><span class="chip ok"><span class="dot"></span>applied</span></div>
+            <div class="mrow"><span class="mnode">Node 2 · dali-51c0aa<em>silent 4 min</em></span><span class="mout">Node 2 is silent, so nothing was sent. Its part stays as it was. <span class="word">cluster_node_silent</span></span><span class="chip warn"><span class="dot"></span>not sent</span></div>
+            <div class="mrow"><span class="mnode">Node 3 · dali-77aa10<em>0 of 16 free</em></span><span class="mout">No free DALI group on node 3: every group is used on its bus. Free one on node 3's <a href="#">Groups screen</a>, or link a group that already holds these lamps.</span><span class="chip err"><span class="dot"></span>refused</span></div>
+            <div class="mrow"><span class="mnode">Node 4 · dali-c41d02<em>G1</em></span><span class="mout">Node 4 refused: The record was deleted or created again since this page read it; nothing was linked. <span class="word">409 conflict · cluster_record_not_live</span></span><span class="chip err"><span class="dot"></span>refused</span></div>
+            <div class="mrow"><span class="mnode">Node 5 · dali-0be7f3<em>G2</em></span><span class="mout">Not sent: node 5 could not be reached (connect failed). Its part stays as it was.</span><span class="chip err"><span class="dot"></span>unreachable</span></div>
+            <div class="mrow"><span class="mnode">Node 6 · dali-93a55e<em>G1</em></span><span class="mout">Node 6 has unapplied changes on G1 of its <a href="#">Groups screen</a>. Apply or discard them there first.</span><span class="chip err"><span class="dot"></span>refused</span></div>
+            <div class="mrow"><span class="mnode">Node 7 · dali-2f61b8<em>G4</em></span><span class="mout">Sent, no answer yet — node 7's next announcement decides. The edit stays in its row until then.</span><span class="chip idle"><span class="dot"></span>unknown</span></div>
+            <div class="mrow"><span class="mnode">Node 7 · dali-2f61b8<em>G4</em></span><span class="mout">Not applied: node 7's announcement after the request does not show it. The edit stays in the draft.</span><span class="chip err"><span class="dot"></span>not applied</span></div>
+            <div class="mrow"><span class="mnode">Node 1 · dali-9b07e4<em>G3</em></span><span class="mout">Held back: an earlier batch on node 1 did not land, so no lamp is taken out of a channel there.</span><span class="chip idle"><span class="dot"></span>held back</span></div>
+            <div class="mrow"><span class="mnode">Node 0 · this node<em>G5</em></span><span class="mout">No group was taken, so G5 is linked to CH5 again, as it was.</span><span class="chip ok"><span class="dot"></span>restored</span></div>
+            <div class="mrow"><span class="mnode">Node 1 · dali-9b07e4<em>G3</em></span><span class="mout">Another change to this part is still on its way to node 1; it is followed first. Apply again when it ends. <span class="word">cluster_relay_pending</span></span><span class="chip warn"><span class="dot"></span>waiting</span></div>
           </div></td></tr>
         </tbody>
       </table>
     </div>
   </div>
-  <div class="footer-bar"><span class="n"><b>4</b> unsaved changes on <b>4</b> nodes · CH2 lamps on node 3, CH2 lamps on node 5, CH2 lamps on node 6, CH2 lamps on node 7</span><span class="spacer"></span><button class="btn ghost">Discard</button><button class="btn primary">Apply</button></div>
+  <div class="footer-bar"><span class="n"><b>4</b> unsaved changes on <b>4</b> nodes · CH2 lamps on node 3, CH2 lamps on node 5, CH2 lamps on node 6, CH2 lamps on node 7</span><span class="footacts"><button class="btn ghost">Discard</button><button class="btn primary">Apply</button></span></div>
   <p class="note">Apply sends, node by node — this node first, then the others by number — what each node's routes take: renames, then removed links, then links, then one batch of lamps for the node, then Send and Accept. A batch for another node goes through this node and carries at most two channels, so a larger one is split; the batches that add lamps go first, and once a batch of a node does not land, its batches that take lamps out are held back, so no lamp is left in no channel by the page's own doing. A linked part's lamps go in the node's lamp batch like a taken part's, and the part stays linked. A linked part turned to Automatic loses its link first, because the node takes no free group for a channel it already links; if no group is taken after that, the old group is linked again, and no other record is linked to it in the same Apply. A relayed lamp batch the neighbour answered is accepted, not yet written: its own operation writes the gear. An edit with no answer stays in the draft and is counted, so the next Apply sends it again unless a read shows it landed.</p>
   <p class="note">Each node's row says what happened there, in words, and every write is followed to its end before it is drawn as done. This node's batch reports per lamp: written, waiting for the gear, or failed with its cause. A write to another node is <b>applied</b>, <b>refused</b> with the neighbour's answer word for word, <b>unreachable</b>, <b>unknown</b> — sent, no answer yet: the node's next announcement decides — or <b>not applied</b>. What landed leaves the draft; what was refused, unreachable or not applied stays in it at its field; an unknown edit stays drawn as sent and leaves when the node's announcement shows it. A cause that names a remedy points to it: unapplied Groups edits to that node's Groups screen, no free group to the node's group count, a silent node, a change still on its way, a batch already running there.</p>
 </div>
@@ -525,9 +544,9 @@ tr.lastheard td .nm { color: var(--text-faint); font-weight: 400; }
         <tbody>
           <tr class="exprow open"><td class="num"><button class="chev" aria-expanded="true" aria-label="Close CH19"></button>CH19</td><td class="nm-col"><span class="nm">Storage</span><span class="chip warn"><span class="dot"></span>1 edit</span></td><td class="unit">node 1</td><td class="nodes">1</td><td class="state-col"><span class="lampstate unknown"><span class="lampdot"></span><span class="lamplv">4 of 4 lit</span><span class="lampcq">not known to be on</span></span></td><td class="acts-col"><span class="btns"><button class="btn sm">On</button><button class="btn sm">Off</button><button class="btn sm" aria-label="Step CH19 down" title="One step down">−</button><button class="btn sm" aria-label="Step CH19 up" title="One step up">+</button><input class="slider mini blind" type="range" min="0" max="254" aria-label="Level of CH19"></span></td></tr>
           <tr class="expdetail"><td></td><td colspan="5"><div class="members">
-            <div class="mrow"><span class="mnode">Name</span><input class="txt dirty" value="Storage room" aria-label="Name of CH19"><span class="unit">kept on node 1, the home of CH19: renamed and deleted through this node</span><span class="mgrow"></span><button class="btn sm ghost">Use in a rule</button><button class="btn sm">Delete</button></div>
+            <div class="mrow"><span class="mnode">Name</span><input class="txt dirty" value="Storage room" aria-label="Name of CH19"><span class="unit">kept on node 1, the home of CH19: renamed and deleted through this node</span><span class="mgrow"></span><button class="btn sm ghost">Use in a rule</button><button class="btn sm ghost danger">Delete</button></div>
             <div class="mrow"><span class="mnode">Node 0 · this node<em>not in this channel</em></span><select class="sel" aria-label="This node's group in CH19"><option selected>Not in this channel</option><option>Automatic · a free group</option><option>G3 · Desk · 2 lamps</option><option>G9 · Terrace · 5 lamps</option></select><button class="btn sm">Add lamps</button></div>
-            <div class="mrow"><span class="mnode">Node 1 · dali-9b07e4<em>G4 · taken for this channel</em></span><span class="mchips"><span class="mchip"><span class="ldot"></span>N1·VL0 <b>Storage 1</b><button class="x" aria-label="Take N1·VL0 out of CH19">×</button></span><span class="mchip"><span class="ldot"></span>N1·VL1 <b>Storage 2</b><button class="x" aria-label="Take N1·VL1 out of CH19">×</button></span><button class="btn sm">Add lamps</button></span><span class="flag">Send <span class="switch on" role="switch" aria-checked="true"><span class="knob"></span></span></span><span class="flag">Accept <span class="switch on" role="switch" aria-checked="true"><span class="knob"></span></span></span><button class="btn sm">Remove</button><a class="btn sm ghost" href="#">Open</a></div>
+            <div class="mrow"><span class="mnode">Node 1 · dali-9b07e4<em>G4 · taken for this channel</em></span><span class="mchips"><span class="mchip"><span class="ldot"></span>N1·VL0 <b>Storage 1</b><button class="x" aria-label="Take N1·VL0 out of CH19">×</button></span><span class="mchip"><span class="ldot"></span>N1·VL1 <b>Storage 2</b><button class="x" aria-label="Take N1·VL1 out of CH19">×</button></span><button class="btn sm">Add lamps</button></span><span class="flag">Send <button class="switch on" role="switch" aria-checked="true" aria-label="Send"><span class="knob"></span></button></span><span class="flag">Accept <button class="switch on" role="switch" aria-checked="true" aria-label="Accept"><span class="knob"></span></button></span><button class="btn sm ghost danger">Remove</button><a class="btn sm ghost" href="#">Open</a></div>
           </div></td></tr>
           <tr class="exprow open"><td class="num"><button class="chev" aria-expanded="true" aria-label="Close CH37"></button>CH37</td><td class="nm-col"><span class="nm">Dock</span><span class="chip muted"><span class="dot"></span>home node 2 silent</span></td><td class="unit">node 2</td><td class="nodes"><span class="silent" title="silent">2</span><span class="silent" title="these nodes' parts could not be read"> · node 3 not read</span></td><td class="state-col"><span class="lampstate unknown"><span class="lampdot"></span><span class="lamplv">not known</span><span class="lampcq">4 not known · node 2 not heard</span></span></td><td class="acts-col"><span class="btns"><button class="btn sm">On</button><button class="btn sm">Off</button><button class="btn sm" aria-label="Step CH37 down" title="One step down">−</button><button class="btn sm" aria-label="Step CH37 up" title="One step up">+</button><input class="slider mini blind" type="range" min="0" max="254" aria-label="Level of CH37"></span></td></tr>
           <tr class="expdetail"><td></td><td colspan="5"><div class="members">
@@ -550,8 +569,8 @@ tr.lastheard td .nm { color: var(--text-faint); font-weight: 400; }
           <tr class="exprow open"><td class="num"><button class="chev" aria-expanded="true" aria-label="Close CH24"></button>CH24</td><td class="nm-col"><span class="nm">Terrace</span><span class="chip muted"><span class="dot"></span>home node 1 not heard</span></td><td class="unit">node 1</td><td class="nodes">0</td><td class="state-col"><span class="lampstate unknown"><span class="lampdot"></span><span class="lamplv">not known</span><span class="lampcq">1 part not known</span></span></td><td class="acts-col"><span class="btns"><button class="btn sm">On</button><button class="btn sm">Off</button><button class="btn sm" aria-label="Step CH24 down" title="One step down">−</button><button class="btn sm" aria-label="Step CH24 up" title="One step up">+</button><input class="slider mini blind" type="range" min="0" max="254" aria-label="Level of CH24"></span></td></tr>
           <tr class="expdetail"><td></td><td colspan="5"><div class="members">
             <div class="mrow"><span class="mnode">Name</span><span class="nm">Terrace</span><span class="unit">home node 1 not heard · the name is this node's copy</span></div>
-            <div class="mrow"><span class="mnode">Node 0 · this node<em>dali-3fa2c1</em></span><span class="mono">G9</span><span class="unit">Terrace · linked as it is</span><span class="flag">Send <span class="switch on" role="switch" aria-checked="true"><span class="knob"></span></span></span><span class="flag">Accept <span class="switch on" role="switch" aria-checked="true"><span class="knob"></span></span></span><span class="lampstate unknown"><span class="lampdot"></span><span class="lamplv">not known</span><span class="lampcq">link not checked</span></span></div>
-            <div class="mrow"><span class="wirefault">Node 2 shares this DALI bus and links G9 to another channel. The node that executes on the bus decides what G9 does. <a href="#">Open node 2</a></span></div>
+            <div class="mrow"><span class="mnode">Node 0 · this node<em>dali-3fa2c1</em></span><span class="mono">G9</span><span class="unit">Terrace · linked as it is</span><span class="flag">Send <button class="switch on" role="switch" aria-checked="true" aria-label="Send"><span class="knob"></span></button></span><span class="flag">Accept <button class="switch on" role="switch" aria-checked="true" aria-label="Accept"><span class="knob"></span></button></span><span class="lampstate unknown"><span class="lampdot"></span><span class="lamplv">not known</span><span class="lampcq">link not checked</span></span></div>
+            <div class="mrow"><span class="fielderr">Node 2 shares this DALI bus and links G9 to another channel. The node that executes on the bus decides what G9 does. <a href="#">Open node 2</a></span></div>
           </div></td></tr>
         </tbody>
       </table>
@@ -565,12 +584,12 @@ tr.lastheard td .nm { color: var(--text-faint); font-weight: 400; }
   <div class="state-label"><span>Channels — the node still listening after a start: creating, renaming and deleting wait</span><span class="ln"></span></div>
   <div class="card">
     <header><h3>Channels</h3><span class="btns"><button class="btn sm" disabled>New channel</button><button class="btn sm" disabled>From this node's groups…</button></span></header>
-    <p class="req">This node is still listening to its neighbours after its start and takes back the records of its block they keep a copy of. Channels and scenes of this node can be created, renamed and deleted once that round ends.</p>
+    <div class="warnbar">This node is still listening to its neighbours after its start and takes back the records of its block they keep a copy of. Channels and scenes of this node can be created, renamed and deleted once that round ends.</div>
     <div class="table-wrap">
       <table class="ctable">
         <tbody>
           <tr class="expdetail"><td class="num">CH2</td><td colspan="5"><div class="members">
-            <div class="mrow"><span class="mnode">Name</span><input class="txt err" value="Corridor east" aria-label="Name of CH2"><span class="unit">kept on this node, the home of CH2</span><span class="mgrow"></span><button class="btn sm">Delete</button><span class="fielderr">This node is still listening to its neighbours after its start; creating, renaming and deleting wait until that round ends.</span></div>
+            <div class="mrow"><span class="mnode">Name</span><input class="txt" aria-invalid="true" value="Corridor east" aria-label="Name of CH2"><span class="unit">kept on this node, the home of CH2</span><span class="mgrow"></span><button class="btn sm ghost danger">Delete</button><span class="fielderr">This node is still listening to its neighbours after its start; creating, renaming and deleting wait until that round ends.</span></div>
           </div></td></tr>
         </tbody>
       </table>
@@ -584,7 +603,7 @@ tr.lastheard td .nm { color: var(--text-faint); font-weight: 400; }
   <div class="head"><h1>Cluster</h1><span class="sub">dali-cluster · Node 0 · 1 of 2 heard</span></div>
   <div class="ptabs"><a class="ptab" href="#">Channels<span class="hint">6</span></a><a class="ptab" href="#">Scenes<span class="hint">2</span></a><a class="ptab" href="#">Lamps</a><a class="ptab active" href="#">Inputs</a></div>
   <div class="ptabline"></div>
-  <div class="toolbar"><input class="search" placeholder="Search all nodes by name or address" aria-label="Search the input devices of all nodes" value=""><span class="unit">8 instances on 3 nodes</span></div>
+  <div class="toolbar"><input class="search" type="search" placeholder="Search all nodes by name or address" aria-label="Search the input devices of all nodes" value=""><span class="unit">8 instances on 3 nodes</span></div>
   <div class="card">
     <div class="table-wrap">
       <table class="ctable">
@@ -620,7 +639,7 @@ tr.lastheard td .nm { color: var(--text-faint); font-weight: 400; }
   <div class="head"><h1>Cluster</h1><span class="sub">dali-cluster · Node 0 · 2 of 4 heard</span></div>
   <div class="ptabs"><a class="ptab" href="#">Channels<span class="hint">6</span></a><a class="ptab" href="#">Scenes<span class="hint">2</span></a><a class="ptab active" href="#">Lamps</a><a class="ptab" href="#">Inputs</a></div>
   <div class="ptabline"></div>
-  <div class="toolbar"><input class="search" placeholder="Search all nodes by name or address" aria-label="Search the lamps of all nodes" value=""><span class="unit">12 lamps on 3 nodes</span></div>
+  <div class="toolbar"><input class="search" type="search" placeholder="Search all nodes by name or address" aria-label="Search the lamps of all nodes" value=""><span class="unit">12 lamps on 3 nodes</span></div>
   <div class="card">
     <div class="table-wrap">
       <table class="ctable">
@@ -634,7 +653,7 @@ tr.lastheard td .nm { color: var(--text-faint); font-weight: 400; }
           <tr class="group-row"><td colspan="6">Node 1 · dali-9b07e4<span class="unit">6 lamps · 1 lit · 1 not known · updated 3 s ago</span></td></tr>
           <tr><td class="pick"><input type="checkbox" checked aria-label="Select N1·VL0 Storage 1"></td><td class="num">N1·VL0</td><td class="nm-col"><span class="nm">Storage 1</span></td><td class="chans"><span class="chchip">CH19 <b>Storage</b></span><span class="chchip">CH5 <b>Hall</b></span></td><td class="state-col"><span class="lampstate on"><span class="lampdot" style="--lamp:rgba(240,180,41,0.81);--lamp-glow:0 0 7px rgba(240,180,41,0.45)"></span><span class="lamplv">180</span></span><span class="unit"> · 12 s ago</span></td><td class="acts-col"><span class="lampctl"><button class="btn sm">On</button><button class="btn sm">Off</button><span class="lvlcell"><input type="range" class="slider mini" min="0" max="254" value="180" style="--pct:71%" aria-label="Level of N1·VL0"><span class="lvlnum">180</span></span></span><button class="btn sm ghost">Use in a rule</button></td></tr>
           <tr><td class="pick"><input type="checkbox" checked aria-label="Select N1·VL5 Loading bay"></td><td class="num">N1·VL5</td><td class="nm-col"><span class="nm">Loading bay</span></td><td class="chans"><span class="unit">—</span></td><td class="state-col"><span class="lampstate unknown"><span class="lampdot"></span><span class="lamplv">not known</span><span class="lampcq">not observed since its node started</span></span></td><td class="acts-col"><span class="lampctl"><button class="btn sm">On</button><button class="btn sm">Off</button><input class="slider mini blind" type="range" min="0" max="254" aria-label="Level of N1·VL5"></span><button class="btn sm ghost">Use in a rule</button></td></tr>
-          <tr><td class="pick"><input type="checkbox" aria-label="Select N1·VL6 Bar"></td><td class="num">N1·VL6</td><td class="nm-col"><span class="nm">Bar</span></td><td class="chans"><span class="unit">—</span></td><td class="state-col"><span class="lampstate off"><span class="lampdot"></span><span class="lamplv">Off</span></span><span class="unit"> · 2 min ago</span></td><td class="acts-col"><span class="lampctl"><button class="btn sm">On</button><button class="btn sm">Off</button><span class="lvlcell"><input type="range" class="slider mini" min="0" max="254" value="0" style="--pct:0%" aria-label="Level of N1·VL6"><span class="lvlnum">0</span></span></span><span class="lampctl"><span class="swatch" style="background:rgb(255,64,32)"></span><input class="rgb-in sm" value="255" title="R"><input class="rgb-in sm" value="64" title="G"><input class="rgb-in sm" value="32" title="B"><button class="btn sm">Set</button></span><button class="btn sm ghost">Use in a rule</button></td></tr>
+          <tr><td class="pick"><input type="checkbox" aria-label="Select N1·VL6 Bar"></td><td class="num">N1·VL6</td><td class="nm-col"><span class="nm">Bar</span></td><td class="chans"><span class="unit">—</span></td><td class="state-col"><span class="lampstate off"><span class="lampdot"></span><span class="lamplv">Off</span></span><span class="unit"> · 2 min ago</span></td><td class="acts-col"><span class="lampctl"><button class="btn sm">On</button><button class="btn sm">Off</button><span class="lvlcell"><input type="range" class="slider mini" min="0" max="254" value="0" style="--pct:0%" aria-label="Level of N1·VL6"><span class="lvlnum">0</span></span></span><span class="lampctl"><span class="swatch" style="background:rgb(255,64,32)"></span><span class="channels"><input class="num" value="255" title="R"><input class="num" value="64" title="G"><input class="num" value="32" title="B"></span><button class="btn sm">Set</button></span><button class="btn sm ghost">Use in a rule</button></td></tr>
           <tr class="rowerr"><td></td><td colspan="5">Not sent: The lamp cannot take that colour: its capabilities do not have it.</td></tr>
           <tr><td class="pick"><input type="checkbox" aria-label="Select N1·VL12 Corridor 4"></td><td class="num">N1·VL12</td><td class="nm-col"><span class="nm">Corridor 4</span></td><td class="chans"><span class="chchip">CH2 <b>Corridor</b></span></td><td class="state-col"><span class="lampstate off"><span class="lampdot"></span><span class="lamplv">Off</span></span><span class="unit"> · 40 s ago</span></td><td class="acts-col"><span class="lampctl"><button class="btn sm">On</button><button class="btn sm">Off</button><span class="lvlcell"><input type="range" class="slider mini" min="0" max="254" value="0" style="--pct:0%" aria-label="Level of N1·VL12"><span class="lvlnum">0</span></span></span><button class="btn sm ghost">Use in a rule</button></td></tr>
           <tr class="rownote"><td></td><td colspan="5">Sent · no change seen on node 1 yet.</td></tr>
@@ -651,7 +670,7 @@ tr.lastheard td .nm { color: var(--text-faint); font-weight: 400; }
   </div>
   <p class="hint">Lamps are created, bound and identified on their node's Virtual lamps screen.</p>
   <p class="note">One list of every lamp of every node: this node's from its registry, the others' from the last whole set each node announced, one request per node. A lamp's address is <b>N1·VL6</b> — node 1, virtual lamp 6; a lamp on an adapter other than 0 names it, <b>N1·A1·VL6</b>. The state is the product's lamp-state cell: the level, the colour after it, the amber only for a lit lamp. A lamp of another node says how old its observation is, counting on while the page is open. A lamp whose state is not known — its node silent, its set stale, or never observed — reads <b>not known</b> with the reason, never off and never its last level, and its slider is the dashed one that holds no position. A silent node's lamps fade, as last heard, and take no command. A lamp not bound to a device says so and takes no command: it is bound on its node's Virtual lamps screen. A node that announced no lamp is named so, and a node whose list could not be read is named as not read: neither is drawn as a node without lamps.</p>
-  <p class="note"><b>On</b>, <b>Off</b> and the level act at once, through the lamp's own route, for this node's lamps and for cluster lamps of other nodes alike; a lamp with colour temperature gets the colour-temperature slider, an RGB lamp the channel inputs and <b>Set</b>, and a lamp without colour neither. Releasing the slider sends the level once; 0 is Off. A refusal stays under its row, in words, until the next command to that lamp. A command to another node's lamp leaves this node once the frame is sent, so the answer is <b>sent</b>; when the lamp's state has not followed a few seconds later, the row says so, as under <b>N1·VL12</b>, and the slider returns to the lamp's own level.</p>
+  <p class="note"><b>On</b>, <b>Off</b> and the level act at once, through the lamp's own route, for this node's lamps and for cluster lamps of other nodes alike; a lamp with colour temperature gets the colour-temperature slider, an RGB lamp the channel inputs and <b>Set</b>, which is open once the colour was read or a channel is typed and stays closed while one is refused, and a lamp without colour neither. Releasing the slider sends the level once; 0 is Off. A refusal stays under its row, in words, until the next command to that lamp. A command to another node's lamp leaves this node once the frame is sent, so the answer is <b>sent</b>; when the lamp's state has not followed a few seconds later, the row says so, as under <b>N1·VL12</b>, and the slider returns to the lamp's own level.</p>
   <p class="note">Another node commands a lamp only when its node made it a <b>cluster lamp</b> — a flag of the lamp itself, set on that node's Virtual lamps screen, and announced with the lamp. A lamp that is not one is read-only here, as <b>N1·VL8</b>: its state is shown as for any lamp, its checkbox is disabled, and <b>read-only · not a cluster lamp</b> stands in place of its controls, with <b>Open node 1</b> to that node's Virtual lamps screen at the address it was heard from. <b>Use in a rule</b> stays, since a rule may read the lamp's state; a rule that commands it is refused. The decision is the lamp's own flag, never the node's pulse, so a node with some cluster lamps does not open the others. This node's own lamps are commanded here whatever their flag. A command that still meets a lamp no longer shared is refused before it leaves, and the refusal under the row says so.</p>
   <p class="note"><b>Channels</b> lists the channels each lamp is in, from the lamp's own entry: a lamp may be in several, and one the gear has not confirmed or still holds says <b>waiting</b> or <b>leaving</b>, as in the channel row. A lamp of a node whose set does not carry its channels shows a dash.</p>
   <p class="note">Search matches a name, or whole parts of an address, on every node: <b>N1</b> is node 1, and <b>VL6</b> is lamp 6, never lamp 60. A node not read stays named while searching, since it was not searched.</p>
@@ -673,7 +692,7 @@ tr.lastheard td .nm { color: var(--text-faint); font-weight: 400; }
 
 <div class="page">
   <div class="state-label"><span>Lamps — a search with no match</span><span class="ln"></span></div>
-  <div class="toolbar"><input class="search" placeholder="Search all nodes by name or address" aria-label="Search the lamps of all nodes" value="VL60"><span class="unit">0 lamps on 0 nodes</span></div>
+  <div class="toolbar"><input class="search" type="search" placeholder="Search all nodes by name or address" aria-label="Search the lamps of all nodes" value="VL60"><span class="unit">0 lamps on 0 nodes</span></div>
   <div class="card">
     <div class="table-wrap">
       <table class="ctable">
@@ -700,10 +719,10 @@ tr.lastheard td .nm { color: var(--text-faint); font-weight: 400; }
 <div class="page">
   <div class="state-label"><span>Lamps — standby board, read-only</span><span class="ln"></span></div>
   <div class="head"><h1>Cluster</h1><span class="sub">dali-cluster · Node 1 · listening</span></div>
-  <div class="req">This board is the standby of its pair: channels, scenes and lamps are shown here, not switched or edited. <a href="#">Open the active board</a> to change them.</div>
+  <div class="warnbar">This board is the standby of its pair: channels, scenes and lamps are shown here, not switched or edited. <a href="#">Open the active board</a> to change them.</div>
   <div class="ptabs"><a class="ptab" href="#">Channels<span class="hint">4</span></a><a class="ptab" href="#">Scenes<span class="hint">2</span></a><a class="ptab active" href="#">Lamps</a><a class="ptab" href="#">Inputs</a></div>
   <div class="ptabline"></div>
-  <div class="toolbar"><input class="search" placeholder="Search all nodes by name or address" aria-label="Search the lamps of all nodes" value=""><span class="unit">2 lamps on 1 node</span></div>
+  <div class="toolbar"><input class="search" type="search" placeholder="Search all nodes by name or address" aria-label="Search the lamps of all nodes" value=""><span class="unit">2 lamps on 1 node</span></div>
   <div class="card">
     <div class="table-wrap">
       <table class="ctable">
@@ -731,8 +750,8 @@ tr.lastheard td .nm { color: var(--text-faint); font-weight: 400; }
           </div></td></tr>
           <tr class="expdetail"><td class="num">CH5</td><td colspan="5"><div class="members">
             <div class="mrow"><span class="mnode">Node 1 · dali-9b07e4<em>G6 · taken for this channel</em></span><span class="mchips"><span class="mchip"><span class="ldot off"></span>N1·VL0 <b>Storage 1</b></span></span><span class="mgrow"></span><button class="btn sm sure">Sure?</button></div>
-            <div class="mrow"><span class="mnode">Node 0 · this node<em>G4 · taken for this channel</em></span><span class="mout">Removing: taking 4 lamps out of G4 on the gear.</span><span class="verdict">in progress</span></div>
-            <div class="mrow"><span class="mnode">Node 0 · this node<em>G5 Hall spots · linked as it is</em></span><span class="mout">Unlinked: G5 stays an ordinary group of this node, with its lamps.</span><span class="verdict ok">done</span></div>
+            <div class="mrow"><span class="mnode">Node 0 · this node<em>G4 · taken for this channel</em></span><span class="mout">Removing: taking 4 lamps out of G4 on the gear.</span><span class="chip run"><span class="dot"></span>in progress</span></div>
+            <div class="mrow"><span class="mnode">Node 0 · this node<em>G5 Hall spots · linked as it is</em></span><span class="mout">Unlinked: G5 stays an ordinary group of this node, with its lamps.</span><span class="chip ok"><span class="dot"></span>done</span></div>
           </div></td></tr>
           <tr><td class="num">CH0</td><td class="nm-col"><span class="nm name-faint">deleted channel</span><span class="chip muted"><span class="dot"></span>left over</span></td><td class="unit">this node</td><td class="nodes">G7 of this node</td><td class="acts-col"><button class="btn sm sure">Sure?</button></td></tr>
         </tbody>
@@ -746,9 +765,9 @@ tr.lastheard td .nm { color: var(--text-faint); font-weight: 400; }
   <div class="state-label"><span>New channel — a number of another node's block, created there</span><span class="ln"></span></div>
   <div class="card">
     <header><h3>Channels</h3><span class="btns"><button class="btn sm primary">New channel</button><button class="btn sm">From this node's groups…</button></span></header>
-    <div class="newrec"><input class="txt" placeholder="Name — Channel N when empty" aria-label="Name of the new channel" value="Yard"><input class="txt num" placeholder="next" aria-label="Number of the new channel" value="20"><span class="selchip on">Lamps</span><span class="selchip">No lamps, only on / off</span><span class="unit">this node's numbers: CH0–CH15</span><span class="mgrow"></span><button class="btn sm primary">Create</button><button class="btn sm ghost">Close</button><span class="unit">CH20 is in the block of node 1: it is created there, through this node</span></div>
-    <div class="newrec"><span class="mout">CH20 Yard: sent to node 1, its home. The row appears when node 1 announces it.</span><span class="verdict ok">applied</span></div>
-    <div class="newrec"><span class="mout">CH37 is in the block of node 2, which is silent: it can be created when node 2 answers again. <a href="#">Open node 2</a></span><span class="verdict warn">not sent</span></div>
+    <div class="newrec"><input class="txt" placeholder="Name — Channel N when empty" aria-label="Name of the new channel" value="Yard"><input class="num" placeholder="next" aria-label="Number of the new channel" value="20"><span class="picks"><button class="selchip on" aria-pressed="true">Lamps</button><button class="selchip" aria-pressed="false">No lamps, only on / off</button></span> <span class="unit">this node's numbers: CH0–CH15</span><span class="mgrow"></span><button class="btn sm primary">Create</button><button class="btn sm ghost">Close</button><span class="unit">CH20 is in the block of node 1: it is created there, through this node</span></div>
+    <div class="newrec"><span class="mout">CH20 Yard: sent to node 1, its home. The row appears when node 1 announces it.</span><span class="chip ok"><span class="dot"></span>applied</span></div>
+    <div class="newrec"><span class="mout">CH37 is in the block of node 2, which is silent: it can be created when node 2 answers again. <a href="#">Open node 2</a></span><span class="chip warn"><span class="dot"></span>not sent</span></div>
     <div class="empty">…</div>
   </div>
   <p class="note"><b>Create</b> acts at once: without a number this node takes the lowest number of its block it has not issued yet, so the page cannot know it in advance and shows the number the controller returns. A typed number must be free; one in another node's block is created on that node, through this one, and its row appears and opens when that node announces it. The new row of this node opens at once, ready for its parts.</p>
@@ -758,9 +777,9 @@ tr.lastheard td .nm { color: var(--text-faint); font-weight: 400; }
   <div class="state-label"><span>New channel — a switch without lamps, and its opened row</span><span class="ln"></span></div>
   <div class="card">
     <header><h3>Channels</h3><span class="btns"><button class="btn sm primary">New channel</button><button class="btn sm">From this node's groups…</button></span></header>
-    <div class="newrec"><input class="txt" placeholder="Name — Channel N when empty" aria-label="Name of the new channel" value="Movie mode"><input class="txt num" placeholder="next" aria-label="Number of the new channel"><span class="selchip">Lamps</span><span class="selchip on">No lamps, only on / off</span><span class="unit">this node's numbers: CH0–CH15</span><span class="mgrow"></span><button class="btn sm primary">Create</button><button class="btn sm ghost">Close</button></div>
+    <div class="newrec"><input class="txt" placeholder="Name — Channel N when empty" aria-label="Name of the new channel" value="Movie mode"><input class="num" placeholder="next" aria-label="Number of the new channel"><span class="picks"><button class="selchip" aria-pressed="false">Lamps</button><button class="selchip on" aria-pressed="true">No lamps, only on / off</button></span> <span class="unit">this node's numbers: CH0–CH15</span><span class="mgrow"></span><button class="btn sm primary">Create</button><button class="btn sm ghost">Close</button></div>
     <div class="members">
-      <div class="mrow"><span class="mnode">Name</span><input class="txt" aria-label="Name of CH7" value="Movie mode"><span class="unit">kept on this node, the home of CH7</span><span class="mgrow"></span><button class="btn sm ghost">Use in a rule</button><button class="btn sm">Delete</button></div>
+      <div class="mrow"><span class="mnode">Name</span><input class="txt" aria-label="Name of CH7" value="Movie mode"><span class="unit">kept on this node, the home of CH7</span><span class="mgrow"></span><button class="btn sm ghost">Use in a rule</button><button class="btn sm ghost danger">Delete</button></div>
       <div class="mrow"><span class="unit">Keys of any controller share it: a key joins it on the Keys tab of its button, under «Its own on / off». It is off after all controllers restart together.</span></div>
     </div>
   </div>
@@ -771,7 +790,7 @@ tr.lastheard td .nm { color: var(--text-faint); font-weight: 400; }
   <div class="state-label"><span>From this node's groups… — the plan before, and the report after</span><span class="ln"></span></div>
   <div class="card">
     <header><h3>Channels</h3><span class="btns"><button class="btn sm">New channel</button><button class="btn sm primary">From this node's groups…</button></span></header>
-    <div class="newrec"><span class="selchip on">Own channels</span><span class="selchip">Same numbers</span><span class="unit">group N becomes channel 16·node + N of this node, created here</span></div>
+    <div class="newrec"><span class="picks"><button class="selchip on" aria-pressed="true">Own channels</button><button class="selchip" aria-pressed="false">Same numbers</button></span> <span class="unit">group N becomes channel 16·node + N of this node, created here</span></div>
     <div class="plan">
       <div class="planrow"><input type="checkbox" checked aria-label="G1"><span class="mono">G1 · Kitchen</span><span class="what">create CH1 “Kitchen” and link G1</span><span></span></div>
       <div class="planrow"><input type="checkbox" checked aria-label="G4"><span class="mono">G4</span><span class="what">CH4 exists: link G4 to it</span><span></span></div>
@@ -779,7 +798,7 @@ tr.lastheard td .nm { color: var(--text-faint); font-weight: 400; }
       <div class="planrow"><input type="checkbox" checked aria-label="G6"><span class="mono">G6 · Bath</span><span class="what">skipped: CH6 already has G8 of this node</span><span></span></div>
       <div class="planrow"><span></span><span></span><span class="mgrow"></span><span class="btns"><button class="btn sm primary">Do 2</button><button class="btn sm ghost">Close</button></span></div>
     </div>
-    <div class="newrec"><span class="selchip">Own channels</span><span class="selchip on">Same numbers</span><span class="unit">group N goes to channel N; on node 1 only existing channels are linked</span></div>
+    <div class="newrec"><span class="picks"><button class="selchip" aria-pressed="false">Own channels</button><button class="selchip on" aria-pressed="true">Same numbers</button></span> <span class="unit">group N goes to channel N; on node 1 only existing channels are linked</span></div>
     <div class="plan">
       <div class="planrow"><input type="checkbox" checked aria-label="G2"><span class="mono">G2 · Hall</span><span class="what">CH2 exists: link G2 to it</span><span class="chip ok"><span class="dot"></span>done</span></div>
       <div class="planrow"><input type="checkbox" checked aria-label="G7"><span class="mono">G7</span><span class="what">CH7 does not exist; only node 0 creates channels 0–15</span><span class="chip muted"><span class="dot"></span>skipped</span></div>
@@ -803,8 +822,8 @@ tr.lastheard td .nm { color: var(--text-faint); font-weight: 400; }
         <tbody>
           <tr class="exprow open"><td class="num"><button class="chev" aria-expanded="true" aria-label="Close CS0"></button>CS0</td><td class="nm-col"><span class="nm">Evening</span></td><td class="unit">this node</td><td class="nodes">N0 S1 · N1 S2</td><td class="acts-col"><button class="btn sm recall">Recall</button></td></tr>
           <tr class="expdetail"><td></td><td colspan="4"><div class="members">
-            <div class="mrow"><span class="mnode">Name</span><input class="txt" value="Evening" aria-label="Name of CS0"><span class="unit">kept on this node, the home of CS0</span><span class="mgrow"></span><button class="btn sm ghost">Use in a rule</button><button class="btn sm">Delete</button></div>
-            <div class="mrow"><span class="mnode">Node 0 · this node<em>dali-3fa2c1</em></span><select class="sel" aria-label="This node's scene in CS0"><option selected>S1 · Evening</option><option>S4 · Cleaning · part of CS3</option><option>S9 · All off</option></select><span class="flag">Send <span class="switch on" role="switch" aria-checked="true"><span class="knob"></span></span></span><span class="flag">Accept <span class="switch on" role="switch" aria-checked="true"><span class="knob"></span></span></span><button class="btn sm">Remove</button><a class="btn sm ghost" href="#">Edit scene</a></div>
+            <div class="mrow"><span class="mnode">Name</span><input class="txt" value="Evening" aria-label="Name of CS0"><span class="unit">kept on this node, the home of CS0</span><span class="mgrow"></span><button class="btn sm ghost">Use in a rule</button><button class="btn sm ghost danger">Delete</button></div>
+            <div class="mrow"><span class="mnode">Node 0 · this node<em>dali-3fa2c1</em></span><select class="sel" aria-label="This node's scene in CS0"><option selected>S1 · Evening</option><option>S4 · Cleaning · part of CS3</option><option>S9 · All off</option></select><span class="flag">Send <button class="switch on" role="switch" aria-checked="true" aria-label="Send"><span class="knob"></span></button></span><span class="flag">Accept <button class="switch on" role="switch" aria-checked="true" aria-label="Accept"><span class="knob"></span></button></span><button class="btn sm ghost danger">Remove</button><a class="btn sm ghost" href="#">Edit scene</a></div>
             <div class="mrow"><span class="mnode">Node 1 · dali-9b07e4<em>heard 3 s ago</em></span><span class="mono">S2</span><span class="flag">sends</span><span class="flag">accepts</span><span class="mgrow"></span><a class="btn sm ghost" href="#">Open</a></div>
             <div class="mrow"><span class="mnode">Node 2 · dali-51c0aa<em>silent 4 min</em></span><span class="mnote">Not in this scene. A node chooses its scene on its own page.</span><span class="mgrow"></span><a class="btn sm ghost" href="#">Open</a></div>
           </div></td></tr>
@@ -820,13 +839,13 @@ tr.lastheard td .nm { color: var(--text-faint); font-weight: 400; }
 <div class="page">
   <div class="state-label"><span>Off, with records</span><span class="ln"></span></div>
   <div class="head"><h1>Cluster</h1><span class="sub">cluster off</span></div>
-  <div class="req">The cluster is off. Channels and scenes recorded on this node can still be edited; On, Off and Recall are refused until it is turned on in <a href="#">Cluster settings</a>.</div>
+  <div class="warnbar">The cluster is off. Channels and scenes recorded on this node can still be edited; On, Off and Recall are refused until it is turned on in <a href="#">Cluster settings</a>.</div>
 </div>
 
 <div class="page">
   <div class="state-label"><span>Standby board — read-only</span><span class="ln"></span></div>
   <div class="head"><h1>Cluster</h1><span class="sub">dali-cluster · Node 1 · listening</span></div>
-  <div class="req">This board is the standby of its pair: channels, scenes and lamps are shown here, not switched or edited. <a href="#">Open the active board</a> to change them.</div>
+  <div class="warnbar">This board is the standby of its pair: channels, scenes and lamps are shown here, not switched or edited. <a href="#">Open the active board</a> to change them.</div>
   <div class="ptabs"><a class="ptab active" href="#">Channels<span class="hint">4</span></a><a class="ptab" href="#">Scenes<span class="hint">2</span></a><a class="ptab" href="#">Lamps</a><a class="ptab" href="#">Inputs</a></div>
   <div class="ptabline"></div>
   <div class="card">

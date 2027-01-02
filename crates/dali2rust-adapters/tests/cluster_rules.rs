@@ -299,7 +299,8 @@ fn a_step_of_a_listening_node_runs_here_and_never_leaves_late() {
     let counted = || first.read("/api/v1/stats")["cluster"]["relative_verbs_dropped_total"] == 1;
     assert!(try_wait_until(counted, SETTLE), "{}", first.read("/api/v1/stats")["cluster"]);
     assert!(try_wait_until(|| first.sent_frames() == [GROUP_5_STEP_UP], SETTLE), "{:04X?}", first.sent_frames());
-    assert_eq!(first.read("/api/v1/rules?format=json")["rules"][0]["runtime"]["last_error"], Value::Null, "the step ran");
+    let ran = first.read("/api/v1/rules?format=json")["rules"]["rules"][0]["runtime"].clone();
+    assert_eq!((&ran["fire_count"], &ran["last_error"]), (&json!(1), &Value::Null), "the step ran: {ran}");
     assert!(try_wait_until(|| first.running(), SETTLE), "{}", first.read("/api/v1/cluster/status"));
     let (sent, _) = commands_by(&cluster.hub, QUIET);
     assert_eq!(sent, Vec::new(), "the step does not leave late");

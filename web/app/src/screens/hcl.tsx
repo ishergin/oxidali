@@ -1,6 +1,6 @@
 import { useState } from 'preact/hooks'
 import { api } from '../api/client'
-import { ADAPTER } from '../format'
+import { ADAPTER, GROUP_COUNT, LEVEL_MAX } from '../format'
 import type {
   ControllerTime,
   HclAlgorithm,
@@ -13,70 +13,68 @@ import type {
   HclTimeRef,
   Weekday,
 } from '../api/types'
-import { Card, EditableText, SelChip, useConfirmTap } from '../components/ui'
+import { Chips, ChipSet } from '../components/chips'
+import { Crumbs } from '../components/crumbs'
+import { Loaded } from '../components/loaded'
+import { FieldError, Notice } from '../components/notice'
+import { Clock, NumberText } from '../components/number-text'
+import type { Choice } from '../components/options'
+import { RemoveRow } from '../components/remove-row'
+import { SaveActions } from '../components/save-bar'
+import { doorsOf } from '../components/save-view'
+import { Select } from '../components/select'
+import { SureButton } from '../components/sure-button'
+import { Switch } from '../components/switch'
+import { Badge, Card, EditableText, useConfirmTap } from '../components/ui'
 import { usePoll } from '../hooks'
-import { nav } from '../router'
+import { nav, navSettled } from '../router'
 import { errorMessage, mutateBusy, notify, opCommitted, trackOp } from '../toast'
+import { KELVINS, LEVELS, typedNumber, typedOptional } from '../typed'
+import { fieldDraft } from './draft-flow'
+import { fieldPatch, fieldsOnScreen } from './field-edits'
 import { type CurveVertex, cctSamples, curveLines, levelSamples } from './hcl-curve'
+import {
+  COORDINATE_KEYPAD,
+  type Coordinates,
+  firstProblem,
+  type FormProblems,
+  formOf,
+  problemsOf,
+  type ScheduleForm,
+  schedulePatch,
+  SUN_OFFSET_FIELD,
+  typedCoordinate,
+  withPoint,
+  withTimeRef,
+} from './hcl-form'
 import { onlyColourHere } from './hcl-row-view'
+import { hhmm, localNow, type LocalNow, MINUTES_PER_DAY, minutesAt, nextPointText, WEEKDAY_LABEL, WEEKDAYS } from './hcl-when'
+import { useDraft } from './use-draft'
 
 const POLL_MS = 5000
-const WEEKDAYS: Weekday[] = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']
-const WEEKDAY_LABEL: Record<Weekday, string> = {
-  mon: 'Mo', tue: 'Tu', wed: 'We', thu: 'Th', fri: 'Fr', sat: 'Sa', sun: 'Su',
-}
-const MINUTES_PER_DAY = 1440
-const DALI_GROUP_COUNT = 16
 const MAX_TARGETS = 16
 const MAX_POINTS = 24
-const MAX_LEVEL = 254
+const SCHEDULE = fieldDraft<ScheduleForm>()
+const TIME_REFS: Choice<HclTimeRef>[] = [
+  ['absolute', 'absolute'],
+  ['sunrise', 'sunrise'],
+  ['sunset', 'sunset'],
+]
+const LEVEL_MODES: Choice<HclLevelMode>[] = [
+  ['absolute', 'absolute'],
+  ['last_active', 'last active'],
+  ['none', 'none'],
+]
+const SCOPES: Choice<HclTarget['scope']>[] = [
+  ['group', 'group'],
+  ['broadcast', 'broadcast'],
+]
 const CURVE_W = 720
 const CURVE_H = 168
 const CURVE_TOP = 10
 const CURVE_BASE = 130
 const CCT_FLOOR_K = 2000
 const CCT_SPAN_K = 3000
-
-const clampInt = (raw: string, lo: number, hi: number, fallback: number) => {
-  const n = Number.parseInt(raw, 10)
-  return Number.isNaN(n) ? fallback : Math.min(hi, Math.max(lo, n))
-}
-
-export function hhmm(minutes: number): string {
-  const m = ((minutes % MINUTES_PER_DAY) + MINUTES_PER_DAY) % MINUTES_PER_DAY
-  return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
-}
-
-function parseHhmm(raw: string, fallback: number): number {
-  const m = raw.match(/^(\d{1,2}):?(\d{2})$/)
-  if (!m) return clampInt(raw, 0, MINUTES_PER_DAY - 1, fallback)
-  const minutes = Number(m[1]) * 60 + Number(m[2])
-  return minutes >= 0 && minutes < MINUTES_PER_DAY ? minutes : fallback
-}
-
-export function describePoint(p: HclSchedulePoint): string {
-  const when =
-    p.time_ref === 'absolute'
-      ? hhmm(p.offset_minutes)
-      : `${p.time_ref} ${p.offset_minutes >= 0 ? '+' : '−'}${Math.abs(p.offset_minutes)}`
-  const level =
-    p.level_mode === 'absolute' ? String(p.level ?? 0)
-      : p.level_mode === 'last_active' ? 'last active'
-      : null
-  const cct = p.color_temperature_kelvin != null ? `${p.color_temperature_kelvin} K` : null
-  return [when, level, cct].filter(Boolean).join(' · ')
-}
-
-export function nextPoint(
-  points: HclSchedulePoint[],
-  nowMinutes: number | null,
-): HclSchedulePoint | null {
-  if (points.length === 0) return null
-  if (nowMinutes == null) return points[0]
-  const absolute = points.filter((p) => p.time_ref === 'absolute')
-  const upcoming = absolute.find((p) => p.offset_minutes > nowMinutes)
-  return upcoming ?? absolute[0] ?? points[0]
-}
 
 function targetSummary(targets: HclTarget[]): string {
   return targets
@@ -111,36 +109,28 @@ function OverrideStrip({
   const since =
     override.since_local_minutes === undefined ? null : hhmm(override.since_local_minutes)
   return (
-    <div class="standdown">
-      <span class="ico">‖</span>
-      <span class="txt">
-        Standing down{since && <> since <b>{since}</b></>} —{' '}
-        <span class="g">{overrideTargetSummary(override.targets)}</span> was set by hand, so
-        this schedule stops driving it until midnight. A lamp a room lights “by HCL” goes on
-        following it until its own brightness is set by hand.
-      </span>
-      <span class="spacer" />
-      <button class="btn ghost" disabled={busy} onClick={onResume}>
-        Resume now
-      </button>
-    </div>
+    <Notice
+      tone="warning"
+      action={
+        <button class="btn sm" disabled={busy} onClick={onResume}>
+          Resume now
+        </button>
+      }
+    >
+      <b>Standing down{since && ` since ${since}`}</b> — {overrideTargetSummary(override.targets)} was set by hand, so this
+      schedule stops driving it until midnight. A lamp a room lights “by HCL” goes on following it until its own brightness is
+      set by hand.
+    </Notice>
   )
 }
 
 function TimeGate({ time }: { time: ControllerTime | null }) {
   if (!time || time.synced) return null
   return (
-    <div class="banner warn">
-      <span class="ico">⚠</span>
-      <span class="txt">
-        <b>Controller clock is not synchronised</b> — every schedule is paused.
-        <span class="sub">
-          A schedule acts on local time of day; without an anchored clock it stays silent
-          rather than guessing. Set the time in{' '}
-          <a href="#/settings/time">Settings &rsaquo; Time</a> or wait for SNTP.
-        </span>
-      </span>
-    </div>
+    <Notice tone="warning">
+      <b>Controller clock is not synchronised</b> — every schedule is paused. A schedule acts on local time of day; without an anchored clock it stays silent rather than guessing. Set the time in{' '}
+      <a href="#/settings/time">Settings &rsaquo; Time</a> or wait for SNTP.
+    </Notice>
   )
 }
 
@@ -157,8 +147,7 @@ export function HclSchedules() {
   }, POLL_MS)
   const [busy, setBusy] = useState(false)
 
-  if (error) return <div class="empty">Failed to load schedules: {error}</div>
-  if (!data) return <div class="empty">Loading schedules…</div>
+  if (!data) return <Loaded what="the schedules" data={data} error={error} />
   const { list, time, overrides } = data
 
   const resume = async (scheduleId: string) => {
@@ -196,8 +185,7 @@ export function HclSchedules() {
   }
 
   return (
-    <div>
-      <div class="crumbs">Adapter {ADAPTER} / HCL schedules</div>
+    <Loaded what="the schedules" data={data} error={error}>
       <div class="head">
         <h1>HCL schedules</h1>
         <span class="sub">
@@ -223,7 +211,7 @@ export function HclSchedules() {
               key={s.schedule_id}
               schedule={s}
               override={overrides.get(s.schedule_id) ?? null}
-              nowMinutes={time.synced ? time.local_minutes : null}
+              now={localNow(time)}
               busy={busy}
               onToggle={() => void toggle(s)}
               onResume={() => void resume(s.schedule_id)}
@@ -231,42 +219,35 @@ export function HclSchedules() {
           ))}
         </div>
       )}
-    </div>
+    </Loaded>
   )
 }
 
 function ScheduleCard({
   schedule,
   override,
-  nowMinutes,
+  now,
   busy,
   onToggle,
   onResume,
 }: {
   schedule: HclSchedule
   override: HclOverride | null
-  nowMinutes: number | null
+  now: LocalNow | null
   busy: boolean
   onToggle: () => void
   onResume: () => void
 }) {
-  const next = nextPoint(schedule.points, nowMinutes)
+  const next = nextPointText(schedule, now)
   const suspended = override?.suspended === true
   return (
-    <div class={schedule.enabled ? 'hcl-card' : 'hcl-card paused'}>
+    <div class={schedule.enabled ? 'card hcl-card' : 'card hcl-card paused'}>
       <div class="crow">
-        <button
-          class={schedule.enabled ? 'toggle on' : 'toggle'}
-          disabled={busy}
-          aria-label={schedule.enabled ? 'Disable schedule' : 'Enable schedule'}
-          onClick={onToggle}
-        >
-          <i />
-        </button>
+        <Switch label={`Schedule ${schedule.schedule_id}`} on={schedule.enabled} disabled={busy} onToggle={onToggle} />
         <a class="sid" href={`#/hcl/${schedule.schedule_id}`}>
           {schedule.schedule_id}
         </a>
-        <span class="algo">{schedule.algorithm}</span>
+        <Badge>{schedule.algorithm}</Badge>
         <span class="spacer" />
         <span class="days">
           {WEEKDAYS.map((d) => (
@@ -288,7 +269,7 @@ function ScheduleCard({
         <div>
           <div class="k">Next point</div>
           {schedule.enabled && next ? (
-            <div class={suspended ? 'v held' : 'v next'}>{describePoint(next)}</div>
+            <div class={suspended ? 'v held' : 'v next'}>{next}</div>
           ) : (
             <div class="v paused">{schedule.enabled ? '—' : 'disabled'}</div>
           )}
@@ -305,7 +286,7 @@ function blankSchedule(): Partial<HclSchedule> {
     algorithm: 'stepped',
     active_days: [...WEEKDAYS],
     location: null,
-    targets: [{ adapter_id: 0, scope: 'broadcast' }],
+    targets: [{ adapter_id: ADAPTER, scope: 'broadcast' }],
     points: [
       {
         time_ref: 'absolute',
@@ -324,7 +305,7 @@ function DayCurve({ points, algorithm }: { points: HclSchedulePoint[]; algorithm
     .sort((a, b) => a.offset_minutes - b.offset_minutes)
   const x = (minutes: number) => (minutes / MINUTES_PER_DAY) * CURVE_W
   const yLevel = (level: number) =>
-    CURVE_BASE - (level / MAX_LEVEL) * (CURVE_BASE - CURVE_TOP)
+    CURVE_BASE - (level / LEVEL_MAX) * (CURVE_BASE - CURVE_TOP)
   const yCct = (kelvin: number) =>
     CURVE_BASE -
     (Math.min(Math.max(kelvin - CCT_FLOOR_K, 0), CCT_SPAN_K) / CCT_SPAN_K) *
@@ -388,65 +369,62 @@ export function HclScheduleEditor({ id }: { id: string }) {
     POLL_MS,
     [id],
   )
-  const [draft, setDraft] = useState<HclSchedule | null>(null)
-  const [busy, setBusy] = useState(false)
+  const { edits, isDirty, busy: saving, change, discard, save, leaveBar } = useDraft({
+    kind: SCHEDULE,
+    what: 'A change to the schedule',
+    latest: [data],
+    pending: (now) => (data ? fieldPatch(now, formOf(data.schedule)) : now),
+    reload,
+  })
+  const [acting, setActing] = useState(false)
   const [armed, confirmTap] = useConfirmTap<'delete'>()
 
-  if (error) return <div class="empty">Failed to load schedule: {error}</div>
-  if (!data) return <div class="empty">Loading schedule…</div>
-  const s = draft ?? data.schedule
-  const edit = (patch: Partial<HclSchedule>) => setDraft({ ...s, ...patch })
+  if (!data)
+    return (
+      <>
+        <Crumbs up="#/hcl" list="HCL schedules" here={id} />
+        <Loaded what="the schedule" data={data} error={error} />
+      </>
+    )
+  const busy = saving || acting
+  const s = fieldsOnScreen(edits, formOf(data.schedule))
+  const problems = problemsOf(s)
+  const problem = firstProblem(problems)
+  const edit = (patch: Partial<ScheduleForm>) => change((now) => ({ ...now, ...patch }))
 
   const resume = async () => {
-    await mutateBusy(`Schedule ${id}`, setBusy, () => api.clearHclOverride(id), reload)
+    await mutateBusy(`Schedule ${id}`, setActing, () => api.clearHclOverride(id), reload)
   }
 
-  const save = async () => {
-    setBusy(true)
+  const write = async (sent: Partial<ScheduleForm>) => {
     try {
-      const saved = await trackOp(
-        `Schedule ${id}`,
-        await api.patchHclSchedule(id, {
-          enabled: s.enabled,
-          algorithm: s.algorithm,
-          active_days: s.active_days,
-          location: s.location,
-          targets: s.targets,
-          points: s.points,
-        }),
-      )
-      if (!opCommitted(saved)) return
-      setDraft(null)
+      return opCommitted(await trackOp(`Schedule ${id}`, await api.patchHclSchedule(id, schedulePatch(sent))))
     } catch (e) {
       notify(`Schedule ${id}`, 'failed', errorMessage(e))
-    } finally {
-      setBusy(false)
+      return false
     }
   }
 
   const remove = async () => {
-    setBusy(true)
+    setActing(true)
     try {
       await api.deleteHclSchedule(id)
-      nav('/hcl')
+      navSettled('/hcl')
     } catch (e) {
       notify(`Schedule ${id}`, 'failed', errorMessage(e))
-      setBusy(false)
+      setActing(false)
     }
   }
 
-  const needsLocation = s.points.some((p) => p.time_ref !== 'absolute') && s.location == null
-
   return (
-    <div>
+    <Loaded what="the schedule" data={data} error={error}>
+      <Crumbs up="#/hcl" list="HCL schedules" here={id} />
       <div class="head">
         <h1>Schedule</h1>
         <span class="sid">{id}</span>
         <span class="spacer" />
-        <button class={armed ? 'btn sure' : 'btn ghost'} disabled={busy}
-          onClick={() => confirmTap('delete', () => void remove())}>{armed ? 'Sure?' : 'Delete'}</button>
-        <button class="btn" disabled={busy || !draft} onClick={() => setDraft(null)}>Cancel</button>
-        <button class="btn primary" disabled={busy || !draft} onClick={() => void save()}>Save</button>
+        <SureButton word="Delete" sure={armed !== null} disabled={busy} tap={() => confirmTap('delete', () => void remove())} />
+        <SaveActions busy={busy} {...doorsOf(isDirty, problem !== null)} why={problem ?? undefined} discard={discard} save={() => void save(write)} />
       </div>
 
       <OverrideStrip override={data.override} busy={busy} onResume={() => void resume()} />
@@ -455,25 +433,28 @@ export function HclScheduleEditor({ id }: { id: string }) {
         <DayCurve points={s.points} algorithm={s.algorithm} />
       </Card>
 
-      <PointsPanel points={s.points} onChange={(points) => edit({ points })} />
+      <PointsPanel points={s.points} problem={problems.points} onChange={(points) => edit({ points })} />
 
       <div class="hcl-grid2">
-        <TargetsPanel schedule={id} hasColour={s.points.some((point) => point.color_temperature_kelvin !== null)} targets={s.targets} onChange={(targets) => edit({ targets })} />
+        <TargetsPanel schedule={id} hasColour={s.points.some((point) => point.color_temperature_kelvin !== null)} targets={s.targets} problem={problems.targets} onChange={(targets) => edit({ targets })} />
         <BehaviourPanel
           schedule={s}
-          needsLocation={needsLocation}
+          problems={problems}
           onChange={edit}
         />
       </div>
-    </div>
+      {leaveBar}
+    </Loaded>
   )
 }
 
 function PointsPanel({
   points,
+  problem,
   onChange,
 }: {
   points: HclSchedulePoint[]
+  problem: string | null
   onChange: (points: HclSchedulePoint[]) => void
 }) {
   const replace = (index: number, patch: Partial<HclSchedulePoint>) =>
@@ -487,75 +468,63 @@ function PointsPanel({
 
   return (
     <Card title="Points">
-      <table class="hcl-points">
-        <thead>
-          <tr><th>Time</th><th>Offset</th><th>Level mode</th><th>Level</th><th>CCT</th><th /></tr>
-        </thead>
-        <tbody>
-          {points.map((p, i) => (
-            <tr key={i}>
-              <td>
-                <select class="sel" value={p.time_ref}
-                  onChange={(e) => replace(i, { time_ref: (e.target as HTMLSelectElement).value as HclTimeRef })}>
-                  <option value="absolute">absolute</option>
-                  <option value="sunrise">sunrise</option>
-                  <option value="sunset">sunset</option>
-                </select>
-              </td>
-              <td>
-                <EditableText cls="inp"
-                  value={p.time_ref === 'absolute' ? hhmm(p.offset_minutes) : String(p.offset_minutes)}
-                  onCommit={(raw) =>
-                    replace(i, {
-                      offset_minutes:
-                        p.time_ref === 'absolute'
-                          ? parseHhmm(raw, p.offset_minutes)
-                          : clampInt(raw, -720, 720, p.offset_minutes),
-                    })
-                  }
-                />
-              </td>
-              <td>
-                <select class="sel" value={p.level_mode}
-                  onChange={(e) => setMode(i, (e.target as HTMLSelectElement).value as HclLevelMode)}>
-                  <option value="absolute">absolute</option>
-                  <option value="last_active">last active</option>
-                  <option value="none">none</option>
-                </select>
-              </td>
-              <td>
-                <EditableText cls="inp" disabled={p.level_mode !== 'absolute'} inputMode="numeric"
-                  value={p.level_mode === 'absolute' ? String(p.level ?? 0) : '—'}
-                  onCommit={(raw) =>
-                    replace(i, { level: clampInt(raw, 0, MAX_LEVEL, p.level ?? 0) })
-                  }
-                />
-              </td>
-              <td>
-                <EditableText cls="inp" inputMode="numeric" placeholder="—"
-                  value={p.color_temperature_kelvin == null ? '' : String(p.color_temperature_kelvin)}
-                  onCommit={(raw) =>
-                    replace(i, {
-                      color_temperature_kelvin:
-                        raw.trim() === '' ? null : clampInt(raw, 1000, 20000, 3000),
-                    })
-                  }
-                />
-              </td>
-              <td>
-                <button class="btn sm ghost" disabled={points.length <= 1}
-                  onClick={() => onChange(points.filter((_, j) => j !== i))}>×</button>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Time</th><th>Offset</th><th>Level mode</th><th>Level</th><th>CCT</th><th /></tr>
+          </thead>
+          <tbody>
+            {points.map((p, i) => (
+              <tr key={i}>
+                <td>
+                  <Select label={`Point ${i + 1}, what its time counts from`} value={p.time_ref} choices={TIME_REFS} pick={(time_ref) => onChange(withTimeRef(points, i, time_ref))} />
+                </td>
+                <td>
+                  {p.time_ref === 'absolute' ? (
+                    <Clock label={`Point ${i + 1}, time`} value={hhmm(p.offset_minutes)} change={(time) => replace(i, { offset_minutes: minutesAt(time) })} />
+                  ) : (
+                    <NumberText
+                      label={`Point ${i + 1}, minutes from ${p.time_ref}`}
+                      value={p.offset_minutes}
+                      {...SUN_OFFSET_FIELD}
+                      change={(offset_minutes) => replace(i, { offset_minutes })}
+                    />
+                  )}
+                </td>
+                <td>
+                  <Select label={`Point ${i + 1}, level mode`} value={p.level_mode} choices={LEVEL_MODES} pick={(level_mode) => setMode(i, level_mode)} />
+                </td>
+                <td>
+                  <NumberText
+                    label={`Point ${i + 1}, level`}
+                    disabled={p.level_mode !== 'absolute'}
+                    value={p.level ?? 0}
+                    text={p.level_mode === 'absolute' ? undefined : '—'}
+                    read={(raw) => typedNumber(raw, LEVELS)}
+                    change={(level) => replace(i, { level })}
+                  />
+                </td>
+                <td>
+                  <NumberText
+                    label={`Point ${i + 1}, colour temperature in kelvin`}
+                    placeholder="—"
+                    value={p.color_temperature_kelvin}
+                    read={(raw) => typedOptional(raw, KELVINS)}
+                    change={(color_temperature_kelvin) => replace(i, { color_temperature_kelvin })}
+                  />
+                </td>
+                <td>
+                  <RemoveRow label={`Remove point ${i + 1}`} disabled={points.length <= 1} remove={() => onChange(points.filter((_, j) => j !== i))} />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
       <div class="panel-foot">
         <button class="btn sm" disabled={points.length >= MAX_POINTS}
-          onClick={() => onChange([...points, {
-            time_ref: 'absolute', offset_minutes: 720, level_mode: 'absolute',
-            level: 128, color_temperature_kelvin: 3000,
-          }])}>Add point</button>
+          onClick={() => onChange(withPoint(points))}>Add point</button>
+        {problem && <FieldError>{problem}</FieldError>}
         <div class="hint">
           <b>last active</b> returns each gear to the brightness its user last set; the curve
           still drives colour. Transition smoothness is a per-device fade time — set it on the
@@ -583,15 +552,19 @@ function OnlyColourHere({ schedule, takes }: { schedule: string; takes: 'only th
   )
 }
 
+const GROUPS: readonly Choice<number>[] = Array.from({ length: GROUP_COUNT }, (_, group) => [group, String(group)])
+
 function TargetsPanel({
   schedule,
   hasColour,
   targets,
+  problem,
   onChange,
 }: {
   schedule: string
   hasColour: boolean
   targets: HclTarget[]
+  problem: string | null
   onChange: (targets: HclTarget[]) => void
 }) {
   const replace = (index: number, patch: Partial<HclTarget>) =>
@@ -610,51 +583,54 @@ function TargetsPanel({
       <div class="panel-body">
         {targets.map((t, i) => (
           <div class="trow" key={i}>
-            <select class="sel" value={t.scope}
-              onChange={(e) => {
-                const scope = (e.target as HTMLSelectElement).value as HclTarget['scope']
-                replace(i, { scope, group_ids: scope === 'group' ? (t.group_ids ?? [1]) : undefined })
-              }}>
-              <option value="group">group</option>
-              <option value="broadcast">broadcast</option>
-            </select>
+            <Select
+              label={`Target ${i + 1}`}
+              value={t.scope}
+              choices={SCOPES}
+              pick={(scope) => replace(i, { scope, group_ids: scope === 'group' ? (t.group_ids ?? [1]) : undefined })}
+            />
             {t.scope === 'group' ? (
-              <span class="chips">
-                {Array.from({ length: DALI_GROUP_COUNT }, (_, g) => (
-                  <SelChip key={g} on={(t.group_ids ?? []).includes(g)} onClick={() => toggleGroup(i, g)}>
-                    {String(g)}
-                  </SelChip>
-                ))}
-              </span>
+              <ChipSet label={`Groups of target ${i + 1}`} choices={GROUPS} on={t.group_ids ?? []} toggle={(group) => toggleGroup(i, group)} />
             ) : (
               <span class="hint">whole bus</span>
             )}
-            <span class="spacer" />
-            <button class="btn sm ghost" disabled={targets.length <= 1}
-              onClick={() => onChange(targets.filter((_, j) => j !== i))}>×</button>
+            <RemoveRow label={`Remove target ${i + 1}`} disabled={targets.length <= 1} remove={() => onChange(targets.filter((_, j) => j !== i))} />
           </div>
         ))}
-        <div class="panel-foot">
-          <button class="btn sm" disabled={targets.length >= MAX_TARGETS}
-            onClick={() => onChange([...targets, { adapter_id: 0, scope: 'group', group_ids: [1] }])}>
-            Add target
-          </button>
-          <div class="hint">Groups and broadcast only — a schedule never addresses a single lamp.</div>
-          <OnlyColourHere schedule={schedule} takes={hasColour ? 'only the colour' : 'nothing'} />
-        </div>
+      </div>
+      <div class="panel-foot">
+        <button class="btn sm" disabled={targets.length >= MAX_TARGETS}
+          onClick={() => onChange([...targets, { adapter_id: ADAPTER, scope: 'group', group_ids: [1] }])}>
+          Add target
+        </button>
+        {problem && <FieldError>{problem}</FieldError>}
+        <div class="hint">Groups and broadcast only — a schedule never addresses a single lamp.</div>
+        <OnlyColourHere schedule={schedule} takes={hasColour ? 'only the colour' : 'nothing'} />
       </div>
     </Card>
   )
 }
 
+const ALGORITHMS: readonly Choice<HclAlgorithm>[] = [
+  ['interpolated', 'interpolated'],
+  ['stepped', 'stepped'],
+]
+
+const ALGORITHM_WORK: Record<HclAlgorithm, string> = {
+  interpolated: 'Ramps between points',
+  stepped: 'Holds each point',
+}
+
+const DAYS: readonly Choice<Weekday>[] = WEEKDAYS.map((day) => [day, WEEKDAY_LABEL[day]])
+
 function BehaviourPanel({
   schedule,
-  needsLocation,
+  problems,
   onChange,
 }: {
-  schedule: HclSchedule
-  needsLocation: boolean
-  onChange: (patch: Partial<HclSchedule>) => void
+  schedule: ScheduleForm
+  problems: FormProblems
+  onChange: (patch: Partial<ScheduleForm>) => void
 }) {
   const toggleDay = (day: Weekday) =>
     onChange({
@@ -663,49 +639,33 @@ function BehaviourPanel({
         : WEEKDAYS.filter((d) => d === day || schedule.active_days.includes(d)),
     })
 
-  const setCoord = (key: 'latitude_deg' | 'longitude_deg', raw: string) => {
-    const value = Number.parseFloat(raw)
-    if (Number.isNaN(value)) return
-    const base = schedule.location ?? { latitude_deg: 0, longitude_deg: 0 }
-    onChange({ location: { ...base, [key]: value } })
-  }
+  const { coordinates } = schedule
+  const coordinate = (key: keyof Coordinates) => (
+    <EditableText cls="num wide" label={key === 'latitude' ? 'Latitude' : 'Longitude'} placeholder={key} inputMode={COORDINATE_KEYPAD}
+      value={coordinates[key]}
+      onCommit={(raw) => onChange({ coordinates: { ...coordinates, [key]: typedCoordinate(raw) } })} />
+  )
 
   return (
     <Card title="Behaviour">
       <div class="panel-body">
         <div class="field">
           <div class="k">Algorithm</div>
-          <div class="radio">
-            {(['interpolated', 'stepped'] as HclAlgorithm[]).map((a) => (
-              <button key={a} class={schedule.algorithm === a ? 'ropt on' : 'ropt'}
-                onClick={() => onChange({ algorithm: a })}>
-                <div class="rn">{a}</div>
-                <div class="rd">{a === 'interpolated' ? 'Ramps between points' : 'Holds each point'}</div>
-              </button>
-            ))}
-          </div>
+          <Chips label="Algorithm" choices={ALGORITHMS} on={schedule.algorithm} pick={(algorithm) => onChange({ algorithm })} />
+          <p class="hint">{ALGORITHM_WORK[schedule.algorithm]}</p>
         </div>
         <div class="field">
           <div class="k">Active days</div>
-          <div class="chips">
-            {WEEKDAYS.map((d) => (
-              <SelChip key={d} on={schedule.active_days.includes(d)} onClick={() => toggleDay(d)}>
-                {WEEKDAY_LABEL[d]}
-              </SelChip>
-            ))}
-          </div>
+          <ChipSet label="Active days" choices={DAYS} on={schedule.active_days} toggle={toggleDay} />
+          {problems.days && <FieldError>{problems.days}</FieldError>}
         </div>
         <div class="field">
           <div class="k">Location</div>
-          <EditableText cls="inp wide" placeholder="latitude" inputMode="decimal"
-            value={schedule.location ? String(schedule.location.latitude_deg) : ''}
-            onCommit={(raw) => setCoord('latitude_deg', raw)} />
-          <EditableText cls="inp wide" placeholder="longitude" inputMode="decimal"
-            value={schedule.location ? String(schedule.location.longitude_deg) : ''}
-            onCommit={(raw) => setCoord('longitude_deg', raw)} />
-          {needsLocation && (
-            <div class="req">Required: a sunrise/sunset point cannot be placed without one.</div>
-          )}
+          <div class="pair">
+            {coordinate('latitude')}
+            {coordinate('longitude')}
+          </div>
+          {problems.location && <FieldError>{problems.location}</FieldError>}
         </div>
       </div>
     </Card>

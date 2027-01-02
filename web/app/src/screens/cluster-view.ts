@@ -7,12 +7,11 @@ import type {
   ClusterSettings,
   ClusterStatus,
 } from '../api/types.js'
+import { notYetText } from '../components/loaded-view.js'
 import { fieldsOnScreen, unsavedLineOf, withFieldEdit } from './field-edits.js'
 
 export const CLUSTER_NODE_COUNT = 8
 export const MAX_CLUSTER_NAME_BYTES = 64
-export const PORT_MIN = 1
-export const PORT_MAX = 65535
 
 export type ClusterField = Exclude<keyof ClusterSettings, 'read_only' | 'block'>
 
@@ -256,10 +255,6 @@ export function forgetRefusal(node: number, status: number | undefined, message:
   return `Node ${node} was not forgotten${message ? ` — ${message}` : ''}.`
 }
 
-export function forgetLabel(armed: boolean): string {
-  return armed ? 'Sure?' : 'Forget'
-}
-
 export function forgettable(node: ClusterNode, readOnly: boolean): boolean {
   return !node.heard && !readOnly
 }
@@ -272,13 +267,6 @@ export function clipName(raw: string): string {
   const points = Array.from(raw.trim())
   while (utf8Bytes(points.join('')) > MAX_CLUSTER_NAME_BYTES) points.pop()
   return points.join('')
-}
-
-export function parsePort(raw: string): number | null {
-  const text = raw.trim()
-  if (!/^\d+$/.test(text)) return null
-  const port = Number(text)
-  return port >= PORT_MIN && port <= PORT_MAX ? port : null
 }
 
 export function pinReason(info: ClusterInfo | null, board: ClusterOwn | undefined): string | null {
@@ -483,7 +471,7 @@ export function settingsShown(draft: Draft, data: ClusterSettings): ClusterSetti
 }
 
 export function nodesEmptyText(status: ClusterStatus | null): string {
-  if (!status) return 'Reading the cluster status…'
+  if (!status) return notYetText('the state of the cluster', null)
   return status.own.state === 'off' ? 'Nothing is heard while the cluster is off.' : 'No other node heard yet.'
 }
 

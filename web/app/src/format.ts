@@ -22,6 +22,29 @@ export const PERMILLE_FULL = 1000
 
 const INTERNAL_PRESSURE_ALERT_BYTES = 12 * 1024
 
+const LEVELS_PER_DECADE = 253 / 3
+const FULL_SHARE = 100
+const WHOLE_PERCENT_FROM = 9.95
+
+export function lightShare(level: number): string {
+  if (level === 0) return 'off'
+  const share = FULL_SHARE * 10 ** ((level - LEVEL_MAX) / LEVELS_PER_DECADE)
+  return `${share < WHOLE_PERCENT_FROM ? Number(share.toFixed(1)) : Math.round(share)} %`
+}
+
+export function steppedLevel(
+  state: Pick<RuntimeState, 'power' | 'level'>,
+  step: number,
+  least: number,
+  most: number,
+): number | null {
+  if (state.level === null) return null
+  const from = state.power === 'off' ? 0 : state.level
+  if (from === 0 && step < 0) return null
+  const next = Math.min(most, Math.max(least, from + step))
+  return (next - from) * step > 0 ? next : null
+}
+
 export const percentOf = (permille: number) => Math.round(permille / 10)
 
 export const kib = (bytes: number) => (bytes / 1024).toFixed(1)
@@ -389,16 +412,18 @@ export function isPreempted(
   return op?.status === 'failed' && op?.error?.code === 'preempted'
 }
 
-export function opStatusLabel(op: { status: string; error?: { code?: string } }): string {
+export interface OpOutcome {
+  status: string
+  error?: { code?: string }
+}
+
+export function opStatusLabel(op: OpOutcome): string {
   return isPreempted(op) ? 'interrupted' : op.status.replace('_', ' ')
 }
 
-export function opStatusChip(
-  status: string,
-  errorCode?: string,
-): { cls: string; spin: boolean } {
-  if (status === 'failed' && errorCode === 'preempted') return { cls: 'stood-down', spin: false }
-  switch (status) {
+export function opStatusChip(op: OpOutcome): { cls: string; spin: boolean } {
+  if (isPreempted(op)) return { cls: 'stood-down', spin: false }
+  switch (op.status) {
     case 'succeeded':
       return { cls: 'ok', spin: false }
     case 'failed':

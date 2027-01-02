@@ -1,14 +1,20 @@
 import { api } from '../api/client'
 import type { RedundancyState as Pair } from '../api/types'
-import { Card, FieldRow, Switch, EditableText } from '../components/ui'
+import { Loaded } from '../components/loaded'
+import { Notice } from '../components/notice'
+import { NumberText } from '../components/number-text'
+import { SureButton } from '../components/sure-button'
+import { Switch } from '../components/switch'
+import { Card, Chip, EditableText, FieldRow, useConfirmTap } from '../components/ui'
 import { uptime } from '../format'
 import { usePoll } from '../hooks'
 import { mutate } from '../toast'
+import { SHORT_ADDRESSES, typedNumber, typedOptional } from '../typed'
 import { SettingsActions, useFieldSettings } from './field-settings'
-import { askedWhom, conflictText, pendingText, refusedText, takeoverWarning } from './redundancy-view'
+import { MISSED_PROBES, PROBE_INTERVAL_MS, askedWhom, conflictText, pendingText, refusedText, takeoverWarning } from './redundancy-view'
 
 export function SettingsRedundancy() {
-  const { shown: s, edit, actions } = useFieldSettings(
+  const { shown: s, error, edit, leaveBar, actions } = useFieldSettings(
     'Redundancy settings',
     api.redundancySettings,
     api.patchRedundancySettings,
@@ -16,7 +22,7 @@ export function SettingsRedundancy() {
   const { data: state, reload: reloadState } = usePoll(api.redundancy)
 
   const { busy } = actions
-  if (!s) return <div class="empty">Loading redundancy settings…</div>
+  if (!s) return <Loaded what="the redundancy settings" data={s} error={error} />
   const detectMs = s.takeover_after_missed * s.probe_interval_ms + 60
 
   const switchover = () =>
@@ -26,7 +32,7 @@ export function SettingsRedundancy() {
     })
 
   return (
-    <div>
+    <Loaded what="the redundancy settings" data={s} error={error}>
       <div class="head">
         <h1>Redundancy</h1>
         <span class="sub">
@@ -41,13 +47,13 @@ export function SettingsRedundancy() {
           label="Enabled"
           hint="Off: nothing probes, nothing takes over, and this controller behaves exactly as a single controller always has."
         >
-          <Switch disabled={busy} on={s.enabled} onToggle={() => edit({ enabled: !s.enabled })} />
+          <Switch label="Enabled" disabled={busy} on={s.enabled} onToggle={() => edit({ enabled: !s.enabled })} />
         </FieldRow>
         <FieldRow
           label="This controller is a standby"
           hint="DiiA 351 §5 gives the arbitration algorithm to type B alone. On: this unit asks. Off: it is a primary — dominant, never asks and never stands down of its own accord."
         >
-          <Switch
+          <Switch label="This controller is a standby"
             disabled={busy}
             on={s.role === 'standby'}
             onToggle={() =>
@@ -65,28 +71,24 @@ export function SettingsRedundancy() {
           label="Probe interval, ms"
           hint="How often a standby asks whether the bus still has an owner. 250–60000. One probe is ~38 ms of wire at the lowest priority, so 250 ms is already about 15 % of the bus. The primary listens for 2 s after a boot unless the API set boot_listen_ms; that wait must span two of these intervals, or both controllers may do one press."
         >
-          <EditableText
+          <NumberText
+            label="Probe interval, ms"
             disabled={busy}
-            value={String(s.probe_interval_ms)}
-            onCommit={(raw: string) => {
-              const n = Number(raw.trim())
-              if (!Number.isInteger(n) || n < 250 || n > 60000) return
-              edit({ probe_interval_ms: n })
-            }}
+            value={s.probe_interval_ms}
+            read={(raw) => typedNumber(raw, PROBE_INTERVAL_MS)}
+            change={(probe_interval_ms) => edit({ probe_interval_ms })}
           />
         </FieldRow>
         <FieldRow
           label="Take the bus after"
           hint="Consecutive unanswered probes. Never one by default: a missed query is indistinguishable from a NO (102 §3.13 Note 1), so a single lost frame must not move the bus."
         >
-          <EditableText
+          <NumberText
+            label="Take the bus after, missed probes"
             disabled={busy}
-            value={String(s.takeover_after_missed)}
-            onCommit={(raw: string) => {
-              const n = Number(raw.trim())
-              if (!Number.isInteger(n) || n < 1 || n > 5) return
-              edit({ takeover_after_missed: n })
-            }}
+            value={s.takeover_after_missed}
+            read={(raw) => typedNumber(raw, MISSED_PROBES)}
+            change={(takeover_after_missed) => edit({ takeover_after_missed })}
           />
         </FieldRow>
         <FieldRow label="Worst-case detection" hint="Misses × interval, plus one exchange.">
@@ -96,19 +98,13 @@ export function SettingsRedundancy() {
           label="Peer short address"
           hint="The other controller's address among input devices (0–63, empty = none). Needed only for a planned switchover."
         >
-          <EditableText
+          <NumberText
+            label="Peer short address"
             disabled={busy}
-            value={
-              s.peer_device_short_address === null ? '' : String(s.peer_device_short_address)
-            }
+            value={s.peer_device_short_address}
             placeholder="—"
-            onCommit={(raw: string) => {
-              const t = raw.trim()
-              if (t === '') return edit({ peer_device_short_address: null })
-              const n = Number(t)
-              if (!Number.isInteger(n) || n < 0 || n > 63) return
-              edit({ peer_device_short_address: n })
-            }}
+            read={(raw) => typedOptional(raw, SHORT_ADDRESSES)}
+            change={(peer_device_short_address) => edit({ peer_device_short_address })}
           />
         </FieldRow>
         {state && <WhoIsAsked state={state} />}
@@ -121,6 +117,8 @@ export function SettingsRedundancy() {
           hint="http://host[:port] of the other controller. A standby pulls names, bindings, schedules and rules from it every 30 s. What a person holds over a schedule comes along and lasts until midnight. Empty = no pull, and the standby owns an installation it knows nothing about."
         >
           <EditableText
+            cls="txt code"
+            label="Peer API address"
             disabled={busy}
             value={s.peer_url}
             placeholder="http://192.168.1.11"
@@ -136,7 +134,8 @@ export function SettingsRedundancy() {
       </Card>
 
       {state && <RedundancyState state={state} onSwitchover={switchover} busy={busy} />}
-    </div>
+      {leaveBar}
+    </Loaded>
   )
 }
 
@@ -144,9 +143,9 @@ function TakeoverWarning({ state }: { state: Pair }) {
   const warning = takeoverWarning(state.takeover_blocked_by, state.armed_buttons, state.controllers_group)
   if (warning === null) return null
   return (
-    <div class="warnbar">
-      <b>The standby will not take over.</b> {warning}
-    </div>
+    <Notice tone="warning" title="The standby will not take over.">
+      {warning}
+    </Notice>
   )
 }
 
@@ -157,19 +156,19 @@ function UnsettledChanges({ state }: { state: Pair }) {
   return (
     <>
       {pending && (
-        <div class="warnbar">
-          <b>Not on the other controller yet.</b> {pending}
-        </div>
+        <Notice tone="warning" title="Not on the other controller yet.">
+          {pending}
+        </Notice>
       )}
       {refused && (
-        <div class="warnbar">
-          <b>Changes of the other controller are waiting.</b> {refused}
-        </div>
+        <Notice tone="warning" title="Changes of the other controller are waiting.">
+          {refused}
+        </Notice>
       )}
       {conflict && (
-        <div class="warnbar">
-          <b>A change was not kept.</b> {conflict}
-        </div>
+        <Notice tone="warning" title="A change was not kept.">
+          {conflict}
+        </Notice>
       )}
     </>
   )
@@ -181,9 +180,13 @@ function WhoIsAsked({ state }: { state: Pair }) {
   return (
     <FieldRow label="Who is asked" hint={hint}>
       <span class="mono">{who}</span>
-      {answer && <span class={answer === 'has answered' ? 'chip ok' : 'chip'}>{answer}</span>}
+      {answer && <Chip cls={answer === 'has answered' ? 'ok' : 'idle'}>{answer}</Chip>}
     </FieldRow>
   )
+}
+
+function YesNo({ is }: { is: boolean }) {
+  return <Chip cls={is ? 'ok' : 'idle'}>{is ? 'yes' : 'no'}</Chip>
 }
 
 function RedundancyState({
@@ -195,19 +198,18 @@ function RedundancyState({
   onSwitchover: () => void
   busy: boolean
 }) {
+  const [armed, tap] = useConfirmTap<'switchover'>()
   return (
     <>
       <Card title="Now">
         <FieldRow label="Driving the bus" hint="103 §9.9.1 applicationActive.">
-          <span class={state.active ? 'chip ok' : 'chip'}>{state.active ? 'yes' : 'no'}</span>
+          <YesNo is={state.active} />
         </FieldRow>
         <FieldRow
           label="Answering probes"
           hint="Whether this controller would answer a peer's probe right now. False on a healthy standby — and false on a primary whose watched workers stopped turning, which is the liveness lease, visible."
         >
-          <span class={state.answering ? 'chip ok' : 'chip'}>
-            {state.answering ? 'yes' : 'no'}
-          </span>
+          <YesNo is={state.answering} />
         </FieldRow>
         <FieldRow label="Lease left" hint="Renewed once a second while the watched workers turn, in both roles. Once it lapses the controller reports an application controller error (103 §9.15).">
           <span class="mono">{state.lease_remaining_ms} ms</span>
@@ -239,15 +241,19 @@ function RedundancyState({
           label="Hand the bus to the peer"
           hint="Enables the peer, then stands this one down. The lights do not move. Only the controller holding the bus can give it away — 103 §9.9.1 leaves a passive one no legal way to take it."
         >
-          <button class="btn" disabled={busy || !state.active} onClick={onSwitchover}>
-            Switch over
-          </button>
+          <SureButton
+            word="Switch over"
+            removes={false}
+            sure={armed !== null}
+            disabled={busy || !state.active}
+            tap={() => tap('switchover', onSwitchover)}
+          />
         </FieldRow>
       </Card>
 
       <Card title="Changes of hands">
         {state.transitions.length === 0 ? (
-          <p class="hint">Nothing yet. A failover that happens leaves a row here.</p>
+          <div class="empty">Nothing yet. A failover that happens leaves a row here.</div>
         ) : (
           <div class="table-wrap">
             <table>
@@ -275,10 +281,10 @@ function RedundancyState({
       </Card>
 
       {!state.enabled && (
-        <p class="warnbar">
+        <Notice tone="warning">
           Redundancy is off: nothing probes and nothing takes over. Everything above is
           configuration for when it is on.
-        </p>
+        </Notice>
       )}
     </>
   )

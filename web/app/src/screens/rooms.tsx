@@ -2,6 +2,10 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 
 import { api } from '../api/client'
 import type { Night, Room } from '../api/types'
+import { Loaded } from '../components/loaded'
+import { FieldError, Notice } from '../components/notice'
+import { SaveActions } from '../components/save-bar'
+import { doorsOf } from '../components/save-view'
 import { usePoll } from '../hooks'
 import { nav } from '../router'
 import { ButtonsToClear, ButtonsToWrite } from './button-copies'
@@ -11,7 +15,7 @@ import { companyText, isOrdinary } from './company-view'
 import { asHeard, goesByHcl } from './hcl-row-view'
 import { type KeyNames, targetName } from './key-view'
 import { useLeaveGuard } from './leave-guard'
-import { NightPanel, NightSettingsCard, useNight } from './night-parts'
+import { NightPanel, NightSettingsCard, NightUnread, useNight } from './night-parts'
 import { type SettingsEdit, columnInForce, columnOf, nightNote, settingsToSave, withSettings } from './night-view'
 import { KeysRow, useRoomKeys } from './room-keys'
 import { type DeviceLink, devicesInRoom, linksInNoRoom, linksInRoom } from './room-keys-view'
@@ -23,6 +27,7 @@ import {
   type Edits,
   NAME_PROBLEMS,
   NO_EDITS,
+  isTableEdited,
   nameProblem,
   nothingAtNight,
   rowKey,
@@ -47,13 +52,17 @@ interface Unsaved {
 
 function NoMoreRooms({ most, close }: { most: number; close: () => void }) {
   return (
-    <Strip title={`${most} rooms is all the controller keeps`} error>
-      <span>Delete one, or put the lights into a room there is.</span>
-      <span class="spacer" />
-      <button class="btn sm ghost" onClick={close}>
-        Close
-      </button>
-    </Strip>
+    <Notice
+      tone="error"
+      title={`${most} rooms is all the controller keeps.`}
+      action={
+        <button class="btn sm ghost" onClick={close}>
+          Close
+        </button>
+      }
+    >
+      Delete one, or put the lights into a room there is.
+    </Notice>
   )
 }
 
@@ -83,7 +92,7 @@ function NewRoom({ rooms, names, added, close }: { rooms: readonly Room[]; names
     >
       <Strip title="New room">
         <input
-          class="num name"
+          class="txt"
           ref={field}
           value={name}
           aria-label="Name of the room"
@@ -93,7 +102,7 @@ function NewRoom({ rooms, names, added, close }: { rooms: readonly Room[]; names
             setWhy(null)
           }}
         />
-        {said && <span class="lost">{said}</span>}
+        {said && <FieldError>{said}</FieldError>}
         <span class="spacer" />
         <button type="button" class="btn sm ghost" onClick={close}>
           Cancel
@@ -201,8 +210,8 @@ function InNoRoom({ links }: { links: readonly DeviceLink[] }) {
 
 function NoRooms({ disabled, add }: { disabled: boolean; add: () => void }) {
   return (
-    <div class="card empty">
-      <b>No rooms yet</b>
+    <div class="empty">
+      <strong>No rooms yet</strong>
       A room keeps two brightnesses for each of its lights: the usual one and the one for the night.
       <br />It starts with its name; the lights are added on its page.
       <br />
@@ -227,19 +236,21 @@ function triedText({ rooms, night }: Outcome): string {
 function NotSaved({ unsaved, outcome, again, show }: { unsaved: readonly Unsaved[]; outcome: Outcome; again: () => void; show: (id: Unsaved['id']) => void }) {
   const tried = triedText(outcome)
   return (
-    <Strip title={outcome.night && outcome.rooms === 0 ? `${tried} not saved` : `${unsaved.length} of ${tried} not saved`} error>
-      <span>
-        {unsaved.map(({ id, name, why }) => (
-          <span class="rowhint" key={id}>
-            {name}: {why} <ShowHeld show={() => show(id)} />
-          </span>
-        ))}
-      </span>
-      <span class="spacer" />
-      <button class="btn sm" onClick={again}>
-        Save again
-      </button>
-    </Strip>
+    <Notice
+      tone="error"
+      title={outcome.night && outcome.rooms === 0 ? `${tried} not saved.` : `${unsaved.length} of ${tried} not saved.`}
+      action={
+        <button class="btn sm" onClick={again}>
+          Save again
+        </button>
+      }
+    >
+      {unsaved.map(({ id, name, why }) => (
+        <span class="rowhint" key={id}>
+          {name}: {why} <ShowHeld show={() => show(id)} />
+        </span>
+      ))}
+    </Notice>
   )
 }
 
@@ -263,7 +274,7 @@ export function RoomsScreen() {
     void reload()
     void night.reload()
   }
-  const isEdited = edits.size > 0 || hours !== null
+  const isEdited = isTableEdited(edits, hours)
   const [, leaveBar] = useLeaveGuard(isEdited ? 'The table' : null, drop)
   useEffect(() => {
     if (data) setEdits((now) => stillToSave(now, data.rooms))
@@ -324,12 +335,7 @@ export function RoomsScreen() {
         <button class="btn" disabled={locked || adding || !data} onClick={() => setAdding(true)}>
           Add room
         </button>
-        <button class="btn ghost" disabled={!isEdited || busy} onClick={drop}>
-          Cancel
-        </button>
-        <button class="btn primary" disabled={!isEdited || locked} onClick={() => void save()}>
-          Save
-        </button>
+        <SaveActions busy={busy} {...doorsOf(isEdited, locked)} discard={drop} save={() => void save()} />
       </div>
       <RoomTabs active="rooms" />
       <TableNotes list={data} standby={standby} />
@@ -338,14 +344,14 @@ export function RoomsScreen() {
       {adding && data && rooms.length >= data.limits.rooms && <NoMoreRooms most={data.limits.rooms} close={() => setAdding(false)} />}
       {adding && data && rooms.length < data.limits.rooms && <NewRoom rooms={rooms} names={lights.names} added={added} close={() => setAdding(false)} />}
       {unsaved.length > 0 && outcome && <NotSaved unsaved={unsaved} outcome={outcome} again={() => void save()} show={show} />}
-      {!data && <div class="card empty">{error ? `The rooms could not be read: ${error}` : 'Reading the rooms…'}</div>}
+      {!data && <Loaded what="the rooms" data={data} error={error} />}
       {data && rooms.length === 0 && data.diagnostic !== 'unreadable' && <NoRooms disabled={locked} add={() => setAdding(true)} />}
       {rooms.length > 0 && (
         <div class="cols nightly">
           {night.data && <NightPanel night={night.data} rooms={rooms} lights={lights} wall={wall} locked={locked} turned={night.publish} />}
-          {!night.data && night.error && <div class="card empty">The night could not be read: {night.error}</div>}
+          {!night.data && night.error && <NightUnread error={night.error} />}
           <div class="lights">
-            <div class="card rtw">
+            <div class="table-wrap">
               <table class="rt">
                 <colgroup>
                   {TABLE_WIDTHS.map((width, index) => (

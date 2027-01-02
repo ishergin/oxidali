@@ -14,7 +14,7 @@ STATS_DTO = API / "stats_state.rs"
 STATS_CAUSES_DTO = API / "stats_causes_state.rs"
 STATS_CAUSES_DOC = ROOT / "documentation/product-design/rest-api/resources/stats-causes.md"
 REDUNDANCY_DTO = API / "redundancy_state.rs"
-BRIDGE = ROOT / "crates/dali2rust-adapters/src/runtime/http_bridges.rs"
+BRIDGES = ROOT / "crates/dali2rust-adapters/src/runtime/http_bridges"
 FAULT_KEYS_TSX = ROOT / "web/app/src/screens/diagnostics-view.ts"
 DESIGN_DOC = ROOT / "documentation/product-design/rest-api/resources/diagnostics.md"
 RESOURCE_DOCS = (
@@ -335,7 +335,7 @@ def main():
     internal = read_internal()
 
     entries, problems = check_internal_budget(internal)
-    problems += check_counters_are_read(BRIDGE.read_text(), internal)
+    problems += check_counters_are_read("\n".join(path.read_text() for path in sorted(BRIDGES.glob("*.rs"))), internal)
     names = payload_names(rust_types)
     problems += check_consumers(names)
     problems += check_fault_keys(names)

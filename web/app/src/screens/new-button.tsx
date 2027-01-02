@@ -2,11 +2,13 @@ import { useState } from 'preact/hooks'
 
 import { api } from '../api/client'
 import type { InputDeviceSummary } from '../api/types'
+import { SaveFoot } from '../components/save-bar'
+import { Card, FieldRow } from '../components/ui'
 import { ADAPTER, pad2 } from '../format'
 import { useLive } from '../hooks'
 import { nav } from '../router'
 import { errorMessage, notify } from '../toast'
-import { Field, OnePlace } from './key-fields'
+import { OnePlace } from './key-fields'
 import { EVERYTHING } from './key-form'
 import { LAYOUTS, type Layout, type Planned, type Spot, otherButtons, planOf, roomSpots, sameKeys, twoScenes } from './key-layouts'
 import type { Lights } from './key-names'
@@ -81,12 +83,9 @@ export function NewButton({
     if (spot && typeof chosen === 'string') lay(chosen, spot.value)
   }
   return (
-    <aside class="card">
-      <header>
-        <h3>What is this button for</h3>
-      </header>
+    <Card as="aside" title="What is this button for">
       <fieldset disabled={busy}>
-        <Field k="Room">
+        <FieldRow label="Room">
           <OnePlace
             label="Room"
             value={codeOf(room.value)}
@@ -94,7 +93,7 @@ export function NewButton({
             groups={offered.map(({ label, options }) => ({ label, options: options.map((one) => ({ value: codeOf(one.value), label: one.label })) }))}
             pick={moveTo}
           />
-        </Field>
+        </FieldRow>
         {LAYOUTS.map(([layout, title, text]) => (
           <LayoutRow key={layout} on={chosen === layout} title={title} text={text} pick={() => lay(layout, room.value)} />
         ))}
@@ -117,29 +116,22 @@ export function NewButton({
           />
         ))}
       </fieldset>
-      <div class="foot">
+      <SaveFoot
+        busy={busy}
+        unsaved={plan.length > 0}
+        discard={() => {
+          choose(null)
+          propose([])
+        }}
+        save={save}
+      >
         {plan.length > 0 && <span class="lost">{busy ? `Writing to the button, ${plan.length} left…` : 'Not saved'}</span>}
         {typeof chosen === 'number' && plan.length === 0 && (
           <span class={unread ? 'lost' : undefined}>
             {unread ? 'The settings of that button have not been read yet: open its page, then try again.' : 'Nothing to copy: that button has no actions.'}
           </span>
         )}
-        <span class="footacts">
-          <button
-            class="btn ghost"
-            disabled={busy || plan.length === 0}
-            onClick={() => {
-              choose(null)
-              propose([])
-            }}
-          >
-            Undo
-          </button>
-          <button class="btn primary" disabled={busy || plan.length === 0} onClick={save}>
-            Save
-          </button>
-        </span>
-      </div>
-    </aside>
+      </SaveFoot>
+    </Card>
   )
 }

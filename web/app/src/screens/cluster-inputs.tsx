@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import { ApiError, api } from '../api/client'
 import type { ClusterInputs, ClusterInputsNode, ClusterStatus } from '../api/types'
 import type { WsEvent } from '../api/ws'
+import { Search } from '../components/search'
 import { useLive } from '../hooks'
 import {
   type InputRow,
@@ -187,13 +188,7 @@ export function ClusterInputsTab({ me, share, status }: { me: number; share: boo
   return (
     <>
       <div class="toolbar">
-        <input
-          class="search"
-          placeholder="Search all nodes by name or address"
-          aria-label="Search the input devices of all nodes"
-          value={query}
-          onInput={(e) => setQuery(e.currentTarget.value)}
-        />
+        <Search label="Search the input devices of all nodes" placeholder="Search all nodes by name or address" value={query} change={setQuery} />
         <span class="unit">{totalsText(shown)}</span>
       </div>
       <InputsTable groups={shown} query={query} />

@@ -64,12 +64,15 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
   background: var(--raised); color: var(--text); font-size: 12px; font-weight: 500; cursor: pointer; }
 .btn.primary { background: var(--accent-soft); border-color: rgba(240,180,41,.45); color: var(--accent-strong); }
 .btn.ghost { background: transparent; color: var(--text-muted); }
+.btn:disabled { opacity: .45; cursor: default; }
 .btn.sm { padding: 3px 8px; font-size: 11px; }
 
-.panel { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); margin-bottom: 14px; }
-.panel > h2 { font-size: 11px; color: var(--text-faint); text-transform: uppercase; letter-spacing: .07em;
-  font-weight: 500; margin: 0; padding: 10px 15px; border-bottom: 1px solid var(--border); }
-.panel .body { padding: 14px 15px; }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden;
+  margin-bottom: 14px; }
+.card > header { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px;
+  padding: 9px 14px; background: var(--raised); border-bottom: 1px solid var(--border); }
+.card > header :is(h2, h3) { margin: 0 auto 0 0; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--text-muted); font-weight: 600; }
+.card .body { padding: 14px 15px; }
 
 /* Day curve: the whole point of the screen is that a schedule is a shape, and a
    table of minutes is not one. Level is the amber line because amber is the
@@ -87,11 +90,17 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 .legend i { display: inline-block; width: 14px; height: 0; border-top: 2px solid var(--accent); margin-right: 5px; vertical-align: middle; }
 .legend i.cct { border-top: 1.5px dashed var(--text-muted); }
 
-table { border-collapse: collapse; width: 100%; }
-th { text-align: left; padding: 8px 12px; background: var(--raised); border-bottom: 1px solid var(--border);
-  font-size: 10px; color: var(--text-faint); text-transform: uppercase; letter-spacing: .07em; font-weight: 500; }
-td { padding: 6px 12px; border-bottom: 1px solid rgba(42,51,64,.5); font-size: 12.5px; }
-tr:hover td { background: rgba(35,44,56,.5); }
+.table-wrap { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+  overflow: auto; scrollbar-color: var(--border-strong) transparent; scrollbar-width: thin; }
+.table-wrap table { border-collapse: collapse; width: 100%; }
+.table-wrap thead th { text-align: left; padding: 9px 12px; background: var(--raised); border-bottom: 1px solid var(--border);
+  font-size: 11px; text-transform: uppercase; letter-spacing: .07em; color: var(--text-muted); font-weight: 600; white-space: nowrap; }
+.table-wrap tbody td { padding: 8px 12px; border-bottom: 1px solid var(--border-soft); vertical-align: middle; white-space: nowrap; font-size: 13px; }
+.table-wrap tbody:last-child tr:last-child > * { border-bottom: 0; }
+.table-wrap tbody tr:hover td { background: var(--hover); }
+.card > .table-wrap { border: 0; border-radius: 0; background: none; }
+.card > .table-wrap tr > :where(:first-child) { padding-left: 14px; }
+.card > .table-wrap tr > :where(:last-child) { padding-right: 14px; }
 /* The drop-down list of components/select.html, verbatim. */
 .sel { --arrow-inset: 10px; appearance: none; box-sizing: border-box; max-width: 100%; margin: 0;
   padding: 5px calc(var(--arrow-inset) + 18px) 5px 10px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm);
@@ -107,80 +116,77 @@ tr:hover td { background: rgba(35,44,56,.5); }
 .sel.dirty { border-color: var(--dirty); background-color: var(--dirty-soft); }
 .sel.err, .sel[aria-invalid="true"] { border-color: color-mix(in srgb, var(--err) 55%, transparent); background-color: var(--err-soft); }
 .sel option { background: var(--raised); color: var(--text); }
-.inp { background: var(--raised); border: 1px solid var(--border); border-radius: var(--radius-sm);
-  color: var(--text); font-size: 12px; padding: 3px 7px; width: 62px; font-family: var(--mono); }
+input.num, input.txt { box-sizing: border-box; max-width: 100%; padding: 5px 8px; background: var(--raised); color: var(--text);
+  border: 1px solid var(--border-strong); border-radius: var(--radius-sm); font: 12px/16px var(--mono); }
+input.num { width: 64px; text-align: right; }
+input.num.wide { width: 96px; }
+input.num.time { width: 84px; text-align: center; }
+input.num::placeholder, input.txt::placeholder { color: var(--text-faint); }
+input.num:disabled, input.txt:disabled { color: var(--text-faint); background: transparent; border-color: var(--border); cursor: default; }
 /* A field the contract forbids for this mode is shown disabled rather than
    hidden: the row keeps its shape, and the reason stays visible. */
-.inp:disabled { color: var(--text-faint); background: transparent; border-color: transparent; }
 
-.chips { display: flex; gap: 4px; flex-wrap: wrap; }
-.selchip { font-size: 11px; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--border);
-  background: var(--raised); color: var(--text-muted); cursor: pointer; font-family: var(--mono); }
-.selchip.on { background: var(--accent-soft); border-color: rgba(240,180,41,.4); color: var(--accent-strong); }
+.selchip { font: 11px var(--font); padding: 3px 9px; border-radius: 999px; border: 1px solid var(--border);
+  background: var(--raised); color: var(--text-muted); cursor: pointer; }
+.selchip.on { background: var(--info-soft); border-color: color-mix(in srgb, var(--info) 40%, transparent); color: var(--info); }
+.selchip:disabled { cursor: default; }
+.selchip:disabled:not(.on) { opacity: .45; }
+.picks { display: inline-flex; flex-wrap: wrap; gap: 4px; }
 
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
 .field { margin-bottom: 12px; }
 .field:last-child { margin-bottom: 0; }
 .field .k { font-size: 10px; color: var(--text-faint); text-transform: uppercase; letter-spacing: .07em; margin-bottom: 5px; }
-.radio { display: flex; gap: 8px; }
-.ropt { flex: 1; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--raised);
-  padding: 7px 10px; cursor: pointer; }
-.ropt.on { background: var(--accent-soft); border-color: rgba(240,180,41,.4); }
-.ropt .rn { font-size: 12px; color: var(--text); font-weight: 500; }
-.ropt.on .rn { color: var(--accent-strong); }
-.ropt .rd { font-size: 10.5px; color: var(--text-faint); margin-top: 1px; }
 
 .hint { font-size: 11px; color: var(--text-faint); margin-top: 6px; }
-.inp.wide { width: 96px; margin-right: 6px; }
 .panel-foot { padding: 12px 15px; border-top: 1px solid var(--border); }
 .panel-foot .hint { margin: 8px 0 0; } .hint a { color: inherit; }
 /* Location is optional until an astronomical point needs it — then the form
    says why, instead of failing at save time. */
-.req { background: var(--warn-soft); border: 1px solid rgba(227,160,8,.35); border-radius: var(--radius-sm);
-  padding: 6px 9px; font-size: 11px; color: var(--warn); margin-top: 6px; }
 
-.trow { display: flex; align-items: center; gap: 8px; padding: 7px 0; border-bottom: 1px solid rgba(42,51,64,.5); }
+.trow { display: flex; align-items: center; gap: 8px; padding: 7px 0; border-bottom: 1px solid var(--border-soft); }
 .trow:last-of-type { border-bottom: none; }
 
 /* Same daily-override strip as the list screen; here it sits above the curve,
    because the curve is what the operator is about to edit and it is currently
    not being applied. `info`, never the amber accent — that belongs to lamp
    state — and never `warn`, which means dirty. */
-.standdown { display: flex; align-items: center; gap: 10px; margin-bottom: 14px;
-  padding: 9px 12px; border-radius: var(--radius-sm);
-  background: var(--info-soft); border: 1px solid rgba(77,163,255,.28); }
-.standdown .ico { color: var(--info); font-size: 13px; line-height: 1; flex: none; }
-.standdown .txt { font-size: 12px; color: var(--text-muted); }
-.standdown .txt b { color: var(--info); font-weight: 600; font-family: var(--mono); }
-.standdown .txt .g { font-family: var(--mono); color: var(--text); }
+.warnbar { margin: 0 0 14px; padding: 9px 12px; border-radius: var(--radius-sm);
+  background: var(--warn-soft); border: 1px solid color-mix(in srgb, var(--warn) 28%, transparent);
+  font-size: 12px; line-height: 1.5; color: var(--warn); max-width: 78ch; }
+.hintbox:has(> .btn), .warnbar:has(> .btn), .errbar:has(> .btn) { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.hintbox > div:first-child, .warnbar > div:first-child, .errbar > div:first-child { flex: 1 1 240px; min-width: 0; }
+.hintbox a, .warnbar a, .errbar a, .fielderr a { color: inherit; text-decoration: underline; }
+.fielderr { display: block; order: 1; flex-basis: 100%; grid-column: 1 / -1; font-family: var(--font); font-size: 10.5px; color: var(--err); }
+.grid2 > .card { margin-bottom: 0; }
+.btn.danger:hover { border-color: color-mix(in srgb, var(--err) 55%, transparent); color: var(--err); background: var(--err-soft); }
+button.x { flex: none; width: 26px; height: 26px; padding: 0; border: 0; background: none; color: var(--text-muted); font-size: 15px; line-height: 1; cursor: pointer; }
+button.x:hover { color: var(--text); }
+button.x:disabled { opacity: .4; cursor: default; }
+.crumbs { font-size: 12px; color: var(--text-faint); margin-bottom: 10px; }
+.crumbs a { color: var(--text-muted); text-decoration: none; }
 </style>
 </head>
 <body>
 <div class="page">
+  <nav class="crumbs" aria-label="Path"><a href="#">HCL schedules</a> / morning</nav>
   <div class="head">
     <h1>Schedule</h1>
     <span class="sid">morning</span>
     <span class="spacer"></span>
     <!-- Delete takes two taps: the first turns it into the armed `btn sure` "Sure?"
          drawn in components/data-table.html, and only a second tap deletes. -->
-    <button class="btn ghost">Delete</button>
-    <button class="btn">Cancel</button>
-    <button class="btn primary">Save</button>
+    <button class="btn ghost danger">Delete</button>
+    <button class="btn ghost">Discard</button>
+    <!-- Save is closed while the form holds what the controller would refuse. The reason
+         stands at the field and in the tooltip: here a point of the sun without a location. -->
+    <button class="btn primary" disabled title="Required: a sunrise/sunset point cannot be placed without one.">Save</button>
   </div>
 
-  <div class="standdown">
-    <span class="ico">&#8214;</span>
-    <span class="txt">
-      Standing down since <b>14:21</b> — <span class="g">G1 on A0</span> was set by hand, so
-      this schedule stops driving it until midnight. A lamp a room lights &ldquo;by HCL&rdquo;
-      goes on following it until its own brightness is set by hand.
-    </span>
-    <span class="spacer"></span>
-    <button class="btn ghost">Resume now</button>
-  </div>
+  <div class="warnbar"><div><b>Standing down since 14:21</b> — G1 on A0 was set by hand, so this schedule stops driving it until midnight. A lamp a room lights “by HCL” goes on following it until its own brightness is set by hand.</div><button class="btn sm">Resume now</button></div>
 
-  <div class="panel">
-    <h2>Day curve</h2>
+  <div class="card">
+    <header><h2>Day curve</h2></header>
     <div class="curve">
       <svg viewBox="0 0 720 168" preserveAspectRatio="none" role="img" aria-label="Level and colour temperature across the day">
         <line class="grid" x1="0" y1="130" x2="720" y2="130"></line>
@@ -210,49 +216,53 @@ tr:hover td { background: rgba(35,44,56,.5); }
     </div>
   </div>
 
-  <div class="panel">
-    <h2>Points</h2>
-    <table>
-      <thead>
-        <tr><th>Time</th><th>Offset</th><th>Level mode</th><th>Level</th><th>CCT</th><th></th></tr>
-      </thead>
-      <tbody>
-        <tr>
-          <td><select class="sel"><option>absolute</option></select></td>
-          <td><input class="inp" value="06:00"></td>
-          <td><select class="sel"><option>absolute</option></select></td>
-          <td><input class="inp" value="80"></td>
-          <td><input class="inp" value="2700"></td>
-          <td><button class="btn sm ghost">&times;</button></td>
-        </tr>
-        <tr>
-          <td><select class="sel"><option>absolute</option></select></td>
-          <td><input class="inp" value="08:00"></td>
-          <td><select class="sel"><option>absolute</option></select></td>
-          <td><input class="inp" value="200"></td>
-          <td><input class="inp" value="4000"></td>
-          <td><button class="btn sm ghost">&times;</button></td>
-        </tr>
-        <tr>
-          <td><select class="sel"><option>absolute</option></select></td>
-          <td><input class="inp" value="18:00"></td>
-          <td><select class="sel"><option>absolute</option></select></td>
-          <td><input class="inp" value="254"></td>
-          <td><input class="inp" value="3000"></td>
-          <td><button class="btn sm ghost">&times;</button></td>
-        </tr>
-        <tr>
-          <td><select class="sel"><option>sunset</option></select></td>
-          <td><input class="inp" value="-30"></td>
-          <td><select class="sel"><option>last active</option></select></td>
-          <td><input class="inp" value="&mdash;" disabled></td>
-          <td><input class="inp" value="2200"></td>
-          <td><button class="btn sm ghost">&times;</button></td>
-        </tr>
-      </tbody>
-    </table>
+  <div class="card">
+    <header><h2>Points</h2></header>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>Time</th><th>Offset</th><th>Level mode</th><th>Level</th><th>CCT</th><th></th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><select class="sel"><option>absolute</option></select></td>
+            <td><input class="num time" value="06:00"></td>
+            <td><select class="sel"><option>absolute</option></select></td>
+            <td><input class="num" value="80"></td>
+            <td><input class="num" value="2700"></td>
+            <td><button class="x" aria-label="Remove point 1">&times;</button></td>
+          </tr>
+          <tr>
+            <td><select class="sel"><option>absolute</option></select></td>
+            <td><input class="num time" value="08:00"></td>
+            <td><select class="sel"><option>absolute</option></select></td>
+            <td><input class="num" value="200"></td>
+            <td><input class="num" value="4000"></td>
+            <td><button class="x" aria-label="Remove point 2">&times;</button></td>
+          </tr>
+          <tr>
+            <td><select class="sel"><option>absolute</option></select></td>
+            <td><input class="num time" value="18:00"></td>
+            <td><select class="sel"><option>absolute</option></select></td>
+            <td><input class="num" value="254"></td>
+            <td><input class="num" value="3000"></td>
+            <td><button class="x" aria-label="Remove point 3">&times;</button></td>
+          </tr>
+          <tr>
+            <td><select class="sel"><option>sunset</option></select></td>
+            <td><input class="num" value="-30"></td>
+            <td><select class="sel"><option>last active</option></select></td>
+            <td><input class="num" value="&mdash;" disabled></td>
+            <td><input class="num" value="2200"></td>
+            <td><button class="x" aria-label="Remove point 4">&times;</button></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
     <div class="body" style="border-top:1px solid var(--border)">
       <button class="btn sm">Add point</button>
+      <!-- A new point takes the next free hour after noon, so two never share a time by
+           themselves; two typed to one time are told in a strip like the one of the location. -->
       <div class="hint">
         <b>last active</b> returns each gear to the brightness its user last set; the curve still drives colour.
         Transition smoothness is a per-device fade time &mdash; set it on the device card, not here.
@@ -261,22 +271,22 @@ tr:hover td { background: rgba(35,44,56,.5); }
   </div>
 
   <div class="grid2">
-    <div class="panel">
-      <h2>Targets</h2>
+    <div class="card">
+      <header><h2>Targets</h2></header>
       <div class="body">
         <div class="trow">
           <select class="sel"><option>group</option></select>
-          <span class="chips">
-            <span class="selchip">0</span><span class="selchip on">1</span><span class="selchip">2</span><span class="selchip">3</span><span class="selchip">4</span><span class="selchip on">5</span><span class="selchip">6</span><span class="selchip">7</span><span class="selchip">8</span><span class="selchip">9</span><span class="selchip">10</span><span class="selchip">11</span><span class="selchip">12</span><span class="selchip">13</span><span class="selchip">14</span><span class="selchip">15</span>
+          <span class="picks">
+            <button class="selchip" aria-pressed="false">0</button><button class="selchip on" aria-pressed="true">1</button><button class="selchip" aria-pressed="false">2</button><button class="selchip" aria-pressed="false">3</button><button class="selchip" aria-pressed="false">4</button><button class="selchip on" aria-pressed="true">5</button><button class="selchip" aria-pressed="false">6</button><button class="selchip" aria-pressed="false">7</button><button class="selchip" aria-pressed="false">8</button><button class="selchip" aria-pressed="false">9</button><button class="selchip" aria-pressed="false">10</button><button class="selchip" aria-pressed="false">11</button><button class="selchip" aria-pressed="false">12</button><button class="selchip" aria-pressed="false">13</button><button class="selchip" aria-pressed="false">14</button><button class="selchip" aria-pressed="false">15</button>
           </span>
           <span class="spacer"></span>
-          <button class="btn sm ghost">&times;</button>
+          <button class="x" aria-label="Remove target 1">&times;</button>
         </div>
         <div class="trow">
           <select class="sel"><option>broadcast</option></select>
           <span class="hint">whole bus</span>
           <span class="spacer"></span>
-          <button class="btn sm ghost">&times;</button>
+          <button class="x" aria-label="Remove target 2">&times;</button>
         </div>
       </div>
       <div class="panel-foot">
@@ -289,27 +299,27 @@ tr:hover td { background: rgba(35,44,56,.5); }
       </div>
     </div>
 
-    <div class="panel">
-      <h2>Behaviour</h2>
+    <div class="card">
+      <header><h2>Behaviour</h2></header>
       <div class="body">
         <div class="field">
           <div class="k">Algorithm</div>
-          <div class="radio">
-            <div class="ropt on"><div class="rn">interpolated</div><div class="rd">Ramps between points</div></div>
-            <div class="ropt"><div class="rn">stepped</div><div class="rd">Holds each point</div></div>
-          </div>
+          <span class="picks" role="group" aria-label="Algorithm"><button class="selchip on" aria-pressed="true">interpolated</button><button class="selchip" aria-pressed="false">stepped</button></span>
+          <p class="hint">Ramps between points</p>
         </div>
         <div class="field">
           <div class="k">Active days</div>
-          <div class="chips">
-            <span class="selchip on">Mo</span><span class="selchip on">Tu</span><span class="selchip on">We</span><span class="selchip on">Th</span><span class="selchip on">Fr</span><span class="selchip">Sa</span><span class="selchip">Su</span>
+          <div class="picks">
+            <button class="selchip on" aria-pressed="true">Mo</button><button class="selchip on" aria-pressed="true">Tu</button><button class="selchip on" aria-pressed="true">We</button><button class="selchip on" aria-pressed="true">Th</button><button class="selchip on" aria-pressed="true">Fr</button><button class="selchip" aria-pressed="false">Sa</button><button class="selchip" aria-pressed="false">Su</button>
           </div>
         </div>
         <div class="field">
           <div class="k">Location</div>
-          <input class="inp wide" placeholder="latitude">
-          <input class="inp wide" placeholder="longitude">
-          <div class="req">Required: a sunrise/sunset point cannot be placed without one.</div>
+          <input class="num wide" placeholder="latitude">
+          <input class="num wide" placeholder="longitude">
+          <!-- The same strip says what is wrong with half a location, an unreadable or an
+               impossible coordinate. Both fields emptied take the location away. -->
+          <span class="fielderr">Required: a sunrise/sunset point cannot be placed without one.</span>
         </div>
       </div>
     </div>

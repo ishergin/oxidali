@@ -129,7 +129,7 @@ fn a_damaged_record_is_no_record() {
 fn a_sealed_but_impossible_record_is_refused() {
     for choice in [0, 3, 1 | 2 << 8, 1 | 1 << 8 | 4 << 16, 1 | 1 << 16, 1 | 1 << 24] {
         let mut high = EMPTY;
-        high[0] = [9, choice, crc32(&[9, choice])];
+        high[0] = [9, choice, crc32([9, choice])];
         assert_eq!(newest(&EMPTY, &high), BootState::FRESH, "{choice:x}");
     }
 }

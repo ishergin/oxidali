@@ -8,7 +8,7 @@ use bench::sensing::{
     hall, later, lit_and_left, lit_by_the_sensor, moves, sees, sensed, sensor, shows, tells, told_last, BATH_SENSOR, DARK, DOES,
     EMPTY_FOR, HALL_SENSOR, MINUTE, SECOND,
 };
-use bench::{lamp, room_of, Bench, BATH, BRIGHTER, DIMMER, HALL, ONLY_ON, PAUSE, TOGGLE};
+use bench::{lamp, room_of, Bench, A_TURN, BATH, BRIGHTER, DIMMER, HALL, ONLY_ON, PAUSE, TOGGLE};
 
 #[allow(dead_code, reason = "each test crate that includes this module drives a part of it")]
 mod bench;
@@ -40,7 +40,7 @@ fn a_room_that_is_lit_and_a_room_already_lit_by_the_sensor_are_told_nothing() {
 fn a_press_right_after_the_sensor_leaves_the_light_and_a_later_one_puts_it_out() {
     let bench = lit_by_the_sensor();
     bench.press(TOGGLE);
-    bench.sent(&["1 on 200", "2 on 200"]);
+    bench.sent_no_more();
     let bench = lit_by_the_sensor();
     later(&bench, 5 * SECOND);
     bench.press(TOGGLE);
@@ -312,4 +312,15 @@ fn a_column_is_lit_by_what_it_waits_for() {
     comes(UsualBySensor::Always, Some(false)).sent(&["1 on 200"]);
     comes(UsualBySensor::AfterSunset, Some(false)).sent_no_more();
     comes(UsualBySensor::LeaveToKey, Some(true)).sent_no_more();
+}
+
+#[test]
+fn a_key_that_only_lights_lets_the_light_of_the_sensor_go_on() {
+    let bench = Bench::with(&[(HALL, sensed("Hall", &(1..=12).collect::<Vec<_>>(), &[HALL_SENSOR]))]);
+    sees(&bench, HALL, HALL_SENSOR, true);
+    (1..=8).for_each(|id| bench.sent(&[&format!("{id} on 200")]));
+    bench.press(ONLY_ON);
+    later(&bench, A_TURN);
+    (9..=12).for_each(|id| bench.sent(&[&format!("{id} on 200")]));
+    bench.sent_no_more();
 }

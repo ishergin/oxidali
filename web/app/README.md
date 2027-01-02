@@ -51,16 +51,37 @@ plays a foreign master and a wall panel (`press`, `release`, `foreign`,
 - **Data** loads through `usePoll` (paused while the tab is hidden) or `useLive`,
   which adds WebSocket channels as refetch triggers; how the two share one data shape
   is [`web-ui/websocket.md`](../../documentation/product-design/web-ui/websocket.md).
+- **What a read shows**: `Loaded` (`src/components/loaded.tsx`) takes the `data` and the
+  `error` of the hook and says loading, failed or stale; a message is a `Notice` with its
+  tone, and what is wrong with one field is a `FieldError` under it.
+- **A typed number** goes through `Num` or `NumberText` (`src/components/number-text.tsx`),
+  which say in words what they do not take; another field with a rule of its own takes the
+  same line from `useRefusal`.
+- **A stream of rows**, the log and the sniffer, lives in `useStream`
+  (`src/screens/use-stream.ts`): the buffer, the window, the held position, the marks.
+- **A draft of a page** lives in `useDraft` (`src/screens/use-draft.tsx`): it writes, reads
+  again, drops only what was sent, and asks before the page is left; a page with a save of its
+  own takes the question alone from `useLeaveGuard`.
 - **Operations**: a `202 { operation_id }` is polled to a terminal state by
   `trackOp` / `runOp`, and anything that acts on the result asks `opCommitted`.
 - **Inputs over polled data** use `EditableText` / `EditableName`; the colour control
   never sends `power`; free-running counters show a delta beside the absolute value —
   the rules behind all three are in
   [`web-ui/README.md`](../../documentation/product-design/web-ui/README.md).
-- **No modals, no `prompt()`**: inline editors, two-step "Sure?" for destructive
-  actions.
+- **No modals, no `prompt()`**: inline editors, and a `SureButton` with `useConfirmTap` for
+  what cannot be taken back; a row leaves a list with `RemoveRow`.
+- **The parts of a page**: a `Card` with its title and the buttons of its head; `Tabs` for
+  views of one thing, `Crumbs` above the title of a page that has a list over it; a setting
+  is a `FieldRow` (name, hint, control), a value that was read with its source is an
+  `ObservedRow`; every table sits in a `.table-wrap`; what runs shows a `Progress`; a state
+  is a `Chip`, a fact such as an address or a type is a `Badge`.
+- **A choice** of two to five short words is `Chips`, several at once `ChipSet`, a longer
+  list a `Select`; what is chosen or on is blue, amber is the light itself.
+- **Text boxes**: `.txt` for words, `.txt.code` for an address or an identifier, `.search`
+  for a filter.
 - **Every interactive control uses a class from `app.css`** (`btn`, `sel`, `field`,
-  `act`, …); checkboxes stay native app-wide. `ADAPTER = 0`: one adapter per
+  `act`, …); a checkbox only picks rows of a
+  list, what is on or off is a `Switch`. `ADAPTER = 0`: one adapter per
   controller.
 
 ## Adding a screen

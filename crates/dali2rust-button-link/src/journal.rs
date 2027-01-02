@@ -1,4 +1,4 @@
-use crate::crc::crc32_of;
+use dali2rust_button_core::crc::crc32;
 use dali2rust_button_core::settings::SETTINGS_WORDS;
 use dali2rust_button_core::variables::VARIABLE_WORDS;
 
@@ -40,6 +40,13 @@ pub enum Kind {
 
 impl Kind {
     const ALL: [Self; KINDS] = [Self::Variables, Self::Settings];
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Saving {
+    Pending,
+    Stored,
+    NotStored,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -97,7 +104,7 @@ fn copy(to: &mut [u32], from: &[u32]) {
 }
 
 fn check_word(record: &[u32]) -> u32 {
-    let check = crc32_of(core::iter::once(FORMAT_MARK).chain(record.iter().copied()));
+    let check = crc32(core::iter::once(FORMAT_MARK).chain(record.iter().copied()));
     if check == INVALID_MARK { FORMAT_MARK } else { check }
 }
 
@@ -129,8 +136,18 @@ impl Journal {
         blocked: false,
     };
 
+    fn saving(&self) -> Saving {
+        if self.stored && self.saved == self.wanted {
+            Saving::Stored
+        } else if self.requested && !self.blocked {
+            Saving::Pending
+        } else {
+            Saving::NotStored
+        }
+    }
+
     fn is_pending(&self) -> bool {
-        self.requested && !self.blocked && !(self.stored && self.saved == self.wanted)
+        self.saving() == Saving::Pending
     }
 
     fn is_due(&self, now: Micros) -> bool {
@@ -232,7 +249,7 @@ impl Journals {
 
     pub fn request(&mut self, kind: Kind, words: &[u32], now: Micros, force: bool) {
         let journal = self.journal(kind);
-        if !self.available || !force && journal.requested && journal.wanted.starts_with(words) {
+        if !self.available || !force && journal.requested && !journal.blocked && journal.wanted.starts_with(words) {
             return;
         }
         if force && self.active {
@@ -245,6 +262,11 @@ impl Journals {
         journal.requested = true;
         journal.blocked = false;
         journal.failures = 0;
+    }
+
+    #[must_use]
+    pub fn saving(&self, kind: Kind) -> Saving {
+        self.journal(kind).saving()
     }
 
     #[must_use]

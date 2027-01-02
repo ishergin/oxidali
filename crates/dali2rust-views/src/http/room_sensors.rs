@@ -4,7 +4,7 @@ use dali2rust_domain::rooms::sensors::{BySensor, DaliSensor, MqttSensor, NightBy
 use serde::Serialize;
 use serde_json::Value;
 
-use super::json_node::Node;
+use super::json_node::{name_of, named, text, Node};
 
 const USUALLY: [(&str, UsualBySensor); 3] =
     [("after_sunset", UsualBySensor::AfterSunset), ("always", UsualBySensor::Always), ("leave_to_key", UsualBySensor::LeaveToKey)];
@@ -45,7 +45,7 @@ pub struct BySensorDto {
 
 impl RoomSensorDto {
     pub(super) fn of(sensor: &RoomSensor, ToldLast { attendance, said }: ToldLast) -> Self {
-        let state = name_of(&STATES, attendance);
+        let state = name_of(&STATES, &attendance);
         match sensor.clone() {
             RoomSensor::Mqtt(MqttSensor { topic, key, somebody, nobody }) => {
                 let (trouble, said) = said.map_or((None, None), |(heard, said)| (trouble(heard), Some(said)));
@@ -67,7 +67,7 @@ const fn trouble(heard: SensorHeard) -> Option<&'static str> {
 
 impl From<BySensor> for BySensorDto {
     fn from(BySensor { usual, night, usual_hold_s, night_hold_s, half_light_s }: BySensor) -> Self {
-        Self { usual: name_of(&USUALLY, usual), night: name_of(&AT_NIGHT, night), usual_hold_s, night_hold_s, half_light_s }
+        Self { usual: name_of(&USUALLY, &usual), night: name_of(&AT_NIGHT, &night), usual_hold_s, night_hold_s, half_light_s }
     }
 }
 
@@ -109,19 +109,6 @@ pub(super) fn by_sensor(node: &Node<'_>) -> Result<BySensor, String> {
     })
 }
 
-fn text(value: &Value) -> Option<String> {
-    value.as_str().map(str::to_owned)
-}
-
 fn text_or_null(value: &Value) -> Option<Option<String>> {
     if value.is_null() { Some(None) } else { text(value).map(Some) }
-}
-
-fn name_of<T: PartialEq>(names: &[(&'static str, T)], one: T) -> &'static str {
-    names.iter().find(|(_, named)| *named == one).map_or("", |(name, _)| name)
-}
-
-fn named<T: Copy>(names: &[(&str, T)], told: &Value) -> Option<T> {
-    let told = told.as_str()?;
-    names.iter().find(|(name, _)| *name == told).map(|(_, one)| *one)
 }

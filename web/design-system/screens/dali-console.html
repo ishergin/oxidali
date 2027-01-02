@@ -56,8 +56,6 @@
 body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font); font-size:14px; line-height:1.45; -webkit-font-smoothing:antialiased; }
 .page { max-width: 1240px; margin: 0 auto; padding: 20px 24px 40px; }
 
-.crumbs { font-size: 12px; color: var(--text-faint); margin-bottom: 10px; }
-.crumbs a { color: var(--text-muted); text-decoration: none; }
 .head { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
 .head h1 { font-size: 20px; font-weight: 650; margin: 0; letter-spacing: -0.01em; }
 .head .sub { font-size: 12px; color: var(--text-faint); }
@@ -95,25 +93,46 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 
 /* Two-pane */
 .panes { display: grid; grid-template-columns: 360px 1fr; gap: 14px; align-items: start; }
-.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
-.card header { display: flex; align-items: center; justify-content: space-between;
+@media (max-width: 900px) { .panes { grid-template-columns: minmax(0, 1fr); } }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden;
+  margin-bottom: 14px; }
+.card > header { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px;
   padding: 9px 14px; background: var(--raised); border-bottom: 1px solid var(--border); }
-.card header h3 { margin: 0; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--text-muted); font-weight: 600; }
+.card > header :is(h2, h3) { margin: 0 auto 0 0; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--text-muted); font-weight: 600; }
 .act { font-size: 11px; color: var(--info); background: none; border: none; cursor: pointer; font-family: var(--font); }
 
 /* Tabs */
-.tabs { display: flex; gap: 2px; padding: 10px 14px 0; }
-.tab { padding: 6px 14px; font-size: 12px; font-weight: 550; color: var(--text-muted); cursor: pointer;
-  border: 1px solid transparent; border-bottom: none; border-radius: var(--radius-sm) var(--radius-sm) 0 0; }
-.tab.active { color: var(--accent-strong); background: var(--raised); border-color: var(--border); }
-.tabline { height: 1px; background: var(--border); margin: 0 14px; }
+.ptabs { display: flex; gap: 2px; align-items: stretch; margin-top: 16px;
+  overflow-x: auto; overflow-y: hidden; flex-wrap: nowrap;
+  scrollbar-width: none; -ms-overflow-style: none;
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
+  mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); }
+.ptabs::-webkit-scrollbar { display: none; }
+.ptab { display: flex; align-items: baseline; gap: 7px; padding: 7px 14px 8px;
+  border: 1px solid transparent; border-bottom: none;
+  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+  background: none; color: var(--text-muted); font-family: var(--font); font-size: 13px;
+  font-weight: 550; cursor: pointer; text-decoration: none; white-space: nowrap; }
+.ptab:hover { color: var(--text); background: var(--raised); }
+.ptab.active { color: var(--text); background: var(--surface); border-color: var(--border); cursor: default; }
+.ptab .hint { font-family: var(--mono); font-size: 10px; color: var(--text-faint); font-weight: 400; }
+.ptab.active .hint { color: var(--text-muted); }
+.ptabline { height: 1px; background: var(--border); margin-bottom: 14px; }
+.card > .ptabs, .rules .editor > .ptabs { margin: 10px 14px 0; }
+.card > .ptabline { margin: 0 14px; }
 
 /* Form */
 .form { padding: 14px; display: grid; gap: 12px; }
 .field label { display: block; font-size: 11px; text-transform: uppercase; letter-spacing: .07em;
   color: var(--text-muted); font-weight: 600; margin-bottom: 5px; }
-.field input { width: 100%; box-sizing: border-box; padding: 7px 10px; background: var(--raised); color: var(--text);
-  border: 1px solid var(--border-strong); border-radius: var(--radius-sm); font-family: var(--mono); font-size: 13px; }
+input.num, input.txt { box-sizing: border-box; max-width: 100%; padding: 5px 8px; background: var(--raised); color: var(--text);
+  border: 1px solid var(--border-strong); border-radius: var(--radius-sm); font: 12px/16px var(--mono); }
+input.num { width: 64px; text-align: right; }
+input.txt { width: 200px; font-family: var(--font); }
+input.txt.code { font-family: var(--mono); }
+input.num::placeholder, input.txt::placeholder { color: var(--text-faint); }
+input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: color-mix(in srgb, var(--err) 55%, transparent); background: var(--err-soft); }
+.field .txt { width: 100%; }
 .field .aid { font-size: 10px; color: var(--text-faint); margin-top: 4px; font-family: var(--mono); }
 .form .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .sendrow { display: flex; align-items: center; gap: 10px; }
@@ -151,18 +170,13 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 .comm-steps-body { display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
   margin-top: 8px; padding: 8px 10px; background: var(--surface);
   border: 1px solid var(--border); border-radius: var(--radius-sm); }
-.comm-steps-body input { padding: 5px 8px; background: var(--raised); color: var(--text);
-  border: 1px solid var(--border-strong); border-radius: var(--radius-sm);
-  font-family: var(--font); font-size: 12px; }
-.comm-steps-body input.mono { font-family: var(--mono); width: 150px; }
 .comm-steps-note { font-size: 11px; color: var(--text-faint); margin-top: 6px; }
 .comm-steps-note .mono { font-family: var(--mono); color: var(--text-muted); }
+.panes > .card { margin-bottom: 0; }
 </style>
 </head>
 <body>
 <div class="page">
-  <div class="crumbs"><a href="#">Adapter 0</a> / DALI console</div>
-
   <div class="head">
     <h1>DALI console</h1>
     <span class="badge">diagnostic</span>
@@ -175,27 +189,27 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 
     <div class="card">
       <header><h3>Send frame</h3></header>
-      <div class="tabs">
-        <span class="tab active">Command</span>
-        <span class="tab">Level</span>
-        <span class="tab">Raw</span>
-      </div>
-      <div class="tabline"></div>
+      <nav class="ptabs" aria-label="What to send">
+        <button class="ptab active" aria-current="page">Command</button>
+        <button class="ptab">Level</button>
+        <button class="ptab">Raw</button>
+      </nav>
+      <div class="ptabline"></div>
       <div class="form">
         <div class="field">
           <label>wire_address</label>
-          <input value="0x0B">
+          <input class="txt code" value="0x0B">
           <div class="aid">SA 5 · indirect (bit 0 = 1)</div>
         </div>
         <div class="row2">
           <div class="field">
             <label>command</label>
-            <input value="0x90">
+            <input class="txt code" value="0x90">
             <div class="aid">QueryStatus</div>
           </div>
           <div class="field">
             <label>repeat_count</label>
-            <input value="1">
+            <input class="txt code" value="1">
             <div class="aid">send-twice = 2</div>
           </div>
         </div>
@@ -245,9 +259,19 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
           <span class="ts">12:05:12.408</span><span class="dir tx">→</span>
           <span class="bytes">0x0A 0xFE</span><span class="desc">DAPC 254 SA5</span><span class="lat"></span>
         </div>
+        <!-- No gear answers a level or an Off, so the line says the frame went out and
+             shows no byte: a 0x00 here would read as an answer. -->
+        <div class="lrow noans">
+          <span class="ts">12:05:12.431</span><span class="dir tx">·</span>
+          <span class="bytes">—</span><span class="desc">sent</span><span class="lat"></span>
+        </div>
         <div class="lrow">
           <span class="ts">12:04:58.220</span><span class="dir tx">→</span>
           <span class="bytes">0x0B 0x00</span><span class="desc">Off SA5</span><span class="lat"></span>
+        </div>
+        <div class="lrow noans">
+          <span class="ts">12:04:58.243</span><span class="dir tx">·</span>
+          <span class="bytes">—</span><span class="desc">sent</span><span class="lat"></span>
         </div>
         <div class="lrow">
           <span class="ts">12:04:31.500</span><span class="dir tx">→</span>
@@ -277,7 +301,7 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
           <option>withdraw</option><option>terminate</option>
         </select>
         <select class="sel sm"><option>all</option><option>unaddressed</option><option>short</option></select>
-        <input type="text" class="mono" value="0xFFFFFF" placeholder="24-bit search address">
+        <input class="txt code" value="0xFFFFFF" placeholder="24-bit search address">
         <button class="btn sm">Send step</button>
       </div>
       <div class="comm-steps-note">

@@ -1,3 +1,5 @@
+use std::sync::atomic::Ordering;
+
 use dali2rust_bus::{BusChannel, BusFrame};
 use dali2rust_contracts::bus::command_envelope;
 use dali2rust_contracts::msg::{
@@ -7,11 +9,12 @@ use dali2rust_contracts::msg::{
 use dali2rust_contracts::{rules_chain_correlation, rules_echo_correlation, CORRELATION_NONE, SOURCE_ID_UNSPECIFIED};
 use dali2rust_domain::dali::dev103::ButtonEvent;
 use dali2rust_domain::rooms::night::{NightBegins, NightCause, NightClock, NightReadPort, NightSettings, OwnNight};
-use dali2rust_domain::rooms::{Room, RoomsReadPort, Sight, WHOLE_HOUSE};
+use dali2rust_domain::rooms::{Room, RoomRow, RoomsReadPort, Sight, WHOLE_HOUSE};
 use dali2rust_rooms_runtime::RoomsStore;
 use dali2rust_test_support::{publish_queued, remains_false_for, try_wait_until};
 
-use bench::{lamp, lamps, room_of, Bench, BATH, BRIGHTER, DEADLINE, DIMMER, HALL, HOLD, ONLY_OFF, QUIET, TOGGLE};
+use bench::sensing::later;
+use bench::{lamp, lamps, room_of, row, Bench, BATH, BRIGHTER, DEADLINE, DIMMER, HALL, HOLD, LEVEL, ONLY_OFF, QUIET, TOGGLE};
 
 #[allow(dead_code, reason = "each test crate that includes this module drives a part of it")]
 mod bench;
@@ -25,7 +28,10 @@ const WEDNESDAY: u64 = 1_782_259_200_000;
 const ELEVEN: u64 = WEDNESDAY + 23 * 60 * MINUTE;
 const DAY: u64 = 24 * 60 * MINUTE;
 const LATE_AFTER_ELEVEN: u64 = 3 * 60 * MINUTE;
+const QUIET_LONG_ENOUGH: u64 = 61 * MINUTE;
+const UNTIL_NOON: u64 = 10 * 60 * MINUTE;
 const NO_ONE: &[u8] = &[];
+const A_FEW_TURNS: usize = 50;
 
 fn house_of(store: RoomsStore) -> Bench {
     let bench = Bench::on(store, &[(HALL, room_of("Hall", 0, &[lamp(1), lamp(2)])), (BATH, room_of("Bath", 0, &[lamp(3)]))]);
@@ -142,10 +148,15 @@ fn a_lamp_lit_between_two_looks_and_unread_at_the_next_one_starts_no_count() {
 fn a_first_room_made_after_the_latest_hour_waits_for_the_next_evening() {
     let mut bench = Bench::with(&[]);
     assert!(try_wait_until(|| bench.store.night().is_known, DEADLINE), "there is no night, and that is known");
-    bench.wall.set_manual_ms(ELEVEN + LATE_AFTER_ELEVEN).expect("the wall clock is set");
+    bench.wall.set_manual_ms(ELEVEN).expect("the wall clock is set");
+    bench.at(LATE_AFTER_ELEVEN);
     bench.save(HALL, &room_of("Hall", 0, &[lamp(1)]));
-    bench.looks_at(LOOKS_ANYWAY);
-    stays_night_in(&bench, &[]);
+    for after in [LOOKS_ANYWAY, QUIET_LONG_ENOUGH, UNTIL_NOON] {
+        bench.looks_at(LATE_AFTER_ELEVEN + after);
+        stays_night_in(&bench, &[]);
+    }
+    bench.looks_at(DAY + LATE_AFTER_ELEVEN);
+    is_night_in(&bench, &[HALL]);
 }
 
 #[test]
@@ -203,6 +214,32 @@ fn unknown_lamps_are_asked_once_an_evening_a_tenth_of_a_second_apart_and_a_lit_o
 }
 
 #[test]
+fn a_lamp_to_be_asked_waits_for_the_next_turn_without_a_loop() {
+    let nightlight = |id| RoomRow { is_nightlight: true, ..row(lamp(id)) };
+    let first = RoomRow { pause_ms: Some(MINUTE as u16), ..nightlight(10) };
+    let shelf = Room { rows: std::iter::once(first).chain((11..20).map(nightlight)).collect(), ..room_of("Shelf", 0, &[]) };
+    let mut bench = Bench::with(&[(HALL, room_of("Hall", 0, &[lamp(1)])), (BATH, shelf)]);
+    bench.wall.set_manual_ms(ELEVEN).expect("the wall clock is set");
+    bench.bind(LIGHT, BATH, RoomVerb::On);
+    asks_lamps(&mut bench);
+    bench.sees(&[1], NO_ONE);
+    bench.looks_at(LOOKS_ANYWAY);
+    bench.sees(NO_ONE, &[1]);
+    bench.looks_at(2 * LOOKS_ANYWAY);
+    is_dark_since(&bench, true);
+    bench.at(2 * LOOKS_ANYWAY + MINUTE);
+    bench.press(LIGHT);
+    bench.sent(&["10 on 200"]);
+    bench.looks_at(2 * LOOKS_ANYWAY + 2 * MINUTE);
+    (11..19).for_each(|id| bench.sent(&[&format!("{id} on 200")]));
+    let turns = || bench.seen.turns.load(Ordering::Relaxed);
+    let before = turns();
+    assert!(remains_false_for(|| turns() > before + A_FEW_TURNS, QUIET), "it waits without a pause");
+    bench.at(2 * LOOKS_ANYWAY + 2 * MINUTE + 100);
+    bench.sent(&["19 on 200", "1 read"]);
+}
+
+#[test]
 fn an_answer_counts_only_while_the_lamp_is_unknown() {
     let mut bench = house();
     asks_lamps(&mut bench);
@@ -216,6 +253,25 @@ fn an_answer_counts_only_while_the_lamp_is_unknown() {
     bench.looks_at(3 * LOOKS_ANYWAY);
     bench.looks_at(2 * LOOKS_ANYWAY + DARK_LONG_ENOUGH);
     is_night_in(&bench, &[HALL, BATH]);
+}
+
+#[test]
+fn a_question_without_an_answer_is_asked_once_more_that_evening() {
+    let mut bench = house();
+    asks_lamps(&mut bench);
+    bench.sees(&[3], &[1]);
+    bench.looks_at(LOOKS_ANYWAY);
+    bench.sees(NO_ONE, &[1]);
+    bench.looks_at(2 * LOOKS_ANYWAY);
+    let asked_at = 2 * LOOKS_ANYWAY + 2 * MINUTE;
+    bench.looks_at(asked_at);
+    for after in [100, 200] {
+        bench.sent(&["1 read"]);
+        answers(&bench, 1, None);
+        bench.at(asked_at + after);
+    }
+    bench.looks_at(asked_at + A_TICK);
+    bench.sent_no_more();
 }
 
 #[test]
@@ -476,4 +532,43 @@ fn the_first_room_and_the_last_one_to_go_are_news_and_the_second_is_not() {
         bench.done();
         assert_eq!(news_until_it_is_quiet(&bench) != 0, is_news, "room {room_id} gone");
     }
+}
+
+const USUAL_LIGHT: u8 = 9;
+const LIGHT: u8 = 10;
+const PAUSE: u64 = 1_000;
+
+fn a_room_of_two_columns() -> Bench {
+    let rows = (1..=3).map(|id| RoomRow { night: Some(3), ..row(lamp(id)) }).collect();
+    let bench = Bench::with(&[(HALL, Room { rows, ..room_of("Hall", PAUSE as u16, &[]) })]);
+    bench.bind(USUAL_LIGHT, HALL, RoomVerb::UsualOn);
+    bench.bind(LIGHT, HALL, RoomVerb::On);
+    bench
+}
+
+#[test]
+fn a_light_asked_for_while_another_column_comes_on_takes_its_place() {
+    for (first, then, from, to) in [(TOGGLE, USUAL_LIGHT, 3, LEVEL), (USUAL_LIGHT, LIGHT, LEVEL, 3)] {
+        let mut bench = a_room_of_two_columns();
+        told(&mut bench, true, NightScope::House);
+        bench.press(first);
+        bench.sent(&[&format!("1 on {from}")]);
+        bench.press(then);
+        bench.sent(&[&format!("1 on {to}"), &format!("2 on {to}")]);
+        bench.press(then);
+        bench.sent_no_more();
+        later(&bench, PAUSE);
+        bench.sent(&[&format!("3 on {to}")]);
+        bench.sent_no_more();
+    }
+}
+
+#[test]
+fn a_light_asked_for_after_the_night_began_on_the_way_is_that_of_the_night() {
+    let mut bench = a_room_of_two_columns();
+    bench.press(LIGHT);
+    bench.sent(&[&format!("1 on {LEVEL}")]);
+    told(&mut bench, true, NightScope::House);
+    bench.press(LIGHT);
+    bench.sent(&["1 on 3", "2 on 3"]);
 }

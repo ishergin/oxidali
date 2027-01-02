@@ -69,11 +69,11 @@
 .cols { display: grid; grid-template-columns: 1fr 340px; gap: 14px; align-items: start; }
 @media (max-width: 980px) { .cols { grid-template-columns: 1fr; } }
 .rcol { display: flex; flex-direction: column; gap: 12px; }
-.panel { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
-.panel > h2 { font-size: 11px; color: var(--text-faint); text-transform: uppercase;
-  letter-spacing: .07em; font-weight: 500; margin: 0; padding: 9px 13px;
-  border-bottom: 1px solid var(--border); display: flex; justify-content: space-between;
-  align-items: baseline; }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden;
+  margin-bottom: 14px; }
+.card > header { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px;
+  padding: 9px 14px; background: var(--raised); border-bottom: 1px solid var(--border); }
+.card > header :is(h2, h3) { margin: 0 auto 0 0; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--text-muted); font-weight: 600; }
 .rrow { display: flex; align-items: center; gap: 10px; padding: 8px 13px; cursor: pointer;
   font-size: 12px; border-bottom: 1px solid var(--border-soft); border-left: 2px solid transparent; }
 .rrow:last-child { border-bottom: 0; }
@@ -85,26 +85,42 @@
 .rrow .t { color: var(--text-faint); font-size: 11px; }
 .rrow .meta { color: var(--text-faint); font-size: 11px; font-variant-numeric: tabular-nums; }
 .rrow .meta .why { font-family: var(--mono); font-size: 10.5px; color: var(--text-muted); }
-.out { font-size: 10.5px; padding: 1px 7px; border-radius: 999px; flex: none;
-  border: 1px solid var(--border-strong); }
-.out.ok { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 45%, transparent); }
-.out.partial { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 45%, transparent); }
-.toggle { width: 34px; height: 19px; border-radius: 999px; background: var(--overlay);
-  border: 1px solid var(--border-strong); position: relative; cursor: pointer; flex: none; padding: 0; }
-.toggle i { position: absolute; top: 2px; left: 2px; width: 13px; height: 13px; border-radius: 50%;
-  background: var(--text-faint); }
-.toggle.on { background: var(--accent-soft); border-color: rgba(240,180,41,.5); }
-.toggle.on i { left: 17px; background: var(--accent); }
-.tabs { display: flex; gap: 2px; padding: 0 10px; border-bottom: 1px solid var(--border); }
-.tabs .t { padding: 7px 10px; font-size: 12px; color: var(--text-muted);
-  border-bottom: 2px solid transparent; cursor: pointer; }
-.tabs .t.on { color: var(--text); border-bottom-color: var(--info); }
+.chip { display: inline-flex; align-items: center; gap: 6px; padding: 2px 9px; border-radius: 999px;
+  font-size: 11px; font-weight: 500; border: 1px solid transparent; white-space: nowrap; }
+.chip .dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex-shrink: 0; }
+.chip.ok { color: var(--ok); background: var(--ok-soft); }
+.chip.warn { color: var(--warn); background: var(--warn-soft); }
+.switch { position: relative; display: inline-block; box-sizing: content-box; width: 32px; height: 18px; padding: 0; border-radius: 999px;
+  background: var(--raised); border: 1px solid var(--border-strong); vertical-align: middle; cursor: pointer; flex-shrink: 0; }
+.switch .knob { position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%;
+  background: var(--text-faint); transition: left .15s; }
+.switch.on { background: var(--info-soft); border-color: color-mix(in srgb, var(--info) 50%, transparent); }
+.switch.on .knob { left: 16px; background: var(--info); }
+.switch:disabled { opacity: .5; cursor: default; }
+.ptabs { display: flex; gap: 2px; align-items: stretch; margin-top: 16px;
+  overflow-x: auto; overflow-y: hidden; flex-wrap: nowrap;
+  scrollbar-width: none; -ms-overflow-style: none;
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
+  mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); }
+.ptabs::-webkit-scrollbar { display: none; }
+.ptab { display: flex; align-items: baseline; gap: 7px; padding: 7px 14px 8px;
+  border: 1px solid transparent; border-bottom: none;
+  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+  background: none; color: var(--text-muted); font-family: var(--font); font-size: 13px;
+  font-weight: 550; cursor: pointer; text-decoration: none; white-space: nowrap; }
+.ptab:hover { color: var(--text); background: var(--raised); }
+.ptab.active { color: var(--text); background: var(--surface); border-color: var(--border); cursor: default; }
+.ptab .hint { font-family: var(--mono); font-size: 10px; color: var(--text-faint); font-weight: 400; }
+.ptab.active .hint { color: var(--text-muted); }
+.ptabline { height: 1px; background: var(--border); margin-bottom: 14px; }
+.editor > .ptabs { margin: 10px 14px 0; }
+.editor > .ptabline { margin: 0; }
 .editor { background: var(--surface); border: 1px solid var(--border);
   border-radius: var(--radius); overflow: hidden; }
-.editor .bar { display: flex; align-items: center; gap: 8px; padding: 8px 12px;
+.editor .edbar { display: flex; align-items: center; gap: 8px; padding: 8px 12px;
   border-bottom: 1px solid var(--border); font-size: 11.5px; color: var(--text-faint);
   font-variant-numeric: tabular-nums; }
-.editor .bar .state-err { color: var(--err); }
+.editor .edbar .state-err { color: var(--err); }
 .editwrap { position: relative; overflow: hidden; }
 .code { display: block; width: 100%; box-sizing: border-box; height: 420px;
   resize: vertical; background: transparent; color: var(--text); border: 0; outline: none;
@@ -112,16 +128,12 @@
   white-space: pre; overflow: auto; position: relative; z-index: 1; }
 .hint { font-size: 11.5px; color: var(--text-faint); margin: 10px 0 0; max-width: 74ch; }
 .hint b { color: var(--text-muted); font-weight: 550; }
-.conflict { background: var(--warn-soft);
-  border: 1px solid color-mix(in srgb, var(--warn) 45%, transparent);
-  border-radius: var(--radius-sm); padding: 8px 12px; font-size: 12px;
-  color: var(--text-muted); margin: 0 0 14px; }
-.conflict b { color: var(--warn); }
-.conflict .acts { margin-top: 6px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-.conflict .acts .d { font-size: 11px; color: var(--text-faint); }
 .warnbar { margin: 0 0 14px; padding: 9px 12px; border-radius: var(--radius-sm);
   background: var(--warn-soft); border: 1px solid color-mix(in srgb, var(--warn) 28%, transparent);
   font-size: 12px; line-height: 1.5; color: var(--warn); max-width: 78ch; }
+.hintbox:has(> .btn), .warnbar:has(> .btn), .errbar:has(> .btn) { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.hintbox > div:first-child, .warnbar > div:first-child, .errbar > div:first-child { flex: 1 1 240px; min-width: 0; }
+.hintbox a, .warnbar a, .errbar a, .fielderr a { color: inherit; text-decoration: underline; }
 * + .warnbar { margin-top: 14px; }
 .errline { position: absolute; left: 0; right: 0; height: 20px;
   background: var(--err-soft); border-bottom: 1px dotted var(--err); pointer-events: none; }
@@ -172,16 +184,9 @@
 .ln .arrow { color: var(--text-faint); }
 .ln .rule { flex: 1; min-width: 0; }
 .ln .none { color: var(--text-faint); font-style: italic; }
-.mk { font-size: 10.5px; padding: 0 7px; border-radius: 999px;
-  border: 1px solid var(--border-strong); flex: none; }
-.mk.ok { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 45%, transparent); }
-.mk.partial { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 45%, transparent); }
 .rrow .meta .cause, .feed .cause { font-size: 11px; color: var(--warn); }
-.mk.mk-ms { color: var(--text-faint); border: 0; font-variant-numeric: tabular-nums; }
-.mkbtn { font-size: 10.5px; padding: 2px 9px; border-radius: 999px;
-  border: 1px solid color-mix(in srgb, var(--info) 50%, transparent); color: var(--info);
-  cursor: pointer; background: none; flex: none; }
-.mkbtn:hover { background: var(--info-soft); }
+:is(.cols, .rcol) > .card { margin-bottom: 0; }
+.ln .ms { flex: none; font-size: 11px; color: var(--text-faint); font-variant-numeric: tabular-nums; }
 </style>
 </head>
 <body>
@@ -190,8 +195,8 @@
     <h1>Rules</h1>
     <span class="spacer"></span>
     <button class="btn">Check</button>
-    <button class="btn" disabled title="Evaluate the first parsed rule on the device without executing anything">Dry-run</button>
-    <button class="btn ghost">Cancel</button>
+    <button class="btn" disabled title="Save first: a dry run goes over the rule as the controller holds it">Dry-run</button>
+    <button class="btn ghost">Discard</button>
     <button class="btn primary">Save</button>
   </div>
   <p class="sub">One document, plain text — the device stores your bytes, comments included. Validation
@@ -200,11 +205,12 @@
 
   <div class="cols">
     <div class="editor">
-      <div class="tabs">
-        <span class="t">Whole document</span>
-        <span class="t on">коридор: вкл/выкл</span>
-      </div>
-      <div class="bar">
+      <nav class="ptabs" aria-label="What the editor shows">
+        <button class="ptab">Whole document</button>
+        <button class="ptab active" aria-current="page">коридор: вкл/выкл</button>
+      </nav>
+      <div class="ptabline"></div>
+      <div class="edbar">
         <span class="state-err">✗ parse error</span>
         <span>·</span>
         <span>revision 12</span>
@@ -239,46 +245,46 @@
     </div>
 
     <div class="rcol">
-      <div class="panel">
-        <h2>Rules</h2>
+      <div class="card">
+        <header><h2>Rules</h2></header>
         <div class="rrow on">
-          <button class="toggle on" aria-label="Disable &quot;коридор: вкл/выкл&quot;"><i></i></button>
+          <button class="switch on" role="switch" aria-checked="true" aria-label="Rule коридор: вкл/выкл"><span class="knob"></span></button>
           <span class="rbody">
             <span class="n" title="Edit &quot;коридор: вкл/выкл&quot;">коридор: вкл/выкл</span>
             <span class="t">1 trigger · 1 action</span>
             <span class="meta">128× · 42 ms · <span>12:04:31.042</span></span>
           </span>
-          <span class="out ok">ok</span>
+          <span class="chip ok"><span class="dot"></span>ok</span>
         </div>
         <div class="rrow">
-          <button class="toggle on" aria-label="Disable &quot;коридор: диммирование&quot;"><i></i></button>
+          <button class="switch on" role="switch" aria-checked="true" aria-label="Rule коридор: диммирование"><span class="knob"></span></button>
           <span class="rbody">
             <span class="n" title="Edit &quot;коридор: диммирование&quot;">коридор: диммирование</span>
             <span class="t">1 trigger · 1 action</span>
             <span class="meta">9× · 35 ms · <span>12:03:58.410</span></span>
           </span>
-          <span class="out ok">ok</span>
+          <span class="chip ok"><span class="dot"></span>ok</span>
         </div>
         <div class="rrow">
-          <button class="toggle on" aria-label="Disable &quot;ночь: вход&quot;"><i></i></button>
+          <button class="switch on" role="switch" aria-checked="true" aria-label="Rule ночь: вход"><span class="knob"></span></button>
           <span class="rbody">
             <span class="n" title="Edit &quot;ночь: вход&quot;">ночь: вход</span>
             <span class="t">2 triggers · 1 condition · 1 action</span>
             <span class="meta">17× · 210 ms · <span>23:10:44.310</span> · <span class="why">action_failed</span></span>
           </span>
-          <span class="out partial">partial</span>
+          <span class="chip warn"><span class="dot"></span>partial</span>
         </div>
         <div class="rrow">
-          <button class="toggle on" aria-label="Disable &quot;склад: свет кластера&quot;"><i></i></button>
+          <button class="switch on" role="switch" aria-checked="true" aria-label="Rule склад: свет кластера"><span class="knob"></span></button>
           <span class="rbody">
             <span class="n" title="Edit &quot;склад: свет кластера&quot;">склад: свет кластера</span>
             <span class="t">1 trigger · 1 action</span>
             <span class="meta">3× · 4 ms · <span>12:01:12.902</span> · <span class="cause">A node of the cluster is silent: its lamps were not commanded.</span></span>
           </span>
-          <span class="out partial">partial</span>
+          <span class="chip warn"><span class="dot"></span>partial</span>
         </div>
         <div class="rrow">
-          <button class="toggle on" aria-label="Disable &quot;ночь: выключение&quot;"><i></i></button>
+          <button class="switch on" role="switch" aria-checked="true" aria-label="Rule ночь: выключение"><span class="knob"></span></button>
           <span class="rbody">
             <span class="n" title="Edit &quot;ночь: выключение&quot;">ночь: выключение</span>
             <span class="t">1 trigger · 2 actions</span>
@@ -286,13 +292,13 @@
           </span>
         </div>
         <div class="rrow">
-          <button class="toggle" aria-label="Enable &quot;зимний режим&quot;"><i></i></button>
+          <button class="switch" role="switch" aria-checked="false" aria-label="Rule зимний режим"><span class="knob"></span></button>
           <span class="rbody">
             <span class="n dis" title="Edit &quot;зимний режим&quot;">зимний режим</span>
             <span class="t">1 trigger · 2 actions</span>
             <span class="meta">4× · 36 ms · <span>07:00:00.012</span></span>
           </span>
-          <span class="out ok">ok</span>
+          <span class="chip ok"><span class="dot"></span>ok</span>
         </div>
       </div>
       <!-- Actions set on a key are kept apart from the rules document. They are
@@ -300,8 +306,8 @@
            each row opens its key: the text and the form never edit one thing.
            A button that acts itself runs nothing here, so it is not listed. A device whose keys
            could not be read is named under the list: silence would say nothing is set on it. -->
-      <div class="panel">
-        <h2>Set on keys</h2>
+      <div class="card">
+        <header><h2>Set on keys</h2></header>
         <div class="rrow">
           <span class="rbody">
             <span class="n">зал, у двери: K1 press</span>
@@ -327,8 +333,8 @@
           </span>
         </div>
       </div>
-      <div class="panel">
-        <h2>Snippets</h2>
+      <div class="card">
+        <header><h2>Snippets</h2></header>
         <div class="snips">
           <button class="snip">toggle button</button>
           <button class="snip">night light</button>
@@ -341,8 +347,8 @@
     </div>
   </div>
 
-  <div class="panel feed">
-    <h2>Live input events</h2>
+  <div class="card feed">
+    <header><h2>Live input events</h2></header>
     <div class="fscroll">
       <div class="ln"><span class="ts">12:07:02.114</span><span class="src">dev 3 / in 1</span>
         <span class="ev">double_press</span><span class="arrow">→</span>
@@ -350,13 +356,13 @@
       <div class="ln"><span class="ts">12:06:41.530</span><span class="src">dev 4 / in 0</span>
         <span class="ev">short_press</span><span class="arrow">→</span>
         <span class="rule"><span class="none">no rule fired</span></span>
-        <button class="mkbtn">create a rule for this</button></div>
+        <button class="btn sm">create a rule for this</button></div>
       <div class="ln"><span class="ts">12:04:31.208</span><span class="src">dev 3 / in 0</span>
         <span class="ev">short_press</span><span class="arrow">→</span>
-        <span class="rule">«коридор: вкл/выкл»</span><span class="mk ok">ok</span><span class="mk mk-ms">42 ms</span></div>
+        <span class="rule">«коридор: вкл/выкл»</span><span class="chip ok"><span class="dot"></span>ok</span><span class="ms">42 ms</span></div>
       <div class="ln"><span class="ts">12:01:12.902</span><span class="src">N1 · dev 5 / in 0</span>
         <span class="ev">occupied</span><span class="arrow">→</span>
-        <span class="rule">«склад: свет кластера»</span><span class="mk partial">partial</span><span class="mk mk-ms">4 ms</span>
+        <span class="rule">«склад: свет кластера»</span><span class="chip warn"><span class="dot"></span>partial</span><span class="ms">4 ms</span>
         <span class="cause">A node of the cluster is silent: its lamps were not commanded.</span></div>
     </div>
   </div>
@@ -368,19 +374,18 @@
   the last firing, and the live feed shows it on the firing's line. A cause the page has no words
   for, such as <span class="badge">action_failed</span>, is shown as the device names it.</p>
 
-  <p class="hint"><b>Someone else saved.</b> When the device holds a newer revision than the one
-  the draft started from, this banner sits between the intro and the editor; a Save the device
-  refuses (409) raises the same banner and says so in place of the revision numbers.</p>
-  <div class="conflict">
-    <b>Document changed on the device.</b> Someone saved revision 13 while you edit revision 12 —
-    saving now would be refused (409).
-    <div class="acts">
-      <button class="btn sm">Reload theirs</button>
-      <button class="btn sm ghost">Keep mine</button>
-      <span class="d">Reload replaces your draft; Keep mine re-arms Save against the fresh revision —
-      the overwrite still needs a second explicit Save.</span>
-    </div>
-  </div>
+  <p class="hint"><b>The verdict and the dry run are about the text on the screen.</b> A check that
+  did not come back reads <span class="badge">not checked</span> in the editor bar, in the plain
+  colour: the verdict of the text before it says nothing of this one. A dry run goes over the rule
+  the controller holds, the open one or the first, so Dry-run is closed while the text is unsaved
+  and its tooltip says so.</p>
+
+  <p class="hint"><b>Someone else saved.</b> When the device holds another text than the one the
+  draft started from, this banner sits between the intro and the editor; a Save the device
+  refuses (409) raises the same banner and says so in place of the revision numbers. A rule
+  switched on or off moves the revision and not the text, so it raises nothing: the draft goes on
+  from the new revision.</p>
+  <div class="warnbar"><div><b>Document changed on the device.</b> Someone saved revision 13 while you edit revision 12 — saving now would be refused (409). Reload replaces your draft; Keep mine re-arms Save against the fresh revision — the overwrite still needs a second explicit Save.</div><button class="btn sm">Reload theirs</button><button class="btn sm ghost">Keep mine</button></div>
 
   <p class="hint"><b>Stored document not active.</b> When the stored text does not compile on the
   device — a lamp renamed under a rule that names it — this bar sits above the editor, the editor

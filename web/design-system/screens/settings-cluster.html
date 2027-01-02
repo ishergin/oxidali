@@ -1,4 +1,4 @@
-<!-- @dsCard group="Screens" name="Settings — Cluster" subtitle="This node in a cluster of controllers: name, number, port, the boards heard and ignored, forwarding from the operator, Home Assistant, HCL, rules and the foreign master, sharing and the DALI bus — off, running, a forgotten node, a refused Apply and the read-only standby; the This node block names the node that publishes the cluster’s channels and scenes to Home Assistant" -->
+<!-- @dsCard group="Screens" name="Settings — Cluster" subtitle="This node in a cluster of controllers: name, number, port, the boards heard and ignored, forwarding from the operator, Home Assistant, HCL, rules and the foreign master, sharing and the DALI bus — off, running, a forgotten node, a refused Save and the read-only standby; the This node block names the node that publishes the cluster’s channels and scenes to Home Assistant" -->
 <!doctype html>
 <html lang="en">
 <head>
@@ -66,30 +66,46 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 .state-label .ln { flex: 1; height: 1px; background: var(--border); }
 .state-label span { font-size: 10.5px; color: var(--text-faint); text-transform: uppercase; letter-spacing: .08em; }
 
-.panel { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); margin-bottom: 14px; }
-.panel > h2 { font-size: 11px; color: var(--text-faint); text-transform: uppercase; letter-spacing: .07em;
-  font-weight: 500; margin: 0; padding: 10px 15px; border-bottom: 1px solid var(--border); }
-.panel .body { padding: 6px 15px; }
-.panel .body.flush { padding: 0; }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden;
+  margin-bottom: 14px; }
+.card > header { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px;
+  padding: 9px 14px; background: var(--raised); border-bottom: 1px solid var(--border); }
+.card > header :is(h2, h3) { margin: 0 auto 0 0; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--text-muted); font-weight: 600; }
+.card .body { padding: 6px 15px; }
+.card .body.flush { padding: 0; }
 
-.srow { display: flex; align-items: flex-start; gap: 14px; padding: 10px 0; }
-.srow + .srow { border-top: 1px solid var(--border-soft); }
-.srow .lbl { flex: 1; min-width: 0; }
-.srow .lbl .n { font-size: 13px; color: var(--text); font-weight: 500; }
-.srow .lbl .d { font-size: 11.5px; color: var(--text-faint); margin-top: 2px; }
-.srow .ctl { flex: none; padding-top: 1px; text-align: right; }
+.rowhint { display: block; font-size: 11px; font-weight: 400; color: var(--text-muted); }
+.attr { display: grid; grid-template-columns: 1fr 116px 104px; column-gap: 12px; row-gap: 3px;
+  align-items: center; padding: 8px 14px; border-bottom: 1px solid var(--border); }
+.attr:last-child { border-bottom: none; }
+.attr .k { color: var(--text-muted); font-size: 13px; }
+.attr .v { font-family: var(--mono); font-size: 13px;
+  display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
+.attr .v .unit { color: var(--text-faint); font-size: 11px; width: 20px; text-align: left; flex: none; }
+.attr.controls { grid-template-columns: minmax(84px, 1fr) minmax(0, auto); }
+.attr.controls .v, .attr.below.bare .v { flex-wrap: wrap; min-width: 0; padding-right: 0; font-family: var(--font); }
+.attr.controls .v .unit, .attr.below.bare .v .unit { width: auto; }
+.attr .v .picks { justify-content: flex-end; }
+.attr .v .mono { font-size: inherit; }
+.attr .v > a:not([class]) { color: inherit; text-decoration: underline; }
+.attr .k .rowhint { max-width: 78ch; }
 
-.toggle { display: inline-block; width: 34px; height: 19px; border-radius: 999px; background: var(--overlay);
-  border: 1px solid var(--border-strong); position: relative; vertical-align: middle; }
-.toggle i { position: absolute; top: 2px; left: 2px; width: 13px; height: 13px; border-radius: 50%; background: var(--text-faint); }
-.toggle.on { background: var(--accent-soft); border-color: rgba(240,180,41,.5); }
-.toggle.on i { left: 17px; background: var(--accent); }
+.switch { position: relative; display: inline-block; box-sizing: content-box; width: 32px; height: 18px; padding: 0; border-radius: 999px;
+  background: var(--raised); border: 1px solid var(--border-strong); vertical-align: middle; cursor: pointer; flex-shrink: 0; }
+.switch .knob { position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%;
+  background: var(--text-faint); transition: left .15s; }
+.switch.on { background: var(--info-soft); border-color: color-mix(in srgb, var(--info) 50%, transparent); }
+.switch.on .knob { left: 16px; background: var(--info); }
+.switch:disabled { opacity: .5; cursor: default; }
 
-.inp { display: inline-block; background: var(--raised); border: 1px solid var(--border); border-radius: var(--radius-sm);
-  color: var(--text); font-size: 12px; padding: 5px 8px; font-family: var(--mono); min-width: 60px; text-align: right; }
-.inp.wide { min-width: 170px; text-align: left; }
-.inp.err { border-color: rgba(242,85,90,.55); background: var(--err-soft); }
-.inp.dirty { border-color: var(--dirty); background: var(--dirty-soft); }
+input.num, input.txt { box-sizing: border-box; max-width: 100%; padding: 5px 8px; background: var(--raised); color: var(--text);
+  border: 1px solid var(--border-strong); border-radius: var(--radius-sm); font: 12px/16px var(--mono); }
+input.num { width: 64px; text-align: right; }
+input.num.wide { width: 96px; }
+input.txt { width: 200px; font-family: var(--font); }
+input.txt.code { font-family: var(--mono); }
+input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: color-mix(in srgb, var(--err) 55%, transparent); background: var(--err-soft); }
+.num.dirty, .txt.dirty { border-color: var(--dirty); background: var(--dirty-soft); }
 /* The drop-down list of components/select.html, verbatim. */
 .sel { --arrow-inset: 10px; appearance: none; box-sizing: border-box; max-width: 100%; margin: 0;
   padding: 5px calc(var(--arrow-inset) + 18px) 5px 10px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm);
@@ -108,15 +124,22 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 
 /* A refusal is put beside the field the server named, in words: an error
    code on a toast says what went wrong but not where to look. */
-.fielderr { display: block; font-size: 10.5px; color: var(--err); margin-top: 5px; text-align: right; max-width: 260px; margin-left: auto; }
+.warnbar { margin: 0 0 14px; padding: 9px 12px; border-radius: var(--radius-sm);
+  background: var(--warn-soft); border: 1px solid color-mix(in srgb, var(--warn) 28%, transparent);
+  font-size: 12px; line-height: 1.5; color: var(--warn); max-width: 78ch; }
+.errbar { margin: 0 0 14px; padding: 9px 12px; border-radius: var(--radius-sm); background: var(--err-soft);
+  border: 1px solid color-mix(in srgb, var(--err) 45%, transparent); font-size: 12px; line-height: 1.5; color: var(--err); max-width: 78ch; }
+.hintbox a, .warnbar a, .errbar a, .fielderr a { color: inherit; text-decoration: underline; }
+.fielderr { display: block; order: 1; flex-basis: 100%; grid-column: 1 / -1; font-family: var(--font); font-size: 10.5px; color: var(--err); }
 
 /* Verdicts are status, not lamp state: green, warn and err, never the amber. */
-.verdict { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; padding: 3px 9px;
-  border-radius: 999px; border: 1px solid var(--border); background: var(--raised); color: var(--text-muted); white-space: nowrap; }
-.verdict.ok { background: var(--ok-soft); border-color: rgba(70,194,106,.4); color: var(--ok); }
-.verdict.warn { background: var(--warn-soft); border-color: rgba(227,160,8,.35); color: var(--warn); }
-.verdict.err { background: var(--err-soft); border-color: rgba(242,85,90,.5); color: var(--err); }
-.verdict.off { color: var(--text-faint); }
+.chip { display: inline-flex; align-items: center; gap: 6px; padding: 2px 9px; border-radius: 999px;
+  font-size: 11px; font-weight: 500; border: 1px solid transparent; white-space: nowrap; }
+.chip .dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex-shrink: 0; }
+.chip.ok { color: var(--ok); background: var(--ok-soft); }
+.chip.warn { color: var(--warn); background: var(--warn-soft); }
+.chip.err { color: var(--err); background: var(--err-soft); }
+.chip.muted { color: var(--text-faint); background: var(--raised); }
 .addr { font-family: var(--mono); font-size: 11px; color: var(--text-faint); margin-top: 4px; }
 .mono { font-family: var(--mono); font-size: 11.5px; color: var(--text-muted); }
 .unit { font-size: 11px; color: var(--text-faint); }
@@ -125,19 +148,31 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
    are typed into a browser or matched against a label on the box. The table
    scrolls sideways when it is wider than the panel, and Open and Forget sit
    in the pinned action column of the data table, reachable at any width. */
-.mt { width: 100%; border-collapse: collapse; font-size: 12.5px; }
-.mt th { text-align: left; font-size: 10.5px; color: var(--text-faint); text-transform: uppercase; letter-spacing: .07em;
-  font-weight: 500; padding: 8px 10px; border-bottom: 1px solid var(--border); white-space: nowrap; }
-.mt td { padding: 8px 10px; border-bottom: 1px solid var(--border-soft); vertical-align: middle; }
-.mt tr:last-child td { border-bottom: 0; }
+.table-wrap { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+  overflow: auto; scrollbar-color: var(--border-strong) transparent; scrollbar-width: thin; }
+.table-wrap table { border-collapse: collapse; width: 100%; }
+.table-wrap thead th { text-align: left; padding: 9px 12px; background: var(--raised); border-bottom: 1px solid var(--border);
+  font-size: 11px; text-transform: uppercase; letter-spacing: .07em; color: var(--text-muted); font-weight: 600; white-space: nowrap; }
+.table-wrap tbody td { padding: 8px 12px; border-bottom: 1px solid var(--border-soft); vertical-align: middle; white-space: nowrap; font-size: 13px; }
+.table-wrap tbody:last-child tr:last-child > * { border-bottom: 0; }
+.table-wrap tbody tr:hover td { background: var(--hover); }
+.card > .table-wrap { border: 0; border-radius: 0; background: none; }
+.card > .table-wrap tr > :where(:first-child) { padding-left: 14px; }
+.card > .table-wrap tr > :where(:last-child) { padding-right: 14px; }
 .mt .g { font-family: var(--mono); color: var(--text-muted); }
 .mt .acts-col { position: sticky; right: 0; background: var(--surface); border-left: 1px solid var(--border); text-align: right; white-space: nowrap; }
+td .acts { display: inline-flex; gap: 6px; }
+@media (max-width: 560px) {
+  .acts-col .acts { flex-direction: column; align-items: stretch; width: auto; }
+}
 .none { font-size: 12px; color: var(--text-faint); padding: 12px 15px; }
 
-.chips { display: flex; gap: 5px; flex-wrap: wrap; padding: 10px 0 4px; }
-.selchip { font-size: 11px; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--border);
-  background: var(--raised); color: var(--text-muted); font-family: var(--mono); }
-.selchip.on { background: var(--accent-soft); border-color: rgba(240,180,41,.4); color: var(--accent-strong); }
+.selchip { font: 11px var(--font); padding: 3px 9px; border-radius: 999px; border: 1px solid var(--border);
+  background: var(--raised); color: var(--text-muted); cursor: pointer; }
+.selchip.on { background: var(--info-soft); border-color: color-mix(in srgb, var(--info) 40%, transparent); color: var(--info); }
+.selchip:disabled { cursor: default; }
+.selchip:disabled:not(.on) { opacity: .45; }
+.picks { display: inline-flex; flex-wrap: wrap; gap: 4px; }
 .hint { font-size: 11.5px; color: var(--text-faint); margin: 4px 0 10px; }
 
 .btn { display: inline-block; padding: 4px 10px; border-radius: var(--radius-sm); border: 1px solid var(--border-strong);
@@ -147,88 +182,81 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 .btn.sure { color: var(--err); border-color: rgba(242,85,90,.45); background: var(--err-soft); }
 .btn:disabled { opacity: .4; cursor: default; }
 
-/* The page is long, so the Apply bar stays at the foot of the view: it
-   counts the unsaved fields and names them, so a forgotten edit three
-   panels up is visible without scrolling back to it. */
-.footer-bar { position: sticky; bottom: 0; display: flex; align-items: center; gap: 10px; padding: 11px 15px;
-  background: var(--overlay); border: 1px solid var(--border-strong); border-radius: var(--radius);
-  box-shadow: var(--shadow); z-index: 30; }
-.footer-bar.idle { position: static; background: transparent; border-color: transparent; box-shadow: none; }
-.footer-bar .n { font-size: 12px; color: var(--text-muted); min-width: 0; }
-.footer-bar .n b { color: var(--text); font-weight: 600; }
-.footer-bar .spacer { flex: 1; }
+/* Discard and Save stand in the head, as on every settings screen. Save
+   counts the unsaved fields and its tooltip names them, so an edit three
+   panels down is not forgotten; leaving the page asks about it. */
 
 /* Standby: the same page, every control inert and dimmed, under a banner
    that says where the settings come from and where to change them. */
-.req { background: var(--warn-soft); border: 1px solid rgba(227,160,8,.35); border-radius: var(--radius-sm);
-  padding: 8px 11px; font-size: 12px; color: var(--warn); margin: 0 0 14px; }
-.req a, .d a { color: var(--info); text-decoration: none; font-weight: 600; }
+.hint a, .rowhint a { color: inherit; }
 .ro { opacity: .6; pointer-events: none; }
 .ro a { pointer-events: auto; }
-.errbar { background: var(--err-soft); border: 1px solid rgba(242,85,90,.45); border-radius: var(--radius-sm);
-  padding: 8px 11px; font-size: 12px; color: var(--err); margin: 0 0 10px; }
 .note { font-size: 11.5px; color: var(--text-faint); margin: 8px 0 0; line-height: 1.5; }
 .note b { color: var(--text-muted); font-weight: 600; }
+.spacer { flex: 1; }
+.btn.danger:hover { border-color: color-mix(in srgb, var(--err) 55%, transparent); color: var(--err); background: var(--err-soft); }
+.btn.sm { padding: 4px 9px; font-size: 11px; }
+.attr.below { grid-template-columns: 1fr 104px; }
+.attr.below .k { grid-column: 1; }
+.attr.below .v { grid-column: 1 / -1; justify-content: flex-start; padding-right: 0; }
+.attr.below.bare { grid-template-columns: minmax(0, 1fr); row-gap: 8px; }
+.attr .v .picks { justify-content: flex-end; }
+.attr.below .picks { justify-content: flex-start; }
 </style>
 </head>
 <body>
 
 <div class="page">
   <div class="state-label"><span>Cluster off — never configured</span><span class="ln"></span></div>
-  <div class="head"><h1>Cluster</h1></div>
+  <div class="head"><h1>Cluster</h1><span class="spacer"></span><button class="btn ghost" disabled>Discard</button><button class="btn primary" disabled>Save</button></div>
   <p class="sub">Up to eight controllers in one Ethernet segment act as one lighting system. Channels and scenes of the cluster live under Control; this page holds this node's own parameters.</p>
 
-  <div class="panel">
-    <h2>This node</h2>
-    <div class="body">
-      <div class="srow"><div class="lbl"><div class="n">Enabled</div><div class="d">Off by default. Talks to the other nodes over this network; only the active board of a pair transmits.</div></div><div class="ctl"><span class="toggle"><i></i></span></div></div>
-      <div class="srow"><div class="lbl"><div class="n">Cluster name</div><div class="d">Required to enable. Boards with another name are ignored, and listed below.</div></div><div class="ctl"><span class="inp wide">&nbsp;</span></div></div>
-      <div class="srow"><div class="lbl"><div class="n">Node number</div><div class="d">0–7, one per installation. Both boards of a pair share it.</div></div><div class="ctl"><select class="sel"><option>0</option></select></div></div>
-      <div class="srow"><div class="lbl"><div class="n">Port</div><div class="d">UDP, 1–65535, the same on every node.</div></div><div class="ctl"><span class="inp">47810</span></div></div>
-      <div class="srow"><div class="lbl"><div class="n">Status</div></div><div class="ctl"><span class="verdict off">off</span></div></div>
-    </div>
+  <div class="card">
+    <header><h2>This node</h2></header>
+    <div class="attr controls"><div class="k">Enabled<div class="rowhint">Off by default. Talks to the other nodes over this network; only the active board of a pair transmits.</div></div><div class="v"><button class="switch" role="switch" aria-checked="false" aria-label="Enabled"><span class="knob"></span></button></div></div>
+    <div class="attr controls"><div class="k">Cluster name<div class="rowhint">Required to enable. Boards with another name are ignored, and listed below.</div></div><div class="v"><input class="txt code" value="&nbsp;"></div></div>
+    <div class="attr controls"><div class="k">Node number<div class="rowhint">0–7, one per installation. Both boards of a pair share it.</div></div><div class="v"><select class="sel"><option>0</option></select></div></div>
+    <div class="attr controls"><div class="k">Port<div class="rowhint">UDP, 1–65535, the same on every node.</div></div><div class="v"><input class="num wide" value="47810"></div></div>
+    <div class="attr controls"><div class="k">Status</div><div class="v"><span class="chip muted"><span class="dot"></span>off</span></div></div>
   </div>
-  <div class="panel">
-    <h2>Nodes heard</h2>
+  <div class="card">
+    <header><h2>Nodes heard</h2></header>
     <div class="none">Nothing is heard while the cluster is off.</div>
   </div>
-  <div class="footer-bar idle"><span class="n">No unsaved changes</span><span class="spacer"></span><button class="btn ghost" disabled>Discard</button><button class="btn primary" disabled>Apply</button></div>
 </div>
 
 <div class="page">
   <div class="state-label"><span>Running — nodes heard, the number fixed by records</span><span class="ln"></span></div>
-  <div class="head"><h1>Cluster</h1></div>
+  <div class="head"><h1>Cluster</h1><span class="spacer"></span><button class="btn ghost" disabled>Discard</button><button class="btn primary" disabled>Save</button></div>
   <p class="sub">Up to eight controllers in one Ethernet segment act as one lighting system. Channels and scenes of the cluster live under Control; this page holds this node's own parameters.</p>
 
-  <div class="panel">
-    <h2>This node</h2>
-    <div class="body">
-      <div class="srow"><div class="lbl"><div class="n">Enabled</div><div class="d">Off by default. Talks to the other nodes over this network; only the active board of a pair transmits.</div></div><div class="ctl"><span class="toggle on"><i></i></span></div></div>
-      <div class="srow"><div class="lbl"><div class="n">Cluster name</div><div class="d">Required to enable. Boards with another name are ignored, and listed below.</div></div><div class="ctl"><span class="inp wide">dali-cluster</span></div></div>
-      <div class="srow"><div class="lbl"><div class="n">Node number</div><div class="d">Fixed while this node is the home of 3 channels and 3 scenes. Both boards of a pair share it.</div></div><div class="ctl"><select class="sel" disabled><option>0</option></select></div></div>
-      <div class="srow"><div class="lbl"><div class="n">Port</div><div class="d">UDP, 1–65535, the same on every node.</div></div><div class="ctl"><span class="inp">47810</span></div></div>
-      <div class="srow"><div class="lbl"><div class="n">Status</div></div><div class="ctl"><span class="verdict ok">running</span><div class="addr">dali-3fa2c1</div></div></div>
-      <div class="srow"><div class="lbl"><div class="n">Home Assistant publisher</div><div class="d">The node that publishes the cluster’s channels and scenes. <a href="#">Settings › Home Assistant</a>.</div></div><div class="ctl"><span class="verdict ok">This controller</span></div></div>
-    </div>
+  <div class="card">
+    <header><h2>This node</h2></header>
+    <div class="attr controls"><div class="k">Enabled<div class="rowhint">Off by default. Talks to the other nodes over this network; only the active board of a pair transmits.</div></div><div class="v"><button class="switch on" role="switch" aria-checked="true" aria-label="Enabled"><span class="knob"></span></button></div></div>
+    <div class="attr controls"><div class="k">Cluster name<div class="rowhint">Required to enable. Boards with another name are ignored, and listed below.</div></div><div class="v"><input class="txt code" value="dali-cluster"></div></div>
+    <div class="attr controls"><div class="k">Node number<div class="rowhint">Fixed while this node is the home of 3 channels and 3 scenes. Both boards of a pair share it.</div></div><div class="v"><select class="sel" disabled><option>0</option></select></div></div>
+    <div class="attr controls"><div class="k">Port<div class="rowhint">UDP, 1–65535, the same on every node.</div></div><div class="v"><input class="num wide" value="47810"></div></div>
+    <div class="attr controls"><div class="k">Status</div><div class="v"><span class="chip ok"><span class="dot"></span>running</span><div class="addr">dali-3fa2c1</div></div></div>
+    <div class="attr controls"><div class="k">Home Assistant publisher<div class="rowhint">The node that publishes the cluster’s channels and scenes. <a href="#">Settings › Home Assistant</a>.</div></div><div class="v"><span class="chip ok"><span class="dot"></span>This controller</span></div></div>
   </div>
 
-  <div class="panel">
-    <h2>Nodes heard</h2>
-    <div class="body flush">
-      <table class="mt">
+  <div class="card">
+    <header><h2>Nodes heard</h2></header>
+    <div class="table-wrap">
+      <table>
         <thead><tr><th>Node</th><th>Board</th><th>Address</th><th>Heard</th><th>Settings</th><th class="acts-col"></th></tr></thead>
         <tbody>
-          <tr><td class="g">1</td><td class="mono">dali-9b07e4</td><td class="mono">192.168.13.41</td><td><span class="verdict ok">3 s ago</span></td><td><span class="verdict">own bus</span> <span class="unit">has cluster publishing on</span></td><td class="acts-col"><a class="btn" href="#">Open</a></td></tr>
-          <tr><td class="g">2</td><td class="mono">dali-51c0aa</td><td class="mono">192.168.13.42</td><td><span class="verdict warn">4 min ago</span></td><td><span class="verdict">same bus as node 1</span> <span class="verdict warn">loop protection off</span></td><td class="acts-col"><a class="btn" href="#">Open</a> <button class="btn">Forget</button></td></tr>
+          <tr><td class="g">1</td><td class="mono">dali-9b07e4</td><td class="mono">192.168.13.41</td><td><span class="chip ok"><span class="dot"></span>3 s ago</span></td><td><span class="chip muted"><span class="dot"></span>own bus</span> <span class="unit">has cluster publishing on</span></td><td class="acts-col"><span class="acts"><a class="btn" href="#">Open</a></span></td></tr>
+          <tr><td class="g">2</td><td class="mono">dali-51c0aa</td><td class="mono">192.168.13.42</td><td><span class="chip warn"><span class="dot"></span>4 min ago</span></td><td><span class="chip muted"><span class="dot"></span>same bus as node 1</span> <span class="chip warn"><span class="dot"></span>loop protection off</span></td><td class="acts-col"><span class="acts"><a class="btn" href="#">Open</a><button class="btn sm ghost danger">Forget</button></span></td></tr>
         </tbody>
       </table>
     </div>
   </div>
 
-  <div class="panel">
-    <h2>Heard, but not part of this cluster</h2>
-    <div class="body flush">
-      <table class="mt">
+  <div class="card">
+    <header><h2>Heard, but not part of this cluster</h2></header>
+    <div class="table-wrap">
+      <table>
         <thead><tr><th>Board</th><th>Address</th><th>Why it is ignored</th></tr></thead>
         <tbody>
           <tr><td class="mono">dali-77d210</td><td class="mono">192.168.13.50</td><td>Another cluster name: <span class="mono">dali-clustre</span></td></tr>
@@ -239,97 +267,84 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
     </div>
   </div>
 
-  <div class="panel">
-    <h2>Forward group commands given by</h2>
-    <div class="body">
-      <div class="chips"><span class="selchip on">Operator</span><span class="selchip on">Home Assistant</span><span class="selchip">HCL</span><span class="selchip on">Rules</span><span class="selchip">Foreign master</span></div>
-      <div class="hint">Commands to this node's own groups go to the cluster when their source is on. <b>Rules</b> forwards what this node's rules do to its own groups.</div>
+  <div class="card">
+    <header><h2>Forward group commands given by</h2></header>
+    <div class="attr below bare">
+      <div class="k">Sources<div class="rowhint">Commands to this node's own groups go to the cluster when their source is on. Rules stands for this node's rules, rooms and master switches: while it is off, what they do to its own groups stays on this node.</div></div>
+      <div class="v"><div class="picks"><button class="selchip on" aria-pressed="true">Operator</button><button class="selchip on" aria-pressed="true">Home Assistant</button><button class="selchip" aria-pressed="false">HCL</button><button class="selchip on" aria-pressed="true">Rules</button><button class="selchip" aria-pressed="false">Foreign master</button></div></div>
     </div>
   </div>
 
-  <div class="panel">
-    <h2>Share and accept</h2>
-    <div class="body">
-      <div class="srow"><div class="lbl"><div class="n">Share input events</div><div class="d">Key presses and sensor reports of this node's input devices reach the other nodes, which list them under Control → Cluster → Inputs. This changes no light by itself.</div></div><div class="ctl"><span class="toggle on"><i></i></span></div></div>
-      <div class="srow"><div class="lbl"><div class="n">Send “all lamps” commands</div><div class="d">A broadcast given on this node's DALI bus is sent to every node.</div></div><div class="ctl"><span class="toggle"><i></i></span></div></div>
-      <div class="srow"><div class="lbl"><div class="n">Accept “all lamps” commands</div><div class="d">A cluster-wide “all” becomes a broadcast on this node's DALI bus.</div></div><div class="ctl"><span class="toggle"><i></i></span></div></div>
-    </div>
+  <div class="card">
+    <header><h2>Share and accept</h2></header>
+    <div class="attr controls"><div class="k">Share input events<div class="rowhint">Key presses and sensor reports of this node's input devices reach the other nodes, which list them under Control → Cluster → Inputs. This changes no light by itself.</div></div><div class="v"><button class="switch on" role="switch" aria-checked="true" aria-label="Share input events"><span class="knob"></span></button></div></div>
+    <div class="attr controls"><div class="k">Send “all lamps” commands<div class="rowhint">A broadcast given on this node's DALI bus is sent to every node.</div></div><div class="v"><button class="switch" role="switch" aria-checked="false" aria-label="Send “all lamps” commands"><span class="knob"></span></button></div></div>
+    <div class="attr controls"><div class="k">Accept “all lamps” commands<div class="rowhint">A cluster-wide “all” becomes a broadcast on this node's DALI bus.</div></div><div class="v"><button class="switch" role="switch" aria-checked="false" aria-label="Accept “all lamps” commands"><span class="knob"></span></button></div></div>
   </div>
 
-  <div class="panel">
-    <h2>DALI bus</h2>
-    <div class="body">
-      <div class="srow"><div class="lbl"><div class="n">This node's DALI bus</div><div class="d">Leave it on “own bus” unless another node is wired to the same DALI bus. One node of a shared bus keeps “own bus”; the others choose that node.</div></div><div class="ctl"><select class="sel"><option>Own bus</option></select></div></div>
-      <div class="srow"><div class="lbl"><div class="n">On the shared bus</div><div class="d">Only one node of a bus carries out cluster commands and forwards the foreign master.</div></div><div class="ctl"><span class="verdict ok">this node executes</span></div></div>
-      <div class="srow"><div class="lbl"><div class="n">Loop protection</div><div class="d">Cannot be turned off while the foreign master is forwarded and the bus is shared.</div></div><div class="ctl"><span class="toggle on"><i></i></span></div></div>
-    </div>
+  <div class="card">
+    <header><h2>DALI bus</h2></header>
+    <div class="attr controls"><div class="k">This node's DALI bus<div class="rowhint">Leave it on “own bus” unless another node is wired to the same DALI bus. One node of a shared bus keeps “own bus”; the others choose that node.</div></div><div class="v"><select class="sel"><option>Own bus</option></select></div></div>
+    <div class="attr controls"><div class="k">On the shared bus<div class="rowhint">Only one node of a bus carries out cluster commands and forwards the foreign master.</div></div><div class="v"><span class="chip ok"><span class="dot"></span>this node executes</span></div></div>
+    <div class="attr controls"><div class="k">Loop protection<div class="rowhint">Cannot be turned off while the foreign master is forwarded and the bus is shared.</div></div><div class="v"><button class="switch on" role="switch" aria-checked="true" aria-label="Loop protection"><span class="knob"></span></button></div></div>
   </div>
 
-  <div class="footer-bar idle"><span class="n">No unsaved changes</span><span class="spacer"></span><button class="btn ghost" disabled>Discard</button><button class="btn primary" disabled>Apply</button></div>
   <p class="note"><b>Open</b> goes to that node's own web UI at its address. <b>Forget</b> appears only on a silent node: a node still heard would come back with its next pulse.</p>
 </div>
 
 <div class="page">
   <div class="state-label"><span>Shared DALI bus — the foreign master's hold, an unprotected bus, an unsettled block</span><span class="ln"></span></div>
-  <div class="panel">
-    <h2>This node</h2>
-    <div class="body">
-      <div class="srow"><div class="lbl"><div class="n">Status</div></div><div class="ctl"><span class="verdict ok">running</span><div class="addr">dali-51c0aa</div></div></div>
-      <div class="srow"><div class="lbl"><div class="n">Channel and scene numbers</div><div class="d">For a moment after it starts, the node listens to its neighbours and takes back any record of its block they keep a copy of. Until then channels and scenes of this node cannot be created, renamed or deleted.</div></div><div class="ctl"><span class="verdict">listening to the neighbours</span></div></div>
-      <div class="srow"><div class="lbl"><div class="n">Home Assistant publisher</div><div class="d">The node that publishes the cluster’s channels and scenes. <a href="#">Settings › Home Assistant</a>.</div></div><div class="ctl"><span class="verdict">Waiting to hear the cluster</span></div></div>
+  <div class="card">
+    <header><h2>This node</h2></header>
+    <div class="attr controls"><div class="k">Status</div><div class="v"><span class="chip ok"><span class="dot"></span>running</span><div class="addr">dali-51c0aa</div></div></div>
+    <div class="attr controls"><div class="k">Channel and scene numbers<div class="rowhint">For a moment after it starts, the node listens to its neighbours and takes back any record of its block they keep a copy of. Until then channels and scenes of this node cannot be created, renamed or deleted.</div></div><div class="v"><span class="chip muted"><span class="dot"></span>listening to the neighbours</span></div></div>
+    <div class="attr controls"><div class="k">Home Assistant publisher<div class="rowhint">The node that publishes the cluster’s channels and scenes. <a href="#">Settings › Home Assistant</a>.</div></div><div class="v"><span class="chip muted"><span class="dot"></span>Waiting to hear the cluster</span></div></div>
+  </div>
+  <div class="card">
+    <header><h2>Forward group commands given by</h2></header>
+    <div class="attr below bare">
+      <div class="k">Sources<div class="rowhint">Commands to this node's own groups go to the cluster when their source is on.</div>
+      <div class="hint">This node shares its DALI bus. The node that executes on it holds a foreign master's command about 70 ms, and dimming about 220 ms, before forwarding it: a neighbour's own frame for the same lamps cancels it in that time, so the light is not changed twice.</div></div>
+      <div class="v"><div class="picks"><button class="selchip on" aria-pressed="true">Operator</button><button class="selchip on" aria-pressed="true">Home Assistant</button><button class="selchip" aria-pressed="false">HCL</button><button class="selchip" aria-pressed="false">Rules</button><button class="selchip on" aria-pressed="true">Foreign master</button></div></div>
     </div>
   </div>
-  <div class="panel">
-    <h2>Forward group commands given by</h2>
-    <div class="body">
-      <div class="chips"><span class="selchip on">Operator</span><span class="selchip on">Home Assistant</span><span class="selchip">HCL</span><span class="selchip">Rules</span><span class="selchip on">Foreign master</span></div>
-      <div class="hint">Commands to this node's own groups go to the cluster when their source is on.</div>
-      <div class="hint">This node shares its DALI bus. The node that executes on it holds a foreign master's command about 70 ms, and dimming about 220 ms, before forwarding it: a neighbour's own frame for the same lamps cancels it in that time, so the light is not changed twice.</div>
-    </div>
-  </div>
-  <div class="panel">
-    <h2>DALI bus</h2>
-    <div class="body">
-      <div class="srow"><div class="lbl"><div class="n">This node's DALI bus</div></div><div class="ctl"><select class="sel"><option>Same bus as node 1 · dali-9b07e4</option></select></div></div>
-      <div class="srow"><div class="lbl"><div class="n">On the shared bus</div></div><div class="ctl"><span class="verdict">node 1 executes · dali-9b07e4</span></div></div>
-      <div class="srow"><div class="lbl"><div class="n">Foreign master</div><div class="d">Loop protection is off on this shared bus at node 1 (dali-9b07e4). Turn it on there, or stop forwarding the foreign master.</div></div><div class="ctl"><span class="verdict err">not forwarded · bus unprotected</span></div></div>
-      <div class="srow"><div class="lbl"><div class="n">Loop protection</div><div class="d">Cannot be turned off while the foreign master is forwarded and the bus is shared.</div></div><div class="ctl"><span class="toggle on"><i></i></span></div></div>
-    </div>
+  <div class="card">
+    <header><h2>DALI bus</h2></header>
+    <div class="attr controls"><div class="k">This node's DALI bus</div><div class="v"><select class="sel"><option>Same bus as node 1 · dali-9b07e4</option></select></div></div>
+    <div class="attr controls"><div class="k">On the shared bus</div><div class="v"><span class="chip muted"><span class="dot"></span>node 1 executes · dali-9b07e4</span></div></div>
+    <div class="attr controls"><div class="k">Foreign master<div class="rowhint">Loop protection is off on this shared bus at node 1 (dali-9b07e4). Turn it on there, or stop forwarding the foreign master.</div></div><div class="v"><span class="chip err"><span class="dot"></span>not forwarded · bus unprotected</span></div></div>
+    <div class="attr controls"><div class="k">Loop protection<div class="rowhint">Cannot be turned off while the foreign master is forwarded and the bus is shared.</div></div><div class="v"><button class="switch on" role="switch" aria-checked="true" aria-label="Loop protection"><span class="knob"></span></button></div></div>
   </div>
   <p class="note">The hold is said only while this node shares its bus: alone on its bus the node forwards at once. <b>Foreign master · not forwarded</b> appears while the status raises <b>unprotected_wire</b>: the foreign master is forwarded, the bus is shared, and loop protection is off here or at a live neighbour on the bus; the row names that node, or this one, and what to turn on. <b>Channel and scene numbers</b> appears while the block is not settled: <b>listening to the neighbours</b> after a start (<b>waiting for this node to run</b> while it has no address, no port or a taken number), <b>another board holds this number</b> in err while the number is contested, and plain words for a standby (edits go to the active board) and for a cluster that is off (records are edited as stored). <b>Home Assistant publisher</b> is read-only and names the node that publishes the cluster’s channels and scenes, in the words of the <b>Publisher</b> row of Settings › Home Assistant — <b>This controller</b>, <b>Node N</b>, <b>Nobody</b> or <b>Waiting to hear the cluster</b>; every node publishes its own entities either way. It is absent while this node hears no cluster: the cluster is off, or the node has no address, no port or a taken number.</p>
 </div>
 
 <div class="page">
   <div class="state-label"><span>Split pair — the way out, on the board that moves and on the one that stays</span><span class="ln"></span></div>
-  <div class="panel">
-    <h2>This node</h2>
-    <div class="body">
-      <div class="srow"><div class="lbl"><div class="n">Node number</div><div class="d">0–7, one per installation. Both boards of a pair share it.</div></div><div class="ctl"><select class="sel"><option>0</option></select></div></div>
-      <div class="srow"><div class="lbl"><div class="n">Number contested</div><div class="d">This board and dali-0a0b00 both run node 0 as one pair. Give this board another number: the pair's channels and scenes stay with dali-0a0b00. If both boards still share one DALI bus, choose “same bus as node 0” in the same change. Then give this board its own installation on Settings › Home Assistant.</div></div><div class="ctl"><span class="verdict err">take another number</span></div></div>
-      <div class="srow"><div class="lbl"><div class="n">Status</div></div><div class="ctl"><span class="verdict ok">running</span><div class="addr">dali-0a0b01</div></div></div>
-      <div class="srow"><div class="lbl"><div class="n">Channel and scene numbers</div></div><div class="ctl"><span class="verdict err">another board holds this number</span></div></div>
-    </div>
+  <div class="card">
+    <header><h2>This node</h2></header>
+    <div class="attr controls"><div class="k">Node number<div class="rowhint">0–7, one per installation. Both boards of a pair share it.</div></div><div class="v"><select class="sel"><option>0</option></select></div></div>
+    <div class="attr controls"><div class="k">Number contested<div class="rowhint">This board and dali-0a0b00 both run node 0 as one pair. Give this board another number: the pair's channels and scenes stay with dali-0a0b00. If both boards still share one DALI bus, choose “same bus as node 0” in the same change. Then give this board its own installation on Settings › Home Assistant.</div></div><div class="v"><span class="chip err"><span class="dot"></span>take another number</span></div></div>
+    <div class="attr controls"><div class="k">Status</div><div class="v"><span class="chip ok"><span class="dot"></span>running</span><div class="addr">dali-0a0b01</div></div></div>
+    <div class="attr controls"><div class="k">Channel and scene numbers</div><div class="v"><span class="chip err"><span class="dot"></span>another board holds this number</span></div></div>
   </div>
-  <div class="panel">
-    <h2>This node</h2>
-    <div class="body">
-      <div class="srow"><div class="lbl"><div class="n">Node number</div><div class="d">Fixed while this node is the home of 1 channel. Both boards of a pair share it.</div></div><div class="ctl"><select class="sel" disabled><option>0</option></select></div></div>
-      <div class="srow"><div class="lbl"><div class="n">Number contested</div><div class="d">This board and dali-0a0b01 both run node 0 as one pair. The board with the lower hardware address keeps the number: give dali-0a0b01 another number on its own page, and the pair's channels and scenes stay here.</div></div><div class="ctl"><span class="verdict err">the other board moves</span> <a class="btn" href="#">Open</a></div></div>
-      <div class="srow"><div class="lbl"><div class="n">Status</div></div><div class="ctl"><span class="verdict ok">running</span><div class="addr">dali-0a0b00</div></div></div>
-    </div>
+  <div class="card">
+    <header><h2>This node</h2></header>
+    <div class="attr controls"><div class="k">Node number<div class="rowhint">Fixed while this node is the home of 1 channel. Both boards of a pair share it.</div></div><div class="v"><select class="sel" disabled><option>0</option></select></div></div>
+    <div class="attr controls"><div class="k">Number contested<div class="rowhint">This board and dali-0a0b01 both run node 0 as one pair. The board with the lower hardware address keeps the number: give dali-0a0b01 another number on its own page, and the pair's channels and scenes stay here.</div></div><div class="v"><span class="chip err"><span class="dot"></span>the other board moves</span> <a class="btn" href="#">Open</a></div></div>
+    <div class="attr controls"><div class="k">Status</div><div class="v"><span class="chip ok"><span class="dot"></span>running</span><div class="addr">dali-0a0b00</div></div></div>
   </div>
   <p class="note">A split pair is two boards of one installation running one node number, which is what a redundancy pair taken apart becomes once its passive board is made active. <b>Number contested</b> says which board the cluster's rule moves — the one with the higher hardware address, the same rule that settles two installations on one number — and on the board that stays it opens the other board's page. Only on the board that moves is the node number open although the node is the home of channels and scenes: it gives up its copy of the pair's records, and they stay with the board that keeps the number, whose number stays fixed, so the pair never loses them to a move of both. A number another installation holds reads <b>number taken</b>, and its hint asks for another number on one of the two boards, while the node number stays fixed as long as this board is the home of channels or scenes: nothing else holds them. The row is absent while the block is not contested.</p>
 </div>
 
 <div class="page">
   <div class="state-label"><span>Forget — the second press</span><span class="ln"></span></div>
-  <div class="panel">
-    <h2>Nodes heard</h2>
-    <div class="body flush">
-      <table class="mt">
+  <div class="card">
+    <header><h2>Nodes heard</h2></header>
+    <div class="table-wrap">
+      <table>
         <thead><tr><th>Node</th><th>Board</th><th>Address</th><th>Heard</th><th>Settings</th><th class="acts-col"></th></tr></thead>
         <tbody>
-          <tr><td class="g">2</td><td class="mono">dali-51c0aa</td><td class="mono">192.168.13.42</td><td><span class="verdict warn">4 min ago</span></td><td><span class="verdict">own bus</span></td><td class="acts-col"><a class="btn" href="#">Open</a> <button class="btn sure">Sure?</button></td></tr>
+          <tr><td class="g">2</td><td class="mono">dali-51c0aa</td><td class="mono">192.168.13.42</td><td><span class="chip warn"><span class="dot"></span>4 min ago</span></td><td><span class="chip muted"><span class="dot"></span>own bus</span></td><td class="acts-col"><span class="acts"><a class="btn" href="#">Open</a><button class="btn sm sure">Sure?</button></span></td></tr>
         </tbody>
       </table>
     </div>
@@ -338,36 +353,32 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 </div>
 
 <div class="page">
-  <div class="state-label"><span>Editing — Apply refused, the cause beside its field</span><span class="ln"></span></div>
-  <div class="errbar">Not applied: a cluster needs a name before it can be turned on.</div>
-  <div class="panel">
-    <h2>This node</h2>
-    <div class="body">
-      <div class="srow"><div class="lbl"><div class="n">Enabled</div><div class="d">Off by default. Talks to the other nodes over this network; only the active board of a pair transmits.</div></div><div class="ctl"><span class="toggle on"><i></i></span></div></div>
-      <div class="srow"><div class="lbl"><div class="n">Cluster name</div><div class="d">Required to enable. Boards with another name are ignored, and listed below.</div></div><div class="ctl"><span class="inp wide err">&nbsp;</span><span class="fielderr">A cluster needs a name before it can be turned on.</span></div></div>
-      <div class="srow"><div class="lbl"><div class="n">Node number</div><div class="d">0–7, one per installation. Both boards of a pair share it.</div></div><div class="ctl"><select class="sel"><option>3</option></select></div></div>
-      <div class="srow"><div class="lbl"><div class="n">Port</div><div class="d">UDP, 1–65535, the same on every node.</div></div><div class="ctl"><span class="inp">47810</span></div></div>
-    </div>
+  <div class="state-label"><span>Editing — Save refused, the cause beside its field</span><span class="ln"></span></div>
+  <div class="head"><h1>Cluster</h1><span class="spacer"></span><button class="btn ghost">Discard</button><button class="btn primary" title="2 unsaved changes · Enabled, Node number">Save (2)</button></div>
+  <div class="errbar">Not saved: a cluster needs a name before it can be turned on.</div>
+  <div class="card">
+    <header><h2>This node</h2></header>
+    <div class="attr controls"><div class="k">Enabled<div class="rowhint">Off by default. Talks to the other nodes over this network; only the active board of a pair transmits.</div></div><div class="v"><button class="switch on" role="switch" aria-checked="true" aria-label="Enabled"><span class="knob"></span></button></div></div>
+    <div class="attr controls"><div class="k">Cluster name<div class="rowhint">Required to enable. Boards with another name are ignored, and listed below.</div></div><div class="v"><input class="txt code" value="&nbsp;" aria-invalid="true"><span class="fielderr">A cluster needs a name before it can be turned on.</span></div></div>
+    <div class="attr controls"><div class="k">Node number<div class="rowhint">0–7, one per installation. Both boards of a pair share it.</div></div><div class="v"><select class="sel"><option>3</option></select></div></div>
+    <div class="attr controls"><div class="k">Port<div class="rowhint">UDP, 1–65535, the same on every node.</div></div><div class="v"><input class="num wide" value="47810"></div></div>
   </div>
-  <div class="footer-bar"><span class="n"><b>2</b> unsaved changes · Enabled, Node number</span><span class="spacer"></span><button class="btn ghost">Discard</button><button class="btn primary">Apply</button></div>
-  <p class="note">The draft survives the refusal; Discard puts the stored values back. The other causes land the same way: <b>wire_names_this_node</b> under the DALI bus select (“This node cannot name its own bus”), <b>wire_protection_required</b> under Loop protection, <b>cluster_node_number_pinned</b> under Node number. A refusal that names no field (a value out of range, a standby) stays in the bar above the panels.</p>
+  <p class="note">The draft survives the refusal; Discard puts the stored values back. The other causes land the same way: <b>wire_names_this_node</b> under the DALI bus select (“This node cannot name its own bus”), <b>wire_protection_required</b> under Loop protection, <b>cluster_node_number_pinned</b> under Node number. A refusal that names no field (a value out of range, a standby) is in the red line above the panels.</p>
 </div>
 
 <div class="page">
   <div class="state-label"><span>Standby board — read-only</span><span class="ln"></span></div>
   <div class="head"><h1>Cluster</h1></div>
-  <div class="req">This board is the standby of its pair: the settings come from the active board and are replaced every 30 s. <a href="#">Open the active board</a> to change them.</div>
+  <div class="warnbar">This board is the standby of its pair: the settings come from the active board and are replaced every 30 s. <a href="#">Open the active board</a> to change them.</div>
   <div class="ro">
-    <div class="panel">
-      <h2>This node</h2>
-      <div class="body">
-        <div class="srow"><div class="lbl"><div class="n">Enabled</div></div><div class="ctl"><span class="toggle on"><i></i></span></div></div>
-        <div class="srow"><div class="lbl"><div class="n">Node number</div></div><div class="ctl"><select class="sel" disabled><option>1</option></select></div></div>
-        <div class="srow"><div class="lbl"><div class="n">Status</div></div><div class="ctl"><span class="verdict">listening — standby</span></div></div>
-      </div>
+    <div class="card">
+      <header><h2>This node</h2></header>
+      <div class="attr controls"><div class="k">Enabled</div><div class="v"><button class="switch on" role="switch" aria-checked="true" aria-label="Enabled"><span class="knob"></span></button></div></div>
+      <div class="attr controls"><div class="k">Node number</div><div class="v"><select class="sel" disabled><option>1</option></select></div></div>
+      <div class="attr controls"><div class="k">Status</div><div class="v"><span class="chip muted"><span class="dot"></span>listening — standby</span></div></div>
     </div>
   </div>
-  <p class="note">Nodes heard and the boards ignored stay readable; Forget is not offered here. The Apply bar is not shown.</p>
+  <p class="note">Nodes heard and the boards ignored stay readable; Forget is not offered here. Save and Discard are not shown.</p>
 </div>
 
 </body>

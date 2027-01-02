@@ -1,38 +1,30 @@
 import { signal } from '@preact/signals'
 
+import { navigation } from './navigation'
 import { type Route, routeOf } from './routes'
 
 export type { Route }
 
-export type AskToLeave = (go: () => void) => void
-
 export const route = signal<Route>(routeOf(location.hash))
 
-let shown = location.hash
-let held: AskToLeave | null = null
-
-export function holdRoute(ask: AskToLeave | null) {
-  held = ask
-}
-
-function show(hash: string) {
-  shown = hash
-  route.value = routeOf(hash)
-}
-
-window.addEventListener('hashchange', () => {
-  const wanted = location.hash
-  if (held === null || wanted === shown) return show(wanted)
-  history.replaceState(null, '', shown || '#/')
-  held(() => {
-    location.hash = wanted
-  })
+const pages = navigation({
+  hash: () => location.hash,
+  go: (hash) => {
+    location.hash = hash
+  },
+  putBack: (hash) => history.replaceState(null, '', hash),
+  show: (next) => {
+    route.value = next
+  },
 })
+
+export const holdRoute = pages.hold
+export const nav = pages.nav
+export const askToLeave = pages.askToLeave
+export const navSettled = pages.navSettled
+
+window.addEventListener('hashchange', pages.arrived)
 
 window.addEventListener('beforeunload', (event) => {
-  if (held !== null) event.preventDefault()
+  if (pages.isHeld()) event.preventDefault()
 })
-
-export function nav(path: string) {
-  location.hash = `#${path}`
-}

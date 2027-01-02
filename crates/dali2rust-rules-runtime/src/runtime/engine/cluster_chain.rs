@@ -1,32 +1,13 @@
-use dali2rust_contracts::msg::{
-    ClusterHintTarget, ClusterRecallScope, ClusterRecordKind, ClusterSourceClass, ClusterTarget,
-};
+use dali2rust_contracts::msg::{ClusterHintTarget, ClusterRecordKind, ClusterSourceClass};
 
 use dali2rust_domain::registry::CLUSTER_NODE_COUNT;
 
 use super::input::EngineInput;
+use super::moves::Moves;
 use super::outcome::Effect;
 use super::chain::{group_keys, Chain, ChainKey, Via, MAX_CHAIN_DEPTH};
 use super::world::WorldSnapshot;
 use crate::runtime::cluster_port::OwnPart;
-
-fn hint_of_effect(effect: &Effect) -> Option<ClusterHintTarget> {
-    match effect {
-        Effect::ClusterLight { target: ClusterTarget::Channel(record), .. } => {
-            Some(ClusterHintTarget::Channel(record.number))
-        }
-        Effect::ClusterLight { target: ClusterTarget::All, .. } => Some(ClusterHintTarget::All),
-        Effect::ClusterLight { target: ClusterTarget::Lamp(lamp), .. } => Some(ClusterHintTarget::Lamp(*lamp)),
-        Effect::ClusterScene { scene, scope, .. } => Some(ClusterHintTarget::Scene {
-            scene: scene.number,
-            channel: match scope {
-                ClusterRecallScope::Node => None,
-                ClusterRecallScope::Channel(channel) => Some(channel.number),
-            },
-        }),
-        _ => None,
-    }
-}
 
 fn own_parts(world: &WorldSnapshot, kind: ClusterRecordKind, number: u8) -> impl Iterator<Item = OwnPart> {
     world.cluster().map(|port| port.own_parts(kind, number)).into_iter().flatten().flatten()
@@ -81,10 +62,9 @@ fn hint_keys(world: &WorldSnapshot, target: &ClusterHintTarget) -> Vec<ChainKey>
 }
 
 pub(super) fn effect(chain: &mut Chain, world: &WorldSnapshot, effect: &Effect, depth: u32) {
-    let Some(target) = hint_of_effect(effect) else {
-        return;
-    };
-    command(chain, world, &target, depth);
+    if let Moves::Cluster(target) = effect.moves() {
+        command(chain, world, &target, depth);
+    }
 }
 
 pub(super) fn command(chain: &mut Chain, world: &WorldSnapshot, target: &ClusterHintTarget, depth: u32) {

@@ -3,7 +3,7 @@
 Что кнопка DB4B считает о своей работе на шине, как контроллер это читает и что означает каждое
 число. Место в модуле — [`README.md`](README.md); режимы кнопки —
 [`key-actions.md`](key-actions.md) §Три режима; маршруты —
-[`input-devices`](../../rest-api/resources/input-devices.md#get-buttonstatistics).
+[`input-devices`](../../rest-api/resources/input-devices.md).
 
 ## Решения
 

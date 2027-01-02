@@ -6,8 +6,13 @@ import type {
   ButtonUpdate,
   ButtonUpdateState,
   ChosenButton,
+  Operation,
 } from '../api/types.js'
-import { pad2 } from '../format.js'
+import { notYetText } from '../components/loaded-view.js'
+import { opFailure, pad2 } from '../format.js'
+
+export const wholeState = ({ type, payload }: { type: string; payload: unknown }): ButtonFirmware | null =>
+  type === 'ButtonFirmware' ? (payload as ButtonFirmware) : null
 
 export interface Tone {
   cls: 'ok' | 'warn' | 'err' | 'run' | 'idle'
@@ -236,7 +241,7 @@ export function retryable(update: ButtonUpdate, candidates: ButtonCandidate[], o
 }
 
 export function emptyText(candidates: ButtonCandidate[] | null, error: string | null): string | null {
-  if (candidates === null) return error === null ? 'Loading the buttons…' : `Could not read the buttons: ${error}`
+  if (candidates === null) return notYetText('the buttons', error)
   return candidates.length === 0 ? 'No DB4B button is known. Scan the input devices first.' : null
 }
 
@@ -274,8 +279,21 @@ const BARE_CODE = /^[a-z0-9_]+$/
 const DAMAGED = 'The file is damaged. Build or download it again.'
 const DAMAGED_CAUSES = /^(package|image)_/
 
-export function refusalText(failure: { code?: string; message?: string }): string {
-  const cause = [failure.message, failure.code].find((one) => one !== undefined && one in REFUSALS)
+interface Failure {
+  code?: string
+  message?: string
+}
+
+const knownCause = ({ code, message }: Failure) => [message, code].find((one) => one !== undefined && one in REFUSALS)
+
+export function notKeptText(kept: Pick<Operation, 'status' | 'error'>): string {
+  if (kept.error && knownCause(kept.error)) return refusalText(kept.error)
+  const why = opFailure(kept)
+  return why ? `The controller could not keep the file: ${why}` : 'The controller could not keep the file. Try again.'
+}
+
+export function refusalText(failure: Failure): string {
+  const cause = knownCause(failure)
   if (cause !== undefined && cause in OBSTACLES) {
     const [, short] = ONE_BUTTON.exec(failure.message ?? '') ?? []
     return `${short === undefined ? 'The button' : `SA ${pad2(Number(short))}`} ${REFUSALS[cause]}`

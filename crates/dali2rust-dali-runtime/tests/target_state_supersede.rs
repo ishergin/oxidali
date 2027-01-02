@@ -29,9 +29,9 @@ fn dapc_frame(level: u8) -> u16 {
     .raw()
 }
 
-fn target_state_frame(correlation_id: u64, level: u8) -> BusFrame {
+fn target_state_frame(correlation_id: u64, power: PowerState, level: u8) -> BusFrame {
     let setpoint = LightSetpoint {
-        power: PowerState::On,
+        power,
         level: Some(level),
         color: None,
     };
@@ -55,6 +55,12 @@ fn target_state_frame(correlation_id: u64, level: u8) -> BusFrame {
 
 #[test]
 fn stale_target_state_commands_are_superseded_within_one_drain() {
+    for power in [PowerState::On, PowerState::Unknown] {
+        only_the_newest_level_reaches_the_wire(power);
+    }
+}
+
+fn only_the_newest_level_reaches_the_wire(power: PowerState) {
     let (host, publisher, (worker_cmd, event_obs, conf_obs)) =
         BusHost::spawn(BusConfig::default(), |reg| {
             (
@@ -66,7 +72,7 @@ fn stale_target_state_commands_are_superseded_within_one_drain() {
 
     for (corr, level) in [(11u64, 100u8), (12, 150), (13, 220)] {
         assert_eq!(
-            publisher.try_publish(BusChannel::Commands, target_state_frame(corr, level)),
+            publisher.try_publish(BusChannel::Commands, target_state_frame(corr, power, level)),
             PublishResult::Queued
         );
     }

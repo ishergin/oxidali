@@ -126,6 +126,27 @@ fn accepted_settings_survive_a_power_loss() {
     }
 }
 
+fn leave(bus: &mut Bus, generation: u16, settings: &[u8; SETTINGS_BYTES]) -> Verdict {
+    let mut phone = Phone::at(bus, 0, None);
+    phone.tag().leave_settings(generation, settings);
+    phone.settings_verdict(generation)
+}
+
+#[test]
+fn settings_the_memory_did_not_take_are_refused_and_stored_when_they_come_again() {
+    for settings in [settings_with(9), *Settings::DEFAULT.bytes()] {
+        let mut bus = started();
+        bus.buttons[0].chip_mut().stores_records = false;
+        assert_eq!(leave(&mut bus, GENERATION, &settings), Verdict::Refused);
+        bus.buttons[0].chip_mut().stores_records = true;
+        assert_eq!(leave(&mut bus, GENERATION + 1, &settings), Verdict::Accepted);
+        let now = bus.now;
+        bus.buttons[0].reset(now);
+        bus.run_for(2 * SECOND);
+        assert_eq!(controllers_group(&mut bus), settings[GROUP_AT]);
+    }
+}
+
 #[test]
 fn settings_are_stored_after_any_silence() {
     let mut bus = started();

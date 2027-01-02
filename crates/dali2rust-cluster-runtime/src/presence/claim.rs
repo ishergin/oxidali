@@ -23,6 +23,14 @@ impl OwnMode {
         matches!(self, Self::Standby | Self::Listening | Self::Waiting | Self::Running)
     }
 
+    pub const fn deaf(self) -> bool {
+        matches!(self, Self::NoAddress | Self::BindFailed)
+    }
+
+    pub const fn has_listened(self) -> bool {
+        matches!(self, Self::Waiting | Self::Running)
+    }
+
     pub const fn claim(self) -> NodeClaim {
         match self {
             Self::Running => NodeClaim::Holding,

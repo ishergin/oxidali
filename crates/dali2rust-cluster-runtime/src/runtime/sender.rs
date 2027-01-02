@@ -60,7 +60,7 @@ mod inputs;
 mod switches;
 
 pub use command::{
-    command_refusal, rule_refusal, CLUSTER_BUSY, CLUSTER_COMMAND_UNSUPPORTED, CLUSTER_NOT_RUNNING, CLUSTER_NO_ADDRESS, CLUSTER_OFF, CLUSTER_SEND_FAILED,
+    CLUSTER_BUSY, CLUSTER_COMMAND_UNSUPPORTED, CLUSTER_NOT_RUNNING, CLUSTER_NO_ADDRESS, CLUSTER_OFF, CLUSTER_SEND_FAILED,
     CONTROLLER_PASSIVE,
 };
 
@@ -385,6 +385,7 @@ impl<'a> NodeSender<'a> {
         let base = self.base_mode(reading);
         let settled = self.ports.presence.settle(reading.identity(), base, listened_ms, now_ms);
         self.mode = settled.mode;
+        self.ports.switches.note_deaf(self.mode.deaf());
         self.drop_claimed(claimed);
         if settled.entered_running || self.slot_due(now_ms) {
             self.on_slot(reading, settled, now_ms);
@@ -492,6 +493,11 @@ impl<'a> NodeSender<'a> {
             return Some(OwnMode::BindFailed);
         }
         (!reading.active).then_some(OwnMode::Standby)
+    }
+
+    fn mode_now(&self, reading: &Reading) -> OwnMode {
+        let settled = if self.mode == OwnMode::Standby { OwnMode::Listening } else { self.mode };
+        self.base_mode(reading).unwrap_or(settled)
     }
 
     fn slot_due(&self, now_ms: u32) -> bool {

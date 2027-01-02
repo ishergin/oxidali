@@ -34,7 +34,7 @@ registry locking → [06](06-registry-and-persistence.md).
   OTA boot verifier, `registry-reload`, started by the first slice import or held-slice
   re-read and then running the byte check and the reload of every import, and the
   registry worker's re-reads of held slices, on its own stack, and
-  the `ws-client` senders of the WebSocket clients. On the device, each update also
+  the `ws-client` senders and `ws-reader` runners of the WebSocket clients. On the device, each update also
   gets a scoped `ota-run` thread ([stack placement](07-memory-and-cores.md)).
   On the host the OTA listener runs the transfer directly.
 - The IP watcher samples Ethernet when the display is ready and on each subsequent
@@ -217,7 +217,7 @@ registry locking → [06](06-registry-and-persistence.md).
   `Disconnected` and the worker exits.
 - A test harness therefore owns its `BusHost` for as long as it publishes.
 - Dropping the composed stack stops the bus first and then joins the registry worker, whose
-  `Disconnected` turn flushes every dirty slice; every other slice writer writes before it
+  `Disconnected` turn flushes every dirty slice, and the button update worker; every other slice writer writes before it
   confirms or announces. A stack built next on the same slice store therefore hydrates
   what the old one confirmed.
 - `dali2rust-adapters/tests/stack_teardown.rs` counts threads across repeated

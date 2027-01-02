@@ -1,4 +1,5 @@
 import type { ButtonDeed, ButtonPortMode, ButtonStep, InputInstance, KeyAction, KeyMaster, KeyRoom, KeyRow, KeyStep, KeyTarget, RoomVerb, RuntimeState } from '../api/types.js'
+import { lightShare } from '../format.js'
 import { type Dims, LIT_AT, ONE_WAY_TEXT, lampsOf, oneWayOf } from './key-dims.js'
 
 export type KeyKind = KeyAction['kind']
@@ -6,8 +7,6 @@ export type Gesture = readonly [gesture: string, label: string, shape: readonly 
 
 const PUSH_BUTTON = 1
 const ABSOLUTE_INPUT = 2
-const ENTIRE_PERCENT = 100
-const FULL_LEVEL = 254
 const SECONDS_PER_MINUTE = 60
 
 const GESTURES: readonly Gesture[] = [
@@ -167,18 +166,16 @@ export function placeName(target: PlaceOnTheBus, names: KeyNames): string {
   return target.scope === 'group' ? named(names.groups, id, 'group') : named(names.shorts, id, 'SA')
 }
 
-export const levelText = (level: number) => `${Math.round((level * ENTIRE_PERCENT) / FULL_LEVEL)} %`
-
 export const sceneName = (scene: number, names: KeyNames) => {
   const name = names.scenes.get(scene)
   return name ? `Scene «${name}»` : `Scene ${scene}`
 }
 
 function atLevel(level: number | null): string {
-  return level === null ? '' : `, ${levelText(level)}`
+  return level === null ? '' : `, ${lightShare(level)}`
 }
 
-export function timeText(seconds: number): string {
+export function secondsText(seconds: number): string {
   return seconds % SECONDS_PER_MINUTE === 0 ? `${seconds / SECONDS_PER_MINUTE} min` : `${seconds} s`
 }
 
@@ -189,9 +186,9 @@ const countText = (count: number) => `${count} ${count === 1 ? 'command' : 'comm
 export function actionText(action: KeyAction, names: KeyNames): string {
   switch (action.kind) {
     case 'toggle':
-      return action.level === null ? 'On / off' : `On at ${levelText(action.level)} / off`
+      return action.level === null ? 'On / off' : `On at ${lightShare(action.level)} / off`
     case 'on':
-      return `On at ${levelText(action.level)}`
+      return `On at ${lightShare(action.level)}`
     case 'off':
       return 'Off'
     case 'dim':
@@ -203,7 +200,7 @@ export function actionText(action: KeyAction, names: KeyNames): string {
     case 'colour':
       return `Colour${atLevel(action.level)}`
     case 'on_then_off':
-      return `On for ${timeText(action.seconds)}`
+      return `On for ${secondsText(action.seconds)}`
     case 'night':
       return 'On / off, dim at night'
     case 'next_scene':
@@ -411,9 +408,9 @@ export function deedText(deed: ButtonDeed | null, names: KeyNames): string {
     case undefined:
       return countText(deed.lit.length + deed.dark.length)
     case 'toggle':
-      return simple.level === null ? 'On / off' : `On at ${levelText(simple.level)} / off`
+      return simple.level === null ? 'On / off' : `On at ${lightShare(simple.level)} / off`
     case 'on':
-      return simple.level === null ? 'On' : `On at ${levelText(simple.level)}`
+      return simple.level === null ? 'On' : `On at ${lightShare(simple.level)}`
     case 'off':
       return 'Off'
     case 'scene':

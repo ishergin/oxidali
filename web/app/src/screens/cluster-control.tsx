@@ -17,8 +17,15 @@ import type {
   TargetStateRequest,
 } from '../api/types'
 import { statusOnly, useClusterStatus } from '../cluster-feed'
-import { Chip, SelChip, useConfirmTap } from '../components/ui'
+import { BlindLevel, Card, Chip, useConfirmTap, type ChipTone } from '../components/ui'
 import type { WsEvent } from '../api/ws'
+import { Chips } from '../components/chips'
+import { notYetText } from '../components/loaded-view'
+import { FieldError, Notice } from '../components/notice'
+import type { Choice } from '../components/options'
+import { ApplyBar } from '../components/save-bar'
+import { SureButton } from '../components/sure-button'
+import { Tabs } from '../components/tabs'
 import { ADAPTER } from '../format'
 import { useLive } from '../hooks'
 import { notify } from '../toast'
@@ -80,7 +87,9 @@ import { ClusterInputsTab } from './cluster-inputs'
 import { ClusterLampsTab } from './cluster-lamps'
 import { lampAddress, movedLampNodes } from './cluster-lamps-view'
 import { NO_REFRESH, type StateRefresh, type Timed, addRefresh, withRefresh } from './cluster-state-refresh'
-import { BlindLevel, StandbyBanner, refusalFrom, usePeerUrl } from './cluster-shared'
+import { StandbyBanner, refusalFrom, usePeerUrl } from './cluster-shared'
+import { useLeaveGuard } from './leave-guard'
+import { staysOn } from '../route-hold'
 import { type LatestRequestGate, createLatestRequestGate, runLatestRequest } from '../latest-request'
 import { blockHolds, blockNote, channelState, channelGaps, switchState } from './cluster-state'
 import { nodeHref, nodeLine, notAppliedText, refusalOf, unknownText, unreachableText } from './cluster-view'
@@ -357,7 +366,8 @@ function NameField({ ctx, rec }: { ctx: Ctx; rec: ClusterRecord }) {
   const dirty = key in ctx.draft.names
   return (
     <input
-      class={err ? 'txt err' : dirty ? 'txt dirty' : 'txt'}
+      class={dirty ? 'txt dirty' : 'txt'}
+      aria-invalid={err !== undefined}
       value={nameShown(ctx.draft, ctx.kind, rec)}
       aria-label={`Name of ${recordLabel(ctx.kind, rec.number)}`}
       disabled={ctx.readOnly || ctx.busy}
@@ -371,15 +381,14 @@ function NameField({ ctx, rec }: { ctx: Ctx; rec: ClusterRecord }) {
 
 function DeleteButton({ ctx, rec }: { ctx: Ctx; rec: ClusterRecord }) {
   const tapKey = deleteKey(ctx.kind, rec)
-  const sure = ctx.armed === tapKey
   return (
-    <button
-      class={sure ? 'btn sm sure' : 'btn sm'}
+    <SureButton
+      small
+      word="Delete"
+      sure={ctx.armed === tapKey}
       disabled={ctx.readOnly || ctx.busy}
-      onClick={() => ctx.tap(tapKey, () => deleteRecord(ctx, rec))}
-    >
-      {sure ? 'Sure?' : 'Delete'}
-    </button>
+      tap={() => ctx.tap(tapKey, () => deleteRecord(ctx, rec))}
+    />
   )
 }
 
@@ -400,7 +409,7 @@ function NameRow({ ctx, rec }: { ctx: Ctx; rec: ClusterRecord }) {
         {home.openNode !== null && (
           <OpenNode node={statusNode(ctx, home.openNode)} label={`Open node ${home.openNode}`} />
         )}
-        {err && <span class="fielderr">{err}</span>}
+        {err && <FieldError>{err}</FieldError>}
       </div>
       <OutcomeLines ctx={ctx} keyOf={key} whats={['name']} />
     </>
@@ -471,7 +480,6 @@ function SwitchNote() {
 function OrphanRow({ ctx, part }: { ctx: Ctx; part: ClusterNodePart }) {
   const local = localOf(part)
   const key = finishKey(ctx.kind, part)
-  const sure = ctx.armed === key
   const face = strayFace(part)
   return (
     <tr>
@@ -484,13 +492,13 @@ function OrphanRow({ ctx, part }: { ctx: Ctx; part: ClusterNodePart }) {
       <td class="nodes">{localLabel(ctx.kind, local, part.adapter)} of this node</td>
       {ctx.kind === 'channel' && <td class="state-col" />}
       <td class="acts-col">
-        <button
-          class={sure ? 'btn sm sure' : 'btn sm'}
+        <SureButton
+          small
+          word={face.act}
+          sure={ctx.armed === key}
           disabled={ctx.readOnly || ctx.busy}
-          onClick={() => ctx.tap(key, () => ctx.removePart(null, ctx.me, part))}
-        >
-          {sure ? 'Sure?' : face.act}
-        </button>
+          tap={() => ctx.tap(key, () => ctx.removePart(null, ctx.me, part))}
+        />
       </td>
     </tr>
   )
@@ -543,16 +551,16 @@ interface NumberErr {
 
 interface Relayed {
   text: string
-  verdict: 'ok' | 'warn' | 'err' | 'plain'
+  tone: ChipTone
   chip: string
 }
 
 function relayedOf(node: number, label: string, op: Operation): Relayed {
   const r = op.result
-  if (r?.outcome === 'applied') return { text: `${label}: sent to node ${node}, its home. The row appears when node ${node} announces it.`, verdict: 'ok', chip: 'applied' }
+  if (r?.outcome === 'applied') return { text: `${label}: sent to node ${node}, its home. The row appears when node ${node} announces it.`, tone: 'ok', chip: 'applied' }
   if (r?.outcome === 'refused' || r?.outcome === 'unreachable' || r?.outcome === 'not_applied')
-    return { text: relayWords(node, op), verdict: 'err', chip: r.outcome.replace('_', ' ') }
-  return { text: `${label}: ${unknownText(node)} The row appears when node ${node} announces it.`, verdict: 'plain', chip: 'unknown' }
+    return { text: relayWords(node, op), tone: 'err', chip: r.outcome.replace('_', ' ') }
+  return { text: `${label}: ${unknownText(node)} The row appears when node ${node} announces it.`, tone: 'idle', chip: 'unknown' }
 }
 
 function useCreate(ctx: Ctx, onClose: () => void) {
@@ -571,7 +579,7 @@ function useCreate(ctx: Ctx, onClose: () => void) {
       const relay = relayOf(answer)
       const label = recordLabel(kind, read.number ?? 0)
       if (relay) {
-        setRelayed({ text: `${label}: sent to node ${read.home}; waiting for its answer.`, verdict: 'plain', chip: 'in progress' })
+        setRelayed({ text: `${label}: sent to node ${read.home}; waiting for its answer.`, tone: 'run', chip: 'in progress' })
         const nonce = (answer as { nonce?: number }).nonce
         if (nonce !== undefined && read.number !== null) ctx.expect(read.number, nonce)
         setRelayed(relayedOf(read.home, label, await awaitOperation({ ...relay, status: 'accepted' })))
@@ -606,16 +614,21 @@ function NewRecord({ ctx, onClose }: { ctx: Ctx; onClose: () => void }) {
       {c.relayed && (
         <div class="newrec">
           <span class="mout">{c.relayed.text}</span>
-          <span class={c.relayed.verdict === 'plain' ? 'verdict' : `verdict ${c.relayed.verdict}`}>{c.relayed.chip}</span>
+          <Chip cls={c.relayed.tone}>{c.relayed.chip}</Chip>
         </div>
       )}
     </>
   )
 }
 
-const HOLDS: readonly (readonly [ClusterChannelKind, string])[] = [
+const HOLDS: readonly Choice<ClusterChannelKind>[] = [
   ['lamps', 'Lamps'],
   ['switch', 'No lamps, only on / off'],
+]
+
+const PRESETS: readonly Choice<Preset>[] = [
+  ['own', 'Own channels'],
+  ['same', 'Same numbers'],
 ]
 
 function NewRecordStrip(p: {
@@ -640,27 +653,22 @@ function NewRecordStrip(p: {
     <div class="newrec">
       <input class="txt" placeholder={`Name — ${p.kind === 'channel' ? 'Channel' : 'Scene'} N when empty`}
         aria-label={`Name of the new ${noun}`} value={p.name} onInput={(e) => p.setName(e.currentTarget.value)} />
-      <input class={p.err ? 'txt num err' : 'txt num'} placeholder="next" aria-label={`Number of the new ${noun}`}
+      <input class="num" aria-invalid={p.err !== null && p.err !== undefined} placeholder="next" aria-label={`Number of the new ${noun}`}
         value={p.num} onInput={(e) => p.setNum(e.currentTarget.value)} />
-      {p.kind === 'channel' &&
-        HOLDS.map(([holds, text]) => (
-          <SelChip key={holds} on={p.holds === holds} onClick={() => p.setHolds(holds)}>
-            {text}
-          </SelChip>
-        ))}
+      {p.kind === 'channel' && <Chips label="The new channel holds" choices={HOLDS} on={p.holds} pick={p.setHolds} />}
       <span class="unit">{p.elsewhere ?? blockText(p.kind, p.me)}</span>
       <span class="mgrow" />
       <button class="btn sm primary" disabled={p.busy} onClick={p.create}>Create</button>
       <button class="btn sm ghost" onClick={p.onClose}>Close</button>
       {p.err && (
-        <span class="fielderr">
+        <FieldError>
           {p.err.text}{' '}
           {node !== null && statusNode(p.ctx, node) && (
             <a href={nodeHref(statusNode(p.ctx, node) as ClusterNode)} target="_blank" rel="noopener noreferrer">
               Open node {node}
             </a>
           )}
-        </span>
+        </FieldError>
       )}
     </div>
   )
@@ -734,8 +742,7 @@ function Presets({ ctx, onClose }: { ctx: Ctx; onClose: () => void }) {
   return (
     <>
       <div class="newrec">
-        {kind === 'channel' && <SelChip on={preset === 'own'} onClick={() => pick('own')}>Own channels</SelChip>}
-        <SelChip on={preset === 'same'} onClick={() => pick('same')}>Same numbers</SelChip>
+        <Chips label="Where the groups go" choices={kind === 'channel' ? PRESETS : PRESETS.slice(1)} on={preset} pick={pick} />
         <span class="unit">{presetUnit(kind, preset, me)}</span>
       </div>
       <PlanBody rows={rows} run={run} busy={busy} ticked={ticked} tick={tick} todo={todo} kind={kind}
@@ -811,9 +818,9 @@ function RecordsCard({ ctx }: { ctx: Ctx }) {
   const note = ctx.readOnly ? null : blockNote(ctx.status?.own, ctx.me)
   const empty = ctx.world.records[ctx.kind].length === 0 && orphansOf(ctx.world.own[ctx.kind], ctx.world.records[ctx.kind]).length === 0
   return (
-    <div class="card">
-      <header>
-        <h3>{CARD_TITLE[ctx.kind]}</h3>
+    <Card
+      title={CARD_TITLE[ctx.kind]}
+      action={
         <span class="btns">
           <button class={strip === 'new' ? 'btn sm primary' : 'btn sm'} disabled={off} onClick={() => toggle('new')}>
             {NEW_LABEL[ctx.kind]}
@@ -822,12 +829,13 @@ function RecordsCard({ ctx }: { ctx: Ctx }) {
             {presetLabel}
           </button>
         </span>
-      </header>
-      {note && <p class="req">{note}</p>}
+      }
+    >
+      {note && <Notice tone="warning">{note}</Notice>}
       {strip === 'new' && !off && <NewRecord ctx={ctx} onClose={() => setStrip(null)} />}
       {strip === 'preset' && !off && <Presets ctx={ctx} onClose={() => setStrip(null)} />}
       {empty ? <EmptyRecords kind={ctx.kind} /> : <RecordTable ctx={ctx} />}
-    </div>
+    </Card>
   )
 }
 
@@ -847,7 +855,7 @@ function EmptyRecords({ kind }: { kind: Kind }) {
   )
 }
 
-function ApplyBar({ draft, busy, onDiscard, onApply }: {
+function DraftBar({ draft, busy, onDiscard, onApply }: {
   draft: Draft
   busy: boolean
   onDiscard: () => void
@@ -856,16 +864,9 @@ function ApplyBar({ draft, busy, onDiscard, onApply }: {
   const items = draftItems(draft)
   if (items.length === 0) return null
   return (
-    <div class="footer-bar">
-      <span class="n">{draftLine(items)}</span>
-      <span class="spacer" />
-      <button class="btn ghost" disabled={busy} onClick={onDiscard}>
-        Discard
-      </button>
-      <button class="btn primary" disabled={busy} onClick={onApply}>
-        Apply
-      </button>
-    </div>
+    <ApplyBar busy={busy} unsaved discard={onDiscard} save={onApply}>
+      {draftLine(items)}
+    </ApplyBar>
   )
 }
 
@@ -883,24 +884,23 @@ function Head({ world, status }: { world: World | null; status: ClusterStatus | 
 
 type View = Kind | 'lamps' | 'inputs'
 
-function Tabs({ view, world }: { view: View; world: World }) {
+function ClusterTabs({ view, world }: { view: View; world: World }) {
   return (
     <>
-      <div class="ptabs">
-        {(['channel', 'scene'] as const).map((k) => (
-          <a key={k} class={k === view ? 'ptab active' : 'ptab'} href={TAB_HREF[k]}>
-            {TAB_TITLE[k]}
-            <span class="hint">{world.records[k].length}</span>
-          </a>
-        ))}
-        <a class={view === 'lamps' ? 'ptab active' : 'ptab'} href={LAMPS_HREF}>
-          Lamps
-        </a>
-        <a class={view === 'inputs' ? 'ptab active' : 'ptab'} href={INPUTS_HREF}>
-          Inputs
-        </a>
-      </div>
-      <div class="ptabline" />
+      <Tabs
+        label="Cluster"
+        on={view}
+        tabs={[
+          ...(['channel', 'scene'] as const).map((kind) => ({
+            value: kind,
+            text: TAB_TITLE[kind],
+            hint: world.records[kind].length,
+            href: TAB_HREF[kind],
+          })),
+          { value: 'lamps', text: 'Lamps', href: LAMPS_HREF },
+          { value: 'inputs', text: 'Inputs', href: INPUTS_HREF },
+        ]}
+      />
     </>
   )
 }
@@ -930,10 +930,10 @@ function Banners({ world, peerUrl }: { world: World; peerUrl: string | null }) {
         </StandbyBanner>
       )}
       {!world.settings.enabled && (
-        <p class="req">
+        <Notice tone="warning">
           The cluster is off. Channels and scenes recorded on this node can still be edited; On, Off and Recall are
           refused until it is turned on in <a href={SETTINGS_HREF}>Cluster settings</a>.
-        </p>
+        </Notice>
       )}
     </>
   )
@@ -1090,7 +1090,8 @@ function useRecordDraft(world: World | null, reload: () => void, names: (node: n
     setErrs({})
     setOutcomes([])
   }
-  return { draft, edit, errs, setErr, outcomes, progress, busy, apply, run, discard, ports }
+  const [, leaveBar] = useLeaveGuard(draftItems(draft).length > 0 ? 'A change to the cluster' : null, discard, staysOn('cluster'))
+  return { draft, edit, errs, setErr, outcomes, progress, busy, apply, run, discard, ports, leaveBar }
 }
 
 function touched(draft: Draft): Record<Kind, number[]> {
@@ -1115,7 +1116,7 @@ function Loaded(p: { ctx: Ctx; view: View; rd: ReturnType<typeof useRecordDraft>
     <Page>
       <Head world={ctx.world} status={ctx.status} />
       <Banners world={ctx.world} peerUrl={p.peerUrl} />
-      <Tabs view={view} world={ctx.world} />
+      <ClusterTabs view={view} world={ctx.world} />
       {view === 'scene' && <p class="hint">{SCENES_HINT}</p>}
       {view === 'inputs' && <ClusterInputsTab me={ctx.me} share={settings.share_input_events} status={ctx.status} />}
       {view === 'lamps' && (
@@ -1123,8 +1124,9 @@ function Loaded(p: { ctx: Ctx; view: View; rd: ReturnType<typeof useRecordDraft>
           channels={ctx.world.records.channel.filter(hasLamps)} addToChannel={ctx.readOnly ? null : (n, lamps) => addLamps(ctx, n, lamps)} />
       )}
       {(view === 'channel' || view === 'scene') && <RecordsCard ctx={ctx} />}
-      {!ctx.readOnly && view !== 'lamps' && (
-        <ApplyBar draft={rd.draft} busy={rd.busy} onDiscard={rd.discard} onApply={() => void rd.apply()} />
+      {rd.leaveBar}
+      {!ctx.readOnly && view !== 'lamps' && !rd.leaveBar && (
+        <DraftBar draft={rd.draft} busy={rd.busy} onDiscard={rd.discard} onApply={() => void rd.apply()} />
       )}
     </Page>
   )
@@ -1151,7 +1153,7 @@ function Waiting({ world, status, error }: { world: World | null; status: Cluste
       {world ? (
         <OffEmpty />
       ) : (
-        <div class="empty">{error ? `Cluster records cannot be read: ${error}` : 'Loading the cluster…'}</div>
+        <div class="empty">{notYetText('the records of the cluster', error)}</div>
       )}
     </Page>
   )

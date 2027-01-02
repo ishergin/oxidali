@@ -1,14 +1,13 @@
 import { signal } from '@preact/signals'
 import { ApiError, awaitOperation } from './api/client'
 import type { Operation, OperationAccepted } from './api/types'
-import { Chip } from './components/ui'
+import { Progress } from './components/progress'
+import { OpStatus } from './components/ui'
 import {
   isPreempted,
   notKnownToast,
   opFailure,
   opNotDone,
-  opStatusChip,
-  opStatusLabel,
   opSummary,
   PREEMPTED_DETAIL,
   refusalText,
@@ -98,7 +97,7 @@ export async function mutateBusy(
 export async function trackOp(
   title: string,
   accepted: OperationAccepted,
-  willRetry = false,
+  willRetry: () => boolean = () => false,
 ): Promise<Operation | null> {
   const id = push({ title, status: 'accepted', detail: accepted.operation_id })
   try {
@@ -107,7 +106,7 @@ export async function trackOp(
       status: op.status,
       errorCode: op.error?.code,
       detail: isPreempted(op)
-        ? `${PREEMPTED_DETAIL}${willRetry ? ' — retrying' : ''}`
+        ? `${PREEMPTED_DETAIL}${willRetry() ? ' — retrying' : ''}`
         : ([opFailure(op), opSummary(op)].filter(Boolean).join(' · ') || accepted.operation_id),
     })
     setTimeout(
@@ -134,12 +133,13 @@ export function notifyStartFailure(title: string, e: unknown, retried: boolean) 
 
 const pause = () => new Promise<void>((r) => setTimeout(r, PREEMPT_RETRY_MS))
 
-export function runOp(title: string, start: () => Promise<OperationAccepted>): Promise<Operation | null> {
+export function runOp(title: string, start: () => Promise<OperationAccepted>, wanted: () => boolean = () => true): Promise<Operation | null> {
   const ports: RetryPorts = {
     start,
-    track: (accepted, willRetry) => trackOp(title, accepted, willRetry),
+    track: (accepted, willRetry) => trackOp(title, accepted, () => willRetry && wanted()),
     startFailed: (e, retried) => notifyStartFailure(title, e, retried),
     pause,
+    wanted,
   }
   return runWithRetries(ports, PREEMPT_RETRIES)
 }
@@ -157,20 +157,17 @@ export async function whyNotDone(start: () => Promise<OperationAccepted>, wanted
 
 export interface SaveThenApply {
   subject: string
-  setBusy: (busy: boolean) => void
   save: (() => Promise<OperationAccepted>) | null
   apply: () => Promise<OperationAccepted | object>
   nothingToApply: string
-  onApplied: () => Promise<unknown> | void
 }
 
 export type ApplyOutcome = 'committed' | 'failed' | 'unsaved'
 
 export async function saveThenApply(args: SaveThenApply): Promise<ApplyOutcome> {
-  const { subject, setBusy, save, apply, nothingToApply, onApplied } = args
+  const { subject, save, apply, nothingToApply } = args
   const applyTitle = `${subject} apply`
   let phase = `${subject} save`
-  setBusy(true)
   try {
     if (save && !opCommitted(await trackOp(phase, await save()))) return 'unsaved'
     phase = applyTitle
@@ -178,13 +175,10 @@ export async function saveThenApply(args: SaveThenApply): Promise<ApplyOutcome> 
     const tracked = 'operation_id' in resp
     const op = tracked ? await trackOp(applyTitle, resp as OperationAccepted) : null
     if (!tracked) notify(applyTitle, 'succeeded', nothingToApply)
-    await onApplied()
     return tracked && !opCommitted(op) ? 'failed' : 'committed'
   } catch (e) {
     notify(phase, 'failed', errorMessage(e))
     return phase === applyTitle ? 'failed' : 'unsaved'
-  } finally {
-    setBusy(false)
   }
 }
 
@@ -194,25 +188,20 @@ export function OperationToasts() {
   return (
     <div class="toasts">
       {list.map((t) => {
-        const chip = opStatusChip(t.status, t.errorCode)
         const active = t.status === 'accepted' || t.status === 'running'
         return (
           <div class="op" key={t.id}>
             <div class="row1">
               <span class="title">{t.title}</span>
               {t.status === 'info' ? null : (
-                <Chip cls={chip.cls} spin={chip.spin}>
-                  {opStatusLabel({ status: t.status, error: { code: t.errorCode } })}
-                </Chip>
+                <OpStatus op={{ status: t.status, error: { code: t.errorCode } }} />
               )}
               <button class="close" onClick={() => dismissToast(t.id)} title="Dismiss">
                 ✕
               </button>
             </div>
             {active && (
-              <div class="bar indet">
-                <div class="fill" />
-              </div>
+              <Progress label="Running" percent={null} />
             )}
             {t.detail && <div class="detail">{t.detail}</div>}
           </div>

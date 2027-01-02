@@ -1,8 +1,11 @@
 import { useState } from 'preact/hooks'
 
-import type { ComesOnWith, Room, RoomRowRead } from '../api/types'
+import type { ComesOnWith, LightSource, Room, RoomRowRead } from '../api/types'
+import { RemoveRow } from '../components/remove-row'
+import { Select } from '../components/select'
+import { SwitchLine } from '../components/switch'
+import { Badge } from '../components/ui'
 import { LINE_WIDTH, MOST_OTHERS, WHEN, companyText, howItsRoomLeads, ledFrom, neverComesOn, sourceKey, sourceKind, sourceName, troubleOf, whatCanLead, withLink, withTime, withoutLink } from './company-view'
-import { OptionGroups, Select } from './key-fields'
 import type { Lights } from './key-names'
 import { targetName } from './key-view'
 
@@ -19,23 +22,20 @@ export function CompanyButton({ name, row, lights, open, toggle }: { name: strin
 }
 
 function AddSource({ room, row, rooms, lights, add }: { room: Room; row: RoomRowRead; rooms: readonly Room[]; lights: Lights; add: (company: ComesOnWith) => void }) {
-  const [picked, pick] = useState('')
+  const [picked, pick] = useState<LightSource | null>(null)
   const groups = whatCanLead(room, row, rooms, lights.forRooms)
-  const source = groups.flatMap(({ options }) => options).find(({ value }) => JSON.stringify(value) === picked)?.value
+  const source = groups.flatMap(({ options }) => options).find(({ value }) => picked !== null && sourceKey(value) === sourceKey(picked))?.value ?? null
   if (row.comes_on_with.others.length >= MOST_OTHERS) return <span class="rowhint">{MOST_OTHERS} others is all a light comes on with</span>
   return (
     <span class="addrow">
-      <select class="sel" aria-label="Another room, lamp, group or channel" value={picked} onChange={(e) => pick(e.currentTarget.value)}>
-        <option value="">Choose a room or a light</option>
-        <OptionGroups groups={groups} />
-      </select>
+      <Select<LightSource | null> label="Another room, lamp, group or channel" value={source} choices={[[null, 'Choose a room or a light']]} groups={groups} pick={pick} />
       <button
         class="btn sm"
-        disabled={source === undefined}
+        disabled={source === null}
         onClick={() => {
-          if (source === undefined) return
+          if (source === null) return
           add(withLink(row, source))
-          pick('')
+          pick(null)
         }}
       >
         Add
@@ -53,24 +53,21 @@ export function CompanyRow({ room, row, rooms, lights, change }: { room: Room; r
       <td colSpan={LINE_WIDTH}>
         <fieldset class="panel" aria-label={`What ${name} comes on with`}>
           <b class="wide">{name} comes on with</b>
-          <label class="lab wide">
-            <input type="checkbox" checked={own} onChange={(e) => change({ ...row.comes_on_with, own: e.currentTarget.checked })} />
-            {room.name || 'this room'}, its own room
+          <span class="wide">
+            <SwitchLine text={`${room.name || 'this room'}, its own room`} on={own} onToggle={() => change({ ...row.comes_on_with, own: !own })} />{' '}
             <span class="how">{howItsRoomLeads(row)}</span>
-          </label>
+          </span>
           {others.map((link) => {
             const source = sourceName(link.source, lights.names)
             const trouble = troubleOf(link)
             return (
               <span class="addrow wide" key={sourceKey(link.source)}>
                 <span class="sname">{source}</span>
-                <span class="badge">{sourceKind(link.source)}</span>
+                <Badge>{sourceKind(link.source)}</Badge>
                 <Select label={`${source}: when`} value={link.when} choices={WHEN} pick={(when) => change(withTime(row, link.source, when))} />
                 {trouble && <span class="lost">{trouble}</span>}
                 <span class="spacer" />
-                <button class="x" aria-label={`${name} no longer comes on with ${source}`} onClick={() => change(withoutLink(row, link.source))}>
-                  ×
-                </button>
+                <RemoveRow label={`${name} no longer comes on with ${source}`} remove={() => change(withoutLink(row, link.source))} />
               </span>
             )
           })}

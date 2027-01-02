@@ -399,6 +399,11 @@ impl Company {
     }
 
     #[must_use]
+    pub fn as_its_room_leads(&self, room: u8, light: RoomLight) -> RoomLight {
+        light.held(|target| self.held_by(room, target)).that_its_room_leads()
+    }
+
+    #[must_use]
     pub fn marked(&self, lights: Vec<(u8, RoomLight)>) -> Vec<(u8, RoomLight)> {
         lights.into_iter().map(|(room, light)| (room, light.held(|target| self.held_by(room, target)))).collect()
     }

@@ -4,6 +4,10 @@ import { useMemo, useRef, useState } from 'preact/hooks'
 import { api } from '../api/client'
 import type { ButtonMode, InputButton, InputDeviceDetail, KeyIndicator, KeyRow, KeyTarget } from '../api/types'
 import type { WsEvent } from '../api/ws'
+import { Chips } from '../components/chips'
+import { Loaded } from '../components/loaded'
+import { Notice } from '../components/notice'
+import { Badge, Card } from '../components/ui'
 import { ADAPTER } from '../format'
 import { useLive } from '../hooks'
 import type { InputFeedPayload } from '../rule-feed'
@@ -122,7 +126,7 @@ function WithController({ label, named, row, lights }: { label: string; named: b
         {plain?.map((target) => <LampName key={JSON.stringify(target)} target={target} lights={lights} />)}
         {action && plain === null && targetsText(action, lights.names).map((name) => <span key={name}>{name}</span>)}
         {hasWork(row) && rules.map((rule) => <span key={rule}>«{rule}»</span>)}
-        {rules.length > 0 && <span class="badge">rule as text</span>}
+        {rules.length > 0 && <Badge>rule as text</Badge>}
         <Plight row={row} alone={false} />
       </span>
     </>
@@ -173,7 +177,7 @@ function KeyLine({
   pick: () => void
 }) {
   const empty = row === undefined || (!hasWork(row) && row.rules.length === 0 && !onlyAlone(row))
-  const look = [on && 'on', empty && 'none', unsaved && 'draft', cell.knob && 'one'].filter(Boolean).map((one) => ` ${one}`)
+  const look = [on && 'on', empty && 'none', unsaved && 'dirty', cell.knob && 'one'].filter(Boolean).map((one) => ` ${one}`)
   return (
     <button class={`krow${look.join('')}`} aria-current={on ? 'true' : undefined} onClick={pick}>
       {!cell.knob && <Shape shape={shape} />}
@@ -258,18 +262,6 @@ function KeyGrid({
   )
 }
 
-function ViewPick({ alone, show }: { alone: boolean; show: (alone: boolean) => void }) {
-  return (
-    <span class="picks" role="group" aria-label="Show">
-      {VIEWS.map(([view, text]) => (
-        <button key={text} class={`selchip${view === alone ? ' on' : ''}`} aria-pressed={view === alone} onClick={() => show(view)}>
-          {text}
-        </button>
-      ))}
-    </span>
-  )
-}
-
 function Hint({
   short,
   own,
@@ -294,12 +286,12 @@ function Hint({
         nothing.
       </p>
     )
-  if (!read) return <p class="hint w">The settings of this button have not been read yet: its keys can be set after that.</p>
+  if (!read) return <Notice tone="warning">The settings of this button have not been read yet: its keys can be set after that.</Notice>
   if (works === 'events_only')
     return (
-      <p class="hint w">
+      <Notice tone="warning">
         {MAY_NOT_ACT} It can be allowed to on <a href={`#/input-devices/${short}/settings`}>Settings</a>.
-      </p>
+      </Notice>
     )
   if (alone)
     return (
@@ -309,24 +301,27 @@ function Hint({
       </p>
     )
   const { text, warns } = aloneSummary(rows)
+  if (!warns) return <p class="hint">{text}</p>
   return (
-    <p class={`hint${warns ? ' w' : ''}`}>
-      {text}
-      {warns && (
-        <button class="btn sm ghost" onClick={show}>
+    <Notice
+      tone="warning"
+      action={
+        <button class="btn sm" onClick={show}>
           Show
         </button>
-      )}
-    </p>
+      }
+    >
+      {text}
+    </Notice>
   )
 }
 
 function NotRead({ readAt, ...asked }: { readAt: number | null; button: InputButton | undefined; reading: Reading; read: () => void }) {
   if (wasNotRead(asked.reading, readAt) === null) return null
   return (
-    <p class="hint w" role="status">
-      {readingLine(asked.reading, readAt)} <ReadAgain title="Read the settings from the button again" {...asked} />
-    </p>
+    <Notice tone="warning" action={<ReadAgain title="Read the settings from the button again" {...asked} />}>
+      <span role="status">{readingLine(asked.reading, readAt)}</span>
+    </Notice>
   )
 }
 
@@ -363,7 +358,7 @@ export function KeysTab({
     onEvent: (event) => !KEY_EVENTS.has(event.type),
   })
   const asked = useButtonReading(short, own ? button : undefined, () => api.refreshButtonSettings(ADAPTER, short), settings.reload)
-  if (!data) return <div class="empty">{error === null ? 'Loading…' : `Could not load the keys: ${error}`}</div>
+  if (!data) return <Loaded what="the keys" data={data} error={error} />
   const read = !own || settings.data?.settings != null
   const works = settings.data?.mode ?? null
   const itself = works === 'autonomous'
@@ -475,12 +470,10 @@ function KeysWork({
   return (
     <div class="cols">
       <div>
-        <div class="card">
-          <header>
-            <h3>{own ? 'Keys' : 'Buttons'}</h3>
-            <span class="spacer" />
-            {own && !itself && <ViewPick alone={alone} show={setAlone} />}
-          </header>
+        <Card
+          title={own ? 'Keys' : 'Buttons'}
+          action={own && !itself && <Chips label="Show" choices={VIEWS} on={alone} pick={setAlone} />}
+        >
           <KeyGrid
             cells={cells}
             indicators={indicators}
@@ -493,7 +486,7 @@ function KeysWork({
             lights={lights}
             pick={(key) => leave(() => setPicked(key))}
           />
-        </div>
+        </Card>
         {itself ? (
           <ItselfHint short={short} />
         ) : (

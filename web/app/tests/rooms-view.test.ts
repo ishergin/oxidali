@@ -5,11 +5,11 @@ import type { Room, RoomRowRead } from '../src/api/types.js'
 import {
   NO_EDITS,
   bodyOf,
-  lightShare,
   moved,
   nameProblem,
   nothingAtNight,
   pauseOf,
+  typedPause,
   pauseText,
   refusal,
   refusedBy,
@@ -18,6 +18,8 @@ import {
   saveEach,
   stillToSave,
   standsIn,
+  isTableEdited,
+  roomDoors,
   rowKey,
   withChange,
   withEdit,
@@ -41,10 +43,6 @@ const names = {
   rooms: new Map<number, string>(),
   masters: new Map<number, string>(),
 }
-
-test('a level is told as the share of the light a person sees', () => {
-  assert.deepEqual([254, 230, 200, 170, 150, 96, 86, 80, 1].map(lightShare), ['100 %', '52 %', '23 %', '10 %', '5.8 %', '1.3 %', '1 %', '0.9 %', '0.1 %'])
-})
 
 test('a pause is typed in seconds, with a point or a comma, and an empty one is the common one', () => {
   assert.deepEqual(['0,5', '0.5', ' 2 ', '0', '60', ''].map(pauseOf), [500, 500, 2000, 0, 60_000, null])
@@ -150,6 +148,20 @@ const edited = (...ids: number[]) =>
     return withEdit(edits, held, withChange(held, lamp(id), { usual: 100 }))
   }, NO_EDITS)
 
+test('a room can be discarded and saved only once it is changed, and not saved under a wrong name', () => {
+  assert.deepEqual(roomDoors(NO_EDITS, 1, false, null), { unsaved: false, closed: true })
+  assert.deepEqual(roomDoors(edited(2), 1, false, null), { unsaved: false, closed: true })
+  assert.deepEqual(roomDoors(edited(1), 1, false, null), { unsaved: true, closed: false })
+  assert.deepEqual(roomDoors(edited(1), 1, false, 'taken'), { unsaved: true, closed: true })
+  assert.deepEqual(roomDoors(edited(1), 1, true, null), { unsaved: true, closed: true })
+})
+
+test('the table is changed by a room and by the hours of the night', () => {
+  assert.equal(isTableEdited(NO_EDITS, null), false)
+  assert.equal(isTableEdited(edited(1), null), true)
+  assert.equal(isTableEdited(NO_EDITS, {}), true)
+})
+
 test('each room is saved by itself, and one refused does not hold the rest', async () => {
   const sent: [number, number | undefined][] = []
   const send = async (id: number, body: { revision?: number }) => {
@@ -192,4 +204,11 @@ test('the order in which the rooms taken along were picked is no change', () => 
   const by = (takes_along: number[]) => ({ ...room(1, 'Hall', [row(lamp(1))]), night: { begins: 'by_itself' as const, key: null, hours: null, dark_minutes: null, takes_along } })
   assert.equal(withEdit(new Map(), by([2, 3]), by([3, 2])).size, 0)
   assert.equal(withEdit(new Map(), by([2, 3]), by([3])).size, 1)
+})
+
+test('a pause out of its range is refused with the range', () => {
+  assert.deepEqual(typedPause('0,5'), { value: 500 })
+  assert.deepEqual(typedPause(''), { value: null })
+  assert.deepEqual(typedPause('61'), { refusal: '61 is not taken: 0 to 60 s' })
+  assert.deepEqual(typedPause('soon'), { refusal: 'soon is not taken: 0 to 60 s' })
 })

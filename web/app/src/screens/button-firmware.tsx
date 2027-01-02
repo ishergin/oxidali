@@ -3,6 +3,8 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 
 import { api, ApiError, awaitOperation } from '../api/client'
 import type { ButtonFirmware, ButtonPackage, ButtonUpdate, ChosenButton } from '../api/types'
+import { Loaded } from '../components/loaded'
+import { Progress } from '../components/progress'
 import { Badge, Chip } from '../components/ui'
 import { ADAPTER, bytes, pad2 } from '../format'
 import { useLive } from '../hooks'
@@ -16,12 +18,14 @@ import {
   firstChoice,
   isRunning,
   type KnownButton,
+  notKeptText,
   outcomeHint,
   outcomeTitle,
   refusalText,
   retryable,
   sendingText,
   shownUpdate,
+  wholeState,
 } from './button-firmware-view'
 import { contentOf, crc32, partsOf } from './button-package'
 
@@ -35,7 +39,7 @@ async function sendPackage(file: File) {
   const content = await contentOf(file)
   for (const [number, part] of partsOf(content).entries()) await api.putButtonPackagePart(number, part)
   const kept = await awaitOperation(await api.storeButtonPackage(content.length, crc32(content)))
-  if (kept.status !== 'succeeded') throw new Error('The controller could not keep the file. Try again.')
+  if (kept.status !== 'succeeded') throw new Error(notKeptText(kept))
 }
 
 function FilePick({ label, busy, pick }: { label: string; busy: boolean; pick: (file: File) => void }) {
@@ -78,7 +82,7 @@ interface Listed {
 function Rows({ rows, picked, toggle, waits = false }: Listed) {
   const chip = ({ state }: FirmwareRow) => <Chip cls={state.cls}>{state.text}</Chip>
   return (
-    <div class="wrap">
+    <div class="table-wrap">
       <table>
         <thead>
           <tr>
@@ -190,9 +194,7 @@ function Running({ update, rows, busy, cancel }: { update: ButtonUpdate; rows: F
         {update.percent} %
         <button class="btn ghost" disabled={busy} onClick={cancel}>Cancel</button>
       </Head>
-      <div class="prog" role="progressbar" aria-label="Sent" aria-valuemin={0} aria-valuemax={100} aria-valuenow={update.percent}>
-        <i style={{ width: `${update.percent}%` }} />
-      </div>
+      <Progress label="Sent" percent={update.percent} />
       <Rows rows={rows} />
     </>
   )
@@ -234,8 +236,9 @@ function useKnownButtons(): { known: KnownButton[]; asked: boolean } {
 function useButtonFirmware() {
   const state = useLive(() => api.buttonFirmware(), ['operations'], {
     onEvent: (event) => {
-      if (event.type === 'ButtonFirmware') state.publish(event.payload as ButtonFirmware)
-      return true
+      const whole = wholeState(event)
+      if (whole) state.publish(whole)
+      return whole !== null
     },
   })
   const firmware = state.data ?? NO_FIRMWARE
@@ -283,7 +286,7 @@ export function ButtonFirmwareSection() {
       <h2 id="firmware-buttons">DB4B buttons</h2>
       <div class="card">
         {!loaded ? (
-          <div class="empty" role="status">{error ? `Could not read the button firmware: ${error}` : 'Loading…'}</div>
+          <Loaded what="the button firmware" data={null} error={error} />
         ) : update === null ? (
           <Choice held={firmware.package} rows={rows} readFor={asked ? (candidates.data?.file ?? null) : null} act={act} />
         ) : isRunning(update) ? (

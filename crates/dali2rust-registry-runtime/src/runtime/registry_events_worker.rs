@@ -4,11 +4,11 @@ use crate::runtime::registry::physical_devices::ReplacementOutcome;
 use crate::runtime::registry::publish::{
     publish_button_port_mode_changed, publish_group_matrix_changed, publish_input_device_changed, publish_key_actions_changed, publish_key_save_ending,
     publish_physical_device_changed,
-    publish_scene_matrix_changed, publish_unbound_lamps, publish_virtual_lamp_changed,
+    publish_scene_matrix_changed, publish_virtual_lamp_changed,
 };
 use crate::runtime::registry::buttons::Relisted;
 use crate::runtime::registry::key_actions::SAVE_DROPPED;
-use crate::runtime::registry::{ForeignGroupWrite, ForeignReach, ForeignSceneWrite, RegistryStore};
+use crate::runtime::registry::{Announcement, ForeignGroupWrite, ForeignReach, ForeignSceneWrite, RegistryStore};
 use crate::runtime::registry_worker::RegistryEventsCounters;
 use dali2rust_bus::{BusFrame, BusId, BusPublisher};
 use dali2rust_contracts::msg::{BusEventPayload, Dali103KeySavedEvent, ErrorCode, LevelSource, LevelTransition, OperationWorkerSignal};
@@ -181,11 +181,11 @@ dali2rust_contracts::dispatch_bus_events! {
             }
             dali2rust_contracts::msg::ObservedKind::SceneWriteObserved
             | dali2rust_contracts::msg::ObservedKind::SceneRemovalObserved => {
-                commit_foreign_scene_write(publisher, corr, store, body);
+                commit_foreign_scene_write(store, body);
             }
             dali2rust_contracts::msg::ObservedKind::GroupAddObserved
             | dali2rust_contracts::msg::ObservedKind::GroupRemovalObserved => {
-                commit_foreign_group_write(publisher, corr, store, body);
+                commit_foreign_group_write(store, body);
             }
             _ => {}
         }
@@ -429,10 +429,7 @@ dali2rust_contracts::dispatch_bus_events! {
     DaliDiscoveryScanReconciledEvent(body) => {
         let aid = body.registry_adapter_id;
         let eviction = store.reconcile_discovery_scan(aid, body.confirmed_mask);
-        for short_address in eviction.evicted {
-            publish_physical_device_changed(publisher, corr, aid, short_address);
-        }
-        publish_unbound_lamps(publisher, corr, aid, &eviction.unbound);
+        store.queue_eviction(aid, &eviction);
         counters
             .discovery_scan_reconciled_applied
             .fetch_add(1, Ordering::Relaxed);
@@ -605,12 +602,7 @@ fn commit_address_change(
     }
 }
 
-fn commit_foreign_scene_write(
-    publisher: &BusPublisher,
-    corr: u64,
-    store: &RegistryStore,
-    body: &dali2rust_contracts::msg::DaliObservedFrameEvent,
-) {
+fn commit_foreign_scene_write(store: &RegistryStore, body: &dali2rust_contracts::msg::DaliObservedFrameEvent) {
     let Some(scene_id) = body.scene_id else {
         return;
     };
@@ -623,20 +615,10 @@ fn commit_foreign_scene_write(
         removal: body.observed_kind == dali2rust_contracts::msg::ObservedKind::SceneRemovalObserved,
     };
     let changed = store.apply_foreign_scene_write(aid, write);
-    for short in &changed {
-        publish_physical_device_changed(publisher, corr, aid, *short);
-    }
-    if !changed.is_empty() {
-        publish_scene_matrix_changed(publisher, corr, aid, scene_id);
-    }
+    store.queue_rows_of_a_matrix(aid, &changed, Announcement::SceneMatrix { adapter_id: aid, scene_id });
 }
 
-fn commit_foreign_group_write(
-    publisher: &BusPublisher,
-    corr: u64,
-    store: &RegistryStore,
-    body: &dali2rust_contracts::msg::DaliObservedFrameEvent,
-) {
+fn commit_foreign_group_write(store: &RegistryStore, body: &dali2rust_contracts::msg::DaliObservedFrameEvent) {
     let Some(group_id) = body.written_group else {
         return;
     };
@@ -647,12 +629,7 @@ fn commit_foreign_group_write(
         removal: body.observed_kind == dali2rust_contracts::msg::ObservedKind::GroupRemovalObserved,
     };
     let changed = store.apply_foreign_group_write(aid, write);
-    for short in &changed {
-        publish_physical_device_changed(publisher, corr, aid, *short);
-    }
-    if !changed.is_empty() {
-        publish_group_matrix_changed(publisher, corr, aid);
-    }
+    store.queue_rows_of_a_matrix(aid, &changed, Announcement::GroupMatrix(aid));
 }
 
 #[inline(never)]

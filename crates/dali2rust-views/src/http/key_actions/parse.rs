@@ -9,7 +9,7 @@ use dali2rust_domain::rooms::{is_a_room_id, WHOLE_HOUSE};
 use serde_json::{Map, Value};
 
 use super::super::button_settings::parse_standin;
-use super::super::json_node::{channels, Node};
+use super::super::json_node::{by_name, channels, named, Node};
 use super::{MINUTES_PER_HOUR, PLAIN_VERBS, ROOM_VERBS};
 
 const ACTION: &str = "action";
@@ -87,8 +87,7 @@ fn master(node: &Node<'_>, gesture: KeyGesture) -> Result<KeyRoom, String> {
 }
 
 pub(in crate::http) fn room_verb(value: &Value) -> Option<RoomVerb> {
-    let given = value.as_str()?;
-    ROOM_VERBS.iter().find(|(name, _)| *name == given).map(|(_, verb)| *verb)
+    named(&ROOM_VERBS, value)
 }
 
 fn without_controller(node: &Node<'_>, gesture: KeyGesture) -> Result<WithoutController, String> {
@@ -203,8 +202,8 @@ fn step(node: Node<'_>) -> Result<KeyStep, String> {
 }
 
 fn verb(command: &str, node: &Node<'_>) -> Result<(&'static str, KeyVerb), String> {
-    if let Some((_, verb)) = PLAIN_VERBS.iter().find(|(name, _)| *name == command) {
-        return Ok(("command", *verb));
+    if let Some(verb) = by_name(&PLAIN_VERBS, command) {
+        return Ok(("command", verb));
     }
     Ok(match command {
         "level" => ("level", KeyVerb::Level(node.number("level")?)),

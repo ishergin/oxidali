@@ -88,5 +88,5 @@ test('a button never read, a button that cannot count and a counting one are tol
   assert.equal(noCounters(read({})), null)
   assert.match(noCounters(read({ supported: null, counters: null })) ?? '', /not been read yet/)
   assert.match(noCounters(read({ supported: false, counters: null })) ?? '', /does not count/)
-  assert.equal(noCounters(null), 'Loading…')
+  assert.equal(noCounters(null), 'Loading the counters…')
 })

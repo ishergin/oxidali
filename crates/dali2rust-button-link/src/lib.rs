@@ -5,7 +5,6 @@ pub mod bench;
 pub mod boot;
 pub mod capture;
 pub mod clock;
-pub mod crc;
 pub mod fast_tx;
 pub mod image;
 pub mod io;

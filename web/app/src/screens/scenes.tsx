@@ -1,48 +1,45 @@
 import { signal } from '@preact/signals'
 import { useState } from 'preact/hooks'
 import { api } from '../api/client'
-import type { SceneMatrixRow, SceneRowState, Waf } from '../api/types'
-import { Chip, EditableName, EditableText, RgbInputs } from '../components/ui'
+import type { Group, SceneRowState, Waf } from '../api/types'
+import { RGBWAF_CHANNELS } from '../components/colour-draft'
+import { Loaded } from '../components/loaded'
+import { NumberText } from '../components/number-text'
+import { RgbInputs } from '../components/rgb-inputs'
+import { ApplyBar } from '../components/save-bar'
+import { Select } from '../components/select'
+import { SwitchLine } from '../components/switch'
+import { Chip, EditableName } from '../components/ui'
 import { ADAPTER, kelvinCss, LEVEL_MAX, pad2 } from '../format'
 import { useLive } from '../hooks'
 import { type ApplyOutcome, errorMessage, mutate, notify, saveThenApply } from '../toast'
-import { applyBar, boundLamps } from './apply-bar'
+import { KELVINS, LEVELS, SHARES, typedDecimal, typedNumber } from '../typed'
+import { applyBar, barCount, boundLamps, differ } from './apply-bar'
+import { entryDraft } from './draft-flow'
+import {
+  DEFAULT_SCENE_CCT_K,
+  DEFAULT_SCENE_LEVEL,
+  mergedDesired,
+  type RowEdit,
+  type RowEdits,
+  rowRequest,
+  rowsToSave,
+  withColourMode,
+  withRowEdit,
+} from './scenes-view'
+import { useDraft } from './use-draft'
 
-const DEFAULT_SCENE_LEVEL = 254
-const DEFAULT_SCENE_CCT_K = 3000
 const SCENES_POLL_MS = 10_000
 
-const RGBWAF_CHANNELS = ['r', 'g', 'b', 'w', 'a', 'f'] as const
 const ZERO_RGB = { r: 0, g: 0, b: 0, w: 0, a: 0, f: 0 }
 
 function wafToChannels(waf: Waf | null | undefined) {
   return waf ? { w: waf.w, a: waf.a, f: waf.f } : {}
 }
 
-type RowEdit = Partial<SceneRowState>
+const groupChoice = ({ group_id, name }: Group) => [group_id, `G${group_id}${name ? ` · ${name}` : ''}`] as const
 
-function mergedDesired(row: SceneMatrixRow, edit: RowEdit | undefined): SceneRowState {
-  return { ...row.desired, ...edit }
-}
-
-const EDITABLE_ROW_FIELDS = [
-  'included',
-  'power',
-  'level',
-  'color_mode',
-  'color_temperature_kelvin',
-  'xy',
-  'rgb',
-  'waf',
-] as const
-
-function rowMatchesServer(row: SceneMatrixRow, edit: RowEdit): boolean {
-  const merged = mergedDesired(row, edit)
-  return EDITABLE_ROW_FIELDS.every(
-    (f) => JSON.stringify(merged[f] ?? null) === JSON.stringify(row.desired[f] ?? null),
-  )
-}
-
+const ROWS = entryDraft<number, RowEdit>()
 
 const retryScenes = signal<ReadonlySet<number>>(new Set())
 
@@ -55,12 +52,12 @@ function noteApply(sceneId: number, outcome: ApplyOutcome) {
 }
 
 export function Scenes({ sceneId }: { sceneId: number }) {
-  const { data: scenes, reload: reloadScenes } = useLive(
+  const { data: scenes, error: scenesError, reload: reloadScenes } = useLive(
     async () => (await api.scenes(ADAPTER)).scenes,
     ['scenes'],
     { intervalMs: SCENES_POLL_MS },
   )
-  const { data: matrixData, reload: reloadMatrix } = useLive(
+  const { data: matrixData, error: matrixError, reload: reloadMatrix } = useLive(
     async () => {
       const [sceneMatrix, lamps] = await Promise.all([
         api.sceneMatrix(ADAPTER, sceneId),
@@ -72,8 +69,13 @@ export function Scenes({ sceneId }: { sceneId: number }) {
     { intervalMs: SCENES_POLL_MS, deps: [sceneId] },
   )
   const matrix = matrixData?.sceneMatrix
-  const [edits, setEdits] = useState<Map<number, RowEdit>>(new Map())
-  const [busy, setBusy] = useState(false)
+  const { edits, busy, change, discard, save, leaveBar } = useDraft({
+    kind: ROWS,
+    what: `A change to scene ${sceneId}`,
+    latest: [matrix],
+    pending: (now) => (matrix ? rowsToSave(now, matrix.rows) : now),
+    reload: () => Promise.all([reloadMatrix(), reloadScenes()]),
+  })
   const [recallGroup, setRecallGroup] = useState<number | null>(null)
   const { data: groups } = useLive(
     async () => (await api.groups(ADAPTER)).groups,
@@ -83,18 +85,7 @@ export function Scenes({ sceneId }: { sceneId: number }) {
 
   const scene = scenes?.find((s) => s.scene_id === sceneId)
 
-  const edit = (vl: number, patch: RowEdit) => {
-    setEdits((prev) => {
-      const next = new Map(prev)
-      const merged = { ...next.get(vl), ...patch }
-      const row = matrix?.rows.find((r) => r.virtual_lamp_id === vl)
-      if (row && rowMatchesServer(row, merged)) next.delete(vl)
-      else next.set(vl, merged)
-      return next
-    })
-  }
-
-  const discard = () => setEdits(new Map())
+  const edit = (vl: number, patch: RowEdit) => change((now) => withRowEdit(now, vl, patch))
 
   const saveName = async (name: string) => {
     if (name === (scene?.name ?? '')) return
@@ -123,57 +114,19 @@ export function Scenes({ sceneId }: { sceneId: number }) {
     }
   }
 
-  const applyToBus = async () => {
-    if (!matrix) return
-    const rows = [...edits.entries()].map(([vl, e]) => {
-      const row = matrix.rows.find((r) => r.virtual_lamp_id === vl)
-      const d = row ? mergedDesired(row, e) : (e as SceneRowState)
-      const desired: Partial<SceneRowState> = d.included
-        ? {
-            included: true,
-            power: 'on',
-            level: d.level ?? DEFAULT_SCENE_LEVEL,
-            ...(d.color_mode === 'cct' && d.color_temperature_kelvin != null
-              ? {
-                  color_mode: 'cct',
-                  color_temperature_kelvin: d.color_temperature_kelvin,
-                }
-              : {}),
-            ...(d.color_mode === 'rgb' && d.rgb != null
-              ? { color_mode: 'rgb', rgb: d.rgb }
-              : {}),
-            ...(d.color_mode === 'rgbwaf' && d.rgb != null && d.waf != null
-              ? {
-                  color_mode: 'rgbwaf',
-                  rgbwaf: {
-                    r: d.rgb.r,
-                    g: d.rgb.g,
-                    b: d.rgb.b,
-                    w: d.waf.w,
-                    a: d.waf.a,
-                    f: d.waf.f,
-                  },
-                }
-              : {}),
-            ...(d.color_mode === 'xy' && d.xy != null
-              ? { color_mode: 'xy', xy: d.xy }
-              : {}),
-          }
-        : { included: false }
-      return { virtual_lamp_id: vl, desired }
+  const write = async (sent: RowEdits) => {
+    const rows = [...sent].map(([vl, e]) => {
+      const row = matrix?.rows.find((r) => r.virtual_lamp_id === vl)
+      return { virtual_lamp_id: vl, desired: rowRequest(row ? mergedDesired(row, e) : (e as SceneRowState)) }
     })
     const outcome = await saveThenApply({
       subject: `Scene ${sceneId}`,
-      setBusy,
-      save: edits.size > 0 ? () => api.patchSceneMatrix(ADAPTER, sceneId, rows) : null,
+      save: rows.length > 0 ? () => api.patchSceneMatrix(ADAPTER, sceneId, rows) : null,
       apply: () => api.sceneApply(ADAPTER, sceneId),
       nothingToApply: 'nothing to write',
-      onApplied: async () => {
-        await Promise.all([reloadMatrix(), reloadScenes()])
-        setEdits(new Map())
-      },
     })
     noteApply(sceneId, outcome)
+    return outcome !== 'unsaved'
   }
 
   const localChanges = edits.size
@@ -187,7 +140,6 @@ export function Scenes({ sceneId }: { sceneId: number }) {
 
   return (
     <>
-      <div class="crumbs">Adapter {ADAPTER} / Scenes</div>
       <div class="head">
         <h1>Scenes</h1>
         <span class="sub">Adapter {ADAPTER} · 16 scenes</span>
@@ -199,33 +151,15 @@ export function Scenes({ sceneId }: { sceneId: number }) {
             placeholder={`— scene ${sceneId} unnamed`}
             onCommit={(v) => void saveName(v)}
           />
-          <label class="hatoggle">
-            <input
-              type="checkbox"
-              checked={scene?.ha_select_enabled !== false}
-              onChange={() => void toggleHa(scene?.ha_select_enabled === false)}
-            />
-            Home Assistant
-          </label>
+          <SwitchLine
+            text="Home Assistant"
+            on={scene?.ha_select_enabled !== false}
+            onToggle={() => void toggleHa(scene?.ha_select_enabled === false)}
+          />
           <span class="pencil">✎</span>
         </span>
         <span class="spacer" />
-        <select
-          class="sel"
-          value={recallGroup === null ? '' : String(recallGroup)}
-          onChange={(e) => {
-            const v = (e.target as HTMLSelectElement).value
-            setRecallGroup(v === '' ? null : Number(v))
-          }}
-        >
-          <option value="">Whole bus</option>
-          {(groups ?? []).map((g) => (
-            <option key={g.group_id} value={String(g.group_id)}>
-              G{g.group_id}
-              {g.name ? ` · ${g.name}` : ''}
-            </option>
-          ))}
-        </select>
+        <Select label="Where to recall" value={recallGroup} choices={[[null, 'Whole bus'], ...(groups ?? []).map(groupChoice)]} pick={setRecallGroup} />
         <button class="btn recall" onClick={recall}>
           ▶ Recall scene {sceneId}
         </button>
@@ -247,262 +181,193 @@ export function Scenes({ sceneId }: { sceneId: number }) {
         ))}
       </div>
 
-      <div class="table-wrap">
-        <table class="scenetbl">
-          <colgroup>
-            <col />
-            <col style="width:76px" />
-            <col style="width:128px" />
-            <col style="width:330px" />
-            <col style="width:64px" />
-            <col style="width:116px" />
-          </colgroup>
-          <thead>
-            <tr>
-              <th>Virtual lamp</th>
-              <th class="c">Included</th>
-              <th>Level</th>
-              <th>Color</th>
-              <th class="c">Power</th>
-              <th title="What the gear last confirmed for this scene slot">Applied</th>
-            </tr>
-          </thead>
-          <tbody>
-            {(matrix?.rows ?? []).map((row) => {
-              const vl = row.virtual_lamp_id
-              const e = edits.get(vl)
-              const d = mergedDesired(row, e)
-              const rowDirty = row.dirty || e !== undefined
-              const levelDirty = e?.level !== undefined || (row.dirty && d.level !== row.applied.level)
-              const inc = d.included
-              const incCls =
-                inc && row.applied.included
-                  ? 'on'
-                  : inc
-                    ? 'add'
-                    : row.applied.included
-                      ? 'rm'
-                      : ''
-              const lvl = d.level ?? DEFAULT_SCENE_LEVEL
-              return (
-                <tr key={vl} class={rowDirty ? 'rowdirty' : undefined}>
-                  <td class="lamp">
-                    <span class="vl">VL {pad2(vl)}</span>
-                    {row.name || <span class="name-faint">— unnamed</span>}
-                  </td>
-                  <td class="c">
-                    <span
-                      class={`inc ${incCls}`}
-                      onClick={() =>
-                        edit(vl, {
-                          included: !inc,
-                          ...(inc ? {} : { level: d.level ?? DEFAULT_SCENE_LEVEL }),
-                        })
-                      }
-                    >
-                      {inc ? '✓' : ''}
-                    </span>
-                  </td>
-                  <td>
-                    {inc ? (
-                      <span class="lvl">
-                        <EditableText
-                          cls={`num${levelDirty ? ' dirty' : ''}`}
-                          inputMode="numeric"
-                          value={String(lvl)}
-                          onCommit={(raw) => {
-                            const n = Number(raw.trim())
-                            if (raw.trim() !== '' && Number.isFinite(n))
-                              edit(vl, { level: Math.max(0, Math.min(LEVEL_MAX, n)) })
-                          }}
-                        />
-                        <span class="unit">/{LEVEL_MAX}</span>
+      <Loaded what={`scene ${sceneId}`} data={matrixData} error={matrixError ?? scenesError}>
+        <div class="table-wrap">
+          <table class="scenetbl">
+            <colgroup>
+              <col />
+              <col style="width:76px" />
+              <col style="width:128px" />
+              <col style="width:330px" />
+              <col style="width:64px" />
+              <col style="width:116px" />
+            </colgroup>
+            <thead>
+              <tr>
+                <th>Virtual lamp</th>
+                <th class="c">Included</th>
+                <th>Level</th>
+                <th>Color</th>
+                <th class="c">Power</th>
+                <th title="What the gear last confirmed for this scene slot">Applied</th>
+              </tr>
+            </thead>
+            <tbody>
+              {(matrix?.rows ?? []).map((row) => {
+                const vl = row.virtual_lamp_id
+                const e = edits.get(vl)
+                const d = mergedDesired(row, e)
+                const rowDirty = row.dirty || e !== undefined
+                const levelDirty = e?.level !== undefined || (row.dirty && d.level !== row.applied.level)
+                const inc = d.included
+                const incCls =
+                  inc && row.applied.included
+                    ? 'on'
+                    : inc
+                      ? 'add'
+                      : row.applied.included
+                        ? 'rm'
+                        : ''
+                const lvl = d.level ?? DEFAULT_SCENE_LEVEL
+                return (
+                  <tr key={vl} class={rowDirty ? 'rowdirty' : undefined}>
+                    <td class="lamp">
+                      <span class="vl">VL {pad2(vl)}</span>
+                      {row.name || <span class="name-faint">— unnamed</span>}
+                    </td>
+                    <td class="c">
+                      <span
+                        class={`inc ${incCls}`}
+                        onClick={() =>
+                          edit(vl, {
+                            included: !inc,
+                            ...(inc ? {} : { level: d.level ?? DEFAULT_SCENE_LEVEL }),
+                          })
+                        }
+                      >
+                        {inc ? '✓' : ''}
                       </span>
-                    ) : (
-                      <span class="na">—</span>
-                    )}
-                  </td>
-                  <td>
-                    {(() => {
-                      const modes = (['cct', 'rgb', 'rgbwaf', 'xy'] as const).filter(
-                        (m) => row.capabilities[m],
-                      )
-                      const active =
-                        d.color_mode && (modes as readonly string[]).includes(d.color_mode)
-                          ? (d.color_mode as 'cct' | 'rgb' | 'rgbwaf' | 'xy')
-                          : null
-                      const six = { ...ZERO_RGB, ...d.rgb, ...wafToChannels(d.waf) }
-                      return (
-                        <span class="ccell">
-                          <select
-                            class="sel sm modesel"
-                            disabled={!inc || modes.length === 0}
-                            value={active ?? ''}
-                            onChange={(ev) => {
-                              const v = ev.currentTarget.value
-                              if (v === '') edit(vl, { color_mode: null })
-                              else if (v === 'cct')
-                                edit(vl, {
-                                  color_mode: 'cct',
-                                  color_temperature_kelvin:
-                                    d.color_temperature_kelvin ?? DEFAULT_SCENE_CCT_K,
-                                })
-                              else if (v === 'rgb')
-                                edit(vl, { color_mode: 'rgb', rgb: d.rgb ?? { r: 0, g: 0, b: 0 } })
-                              else if (v === 'rgbwaf')
-                                edit(vl, {
-                                  color_mode: 'rgbwaf',
-                                  rgb: d.rgb ?? { r: 0, g: 0, b: 0 },
-                                  waf: d.waf ?? { w: 0, a: 0, f: 0 },
-                                })
-                              else edit(vl, { color_mode: 'xy', xy: d.xy ?? { x: 0, y: 0 } })
-                            }}
-                          >
-                            <option value="">—</option>
-                            {modes.map((m) => (
-                              <option key={m} value={m}>
-                                {m}
-                              </option>
-                            ))}
-                          </select>
-                          <span class={`cctl${active === 'rgbwaf' ? ' six' : ''}`}>
-                            {inc && active === 'cct' && (
-                              <>
-                                <span
-                                  class="swatch"
-                                  style={`background:${kelvinCss(d.color_temperature_kelvin ?? DEFAULT_SCENE_CCT_K)}`}
-                                />
-                                <EditableText
-                                  cls={`num${e?.color_temperature_kelvin !== undefined ? ' dirty' : ''}`}
-                                  inputMode="numeric"
-                                  value={String(d.color_temperature_kelvin ?? DEFAULT_SCENE_CCT_K)}
-                                  onCommit={(raw) => {
-                                    const n = Number(raw.trim())
-                                    if (raw.trim() === '' || !Number.isFinite(n)) return
-                                    edit(vl, {
-                                      color_mode: 'cct',
-                                      color_temperature_kelvin: Math.max(1000, Math.min(20000, Math.round(n))),
-                                    })
-                                  }}
-                                />
-                                <span class="unit">K</span>
-                              </>
-                            )}
-                            {inc && active === 'rgb' && (
-                              <RgbInputs
-                                compact
-                                dirty={e?.rgb !== undefined}
-                                values={d.rgb ?? { r: 0, g: 0, b: 0 }}
-                                onInput={(c, raw) => {
-                                  const n = Number(raw)
-                                  if (Number.isFinite(n))
-                                    edit(vl, {
-                                      color_mode: 'rgb',
-                                      rgb: {
-                                        ...(d.rgb ?? { r: 0, g: 0, b: 0 }),
-                                        [c]: Math.max(0, Math.min(255, n)),
-                                      },
-                                    })
-                                }}
-                              />
-                            )}
-                            {inc && active === 'rgbwaf' && (
-                              <RgbInputs
-                                compact
-                                dirty={e?.rgb !== undefined || e?.waf !== undefined}
-                                channels={RGBWAF_CHANNELS}
-                                values={six}
-                                onInput={(c, raw) => {
-                                  const n = Number(raw)
-                                  if (!Number.isFinite(n)) return
-                                  const v = Math.max(0, Math.min(255, n))
-                                  const next = { ...six, [c]: v }
-                                  edit(vl, {
-                                    color_mode: 'rgbwaf',
-                                    rgb: { r: next.r, g: next.g, b: next.b },
-                                    waf: { w: next.w, a: next.a, f: next.f },
-                                  })
-                                }}
-                              />
-                            )}
-                            {inc &&
-                              active === 'xy' &&
-                              (['x', 'y'] as const).map((c) => (
-                                <EditableText
-                                  key={c}
-                                  cls={`rgb-in sm${e?.xy !== undefined ? ' dirty' : ''}`}
-                                  inputMode="decimal"
-                                  value={d.xy?.[c] == null ? '' : String(d.xy[c])}
-                                  placeholder={c}
-                                  onCommit={(raw) => {
-                                    const n = Number(raw.trim())
-                                    if (raw.trim() !== '' && Number.isFinite(n))
-                                      edit(vl, {
-                                        color_mode: 'xy',
-                                        xy: {
-                                          ...(d.xy ?? { x: 0, y: 0 }),
-                                          [c]: Math.max(0, Math.min(1, n)),
-                                        },
-                                      })
-                                  }}
-                                />
-                              ))}
-                          </span>
-                        </span>
-                      )
-                    })()}
-                  </td>
-                  <td class="c">
-                    {inc ? <span class="cval">{d.power ?? 'on'}</span> : <span class="na">—</span>}
-                  </td>
-                  <td>
-                    {row.applied.included ? (
-                      rowDirty && d.level !== row.applied.level ? (
-                        <span class="applied-v diff">
-                          {row.applied.level} → {inc ? lvl : 'out'}
+                    </td>
+                    <td>
+                      {inc ? (
+                        <span class="lvl">
+                          <NumberText
+                            label={`Level of VL ${pad2(vl)}`}
+                            dirty={levelDirty}
+                            value={lvl}
+                            read={(raw) => typedNumber(raw, LEVELS)}
+                            change={(level) => edit(vl, { level })}
+                          />
+                          <span class="unit">/{LEVEL_MAX}</span>
                         </span>
                       ) : (
-                        <span class="applied-v">{row.applied.level}</span>
-                      )
-                    ) : inc ? (
-                      <span class="applied-v diff">not in scene</span>
-                    ) : (
-                      <span class="applied-v">—</span>
-                    )}
-                  </td>
-                </tr>
-              )
-            })}
-          </tbody>
-        </table>
-      </div>
-
-      {bar && (
-        <div class="applybar">
-          {bar.kind === 'edits' ? (
-            <span class="txt">
-              <b>
-                {bar.count} pending edit{bar.count === 1 ? '' : 's'}
-              </b>{' '}
-              in scene {sceneId}
-            </span>
-          ) : (
-            <span class="txt">
-              <b>
-                {bar.count} row{bar.count === 1 ? '' : 's'}
-              </b>{' '}
-              of scene {sceneId} {bar.count === 1 ? 'differs' : 'differ'} from the gear
-            </span>
-          )}
-          {bar.kind === 'edits' && (
-            <button class="btn discard" onClick={discard} disabled={busy}>
-              Discard
-            </button>
-          )}
-          <button class="btn apply" onClick={applyToBus} disabled={busy}>
-            Apply to bus
-          </button>
+                        <span class="na">—</span>
+                      )}
+                    </td>
+                    <td>
+                      {(() => {
+                        const modes = (['cct', 'rgb', 'rgbwaf', 'xy'] as const).filter(
+                          (m) => row.capabilities[m],
+                        )
+                        const active =
+                          d.color_mode && (modes as readonly string[]).includes(d.color_mode)
+                            ? (d.color_mode as 'cct' | 'rgb' | 'rgbwaf' | 'xy')
+                            : null
+                        const six = { ...ZERO_RGB, ...d.rgb, ...wafToChannels(d.waf) }
+                        return (
+                          <span class="ccell">
+                            <span class="modesel">
+                              <Select
+                                small
+                                label={`Colour of VL ${pad2(vl)}`}
+                                disabled={!inc || modes.length === 0}
+                                value={active}
+                                choices={[[null, '—'], ...modes.map((m) => [m, m] as const)]}
+                                pick={(mode) => edit(vl, withColourMode(d, mode))}
+                              />
+                            </span>
+                            <span class={`cctl${active === 'rgbwaf' ? ' six' : ''}`}>
+                              {inc && active === 'cct' && (
+                                <>
+                                  <span
+                                    class="swatch"
+                                    style={`background:${kelvinCss(d.color_temperature_kelvin ?? DEFAULT_SCENE_CCT_K)}`}
+                                  />
+                                  <NumberText
+                                    label={`Colour temperature of VL ${pad2(vl)}, kelvin`}
+                                    dirty={e?.color_temperature_kelvin !== undefined}
+                                    value={d.color_temperature_kelvin ?? DEFAULT_SCENE_CCT_K}
+                                    read={(raw) => typedNumber(raw, KELVINS)}
+                                    change={(color_temperature_kelvin) => edit(vl, { color_mode: 'cct', color_temperature_kelvin })}
+                                  />
+                                  <span class="unit">K</span>
+                                </>
+                              )}
+                              {inc && active === 'rgb' && (
+                                <RgbInputs
+                                  label={`Colour of VL ${pad2(vl)}`}
+                                  dirty={e?.rgb !== undefined}
+                                  values={six}
+                                  change={(channel, value) =>
+                                    edit(vl, { color_mode: 'rgb', rgb: { r: six.r, g: six.g, b: six.b, [channel]: value } })
+                                  }
+                                />
+                              )}
+                              {inc && active === 'rgbwaf' && (
+                                <RgbInputs
+                                  label={`Colour of VL ${pad2(vl)}`}
+                                  dirty={e?.rgb !== undefined || e?.waf !== undefined}
+                                  channels={RGBWAF_CHANNELS}
+                                  values={six}
+                                  change={(channel, value) => {
+                                    const next = { ...six, [channel]: value }
+                                    edit(vl, {
+                                      color_mode: 'rgbwaf',
+                                      rgb: { r: next.r, g: next.g, b: next.b },
+                                      waf: { w: next.w, a: next.a, f: next.f },
+                                    })
+                                  }}
+                                />
+                              )}
+                              {inc &&
+                                active === 'xy' &&
+                                (['x', 'y'] as const).map((c) => (
+                                  <NumberText
+                                    key={c}
+                                    label={`Chromaticity ${c} of VL ${pad2(vl)}`}
+                                    dirty={e?.xy !== undefined}
+                                    value={d.xy?.[c] ?? 0}
+                                    read={(raw) => typedDecimal(raw, SHARES)}
+                                    inputMode="decimal"
+                                    change={(value) => edit(vl, { color_mode: 'xy', xy: { ...(d.xy ?? { x: 0, y: 0 }), [c]: value } })}
+                                  />
+                                ))}
+                            </span>
+                          </span>
+                        )
+                      })()}
+                    </td>
+                    <td class="c">
+                      {inc ? <span class="cval">{d.power ?? 'on'}</span> : <span class="na">—</span>}
+                    </td>
+                    <td>
+                      {row.applied.included ? (
+                        rowDirty && d.level !== row.applied.level ? (
+                          <span class="applied-v diff">
+                            {row.applied.level} → {inc ? lvl : 'out'}
+                          </span>
+                        ) : (
+                          <span class="applied-v">{row.applied.level}</span>
+                        )
+                      ) : inc ? (
+                        <span class="applied-v diff">not in scene</span>
+                      ) : (
+                        <span class="applied-v">—</span>
+                      )}
+                    </td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
         </div>
+      </Loaded>
+
+      {leaveBar}
+      {bar && !leaveBar && (
+        <ApplyBar busy={busy} unsaved discard={bar.kind === 'edits' ? discard : undefined} save={() => void save(write)}>
+          <b>{barCount(bar)}</b> {bar.kind === 'edits' ? `in scene ${sceneId}` : `of scene ${sceneId} ${differ(bar.count)} from the gear`}
+        </ApplyBar>
       )}
       {serverDirty > 0 && (
         <Chip cls="warn">

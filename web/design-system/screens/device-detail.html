@@ -147,7 +147,7 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 .level-num .max { font-size: 12px; color: var(--text-faint); }
 .btns { display: flex; gap: 6px; }
 .slider { -webkit-appearance: none; appearance: none; flex: 1; min-width: 160px; height: 6px; border-radius: 3px;
-  background: linear-gradient(90deg, #8a6a14, var(--accent)) 0 / var(--pct, 0%) 100% no-repeat, var(--raised);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 57%, black), var(--accent)) 0 / var(--pct, 0%) 100% no-repeat, var(--raised);
   outline: none; cursor: pointer; margin: 0; }
 .slider::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; border-radius: 50%;
   background: var(--accent-strong); border: 2px solid var(--bg); box-shadow: 0 0 0 1px var(--accent), 0 0 10px var(--accent-glow); }
@@ -192,10 +192,9 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 .grid2 .span2 { grid-column: span 2; }
 .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden;
   margin-bottom: 14px; }
-.grid2 > .card { margin-bottom: 0; }
-.card > header { display: flex; align-items: center; justify-content: space-between; gap: 10px;
+.card > header { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px;
   padding: 9px 14px; background: var(--raised); border-bottom: 1px solid var(--border); }
-.card > header h3 { margin: 0; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--text-muted); font-weight: 600; }
+.card > header :is(h2, h3) { margin: 0 auto 0 0; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--text-muted); font-weight: 600; }
 
 /* Commissioning (R15). Service tone, deliberately no accent: these actions
    re-address hardware, so the styling must not invite a casual click. */
@@ -205,34 +204,44 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 .comm-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .comm-row + .comm-row { margin-top: 6px; }
 .comm-arrow { color: var(--text-faint); }
-.comm-check { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; color: var(--text-muted); }
+.switch { position: relative; display: inline-block; box-sizing: content-box; width: 32px; height: 18px; padding: 0; border-radius: 999px;
+  background: var(--raised); border: 1px solid var(--border-strong); vertical-align: middle; cursor: pointer; flex-shrink: 0; }
+.switch .knob { position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%;
+  background: var(--text-faint); transition: left .15s; }
+.switch.on { background: var(--info-soft); border-color: color-mix(in srgb, var(--info) 50%, transparent); }
+.switch.on .knob { left: 16px; background: var(--info); }
+.switch:disabled { opacity: .5; cursor: default; }
+.switchline { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text-muted); cursor: pointer; }
 .comm-restore { gap: 10px; }
 .comm-hint { font-size: 11px; color: var(--text-faint); margin-top: 6px; }
 /* Destructive, and NOT coloured until it is armed: a card of permanently red
  * buttons trains the eye to ignore red. `.sure` is the armed state. */
 .btn.sure { color: var(--err); border-color: color-mix(in srgb, var(--err) 45%, transparent); background: var(--err-soft); }
 .btn.danger:hover { border-color: color-mix(in srgb, var(--err) 55%, transparent); color: var(--err); background: var(--err-soft); }
-.comm-warn { font-size: 11px; color: var(--text-muted); margin-top: 6px;
-  border-left: 2px solid var(--border-strong); padding-left: 6px; }
 
 /* Attribute row: label | value | provenance, with the value column a FIXED
    width so every input and every read-only number lands on the same right
    edge across rows. */
+.rowhint { display: block; font-size: 11px; font-weight: 400; color: var(--text-muted); }
 .attr { display: grid; grid-template-columns: 1fr 116px 104px; column-gap: 12px; row-gap: 3px;
   align-items: center; padding: 8px 14px; border-bottom: 1px solid var(--border); }
 .attr:last-child { border-bottom: none; }
 .attr .k { color: var(--text-muted); font-size: 13px; }
 .attr .v { font-family: var(--mono); font-size: 13px;
   display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
-.attr .v.plain { padding-right: 8px; }
 .attr .v .unit { color: var(--text-faint); font-size: 11px; width: 20px; text-align: left; flex: none; }
+.attr.controls { grid-template-columns: minmax(84px, 1fr) minmax(0, auto); }
+.attr.controls .v, .attr.below.bare .v { flex-wrap: wrap; min-width: 0; padding-right: 0; font-family: var(--font); }
+.attr.controls .v .unit, .attr.below.bare .v .unit { width: auto; }
+.attr .v .mono { font-size: inherit; }
+.attr .v > a:not([class]) { color: inherit; text-decoration: underline; }
+.attr .k .rowhint { max-width: 78ch; }
+.attr .v.plain { padding-right: 8px; }
 .attr.wide { grid-template-columns: 1fr minmax(0, auto) auto; }
 .attr.wide .v { flex-direction: column; align-items: flex-end; gap: 1px; min-width: 0; padding-right: 8px; }
 .name-faint { color: var(--text-faint); font-style: italic; font-weight: 400; }
 .attr .v.name-faint { font-family: var(--font); }
 .attr .src { justify-self: end; }
-.attr.controls { grid-template-columns: 1fr auto 0; }
-.attr.controls .v { justify-content: flex-end; padding-right: 0; }
 /* A decoded value's own raw byte, kept beside it rather than instead of it. */
 .attr .v .raw { font-family: var(--mono); font-size: 10px; color: var(--text-faint); margin-left: 6px; }
 .mono { font-family: var(--mono); font-size: 12px; }
@@ -249,11 +258,17 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 .state-label { display: flex; align-items: center; gap: 8px; margin: 36px 0 14px; }
 .state-label .ln { flex: 1; height: 1px; background: var(--border); }
 .state-label span { font-size: 10.5px; color: var(--text-faint); text-transform: uppercase; letter-spacing: .08em; }
+.hintbox { margin: 0 14px 14px; padding: 8px 10px; border-radius: var(--radius-sm);
+  background: var(--warn-soft); border: 1px solid color-mix(in srgb, var(--warn) 28%, transparent); font-size: 11px; color: var(--warn); }
+.hintbox a, .warnbar a, .errbar a, .fielderr a { color: inherit; text-decoration: underline; }
+.comm-act > .hintbox { margin: 6px 0 0; }
+:is(.grid2, .comm-grid) > .card { margin-bottom: 0; }
+.btn.ghost { border-color: var(--border); color: var(--text-muted); background: transparent; }
 </style>
 </head>
 <body>
 <div class="page">
-  <div class="crumbs"><a href="#">Adapter 0</a> / <a href="#">Physical devices</a> / SA 04</div>
+  <nav class="crumbs" aria-label="Path"><a href="#">Physical devices</a> / SA 04</nav>
 
   <div class="head">
     <span class="h1-wrap" title="Click to rename">
@@ -280,7 +295,10 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
        attribute sections and no bank coverage, so it stays small enough to
        keep its 5 s poll without holding the single httpd task. Min and Max
        send the gear's own min and max arc levels, from `common_102` — the one
-       section every tab's attribute fetch includes. -->
+       section every tab's attribute fetch includes. "−" and "+" move the level
+       by 16 and stop at those two; "−" is off on a dark lamp, which a step down
+       must never light. Both are off while the level is not known: the number is
+       then a dash and the slider has no thumb (components/level-control). -->
   <div class="strip">
     <div class="level-num">200<span class="max"> /254</span></div>
     <input type="range" class="slider" min="0" max="254" value="200" style="--pct:78.74%">
@@ -387,7 +405,7 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
             <span class="mono">SA 04</span>
             <span class="comm-arrow">&rarr;</span>
             <select class="sel sm"><option>free SA&hellip;</option><option>23</option><option>24</option></select>
-            <label class="comm-check"><input type="checkbox" checked> Verify</label>
+            <label class="switchline"><button class="switch on" role="switch" aria-checked="true" aria-label="Verify"><span class="knob"></span></button> Verify</label>
             <button class="btn sm" disabled>Move</button>
           </div>
           <div class="comm-hint">Only free short addresses are offered; a taken target is refused server-side.</div>
@@ -400,18 +418,18 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
             <button class="btn sm" disabled>Hand over</button>
           </div>
           <div class="comm-row comm-restore">
-            <label class="comm-check"><input type="checkbox" checked> metadata and overrides</label>
+            <label class="switchline"><button class="switch on" role="switch" aria-checked="true" aria-label="metadata and overrides"><span class="knob"></span></button> metadata and overrides</label>
           </div>
           <div class="comm-hint">Groups and scenes are not copied: the record shows what the new gear holds, and the next group and scene apply programs any difference from the lamp&rsquo;s rows.</div>
-          <div class="comm-warn">Remove or power down the old gear first &mdash; the handover refuses while it still answers.</div>
+          <div class="hintbox">Remove or power down the old gear first &mdash; the handover refuses while it still answers.</div>
         </div>
 
         <div class="comm-act">
           <div class="comm-title">Forget</div>
           <div class="comm-row">
-            <button class="btn sm danger">Forget device</button>
+            <button class="btn sm ghost danger">Forget device</button>
           </div>
-          <div class="comm-warn">The controller drops its record: name, notes, overrides,
+          <div class="comm-hint">The controller drops its record: name, notes, overrides,
             attributes and bank data. A bound virtual lamp survives but becomes unbound. This
             device still answers on the wire &mdash; the next scan re-creates it blank, and
             the name and the binding do not come back.</div>
@@ -451,7 +469,7 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
           <button class="btn sm sure">Sure?</button>
           <span class="comm-hint">Tap again to confirm</span>
         </div>
-        <div class="comm-warn">The controller drops its record: name, notes, overrides,
+        <div class="comm-hint">The controller drops its record: name, notes, overrides,
           attributes and bank data. A bound virtual lamp survives but becomes unbound. This
           device still answers on the wire &mdash; the next scan re-creates it blank, and
           the name and the binding do not come back.</div>

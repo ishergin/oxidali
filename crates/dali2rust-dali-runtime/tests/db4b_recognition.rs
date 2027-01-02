@@ -10,7 +10,7 @@ use dali2rust_dali_runtime::runtime::executor::helpers::{
 use dali2rust_domain::dali::controller::DaliApplicationController;
 use dali2rust_domain::dali::db4b::record::bank::LOCKED;
 use dali2rust_domain::dali::db4b::{
-    identity_bytes, port_mode_code, BankSpan, RecordState, SettingsHeader, HEADER, IDENTITY, SETTINGS_BANK,
+    identity_bytes, port_mode_code, BankSpan, KnownButton, RecordState, SettingsHeader, HEADER, IDENTITY, LAST_BANK, SETTINGS_BANK,
 };
 use dali2rust_domain::dali::dev103::{Device103Address, Device103Command, Special103Command};
 use dali2rust_platform::dali::{
@@ -28,6 +28,7 @@ const FOREIGN_OFFSET: u8 = 0x40;
 const PORT_MODE_AT: usize = 0x10;
 const UNCHECKED: u16 = 0xBEEF;
 const SERIAL: [u8; 8] = [0xDB, 0x4B, 3, 4, 5, 6, 7, 8];
+const KNOWN: KnownButton = KnownButton { serial: SERIAL, port_mode: Some(ButtonPortMode::EncoderAndTwoKeys) };
 const MARK_IN_IDENTITY: u16 = 8;
 const READS_BEFORE_THE_DISTURBANCE: usize = 10;
 const READS_UP_TO_THE_PORT_MODE: usize = 1 + (IDENTITY.length + HEADER.length) as usize;
@@ -130,15 +131,28 @@ fn undisturbed() -> Disturbance {
     Box::new(|_, _, _| None)
 }
 
+fn hold_the_button(mock: &MockDaliTransport) {
+    hold_button(mock, applied());
+}
+
 type Judged = (Result<(), SemanticDaliError>, Vec<(u8, ButtonVerdict)>, Vec<[u8; 3]>);
 
 fn judge(hold: impl FnOnce(&MockDaliTransport), shorts: &[u8], disturb: Disturbance) -> Judged {
+    judge_knowing(Some(KNOWN), hold, shorts, disturb)
+}
+
+fn judge_knowing(
+    known: Option<KnownButton>,
+    hold: impl FnOnce(&MockDaliTransport),
+    shorts: &[u8],
+    disturb: Disturbance,
+) -> Judged {
     let mock = MockDaliTransport::new();
     hold(&mock);
     let wire = Arc::new(Mutex::new(Wire { mock, reads: 0, disturb }));
     let mut controller = DaliController::new(Arc::clone(&wire), Box::new(StoppedClock::at(0)));
     let mut verdicts = Vec::new();
-    let outcome = recognise_buttons(&mut controller, shorts, &mut |short, verdict| verdicts.push((short, verdict)));
+    let outcome = recognise_buttons(&mut controller, shorts, &|_| known, &mut |short, verdict| verdicts.push((short, verdict)));
     let frames = wire.lock().expect("wire lock").mock.sent_frames24();
     (outcome, verdicts, frames)
 }
@@ -164,6 +178,38 @@ fn a_button_costs_70_exchanges() {
 }
 
 #[test]
+fn what_the_registry_does_not_hold_of_a_button_is_read_twice() {
+    let [last_bank, identity, header, port_mode] = [9, 34, 18, 9];
+    let another = KnownButton { serial: [0xDB, 0x4B, 9, 9, 9, 9, 9, 9], ..KNOWN };
+    let moved = KnownButton { port_mode: Some(ButtonPortMode::FourKeys), ..KNOWN };
+    for (known, identities) in [(None, 2), (Some(another), 2), (Some(moved), 1)] {
+        let (_, verdicts, frames) = judge_knowing(known, hold_the_button, &[BUTTON], undisturbed());
+        assert_eq!(verdicts, vec![(BUTTON, ButtonVerdict::Button(button()))]);
+        assert_eq!(frames.len(), last_bank + identities * identity + header + 2 * port_mode, "{known:?}");
+    }
+}
+
+#[test]
+fn a_port_mode_no_two_readings_agree_on_settles_nothing() {
+    let mut codes = [0, 2, 0].into_iter();
+    let restless: Disturbance = Box::new(move |_, frame, reads| {
+        let due = is_read(frame) && reads > READS_UP_TO_THE_PORT_MODE;
+        due.then(|| codes.next().map_or(TransferOutcome::NoAnswer, TransferOutcome::Answer))
+    });
+    let verdict = verdict_on_the_button(applied(), restless);
+    assert!(matches!(verdict, ButtonVerdict::Unsettled(_)), "{verdict:?}");
+}
+
+#[test]
+fn a_known_button_is_given_up_over_its_last_bank_only_when_it_reads_so_twice() {
+    let wrong = location_answers_once(LAST_BANK, 0, TransferOutcome::Answer(1));
+    assert_eq!(verdict_on_the_button(applied(), wrong), ButtonVerdict::Button(button()));
+    let hold = |mock: &MockDaliTransport| mock.hold_memory_bank24(BUTTON, IDENTITY_BANK, identity_bank(1));
+    let (_, verdicts, frames) = judge(hold, &[BUTTON], undisturbed());
+    assert_eq!((verdicts, frames.len()), (vec![(BUTTON, ButtonVerdict::NotAButton)], 2 * 9));
+}
+
+#[test]
 fn a_panel_without_the_mark_is_left_before_its_second_bank() {
     for foreign in [[0xDB, 0x4C, 3, 4, 5, 6, 7, 8], [0, 0, 0, 0, 0, 0, 0xDB, 0x4B], [0xFF; 8]] {
         let hold = |mock: &MockDaliTransport| {
@@ -183,7 +229,7 @@ fn a_panel_without_the_mark_is_left_before_its_second_bank() {
 #[test]
 fn a_panel_with_no_second_bank_costs_one_proved_read() {
     let hold = |mock: &MockDaliTransport| mock.hold_memory_bank24(PANEL, IDENTITY_BANK, identity_bank(1));
-    let (outcome, verdicts, frames) = judge(hold, &[PANEL], undisturbed());
+    let (outcome, verdicts, frames) = judge_knowing(None, hold, &[PANEL], undisturbed());
     assert_eq!((outcome, verdicts), (Ok(()), vec![(PANEL, ButtonVerdict::NotAButton)]));
     let bank = device_frame(PANEL, Device103Command::QueryContentDtr1);
     let offset = device_frame(PANEL, Device103Command::QueryContentDtr0);
@@ -433,7 +479,7 @@ fn an_operator_ends_the_read_and_nothing_is_said_of_the_device() {
     let lease = WireLease::new(gate, WirePriority::Attended, YieldGranularity::Frame);
     let mut verdicts = Vec::new();
     let outcome = controller.with_wire_lease(lease, |controller| {
-        recognise_buttons(controller, &[BUTTON, PANEL], &mut |short, verdict| verdicts.push((short, verdict)))
+        recognise_buttons(controller, &[BUTTON, PANEL], &|_| None, &mut |short, verdict| verdicts.push((short, verdict)))
     });
     assert_eq!(outcome, Err(SemanticDaliError::OperationFailed(PREEMPTED_MESSAGE)));
     assert_eq!(verdicts, Vec::new());

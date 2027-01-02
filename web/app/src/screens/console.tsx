@@ -5,22 +5,29 @@ import type {
   CommissioningStepRequest,
   DaliCommandResponse,
 } from '../api/types'
-import { Badge, Chip } from '../components/ui'
+import { Notice } from '../components/notice'
+import type { Choice } from '../components/options'
+import { Select } from '../components/select'
+import { SwitchLine } from '../components/switch'
+import { Tabs } from '../components/tabs'
+import { Badge, Card, Chip } from '../components/ui'
 import { ADAPTER, hex2, hex4, timestamp } from '../format'
 import { errorMessage } from '../toast'
+import { exchangeLine, isAnswered } from './console-view'
 
 type Tab = 'command' | 'level' | 'raw'
+
+const TABS: { value: Tab; text: string }[] = [
+  { value: 'command', text: 'Command' },
+  { value: 'level', text: 'Level' },
+  { value: 'raw', text: 'Raw' },
+]
 
 interface LogEntry {
   ts: string
   kind: 'tx' | 'rx' | 'noans' | 'err'
   bytes: string
   desc: string
-}
-
-function errText(r: DaliCommandResponse): string | null {
-  if (r.error == null) return null
-  return r.message ?? r.error_code ?? r.error
 }
 
 function parseNum(s: string): number | null {
@@ -54,6 +61,16 @@ const COMMISSIONING_STEPS: CommissioningStepName[] = [
   'terminate',
 ]
 
+const STEP_CHOICES = COMMISSIONING_STEPS.map((step) => [step, step] as const)
+
+type InitialiseScope = 'all' | 'unaddressed' | 'short'
+
+const INITIALISE_SCOPES: Choice<InitialiseScope>[] = [
+  ['all', 'all'],
+  ['unaddressed', 'unaddressed'],
+  ['short', 'short'],
+]
+
 const STEPS_WITH_SHORT = new Set<CommissioningStepName>([
   'program-short-address',
   'verify-short-address',
@@ -62,7 +79,7 @@ const STEPS_WITH_SHORT = new Set<CommissioningStepName>([
 function CommissioningStepsPanel({ onLog }: { onLog: (entries: LogEntry[]) => void }) {
   const [open, setOpen] = useState(false)
   const [step, setStep] = useState<CommissioningStepName>('initialise')
-  const [scope, setScope] = useState<'all' | 'unaddressed' | 'short'>('all')
+  const [scope, setScope] = useState<InitialiseScope>('all')
   const [short, setShort] = useState('0')
   const [search, setSearch] = useState('0xFFFFFF')
   const [busy, setBusy] = useState(false)
@@ -119,35 +136,14 @@ function CommissioningStepsPanel({ onLog }: { onLog: (entries: LogEntry[]) => vo
       </button>
       {open && (
         <div class="comm-steps-body">
-          <select
-            class="sel sm"
-            value={step}
-            disabled={busy}
-            onChange={(e) => setStep((e.target as HTMLSelectElement).value as CommissioningStepName)}
-          >
-            {COMMISSIONING_STEPS.map((s) => (
-              <option key={s} value={s}>
-                {s}
-              </option>
-            ))}
-          </select>
+          <Select small label="Step" value={step} disabled={busy} choices={STEP_CHOICES} pick={setStep} />
           {step === 'initialise' && (
-            <select
-              class="sel sm"
-              value={scope}
-              disabled={busy}
-              onChange={(e) =>
-                setScope((e.target as HTMLSelectElement).value as 'all' | 'unaddressed' | 'short')
-              }
-            >
-              <option value="all">all</option>
-              <option value="unaddressed">unaddressed</option>
-              <option value="short">short</option>
-            </select>
+            <Select small label="Which devices" value={scope} disabled={busy} choices={INITIALISE_SCOPES} pick={setScope} />
           )}
           {needsShort && (
             <input
-              class="mono"
+              class="num"
+              aria-label="Short address"
               value={short}
               disabled={busy}
               onInput={(e) => setShort((e.target as HTMLInputElement).value)}
@@ -156,7 +152,8 @@ function CommissioningStepsPanel({ onLog }: { onLog: (entries: LogEntry[]) => vo
           )}
           {needsSearch && (
             <input
-              class="mono"
+              class="num wide"
+              aria-label="Search address"
               value={search}
               disabled={busy}
               onInput={(e) => setSearch((e.target as HTMLInputElement).value)}
@@ -185,17 +182,8 @@ export function Console() {
 
   const append = (entries: LogEntry[]) => setLog((prev) => [...entries, ...prev])
 
-  const logResponse = (r: DaliCommandResponse) => {
-    if (r.success && r.error == null) {
-      append([{ ts: timestamp(), kind: 'rx', bytes: hex2(r.backward_frame), desc: 'answer' }])
-    } else if (r.backward_violation) {
-      append([{ ts: timestamp(), kind: 'err', bytes: '—', desc: 'violating frame (§8.2.5)' }])
-    } else if (r.error === 'timeout') {
-      append([{ ts: timestamp(), kind: 'noans', bytes: '—', desc: 'no answer (timeout)' }])
-    } else {
-      append([{ ts: timestamp(), kind: 'err', bytes: '—', desc: errText(r) ?? 'error' }])
-    }
-  }
+  const logResponse = (answered: boolean, response: DaliCommandResponse) =>
+    append([{ ts: timestamp(), ...exchangeLine(answered, response) }])
 
   const send = async () => {
     setBusy(true)
@@ -216,7 +204,7 @@ export function Console() {
             desc: `command · repeat ${rc}`,
           },
         ])
-        logResponse(await api.daliCommand({ wire_address: w, command: c, repeat_count: rc }))
+        logResponse(isAnswered(w, c), await api.daliCommand({ wire_address: w, command: c, repeat_count: rc }))
       } else if (tab === 'level') {
         const w = parseNum(wire)
         const lv = parseNum(level)
@@ -227,7 +215,7 @@ export function Console() {
         append([
           { ts: timestamp(), kind: 'tx', bytes: `${hex2(w)} ${hex2(lv)}`, desc: `DAPC ${lv}` },
         ])
-        logResponse(await api.daliLevel({ wire_address: w, level: lv }))
+        logResponse(false, await api.daliLevel({ wire_address: w, level: lv }))
       } else {
         const f = parseNum(frame)
         if (f == null) {
@@ -242,7 +230,7 @@ export function Console() {
             desc: `raw${expectsBackward ? ' · expects backward' : ''}`,
           },
         ])
-        logResponse(await api.daliRaw({ frame: f, expects_backward: expectsBackward }))
+        logResponse(expectsBackward, await api.daliRaw({ frame: f, expects_backward: expectsBackward }))
       }
     } catch (e) {
       append([{ ts: timestamp(), kind: 'err', bytes: '—', desc: errorMessage(e) }])
@@ -265,9 +253,6 @@ export function Console() {
 
   return (
     <>
-      <div class="crumbs">
-        <a href="#/">Adapter 0</a> / DALI console
-      </div>
       <div class="head">
         <h1>DALI console</h1>
         <Badge>diagnostic</Badge>
@@ -276,23 +261,13 @@ export function Console() {
       </div>
 
       <div class="panes console">
-        <div class="card">
-          <header>
-            <h3>Send frame</h3>
-          </header>
-          <div class="tabs">
-            {(['command', 'level', 'raw'] as Tab[]).map((t) => (
-              <button key={t} class={`tab${tab === t ? ' active' : ''}`} onClick={() => setTab(t)}>
-                {t.charAt(0).toUpperCase() + t.slice(1)}
-              </button>
-            ))}
-          </div>
-          <div class="tabline" />
+        <Card title="Send frame">
+          <Tabs label="What to send" tabs={TABS} on={tab} pick={setTab} />
           <div class="form">
             {tab !== 'raw' && (
               <div class="field">
                 <label>wire_address</label>
-                <input type="text" value={wire} onInput={(e) => setWire(e.currentTarget.value)} />
+                <input class="txt code" aria-label="wire_address" value={wire} onInput={(e) => setWire(e.currentTarget.value)} />
                 <div class="aid">short address byte · indirect commands set bit 0 = 1</div>
               </div>
             )}
@@ -300,12 +275,12 @@ export function Console() {
               <div class="row2">
                 <div class="field">
                   <label>command</label>
-                  <input type="text" value={cmd} onInput={(e) => setCmd(e.currentTarget.value)} />
+                  <input class="txt code" aria-label="command" value={cmd} onInput={(e) => setCmd(e.currentTarget.value)} />
                   <div class="aid">opcode byte</div>
                 </div>
                 <div class="field">
                   <label>repeat_count</label>
-                  <input type="text" value={repeat} onInput={(e) => setRepeat(e.currentTarget.value)} />
+                  <input class="txt code" aria-label="repeat_count" value={repeat} onInput={(e) => setRepeat(e.currentTarget.value)} />
                   <div class="aid">send-twice = 2</div>
                 </div>
               </div>
@@ -313,7 +288,7 @@ export function Console() {
             {tab === 'level' && (
               <div class="field">
                 <label>level</label>
-                <input type="text" value={level} onInput={(e) => setLevel(e.currentTarget.value)} />
+                <input class="txt code" aria-label="level" value={level} onInput={(e) => setLevel(e.currentTarget.value)} />
                 <div class="aid">DAPC arc power 0–254</div>
               </div>
             )}
@@ -321,17 +296,10 @@ export function Console() {
               <>
                 <div class="field">
                   <label>frame</label>
-                  <input type="text" value={frame} onInput={(e) => setFrame(e.currentTarget.value)} />
+                  <input class="txt code" aria-label="frame" value={frame} onInput={(e) => setFrame(e.currentTarget.value)} />
                   <div class="aid">16-bit forward frame, hex or decimal</div>
                 </div>
-                <label class="checkline">
-                  <input
-                    type="checkbox"
-                    checked={expectsBackward}
-                    onChange={(e) => setExpectsBackward(e.currentTarget.checked)}
-                  />
-                  expects_backward
-                </label>
+                <SwitchLine text="expects_backward" on={expectsBackward} onToggle={() => setExpectsBackward((on) => !on)} />
               </>
             )}
             <div class="sendrow">
@@ -341,10 +309,10 @@ export function Console() {
               <span class="ep">POST {endpoint} · JSON</span>
             </div>
           </div>
-          <div class="hintbox">
+          <Notice tone="note">
             Diagnostic path — sends raw 16-bit frames and bypasses product semantics. Registry
             runtime state is not updated by replies here.
-          </div>
+          </Notice>
           <div class="presets">
             <span class="lbl">Presets</span>
             {PRESETS.map((p) => (
@@ -353,15 +321,16 @@ export function Console() {
               </button>
             ))}
           </div>
-        </div>
+        </Card>
 
-        <div class="card">
-          <header>
-            <h3>Exchange log</h3>
+        <Card
+          title="Exchange log"
+          action={
             <button class="act" onClick={() => setLog([])}>
               Clear
             </button>
-          </header>
+          }
+        >
           <div class="log">
             {log.length === 0 && <div class="empty">No frames sent yet.</div>}
             {log.map((l, i) => (
@@ -376,7 +345,7 @@ export function Console() {
               </div>
             ))}
           </div>
-        </div>
+        </Card>
       </div>
       <CommissioningStepsPanel onLog={append} />
       {busy && <Chip cls="run">sending…</Chip>}

@@ -56,7 +56,7 @@
 body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font); font-size:14px; line-height:1.45; -webkit-font-smoothing:antialiased; }
 .page { max-width: 760px; margin: 0 auto; padding: 20px 24px 40px; }
 
-/* Apply sits in the header, as on every settings screen: two short cards
+/* Save sits in the head, as on every settings screen: two short cards
    never scroll it out of view, and its label counts the changed fields. */
 .head { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; flex-wrap: wrap; }
 .head h1 { font-size: 20px; font-weight: 650; margin: 0; letter-spacing: -0.01em; }
@@ -76,101 +76,112 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 
 .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden;
   margin-bottom: 14px; }
-.card > header { display: flex; align-items: center; justify-content: space-between; gap: 10px;
+.card > header { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px;
   padding: 9px 14px; background: var(--raised); border-bottom: 1px solid var(--border); }
-.card > header h3 { margin: 0; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--text-muted); font-weight: 600; }
+.card > header :is(h2, h3) { margin: 0 auto 0 0; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--text-muted); font-weight: 600; }
 
 /* Settings row: label and the consequence of the choice on the left, the
    control on the right. A caption names what the operator will see on the
    panel, not the register it sets. */
 .hint { font-size: 12px; color: var(--text-faint); margin: 0 0 14px; }
 .hint b { color: var(--text-muted); font-weight: 550; }
-.fieldrow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px 18px;
-  align-items: start; padding: 12px 14px; border-bottom: 1px solid var(--border-soft); }
-.fieldrow:last-child { border-bottom: none; }
-.fieldrow .fl label { font-size: 13px; font-weight: 550; color: var(--text); }
-.fieldrow .fl .hint { margin: 3px 0 0; max-width: 62ch; }
-.fieldrow .fc { display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
-  justify-content: flex-end; }
+.rowhint { display: block; font-size: 11px; font-weight: 400; color: var(--text-muted); }
+.attr { display: grid; grid-template-columns: 1fr 116px 104px; column-gap: 12px; row-gap: 3px;
+  align-items: center; padding: 8px 14px; border-bottom: 1px solid var(--border); }
+.attr:last-child { border-bottom: none; }
+.attr .k { color: var(--text-muted); font-size: 13px; }
+.attr .v { font-family: var(--mono); font-size: 13px;
+  display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
+.attr .v .unit { color: var(--text-faint); font-size: 11px; width: 20px; text-align: left; flex: none; }
+.attr.controls { grid-template-columns: minmax(84px, 1fr) minmax(0, auto); }
+.attr.controls .v, .attr.below.bare .v { flex-wrap: wrap; min-width: 0; padding-right: 0; font-family: var(--font); }
+.attr.controls .v .unit, .attr.below.bare .v .unit { width: auto; }
+.attr .v .picks { justify-content: flex-end; }
+.attr .v .mono { font-size: inherit; }
+.attr .v > a:not([class]) { color: inherit; text-decoration: underline; }
+.attr .k .rowhint { max-width: 78ch; }
 @media (max-width: 720px) {
-  .fieldrow { grid-template-columns: 1fr; }
-  .fieldrow .fc { justify-content: flex-start; }
 }
 
-.switch { position: relative; display: inline-block; width: 32px; height: 18px; border-radius: 999px;
+.switch { position: relative; display: inline-block; box-sizing: content-box; width: 32px; height: 18px; padding: 0; border-radius: 999px;
   background: var(--raised); border: 1px solid var(--border-strong); vertical-align: middle; cursor: pointer; flex-shrink: 0; }
 .switch .knob { position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%;
   background: var(--text-faint); transition: left .15s; }
-.switch.on { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 50%, transparent); }
-.switch.on .knob { left: 16px; background: var(--accent-strong); }
+.switch.on { background: var(--info-soft); border-color: color-mix(in srgb, var(--info) 50%, transparent); }
+.switch.on .knob { left: 16px; background: var(--info); }
+.switch:disabled { opacity: .5; cursor: default; }
 
 /* Address and rotation have exactly two legal values each, so they are a
    pair of chips rather than a field: nothing else can be typed, and the
    address reads in hex, the way the module's jumper is printed. */
-.presets { display: flex; gap: 6px; flex-wrap: wrap; }
-.fieldrow .fc .presets { justify-content: flex-end; }
-.selchip { font-size: 11px; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--border);
-  background: var(--raised); color: var(--text-muted); cursor: pointer; font-family: var(--mono); }
-.selchip.on { background: var(--accent-soft); border-color: rgba(240,180,41,.4); color: var(--accent-strong); }
+.selchip { font: 11px var(--font); padding: 3px 9px; border-radius: 999px; border: 1px solid var(--border);
+  background: var(--raised); color: var(--text-muted); cursor: pointer; }
+.selchip.on { background: var(--info-soft); border-color: color-mix(in srgb, var(--info) 40%, transparent); color: var(--info); }
+.selchip:disabled { cursor: default; }
+.selchip:disabled:not(.on) { opacity: .45; }
+.picks { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.attr .v .picks { justify-content: flex-end; }
 
 /* The screensaver keeps a raw field beside its presets for any other time;
-   the field is clamped to the legal range when it loses focus. */
-.num { font-family: var(--mono); font-size: 12px; padding: 5px 8px; border-radius: var(--radius-sm);
-  border: 1px solid var(--border); background: var(--raised); color: var(--text); width: 96px; text-align: right; }
+   a time outside the legal range is refused in words. */
+input.num, input.txt { box-sizing: border-box; max-width: 100%; padding: 5px 8px; background: var(--raised); color: var(--text);
+  border: 1px solid var(--border-strong); border-radius: var(--radius-sm); font: 12px/16px var(--mono); }
+input.num { width: 64px; text-align: right; }
+input.num.wide { width: 96px; }
 .unit { font-size: 11px; color: var(--text-faint); }
 
 /* An empty page set is refused by the server, so the screen says so where
-   the chips are and keeps Apply off rather than waiting for the 422. */
-.req { background: var(--warn-soft); border: 1px solid rgba(227,160,8,.35); border-radius: var(--radius-sm);
-  padding: 6px 9px; font-size: 11px; color: var(--warn); margin: 6px 0 0; flex-basis: 100%; text-align: right; }
+   the chips are and keeps Save off rather than waiting for the 422. */
+.btn.ghost { border-color: var(--border); color: var(--text-muted); background: transparent; }
+.fielderr { display: block; order: 1; flex-basis: 100%; grid-column: 1 / -1; font-family: var(--font); font-size: 10.5px; color: var(--err); }
 </style>
 </head>
 <body>
 
 <div class="page">
-  <div class="state-label"><span>Default — as hydrated, nothing to apply</span><span class="ln"></span></div>
+  <div class="state-label"><span>Default — as hydrated, nothing to save</span><span class="ln"></span></div>
   <div class="head">
     <h1>Display</h1>
     <span class="sub">The OLED status panel on the controller: whether it is lit, how it is wired and mounted, and which pages it turns through.</span>
     <span class="spacer"></span>
-    <button class="btn" disabled>Discard</button>
-    <button class="btn primary" disabled>Apply</button>
+    <button class="btn ghost" disabled>Discard</button>
+    <button class="btn primary" disabled>Save</button>
   </div>
 
   <div class="card">
     <header><h3>Panel</h3></header>
-    <div class="fieldrow">
-      <div class="fl">
-        <label>Enabled</label>
-        <p class="hint">On by default. Off powers the panel down and draws nothing; the controller keeps running.</p>
+    <div class="attr controls">
+      <div class="k">
+        Enabled
+        <div class="rowhint">On by default. Off powers the panel down and draws nothing; the controller keeps running.</div>
       </div>
-      <div class="fc"><span class="switch on" role="switch" aria-checked="true"><span class="knob"></span></span></div>
+      <div class="v"><button class="switch on" role="switch" aria-checked="true" aria-label="Enabled"><span class="knob"></span></button></div>
     </div>
-    <div class="fieldrow">
-      <div class="fl">
-        <label>I2C address</label>
-        <p class="hint">The two SSD1306 addresses; the jumper on the panel module decides which one it answers. The wrong one leaves the panel blank.</p>
+    <div class="attr controls">
+      <div class="k">
+        I2C address
+        <div class="rowhint">The two SSD1306 addresses; the jumper on the panel module decides which one it answers. The wrong one leaves the panel blank.</div>
       </div>
-      <div class="fc"><div class="presets"><button class="selchip on">0x3C</button><button class="selchip">0x3D</button></div></div>
+      <div class="v"><div class="picks"><button class="selchip on" aria-pressed="true">0x3C</button><button class="selchip" aria-pressed="false">0x3D</button></div></div>
     </div>
-    <div class="fieldrow">
-      <div class="fl">
-        <label>Rotation</label>
-        <p class="hint">180° for a panel mounted upside down on the rail. Portrait is not offered: the 21-column summary does not fit a panel 64 pixels wide.</p>
+    <div class="attr controls">
+      <div class="k">
+        Rotation
+        <div class="rowhint">180° for a panel mounted upside down on the rail. Portrait is not offered: the 21-column summary does not fit a panel 64 pixels wide.</div>
       </div>
-      <div class="fc"><div class="presets"><button class="selchip on">0°</button><button class="selchip">180°</button></div></div>
+      <div class="v"><div class="picks"><button class="selchip on" aria-pressed="true">0°</button><button class="selchip" aria-pressed="false">180°</button></div></div>
     </div>
-    <div class="fieldrow">
-      <div class="fl">
-        <label>Screensaver</label>
-        <p class="hint">Off, or 10 s … 24 h. After this long with nothing new to show the panel powers down; a new action other than an HCL step or a background read, a button or slider, an operation, a failure or a live fault (link down, bus alarm, faulty gear) wakes it.</p>
+    <div class="attr controls">
+      <div class="k">
+        Screensaver
+        <div class="rowhint">Off, or 10 s … 24 h. After this long with nothing new to show the panel powers down; a new action other than an HCL step or a background read, a button or slider, an operation, a failure or a live fault (link down, bus alarm, faulty gear) wakes it.</div>
       </div>
-      <div class="fc">
-        <div class="presets">
-          <button class="selchip on">Off</button><button class="selchip">1 min</button><button class="selchip">5 min</button>
-          <button class="selchip">15 min</button><button class="selchip">1 h</button>
+      <div class="v">
+        <div class="picks">
+          <button class="selchip on" aria-pressed="true">Off</button><button class="selchip" aria-pressed="false">1 min</button><button class="selchip" aria-pressed="false">5 min</button>
+          <button class="selchip" aria-pressed="false">15 min</button><button class="selchip" aria-pressed="false">1 h</button>
         </div>
-        <input class="num" value="0" inputmode="numeric"><span class="unit">s</span>
+        <input class="num wide" value="0" inputmode="numeric"><span class="unit">s</span>
       </div>
     </div>
   </div>
@@ -179,129 +190,129 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
        pages means knowing what each one shows, and the chips stay one word. -->
   <div class="card">
     <header><h3>Pages</h3></header>
-    <div class="fieldrow">
-      <div class="fl">
-        <label>Pages</label>
-        <p class="hint">At least one. The panel shows each selected page for 5 s, always in this order; with one page it stays put. <b>Summary</b>: address, devices, bus, HCL, services, last input, live action. <b>Network</b>: IP, role, uptime, time sync, MQTT, WebSocket clients, flash save state. <b>Bus</b>: bus verdict, frames and foreign frames per minute, wire load, poller, gear counts, load histogram. <b>Activity</b>: running operation, last action with its source and age, last input event, HCL.</p>
+    <div class="attr controls">
+      <div class="k">
+        Pages
+        <div class="rowhint">At least one. The panel shows each selected page for 5 s, always in this order; with one page it stays put. <b>Summary</b>: address, devices, bus, HCL, services, last input, live action. <b>Network</b>: IP, role, uptime, time sync, MQTT, WebSocket clients, flash save state. <b>Bus</b>: bus verdict, frames and foreign frames per minute, wire load, poller, gear counts, load histogram. <b>Activity</b>: running operation, last action with its source and age, last input event, HCL.</div>
       </div>
-      <div class="fc">
-        <div class="presets">
-          <button class="selchip on">Summary</button><button class="selchip">Network</button>
-          <button class="selchip">Bus</button><button class="selchip">Activity</button>
+      <div class="v">
+        <div class="picks">
+          <button class="selchip on" aria-pressed="true">Summary</button><button class="selchip" aria-pressed="false">Network</button>
+          <button class="selchip" aria-pressed="false">Bus</button><button class="selchip" aria-pressed="false">Activity</button>
         </div>
       </div>
     </div>
     <!-- The page time is a firmware constant; showing it as a read-only row
          answers "how fast does it turn" without offering a knob. -->
-    <div class="fieldrow">
-      <div class="fl">
-        <label>Page time</label>
-        <p class="hint">How long each page holds the panel before the next one. Not configurable.</p>
+    <div class="attr controls">
+      <div class="k">
+        Page time
+        <div class="rowhint">How long each page holds the panel before the next one. Not configurable.</div>
       </div>
-      <div class="fc"><span class="unit">5 s</span></div>
+      <div class="v"><span class="unit">5 s</span></div>
     </div>
   </div>
 
-  <div class="state-label"><span>Edited — upside down, five-minute screensaver, two pages; Apply counts three fields</span><span class="ln"></span></div>
+  <div class="state-label"><span>Edited — upside down, five-minute screensaver, two pages; Save counts three fields</span><span class="ln"></span></div>
   <div class="head">
     <h1>Display</h1>
     <span class="sub">The OLED status panel on the controller: whether it is lit, how it is wired and mounted, and which pages it turns through.</span>
     <span class="spacer"></span>
-    <button class="btn">Discard</button>
-    <button class="btn primary">Apply (3)</button>
+    <button class="btn ghost">Discard</button>
+    <button class="btn primary">Save (3)</button>
   </div>
 
   <div class="card">
     <header><h3>Panel</h3></header>
-    <div class="fieldrow">
-      <div class="fl">
-        <label>Enabled</label>
-        <p class="hint">On by default. Off powers the panel down and draws nothing; the controller keeps running.</p>
+    <div class="attr controls">
+      <div class="k">
+        Enabled
+        <div class="rowhint">On by default. Off powers the panel down and draws nothing; the controller keeps running.</div>
       </div>
-      <div class="fc"><span class="switch on" role="switch" aria-checked="true"><span class="knob"></span></span></div>
+      <div class="v"><button class="switch on" role="switch" aria-checked="true" aria-label="Enabled"><span class="knob"></span></button></div>
     </div>
-    <div class="fieldrow">
-      <div class="fl">
-        <label>I2C address</label>
-        <p class="hint">The two SSD1306 addresses; the jumper on the panel module decides which one it answers. The wrong one leaves the panel blank.</p>
+    <div class="attr controls">
+      <div class="k">
+        I2C address
+        <div class="rowhint">The two SSD1306 addresses; the jumper on the panel module decides which one it answers. The wrong one leaves the panel blank.</div>
       </div>
-      <div class="fc"><div class="presets"><button class="selchip on">0x3C</button><button class="selchip">0x3D</button></div></div>
+      <div class="v"><div class="picks"><button class="selchip on" aria-pressed="true">0x3C</button><button class="selchip" aria-pressed="false">0x3D</button></div></div>
     </div>
-    <div class="fieldrow">
-      <div class="fl">
-        <label>Rotation</label>
-        <p class="hint">180° for a panel mounted upside down on the rail. Portrait is not offered: the 21-column summary does not fit a panel 64 pixels wide.</p>
+    <div class="attr controls">
+      <div class="k">
+        Rotation
+        <div class="rowhint">180° for a panel mounted upside down on the rail. Portrait is not offered: the 21-column summary does not fit a panel 64 pixels wide.</div>
       </div>
-      <div class="fc"><div class="presets"><button class="selchip">0°</button><button class="selchip on">180°</button></div></div>
+      <div class="v"><div class="picks"><button class="selchip" aria-pressed="false">0°</button><button class="selchip on" aria-pressed="true">180°</button></div></div>
     </div>
-    <div class="fieldrow">
-      <div class="fl">
-        <label>Screensaver</label>
-        <p class="hint">Off, or 10 s … 24 h. After this long with nothing new to show the panel powers down; a new action other than an HCL step or a background read, a button or slider, an operation, a failure or a live fault (link down, bus alarm, faulty gear) wakes it.</p>
+    <div class="attr controls">
+      <div class="k">
+        Screensaver
+        <div class="rowhint">Off, or 10 s … 24 h. After this long with nothing new to show the panel powers down; a new action other than an HCL step or a background read, a button or slider, an operation, a failure or a live fault (link down, bus alarm, faulty gear) wakes it.</div>
       </div>
-      <div class="fc">
-        <div class="presets">
-          <button class="selchip">Off</button><button class="selchip">1 min</button><button class="selchip on">5 min</button>
-          <button class="selchip">15 min</button><button class="selchip">1 h</button>
+      <div class="v">
+        <div class="picks">
+          <button class="selchip" aria-pressed="false">Off</button><button class="selchip" aria-pressed="false">1 min</button><button class="selchip on" aria-pressed="true">5 min</button>
+          <button class="selchip" aria-pressed="false">15 min</button><button class="selchip" aria-pressed="false">1 h</button>
         </div>
-        <input class="num" value="300" inputmode="numeric"><span class="unit">s</span>
+        <input class="num wide" value="300" inputmode="numeric"><span class="unit">s</span>
       </div>
     </div>
   </div>
 
   <div class="card">
     <header><h3>Pages</h3></header>
-    <div class="fieldrow">
-      <div class="fl">
-        <label>Pages</label>
-        <p class="hint">At least one. The panel shows each selected page for 5 s, always in this order; with one page it stays put. <b>Summary</b>: address, devices, bus, HCL, services, last input, live action. <b>Network</b>: IP, role, uptime, time sync, MQTT, WebSocket clients, flash save state. <b>Bus</b>: bus verdict, frames and foreign frames per minute, wire load, poller, gear counts, load histogram. <b>Activity</b>: running operation, last action with its source and age, last input event, HCL.</p>
+    <div class="attr controls">
+      <div class="k">
+        Pages
+        <div class="rowhint">At least one. The panel shows each selected page for 5 s, always in this order; with one page it stays put. <b>Summary</b>: address, devices, bus, HCL, services, last input, live action. <b>Network</b>: IP, role, uptime, time sync, MQTT, WebSocket clients, flash save state. <b>Bus</b>: bus verdict, frames and foreign frames per minute, wire load, poller, gear counts, load histogram. <b>Activity</b>: running operation, last action with its source and age, last input event, HCL.</div>
       </div>
-      <div class="fc">
-        <div class="presets">
-          <button class="selchip on">Summary</button><button class="selchip">Network</button>
-          <button class="selchip on">Bus</button><button class="selchip">Activity</button>
+      <div class="v">
+        <div class="picks">
+          <button class="selchip on" aria-pressed="true">Summary</button><button class="selchip" aria-pressed="false">Network</button>
+          <button class="selchip on" aria-pressed="true">Bus</button><button class="selchip" aria-pressed="false">Activity</button>
         </div>
       </div>
     </div>
-    <div class="fieldrow">
-      <div class="fl">
-        <label>Page time</label>
-        <p class="hint">How long each page holds the panel before the next one. Not configurable.</p>
+    <div class="attr controls">
+      <div class="k">
+        Page time
+        <div class="rowhint">How long each page holds the panel before the next one. Not configurable.</div>
       </div>
-      <div class="fc"><span class="unit">5 s</span></div>
+      <div class="v"><span class="unit">5 s</span></div>
     </div>
   </div>
 
-  <div class="state-label"><span>Every page switched off — Apply stays off until one is back</span><span class="ln"></span></div>
+  <div class="state-label"><span>Every page switched off — Save stays off until one is back</span><span class="ln"></span></div>
   <div class="head">
     <h1>Display</h1>
     <span class="sub">The OLED status panel on the controller: whether it is lit, how it is wired and mounted, and which pages it turns through.</span>
     <span class="spacer"></span>
-    <button class="btn">Discard</button>
-    <button class="btn primary" disabled>Apply (1)</button>
+    <button class="btn ghost">Discard</button>
+    <button class="btn primary" disabled>Save (1)</button>
   </div>
 
   <div class="card">
     <header><h3>Pages</h3></header>
-    <div class="fieldrow">
-      <div class="fl">
-        <label>Pages</label>
-        <p class="hint">At least one. The panel shows each selected page for 5 s, always in this order; with one page it stays put. <b>Summary</b>: address, devices, bus, HCL, services, last input, live action. <b>Network</b>: IP, role, uptime, time sync, MQTT, WebSocket clients, flash save state. <b>Bus</b>: bus verdict, frames and foreign frames per minute, wire load, poller, gear counts, load histogram. <b>Activity</b>: running operation, last action with its source and age, last input event, HCL.</p>
+    <div class="attr controls">
+      <div class="k">
+        Pages
+        <div class="rowhint">At least one. The panel shows each selected page for 5 s, always in this order; with one page it stays put. <b>Summary</b>: address, devices, bus, HCL, services, last input, live action. <b>Network</b>: IP, role, uptime, time sync, MQTT, WebSocket clients, flash save state. <b>Bus</b>: bus verdict, frames and foreign frames per minute, wire load, poller, gear counts, load histogram. <b>Activity</b>: running operation, last action with its source and age, last input event, HCL.</div>
       </div>
-      <div class="fc">
-        <div class="presets">
-          <button class="selchip">Summary</button><button class="selchip">Network</button>
-          <button class="selchip">Bus</button><button class="selchip">Activity</button>
+      <div class="v">
+        <div class="picks">
+          <button class="selchip" aria-pressed="false">Summary</button><button class="selchip" aria-pressed="false">Network</button>
+          <button class="selchip" aria-pressed="false">Bus</button><button class="selchip" aria-pressed="false">Activity</button>
         </div>
-        <p class="req">Pick at least one page.</p>
+        <span class="fielderr">Pick at least one page.</span>
       </div>
     </div>
-    <div class="fieldrow">
-      <div class="fl">
-        <label>Page time</label>
-        <p class="hint">How long each page holds the panel before the next one. Not configurable.</p>
+    <div class="attr controls">
+      <div class="k">
+        Page time
+        <div class="rowhint">How long each page holds the panel before the next one. Not configurable.</div>
       </div>
-      <div class="fc"><span class="unit">5 s</span></div>
+      <div class="v"><span class="unit">5 s</span></div>
     </div>
   </div>
 
@@ -309,8 +320,8 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
   <div class="head">
     <h1>Display</h1>
     <span class="spacer"></span>
-    <button class="btn" disabled>Discard</button>
-    <button class="btn primary" disabled aria-live="polite">Applying…</button>
+    <button class="btn ghost" disabled>Discard</button>
+    <button class="btn primary" disabled aria-live="polite">Saving…</button>
   </div>
 </div>
 

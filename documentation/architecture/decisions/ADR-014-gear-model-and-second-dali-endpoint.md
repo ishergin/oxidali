@@ -50,7 +50,7 @@ configured for the controller image ([ADR-011](ADR-011-retire-esp32s3.md)).
    gear, so a foreign master's traffic to its own fixtures is not reported as our
    violation. The 100 ms half of the clause is measured by the controller's own PHY, not
    by the model, whose only clock is the time its driver passes in, read for RANDOMISE's
-   100 ms settling alone.
+   100 ms settling and the fades of `fadeTime`.
 6. **The host simulator also plays the other master.** `SimDaliTransport` implements the
    observed-frame seam with foreign traffic only (our own frames reach the sniffer window
    where they are transmitted). Button events come from the model, so a masked edge, a

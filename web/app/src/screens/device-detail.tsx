@@ -16,9 +16,11 @@ import type {
   TargetStateRequest,
   WriteAttributesRequest,
 } from '../api/types'
+import { Crumbs } from '../components/crumbs'
 import {
   AttrRow,
   Badge,
+  BlindLevel,
   Card,
   Chip,
   EditableName,
@@ -28,7 +30,16 @@ import {
   Src,
   useConfirmTap,
 } from '../components/ui'
+import { Loaded } from '../components/loaded'
 import { LampColour } from '../components/lamp-colour'
+import { Notice } from '../components/notice'
+import { NumberText } from '../components/number-text'
+import type { Choice, Option } from '../components/options'
+import { SaveFoot } from '../components/save-bar'
+import { Select } from '../components/select'
+import { SureButton } from '../components/sure-button'
+import { SwitchLine } from '../components/switch'
+import { Tabs } from '../components/tabs'
 import { ensureProductsLoaded, productName } from '../products'
 import {
   ADAPTER,
@@ -58,13 +69,24 @@ import {
   SCENE_COUNT,
   SCENE_MASK,
   STATUS_FLAG_LABELS,
+  steppedLevel,
   sourceLabel,
   typeLabel,
   registerDeviceNow,
 } from '../format'
 import { useLive } from '../hooks'
-import { nav } from '../router'
+import { staysOn } from '../route-hold'
+import { askToLeave, navSettled } from '../router'
 import { errorMessage, mutate, notify, opCommitted, runOp } from '../toast'
+import { LEVELS, type NumberRange } from '../typed'
+import {
+  ATTRIBUTE_EDITS,
+  type AttributeEdits,
+  type AttributeField,
+  attributeRequest,
+  attributesToSave,
+  typedAttribute,
+} from './attribute-edits'
 import { productGtin } from './device-product'
 import { ExtendedFade } from './fade-fields'
 import { FADE_RATES, FADE_TIMES, timeText } from './fade-view'
@@ -76,6 +98,7 @@ import {
   type LuminaireNumberRowSpec,
 } from './luminaire-editor'
 import { RoomOfTheLamp } from './room-fade'
+import { useDraft } from './use-draft'
 
 const ALL_ATTRIBUTE_GROUPS: AttributeGroup[] = [
   'runtime_status',
@@ -87,6 +110,7 @@ const ALL_ATTRIBUTE_GROUPS: AttributeGroup[] = [
   'scenes',
 ]
 const LEVEL_STEP = 16
+const addressChoice = (sa: number) => [sa, pad2(sa)] as const
 const BANK1_UNLOCK_BYTE = 0x55
 const POLICY_DRIFT_HINT =
   'The gear holds a power-on or system-failure level other than the policy. ' +
@@ -119,30 +143,18 @@ function DeclaredTypes({ declared }: { declared: number[] | undefined }) {
 const COLOR_MODE_OVERRIDE_OPTIONS = ['brightness', 'cct', 'xy', 'rgb', 'unknown']
 
 function OverrideSelect({
+  label,
   value,
   options,
   onSelect,
 }: {
+  label: string
   value: string | null | undefined
   options: string[]
   onSelect: (v: string | null) => void
 }) {
   return (
-    <select
-      class="sel"
-      value={value ?? ''}
-      onChange={(e) => {
-        const v = e.currentTarget.value
-        onSelect(v === '' ? null : v)
-      }}
-    >
-      <option value="">inherit</option>
-      {options.map((o) => (
-        <option key={o} value={o}>
-          {o}
-        </option>
-      ))}
-    </select>
+    <Select label={label} value={value ?? null} choices={[[null, 'inherit'], ...options.map((o) => [o, o] as const)]} pick={onSelect} />
   )
 }
 
@@ -189,10 +201,9 @@ function versionPair(attrs: Attributes, section: string, prefix: string): string
 function BankChip({ b }: { b: MemoryBankSummary }) {
   const ranges = b.ranges.map((r) => `${r.start}–${r.start + r.length - 1}`).join(', ')
   return (
-    <span class="bank-chip" title={`bytes ${ranges}`}>
-      Bank {b.bank} <span class="sep">·</span> {b.total_bytes_read} B{' '}
-      <span class="sep">·</span> {ago(b.last_read_ms)}
-    </span>
+    <Badge title={`bytes ${ranges}`}>
+      Bank {b.bank} · {b.total_bytes_read} B · {ago(b.last_read_ms)}
+    </Badge>
   )
 }
 
@@ -203,25 +214,31 @@ interface WritableField {
   section?: string
   attrKey?: string
   current?: (dev: PhysicalDeviceCore) => number | null
+  range?: NumberRange
   tcOnly?: boolean
   dt6Only?: boolean
-  options?: { value: number; label: string }[]
+  options?: Option<number>[]
   extendedFade?: boolean
 }
 
-const FADE_TIME_OPTIONS: { value: number; label: string }[] = [
+const FADE_TIME_OPTIONS: Option<number>[] = [
   { value: 0, label: '0 — extended fade time' },
   ...FADE_TIMES.map(([value, label]) => ({ value, label })),
 ]
 const FADE_RATE_OPTIONS = FADE_RATES.map(([value, text]) => ({ value, label: `${value} — ${text}, dim to full` }))
-const EXTENDED_LOOK = { number: 'n', by: 'by', unit: 'sel attr-enum' }
-const EXTENDED_DIRTY_LOOK = { number: 'n dirty', by: 'by', unit: 'sel attr-enum dirty' }
-const DIMMING_CURVE_OPTIONS: { value: number; label: string }[] = [
+const DIMMING_CURVE_OPTIONS: Option<number>[] = [
   { value: 0, label: '0 — standard logarithmic' },
   { value: 1, label: '1 — linear' },
 ]
+function attributeChoices(shown: string, options: readonly Option<number>[]): Choice<string>[] {
+  const defined = options.map(({ value, label }) => [String(value), label] as const)
+  if (shown === '') return [['', '— not read'], ...defined]
+  return defined.some(([value]) => value === shown) ? defined : [[shown, `${shown} — not a defined value`], ...defined]
+}
+
 const mirekOf = (kelvin: number | null | undefined): number | null =>
   kelvin == null || kelvin === 0 ? null : Math.round(1_000_000 / kelvin)
+const MIREKS: NumberRange = { min: 1, max: 65_534 }
 const WRITABLE_FIELDS: WritableField[] = [
   { field: 'power_on_level', label: 'Power-on level' },
   { field: 'system_failure_level', label: 'System failure level' },
@@ -247,6 +264,7 @@ const WRITABLE_FIELDS: WritableField[] = [
     field: 'tc_coolest_mirek',
     label: 'Tc limit, cool end',
     unit: 'mirek',
+    range: MIREKS,
     tcOnly: true,
     current: (dev) => mirekOf(dev.color_temperature_range?.max_kelvin),
   },
@@ -254,6 +272,7 @@ const WRITABLE_FIELDS: WritableField[] = [
     field: 'tc_warmest_mirek',
     label: 'Tc limit, warm end',
     unit: 'mirek',
+    range: MIREKS,
     tcOnly: true,
     current: (dev) => mirekOf(dev.color_temperature_range?.min_kelvin),
   },
@@ -299,9 +318,11 @@ function CommissioningCard({
       api.commissioningIdentify(ADAPTER, { short_address: short }),
     )
 
-  const changeAddress = async () => {
-    if (newShort == null) return
-    const target = newShort
+  const changeAddress = () => {
+    if (newShort != null) askToLeave(`/devices/${newShort}`, () => void moveTo(newShort))
+  }
+
+  const moveTo = async (target: number) => {
     const op = await run(
       `Address change · SA ${pad2(short)} → ${pad2(target)}`,
       () =>
@@ -324,7 +345,7 @@ function CommissioningCard({
     setBusy(false)
     if (ok) {
       notify('Forget', 'succeeded', `SA ${pad2(short)} forgotten — a scan will re-create it empty`)
-      nav('#/devices')
+      navSettled('/devices')
     }
   }
 
@@ -361,31 +382,8 @@ function CommissioningCard({
           <div class="comm-row">
             <span class="mono">SA {pad2(short)}</span>
             <span class="comm-arrow">→</span>
-            <select
-              class="sel sm"
-              value={newShort == null ? '' : String(newShort)}
-              disabled={busy}
-              onChange={(e) => {
-                const v = (e.target as HTMLSelectElement).value
-                setNewShort(v === '' ? null : Number(v))
-              }}
-            >
-              <option value="">free SA…</option>
-              {freeShorts.map((sa) => (
-                <option key={sa} value={String(sa)}>
-                  {pad2(sa)}
-                </option>
-              ))}
-            </select>
-            <label class="comm-check">
-              <input
-                type="checkbox"
-                checked={verify}
-                disabled={busy}
-                onChange={() => setVerify((v) => !v)}
-              />
-              Verify
-            </label>
+            <Select small label="New short address" value={newShort} disabled={busy} choices={[[null, 'free SA…'], ...freeShorts.map(addressChoice)]} pick={setNewShort} />
+            <SwitchLine text="Verify" on={verify} disabled={busy} onToggle={() => setVerify((v) => !v)} />
             <button class="btn sm" disabled={busy || newShort == null} onClick={changeAddress}>
               Move
             </button>
@@ -398,22 +396,7 @@ function CommissioningCard({
         <div class="comm-act">
           <div class="comm-title">Replace</div>
           <div class="comm-row">
-            <select
-              class="sel sm"
-              value={replacement == null ? '' : String(replacement)}
-              disabled={busy}
-              onChange={(e) => {
-                const v = (e.target as HTMLSelectElement).value
-                setReplacement(v === '' ? null : Number(v))
-              }}
-            >
-              <option value="">replacement SA…</option>
-              {others.map((sa) => (
-                <option key={sa} value={String(sa)}>
-                  {pad2(sa)}
-                </option>
-              ))}
-            </select>
+            <Select small label="Replacement device" value={replacement} disabled={busy} choices={[[null, 'replacement SA…'], ...others.map(addressChoice)]} pick={setReplacement} />
             <button
               class="btn sm"
               disabled={busy || replacement == null}
@@ -424,36 +407,32 @@ function CommissioningCard({
           </div>
           <div class="comm-row comm-restore">
             {(Object.keys(restore) as (keyof typeof restore)[]).map((k) => (
-              <label class="comm-check" key={k}>
-                <input
-                  type="checkbox"
-                  checked={restore[k]}
-                  disabled={busy}
-                  onChange={() => setRestore((r) => ({ ...r, [k]: !r[k] }))}
-                />
-                {k.replace(/_/g, ' ')}
-              </label>
+              <SwitchLine
+                key={k}
+                text={k.replace(/_/g, ' ')}
+                on={restore[k]}
+                disabled={busy}
+                onToggle={() => setRestore((r) => ({ ...r, [k]: !r[k] }))}
+              />
             ))}
           </div>
           <div class="comm-hint">
             Groups and scenes are not copied: the record shows what the new gear holds, and the
             next group and scene apply programs any difference from the lamp's rows.
           </div>
-          <div class="comm-warn">
+          <Notice tone="note">
             Remove or power down the old gear first — the handover refuses while it
             still answers.
-          </div>
+          </Notice>
         </div>
 
         <div class="comm-act">
           <div class="comm-title">Forget</div>
           <div class="comm-row">
-            <button class={armed ? 'btn sm sure' : 'btn sm danger'} disabled={busy} onClick={forget}>
-              {armed ? 'Sure?' : 'Forget device'}
-            </button>
+            <SureButton small word="Forget device" sure={armed !== null} disabled={busy} tap={forget} />
             {armed && <span class="comm-hint">Tap again to confirm</span>}
           </div>
-          <div class={absent ? 'comm-hint' : 'comm-warn'}>
+          <div class="comm-hint">
             The controller drops its record: name, notes, overrides, attributes and
             bank data. A bound virtual lamp survives but becomes unbound.
             {absent
@@ -504,6 +483,21 @@ type DeviceTab = (typeof DEVICE_TABS)[number]['id']
 
 const DEFAULT_TAB: DeviceTab = 'overview'
 
+function StepButton(props: {
+  name: string
+  sign: string
+  next: number | null
+  why?: string
+  set: (level: number) => Promise<boolean>
+}) {
+  const { name, sign, next, why, set } = props
+  return (
+    <button class="btn icon" aria-label={name} title={why} disabled={next === null} onClick={() => next !== null && void set(next)}>
+      {sign}
+    </button>
+  )
+}
+
 function tabOf(raw: string | undefined): DeviceTab {
   const hit = DEVICE_TABS.find((t) => t.id === raw)
   return hit ? hit.id : DEFAULT_TAB
@@ -517,7 +511,7 @@ export function DeviceDetail({ short, tab: rawTab }: { short: number; tab?: stri
     ['physical_devices'],
     { intervalMs: 10000, deps: [short] },
   )
-  const { data: dev, reload: reloadCore } = useLive(
+  const { data: dev, error: coreError, reload: reloadCore } = useLive(
     async () => {
       const d = await api.physicalDevice(ADAPTER, short)
       registerDeviceNow(d.now_ms)
@@ -526,12 +520,12 @@ export function DeviceDetail({ short, tab: rawTab }: { short: number; tab?: stri
     ['physical_devices', 'virtual_lamps'],
     { intervalMs: 5000, deps: [short] },
   )
-  const { data: attrData, reload: reloadAttrs } = useLive(
+  const { data: attrData, error: attrError, reload: reloadAttrs } = useLive(
     () => api.physicalDeviceAttributes(ADAPTER, short, sections),
     ['physical_devices'],
     { intervalMs: 5000, deps: [short, tab] },
   )
-  const { data: bankData, reload: reloadBanks } = useLive(
+  const { data: bankData, error: bankError, reload: reloadBanks } = useLive(
     () =>
       tab === 'identity'
         ? api.physicalDeviceMemoryBanks(ADAPTER, short)
@@ -542,11 +536,35 @@ export function DeviceDetail({ short, tab: rawTab }: { short: number; tab?: stri
   const reload = async () => {
     await Promise.all([reloadCore(), reloadAttrs(), reloadBanks()])
   }
-  const [edits, setEdits] = useState<Record<string, string>>({})
-
-  if (!dev) return <div class="empty">Loading device SA {pad2(short)}…</div>
-
+  const error = coreError ?? attrError ?? bankError
   const attrs: Attributes = attrData?.attributes ?? {}
+  const heldBy = (wf: WritableField): string => {
+    const held = wf.current
+      ? dev && wf.current(dev)
+      : attrNum(attrs, wf.section ?? 'common_102', wf.attrKey ?? wf.field)
+    return held == null ? '' : String(held)
+  }
+  const heldValue = (field: AttributeField) => {
+    const known = WRITABLE_FIELDS.find((wf) => wf.field === field)
+    return known ? heldBy(known) : ''
+  }
+  const { edits, isDirty, busy, change, discard, save, leaveBar } = useDraft({
+    kind: ATTRIBUTE_EDITS,
+    what: 'A change to this device',
+    latest: [dev, attrData],
+    pending: (now) => attributesToSave(now, heldValue),
+    reload,
+    stays: staysOn('device', { short: String(short) }),
+  })
+
+  if (!dev)
+    return (
+      <>
+        <Crumbs up="#/devices" list="Physical devices" here={`SA ${pad2(short)}`} />
+        <Loaded what={`device SA ${pad2(short)}`} data={dev} error={error} />
+      </>
+    )
+
   const memoryBanks = bankData?.memory_banks ?? []
 
   const t = typeLabel(dev.device_type_effective, dev.color_mode_effective, dev.capabilities)
@@ -558,7 +576,6 @@ export function DeviceDetail({ short, tab: rawTab }: { short: number; tab?: stri
       void reload()
     })
 
-  const level = dev.state.level ?? 0
   ensureProductsLoaded()
   const gtin = productGtin(siblings?.physical_devices, short)
   const productLabel = productName(gtin)
@@ -579,8 +596,10 @@ export function DeviceDetail({ short, tab: rawTab }: { short: number; tab?: stri
   const lightSourcePacked = attrNum(attrs, 'common_102', 'light_source_types')
   const minLevel = attrNum(attrs, 'common_102', 'min_level') ?? 1
   const maxLevel = attrNum(attrs, 'common_102', 'max_level') ?? LEVEL_MAX
-  const nudge = (delta: number) =>
-    setTarget({ power: 'on', level: Math.min(LEVEL_MAX, Math.max(0, level + delta)) })
+  const dimmer = steppedLevel(dev.state, -LEVEL_STEP, minLevel, maxLevel)
+  const brighter = steppedLevel(dev.state, LEVEL_STEP, minLevel, maxLevel)
+  const noBase = dev.state.level === null ? 'The level is not known: set one first' : undefined
+  const setLevel = (level: number) => setTarget(level === 0 ? { power: 'off' } : { power: 'on', level })
 
   const saveName = async (name: string) => {
     if (name === dev.name) return
@@ -615,50 +634,24 @@ export function DeviceDetail({ short, tab: rawTab }: { short: number; tab?: stri
     void reload()
   }
 
-  const editedValue = (field: string): string | undefined => edits[field]
-  const attrValueStr = (wf: WritableField): string => {
-    const v = wf.current
-      ? wf.current(dev)
-      : attrNum(attrs, wf.section ?? 'common_102', wf.attrKey ?? wf.field)
-    return v == null ? '' : String(v)
-  }
   const writableFields = WRITABLE_FIELDS.filter(
     (wf) =>
       (!wf.tcOnly || dev.capabilities.cct) &&
       (!wf.dt6Only || (dev.supported_device_types?.includes(6) ?? false)),
   )
-  const changedFields = writableFields.filter((wf) => {
-    const e = editedValue(wf.field)
-    return e !== undefined && e !== attrValueStr(wf) && e !== ''
-  })
+  const changedFields = writableFields.filter(({ field }) => edits[field])
 
-  const writeChanges = async () => {
-    const body: WriteAttributesRequest = {}
-    for (const { field } of changedFields) {
-      const n = Number(edits[field])
-      if (!Number.isFinite(n)) {
-        notify('Write attributes', 'failed', `${field}: not a number`)
-        return
-      }
-      body[field] = n
+  const edit = (field: AttributeField, typed: string) => change((now) => ({ ...now, [field]: typed }))
+
+  const write = async (sent: AttributeEdits) => {
+    const request = attributeRequest(sent)
+    if ('why' in request) {
+      notify('Write attributes', 'failed', request.why)
+      return false
     }
-    if (
-      body.tc_coolest_mirek != null &&
-      body.tc_warmest_mirek != null &&
-      body.tc_coolest_mirek > body.tc_warmest_mirek
-    ) {
-      notify('Write attributes', 'failed', 'Tc limits: cool end above warm end')
-      return
-    }
-    if (body.min_level != null && body.max_level != null && body.min_level > body.max_level) {
-      notify('Write attributes', 'failed', 'Arc levels: min above max')
-      return
-    }
-    const op = await runOp(`Attribute write · SA ${pad2(short)}`, () =>
-      api.writeAttributes(ADAPTER, short, body),
-    )
-    if (opCommitted(op)) setEdits({})
-    void reload()
+    const op = await runOp(`Attribute write · SA ${pad2(short)}`, () => api.writeAttributes(ADAPTER, short, request.body))
+    if (!opCommitted(op)) void reload()
+    return opCommitted(op)
   }
 
   const membership = attrNum(attrs, 'groups', 'membership')
@@ -670,11 +663,8 @@ export function DeviceDetail({ short, tab: rawTab }: { short: number; tab?: stri
   const rgbwafLinked = rgbwafControl == null ? 0 : rgbwafControl & 0x3f
 
   return (
-    <>
-      <div class="crumbs">
-        <a href="#/">Adapter {ADAPTER}</a> / <a href="#/devices">Physical devices</a> / SA{' '}
-        {pad2(short)}
-      </div>
+    <Loaded what={`device SA ${pad2(short)}`} data={dev} error={error}>
+      <Crumbs up="#/devices" list="Physical devices" here={`SA ${pad2(short)}`} />
 
       <div class="head">
         <span class="h1-wrap" title="Click to rename">
@@ -706,23 +696,20 @@ export function DeviceDetail({ short, tab: rawTab }: { short: number; tab?: stri
 
       <div class="strip">
         <div class="level-num">
-          {level}
+          {dev.state.level ?? '—'}
           <span class="max"> /{LEVEL_MAX}</span>
         </div>
-        <LevelSlider
-          value={level}
-          onCommit={(lv) => setTarget(lv === 0 ? { power: 'off' } : { power: 'on', level: lv })}
-        />
+        {dev.state.level === null ? (
+          <BlindLevel label={`SA ${pad2(short)}`} mini={false} onLevel={(level) => void setLevel(level)} />
+        ) : (
+          <LevelSlider value={dev.state.level} label={`Level of SA ${pad2(short)}`} onCommit={setLevel} />
+        )}
         <div class="btns">
           <button class="btn" onClick={() => setTarget({ power: 'off' })}>
             Off
           </button>
-          <button class="btn icon" onClick={() => nudge(-LEVEL_STEP)}>
-            −
-          </button>
-          <button class="btn icon" onClick={() => nudge(LEVEL_STEP)}>
-            +
-          </button>
+          <StepButton name="Dimmer" sign="−" next={dimmer} why={noBase} set={setLevel} />
+          <StepButton name="Brighter" sign="+" next={brighter} why={noBase} set={setLevel} />
           <button class="btn" onClick={() => setTarget({ power: 'on', level: minLevel })}>
             Min
           </button>
@@ -739,19 +726,16 @@ export function DeviceDetail({ short, tab: rawTab }: { short: number; tab?: stri
         />
       </div>
 
-      <div class="ptabs">
-        {DEVICE_TABS.map((entry) => (
-          <a
-            key={entry.id}
-            class={`ptab${entry.id === tab ? ' active' : ''}`}
-            href={`#/devices/${short}${entry.id === DEFAULT_TAB ? '' : `/${entry.id}`}`}
-          >
-            {entry.label}
-            {'hint' in entry && <span class="hint">{entry.hint}</span>}
-          </a>
-        ))}
-      </div>
-      <div class="ptabline" />
+      <Tabs
+        label="Device"
+        on={tab}
+        tabs={DEVICE_TABS.map((entry) => ({
+          value: entry.id,
+          text: entry.label,
+          hint: 'hint' in entry ? entry.hint : undefined,
+          href: `#/devices/${short}${entry.id === DEFAULT_TAB ? '' : `/${entry.id}`}`,
+        }))}
+      />
 
       <div class="grid2">
         {tab === 'overview' && (
@@ -764,6 +748,7 @@ export function DeviceDetail({ short, tab: rawTab }: { short: number; tab?: stri
             v={
               <span class="ovr">
                 <OverrideSelect
+                  label="Device type override"
                   value={dev.device_type_override}
                   options={typeOverrideOptions(
                     dev.supported_device_types,
@@ -787,6 +772,7 @@ export function DeviceDetail({ short, tab: rawTab }: { short: number; tab?: stri
             v={
               <span class="ovr">
                 <OverrideSelect
+                  label="Color mode override"
                   value={dev.color_mode_override}
                   options={COLOR_MODE_OVERRIDE_OPTIONS}
                   onSelect={(v) =>
@@ -965,63 +951,38 @@ export function DeviceDetail({ short, tab: rawTab }: { short: number; tab?: stri
             />
           </Card>
         )}
-        <Card
-          title="Fading & arc levels"
-          action={
-            <button class="act" onClick={writeChanges} disabled={changedFields.length === 0}>
-              Write changes{changedFields.length > 0 ? ` (${changedFields.length})` : ''}
-            </button>
-          }
-        >
+        <Card title="Fading & arc levels">
           {writableFields.map((wf) => {
             const { field, label, unit } = wf
             const ov = wf.current
               ? undefined
               : attrOf(attrs, wf.section ?? 'common_102', wf.attrKey ?? field)
-            const server = attrValueStr(wf)
+            const server = heldBy(wf)
             const dormant =
               field === 'extended_fade_time_ms' &&
               (attrNum(attrs, 'common_102', 'fade_time_ms') ?? 0) > 0
-            const shown = editedValue(field) ?? server
-            const dirty = editedValue(field) !== undefined && editedValue(field) !== server
+            const shown = edits[field] ?? server
+            const dirty = edits[field] !== undefined
             return (
-              <div class="attr" key={field}>
+              <div class={wf.extendedFade || wf.options ? 'attr enum' : 'attr'} key={field}>
                 <span class="k">{label}</span>
                 <span class="v">
                   {wf.extendedFade ? (
                     <ExtendedFade
                       ms={shown === '' ? null : Number(shown)}
                       untold={server === '' ? '— not read' : null}
-                      look={dirty ? EXTENDED_DIRTY_LOOK : EXTENDED_LOOK}
-                      change={(ms) => setEdits({ ...edits, [field]: ms === null ? server : String(ms) })}
+                      dirty={dirty}
+                      change={(ms) => edit(field, ms === null ? server : String(ms))}
                     />
                   ) : wf.options ? (
-                    <select
-                      class={`sel attr-enum${dirty ? ' dirty' : ''}`}
-                      value={shown}
-                      onChange={(e) =>
-                        setEdits({ ...edits, [field]: (e.target as HTMLSelectElement).value })
-                      }
-                    >
-                      {shown === '' && <option value="">— not read</option>}
-                      {shown !== '' && !wf.options.some((o) => String(o.value) === shown) && (
-                        <option value={shown}>{shown} — not a defined value</option>
-                      )}
-                      {wf.options.map((o) => (
-                        <option key={o.value} value={String(o.value)}>
-                          {o.label}
-                        </option>
-                      ))}
-                    </select>
+                    <Select label={label} dirty={dirty} value={shown} choices={attributeChoices(shown, wf.options)} pick={(raw) => edit(field, raw)} />
                   ) : (
-                    <input
-                      class={dirty ? 'dirty' : undefined}
+                    <NumberText
+                      label={label}
+                      dirty={dirty}
                       value={shown}
-                      onFocus={(e) => {
-                        if (editedValue(field) === undefined)
-                          setEdits({ ...edits, [field]: e.currentTarget.value })
-                      }}
-                      onInput={(e) => setEdits({ ...edits, [field]: e.currentTarget.value })}
+                      read={(raw) => typedAttribute(raw, wf.range ?? LEVELS)}
+                      change={(typed) => edit(field, typed === '' ? server : typed)}
                     />
                   )}
                   <span class="unit">{unit ?? ''}</span>
@@ -1065,6 +1026,7 @@ export function DeviceDetail({ short, tab: rawTab }: { short: number; tab?: stri
             v={attrNum(attrs, 'common_102', 'physical_minimum') ?? '—'}
             ov={attrOf(attrs, 'common_102', 'physical_minimum')}
           />
+          <SaveFoot busy={busy} unsaved={isDirty} closed={changedFields.length === 0} word="Apply" count={changedFields.length} discard={discard} save={() => void save(write)} />
         </Card>
 
         {gearFeatures != null && (
@@ -1095,25 +1057,19 @@ export function DeviceDetail({ short, tab: rawTab }: { short: number; tab?: stri
               controls
               k="Restore auto activation"
               v={
-                <label class="comm-check">
-                  <input
-                    type="checkbox"
-                    checked={dev.dt8_auto_activation_repair}
-                    onChange={(e) =>
-                      void patchDevice('Restore auto activation', {
-                        dt8_auto_activation_repair: (e.currentTarget as HTMLInputElement).checked,
-                      })
-                    }
-                  />{' '}
-                  allowed
-                </label>
+                <SwitchLine
+                  text="allowed"
+                  label="Restore auto activation"
+                  on={dev.dt8_auto_activation_repair}
+                  onToggle={() => void patchDevice('Restore auto activation', { dt8_auto_activation_repair: !dev.dt8_auto_activation_repair })}
+                />
               }
             />
             {!autoActivation && (
-              <div class="comm-warn">
-                Colour writes will not reach this gear until the bit is set. Clear the box
-                only for a fixture that stores the byte permanently.
-              </div>
+              <Notice tone="note">
+                Colour writes will not reach this gear until the bit is set. Turn this
+                off only for a fixture that stores the byte permanently.
+              </Notice>
             )}
             <div class="comm-hint">
               When a read finds the bit clear, set it back before the next colour write.
@@ -1145,32 +1101,25 @@ export function DeviceDetail({ short, tab: rawTab }: { short: number; tab?: stri
               controls
               k="Assert on colour write"
               v={
-                <label class="comm-check">
-                  <input
-                    type="checkbox"
-                    checked={dev.dt8_rgbwaf_control_assert}
-                    onChange={(e) =>
-                      void patchDevice('Assert RGBWAF control', {
-                        dt8_rgbwaf_control_assert: (e.currentTarget as HTMLInputElement)
-                          .checked,
-                      })
-                    }
-                  />{' '}
-                  allowed
-                </label>
+                <SwitchLine
+                  text="allowed"
+                  label="Assert on colour write"
+                  on={dev.dt8_rgbwaf_control_assert}
+                  onToggle={() => void patchDevice('Assert RGBWAF control', { dt8_rgbwaf_control_assert: !dev.dt8_rgbwaf_control_assert })}
+                />
               }
             />
             {rgbwafLinked !== 0 && (
-              <div class="comm-warn">
+              <Notice tone="note">
                 Linked channels ignore the colour levels: a colour write here is accepted
                 and changes nothing. The next colour write will set normalised control.
-              </div>
+              </Notice>
             )}
             {rgbwafLinked === 0 && !rgbwafIsTarget(rgbwafControl) && (
               <div class="comm-hint">
-                Colour works here: the levels are unlinked. While the box is ticked, the next
-                colour write switches the gear to normalised colour control; clear it to keep
-                the gear's own control type.
+                Colour works here: the levels are unlinked. While this is on, the next
+                colour write switches the gear to normalised colour control; turn it off to
+                keep the gear's own control type.
               </div>
             )}
           </Card>
@@ -1348,12 +1297,13 @@ export function DeviceDetail({ short, tab: rawTab }: { short: number; tab?: stri
             short={short}
             knownShorts={(siblings?.physical_devices ?? []).map((d) => d.short_address)}
             absent={absent}
-            onMoved={(next) => nav(`/devices/${next}`)}
+            onMoved={(next) => navSettled(`/devices/${next}`)}
             reload={reload}
           />
         )}
       </div>
-    </>
+      {leaveBar}
+    </Loaded>
   )
 }
 
@@ -1373,7 +1323,7 @@ function BankValueCell({
     return (
       <span class="v plain">
         {r.text}
-        {r.saturated ? <span class="chip warn">saturated</span> : null}
+        {r.saturated ? <Chip cls="warn">saturated</Chip> : null}
         {scale ? <span class="scale">{scale}</span> : null}
       </span>
     )
@@ -1381,16 +1331,16 @@ function BankValueCell({
   if (r.kind === 'not_implemented') {
     return (
       <span class="v rowv">
-        <span class="chip muted">not implemented</span>
+        <Chip cls="muted">not implemented</Chip>
       </span>
     )
   }
   if (r.kind === 'tmask') {
     return (
       <span class="v rowv">
-        <span class={`chip tmask${r.stale ? ' stale' : ''}`}>
+        <Chip cls={r.stale ? 'warn' : 'info'}>
           {r.stale ? 'unavailable > 30 s' : 'temporarily unavailable'}
-        </span>
+        </Chip>
       </span>
     )
   }
@@ -1504,7 +1454,7 @@ function LuminaireDataCard(props: { attributes: Attributes; short: number; reloa
 function LuminaireReadCard({ lum, format, onEdit }: { lum: MemoryLuminaire; format: number; onEdit: () => void }) {
   const action = (
     <span class="btns">
-      <span class="badge">bank 1 · Part 251</span>
+      <Badge>bank 1 · Part 251</Badge>
       {hasEditableLeaf(lum) && <button class="act" onClick={onEdit}>✎ Edit</button>}
     </span>
   )
@@ -1525,7 +1475,7 @@ function NotPart251Card({ format }: { format: number }) {
     </>
   )
   return (
-    <Card title="Luminaire data" span2 action={<span class="badge">bank 1</span>}>
+    <Card title="Luminaire data" span2 action={<Badge>bank 1</Badge>}>
       <AttrRow k="Content format" v={value} />
       <div class="attr">
         <span class="k hint">Bytes above 0x10 are manufacturer-specific (IEC 62386-102 Table 10).</span>
@@ -1551,7 +1501,7 @@ function LuminaireNumberValue({ row, leaf }: { row: LuminaireNumberRowSpec; leaf
   if (leaf.part209_implemented || leaf.value === null) {
     return (
       <span class="v rowv">
-        {leaf.part209_implemented ? <Chip cls="muted">tunable · Part 209</Chip> : <Chip cls="unknown">unknown</Chip>}
+        {leaf.part209_implemented ? <Chip cls="muted">tunable · Part 209</Chip> : <Chip cls="muted">unknown</Chip>}
       </span>
     )
   }
@@ -1604,16 +1554,16 @@ function ConditionRow({ label, cond, now }: { label: string; cond: Condition | u
   const chip =
     flag.kind === 'value' ? (
       flag.text === '1' ? (
-        <span class="chip warn">active</span>
+        <Chip cls="warn">active</Chip>
       ) : (
-        <span class="chip ok">clear</span>
+        <Chip cls="ok">clear</Chip>
       )
     ) : flag.kind === 'not_implemented' ? (
-      <span class="chip muted">not implemented</span>
+      <Chip cls="muted">not implemented</Chip>
     ) : flag.kind === 'tmask' ? (
-      <span class={`chip tmask${flag.stale ? ' stale' : ''}`}>unavailable</span>
+      <Chip cls={flag.stale ? 'warn' : 'info'}>unavailable</Chip>
     ) : (
-      <span class="chip muted">not read</span>
+      <Chip cls="muted">not read</Chip>
     )
   return (
     <div class="cond">
@@ -1630,7 +1580,7 @@ function EnergyCards({ attributes, now }: { attributes: Attributes; now: number 
   const energy = memoryEnergyOf(attributes)
   if (!energy) {
     return (
-      <Card title="Energy & power" span2 action={<span class="badge">banks 202 / 203 / 204</span>}>
+      <Card title="Energy & power" span2 action={<Badge>banks 202 / 203 / 204</Badge>}>
         <div class="empty">No energy readings yet — this gear may not declare device type 51.</div>
       </Card>
     )
@@ -1638,7 +1588,7 @@ function EnergyCards({ attributes, now }: { attributes: Attributes; now: number 
   return (
     <>
       {energy ? (
-        <Card title="Energy & power" span2 action={<span class="badge">banks 202 / 203 / 204</span>}>
+        <Card title="Energy & power" span2 action={<Badge>banks 202 / 203 / 204</Badge>}>
           <EnergyBankRows title="Active" bank={energy.active} energyUnit="Wh" powerUnit="W" now={now} />
           <EnergyBankRows
             title="Apparent"
@@ -1667,7 +1617,7 @@ function DiagnosticsCards({ attributes, now }: { attributes: Attributes; now: nu
   const lum = diag?.luminaire
   if (!gear && !source && !lum) {
     return (
-      <Card title="Diagnostics" span2 action={<span class="badge">banks 205 / 206 / 207</span>}>
+      <Card title="Diagnostics" span2 action={<Badge>banks 205 / 206 / 207</Badge>}>
         <div class="empty">No diagnostics readings yet — this gear may not declare device type 52.</div>
       </Card>
     )
@@ -1675,7 +1625,7 @@ function DiagnosticsCards({ attributes, now }: { attributes: Attributes; now: nu
   return (
     <>
       {gear ? (
-        <Card title="Control gear diagnostics" span2 action={<span class="badge">bank 205</span>}>
+        <Card title="Control gear diagnostics" span2 action={<Badge>bank 205</Badge>}>
           <BankRow label="Operating time" ov={gear.operating_time_s} now={now} format={(s) => `${Math.floor(s / 3600).toLocaleString()} h`} />
           <BankRow label="Starts" ov={gear.start_counter} now={now} format={plain} />
           <BankRow label="Supply voltage" ov={gear.supply_voltage_decivolt} now={now} format={(v) => `${(v / 10).toFixed(1)} V`} />
@@ -1697,7 +1647,7 @@ function DiagnosticsCards({ attributes, now }: { attributes: Attributes; now: nu
       ) : null}
 
       {source ? (
-        <Card title="Light source diagnostics" span2 action={<span class="badge">bank 206</span>}>
+        <Card title="Light source diagnostics" span2 action={<Badge>bank 206</Badge>}>
           <BankRow label="On time" ov={source.on_time_s} now={now} format={(s) => `${Math.floor(s / 3600).toLocaleString()} h`} />
           <BankRow label="Starts" ov={source.start_counter} now={now} format={plain} />
           <BankRow label="Output voltage" ov={source.voltage_decivolt} now={now} format={(v) => `${(v / 10).toFixed(1)} V`} />
@@ -1716,7 +1666,7 @@ function DiagnosticsCards({ attributes, now }: { attributes: Attributes; now: nu
       ) : null}
 
       {lum ? (
-        <Card title="Luminaire maintenance data" span2 action={<span class="badge">bank 207</span>}>
+        <Card title="Luminaire maintenance data" span2 action={<Badge>bank 207</Badge>}>
           <BankRow label="Rated median useful life" ov={lum.rated_life_kilohours} now={now} format={(k) => `${(k * 1000).toLocaleString()} h`} />
           <BankRow label="Reference gear temperature" ov={lum.reference_temperature_offset60} now={now} format={temperature} />
           <BankRow label="Rated median useful starts" ov={lum.rated_starts_hundreds} now={now} format={(h) => (h * 100).toLocaleString()} />

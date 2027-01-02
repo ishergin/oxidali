@@ -1,4 +1,5 @@
 import type { ButtonDeed, ButtonStep, ButtonTarget } from '../api/types.js'
+import { LEVEL_MAX } from '../format.js'
 
 const BIT_MS = 1 / 1.2
 const START_BITS = 1
@@ -31,7 +32,6 @@ const COLOURS = ['temperature', 'colour', 'hue_forward', 'hue_back']
 
 const SRGB_KNEE = 0.04045
 const CHANNEL_MAX = 0xff
-const LEVEL_MAX = 254
 
 type Frame = readonly number[]
 

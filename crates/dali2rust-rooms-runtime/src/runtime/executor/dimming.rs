@@ -6,7 +6,7 @@ use dali2rust_domain::dali::dev103::ButtonEvent;
 
 use super::{scope_of, Executor, Seen, READ_LATER_MS};
 use crate::runtime::holds::{Dim, DimStep, Repeat};
-use crate::runtime::passes::Way;
+use crate::runtime::passes::{Walk, Way};
 
 impl Executor {
     pub(super) fn hold(&mut self, key: KeyAddress, verb: RoomVerb, made: ButtonEvent, seen: &Seen) {
@@ -29,7 +29,8 @@ impl Executor {
     fn start_dimming(&mut self, key: KeyAddress, verb: RoomVerb, seen: &Seen) {
         self.holds.begin((key, seen.room), verb, seen.is_lit(), seen.now_ms);
         if verb == RoomVerb::DimAlternate && !seen.is_lit() {
-            self.passes.begin(seen.room, (Way::On, None), self.lit_up(verb, seen), seen.now_ms);
+            let (column, commands) = self.lit_up(verb, seen);
+            self.passes.begin(seen.room, Walk { way: Way::On, column, cause: None }, commands, seen.now_ms);
         }
         if self.passes.running(seen.room) == Some(Way::On) {
             self.passes.hurry(seen.room);

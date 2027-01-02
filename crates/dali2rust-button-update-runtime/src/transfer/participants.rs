@@ -3,7 +3,7 @@ use dali2rust_contracts::msg::{
 };
 
 use super::trial::{RESTART_MS, RESTART_POLL_MS};
-use super::{device, elapsed, Attendance, Occupant, Passive, Stop, Transfer, UpdateLink, SOMEONE_RECEIVES};
+use super::{device, elapsed, Attendance, Found, Occupant, Passive, Stop, Transfer, UpdateLink, SOMEONE_RECEIVES};
 use crate::record::ButtonState;
 
 pub(super) const BLOCKS_BETWEEN_LOOKS: u32 = 32;
@@ -54,12 +54,12 @@ impl<L: UpdateLink> Transfer<'_, L> {
         let new = self.record.version;
         let button = &mut self.record.buttons[at];
         button.state = match occupant {
-            Occupant::Stranger => ButtonState::Replaced,
-            Occupant::Chosen(version) if version == new && button.joined => ButtonState::Trying,
-            Occupant::Chosen(version) if version == new => ButtonState::UpToDate,
-            Occupant::Chosen(_) | Occupant::Unread => ButtonState::Left,
+            Occupant::Another(_) => ButtonState::Replaced,
+            Occupant::Same(Found { version, .. }) if version == new && button.joined => ButtonState::Trying,
+            Occupant::Same(Found { version, .. }) if version == new => ButtonState::UpToDate,
+            Occupant::Same(_) | Occupant::Unread => ButtonState::Left,
         };
-        if let (Occupant::Chosen(version), false) = (occupant, button.joined) {
+        if let (Occupant::Same(Found { version, .. }), false) = (occupant, button.joined) {
             button.from_version = Some(version);
         }
         Ok(())
@@ -187,8 +187,8 @@ impl<L: UpdateLink> Transfer<'_, L> {
                 continue;
             }
             match self.occupant(button.short_address)? {
-                Occupant::Chosen(_) => {}
-                Occupant::Stranger => self.mark(button.short_address, ButtonState::Replaced),
+                Occupant::Same(_) => {}
+                Occupant::Another(_) => self.mark(button.short_address, ButtonState::Replaced),
                 Occupant::Unread => self.note_attendance(at, ButtonState::Absent),
             }
         }

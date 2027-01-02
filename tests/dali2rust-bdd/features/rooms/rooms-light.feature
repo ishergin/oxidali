@@ -501,3 +501,20 @@ Feature: Rooms — a key that leads the light of a room
     When key 1 is pressed
     Then the cluster hub should carry from this controller the command {"channel":[16,1,5],"power":"off","source":"rules","executed_on_wire":0} twice with one sequence number
     And the DALI mock transport forward trace should eventually be exactly "8E64, 8E00"
+
+  @id:ROOM-214
+  Scenario: A lamp put out from its own page before its turn came stays dark, and the others go on
+    Given lamps 1 to 3 and a panel are on the line
+    And another master has set lamps 1, 2, 3 to level 0
+    And room 1 "Hall" is lit by
+      | light  | usual | night | pause |
+      | lamp 1 | 100   | 3     | 30000 |
+      | lamp 2 | 80    | 3     | 30000 |
+      | lamp 3 | 60    | 3     | 30000 |
+    And key 2 leads room 1: on
+    When key 2 is pressed
+    Then the lamps should be told "0064" and nothing more
+    When I PUT JSON {"power":"off"} to "/api/v1/adapters/0/virtual-lamps/2/target-state"
+    Then the lamps should be told "0064, 0200" and nothing more
+    When 60 s pass
+    Then the lamps should be told "0064, 0200, 043C" and nothing more

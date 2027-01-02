@@ -4,10 +4,10 @@ use dali2rust_domain::rooms::presence::Glow;
 use dali2rust_domain::rooms::{Brightness, Column, LampSet, Levels, Placement, RoomLight, RoomTarget, RoomsReadPort, Sight, TimedCommand, WHOLE_HOUSE};
 
 use super::super::asked::Lights;
-use super::super::passes::Way;
-use super::by_hcl::Told;
+use super::super::passes::{Walk, Way};
+use super::by_hcl::{Light, Told};
 use super::{targets_lit_by, Executor, Seen};
-use running::{Asker, ItsTurn, Light, Memory, Running, Reach};
+use running::{Asker, ItsTurn, Memory, Running, Reach};
 
 pub(super) use running::Masters;
 
@@ -38,8 +38,7 @@ impl Executor {
 
     fn light_of_the_rooms(&self) -> LightOfRooms {
         let every = RoomLight::of_every_room(&self.store.rooms_table().rooms, &self.lamps.room_lamps());
-        let marked = self.shared.company.marked(every);
-        marked.into_iter().map(|(id, light)| (id, light.that_its_room_leads())).collect()
+        every.into_iter().map(|(id, light)| (id, self.shared.company.as_its_room_leads(id, light))).collect()
     }
 
     fn stages_now(&mut self, stages: &Stages, lights: &LightOfRooms, now_ms: u64) -> Vec<StageNow> {
@@ -152,7 +151,7 @@ impl Executor {
     fn move_a_room_by_a_master(&mut self, room: u8, its: &ItsTurn, now_ms: u64) {
         let Some(seen) = self.look(room).map(|seen| Seen { now_ms, ..seen }) else { return };
         self.keep_how_the_room_burnt(&seen, its);
-        let commands = self.commands_of_a_master(&seen, its);
+        let (column, commands) = self.commands_of_a_master(&seen, its);
         let lit = targets_lit_by(&commands);
         let way = match its.due.act {
             Act::Out if its.in_any_case => Way::OffInAnyCase,
@@ -163,20 +162,20 @@ impl Executor {
         self.a_hand_moved(room, way, seen.now_ms);
         self.the_company_sees_a_master(way, &lit, &seen);
         self.holds.put_aside(room);
-        self.passes.begin(room, (way, its.cause), commands, seen.now_ms);
+        self.passes.begin(room, Walk { way, column, cause: its.cause }, commands, seen.now_ms);
         self.passes.hurry(room);
         self.the_room_moved_otherwise(room);
     }
 
-    fn commands_of_a_master(&mut self, seen: &Seen, its: &ItsTurn) -> Vec<TimedCommand> {
+    fn commands_of_a_master(&mut self, seen: &Seen, its: &ItsTurn) -> (Option<Column>, Vec<TimedCommand>) {
         let (light, sight) = (&seen.light, &seen.sight);
         let unsure = self.unsure_of(its, self.keeper.column_of(seen.room));
-        let Some(running) = self.masters.whose_turn_it_is(its) else { return Vec::new() };
+        let Some(running) = self.masters.whose_turn_it_is(its) else { return (None, Vec::new()) };
         match its.due.act {
-            Act::Out => light.turned_off_by_a_master(sight, &running.nightlights, its.in_any_case),
-            Act::NightLight => light.lit_to_show_the_way(sight),
+            Act::Out => (None, light.turned_off_by_a_master(sight, &running.nightlights, its.in_any_case)),
+            Act::NightLight => (None, light.lit_to_show_the_way(sight)),
             Act::Light => self.room_lit_by_a_master(seen, its),
-            Act::Back => light.put_back(&running.before, sight, unsure),
+            Act::Back => (None, light.put_back(&running.before, sight, unsure)),
         }
     }
 
@@ -206,16 +205,16 @@ impl Executor {
         self.levels_before_every_half().of(lamps).or(now)
     }
 
-    fn room_lit_by_a_master(&mut self, seen: &Seen, its: &ItsTurn) -> Vec<TimedCommand> {
+    fn room_lit_by_a_master(&mut self, seen: &Seen, its: &ItsTurn) -> (Option<Column>, Vec<TimedCommand>) {
         let (light, sight, column) = (&seen.light, &seen.sight, self.keeper.column_of(seen.room));
         if its.memory == Memory::Read && self.comes_back_as_it_was(&its.due.stage) {
             let unsure = Unsure::ByTheTable(column);
             if let Some(before) = self.masters.taken_over(its, (&light.lamps(), &light.channels())) {
-                return light.put_back(&self.masters.was.or(before), sight, unsure);
+                return (None, light.put_back(&self.masters.was.or(before), sight, unsure));
             }
-            return light.lit_at(&self.masters.was.of_a_room(light, unsure).of_the_dark(sight));
+            return (None, light.lit_at(&self.masters.was.of_a_room(light, unsure).of_the_dark(sight)));
         }
-        if light.has(column) { light.turned_on_by_a_sensor(column, sight) } else { Vec::new() }
+        (Some(column), if light.has(column) { light.turned_on_by_a_sensor(column, sight) } else { Vec::new() })
     }
 
     fn seen_with(&mut self, channels: &[u8], now_ms: u64) -> Sight {

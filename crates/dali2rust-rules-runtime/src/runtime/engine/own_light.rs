@@ -2,6 +2,7 @@ use dali2rust_rules_model::LightTarget;
 
 use super::ask::touches;
 use super::chain::CHAIN_WINDOW_MS;
+use super::moves::Moves;
 use super::outcome::Effect;
 use super::world::WorldSnapshot;
 
@@ -47,14 +48,9 @@ impl OwnLight {
 }
 
 fn reach_of(effect: &Effect) -> Option<Reach> {
-    match effect {
-        Effect::Light { target, .. } | Effect::SceneRecall { target: Some(target), .. } => Some(Reach::Target(*target)),
-        Effect::SceneRecall { target: None, .. }
-        | Effect::SceneApply { .. }
-        | Effect::ClusterLight { .. }
-        | Effect::ClusterScene { .. }
-        | Effect::RoomLight { .. }
-        | Effect::MasterSwitch { .. } => Some(Reach::Unnamed),
-        _ => None,
+    match effect.moves() {
+        Moves::Light(target) | Moves::Scene { target: Some(target), .. } => Some(Reach::Target(target)),
+        Moves::Scene { target: None, .. } | Moves::Cluster(_) | Moves::Rooms => Some(Reach::Unnamed),
+        Moves::Hcl(_) | Moves::Topic(_) | Moves::Night | Moves::Nothing => None,
     }
 }

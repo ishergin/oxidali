@@ -69,40 +69,36 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
    showing that once is honest where a badge on every card would read as a
    per-schedule fault. The link goes to Settings › Time, the screen that sets
    the clock and the zone. */
-.banner { display: flex; align-items: flex-start; gap: 10px; padding: 11px 14px; margin-bottom: 16px;
-  border-radius: var(--radius); background: var(--warn-soft); border: 1px solid rgba(227,160,8,.4); }
-.banner .ico { color: var(--warn); font-size: 15px; line-height: 1.2; }
-.banner .txt { font-size: 12.5px; color: var(--text); }
-.banner .txt b { color: var(--warn); font-weight: 600; }
-.banner .sub { display: block; margin-top: 2px; font-size: 11.5px; color: var(--text-muted); }
-.banner a { color: var(--info); text-decoration: none; }
 
 .list { display: flex; flex-direction: column; gap: 10px; }
 .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 13px 15px; }
 .card.paused { opacity: .72; }
-.crow { display: flex; align-items: center; gap: 12px; }
+.crow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
 .sid { font-family: var(--mono); font-size: 13px; color: var(--text); font-weight: 500; }
-.algo { font-size: 11px; color: var(--text-faint); border: 1px solid var(--border); border-radius: 999px; padding: 1px 8px; }
 
 /* Toggle: the one control that fires a PATCH straight from the list. */
-.toggle { width: 34px; height: 19px; border-radius: 999px; background: var(--overlay);
-  border: 1px solid var(--border-strong); position: relative; cursor: pointer; flex: none; }
-.toggle i { position: absolute; top: 2px; left: 2px; width: 13px; height: 13px; border-radius: 50%;
-  background: var(--text-faint); transition: none; }
-.toggle.on { background: var(--accent-soft); border-color: rgba(240,180,41,.5); }
-.toggle.on i { left: 17px; background: var(--accent); }
+.switch { position: relative; display: inline-block; box-sizing: content-box; width: 32px; height: 18px; padding: 0; border-radius: 999px;
+  background: var(--raised); border: 1px solid var(--border-strong); vertical-align: middle; cursor: pointer; flex-shrink: 0; }
+.switch .knob { position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%;
+  background: var(--text-faint); transition: left .15s; }
+.switch.on { background: var(--info-soft); border-color: color-mix(in srgb, var(--info) 50%, transparent); }
+.switch.on .knob { left: 16px; background: var(--info); }
+.switch:disabled { opacity: .5; cursor: default; }
 
 .days { display: flex; gap: 3px; }
 .day { font-size: 10px; width: 22px; text-align: center; padding: 2px 0; border-radius: 4px;
   background: var(--raised); color: var(--text-faint); border: 1px solid transparent; }
-.day.on { background: var(--accent-soft); color: var(--accent-strong); border-color: rgba(240,180,41,.3); }
+.day.on { background: var(--info-soft); color: var(--info); border-color: color-mix(in srgb, var(--info) 30%, transparent); }
 
 .meta { display: flex; gap: 22px; margin-top: 10px; flex-wrap: wrap; }
 .meta .k { font-size: 10px; color: var(--text-faint); text-transform: uppercase; letter-spacing: .07em; }
 .meta .v { font-size: 12px; color: var(--text-muted); margin-top: 1px; }
 .meta .v .g { font-family: var(--mono); color: var(--text); }
 /* The next point is the answer to "what will this thing do?" — the reason to
-   open the screen at all, so it gets the accent rather than the target list. */
+   open the screen at all, so it gets the accent rather than the target list. It
+   is the earliest one on a day the schedule runs; another day is named. A point
+   of the sun is named and not placed: the browser does not know when it comes.
+   Without a clock there is no next point, and the line is a dash. */
 .meta .v.next { color: var(--accent-strong); font-family: var(--mono); }
 .meta .v.paused { color: var(--text-faint); font-family: var(--font); font-style: italic; }
 
@@ -111,27 +107,27 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
    NOT the amber accent, which belongs to lamp state and levels alone.
    It is a strip rather than a chip because the operator's question is "why is
    my enabled schedule doing nothing?", and a two-word badge cannot answer it. */
-.standdown { display: flex; align-items: center; gap: 10px; margin-top: 11px;
-  padding: 8px 11px; border-radius: var(--radius-sm);
-  background: var(--info-soft); border: 1px solid rgba(77,163,255,.28); }
-.standdown .ico { color: var(--info); font-size: 13px; line-height: 1; flex: none; }
-.standdown .txt { font-size: 12px; color: var(--text-muted); }
-.standdown .txt b { color: var(--info); font-weight: 600; font-family: var(--mono); }
-.standdown .txt .g { font-family: var(--mono); color: var(--text); }
 /* A next point that will not fire must not read like one that will, so the
    accent comes off it while the schedule is standing down. */
 .meta .v.held { color: var(--text-faint); font-family: var(--mono); }
 
 .empty { text-align: center; padding: 44px 0; color: var(--text-faint); font-size: 13px; }
 .empty .big { font-size: 15px; color: var(--text-muted); margin-bottom: 6px; }
-.crumbs { font-size: 12px; color: var(--text-faint); margin-bottom: 10px; }
-.crumbs a { color: var(--text-muted); text-decoration: none; }
+.warnbar { margin: 0 0 14px; padding: 9px 12px; border-radius: var(--radius-sm);
+  background: var(--warn-soft); border: 1px solid color-mix(in srgb, var(--warn) 28%, transparent);
+  font-size: 12px; line-height: 1.5; color: var(--warn); max-width: 78ch; }
+.hintbox:has(> .btn), .warnbar:has(> .btn), .errbar:has(> .btn) { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.hintbox > div:first-child, .warnbar > div:first-child, .errbar > div:first-child { flex: 1 1 240px; min-width: 0; }
+.hintbox a, .warnbar a, .errbar a, .fielderr a { color: inherit; text-decoration: underline; }
+.head .sub { font-size: 12px; color: var(--text-faint); }
+.card > .warnbar { margin: 11px 0 0; }
+.btn.sm { padding: 4px 9px; font-size: 11px; }
+.badge { display: inline-flex; align-items: center; padding: 2px 7px; border-radius: var(--radius-sm);
+  font-family: var(--mono); font-size: 11px; background: var(--raised); color: var(--text-muted); border: 1px solid var(--border); }
 </style>
 </head>
 <body>
 <div class="page">
-  <div class="crumbs"><a href="#">Adapter 0</a> / HCL schedules</div>
-
   <div class="head">
     <h1>HCL schedules</h1>
     <span class="sub">3 schedules · 2 enabled</span>
@@ -139,20 +135,14 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
     <button class="btn primary">New schedule</button>
   </div>
 
-  <div class="banner">
-    <span class="ico">&#9888;</span>
-    <span class="txt">
-      <b>Controller clock is not synchronised</b> — every schedule is paused.
-      <span class="sub">A schedule acts on local time of day; without an anchored clock it stays silent rather than guessing. Set the time in <a href="#/settings/time">Settings &rsaquo; Time</a> or wait for SNTP.</span>
-    </span>
-  </div>
+  <div class="warnbar"><b>Controller clock is not synchronised</b> — every schedule is paused. A schedule acts on local time of day; without an anchored clock it stays silent rather than guessing. Set the time in <a href="#/settings/time">Settings &rsaquo; Time</a> or wait for SNTP.</div>
 
   <div class="list">
     <div class="card">
       <div class="crow">
-        <span class="toggle on"><i></i></span>
+        <button class="switch on" role="switch" aria-checked="true"><span class="knob"></span></button>
         <span class="sid">morning</span>
-        <span class="algo">interpolated</span>
+        <span class="badge">interpolated</span>
         <span class="spacer"></span>
         <span class="days">
           <span class="day on">Mo</span><span class="day on">Tu</span><span class="day on">We</span>
@@ -170,16 +160,16 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
         </div>
         <div>
           <div class="k">Next point</div>
-          <div class="v next">08:00 &middot; 200 &middot; 4000 K</div>
+          <div class="v next">Mo 08:00 &middot; 200 &middot; 4000 K, or sunset &minus;30 if earlier</div>
         </div>
       </div>
     </div>
 
     <div class="card">
       <div class="crow">
-        <span class="toggle on"><i></i></span>
+        <button class="switch on" role="switch" aria-checked="true" aria-label="Next point"><span class="knob"></span></button>
         <span class="sid">evening</span>
-        <span class="algo">stepped</span>
+        <span class="badge">stepped</span>
         <span class="spacer"></span>
         <span class="days">
           <span class="day on">Mo</span><span class="day on">Tu</span><span class="day on">We</span>
@@ -200,23 +190,14 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
           <div class="v held">sunset &minus;30 &middot; last active &middot; 2200 K</div>
         </div>
       </div>
-      <div class="standdown">
-        <span class="ico">&#8214;</span>
-        <span class="txt">
-          Standing down since <b>14:21</b> — <span class="g">broadcast</span> on A0 was set by
-          hand, so this schedule stops driving it until midnight. A lamp a room lights
-          &ldquo;by HCL&rdquo; goes on following it until its own brightness is set by hand.
-        </span>
-        <span class="spacer"></span>
-        <button class="btn ghost">Resume now</button>
-      </div>
+      <div class="warnbar"><div><b>Standing down since 14:21</b> — broadcast on A0 was set by hand, so this schedule stops driving it until midnight. A lamp a room lights “by HCL” goes on following it until its own brightness is set by hand.</div><button class="btn sm">Resume now</button></div>
     </div>
 
     <div class="card paused">
       <div class="crow">
-        <span class="toggle"><i></i></span>
+        <button class="switch" role="switch" aria-checked="false" aria-label="Next point"><span class="knob"></span></button>
         <span class="sid">weekend-late</span>
-        <span class="algo">stepped</span>
+        <span class="badge">stepped</span>
         <span class="spacer"></span>
         <span class="days">
           <span class="day">Mo</span><span class="day">Tu</span><span class="day">We</span>

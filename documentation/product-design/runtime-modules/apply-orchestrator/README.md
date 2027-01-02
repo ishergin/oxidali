@@ -18,6 +18,7 @@
 | `SceneApplyExecuteCommand` | строки одной сцены | `DaliProgramSceneCommand` на одну строку | `DaliSceneProgrammedEvent` |
 | `PolicyApplyExecuteCommand` | политика и список известных устройств | `DaliWriteAttributesCommand` с `signals_operation = false` на одно устройство | `DaliAttributesWrittenEvent` |
 | `RoomFadeExecuteCommand` | лампы, которые держит комната, и их приборы | `DaliWriteAttributesCommand` с `signals_operation = false` на одну лампу | `DaliAttributesWrittenEvent` |
+| `ClusterLampsExecuteCommand` | кадры одного запроса: лампы каналов по адаптерам | `DaliProgramGroupMembershipCommand` на одну пару «лампа × группа части» | `DaliGroupMembershipProgrammedEvent` |
 
 Лампы комнаты лежат на разных адаптерах, а в строках бывают каналы, поэтому итог каждой лампы и
 каждого канала оркестратор называет сам — `RoomFadeOutcomeEvent`; трекер слушает его, а не

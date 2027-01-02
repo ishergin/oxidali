@@ -1,7 +1,12 @@
 import type { NightBegins, Room, RoomBody, RoomList, RoomRow, RoomRowRead, RoomTarget } from '../api/types.js'
+import { doorsOf, type SaveDoors } from '../components/save-view.js'
+import { notTaken, type Typed } from '../typed.js'
 import { companyToSend, linkOfField, sourceName } from './company-view.js'
 import { type KeyNames, targetName } from './key-view.js'
+import { type NameProblem, NAME_MOST_BYTES, moved, nameProblems, rowOfField } from './list-draft.js'
 import { asked } from './sensors-view.js'
+
+export { moved }
 
 export type Column = 'usual' | 'night'
 
@@ -12,20 +17,9 @@ export const COLUMNS: readonly (readonly [Column, string])[] = [
 
 export const START_LEVEL: Readonly<Record<Column, number>> = { usual: 200, night: 86 }
 
-export const NAME_MOST_BYTES = 64
-
-const LEVELS_PER_DECADE = 253 / 3
-const FULL_LEVEL = 254
-const FULL_SHARE = 100
-const WHOLE_PERCENT_FROM = 9.95
 const PAUSE_MOST_MS = 60_000
 const PAUSE_STEP_MS = 100
 const MS_PER_SECOND = 1000
-
-export function lightShare(level: number): string {
-  const share = FULL_SHARE * 10 ** ((level - FULL_LEVEL) / LEVELS_PER_DECADE)
-  return `${share < WHOLE_PERCENT_FROM ? Number(share.toFixed(1)) : Math.round(share)} %`
-}
 
 export const pauseText = (ms: number | null) => (ms === null ? '' : String(ms / MS_PER_SECOND))
 
@@ -35,6 +29,11 @@ export function pauseOf(typed: string): number | null | undefined {
   const steps = Math.round((Number(text) * MS_PER_SECOND) / PAUSE_STEP_MS)
   const ms = steps * PAUSE_STEP_MS
   return ms >= 0 && ms <= PAUSE_MOST_MS ? ms : undefined
+}
+
+export function typedPause(raw: string): Typed<number | null> {
+  const ms = pauseOf(raw)
+  return ms === undefined ? notTaken(raw, `0 to ${PAUSE_MOST_MS / MS_PER_SECOND} s`) : { value: ms }
 }
 
 export const rowKey = (target: RoomTarget) => JSON.stringify([target.scope, 'adapter_id' in target ? target.adapter_id : null, target.id])
@@ -81,6 +80,11 @@ export interface RoomEdit {
 export type Edits = ReadonlyMap<number, RoomEdit>
 
 export const NO_EDITS: Edits = new Map()
+
+export const roomDoors = (edits: Edits, id: number, isLocked: boolean, problem: NameProblem | null): SaveDoors =>
+  doorsOf(edits.has(id), isLocked || problem !== null)
+
+export const isTableEdited = (edits: Edits, hours: object | null): boolean => edits.size > 0 || hours !== null
 
 const sameRoom = (a: Room, b: Room) => JSON.stringify(bodyOf(a, 0)) === JSON.stringify(bodyOf(b, 0))
 
@@ -142,20 +146,7 @@ export function withChange(room: Room, target: RoomTarget, change: Partial<RoomR
   return { ...room, rows: room.rows.map((row) => (sameLight(row.target, target) ? { ...row, ...change } : row)) }
 }
 
-export function moved(room: Room, index: number, by: -1 | 1): Room {
-  const rows = [...room.rows]
-  const [row] = rows.splice(index, 1)
-  rows.splice(index + by, 0, row)
-  return { ...room, rows }
-}
-
-export type NameProblem = 'empty' | 'long' | 'taken'
-
-export const NAME_PROBLEMS: Readonly<Record<NameProblem, string>> = {
-  empty: 'a room needs a name',
-  long: `the name is longer than ${NAME_MOST_BYTES} bytes`,
-  taken: 'there is a room with this name',
-}
+export const NAME_PROBLEMS = nameProblems('a room')
 
 export function nameProblem(name: string, rooms: readonly { id: number; name: string }[], own: number | null): NameProblem | null {
   const typed = name.trim()
@@ -196,12 +187,11 @@ interface Told {
 }
 
 const HOURS_OF_THE_NIGHT = /(^|\.)(not_before|at_latest|until_weekday|until_weekend)$/
-const ROW_OF_FIELD = /^rows\[(\d+)\]/
 
 export function refusal(body: unknown, room: Room | null, rooms: readonly Room[], names: KeyNames): string | null {
   const told = (body ?? {}) as Told
   const other = told.room_id === undefined ? '' : roomName(rooms, told.room_id)
-  const row = room?.rows[Number(told.field?.match(ROW_OF_FIELD)?.[1] ?? -1)]
+  const row = rowOfField(told.field, room?.rows)
   const light = row ? targetName(row.target, names) : 'a light'
   const link = linkOfField(told.field, row)
   const source = link ? sourceName(link.source, names) : 'a light'

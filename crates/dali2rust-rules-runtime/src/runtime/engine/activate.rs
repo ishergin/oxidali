@@ -102,7 +102,7 @@ fn refusal(env: &ExecEnv<'_>, idx: usize, cause: Cause, reason: PartialReason) -
 }
 
 fn execute(env: &mut ExecEnv<'_>, idx: usize, cause: Cause) -> Option<ActivationOutcome> {
-    let job = Job::of(&env.book.rules()[idx], cause, env);
+    let job = Job::of(&env.book.rules()[idx], cause, env.vol.next_activation(), &env.book.set().blocks);
     if job.cause.is_dry() {
         bump(&mut env.counters.activations_dry);
     } else {

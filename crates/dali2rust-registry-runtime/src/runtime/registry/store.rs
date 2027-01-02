@@ -7,7 +7,7 @@ use dali2rust_bsp::psram::PsramBox;
 use dali2rust_bsp::unix_clock::unix_wall_clock_millis;
 use dali2rust_contracts::msg::{fixed_text_64, DeviceType};
 use dali2rust_domain::dali::banks::IdentityRead;
-use dali2rust_domain::dali::db4b::ButtonSerial;
+use dali2rust_domain::dali::db4b::{ButtonSerial, KnownButton};
 use dali2rust_domain::dali::dev103::bus_unit::STATUS_APPLICATION_ACTIVE;
 use dali2rust_domain::key_actions::save::ListeningKey;
 use dali2rust_domain::registry::{
@@ -24,6 +24,7 @@ use super::scenes::{SceneDesiredRowRecord, SceneRecord};
 use super::virtual_lamps::VlRecord;
 use super::withheld_slices::{self as withheld, HeldSlices, WithheldSlices};
 use dali2rust_platform::slice_store::SliceKey;
+use dali2rust_platform::wall_clock::WallClock;
 use dali2rust_contracts::msg::DaliSceneTargetState;
 
 pub(crate) use dali2rust_domain::registry::MAX_SHORT_ADDRESSES;
@@ -598,6 +599,7 @@ pub struct RegistryStore {
     pub(crate) own_writes: super::own_writes::OwnWrites,
     pub(crate) announcements: super::replaced_slices::PendingAnnouncements,
     pub(crate) bus_unit_sink: std::sync::OnceLock<std::sync::Arc<AnswerInputs>>,
+    pub(crate) wall_clock: std::sync::OnceLock<std::sync::Arc<dyn WallClock>>,
 }
 
 impl RegistryStore {
@@ -749,6 +751,7 @@ impl RegistryStore {
             own_writes: super::own_writes::OwnWrites::default(),
             announcements: super::replaced_slices::PendingAnnouncements::default(),
             bus_unit_sink: std::sync::OnceLock::new(),
+            wall_clock: std::sync::OnceLock::new(),
         }
     }
 
@@ -893,8 +896,9 @@ impl RegistryReadPort for RegistryStore {
         self.input_device_button_settings(adapter_id, short_address)
     }
 
-    fn button_serial(&self, adapter_id: u8, short_address: u8) -> Option<ButtonSerial> {
-        self.input_device_button(adapter_id, short_address).map(|button| button.identity.serial)
+    fn known_button(&self, adapter_id: u8, short_address: u8) -> Option<KnownButton> {
+        let button = self.input_device_button(adapter_id, short_address)?;
+        Some(KnownButton { serial: button.identity.serial, port_mode: button.port_mode })
     }
 
     fn button_replacing(&self, adapter_id: u8, short_address: u8, new_short_address: u8) -> Option<ButtonSerial> {

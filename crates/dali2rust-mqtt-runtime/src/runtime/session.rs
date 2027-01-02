@@ -112,7 +112,7 @@ pub(super) struct Session {
     pub(super) owed: OwedStates,
     pub(super) groups_dirty: HashSet<u8>,
     pub(super) replan: bool,
-    pub(super) house: OwedHouse,
+    pub(super) switches: OwedSwitches,
     pub(super) said_retain: Option<bool>,
     pub(super) restate: bool,
     pub(super) heard: HeardReadings,
@@ -173,6 +173,22 @@ impl OwedAt {
 }
 
 #[derive(Default)]
+pub(super) struct OwedSwitches {
+    pub(super) house: OwedHouse,
+    pub(super) keys: OwedKeys,
+}
+
+impl OwedSwitches {
+    pub(super) fn owe(&mut self, key: EntityKey) {
+        match key.1 {
+            Entity::Night | Entity::MasterSwitch(_) => self.house.later(),
+            Entity::KeySwitch(..) => self.keys.later(key),
+            Entity::Lamp(_) | Entity::Group(_) | Entity::SceneSelect | Entity::Input(..) => {}
+        }
+    }
+}
+
+#[derive(Default)]
 pub(super) struct OwedHouse {
     pub(super) entities: OwedAt,
     pub(super) lights: OwedAt,
@@ -189,6 +205,37 @@ impl OwedHouse {
         self.table_told = Some(table);
         if is_another {
             self.entities.within(Duration::ZERO);
+        }
+    }
+}
+
+const KEYS_BETWEEN_EVENTS: usize = 8;
+
+#[derive(Default)]
+pub(super) struct OwedKeys {
+    at: OwedAt,
+    keys: Vec<EntityKey>,
+}
+
+impl OwedKeys {
+    fn later(&mut self, key: EntityKey) {
+        if !self.keys.contains(&key) {
+            self.keys.push(key);
+        }
+        self.at.within(LONGEST_PAUSE);
+    }
+
+    pub(super) fn due(&mut self) -> Vec<EntityKey> {
+        if !self.at.is_due() {
+            return Vec::new();
+        }
+        let most = self.keys.len().min(KEYS_BETWEEN_EVENTS);
+        self.keys.drain(..most).collect()
+    }
+
+    pub(super) fn go_on(&mut self) {
+        if !self.keys.is_empty() && self.at.0.is_none() {
+            self.at.within(Duration::ZERO);
         }
     }
 }
@@ -213,7 +260,7 @@ impl Session {
             lamp_availability,
             stated,
             owed,
-            house,
+            switches,
             groups_dirty,
             replan,
             said_retain,
@@ -238,7 +285,7 @@ impl Session {
         stated.clear();
         *owed = OwedStates::default();
         groups_dirty.clear();
-        *house = OwedHouse::default();
+        *switches = OwedSwitches::default();
         (*replan, *restate, *said_retain) = (false, false, None);
         (*role, *face, *face_memory, *proof) = (Role::Own, None, None, None);
     }
@@ -261,6 +308,11 @@ impl Session {
 
     pub(super) fn forget(&mut self, key: EntityKey) -> bool {
         self.announced.remove(&key).is_some()
+    }
+
+    pub(super) fn note_stated(&mut self, key: EntityKey, digest: u64) {
+        self.stated.insert(key, digest);
+        self.retracted.remove(&key);
     }
 
     pub(super) fn note_announced(&mut self, key: EntityKey, hash: u64) {
@@ -331,6 +383,21 @@ mod tests {
         assert!(!owed.is_due());
         owed.within(Duration::ZERO);
         assert!(owed.is_due());
+    }
+
+    #[test]
+    fn refused_keys_are_due_after_a_pause_a_few_at_a_time() {
+        let key = |number| (0, Entity::KeySwitch(5, number));
+        let mut owed = OwedKeys::default();
+        (0..10).chain(0..10).for_each(|number| owed.later(key(number)));
+        assert!(owed.due().is_empty(), "the client has just refused them");
+        owed.at = OwedAt(Some(Instant::now()));
+        assert!(owed.due() == (0..8).map(key).collect::<Vec<_>>());
+        owed.go_on();
+        assert!(owed.due() == [key(8), key(9)], "the rest waits for no pause");
+        owed.later(key(8));
+        owed.go_on();
+        assert!(owed.due().is_empty(), "a refusal starts the pause anew");
     }
 
     fn heard_at(at_mono_ms: u32) -> HeardReadings {

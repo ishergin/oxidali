@@ -187,6 +187,53 @@ pub fn parse_identity(bytes: &[u8]) -> Option<ButtonIdentity> {
     })
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Occupant<T> {
+    Same(T),
+    Another(T),
+    Unread,
+}
+
+impl<T> Occupant<T> {
+    pub fn believed(self) -> Option<T> {
+        match self {
+            Self::Same(found) | Self::Another(found) => Some(found),
+            Self::Unread => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct KnownButton {
+    pub serial: ButtonSerial,
+    pub port_mode: Option<ButtonPortMode>,
+}
+
+const READS_TO_SETTLE: u32 = 3;
+
+pub fn settled<T, K: Copy + PartialEq, E>(
+    first: T,
+    (mark_of, is_known): (impl Fn(&T) -> K, impl Fn(K) -> bool),
+    mut read_again: impl FnMut() -> Result<Option<T>, E>,
+) -> Result<Occupant<T>, E> {
+    let mut another = mark_of(&first);
+    if is_known(another) {
+        return Ok(Occupant::Same(first));
+    }
+    for _ in 1..READS_TO_SETTLE {
+        let Some(found) = read_again()? else { break };
+        let mark = mark_of(&found);
+        if is_known(mark) {
+            return Ok(Occupant::Same(found));
+        }
+        if mark == another {
+            return Ok(Occupant::Another(found));
+        }
+        another = mark;
+    }
+    Ok(Occupant::Unread)
+}
+
 fn unmasked<const N: usize>(bytes: &[u8; N]) -> Option<[u8; N]> {
     (*bytes != [MASK; N]).then_some(*bytes)
 }

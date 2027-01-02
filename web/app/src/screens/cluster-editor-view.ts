@@ -1,5 +1,5 @@
 import type { ClusterGroupMap, ClusterLamp, ClusterNodePart, ClusterRecord } from '../api/types.js'
-import { ADAPTER } from '../format.js'
+import { ADAPTER, GROUP_COUNT } from '../format.js'
 import {
   type Draft,
   type LocalInfo,
@@ -15,7 +15,6 @@ import {
 } from './cluster-records.js'
 import { lampAddress } from './cluster-lamps-view.js'
 
-export const GROUPS_PER_BUS = 16
 
 export type PickState = 'in' | 'other' | 'free' | 'unbound' | 'not_shared'
 
@@ -76,12 +75,12 @@ export function draftedTakes(draft: Draft, node: number, parts: ClusterNodePart[
 export function freeGroups(map: ClusterGroupMap | null, drafted: number): number | null {
   const adapter = map?.adapters.find((a) => a.adapter_id === ADAPTER)
   if (!adapter) return null
-  return Math.max(0, GROUPS_PER_BUS - adapter.occupied.length - drafted)
+  return Math.max(0, GROUP_COUNT - adapter.occupied.length - drafted)
 }
 
 export function freeText(node: number, free: number | null): string {
   if (free === null) return `node ${node}'s free groups not read`
-  return `${free} of ${GROUPS_PER_BUS} groups free on node ${node}`
+  return `${free} of ${GROUP_COUNT} groups free on node ${node}`
 }
 
 export function groupLocals(map: ClusterGroupMap | null): LocalInfo[] {

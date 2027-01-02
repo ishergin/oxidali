@@ -173,8 +173,8 @@ fn advance_discovery(out: &mut HaOut<'_>, job: &mut DiscoveryJob) -> bool {
         match step {
             Step::Announce(entity) => {
                 let announced = announce(out, adapter_id, entity, job.gate);
-                if placed(entity).is_none() && announced == Announced::Refused {
-                    out.session.house.later();
+                if announced == Announced::Refused {
+                    out.session.switches.owe((adapter_id, entity));
                 }
                 tally(out.ports, job, announced);
             }
@@ -442,6 +442,11 @@ fn build_input(
     Some(Announcement::config(topic, payload))
 }
 
+pub(super) fn shows_a_switch(settings: &HomeAssistantSettingsView, view: &HaInputView, instance_number: u8) -> Option<bool> {
+    let instance = view.instances.iter().find(|instance| instance.instance_number == instance_number)?;
+    Some(settings.expose_input_devices && view.ha_expose && instance.own_switch)
+}
+
 #[inline(never)]
 fn build_key_switch(
     out: &HaOut<'_>,
@@ -449,12 +454,11 @@ fn build_key_switch(
     cluster: Option<&ClusterIdentity>,
 ) -> Option<Announcement> {
     let view = input_view(out.ports.read_port.as_ref(), adapter_id, short_address)?;
-    let instance = view.instances.iter().find(|instance| instance.instance_number == instance_number)?;
+    let is_shown = shows_a_switch(out.settings, &view, instance_number)?;
     let object_id = HaTopics::key_switch_object_id(adapter_id, short_address, instance_number);
     let topic = out.topics.discovery_topic(SWITCH, &object_id);
-    if !(out.settings.expose_input_devices && view.ha_expose && instance.own_switch) {
-        let stateless = !out.session.is_announced((adapter_id, Entity::KeySwitch(short_address, instance_number)));
-        return Some(Announcement { stateless, ..Announcement::retraction(topic) });
+    if !is_shown {
+        return Some(Announcement::retraction(topic));
     }
     let payload = key_switch_discovery_json(out.topics, &out.device(cluster), view.name.as_deref(), key);
     Some(Announcement::config(topic, payload))

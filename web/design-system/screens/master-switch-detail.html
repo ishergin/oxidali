@@ -60,8 +60,8 @@
    towards the stairs is lit from the stairs.
 
    A pause belongs to the gap under its row and is the same in both directions. An empty
-   field is the common pause, drawn as a placeholder; a pause of its own is a number in a
-   yellow frame. What a row has to choose from depends on what it is: a room can leave its
+   field is the common pause, drawn as a faint placeholder; a pause of its own is a number
+   in the colour of text. What a row has to choose from depends on what it is: a room can leave its
    night light for the way out, a light can come on at a level of its own, and a master
    switch inside only says "as in" or nothing, because its own list decides the rest.
 
@@ -92,9 +92,11 @@ button { cursor: pointer; }
 .btn.primary { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 40%, transparent); color: var(--accent-strong); }
 .btn.ghost { background: transparent; border-color: var(--border); color: var(--text-muted); }
 .btn.sm { padding: 4px 9px; font-size: 11px; }
-.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
-.card > header { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 9px 14px; min-height: 44px; border-bottom: 1px solid var(--border); }
-.card h3 { margin: 0; font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--text-faint); }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden;
+  margin-bottom: 14px; }
+.card > header { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px;
+  padding: 9px 14px; background: var(--raised); border-bottom: 1px solid var(--border); }
+.card > header :is(h2, h3) { margin: 0 auto 0 0; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--text-muted); font-weight: 600; }
 .stack { display: grid; gap: 14px; }
 .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .lamp { display: inline-flex; align-items: center; gap: 7px; } .lamp.on::before, .lamp.off::before { content: ""; box-sizing: border-box; flex: none; width: 8px; height: 8px; border-radius: 50%; border: 1px solid var(--text-faint); }
@@ -103,11 +105,16 @@ button { cursor: pointer; }
 .hint a, .foot a, .v > a:not([class]), .roomstrip a:not([class]), .rt a.away { color: inherit; text-decoration: underline; }
 .attr { display: grid; grid-template-columns: minmax(84px, 1fr) minmax(0, auto); column-gap: 14px; align-items: center; padding: 9px 14px; border-bottom: 1px solid var(--border); min-height: 42px; }
 .attr:last-child { border-bottom: none; }
-.attr .k { color: var(--text-muted); font-size: 13px; } .rowhint { display: block; font-size: 11px; color: var(--text-muted); }
+.attr .k { color: var(--text-muted); font-size: 13px; } 
+.rowhint { display: block; font-size: 11px; font-weight: 400; color: var(--text-muted); }
+
 .attr .v { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; font-size: 13px; }
-.selchip { font: 11px var(--font); padding: 3px 9px; border-radius: 999px; border: 1px solid var(--border); background: var(--raised); color: var(--text-muted); }
-.selchip:hover { color: var(--text); }
-.selchip[aria-pressed="true"] { background: var(--info-soft); border-color: color-mix(in srgb, var(--info) 40%, transparent); color: var(--info); }
+.selchip { font: 11px var(--font); padding: 3px 9px; border-radius: 999px; border: 1px solid var(--border);
+  background: var(--raised); color: var(--text-muted); cursor: pointer; }
+.selchip.on { background: var(--info-soft); border-color: color-mix(in srgb, var(--info) 40%, transparent); color: var(--info); }
+.selchip:disabled { cursor: default; }
+.selchip:disabled:not(.on) { opacity: .45; }
+.picks { display: inline-flex; flex-wrap: wrap; gap: 4px; }
 /* The drop-down list of components/select.html, verbatim. */
 .sel { --arrow-inset: 10px; appearance: none; box-sizing: border-box; max-width: 100%; margin: 0;
   padding: 5px calc(var(--arrow-inset) + 18px) 5px 10px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm);
@@ -123,8 +130,16 @@ button { cursor: pointer; }
 .sel.dirty { border-color: var(--dirty); background-color: var(--dirty-soft); }
 .sel.err, .sel[aria-invalid="true"] { border-color: color-mix(in srgb, var(--err) 55%, transparent); background-color: var(--err-soft); }
 .sel option { background: var(--raised); color: var(--text); }
-.num { padding: 5px 8px; background: var(--raised); border: 1px solid var(--border-strong); border-radius: var(--radius-sm); font: 12px var(--mono); max-width: 100%; }
-.num { width: 54px; text-align: right; } .num.time { width: 66px; text-align: center; } .num.name { width: 230px; text-align: left; font-family: var(--font); }
+input.num, input.txt { box-sizing: border-box; max-width: 100%; padding: 5px 8px; background: var(--raised); color: var(--text);
+  border: 1px solid var(--border-strong); border-radius: var(--radius-sm); font: 12px/16px var(--mono); }
+input.num { width: 64px; text-align: right; }
+input.num.time { width: 84px; text-align: center; }
+input.txt { width: 200px; font-family: var(--font); }
+input.txt.code { font-family: var(--mono); }
+input.num::placeholder, input.txt::placeholder { color: var(--text-faint); }
+input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: color-mix(in srgb, var(--err) 55%, transparent); background: var(--err-soft); }
+.num.dirty, .txt.dirty { border-color: var(--dirty); background: var(--dirty-soft); }
+
 .unit { font: 11px var(--mono); color: var(--text-muted); white-space: nowrap; }
 input[type="range"] { width: 100%; height: 16px; margin: 0; background: none; appearance: none; -webkit-appearance: none; }
 input[type="range"]::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: linear-gradient(90deg, var(--accent) var(--p, 50%), var(--raised) var(--p, 50%)); }
@@ -134,33 +149,46 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 16p
 .tg button { width: 24px; height: 24px; border: 0; background: none; padding: 0; color: var(--text-muted); font-size: 14px; line-height: 1; } .tg button:hover { color: var(--text); }
 .foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--border); font-size: 11.5px; color: var(--text-muted); } .attr + .foot { border-top: 0; }
 .lost { color: var(--warn); }
-.empty { padding: 26px 18px; font-size: 13px; color: var(--text-muted); text-align: center; } .empty b { display: block; margin-bottom: 4px; font-size: 14px; font-weight: 600; color: var(--text); } .empty .btn { margin-top: 12px; }
+.empty { padding: 32px; text-align: center; color: var(--text-faint); font-size: 13px; }
+.empty strong { display: block; margin-bottom: 4px; font-size: 14px; font-weight: 600; color: var(--text); }
+
 .g { display: inline-flex; gap: 3px; justify-content: center; color: var(--text-muted); vertical-align: middle; }
 .g i { width: 7px; height: 7px; border-radius: 50%; background: currentColor; } .g i.long { width: 19px; border-radius: 4px; }
 .state-label { display: flex; align-items: center; gap: 10px; margin: 30px 0 12px; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--text-faint); }
 .state-label .ln { flex: 1; height: 1px; background: var(--border); }
-.rtw { overflow-x: auto; }
-.rt { border-collapse: collapse; width: 100%; table-layout: fixed; }
-.rt th { text-align: left; font-weight: 400; }
-.rt thead th { padding: 9px 14px; background: var(--raised); border-bottom: 1px solid var(--border); font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .07em; color: var(--text-muted); }
-.rt tbody th, .rt td { padding: 5px 14px; height: 40px; border-bottom: 1px solid var(--border-soft); font-size: 13px; vertical-align: middle; }
-.rt tbody:last-child tr:last-child > * { border-bottom: 0; }
+.table-wrap { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+  overflow: auto; scrollbar-color: var(--border-strong) transparent; scrollbar-width: thin; }
+.table-wrap table { border-collapse: collapse; width: 100%; }
+.table-wrap thead th { text-align: left; padding: 9px 12px; background: var(--raised); border-bottom: 1px solid var(--border);
+  font-size: 11px; text-transform: uppercase; letter-spacing: .07em; color: var(--text-muted); font-weight: 600; white-space: nowrap; }
+.table-wrap tbody td { padding: 8px 12px; border-bottom: 1px solid var(--border-soft); vertical-align: middle; white-space: nowrap; font-size: 13px; }
+.table-wrap tbody:last-child tr:last-child > * { border-bottom: 0; }
+.table-wrap tbody tr:hover td { background: var(--hover); }
+.card > .table-wrap { border: 0; border-radius: 0; background: none; }
+.card > .table-wrap tr > :where(:first-child) { padding-left: 14px; }
+.card > .table-wrap tr > :where(:last-child) { padding-right: 14px; }
+.rt { table-layout: fixed; }
+.rt tbody th { text-align: left; font-weight: 400; }
+.rt tbody th, .rt tbody td { padding: 5px 14px; height: 40px; border-bottom: 1px solid var(--border-soft); font-size: 13px; white-space: normal; vertical-align: middle; }
 .rt .away { font-size: 11px; color: var(--text-muted); }
-.now { display: inline-block; margin-left: 6px; padding: 0 7px; border-radius: 999px; font: 11px/1.6 var(--font); letter-spacing: 0; text-transform: none; color: var(--info); background: var(--info-soft); }
-.roomlvl { display: grid; grid-template-columns: minmax(40px, 1fr) 54px 46px; gap: 8px; align-items: center; }
+.roomlvl { display: grid; grid-template-columns: minmax(40px, 1fr) 64px 46px; gap: 8px; align-items: center; }
 .off0 { padding: 4px 0; border: 0; background: none; font-size: 12.5px; color: var(--text-muted); } .off0:hover { color: var(--text); text-decoration: underline; }
-.num.draft { border-color: color-mix(in srgb, var(--warn) 55%, transparent); }
 .roomstrip { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-bottom: 14px; padding: 9px 14px; border-radius: var(--radius-sm); font-size: 12.5px; color: var(--text-muted); background: var(--surface); border: 1px solid var(--border-strong); }
 .roomstrip b { font-weight: 600; color: var(--text); }
-.roomstrip.err { background: var(--err-soft); border-color: color-mix(in srgb, var(--err) 35%, transparent); } .roomstrip.err b { color: var(--err); }
-.roomstrip.info { background: var(--info-soft); border-color: color-mix(in srgb, var(--info) 30%, transparent); } .roomstrip.info b { color: var(--info); }
+
+
 .h1-edit { font-size: 20px; font-weight: 650; letter-spacing: -.01em; color: var(--text); padding: 2px 8px; margin-left: -9px; width: 160px; max-width: 100%; border: 1px solid transparent; border-radius: var(--radius-sm); background: transparent; font-family: var(--font); }
 .h1-edit:hover, .h1-edit:focus { border-color: var(--border-strong); background: var(--raised); outline: none; }
 .h1-edit::placeholder { color: var(--text-faint); font-style: italic; font-weight: 400; }
 .cols { display: grid; gap: 14px; align-items: start; margin-top: 14px; } .cols.even { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); }
 .card > header .lab { display: inline-flex; align-items: center; gap: 7px; font-size: 12.5px; color: var(--text-muted); }
-.ord { display: flex; gap: 4px; } .ord .btn { padding: 3px 7px; } .rt .last { text-align: right; } .x { width: 26px; height: 26px; border: 0; background: none; color: var(--text-muted); font-size: 15px; line-height: 1; } .x:hover { color: var(--text); }
-.pz { display: flex; align-items: center; gap: 6px; } .pz .num { width: 48px; }
+.ord { display: flex; gap: 4px; } .ord .btn { padding: 3px 7px; } .rt .last { text-align: right; } 
+.btn.danger:hover { border-color: color-mix(in srgb, var(--err) 55%, transparent); color: var(--err); background: var(--err-soft); }
+button.x { flex: none; width: 26px; height: 26px; padding: 0; border: 0; background: none; color: var(--text-muted); font-size: 15px; line-height: 1; cursor: pointer; }
+button.x:hover { color: var(--text); }
+button.x:disabled { opacity: .4; cursor: default; }
+
+.pz { display: flex; align-items: center; gap: 6px; }
 .kdev + .kdev { border-top: 1px solid var(--border); } .kdev { padding: 9px 0 7px; }
 .kdev .kh { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 0 14px 4px; font-size: 13px; } .kh a { font-weight: 600; color: var(--text); text-decoration: none; } .kh a:hover { text-decoration: underline; } .kh .also { font-size: 11px; color: var(--text-muted); }
 .kn { padding: 4px 14px 1px; font: 600 11px var(--mono); color: var(--text-muted); }
@@ -168,14 +196,13 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 16p
 .sline { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; min-height: 34px; padding: 4px 8px 4px 14px; border-bottom: 1px solid var(--border-soft); font-size: 13px; }
 .sline .swho { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; } .sline .sname { font-weight: 600; overflow-wrap: anywhere; } .sline a { color: inherit; } .sline .sname a { color: var(--text); text-decoration: none; } .sline .sname a:hover { text-decoration: underline; }
 .sline .how, .sline .lost { font-size: 12px; overflow-wrap: anywhere; } .sline .how { color: var(--text-muted); }
-.num.topic { width: 230px; text-align: left; } .num.word { width: 104px; text-align: left; } .panel .lab { display: inline-flex; align-items: center; gap: 7px; }
+.panel .lab { display: inline-flex; align-items: center; gap: 7px; }
 .panel { display: flex; flex-wrap: wrap; align-items: center; gap: 9px 12px; padding: 12px 14px; background: var(--overlay); border-top: 1px solid var(--border); font-size: 12.5px; color: var(--text-muted); } .panel b { font-weight: 600; font-size: 13px; color: var(--text); }
 .off0.co { display: block; padding: 1px 0; font-size: 11px; text-align: left; } .panel .sname { font-weight: 600; color: var(--text); overflow-wrap: anywhere; } .panel .how { font-size: 11.5px; } .panel .lost { font-size: 12px; } .panel input[type="checkbox"] { flex: none; margin: 0; accent-color: var(--info); } .rt .corow > td { height: auto; padding: 0; } .rt .corow .panel { border-top: 0; }
 .panel .wide { flex: 1 1 100%; } .panel .addrow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 14px; align-items: start; }
 .foot .btn { margin-left: auto; } .btn.sure { background: var(--err-soft); border-color: color-mix(in srgb, var(--err) 45%, transparent); color: var(--err); }
 .attr.top { align-items: start; } .attr .v.ln1 { font-size: 13px; color: var(--text); }
-.pz.own .num { border-color: color-mix(in srgb, var(--accent) 55%, transparent); }
 .panel a { color: inherit; }
 .how2 { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
 .how2 .sel { max-width: 100%; }
@@ -200,26 +227,33 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 16p
 @media (max-width: 900px) { .runs { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 900px) { .cols.even, .pair { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 640px) { .page { padding-left: 12px; padding-right: 12px; } .rt, .rt tbody { display: block; } .rt thead, .rt colgroup { display: none; }
-  .rt tr { display: grid; grid-template-columns: 1fr 1fr; border-bottom: 1px solid var(--border-soft); padding: 4px 0; } .rt tbody th, .rt td { height: auto; padding: 6px 12px; border-bottom: 0; }
+  .rt tr { display: grid; grid-template-columns: 1fr 1fr; border-bottom: 1px solid var(--border-soft); padding: 4px 0; } 
   .rt td.o { grid-column: 2; grid-row: 1; justify-self: end; } .rt tbody th { grid-column: 1; grid-row: 1; } .rt td[data-c]::before { content: attr(data-c); display: block; font-size: 11px; color: var(--text-faint); }
-  .roomlvl { grid-template-columns: 54px 1fr; } .roomlvl input[type="range"] { grid-column: 1 / -1; } .attr { grid-template-columns: minmax(0, 1fr); row-gap: 6px; } .attr .v { justify-content: flex-start; } .kline { grid-template-columns: 24px minmax(0, 1fr) auto; } .kline .how { display: none; } }
+  .roomlvl { grid-template-columns: 64px 1fr; } .roomlvl input[type="range"] { grid-column: 1 / -1; } .attr { grid-template-columns: minmax(0, 1fr); row-gap: 6px; } .attr .v { justify-content: flex-start; } .kline { grid-template-columns: 24px minmax(0, 1fr) auto; } .kline .how { display: none; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+.errbar { margin: 0 0 14px; padding: 9px 12px; border-radius: var(--radius-sm); background: var(--err-soft);
+  border: 1px solid color-mix(in srgb, var(--err) 45%, transparent); font-size: 12px; line-height: 1.5; color: var(--err); max-width: 78ch; }
+.hintbox:has(> .btn), .warnbar:has(> .btn), .errbar:has(> .btn) { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.hintbox > div:first-child, .warnbar > div:first-child, .errbar > div:first-child { flex: 1 1 240px; min-width: 0; }
+.hintbox a, .warnbar a, .errbar a, .fielderr a { color: inherit; text-decoration: underline; }
+:is(.stack, .cols) > .card { margin-bottom: 0; }
+.rt thead th { white-space: normal; }
 </style>
 </head>
 <body>
 <div class="page rooms">
-<div class="crumbs"><a href="#masters">Master switches</a> / 1 этаж</div>
-<div class="head"><input class="h1-edit" value="1 этаж" placeholder="Name" aria-label="Name of the master switch"><span class="sub lamp on">lit</span><span class="spacer"></span><button class="btn sm">Switch off now</button><button class="btn ghost">Delete</button><button class="btn ghost" disabled>Cancel</button><button class="btn primary" disabled>Save</button></div>
+<nav aria-label="Path" class="crumbs"><a href="#masters">Master switches</a> / 1 этаж</nav>
+<div class="head"><input class="h1-edit" value="1 этаж" placeholder="Name" aria-label="Name of the master switch"><span class="sub lamp on">lit</span><span class="spacer"></span><button class="btn sm">Switch off now</button><button class="btn ghost danger">Delete</button><button class="btn ghost" disabled>Discard</button><button class="btn primary" disabled>Save</button></div>
 <div class="stack">
-<section class="card"><header><h3>Order</h3><span class="spacer"></span><label class="lab">Pause between steps <input class="num" value="1.5" aria-label="Pause between steps, seconds"> s</label></header>
-<div class="rtw"><table class="rt"><colgroup><col style="width:92px"><col><col style="width:27%"><col style="width:25%"><col style="width:128px"><col style="width:54px"></colgroup><thead><tr><th scope="col">Order</th><th scope="col">Room, light or master switch</th><th scope="col">Switching off &#8595;</th><th scope="col">Switching on &#8593;</th><th scope="col">Pause to next</th><th scope="col"><span class="vh">Take out</span></th></tr></thead><tbody>
+<section class="card"><header><h3>Order</h3><label class="lab">Pause between steps <input class="num" value="1.5" aria-label="Pause between steps, seconds"> s</label></header>
+<div class="table-wrap"><table class="rt"><colgroup><col style="width:92px"><col><col style="width:27%"><col style="width:25%"><col style="width:128px"><col style="width:54px"></colgroup><thead><tr><th scope="col">Order</th><th scope="col">Room, light or master switch</th><th scope="col">Switching off &#8595;</th><th scope="col">Switching on &#8593;</th><th scope="col">Pause to next</th><th scope="col"><span class="vh">Take out</span></th></tr></thead><tbody>
 <tr><td class="o"><span class="ord"><button class="btn sm ghost" aria-label="Move кухня up" disabled>&#8593;</button><button class="btn sm ghost" aria-label="Move кухня down">&#8595;</button></span></td><th scope="row"><a href="#room">кухня</a> <span class="badge">room</span></th><td data-c="Switching off"><span class="how2"><select class="sel" aria-label="кухня, switching off"><option selected>Off</option><option>Night light, then off</option><option>Leave alone</option></select></span></td><td data-c="Switching on"><span class="how2"><select class="sel" aria-label="кухня, switching on"><option selected>On, from the table</option><option>On, as it was</option><option>Leave alone</option></select></span></td><td data-c="Pause to the next"><span class="pz"><input class="num" value="" placeholder="1.5" aria-label="Pause between кухня and the next row, seconds; empty is the common one"><span class="unit">s</span></span></td><td class="last"><button class="x" aria-label="Take кухня out of the list">&times;</button></td></tr>
-<tr><td class="o"><span class="ord"><button class="btn sm ghost" aria-label="Move зал up">&#8593;</button><button class="btn sm ghost" aria-label="Move зал down">&#8595;</button></span></td><th scope="row"><a href="#room">зал</a> <span class="badge">room</span></th><td data-c="Switching off"><span class="how2"><select class="sel" aria-label="зал, switching off"><option selected>Off</option><option>Night light, then off</option><option>Leave alone</option></select></span></td><td data-c="Switching on"><span class="how2"><select class="sel" aria-label="зал, switching on"><option>On, from the table</option><option selected>On, as it was</option><option>Leave alone</option></select></span></td><td data-c="Pause to the next"><span class="pz own"><input class="num" value="4" placeholder="1.5" aria-label="Pause between зал and the next row, seconds; empty is the common one"><span class="unit">s</span></span></td><td class="last"><button class="x" aria-label="Take зал out of the list">&times;</button></td></tr>
+<tr><td class="o"><span class="ord"><button class="btn sm ghost" aria-label="Move зал up">&#8593;</button><button class="btn sm ghost" aria-label="Move зал down">&#8595;</button></span></td><th scope="row"><a href="#room">зал</a> <span class="badge">room</span></th><td data-c="Switching off"><span class="how2"><select class="sel" aria-label="зал, switching off"><option selected>Off</option><option>Night light, then off</option><option>Leave alone</option></select></span></td><td data-c="Switching on"><span class="how2"><select class="sel" aria-label="зал, switching on"><option>On, from the table</option><option selected>On, as it was</option><option>Leave alone</option></select></span></td><td data-c="Pause to the next"><span class="pz"><input class="num" value="4" placeholder="1.5" aria-label="Pause between зал and the next row, seconds; empty is the common one"><span class="unit">s</span></span></td><td class="last"><button class="x" aria-label="Take зал out of the list">&times;</button></td></tr>
 <tr><td class="o"><span class="ord"><button class="btn sm ghost" aria-label="Move крыльцо up">&#8593;</button><button class="btn sm ghost" aria-label="Move крыльцо down">&#8595;</button></span></td><th scope="row">крыльцо <span class="badge">lamp</span></th><td data-c="Switching off"><span class="how2"><select class="sel" aria-label="крыльцо, switching off"><option selected>Off</option><option>Leave alone</option></select></span></td><td data-c="Switching on"><span class="how2"><select class="sel" aria-label="крыльцо, switching on"><option>On, at its last level</option><option>On, as it was</option><option selected>On, at a level</option><option>Leave alone</option></select><span class="pz"><input class="num" value="170" aria-label="крыльцо, level, 1 to 254"><span class="unit">10 %</span></span></span></td><td data-c="Pause to the next"><span class="pz"><input class="num" value="" placeholder="1.5" aria-label="Pause between крыльцо and the next row, seconds; empty is the common one"><span class="unit">s</span></span></td><td class="last"><button class="x" aria-label="Take крыльцо out of the list">&times;</button></td></tr>
 <tr><td class="o"><span class="ord"><button class="btn sm ghost" aria-label="Move коридор up">&#8593;</button><button class="btn sm ghost" aria-label="Move коридор down" disabled>&#8595;</button></span></td><th scope="row"><a href="#room">коридор</a> <span class="badge">room</span></th><td data-c="Switching off"><span class="how2"><select class="sel" aria-label="коридор, switching off"><option>Off</option><option selected>Night light, then off</option><option>Leave alone</option></select><span class="pz"><input class="num" value="20" aria-label="коридор, night light, seconds"><span class="unit">s</span></span></span></td><td data-c="Switching on"><span class="how2"><select class="sel" aria-label="коридор, switching on"><option selected>On, from the table</option><option>On, as it was</option><option>Leave alone</option></select></span></td><td></td><td class="last"><button class="x" aria-label="Take коридор out of the list">&times;</button></td></tr>
 </tbody></table></div>
 <div class="panel"><select class="sel" aria-label="Add a room, a light or a master switch"><option>Add a room, a light or a master switch…</option><optgroup label="Rooms"><option>спальня</option><option disabled>терраса: гирлянда is in the list</option></optgroup><optgroup label="Master switches"><option disabled>весь дом: весь дом holds this one</option></optgroup><optgroup label="Lamps"><option>ночник</option><option disabled>люстра: зал is in the list</option></optgroup></select><span class="spacer"></span><label class="lab">Switching off begins the night <select class="sel" aria-label="Switching off begins the night"><option selected>nowhere</option><option>in its rooms</option><option>in the whole house</option></select></label></div></section>
-<section class="card"><header><h3>How it runs</h3><span class="spacer"></span><span class="rowhint">what is dark already, or lit already, is skipped together with its pause</span></header><div class="runs">
+<section class="card"><header><h3>How it runs</h3><span class="rowhint">what is dark already, or lit already, is skipped together with its pause</span></header><div class="runs">
 <figure class="run" aria-label="Switching off, 27 s"><figcaption><b>Switching off</b>, 27 s</figcaption><div class="lanes"><span></span><span class="ticks" aria-hidden="true"><span style="left:0%">0</span><span style="left:16.53%">5 s</span><span style="left:33.07%">10 s</span><span style="left:49.6%">15 s</span><span style="left:66.14%">20 s</span><span style="left:82.67%">25 s</span><span style="left:99.21%">30 s</span></span>
 <span class="lname">кухня</span><span class="lane"><i style="left:0%;width:0.33%"></i></span>
 <span class="lname">зал</span><span class="lane"><i style="left:0%;width:4.96%"></i></span>
@@ -235,21 +269,21 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 16p
 </div></section>
 </div>
 <p class="hint">Also part of <a href="#master">весь дом</a>: what is changed here changes there too.</p>
-<div class="cols even"><section class="card"><header><h3>Keys</h3><span class="spacer"></span><span class="rowhint">saved at once</span><button class="btn sm" aria-expanded="false">Add key</button></header>
+<div class="cols even"><section class="card"><header><h3>Keys</h3><span class="rowhint">saved at once</span><button class="btn sm" aria-expanded="false">Add key</button></header>
 <div class="kdev"><div class="kh"><a href="#keys">лестница, 1 этаж</a><span class="badge addr">SA 05</span><span class="spacer"></span><span class="also">K2, K3 do something else</span></div><div class="kn">K1</div><div class="kline"><span class="g" aria-hidden="true"><i></i></span><span class="how">press</span><span>Master switch</span><a class="btn sm ghost" href="#keys">Edit</a></div></div>
 <div class="kdev"><div class="kh"><a href="#keys">прихожая, у двери</a><span class="badge addr">SA 07</span></div><div class="kn">K4</div><div class="kline"><span class="g" aria-hidden="true"><i class="long"></i></span><span class="how">hold</span><span>Master switch, only off</span><a class="btn sm ghost" href="#keys">Edit</a></div></div></section></div>
   <div class="state-label"><span>A list of lists</span><span class="ln"></span></div>
   <!-- The rows of an inner list are on the chart one by one, each with the list it comes
        from, and between two lists stands the pause of the outer one. -->
-<div class="head"><input class="h1-edit" value="весь дом" placeholder="Name" aria-label="Name of the master switch"><span class="sub lamp on">partly lit</span><span class="spacer"></span><button class="btn sm">Switch off now</button><button class="btn ghost">Delete</button><button class="btn ghost" disabled>Cancel</button><button class="btn primary" disabled>Save</button></div>
+<div class="head"><input class="h1-edit" value="весь дом" placeholder="Name" aria-label="Name of the master switch"><span class="sub lamp on">partly lit</span><span class="spacer"></span><button class="btn sm">Switch off now</button><button class="btn ghost danger">Delete</button><button class="btn ghost" disabled>Discard</button><button class="btn primary" disabled>Save</button></div>
 <div class="stack">
-<section class="card"><header><h3>Order</h3><span class="spacer"></span><label class="lab">Pause between steps <input class="num" value="1" aria-label="Pause between steps, seconds"> s</label></header>
-<div class="rtw"><table class="rt"><colgroup><col style="width:92px"><col><col style="width:27%"><col style="width:25%"><col style="width:128px"><col style="width:54px"></colgroup><thead><tr><th scope="col">Order</th><th scope="col">Room, light or master switch</th><th scope="col">Switching off &#8595;</th><th scope="col">Switching on &#8593;</th><th scope="col">Pause to next</th><th scope="col"><span class="vh">Take out</span></th></tr></thead><tbody>
+<section class="card"><header><h3>Order</h3><label class="lab">Pause between steps <input class="num" value="1" aria-label="Pause between steps, seconds"> s</label></header>
+<div class="table-wrap"><table class="rt"><colgroup><col style="width:92px"><col><col style="width:27%"><col style="width:25%"><col style="width:128px"><col style="width:54px"></colgroup><thead><tr><th scope="col">Order</th><th scope="col">Room, light or master switch</th><th scope="col">Switching off &#8595;</th><th scope="col">Switching on &#8593;</th><th scope="col">Pause to next</th><th scope="col"><span class="vh">Take out</span></th></tr></thead><tbody>
 <tr><td class="o"><span class="ord"><button class="btn sm ghost" aria-label="Move 2 этаж up" disabled>&#8593;</button><button class="btn sm ghost" aria-label="Move 2 этаж down">&#8595;</button></span></td><th scope="row"><a href="#master">2 этаж</a> <span class="badge">master switch</span></th><td data-c="Switching off"><span class="how2"><select class="sel" aria-label="2 этаж, switching off"><option selected>As in 2 этаж</option><option>Leave alone</option></select></span></td><td data-c="Switching on"><span class="how2"><select class="sel" aria-label="2 этаж, switching on"><option selected>As in 2 этаж</option><option>Leave alone</option></select></span></td><td data-c="Pause to the next"><span class="pz"><input class="num" value="" placeholder="1" aria-label="Pause between 2 этаж and the next row, seconds; empty is the common one"><span class="unit">s</span></span></td><td class="last"><button class="x" aria-label="Take 2 этаж out of the list">&times;</button></td></tr>
 <tr><td class="o"><span class="ord"><button class="btn sm ghost" aria-label="Move 1 этаж up">&#8593;</button><button class="btn sm ghost" aria-label="Move 1 этаж down" disabled>&#8595;</button></span></td><th scope="row"><a href="#master">1 этаж</a> <span class="badge">master switch</span></th><td data-c="Switching off"><span class="how2"><select class="sel" aria-label="1 этаж, switching off"><option selected>As in 1 этаж</option><option>Leave alone</option></select></span></td><td data-c="Switching on"><span class="how2"><select class="sel" aria-label="1 этаж, switching on"><option selected>As in 1 этаж</option><option>Leave alone</option></select></span></td><td></td><td class="last"><button class="x" aria-label="Take 1 этаж out of the list">&times;</button></td></tr>
 </tbody></table></div>
 <div class="panel"><select class="sel" aria-label="Add a room, a light or a master switch"><option>Add a room, a light or a master switch…</option></select><span class="spacer"></span><label class="lab">Switching off begins the night <select class="sel" aria-label="Switching off begins the night"><option>nowhere</option><option>in its rooms</option><option selected>in the whole house</option></select></label><span class="wide">Not earlier than the hour “not before”, which is set in <a href="#rooms">Rooms</a>.</span></div></section>
-<section class="card"><header><h3>How it runs</h3><span class="spacer"></span><span class="rowhint">what is dark already, or lit already, is skipped together with its pause</span></header><div class="runs">
+<section class="card"><header><h3>How it runs</h3><span class="rowhint">what is dark already, or lit already, is skipped together with its pause</span></header><div class="runs">
 <figure class="run" aria-label="Switching off, 32 s"><figcaption><b>Switching off</b>, 32 s</figcaption><div class="lanes"><span></span><span class="ticks" aria-hidden="true"><span style="left:0%">0</span><span style="left:27.9%">10 s</span><span style="left:55.8%">20 s</span><span style="left:83.71%">30 s</span></span>
 <span class="lname">спальня<span class="rowhint">2 этаж</span></span><span class="lane"><i style="left:0%;width:0.28%"></i></span>
 <span class="lname">детская<span class="rowhint">2 этаж</span></span><span class="lane"><i style="left:0%;width:5.58%"></i></span>
@@ -271,17 +305,17 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 16p
 </div></section>
 </div>
   <div class="state-label"><span>A new one</span><span class="ln"></span></div>
-<div class="crumbs"><a href="#masters">Master switches</a> / New</div>
-<div class="head"><input class="h1-edit" value="" placeholder="Name" aria-label="Name of the master switch"><span class="spacer"></span><button class="btn ghost">Cancel</button><button class="btn primary" disabled>Add</button></div>
-<section class="card"><header><h3>Order</h3><span class="spacer"></span><label class="lab">Pause between steps <input class="num" value="1" aria-label="Pause between steps, seconds"> s</label></header>
-<div class="empty"><b>The list is empty</b>Add what goes out first, then the next one. Switching on comes back from the last row to the first.</div>
+<nav aria-label="Path" class="crumbs"><a href="#masters">Master switches</a> / New</nav>
+<div class="head"><input class="h1-edit" value="" placeholder="Name" aria-label="Name of the master switch"><span class="spacer"></span><button class="btn ghost">Discard</button><button class="btn primary" disabled>Add</button></div>
+<section class="card"><header><h3>Order</h3><label class="lab">Pause between steps <input class="num" value="1" aria-label="Pause between steps, seconds"> s</label></header>
+<div class="empty"><strong>The list is empty</strong>Add what goes out first, then the next one. Switching on comes back from the last row to the first.</div>
 <div class="panel"><select class="sel" aria-label="Add a room, a light or a master switch"><option>Add a room, a light or a master switch…</option></select><span class="spacer"></span><label class="lab">Switching off begins the night <select class="sel" aria-label="Switching off begins the night"><option selected>nowhere</option><option>in its rooms</option><option>in the whole house</option></select></label></div></section>
 <p class="hint">Keys are chosen here once the master switch is added.</p>
   <div class="state-label"><span>Before it is deleted, and when it is not saved</span><span class="ln"></span></div>
 <div class="roomstrip"><b>2 keys will do nothing</b><span>лестница, 1 этаж, K1; прихожая, у двери, K4. The buttons on the wall forget the master switch when they are written. The lamps stay as they are now.</span></div>
-<div class="roomstrip err"><b>Not done</b><span>It stands in весь дом. Take it out of there first.</span></div>
-<div class="roomstrip err"><b>Not saved</b><span>With терраса, гирлянда would stand twice in весь дом, which holds this list. A light stands in a list once.</span><span class="spacer"></span><button class="btn sm">Show what the controller holds</button></div>
-<div class="roomstrip err"><b>Not saved</b><span>It was changed on another screen meanwhile.</span><span class="spacer"></span><button class="btn sm">Show what the controller holds</button></div>
+<div class="errbar" role="alert"><b>Not done.</b> It stands in весь дом. Take it out of there first.</div>
+<div class="errbar" role="alert"><div><b>Not saved.</b> With терраса, гирлянда would stand twice in весь дом, which holds this list. A light stands in a list once.</div><button class="btn sm">Show what the controller holds</button></div>
+<div class="errbar" role="alert"><div><b>Not saved.</b> It was changed on another screen meanwhile.</div><button class="btn sm">Show what the controller holds</button></div>
 </div>
 </body>
 </html>

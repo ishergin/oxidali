@@ -1,9 +1,12 @@
 use std::collections::HashMap;
 use std::sync::Arc;
+use std::time::Instant;
 
-use dali2rust_platform::wall_clock::{TimeError, WallClock};
+use dali2rust_contracts::msg::{fixed_text_64, TimezoneUpdateCommand};
+use dali2rust_platform::wall_clock::{is_a_timezone, TimeError, WallClock};
 use serde::Serialize;
 
+use crate::http::dispatcher::{dispatch_and_wait_for_success, ApiBusContext};
 use crate::http::handler::ApiHandler;
 use crate::http::handlers::common::{json_err, json_stream_dto, parse_json_body};
 use crate::http::handlers::resource_surface::declare_handler_shell;
@@ -19,17 +22,9 @@ struct TimeBody {
     utc_offset_minutes: Option<i16>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum TimezonePersistRefusal {
-    FlashBusy,
-    StoreFailed,
-}
-
-pub type TimezonePersist = Arc<dyn Fn(&str) -> Result<(), TimezonePersistRefusal> + Send + Sync>;
-
 declare_handler_shell!(TimeHandler {
+    bus: ApiBusContext,
     clock: Arc<dyn WallClock>,
-    persist_timezone: TimezonePersist,
 });
 
 impl TimeHandler {
@@ -46,38 +41,30 @@ impl TimeHandler {
     }
 
     fn apply(&self, body: &[u8]) -> Result<(), HttpResponse> {
+        let arrived = Instant::now();
         let value = parse_json_body(body)?;
         let object = value.as_object().ok_or_else(|| json_err(400, "invalid_json"))?;
 
         if let Some(tz) = object.get("timezone") {
             let tz = tz.as_str().ok_or_else(|| json_err(422, "invalid_value"))?;
-            self.set_and_persist_timezone(tz)?;
+            self.change_timezone(tz)?;
         }
         if let Some(unix_ms) = object.get("unix_ms") {
             let unix_ms = unix_ms.as_u64().ok_or_else(|| json_err(422, "invalid_value"))?;
             self.clock
-                .set_manual_ms(unix_ms)
+                .set_manual_ms(unix_ms.saturating_add(arrived.elapsed().as_millis() as u64))
                 .map_err(|e| time_error_response(&e))?;
         }
         Ok(())
     }
-}
 
-impl TimeHandler {
-    fn set_and_persist_timezone(&self, tz: &str) -> Result<(), HttpResponse> {
-        let previous = self.clock.timezone();
-        self.clock.set_timezone(tz).map_err(|e| time_error_response(&e))?;
-        if previous == tz {
-            return Ok(());
+    fn change_timezone(&self, timezone: &str) -> Result<(), HttpResponse> {
+        if !is_a_timezone(timezone) {
+            return Err(json_err(422, "invalid_value"));
         }
-        let Err(refusal) = (self.persist_timezone)(tz) else {
-            return Ok(());
-        };
-        let _ = self.clock.set_timezone(&previous);
-        Err(match refusal {
-            TimezonePersistRefusal::FlashBusy => json_err(503, "flash_busy"),
-            TimezonePersistRefusal::StoreFailed => json_err(503, "store_failed"),
-        })
+        let corr = self.bus.correlation.next_id();
+        let frame = self.bus.frame(corr, TimezoneUpdateCommand { timezone: fixed_text_64(timezone) });
+        dispatch_and_wait_for_success(&self.bus.publisher, &self.bus.slots, corr, self.bus.timeout_ms, frame)
     }
 }
 

@@ -1,14 +1,23 @@
+import type { ComponentChildren } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
 import { api, controllerRole } from '../api/client'
 import type { ClusterOwn, HomeAssistantSettings } from '../api/types'
+import { Chips } from '../components/chips'
 import { useClusterStatus } from '../cluster-feed'
-import { Card, EditableText, FieldRow, Switch } from '../components/ui'
+import { Loaded } from '../components/loaded'
+import { NumberText } from '../components/number-text'
+import type { Choice } from '../components/options'
+import { Switch } from '../components/switch'
+import { Card, Chip, EditableText, FieldRow } from '../components/ui'
 import { ADAPTER, opEnd } from '../format'
 import { useSettingsDraft } from '../hooks'
 import { notify, notifyNotKnown, notifyStartFailure, trackOp } from '../toast'
-import { ApplyBar, Dim, StandbyBanner, VerdictChip, usePeerUrl } from './cluster-shared'
+import { PORTS, typedNumber } from '../typed'
+import { Dim, StandbyBanner, VerdictChip, usePeerUrl } from './cluster-shared'
 import { sendFieldsOnFreshRead, withoutSent } from './field-edits'
+import { SettingsActions } from './field-settings'
 import { HaDeviceChoice } from './ha-device'
+import { SETTINGS_DRAFT, useLeaveGuard } from './leave-guard'
 import {
   type HaEdits,
   type HaPatch,
@@ -43,11 +52,6 @@ const STANDBY_TEXT =
 
 type Edit = (change: HaEdits) => void
 
-const clampPort = (raw: string, fallback: number) => {
-  const n = Number.parseInt(raw, 10)
-  return Number.isNaN(n) || n < 1 || n > 65535 ? fallback : n
-}
-
 interface FormProps {
   s: HaShown
   edit: Edit
@@ -61,12 +65,10 @@ function Integration({ s, data, edit, readOnly }: FormProps & { data: HomeAssist
         label="Enabled"
         hint="Off by default. Nothing is announced to Home Assistant while this is off."
       >
-        <Switch on={s.enabled} disabled={readOnly} onToggle={() => edit({ enabled: !s.enabled })} />
+        <Switch label="Enabled" on={s.enabled} disabled={readOnly} onToggle={() => edit({ enabled: !s.enabled })} />
       </FieldRow>
       <FieldRow label="Connection" hint={data.broker_url_view || 'No broker configured yet.'}>
-        <span class={data.enabled ? 'chip' : 'chip off'}>
-          {data.enabled ? 'enabled' : 'disabled'}
-        </span>
+        <Chip cls={data.enabled ? 'idle' : 'muted'}>{data.enabled ? 'enabled' : 'disabled'}</Chip>
       </FieldRow>
     </Card>
   )
@@ -113,7 +115,7 @@ function ClusterFaceCard({ s, edit, readOnly, own }: FormProps & { own: ClusterO
   return (
     <Card title="Cluster">
       <FieldRow label="Publish the cluster’s channels and scenes" hint={<RowHint row={row} />}>
-        <Switch
+        <Switch label="Publish the cluster’s channels and scenes"
           on={s.show_cluster}
           disabled={readOnly || row.disabled}
           onToggle={() => edit({ show_cluster: !s.show_cluster })}
@@ -172,7 +174,7 @@ async function republish(withBusy: (fn: () => Promise<void>) => Promise<void>) {
   })
 }
 
-function HaHead() {
+function HaHead({ children }: { children: ComponentChildren }) {
   return (
     <div class="head">
       <h1>Home Assistant</h1>
@@ -180,26 +182,33 @@ function HaHead() {
         The controller publishes itself over MQTT and Home Assistant discovers it. Nothing
         is announced while this is off.
       </span>
+      {children}
     </div>
   )
 }
 
 export function SettingsHomeAssistant() {
-  const { data, busy, save, withBusy } = useSettingsDraft(readHa)
+  const { data, error, busy, save, withBusy } = useSettingsDraft(readHa)
   const standby = controllerRole.value === 'standby'
   const { read } = useClusterStatus()
   const clusterOff = read?.status.own.state === 'off'
   const { edits, edit, sendEdits, discard } = useHaEdits(data, standby, busy, clusterOff)
   const peerUrl = usePeerUrl(standby)
-  if (!data) return <div class="empty">Loading Home Assistant settings…</div>
+  const patch = data ? haPatch(edits, data, standby) : {}
+  const dirty = Object.keys(patch).length
+  const [, leaveBar] = useLeaveGuard(dirty > 0 ? SETTINGS_DRAFT : null, discard)
+  if (!data) return <Loaded what="the Home Assistant settings" data={data} error={error} />
   const s = haShown(edits, data, standby)
-  const patch = haPatch(edits, data, standby)
   const idBad = !TOPIC_SAFE.test(s.controller_id) || s.controller_id.length > MAX_CONTROLLER_ID
   const form: FormProps = { s, edit, readOnly: standby }
 
   return (
-    <div>
-      <HaHead />
+    <Loaded what="the Home Assistant settings" data={data} error={error}>
+      <HaHead>
+        {!standby && (
+          <SettingsActions busy={busy} dirty={dirty} blocked={idBad} fields={haUnsavedLine(patch)} discard={discard} apply={() => void save('Home Assistant', sendEdits)} />
+        )}
+      </HaHead>
       {standby && <StandbyBanner peerUrl={peerUrl}>{STANDBY_TEXT}</StandbyBanner>}
       <Dim on={standby}>
         <Integration {...form} data={data} />
@@ -208,17 +217,8 @@ export function SettingsHomeAssistant() {
         <Topics {...form} idBad={idBad} />
         <Publishing {...form} busy={busy} enabled={data.enabled} withBusy={withBusy} />
       </Dim>
-      {!standby && (
-        <ApplyBar
-          line={haUnsavedLine(patch)}
-          dirty={Object.keys(patch).length > 0}
-          busy={busy}
-          blocked={idBad}
-          onDiscard={discard}
-          onApply={() => void save('Home Assistant', sendEdits)}
-        />
-      )}
-    </div>
+      {leaveBar}
+    </Loaded>
   )
 }
 
@@ -228,24 +228,26 @@ function Broker({ s, edit, readOnly }: FormProps) {
       <FieldRow label="Host">
         <EditableText
           disabled={readOnly}
-          cls="txt"
+          cls="txt code"
+          label="Broker host"
           value={s.broker_host}
           onCommit={(raw) => edit({ broker_host: raw.slice(0, MAX_HOST) })}
         />
       </FieldRow>
       <FieldRow label="Port">
-        <EditableText
+        <NumberText
+          label="Broker port"
           disabled={readOnly}
-          cls="num"
-          inputMode="numeric"
-          value={String(s.broker_port)}
-          onCommit={(raw) => edit({ broker_port: clampPort(raw, s.broker_port) })}
+          value={s.broker_port}
+          read={(raw) => typedNumber(raw, PORTS)}
+          change={(broker_port) => edit({ broker_port })}
         />
       </FieldRow>
       <FieldRow label="Username">
         <EditableText
           disabled={readOnly}
-          cls="txt"
+          cls="txt code"
+          label="Broker username"
           value={s.broker_username}
           onCommit={(raw) => edit({ broker_username: raw.slice(0, MAX_USERNAME) })}
         />
@@ -260,7 +262,8 @@ function Broker({ s, edit, readOnly }: FormProps) {
       >
         <EditableText
           disabled={readOnly}
-          cls="txt"
+          cls="txt code"
+          label="Broker password"
           value={s.broker_password ?? ''}
           onCommit={(raw) => edit({ broker_password: raw.slice(0, MAX_PASSWORD) })}
         />
@@ -275,7 +278,8 @@ function Topics({ s, edit, readOnly, idBad }: FormProps & { idBad: boolean }) {
       <FieldRow label="Discovery prefix">
         <EditableText
           disabled={readOnly}
-          cls="txt"
+          cls="txt code"
+          label="Discovery prefix"
           value={s.discovery_prefix}
           onCommit={(raw) => edit({ discovery_prefix: raw.slice(0, MAX_PREFIX) })}
         />
@@ -283,7 +287,8 @@ function Topics({ s, edit, readOnly, idBad }: FormProps & { idBad: boolean }) {
       <FieldRow label="State prefix">
         <EditableText
           disabled={readOnly}
-          cls="txt"
+          cls="txt code"
+          label="State prefix"
           value={s.state_topic_prefix}
           onCommit={(raw) => edit({ state_topic_prefix: raw.slice(0, MAX_PREFIX) })}
         />
@@ -294,7 +299,9 @@ function Topics({ s, edit, readOnly, idBad }: FormProps & { idBad: boolean }) {
       >
         <EditableText
           disabled={readOnly}
-          cls={idBad ? 'txt err' : 'txt'}
+          cls="txt code"
+          label="Controller ID"
+          bad={idBad}
           value={s.controller_id}
           onCommit={(raw) => edit({ controller_id: raw.slice(0, MAX_CONTROLLER_ID) })}
         />
@@ -302,6 +309,11 @@ function Topics({ s, edit, readOnly, idBad }: FormProps & { idBad: boolean }) {
     </Card>
   )
 }
+
+const QOS: readonly Choice<number>[] = [
+  [0, '0'],
+  [1, '1'],
+]
 
 function Publishing({
   s,
@@ -318,19 +330,13 @@ function Publishing({
   return (
     <Card title="Publishing">
       <FieldRow label="QoS" hint="0 or 1; exactly-once has no place on a bridge that republishes state on every commit.">
-        <EditableText
-          disabled={readOnly}
-          cls="num"
-          inputMode="numeric"
-          value={String(s.publish_qos)}
-          onCommit={(raw) => edit({ publish_qos: raw.trim() === '0' ? 0 : 1 })}
-        />
+        <Chips label="QoS" choices={QOS} on={s.publish_qos} disabled={readOnly} pick={(publish_qos) => edit({ publish_qos })} />
       </FieldRow>
       <FieldRow label="Retain state">
-        <Switch on={s.retain_state} disabled={readOnly} onToggle={() => edit({ retain_state: !s.retain_state })} />
+        <Switch label="Retain state" on={s.retain_state} disabled={readOnly} onToggle={() => edit({ retain_state: !s.retain_state })} />
       </FieldRow>
       <FieldRow label="Retain discovery">
-        <Switch
+        <Switch label="Retain discovery"
           on={s.retain_discovery}
           disabled={readOnly}
           onToggle={() => edit({ retain_discovery: !s.retain_discovery })}
@@ -340,7 +346,7 @@ function Publishing({
         label="Expose input devices"
         hint="Panels and sensors as HA entities; each device also has its own switch."
       >
-        <Switch
+        <Switch label="Expose input devices"
           on={s.expose_input_devices}
           disabled={readOnly}
           onToggle={() => edit({ expose_input_devices: !s.expose_input_devices })}

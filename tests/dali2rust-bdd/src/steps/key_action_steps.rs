@@ -58,7 +58,7 @@ fn save(world: &mut DaliWorld, body: &str, path: &str) {
     }
 }
 
-// KEYPAD-149 KEYPAD-150 CLU-433 CLU-434 CLU-435 CLU-436 CLU-437 CLU-438 KEYPAD-153 KEYPAD-155
+// KEYPAD-149 KEYPAD-150 CLU-433 CLU-434 CLU-435 CLU-436 CLU-437 CLU-438 KEYPAD-153 KEYPAD-155 KEYPAD-156 CLU-447
 #[when(regex = r"^I set the indicator of key (\d) of button (\d+) to (\{.*\})$")]
 async fn set_the_indicator(world: &mut DaliWorld, key: u8, short: u8, body: String) {
     save(world, &body, &format!("/api/v1/adapters/0/input-devices/{short}/keys/{}/indicator", key - 1));

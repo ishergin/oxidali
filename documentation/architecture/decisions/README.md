@@ -8,7 +8,7 @@ Scope: why the system is built this way. How it works is in the
 | ADR | Title | Status | Decision |
 | --- | --- | --- | --- |
 | [001](ADR-001-typed-bus-and-postcard-budget.md) | Typed bus, postcard budget | Accepted | Typed envelopes, `postcard`, 128-byte frames |
-| [002](ADR-002-http-confirmation-bridge.md) | HTTP confirmation bridge | Accepted | One slot pool; `503` fast, `504` on timeout |
+| [002](ADR-002-http-confirmation-bridge.md) | HTTP confirmation bridge | Amended by 034 | One slot pool; `503` fast, `504` on timeout |
 | [003](ADR-003-isr-owned-phy.md) | Interrupt owns the PHY | Amended by 010, 025, 030 | Tasks reach the FSM through ISR-safe cells only |
 | [004](ADR-004-bdd-black-box-boundary.md) | BDD is black-box | Accepted | External surfaces only; no test hooks |
 | [005](ADR-005-declarative-contract-macro.md) | Contract macro, dispatch tables | Accepted | One declaration; append-only wire order |
@@ -22,14 +22,14 @@ Scope: why the system is built this way. How it works is in the
 | [013](ADR-013-wire-priority-and-yield-granularity.md) | Wire priority, yield granularity | Amended by 016, 017 | Who yields and where, by command kind |
 | [014](ADR-014-gear-model-and-second-dali-endpoint.md) | One gear model | Accepted | Shared model; host sim plays the foreign master |
 | [015](ADR-015-routed-event-delivery.md) | Routed events | Amended by 021 | Route by declared kind; undeclared is silent |
-| [016](ADR-016-input-devices-and-rule-engine.md) | Input devices, rule engine | Amended by 036 | Part 103 on one transport; bounded rules from source |
+| [016](ADR-016-input-devices-and-rule-engine.md) | Input devices, rule engine | Amended by 018, 036, 040 | Part 103 on one transport; bounded rules from source |
 | [017](ADR-017-dali-transactions-and-frame-priority.md) | Transactions, frame priority | Amended by 020, 030 | Priority by purpose; §9.2 transactions |
 | [018](ADR-018-controller-redundancy.md) | Controller redundancy | Amended by 030 | DiiA 351 arbitration; HTTP config pull |
 | [019](ADR-019-standby-dali-endpoint.md) | Host standby endpoint | Deferred | Coprocessor design; nothing built |
 | [020](ADR-020-violating-backward-frame-is-an-answer.md) | Violation is an answer | Accepted | Terminal; YES but no value |
 | [021](ADR-021-required-event-delivery.md) | Delivery-required events | Accepted | Bounded backoff for sole carriers of a fact |
 | [022](ADR-022-rgbwaf-channels-are-srgb.md) | RGBWAF is sRGB | Accepted | sRGB above the wire, linear on it |
-| [023](ADR-023-named-subscribers-and-shared-coalescing.md) | Named subscribers | Amended by 041 | Named event subscribers; one coalescer |
+| [023](ADR-023-named-subscribers-and-shared-coalescing.md) | Named subscribers | Amended by 034 and 041 | Named event subscribers; one coalescer |
 | [024](ADR-024-ota-over-ethernet.md) | OTA over Ethernet | Amended by 025 | Device pulls its image; rollback unless proven |
 | [025](ADR-025-phy-interrupt-above-critical-sections.md) | Interrupt above critical sections | Amended by 030 | Level 5, execute from PSRAM, flash gate |
 | [026](ADR-026-dt8-colour-activation.md) | DT8 colour activation | Accepted | Arc command or `ACTIVATE`; no `ACTIVATE` before a `DAPC` |

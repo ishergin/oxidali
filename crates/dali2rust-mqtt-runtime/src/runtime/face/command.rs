@@ -2,7 +2,7 @@ use dali2rust_views::ha::face::{face_channel_action, face_scene_action, face_sce
 use dali2rust_views::ha::SCENE_SELECT_NONE;
 use dali2rust_views::http::cluster_info_state::ClusterView;
 use dali2rust_bus::worker_counters::bump;
-use dali2rust_contracts::msg::{ClusterAction, ClusterCommandCommand, ClusterRecordKind, ClusterSourceClass, CHAIN_ROOT_DEPTH};
+use dali2rust_contracts::msg::{ClusterAction, ClusterChannelKind, ClusterCommandCommand, ClusterRecordKind, ClusterSourceClass, CHAIN_ROOT_DEPTH};
 use dali2rust_platform::mqtt::MqttIncoming;
 
 use crate::runtime::bus_out::publish_command;
@@ -35,8 +35,8 @@ pub(in crate::runtime) fn handle_face_command(ports: &MqttWorkerPorts, sync: &mu
 
 #[inline(never)]
 fn channel(ports: &MqttWorkerPorts, number: u8, payload: &[u8]) -> Result<(), &'static str> {
-    ports.cluster.commands.command_refusal().map_or(Ok(()), Err)?;
     let view = ClusterView::read(ports.cluster.info.as_ref());
+    ports.cluster.commands.command_refusal(view.channel_kind(number)).map_or(Ok(()), Err)?;
     let record = view.record(ClusterRecordKind::Channel, number).ok_or(FACE_TARGET_UNKNOWN)?;
     send(ports, face_channel_action(&record, payload)?)
 }
@@ -48,7 +48,7 @@ fn scene(ports: &MqttWorkerPorts, payload: &[u8]) -> Result<(), &'static str> {
     if wanted == SCENE_SELECT_NONE {
         return Ok(());
     }
-    ports.cluster.commands.command_refusal().map_or(Ok(()), Err)?;
+    ports.cluster.commands.command_refusal(ClusterChannelKind::Lamps).map_or(Ok(()), Err)?;
     let view = ClusterView::read(ports.cluster.info.as_ref());
     let scenes = scenes_by_number(&view);
     let labels = face_scene_labels(&scenes);

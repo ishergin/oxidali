@@ -56,10 +56,11 @@
 body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font); font-size:14px; line-height:1.45; -webkit-font-smoothing:antialiased; }
 .wrap { padding: 24px; max-width: 640px; }
 
-.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
-.card header { display: flex; align-items: center; justify-content: space-between;
-  padding: 10px 14px; background: var(--raised); border-bottom: 1px solid var(--border); }
-.card header h3 { margin: 0; font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--text-muted); font-weight: 600; }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden;
+  margin-bottom: 14px; }
+.card > header { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px;
+  padding: 9px 14px; background: var(--raised); border-bottom: 1px solid var(--border); }
+.card > header :is(h2, h3) { margin: 0 auto 0 0; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--text-muted); font-weight: 600; }
 .refresh { font-size: 11px; color: var(--info); background: none; border: none; cursor: pointer; font-family: var(--font); }
 
 .attr { display: grid; grid-template-columns: 1fr auto auto; gap: 12px; align-items: center;
@@ -68,9 +69,10 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 .attr .k { color: var(--text-muted); font-size: 13px; }
 .attr .v { font-family: var(--mono); font-size: 13px; color: var(--text); text-align: right; }
 .attr .v .unit { color: var(--text-faint); font-size: 11px; }
-.attr .v input { width: 64px; padding: 4px 7px; background: var(--raised); color: var(--text);
-  border: 1px solid var(--border-strong); border-radius: var(--radius-sm); font-family: var(--mono); font-size: 12px; text-align: right; }
-.attr .v input.dirty { border-color: var(--dirty); background: var(--dirty-soft); }
+input.num, input.txt { box-sizing: border-box; max-width: 100%; padding: 5px 8px; background: var(--raised); color: var(--text);
+  border: 1px solid var(--border-strong); border-radius: var(--radius-sm); font: 12px/16px var(--mono); }
+input.num { width: 64px; text-align: right; }
+.num.dirty, .txt.dirty { border-color: var(--dirty); background: var(--dirty-soft); }
 
 .src { display: inline-flex; align-items: center; gap: 5px; font-size: 10px; padding: 2px 7px;
   border-radius: 999px; white-space: nowrap; }
@@ -92,17 +94,17 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 
     <div class="attr">
       <span class="k">Power-on level</span>
-      <span class="v"><input value="238" class="dirty"></span>
+      <span class="v"><input class="num" value="238" class="dirty"></span>
       <span class="src written"><span class="dot"></span>written · 3 m</span>
     </div>
     <div class="attr">
       <span class="k">System failure level</span>
-      <span class="v"><input value="238"></span>
+      <span class="v"><input class="num" value="238"></span>
       <span class="src readback"><span class="dot"></span>readback · 12 s</span>
     </div>
     <div class="attr">
       <span class="k">Fade time</span>
-      <span class="v"><input value="700"> <span class="unit">ms</span></span>
+      <span class="v"><input class="num" value="700"> <span class="unit">ms</span></span>
       <span class="src readback"><span class="dot"></span>readback · 12 s</span>
     </div>
     <div class="attr">
@@ -116,7 +118,7 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
          input — is what tells "typed" from "true". -->
     <div class="attr">
       <span class="k">Min arc level</span>
-      <span class="v"><input value="111"></span>
+      <span class="v"><input class="num" value="111"></span>
       <span class="src stale"><span class="dot"></span>never read</span>
     </div>
     <div class="attr">

@@ -1,6 +1,12 @@
 import { useState } from 'preact/hooks'
 import type { ClusterLamp, ClusterNode, ClusterNodePart, ClusterRecord } from '../api/types'
-import { Chip, Switch } from '../components/ui'
+import { FieldError } from '../components/notice'
+import { Chip, type ChipTone } from '../components/ui'
+import { choicesOf } from '../components/options'
+import { Search } from '../components/search'
+import { Select } from '../components/select'
+import { SureButton } from '../components/sure-button'
+import { Switch } from '../components/switch'
 import { type FieldErr, LANDED, type Outcome, type Verdict, type What, outcomesOf } from './cluster-apply'
 import { type Ctx, silentNode, statusNode } from './cluster-ctx'
 import {
@@ -33,7 +39,6 @@ import {
   partShown,
   recordLabel,
 } from './cluster-records'
-import { Select } from './cluster-shared'
 import { type StateView, partSilent, partState, wireFaultText } from './cluster-state'
 import { ageText, nodeHref } from './cluster-view'
 
@@ -102,7 +107,7 @@ export function WireFault({ ctx, part }: { ctx: Ctx; part: ClusterNodePart }) {
   const sn = node === ctx.me ? null : statusNode(ctx, node)
   return (
     <div class="mrow">
-      <span class="wirefault" role="alert">
+      <FieldError>
         {text}
         {sn && (
           <>
@@ -112,7 +117,7 @@ export function WireFault({ ctx, part }: { ctx: Ctx; part: ClusterNodePart }) {
             </a>
           </>
         )}
-      </span>
+      </FieldError>
     </div>
   )
 }
@@ -199,8 +204,7 @@ function LampPicker({ ctx, node, rec, shown, onAdd, onClose }: PickerProps) {
   return (
     <div class="picker">
       <div class="ptop">
-        <input class="search" type="search" placeholder={`Find a lamp of node ${node}`} aria-label={`Find a lamp of node ${node}`}
-          value={query} onInput={(e) => setQuery(e.currentTarget.value)} />
+        <Search label={`Find a lamp of node ${node}`} placeholder={`Find a lamp of node ${node}`} value={query} change={setQuery} />
         <span class="unit">{aux.lamps === null ? `node ${node}'s lamps not read` : `${rows.length} lamps on node ${node}`}</span>
       </div>
       <div class="plist">
@@ -229,18 +233,18 @@ function LampPicker({ ctx, node, rec, shown, onAdd, onClose }: PickerProps) {
   )
 }
 
-const VERDICT_CHIP: Record<Verdict, [string, string]> = {
-  done: ['verdict ok', 'done'],
-  waiting: ['verdict warn', 'waiting'],
-  partial: ['verdict err', 'some failed'],
-  failed: ['verdict err', 'failed'],
-  refused: ['verdict err', 'refused'],
-  unreachable: ['verdict err', 'unreachable'],
-  unknown: ['verdict', 'unknown'],
-  not_applied: ['verdict err', 'not applied'],
-  not_sent: ['verdict warn', 'not sent'],
-  held: ['verdict', 'held back'],
-  restored: ['verdict ok', 'restored'],
+const VERDICT_CHIP: Record<Verdict, readonly [ChipTone, string]> = {
+  done: ['ok', 'done'],
+  waiting: ['warn', 'waiting'],
+  partial: ['err', 'some failed'],
+  failed: ['err', 'failed'],
+  refused: ['err', 'refused'],
+  unreachable: ['err', 'unreachable'],
+  unknown: ['idle', 'unknown'],
+  not_applied: ['err', 'not applied'],
+  not_sent: ['warn', 'not sent'],
+  held: ['idle', 'held back'],
+  restored: ['ok', 'restored'],
 }
 
 function Remedy({ ctx, err }: { ctx: Ctx; err: FieldErr | Outcome }) {
@@ -271,7 +275,7 @@ export function OutcomeLines({ ctx, keyOf, whats }: { ctx: Ctx; keyOf: string; w
       {ctx.busy && progress && (
         <div class="mrow">
           <span class="mout">{progress}</span>
-          <span class="verdict">in progress</span>
+          <Chip cls="run">in progress</Chip>
         </div>
       )}
       {outs.map((o, i) => (
@@ -281,7 +285,7 @@ export function OutcomeLines({ ctx, keyOf, whats }: { ctx: Ctx; keyOf: string; w
             <Remedy ctx={ctx} err={o} />
             {o.word && <span class="word"> {o.word}</span>}
           </span>
-          <span class={VERDICT_CHIP[o.verdict][0]}>{VERDICT_CHIP[o.verdict][1]}</span>
+          <Chip cls={VERDICT_CHIP[o.verdict][0]}>{VERDICT_CHIP[o.verdict][1]}</Chip>
         </div>
       ))}
     </>
@@ -294,19 +298,21 @@ function PendingNote({ ctx, keyOf }: { ctx: Ctx; keyOf: string }) {
   return (
     <div class="mrow">
       <span class="mout">{notes[0]} The edit stays in its row until then.</span>
-      <span class="verdict">unknown</span>
+      <Chip cls="idle">unknown</Chip>
     </div>
   )
 }
 
 function RemoveButton({ ctx, rec, node, part }: { ctx: Ctx; rec: ClusterRecord; node: number; part: ClusterNodePart }) {
   const tapKey = `rm:${partKey(ctx.kind, rec, node)}`
-  const sure = ctx.armed === tapKey
   return (
-    <button class={sure ? 'btn sm sure' : 'btn sm'} disabled={ctx.readOnly || ctx.busy}
-      onClick={() => ctx.tap(tapKey, () => ctx.removePart(rec, node, part))}>
-      {sure ? 'Sure?' : 'Remove'}
-    </button>
+    <SureButton
+      small
+      word="Remove"
+      sure={ctx.armed === tapKey}
+      disabled={ctx.readOnly || ctx.busy}
+      tap={() => ctx.tap(tapKey, () => ctx.removePart(rec, node, part))}
+    />
   )
 }
 
@@ -315,10 +321,10 @@ function Flags({ ctx, shown, flip }: { ctx: Ctx; shown: PartState; flip: ((c: Pa
   return (
     <>
       <span class="flag">
-        Send <Switch on={shown.send} disabled={off} onToggle={() => flip?.({ send: !shown.send })} />
+        Send <Switch label="Send" on={shown.send} disabled={off} onToggle={() => flip?.({ send: !shown.send })} />
       </span>
       <span class="flag">
-        Accept <Switch on={shown.accept} disabled={off} onToggle={() => flip?.({ accept: !shown.accept })} />
+        Accept <Switch label="Accept" on={shown.accept} disabled={off} onToggle={() => flip?.({ accept: !shown.accept })} />
       </span>
     </>
   )
@@ -368,13 +374,13 @@ function localsFor(ctx: Ctx, node: number) {
   return node === ctx.me ? ctx.world.locals[ctx.kind] : groupLocals(ctx.aux(node).map)
 }
 
-function FieldError({ ctx, err }: { ctx: Ctx; err: FieldErr | undefined }) {
+function PartError({ ctx, err }: { ctx: Ctx; err: FieldErr | undefined }) {
   if (!err) return null
   return (
-    <span class="fielderr">
+    <FieldError>
       {err.text}
       <Remedy ctx={ctx} err={err} />
-    </span>
+    </FieldError>
   )
 }
 
@@ -429,9 +435,9 @@ function EditPart(p: EditProps) {
       <div class="mrow">
         <NodeHead ctx={ctx} node={node} tail={partHead(ctx, part, e.shown)} />
         {!taken && (
-          <Select value={e.shown.auto ? AUTO_LOCAL : e.shown.local} options={options} disabled={off} bad={err !== undefined}
-            dirty={e.key in ctx.draft.parts} label={`Node ${node}'s ${LOCAL_NOUN[ctx.kind]} in ${recordLabel(ctx.kind, rec.number)}`}
-            onPick={e.pick} />
+          <Select label={`Node ${node}'s ${LOCAL_NOUN[ctx.kind]} in ${recordLabel(ctx.kind, rec.number)}`}
+            value={e.shown.auto ? AUTO_LOCAL : e.shown.local} choices={choicesOf(options)}
+            dirty={e.key in ctx.draft.parts} bad={err !== undefined} disabled={off} pick={e.pick} />
         )}
         {(chips.length > 0 || addable) && (
           <span class="mchips">
@@ -453,7 +459,7 @@ function EditPart(p: EditProps) {
           <a class="btn sm ghost" href={`#/scenes/${e.shown.local}`}>Edit scene</a>
         )}
         {node !== ctx.me && <OpenNode node={statusNode(ctx, node)} />}
-        <FieldError ctx={ctx} err={err} />
+        <PartError ctx={ctx} err={err} />
         {picking && (
           <LampPicker ctx={ctx} node={node} rec={rec} shown={e.lamps} onAdd={(ids) => e.editIds((now) => [...now, ...ids])} onClose={() => setPicking(false)} />
         )}

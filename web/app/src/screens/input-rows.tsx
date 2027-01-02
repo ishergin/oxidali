@@ -1,7 +1,10 @@
+import { useState } from 'preact/hooks'
+
 import type { ReadValue } from '../api/types'
 import { api } from '../api/client'
-import { TriSwitch } from '../components/ui'
+import { TriSwitch } from '../components/switch'
 import { ADAPTER, ago } from '../format'
+import { lastWrites } from '../last-write'
 import { runOp } from '../toast'
 
 function Prov({ v }: { v: ReadValue<unknown> | undefined }) {
@@ -55,7 +58,7 @@ export function Row({
         {hint && <span class="rowhint">{hint}</span>}
       </span>
       <span class="v">{children}</span>
-      {sourced ? <Prov v={prov ?? undefined} /> : !below && <span />}
+      {sourced ? <Prov v={prov ?? undefined} /> : !below && !controls && <span />}
     </div>
   )
 }
@@ -74,6 +77,7 @@ export function ApplicationControllerRow({
   redundancyPeer: boolean
   reload: () => void
 }) {
+  const [stamp] = useState(lastWrites)
   if (redundancyPeer) {
     return (
       <Row
@@ -85,16 +89,14 @@ export function ApplicationControllerRow({
     )
   }
   const set = (enabled: boolean) =>
-    void runOp('application controller', () =>
-      api.setInputApplicationController(ADAPTER, short, enabled),
-    ).then(reload)
+    void runOp('application controller', () => api.setInputApplicationController(ADAPTER, short, enabled), stamp('active')).then(reload)
   return (
     <Row
       k="Application controller"
       title={APPLICATION_CONTROLLER_TITLE}
       prov={active === null ? null : undefined}
     >
-      <TriSwitch on={active} set={set} />
+      <TriSwitch label="Application controller" on={active} set={set} />
     </Row>
   )
 }

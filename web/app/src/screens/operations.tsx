@@ -1,11 +1,12 @@
 import { api } from '../api/client'
 import type { ApplyOutcome, Operation } from '../api/types'
-import { Badge, Chip } from '../components/ui'
+import { Loaded } from '../components/loaded'
+import { Notice } from '../components/notice'
+import { Progress } from '../components/progress'
+import { Badge, Card, OpStatus } from '../components/ui'
 import {
   isPreempted,
   opFailureDetail,
-  opStatusChip,
-  opStatusLabel,
   opSummary,
   opTitle,
   pad2,
@@ -73,19 +74,19 @@ function outcomeRows(op: Operation): OutcomeRow[] {
 }
 
 function OpDetail({ op }: { op: Operation }) {
-  const chip = opStatusChip(op.status, op.error?.code)
   const bs = buckets(op)
   const rows = outcomeRows(op)
   const attrOutcomes = Object.entries(op.attribute_read_outcomes ?? {})
   return (
-    <div class="card opdetail">
-      <header>
-        <h3>{opTitle(op)}</h3>
-        <Chip cls={chip.cls} spin={chip.spin}>
-          {opStatusLabel(op)}
-        </Chip>
-        <span class="id">{op.operation_id}</span>
-      </header>
+    <Card
+      title={opTitle(op)}
+      action={
+        <>
+          <OpStatus op={op} />
+          <span class="id">{op.operation_id}</span>
+        </>
+      }
+    >
 
       <div class="meta-row">
         <span>
@@ -103,9 +104,7 @@ function OpDetail({ op }: { op: Operation }) {
 
       {(op.status === 'running' || op.status === 'accepted') && (
         <div style="padding: 12px 16px">
-          <div class="bar indet">
-            <div class="fill" />
-          </div>
+          <Progress label="Running" percent={null} />
         </div>
       )}
 
@@ -115,10 +114,9 @@ function OpDetail({ op }: { op: Operation }) {
         </div>
       ) : (
         op.error && (
-          <div class="err-box">
-            <span class="code">{op.error.code}</span>
-            {opFailureDetail(op) ? <> — {opFailureDetail(op)}</> : null}
-          </div>
+          <Notice tone="error" title={op.error.code}>
+            {opFailureDetail(op) ? `— ${opFailureDetail(op)}` : null}
+          </Notice>
         )
       )}
 
@@ -134,34 +132,36 @@ function OpDetail({ op }: { op: Operation }) {
       )}
 
       {rows.length > 0 && (
-        <table class="otable">
-          <thead>
-            <tr>
-              <th>VL</th>
-              <th>Group</th>
-              <th>Action</th>
-              <th>SA</th>
-              <th>Reason</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((o, i) => (
-              <tr key={i}>
-                <td class="mono">{lampCell(o)}</td>
-                <td class="mono">{'group_id' in o ? `G${o.group_id}` : '—'}</td>
-                {'action' in o ? (
-                  <td class={o.action === 'remove' ? 'act-rm' : 'act-add'}>{o.action}</td>
-                ) : (
-                  <td class="mono">—</td>
-                )}
-                <td class="mono">{shortAddressCell(o)}</td>
-                <td class={`reason${o.bucket === 'skipped' ? ' skip' : ''}`}>
-                  {o.reason ? `${o.bucket} · ${o.reason}` : o.bucket === 'failed' ? o.bucket : '—'}
-                </td>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>VL</th>
+                <th>Group</th>
+                <th>Action</th>
+                <th>SA</th>
+                <th>Reason</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {rows.map((o, i) => (
+                <tr key={i}>
+                  <td class="mono">{lampCell(o)}</td>
+                  <td class="mono">{'group_id' in o ? `G${o.group_id}` : '—'}</td>
+                  {'action' in o ? (
+                    <td class={o.action === 'remove' ? 'act-rm' : 'act-add'}>{o.action}</td>
+                  ) : (
+                    <td class="mono">—</td>
+                  )}
+                  <td class="mono">{shortAddressCell(o)}</td>
+                  <td class={`reason${o.bucket === 'skipped' ? ' skip' : ''}`}>
+                    {o.reason ? `${o.bucket} · ${o.reason}` : o.bucket === 'failed' ? o.bucket : '—'}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
 
       {attrOutcomes.length > 0 && (
@@ -178,12 +178,12 @@ function OpDetail({ op }: { op: Operation }) {
         <b>TTL:</b> finished operations are evicted from the tracker 60 s after completion —
         inspect outcomes before they expire.
       </div>
-    </div>
+    </Card>
   )
 }
 
 export function Operations({ selectedId }: { selectedId?: string }) {
-  const { data } = useLive(async () => {
+  const { data, error } = useLive(async () => {
     const list = await api.operations()
     const ops = (
       await Promise.all(
@@ -202,52 +202,46 @@ export function Operations({ selectedId }: { selectedId?: string }) {
 
   return (
     <>
-      <div class="crumbs">
-        <a href="#/">Adapter 0</a> / Operations
-      </div>
       <div class="head">
         <h1>Operations</h1>
-        <span class="sub">{ops.length} tracked · finished operations evict after 60 s</span>
+        <span class="sub">{data ? `${ops.length} tracked` : '…'} · finished operations evict after 60 s</span>
       </div>
 
-      {ops.length === 0 ? (
-        <div class="empty">
-          No tracked operations. Operation-backed actions (discovery, applies, attribute
-          reads/writes) appear here while running and for 60 s after they finish.
-        </div>
-      ) : (
-        <div class="panes">
-          <div class="oplist">
-            {ops.map((op) => {
-              const chip = opStatusChip(op.status, op.error?.code)
-              const running = op.status === 'running' || op.status === 'accepted'
-              return (
-                <div
-                  key={op.operation_id}
-                  class={`op${selected?.operation_id === op.operation_id ? ' active' : ''}`}
-                  onClick={() => nav(`/operations/${op.operation_id}`)}
-                >
-                  <div class="row1">
-                    <span class="title">{opTitle(op)}</span>
-                    <Chip cls={chip.cls} spin={chip.spin}>
-                      {opStatusLabel(op)}
-                    </Chip>
-                  </div>
-                  {running && (
-                    <div class="bar indet">
-                      <div class="fill" />
-                    </div>
-                  )}
-                  <div class="row2">
-                    <span class="id">{op.operation_id}</span>
-                  </div>
-                </div>
-              )
-            })}
+      <Loaded what="the operations" data={data} error={error}>
+        {ops.length === 0 ? (
+          <div class="empty">
+            No tracked operations. Operation-backed actions (discovery, applies, attribute
+            reads/writes) appear here while running and for 60 s after they finish.
           </div>
-          {selected && <OpDetail op={selected} />}
-        </div>
-      )}
+        ) : (
+          <div class="panes">
+            <div class="oplist">
+              {ops.map((op) => {
+                const running = op.status === 'running' || op.status === 'accepted'
+                return (
+                  <div
+                    key={op.operation_id}
+                    class={`op${selected?.operation_id === op.operation_id ? ' active' : ''}`}
+                    onClick={() => nav(`/operations/${op.operation_id}`)}
+                  >
+                    <div class="row1">
+                      <span class="title">{opTitle(op)}</span>
+                      <OpStatus op={op} />
+                    </div>
+                    {running && (
+                      <Progress label="Running" percent={null} />
+                    )}
+                    <div class="row2">
+                      <span class="id">{op.operation_id}</span>
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+            {selected && <OpDetail op={selected} />}
+          </div>
+        )}
+      </Loaded>
     </>
   )
 }

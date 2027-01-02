@@ -1,7 +1,7 @@
 import { useState } from 'preact/hooks'
 
 import type { ButtonDeed } from '../api/types'
-import { Field } from './key-fields'
+import { FieldRow } from '../components/ui'
 import { sentRows, timeTaken } from './key-sent'
 
 const counted = (frames: number) => `${frames} ${frames === 1 ? 'frame' : 'frames'}`
@@ -10,11 +10,11 @@ export function SentFrames({ deed, group }: { deed: ButtonDeed; group: number | 
   const [shown, show] = useState(false)
   return (
     <>
-      <Field k="DALI frames" hint={shown && group !== null ? 'The first two ask whether a controller is there. Nobody answers.' : undefined}>
+      <FieldRow label="DALI frames" hint={shown && group !== null ? 'The first two ask whether a controller is there. Nobody answers.' : undefined}>
         <button class="btn sm ghost" aria-expanded={shown} onClick={() => show(!shown)}>
           {shown ? 'Hide' : 'Show'}
         </button>
-      </Field>
+      </FieldRow>
       {shown &&
         sentRows(deed, group).map(({ when, sent: { frames, ms } }) => (
           <div class="sent" key={when}>

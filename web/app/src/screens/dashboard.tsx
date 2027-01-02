@@ -1,9 +1,10 @@
 import { api } from '../api/client'
 import type { Diagnostics, Operation, StatsReportPayload } from '../api/types'
 import { BusLoadChart, busLoadMeasured } from '../components/bus-load'
+import { Loaded } from '../components/loaded'
 import { ControllerLoadCard } from '../components/controller-load'
-import { Badge, Card, Chip } from '../components/ui'
-import { ADAPTER, busHealth, opStatusChip, opTitle, percentOf, uptime } from '../format'
+import { Badge, Card, Chip, OpStatus } from '../components/ui'
+import { ADAPTER, busHealth, opTitle, percentOf, uptime } from '../format'
 import { useLive, useSnapshotFrames } from '../hooks'
 import { runOp } from '../toast'
 
@@ -12,7 +13,7 @@ const RECENT_OPS = 5
 export function Dashboard() {
   const pushedStats = useSnapshotFrames<StatsReportPayload>('StatsSnapshot')
   const pushedDiag = useSnapshotFrames<Diagnostics>('DiagnosticsSnapshot')
-  const { data, reload } = useLive(async () => {
+  const { data, error, reload } = useLive(async () => {
     const [controller, health, stats, adapters, opList, devices, diagnostics] = await Promise.all([
       api.controller(),
       api.health(),
@@ -39,7 +40,7 @@ export function Dashboard() {
     onEvent: (event) => pushedStats.consume(event) || pushedDiag.consume(event),
   })
 
-  if (!data) return <div class="empty">Loading controller…</div>
+  if (!data) return <Loaded what="the controller" data={data} error={error} />
   const { controller: c, health: h, adapter: a, ops, deviceCount } = data
   const controllerStats = pushedStats.latest ?? data.stats
   const dali = controllerStats.dali
@@ -58,7 +59,7 @@ export function Dashboard() {
   }
 
   return (
-    <>
+    <Loaded what="the controller" data={data} error={error}>
       <div class="head">
         <h1>dali2rust · Controller</h1>
         <Badge>
@@ -81,7 +82,7 @@ export function Dashboard() {
           <Card
             title="DALI bus"
             action={
-              <a class="act" href="#/diagnostics" style="text-decoration:none">
+              <a class="act" href="#/diagnostics">
                 Counters →
               </a>
             }
@@ -220,10 +221,10 @@ export function Dashboard() {
               <button class="btn primary" onClick={discover}>
                 ⌕ Discover devices
               </button>
-              <a class="btn" href="#/groups" style="text-decoration:none">
+              <a class="btn" href="#/groups">
                 ⊞ Open groups
               </a>
-              <a class="btn" href="#/scenes" style="text-decoration:none">
+              <a class="btn" href="#/scenes">
                 ✦ Open scenes
               </a>
             </div>
@@ -232,7 +233,7 @@ export function Dashboard() {
           <Card
             title="Recent operations"
             action={
-              <a class="act" href="#/operations" style="text-decoration:none">
+              <a class="act" href="#/operations">
                 All operations →
               </a>
             }
@@ -240,22 +241,17 @@ export function Dashboard() {
             {ops.length === 0 ? (
               <div class="empty">No tracked operations — finished operations evict after 60 s.</div>
             ) : (
-              ops.map((op) => {
-                const chip = opStatusChip(op.status)
-                return (
-                  <a class="oprow" href={`#/operations/${op.operation_id}`} key={op.operation_id}>
-                    <span class="t">{opTitle(op)}</span>
-                    <span class="id">{op.operation_id}</span>
-                    <Chip cls={chip.cls} spin={chip.spin}>
-                      {op.status.replace('_', ' ')}
-                    </Chip>
-                  </a>
-                )
-              })
+              ops.map((op) => (
+                <a class="oprow" href={`#/operations/${op.operation_id}`} key={op.operation_id}>
+                  <span class="t">{opTitle(op)}</span>
+                  <span class="id">{op.operation_id}</span>
+                  <OpStatus op={op} />
+                </a>
+              ))
             )}
           </Card>
         </div>
       </div>
-    </>
+    </Loaded>
   )
 }

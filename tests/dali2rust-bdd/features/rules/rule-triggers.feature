@@ -128,6 +128,24 @@ Feature: Every trigger of a rule is heard from what happens to the frame it puts
     Then the DALI mock transport should eventually have sent forward frame 0xFF04
     And the rule "r" should have fired 1 time
 
+  @id:RULE-140
+  Scenario: A schedule deleted while a rule held its group lets the group go
+    Given the controller clock reads 600 minutes past midnight
+    When I POST JSON {"schedule_id":"day","enabled":true,"algorithm":"stepped","active_days":["mon","tue","wed","thu","fri","sat","sun"],"location":null,"targets":[{"adapter_id":0,"scope":"group","group_ids":[4]}],"points":[{"time_ref":"absolute","offset_minutes":540,"level_mode":"absolute","level":100,"color_temperature_kelvin":null}]} to "/api/v1/hcl-schedules"
+    Then the response status should be 202
+    And the last operation eventually succeeds
+    And the scheduler should drive group 4 to level 100
+    When I PUT JSON {"base_revision":0,"source":"rule \"r\" cooldown 0ms {\n  when hcl override starts for group(4)\n  do broadcast.step_up()\n}\nrule \"clear\" cooldown 0ms {\n  when hcl override clears for group(4)\n  do broadcast.step_down()\n}\nrule \"hold\" cooldown 0ms {\n  when http trigger\n  do hcl.hold(group(4))\n}\nrule \"tick\" cooldown 0ms {\n  when every 1s\n  do log(\"t\")\n}\n"} to "/api/v1/rules"
+    Then the response status should be 202
+    And the last operation eventually succeeds
+    And the rule "tick" eventually has fired at least 2 times
+    When I POST JSON {} to "/api/v1/rules/hold/run"
+    Then the DALI mock transport should eventually have sent forward frame 0xFF03
+    And the rule "clear" should have fired 0 times
+    When I send a DELETE request to "/api/v1/hcl-schedules/day"
+    Then the response status should be 204
+    And the DALI mock transport should eventually have sent forward frame 0xFF04
+
   @id:RULE-111
   Scenario: A document kept through a restart hears the controller start
     Given in-memory slice persistence is enabled for the host stack
@@ -150,6 +168,18 @@ Feature: Every trigger of a rule is heard from what happens to the frame it puts
     When I PATCH JSON {"application_active":true} to "/api/v1/settings/dali"
     Then the response status should be 200
     Then the DALI mock transport should eventually have sent forward frame 0xFF03
+    And the rule "r" should have fired 1 time
+
+  @id:RULE-138
+  Scenario: A standby that takes the bus runs its rule as the active controller
+    Given this controller has stood down
+    When I PUT JSON {"base_revision":0,"source":"rule \"r\" cooldown 0ms {\n  when controller becomes active\n  if controller is active\n  do broadcast.step_up()\n}\n"} to "/api/v1/rules"
+    Then the response status should be 202
+    And the last operation eventually succeeds
+    And the rule "r" should have fired 0 times
+    When I PATCH JSON {"enabled":true,"role":"standby","boot_listen_ms":0,"probe_interval_ms":250,"takeover_after_missed":1} to "/api/v1/settings/redundancy"
+    Then the response status should be 200
+    And the DALI mock transport should eventually have sent forward frame 0xFF03
     And the rule "r" should have fired 1 time
 
   @id:RULE-113

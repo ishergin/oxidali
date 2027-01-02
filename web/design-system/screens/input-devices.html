@@ -56,8 +56,6 @@
 body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font); font-size:14px; line-height:1.45; -webkit-font-smoothing:antialiased; }
 .page { max-width: 1240px; margin: 0 auto; padding: 20px 24px 40px; }
 
-.crumbs { font-size: 12px; color: var(--text-faint); margin-bottom: 10px; }
-.crumbs a { color: var(--text-muted); text-decoration: none; }
 
 .head { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
 .head h1 { font-size: 20px; font-weight: 650; margin: 0; letter-spacing: -0.01em; }
@@ -67,7 +65,6 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
   background: var(--raised); color: var(--text); font-size: 12px; font-weight: 500; cursor: pointer; }
 /* Commission opens a 15-minute INITIALISE session and silences event traffic
    while it runs, so it carries the warn edge rather than the accent. */
-.btn.warned { border-color: color-mix(in srgb, var(--warn) 50%, transparent); }
 
 .badge { display: inline-flex; align-items: center; padding: 2px 7px; border-radius: var(--radius-sm);
   font-family: var(--mono); font-size: 11px; background: var(--raised); color: var(--text-muted); border: 1px solid var(--border); }
@@ -82,13 +79,14 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 .chip.warn { color: var(--warn); background: var(--warn-soft); }
 
 /* Table */
-.table-wrap { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: auto; }
-table { border-collapse: collapse; width: 100%; }
-thead th { text-align: left; padding: 9px 12px; background: var(--raised); border-bottom: 1px solid var(--border);
+.table-wrap { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+  overflow: auto; scrollbar-color: var(--border-strong) transparent; scrollbar-width: thin; }
+.table-wrap table { border-collapse: collapse; width: 100%; }
+.table-wrap thead th { text-align: left; padding: 9px 12px; background: var(--raised); border-bottom: 1px solid var(--border);
   font-size: 11px; text-transform: uppercase; letter-spacing: .07em; color: var(--text-muted); font-weight: 600; white-space: nowrap; }
-tbody td { padding: 8px 12px; border-bottom: 1px solid rgba(42,51,64,.5); vertical-align: middle; white-space: nowrap; }
-tbody tr:last-child td { border-bottom: none; }
-tbody tr:hover td { background: rgba(35,44,56,.5); cursor: pointer; }
+.table-wrap tbody td { padding: 8px 12px; border-bottom: 1px solid var(--border-soft); vertical-align: middle; white-space: nowrap; font-size: 13px; }
+.table-wrap tbody:last-child tr:last-child > * { border-bottom: 0; }
+.table-wrap tbody tr:hover td { background: var(--hover); }
 tbody tr.hovered td { background: var(--overlay); }
 td .note { display: block; margin-top: 2px; font-size: 11px; color: var(--text-faint); }
 /* The row of the panel that has just sent an event: at the wall the operator
@@ -119,18 +117,17 @@ td .vl.none { color: var(--text-faint); font-style: italic; font-family: var(--f
 .hint { font-size: 12px; color: var(--text-faint); margin: 0 0 16px; max-width: 78ch; }
 .hint b { color: var(--text-muted); font-weight: 550; }
 td .inst { font-family: var(--mono); font-size: 12px; }
+.btn.primary { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 40%, transparent); color: var(--accent-strong); }
 </style>
 </head>
 <body>
 <div class="page">
-  <div class="crumbs"><a href="#">Adapter 0</a> / Input devices</div>
-
   <div class="head">
     <h1>Input devices</h1>
     <span class="sub">6 known · 1 not answering · 1 not seen</span>
     <span class="spacer"></span>
-    <button class="btn">⌕ Scan</button>
-    <button class="btn warned" title="Opens a 15-minute INITIALISE session and silences event traffic while it runs">Commission</button>
+    <button class="btn" title="Opens a 15-minute INITIALISE session and silences event traffic while it runs">Commission</button>
+    <button class="btn primary">⌕ Scan</button>
   </div>
 
   <!-- The one caption this screen must never lose: to anyone trained on the gear
@@ -251,6 +248,7 @@ td .inst { font-family: var(--mono); font-size: 12px; }
     </table>
   </div>
 
+  <p class="hint"><b>Commission</b> gives addresses and holds the bus, so it asks for a second press: for 3 s the button reads <b>Sure?</b>. A scan only reads and asks nothing.</p>
   <p class="hint">A device that stops answering keeps its record — forgetting is an explicit
   action on the detail screen, because the rule that would auto-forget a phantom is the rule
   that would erase a powered-off panel.</p>

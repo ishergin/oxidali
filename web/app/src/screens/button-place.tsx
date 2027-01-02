@@ -2,13 +2,14 @@ import { useState } from 'preact/hooks'
 
 import { api } from '../api/client'
 import type { InputButton, InputDeviceDetail, OperationAccepted } from '../api/types'
-import { Card } from '../components/ui'
+import { Chips } from '../components/chips'
+import { Notice } from '../components/notice'
+import { Card, FieldRow } from '../components/ui'
 import { ADAPTER, ago } from '../format'
 import { useLive } from '../hooks'
 import { opCommitted, runOp } from '../toast'
 import { type PlaceChange, newcomerCost, newcomerText, replaceBlock, resetBlock } from './button-place-view'
 import { serialText } from './button-view'
-import { Row } from './input-rows'
 import { otherButtons } from './key-layouts'
 
 function AskFoot({
@@ -56,29 +57,23 @@ function AskReplace({ short, busy, cancel, run }: Ask) {
   return (
     <>
       {rows.length > 0 && (
-        <Row controls k="New button" hint="Identify on its own page tells which one it is.">
-          <span class="picks" role="group" aria-label="New button">
-            {rows.map((row) => (
-              <button
-                key={row.short_address}
-                class={`selchip${row === chosen ? ' on' : ''}`}
-                aria-pressed={row === chosen}
-                disabled={busy}
-                onClick={() => pick(row.short_address)}
-              >
-                {newcomerText(row)}
-              </button>
-            ))}
-          </span>
-        </Row>
+        <FieldRow label="New button" hint="Identify on its own page tells which one it is.">
+          <Chips
+            label="New button"
+            choices={rows.map((row) => [row.short_address, newcomerText(row)] as const)}
+            on={chosen?.short_address ?? null}
+            disabled={busy}
+            pick={pick}
+          />
+        </FieldRow>
       )}
       {data && rows.length === 0 && (
-        <div class="hintbox">
+        <Notice tone="note">
           No other DB4B button is known. Wire the new one, give it an address with Commission in{' '}
           <a href="#/input-devices">Input devices</a>, scan, and come back.
-        </div>
+        </Notice>
       )}
-      {chosen && <div class="hintbox">{newcomerCost(chosen)}</div>}
+      {chosen && <Notice tone="note">{newcomerCost(chosen)}</Notice>}
       <AskFoot
         busy={busy}
         doing="Setting up the new button…"
@@ -94,10 +89,10 @@ function AskReplace({ short, busy, cancel, run }: Ask) {
 function AskReset({ short, busy, cancel, run }: Ask) {
   return (
     <>
-      <div class="hintbox">
+      <Notice tone="note">
         Every key stops doing anything, with the controller and without it. No rule starts from this button until you
         set up its events again.
-      </div>
+      </Notice>
       <AskFoot
         busy={busy}
         doing="Resetting the button…"
@@ -112,11 +107,11 @@ function AskReset({ short, busy, cancel, run }: Ask) {
 
 function ChangeRow({ k, hint, verb, block, open }: { k: string; hint: string; verb: string; block: string | null; open: () => void }) {
   return (
-    <Row controls k={k} hint={hint}>
+    <FieldRow label={k} hint={hint}>
       <button class="btn sm" disabled={block !== null} title={block ?? undefined} onClick={open}>
         {verb}
       </button>
-    </Row>
+    </FieldRow>
   )
 }
 
@@ -149,12 +144,12 @@ export function DeviceCard({
   const asking: Ask = { short, busy, cancel: () => ask(null), run: (title, job) => void run(title, job) }
   return (
     <Card title="Device">
-      <Row controls k="Firmware">{identity?.firmware ?? '—'}</Row>
-      <Row controls k="Board">{identity?.hardware ?? '—'}</Row>
-      <Row controls k="Serial number">
-        {identity ? serialText(identity.serial) : '—'}
-      </Row>
-      <Row controls k="Last answer">{device.last_seen_ms !== null ? ago(device.last_seen_ms) : 'not seen'}</Row>
+      <FieldRow label="Firmware"><span class="mono">{identity?.firmware ?? '—'}</span></FieldRow>
+      <FieldRow label="Board"><span class="mono">{identity?.hardware ?? '—'}</span></FieldRow>
+      <FieldRow label="Serial number">
+        <span class="mono">{identity ? serialText(identity.serial) : '—'}</span>
+      </FieldRow>
+      <FieldRow label="Last answer"><span class="mono">{device.last_seen_ms !== null ? ago(device.last_seen_ms) : 'not seen'}</span></FieldRow>
       <ChangeRow
         k="Replace"
         hint="A new button takes this address, name, keys and rules."

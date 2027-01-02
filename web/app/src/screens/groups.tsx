@@ -1,30 +1,40 @@
-import { useEffect, useState } from 'preact/hooks'
+import type { ComponentChildren, TargetedFocusEvent } from 'preact'
+import { useRef, useState } from 'preact/hooks'
 import { api } from '../api/client'
 import type { GroupMembershipMatrix, HaDevice } from '../api/types'
-import { Chip, EditableName, MatrixCell, Switch } from '../components/ui'
+import { Loaded } from '../components/loaded'
+import { Notice } from '../components/notice'
+import { ApplyBar } from '../components/save-bar'
+import { Search } from '../components/search'
+import { Switch } from '../components/switch'
+import { Chip, EditableName, MatrixCell } from '../components/ui'
 import { ADAPTER, GROUP_COUNT, pad2 } from '../format'
 import { statusOnly } from '../cluster-feed'
 import { useLive } from '../hooks'
 import { errorMessage, mutate, notify, saveThenApply, trackOp } from '../toast'
-import { applyBar, boundLamps } from './apply-bar'
+import { applyBar, barCount, boundLamps, differ } from './apply-bar'
+import { entryDraft } from './draft-flow'
 import { HaDeviceChoice, useClusterDevice } from './ha-device'
 import { haDeviceReason, haDeviceShown } from './ha-device-view'
 import {
   type GroupLock,
   LOCKS_UNREAD,
-  dropLocked,
+  cellKey,
+  cellsToSave,
   gearDiffers,
   groupLocks,
+  isPopoverLeft,
   linkedRefusal,
   lockHint,
   lockHref,
   lockLabel,
   lockNote,
 } from './groups-view'
+import { useDraft } from './use-draft'
 
 const MATRIX_POLL_MS = 10_000
 
-const editKey = (vl: number, g: number) => `${vl}:${g}`
+const CELLS = entryDraft<string, boolean>()
 
 interface LocksRead {
   locks: Map<number, GroupLock>
@@ -49,6 +59,15 @@ async function readLocks(): Promise<LocksRead> {
 function useGroupLocks(): LocksRead {
   const { data } = useLive(readLocks, ['cluster'], { intervalMs: MATRIX_POLL_MS, onEvent: statusOnly })
   return data ?? NO_LOCKS
+}
+
+function HeadButton({ g, open, children }: { g: number; open: boolean; children: ComponentChildren }) {
+  return (
+    <button type="button" class="ghead" aria-expanded={open}>
+      G{g}
+      <span class="cnt">{children}</span>
+    </button>
+  )
 }
 
 interface HeadDevice {
@@ -90,7 +109,7 @@ function LockedPop({ g, lock, ha, onHa, device }: { g: number; lock: GroupLock; 
         </span>
         <span class="prow">
           <span class="pl">Home Assistant</span>
-          <Switch on={ha} onToggle={onHa} />
+          <Switch label="Home Assistant" on={ha} onToggle={onHa} />
         </span>
         <DeviceRow device={device} />
       </span>
@@ -110,22 +129,21 @@ function LockedHead(p: {
 }) {
   return (
     <th class="gname locked" title={`${p.lock.taken ? 'Taken for' : 'Linked to'} ${lockLabel(p.lock)}: click for the channel`} onClick={p.onOpen}>
-      G{p.g}
-      <span class="cnt">
+      <HeadButton g={p.g} open={p.open}>
         CH{p.lock.channel} · {p.count}
-      </span>
+      </HeadButton>
       {p.open && <LockedPop g={p.g} lock={p.lock} ha={p.ha} onHa={p.onHa} device={p.device} />}
     </th>
   )
 }
 
 function LockHint({ read: { locks, unread } }: { read: LocksRead }) {
-  if (unread) return <p class="lockhint">{LOCKS_UNREAD}</p>
+  if (unread) return <Notice tone="warning">{LOCKS_UNREAD}</Notice>
   const text = lockHint(locks)
   if (!text) return null
   const entries = [...locks.entries()].sort(([a], [b]) => a - b)
   return (
-    <p class="lockhint">
+    <p class="hint">
       {text}{' '}
       {entries.map(([g, lock], i) => (
         <span key={g}>
@@ -147,18 +165,18 @@ interface Refusal {
 function RefusalLine({ refusal }: { refusal: Refusal | null }) {
   if (!refusal) return null
   return (
-    <p class="lockhint err">
+    <Notice tone="error">
       {refusal.text}{' '}
       {refusal.channel !== null && (
         <a class="chref" href={`#/cluster/channels/${refusal.channel}`}>
           Edit CH{refusal.channel}'s lamps
         </a>
       )}
-    </p>
+    </Notice>
   )
 }
 
-function OpenHead(p: {
+interface OpenHeadProps {
   g: number
   grp: GroupMembershipMatrix['groups'][number]
   count: number
@@ -169,39 +187,41 @@ function OpenHead(p: {
   onName: (name: string) => void
   onClose: () => void
   onHa: () => void
-}) {
+}
+
+function NamePop({ g, grp, ha, device, onName, onClose, onHa }: OpenHeadProps) {
+  const isNameTyped = useRef(false)
+  const closeWhenLeft = (e: TargetedFocusEvent<HTMLElement>) => {
+    if (isPopoverLeft(isNameTyped.current, e.currentTarget.contains(e.relatedTarget as Node | null))) onClose()
+  }
+  return (
+    <span class="pop" onClick={(e) => e.stopPropagation()} onFocusOut={closeWhenLeft}>
+      <span class="ph">Group G{g}</span>
+      <span class="pb">
+        <EditableName autoFocus value={grp.name ?? ''} placeholder="unnamed" onCommit={onName} onCancel={onClose} onTyped={(isTyped) => (isNameTyped.current = isTyped)} />
+        <span class="prow" onMouseDown={(e) => e.preventDefault()}>
+          <span class="pl">Home Assistant</span>
+          <Switch label="Home Assistant" on={ha} onToggle={onHa} />
+        </span>
+        <DeviceRow device={device} />
+      </span>
+    </span>
+  )
+}
+
+function OpenHead(p: OpenHeadProps) {
   return (
     <th class={`gname${p.grp.dirty ? ' dirty' : ''}`} title="Click to rename" onClick={p.onOpen}>
-      G{p.g}
-      <span class="cnt">
+      <HeadButton g={p.g} open={p.open}>
         {p.grp.name || '—'} · {p.count}
-      </span>
-      {p.open && (
-        <span class="pop" onClick={(e) => e.stopPropagation()}>
-          <span class="ph">Group G{p.g}</span>
-          <span class="pb">
-            <EditableName
-              autoFocus
-              value={p.grp.name ?? ''}
-              placeholder={`unnamed`}
-              onCommit={p.onName}
-              onCancel={p.onClose}
-              onDismiss={p.onClose}
-            />
-            <span class="prow" onMouseDown={(e) => e.preventDefault()}>
-              <span class="pl">Home Assistant</span>
-              <Switch on={p.ha} onToggle={p.onHa} />
-            </span>
-            <DeviceRow device={p.device} />
-          </span>
-        </span>
-      )}
+      </HeadButton>
+      {p.open && <NamePop {...p} />}
     </th>
   )
 }
 
 export function Groups() {
-  const { data, reload } = useLive(async () => {
+  const { data, error, reload } = useLive(async () => {
     const [matrix, lamps, groups] = await Promise.all([
       api.groupMatrix(ADAPTER),
       api.virtualLamps(ADAPTER),
@@ -218,21 +238,25 @@ export function Groups() {
     const haDevices = new Map(groups.groups.map((g) => [g.group_id, g.ha_device]))
     return { matrix, bound, names, shorts, haEnabled, haDevices }
   }, ['groups', 'virtual_lamps'], { intervalMs: MATRIX_POLL_MS })
-  const [edits, setEdits] = useState<Map<string, boolean>>(new Map())
   const [filter, setFilter] = useState('')
-  const [busy, setBusy] = useState(false)
   const [renaming, setRenaming] = useState<number | null>(null)
   const [refusal, setRefusal] = useState<Refusal | null>(null)
   const locksRead = useGroupLocks()
   const cluster = useClusterDevice()
   const locks = locksRead.locks
-  useEffect(() => setEdits((prev) => dropLocked(prev, locks)), [locks])
+  const { edits, busy, change, discard, save, leaveBar } = useDraft({
+    kind: CELLS,
+    what: 'A change to the groups',
+    latest: [data, locks],
+    pending: (now) => (data ? cellsToSave(now, data.matrix.rows, locks) : now),
+    reload,
+  })
 
-  if (!data) return <div class="empty">Loading group matrix…</div>
+  if (!data) return <Loaded what="the group matrix" data={data} error={error} />
   const { matrix, bound, names, shorts, haEnabled, haDevices } = data
 
   const desiredOf = (row: GroupMembershipMatrix['rows'][number], g: number) =>
-    edits.get(editKey(row.virtual_lamp_id, g)) ?? row.desired[g]
+    edits.get(cellKey(row.virtual_lamp_id, g)) ?? row.desired[g]
 
   const rereadGroups = async (vl: number) => {
     const short = shorts.get(vl)
@@ -247,14 +271,8 @@ export function Groups() {
   }
 
   const toggle = (vl: number, g: number, serverDesired: boolean) => {
-    const key = editKey(vl, g)
-    setEdits((prev) => {
-      const next = new Map(prev)
-      const current = next.get(key) ?? serverDesired
-      if (!current === serverDesired) next.delete(key)
-      else next.set(key, !current)
-      return next
-    })
+    const key = cellKey(vl, g)
+    change((now) => new Map([...now, [key, !(now.get(key) ?? serverDesired)]]))
   }
 
   const serverDirty = matrix.rows.filter(gearDiffers).length
@@ -297,28 +315,22 @@ export function Groups() {
     })
   }
 
-  const discard = () => setEdits(new Map())
-
-  const applyToBus = async () => {
-    const changedVls = new Set([...edits.keys()].map((k) => Number(k.split(':')[0])))
+  const write = async (sent: ReadonlyMap<string, boolean>) => {
+    const changedVls = new Set([...sent.keys()].map((k) => Number(k.split(':')[0])))
     const rows = matrix.rows
       .filter((r) => changedVls.has(r.virtual_lamp_id))
       .map((r) => ({
         virtual_lamp_id: r.virtual_lamp_id,
-        desired: Array.from({ length: GROUP_COUNT }, (_, g) => desiredOf(r, g)),
+        desired: r.desired.map((held, g) => sent.get(cellKey(r.virtual_lamp_id, g)) ?? held),
       }))
-    await saveThenApply({
+    const outcome = await saveThenApply({
       subject: 'Group',
-      setBusy,
-      save: edits.size > 0 ? () => api.patchGroupMatrix(ADAPTER, rows).catch(explained(null)) : null,
+      save: rows.length > 0 ? () => api.patchGroupMatrix(ADAPTER, rows).catch(explained(null)) : null,
       apply: () => api.groupsApply(ADAPTER),
       nothingToApply: 'nothing to program',
-      onApplied: async () => {
-        setRefusal(null)
-        await reload()
-        setEdits(new Map())
-      },
     })
+    if (outcome !== 'unsaved') setRefusal(null)
+    return outcome !== 'unsaved'
   }
 
   const visibleRows = matrix.rows.filter((r) => {
@@ -331,8 +343,7 @@ export function Groups() {
   })
 
   return (
-    <>
-      <div class="crumbs">Adapter {ADAPTER} / Groups</div>
+    <Loaded what="the group matrix" data={data} error={error}>
       <div class="head">
         <h1>Groups</h1>
         <span class="sub">
@@ -344,12 +355,7 @@ export function Groups() {
           </Chip>
         )}
         <span class="spacer" />
-        <input
-          class="search"
-          placeholder="Filter lamps…"
-          value={filter}
-          onInput={(e) => setFilter(e.currentTarget.value)}
-        />
+        <Search label="Filter lamps" placeholder="Filter lamps…" value={filter} change={setFilter} />
       </div>
 
       <div class="matrix-wrap">
@@ -425,33 +431,12 @@ export function Groups() {
       <LockHint read={locksRead} />
       <RefusalLine refusal={refusal} />
 
-      {bar && (
-        <div class="applybar">
-          {bar.kind === 'edits' ? (
-            <span class="txt">
-              <b>
-                {bar.count} pending edit{bar.count === 1 ? '' : 's'}
-              </b>{' '}
-              — {localAdd} add · {localRm} remove
-            </span>
-          ) : (
-            <span class="txt">
-              <b>
-                {bar.count} row{bar.count === 1 ? '' : 's'}
-              </b>{' '}
-              {bar.count === 1 ? 'differs' : 'differ'} from the gear
-            </span>
-          )}
-          {bar.kind === 'edits' && (
-            <button class="btn discard" onClick={discard} disabled={busy}>
-              Discard
-            </button>
-          )}
-          <button class="btn apply" onClick={applyToBus} disabled={busy}>
-            Apply to bus
-          </button>
-        </div>
+      {leaveBar}
+      {bar && !leaveBar && (
+        <ApplyBar busy={busy} unsaved discard={bar.kind === 'edits' ? discard : undefined} save={() => void save(write)}>
+          <b>{barCount(bar)}</b> {bar.kind === 'edits' ? `— ${localAdd} add · ${localRm} remove` : `${differ(bar.count)} from the gear`}
+        </ApplyBar>
       )}
-    </>
+    </Loaded>
   )
 }

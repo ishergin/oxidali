@@ -77,7 +77,7 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 @keyframes pulse { 50% { opacity: .25; } }
 
 .bar { height: 4px; border-radius: 2px; background: var(--raised); margin-top: 10px; overflow: hidden; }
-.bar .fill { height: 100%; width: 54%; background: var(--info); border-radius: 2px; }
+.bar .fill { height: 100%; background: var(--info); border-radius: 2px; }
 .bar.indet .fill { width: 30%; animation: slide 1.4s ease-in-out infinite; }
 @keyframes slide { 0% { transform: translateX(-100%);} 100% { transform: translateX(340%);} }
 
@@ -94,10 +94,11 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 .fail-list .mono { font-family: var(--mono); font-size: 11px; color: var(--text); }
 .fail-list .reason { color: var(--err); font-family: var(--mono); font-size: 11px; }
 
-.err-box { margin-top: 10px; padding: 8px 10px; border-radius: var(--radius-sm);
-  background: var(--err-soft); border: 1px solid rgba(242,85,90,.3); font-size: 12px; }
-.err-box .code { font-family: var(--mono); color: var(--err); }
 .meta { font-size: 11px; color: var(--text-faint); margin-top: 8px; }
+.errbar { margin: 0 0 14px; padding: 9px 12px; border-radius: var(--radius-sm); background: var(--err-soft);
+  border: 1px solid color-mix(in srgb, var(--err) 45%, transparent); font-size: 12px; line-height: 1.5; color: var(--err); max-width: 78ch; }
+.hintbox a, .warnbar a, .errbar a, .fielderr a { color: inherit; text-decoration: underline; }
+.errbar { margin: 10px 0 0; }
 </style>
 </head>
 <body>
@@ -147,7 +148,7 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
       <span class="title">Attribute write · SA 04</span>
       <span class="chip err"><span class="dot"></span>failed</span>
     </div>
-    <div class="err-box"><span class="code">confirmation_timeout</span> — device did not confirm within 2 s.</div>
+    <div class="errbar"><b>confirmation_timeout</b> — device did not confirm within 2 s.</div>
   </div>
 
   <!-- A Home Assistant republish counts entities, not devices, so it says
@@ -175,7 +176,7 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
       <div class="bucket ok"><span class="n">0</span><span class="l">announced</span></div>
       <div class="bucket fail"><span class="n">162</span><span class="l">refused</span></div>
     </div>
-    <div class="err-box"><span class="code">discovery_publish_refused</span> — the broker took none of them; nothing reached Home Assistant.</div>
+    <div class="errbar"><b>discovery_publish_refused</b> — the broker took none of them; nothing reached Home Assistant.</div>
   </div>
 
   <!-- Unknowable: the client cannot tell how the operation ended — the
@@ -204,7 +205,7 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
     a control, so `status: failed` + `error.code: preempted` is an ordinary
     outcome. Three deliberate choices here:
       * muted chip reading "interrupted", never the red `failed` treatment;
-      * no `err-box` — nothing went wrong and there is nothing to diagnose;
+      * no red notice — nothing went wrong and there is nothing to diagnose;
       * the read retries itself once the operator stops, because they pressed
         the button once and want the values, not a report about scheduling.
     Nothing partial is committed, so the readings on screen do not move while
@@ -253,7 +254,7 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
       <span class="title">Group matrix · save</span>
       <span class="chip err"><span class="dot"></span>failed</span>
     </div>
-    <div class="err-box"><span class="code">config_write_chunk_mismatch</span> — part of the series did not arrive; nothing was written.</div>
+    <div class="errbar"><b>config_write_chunk_mismatch</b> — part of the series did not arrive; nothing was written.</div>
     <div class="meta">The matrix is unchanged — press Save again.</div>
   </div>
 

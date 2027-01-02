@@ -1,6 +1,7 @@
 import { api } from '../api/client'
 import type { HaDevice } from '../api/types'
-import { SelChip } from '../components/ui'
+import { Chips } from '../components/chips'
+import { choicesOf } from '../components/options'
 import { RECONCILE_MS, useLive } from '../hooks'
 import { haDeviceChoices, haDeviceReason } from './ha-device-view'
 
@@ -27,19 +28,13 @@ export function HaDeviceChoice({
 }) {
   const reason = haDeviceReason(cluster)
   return (
-    <span class="hadev" title={reason ?? undefined}>
-      {haDeviceChoices(cluster).map((c) => (
-        <SelChip
-          key={c.value}
-          on={value === c.value}
-          disabled={locked || reason !== null}
-          onClick={() => {
-            if (c.value !== value) onPick(c.value)
-          }}
-        >
-          {c.label}
-        </SelChip>
-      ))}
-    </span>
+    <Chips
+      label="Home Assistant device"
+      choices={choicesOf(haDeviceChoices(cluster))}
+      on={value ?? null}
+      disabled={locked}
+      blocked={() => reason}
+      pick={onPick}
+    />
   )
 }

@@ -478,6 +478,22 @@ fn the_timers_of_the_document_leave_room_for_a_key() {
 }
 
 #[test]
+fn a_timer_of_the_document_waits_for_it_to_compile_again_while_a_key_goes_on() {
+    let document = "rule \"start\" { when http trigger do timer(\"hall\").start(5s) }\nrule \"out\" { when timer(\"hall\") fires do lamp(7).off() }";
+    let mut engine = with(timed());
+    engine.set_rules(Some(compile(document)), 0);
+    engine.handle(EngineInput::RunRule { name: "start", dry: false }, &world(0, &[]));
+    engine.set_rules(None, SECOND);
+    effects(&mut engine, press(), &world(SECOND, &[]));
+    assert_eq!(engine.next_deadline_ms(), Some(6 * SECOND), "only the time of the key is served");
+    assert_eq!(effects(&mut engine, EngineInput::Tick, &world(5 * SECOND, &[])), vec![], "no rule hears this timer now");
+    assert_eq!(effects(&mut engine, EngineInput::Tick, &world(6 * SECOND, &[HALL])), vec![on(HALL, LightVerb::Off)]);
+    assert_eq!(engine.next_deadline_ms(), None, "an overdue timer must not keep the worker awake");
+    engine.set_rules(Some(compile(document)), 7 * SECOND);
+    assert_eq!(effects(&mut engine, EngineInput::Tick, &world(7 * SECOND, &[PORCH])), vec![on(PORCH, LightVerb::Off)]);
+}
+
+#[test]
 fn a_key_names_the_rules_its_event_would_start() {
     let set = compile(
         "rule \"by group\" { when input(group=4, type=button) is short_press do log(\"x\") }\n\

@@ -1,0 +1,198 @@
+<!-- @dsCard group="Components" name="Number field" subtitle="A typed number, and what the field says when it cannot take one" -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Number field — dali2rust</title>
+<style>
+:root {
+  /* Surfaces */
+  --bg: #0e1116;
+  --surface: #161b22;
+  --raised: #1d242e;
+  --overlay: #232c38;
+  --border: #2a3340;
+  --border-strong: #3a4656;
+
+  /* Text */
+  --text: #e7edf4;
+  --text-muted: #93a1b0;
+  --text-faint: #5c6773;
+
+  /* Lamp accent — warm amber, the "light is on" color */
+  --accent: #f0b429;
+  --accent-strong: #ffc84d;
+  --accent-soft: rgba(240, 180, 41, 0.14);
+  --accent-glow: rgba(240, 180, 41, 0.35);
+
+  /* Status */
+  --ok: #46c26a;
+  --ok-soft: rgba(70, 194, 106, 0.14);
+  --warn: #e3a008;
+  --warn-soft: rgba(227, 160, 8, 0.15);
+  --err: #f2555a;
+  --err-soft: rgba(242, 85, 90, 0.13);
+  --info: #4da3ff;
+  --info-soft: rgba(77, 163, 255, 0.13);
+  /* Desired ≠ applied ("dirty") shares the warn hue */
+  --dirty: #e3a008;
+  --dirty-soft: rgba(227, 160, 8, 0.12);
+
+  /* Derived surfaces: row hover wash, soft row separators, floating shadow,
+   * text on solid accent fills (readable on amber in both themes). */
+  --hover: rgba(35, 44, 56, 0.5);
+  --border-soft: rgba(42, 51, 64, 0.5);
+  --shadow: 0 8px 28px rgba(0, 0, 0, 0.45);
+  --accent-contrast: #14161a;
+
+  /* Shape & type */
+  --radius: 10px;
+  --radius-sm: 6px;
+  --font: "Inter", -apple-system, "Segoe UI", system-ui, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+
+  /* Spacing scale (px): 4 8 12 16 24 32 */
+}
+body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font); font-size:14px; line-height:1.45; -webkit-font-smoothing:antialiased; }
+.page { max-width: 760px; margin: 0 auto; padding: 28px 24px 48px; }
+h1 { font-size: 20px; font-weight: 650; margin: 0 0 6px; }
+.lede { font-size: 13px; color: var(--text-muted); margin: 0 0 22px; max-width: 62ch; }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px 18px; margin-bottom: 14px; }
+.card h3 { margin: 0 0 10px; font-size: 13px; font-weight: 600; color: var(--text-muted); }
+.note { font-size: 12px; color: var(--text-faint); margin: 12px 0 0; max-width: 62ch; }
+
+.rowhint { display: block; font-size: 11px; font-weight: 400; color: var(--text-muted); }
+.attr { display: grid; grid-template-columns: 1fr 116px 104px; column-gap: 12px; row-gap: 3px;
+  align-items: center; padding: 8px 14px; border-bottom: 1px solid var(--border); }
+.attr:last-child { border-bottom: none; }
+.attr .k { color: var(--text-muted); font-size: 13px; }
+.attr .v { font-family: var(--mono); font-size: 13px;
+  display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
+.attr .v .unit { color: var(--text-faint); font-size: 11px; width: 20px; text-align: left; flex: none; }
+.attr.controls { grid-template-columns: minmax(84px, 1fr) minmax(0, auto); }
+.attr.controls .v, .attr.below.bare .v { flex-wrap: wrap; min-width: 0; padding-right: 0; font-family: var(--font); }
+.attr.controls .v .unit, .attr.below.bare .v .unit { width: auto; }
+.attr .v .mono { font-size: inherit; }
+.attr .v > a:not([class]) { color: inherit; text-decoration: underline; }
+.attr .k .rowhint { max-width: 78ch; }
+.fc { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px 8px; }
+input.num, input.txt { box-sizing: border-box; max-width: 100%; padding: 5px 8px; background: var(--raised); color: var(--text);
+  border: 1px solid var(--border-strong); border-radius: var(--radius-sm); font: 12px/16px var(--mono); }
+input.num { width: 64px; text-align: right; }
+input.num.wide { width: 96px; }
+input.num.time { width: 84px; text-align: center; }
+input.txt { width: 200px; font-family: var(--font); }
+input.txt.code { font-family: var(--mono); }
+input.num::placeholder, input.txt::placeholder { color: var(--text-faint); }
+input.num:disabled, input.txt:disabled { color: var(--text-faint); background: transparent; border-color: var(--border); cursor: default; }
+input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: color-mix(in srgb, var(--err) 55%, transparent); background: var(--err-soft); }
+.num.dirty, .txt.dirty { border-color: var(--dirty); background: var(--dirty-soft); }
+.unit { font-size: 11px; color: var(--text-faint); }
+/* The component: the line under the field. It comes last in its row, below the unit,
+   whatever stands after the field. */
+.fielderr { order: 1; flex-basis: 100%; grid-column: 1 / -1; font-family: var(--font); font-size: 10.5px; color: var(--err); text-align: right; }
+.swatch { display: inline-block; flex: none; width: 14px; height: 14px; border: 1px solid var(--border-strong); border-radius: 4px; }
+.channels { --gap: 4px; display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--gap); }
+.channels .num { width: 44px; }
+.channels > .fielderr { flex: none; width: 0; min-width: 100%; margin-right: calc(-1 * var(--gap)); text-align: left; }
+.card .attr { padding: 8px 0; border-bottom: 0; }
+</style>
+</head>
+<body>
+<div class="page">
+  <h1>Number field</h1>
+  <p class="lede">Every number in the app is typed into this one field, 64 px wide and aligned to the
+  right, and every line of text into its left-aligned sister. A number outside its range is refused in
+  words. The field goes back to the value it holds, so what is on the screen is always what will be
+  saved, and the line under it says what was typed and what it takes.</p>
+
+  <div class="card">
+    <h3>Held</h3>
+    <div class="attr controls">
+      <span class="k">Turn on at</span>
+      <span class="v"><input class="num" value="180" aria-label="Turn on at, level"><span class="unit">13 %</span></span>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>Refused</h3>
+    <div class="attr controls">
+      <span class="k">Turn on at</span>
+      <span class="v"><input class="num" value="180" aria-label="Turn on at, level"><span class="unit">13 %</span>
+        <span class="fielderr" role="alert">900 is not taken: 1 to 254</span></span>
+    </div>
+    <div class="attr controls">
+      <span class="k">Off after</span>
+      <span class="v"><input class="num" value="120" aria-label="Off after, seconds"><span class="unit">s</span>
+        <span class="fielderr" role="alert">a number is needed: 1 to 86400</span></span>
+    </div>
+    <div class="attr controls">
+      <span class="k">Port</span>
+      <span class="v"><input class="num" value="1883" aria-label="Port">
+        <span class="fielderr" role="alert">47,830 is not taken: a whole number, 1 to 65535</span></span>
+    </div>
+    <div class="attr controls">
+      <span class="k">Colour</span>
+      <span class="v"><span class="channels"><span class="swatch" style="background:rgb(0,120,0)"></span><input class="num" value="0" aria-label="Colour, R"><input class="num" value="120" aria-label="Colour, G"><input class="num" value="0" aria-label="Colour, B"><span class="fielderr" role="alert">300 is not taken: 0 to 255</span></span></span>
+    </div>
+    <p class="note">The line goes with the next key pressed in the field, and with any change of its value. The field itself stays calm: the number in it is a good one. A field of whole numbers refuses a comma and a point: 47,830 may be meant as thousands or as a fraction, so nothing is guessed. The line stands under its fields and moves none of them sideways.</p>
+  </div>
+
+  <div class="card">
+    <h3>May be empty</h3>
+    <div class="attr controls">
+      <span class="k">Power-on level</span>
+      <span class="v"><input class="num" value="" placeholder="&mdash;" aria-label="Power-on level"></span>
+    </div>
+    <p class="note">Emptying such a field takes the value away. Where a value must be there, an emptied field is refused like any other.</p>
+  </div>
+
+  <div class="card">
+    <h3>Changed, not saved yet</h3>
+    <div class="attr controls">
+      <span class="k">Scene level</span>
+      <span class="v"><input class="num dirty" value="40" aria-label="Scene level"><span class="unit">/254</span></span>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>Not to be changed now</h3>
+    <div class="attr controls">
+      <span class="k">Event priority</span>
+      <span class="v"><input class="num" value="3" disabled aria-label="Event priority"></span>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>Longer numbers and times</h3>
+    <div class="attr controls">
+      <span class="k">Longitude</span>
+      <span class="v"><input class="num wide" value="30.3" aria-label="Longitude"></span>
+    </div>
+    <div class="attr controls">
+      <span class="k">Night begins</span>
+      <span class="v"><input class="num time" value="22:30" aria-label="Night begins"></span>
+    </div>
+    <p class="note">Settings rows and coordinates take the 96 px width. A time is centred and shows neither spinner nor clock icon.</p>
+  </div>
+
+  <div class="card">
+    <h3>Text</h3>
+    <div class="attr controls">
+      <span class="k">Name</span>
+      <span class="v"><input class="txt" value="Kitchen worktop" aria-label="Name"></span>
+    </div>
+    <div class="attr controls">
+      <span class="k">State prefix</span>
+      <span class="v"><input class="txt code" value="dali" aria-label="State prefix"></span>
+    </div>
+    <div class="attr controls">
+      <span class="k">Controller ID</span>
+      <span class="v"><input class="txt code" value="my controller" aria-invalid="true" aria-label="Controller ID">
+        <span class="fielderr" role="alert">Letters, digits, - and _ only.</span></span>
+    </div>
+    <p class="note">Words a person writes stand in the interface font. What a machine reads &mdash; an address, a topic, a URL, hex &mdash; is in mono. A text that cannot be taken stays as typed, turns red and says why: unlike a number it is worth correcting, not retyping.</p>
+  </div>
+</div>
+</body>
+</html>

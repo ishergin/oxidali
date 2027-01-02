@@ -212,6 +212,72 @@ fn the_actions_move_with_the_button_and_come_back_with_it() {
     assert_eq!(store.key_actions(), [(at(OLD, 1, PRESS), toggle(2)), (at(NEW, 1, PRESS), toggle(3))]);
 }
 
+fn filled_up_but_for(store: &RegistryStore, left: usize) -> Vec<KeyAddress> {
+    let devices = (20..=36).map(|short| (0, short));
+    let every = devices.flat_map(|device| {
+        scanned(store, device);
+        (0..8).map(move |instance| at(device, instance, PRESS))
+    });
+    let keys: Vec<KeyAddress> = every.take(MAX_KEY_ACTIONS - store.key_actions().len() - left).collect();
+    keys.iter().for_each(|key| assert!(save(store, *key, Some(&toggle(1))).is_some()));
+    keys
+}
+
+#[test]
+fn a_button_that_came_back_never_fills_the_table_past_what_can_be_stored() {
+    for (left, saves_under_way, comes_back) in [(1, 0, true), (0, 0, false), (1, 1, false), (2, 1, true)] {
+        let store = store_with_a_button(OLD);
+        scanned(&store, NEW);
+        save(&store, at(OLD, 1, PRESS), Some(&toggle(2)));
+        store.apply_button_read(OLD, Some(other_button()));
+        assert_eq!(store.key_actions(), [], "another button stands at its address");
+        filled_up_but_for(&store, left);
+        for (corr, instance) in (0u64..).zip(2..2 + saves_under_way) {
+            assert_eq!(hold(&store, corr, at(OLD, instance, PRESS), Some(&toggle(4))), Ok(()));
+        }
+        let held = store.key_actions().len();
+        store.apply_button_read(NEW, Some(button(8)));
+        let case = format!("{left} left, {saves_under_way} under way");
+        assert_eq!(store.key_action(&at(NEW, 1, PRESS)).is_some(), comes_back, "{case}");
+        assert_eq!(store.key_actions().len(), held + usize::from(comes_back), "{case}");
+        (0..u64::from(saves_under_way)).for_each(|corr| assert!(store.settle_key_action(corr).is_ok()));
+        assert!(store.key_actions().len() <= MAX_KEY_ACTIONS, "{case}");
+    }
+}
+
+#[test]
+fn a_button_that_came_back_to_a_full_table_takes_the_places_of_what_stood_at_its_address() {
+    for own in [1, 3] {
+        let store = store_with_a_button(OLD);
+        scanned(&store, NEW);
+        (1..=own).for_each(|instance| assert!(save(&store, at(OLD, instance, PRESS), Some(&toggle(2))).is_some()));
+        store.apply_button_read(OLD, Some(other_button()));
+        [4, 5].iter().for_each(|instance| assert!(save(&store, at(NEW, *instance, PRESS), Some(&toggle(3))).is_some()));
+        filled_up_but_for(&store, 0);
+        store.apply_button_read(NEW, Some(button(8)));
+        let at_home: Vec<KeyAction> = store.key_actions().into_iter().filter(|(key, _)| key.device() == NEW).map(|(_, action)| action).collect();
+        let expected = if own <= 2 { vec![toggle(2); usize::from(own)] } else { Vec::new() };
+        assert_eq!(at_home, expected, "{own} of its own over two of another device");
+    }
+}
+
+#[test]
+fn a_button_that_came_back_never_brings_more_indicators_than_can_be_stored() {
+    for (left, comes_back) in [(1, true), (0, false)] {
+        let store = store_with_a_button(OLD);
+        scanned(&store, NEW);
+        indicate(&store, at(OLD, 1, PRESS), Some(KeyIndicatorShows::Light)).expect("held");
+        store.apply_button_read(OLD, Some(other_button()));
+        let devices = (20..36).map(|short| (0, short)).inspect(|device| scanned(&store, *device));
+        let every = devices.flat_map(|device| (0..8).map(move |instance| at(device, instance, PRESS)));
+        let keys: Vec<KeyAddress> = every.take(MAX_KEY_INDICATORS - left).collect();
+        keys.iter().for_each(|key| assert!(indicate(&store, *key, Some(KeyIndicatorShows::Light)).is_ok()));
+        store.apply_button_read(NEW, Some(button(8)));
+        let held = store.read_inner().key_actions.held.indicators.len();
+        assert_eq!(held, MAX_KEY_INDICATORS - left + usize::from(comes_back), "{left} left");
+    }
+}
+
 #[test]
 fn two_buttons_that_exchanged_addresses_keep_their_own_actions() {
     let store = store_with_a_button(OLD);

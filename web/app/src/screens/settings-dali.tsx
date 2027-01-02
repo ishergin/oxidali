@@ -1,34 +1,39 @@
 import { api } from '../api/client'
 import type { BusUnitSetter } from '../api/types'
-import { Card, FieldRow, Switch, EditableText } from '../components/ui'
+import { Loaded } from '../components/loaded'
+import { Notice } from '../components/notice'
+import { NumberText } from '../components/number-text'
+import { Switch } from '../components/switch'
+import { Card, Chip, FieldRow, type ChipTone } from '../components/ui'
 import { hex6 } from '../format'
+import { SHORT_ADDRESSES, typedOptional } from '../typed'
 import { SettingsActions, useFieldSettings } from './field-settings'
 
-const SET_BY: Record<BusUnitSetter, { chip: string; text: string }> = {
-  wire: { chip: 'chip info', text: 'set by the wire' },
-  operator: { chip: 'chip muted', text: 'set by an operator' },
-  redundancy: { chip: 'chip muted', text: 'set by redundancy' },
-  controller: { chip: 'chip muted', text: 'set by this controller' },
+const SET_BY: Record<BusUnitSetter, { tone: ChipTone; text: string }> = {
+  wire: { tone: 'info', text: 'set by the wire' },
+  operator: { tone: 'muted', text: 'set by an operator' },
+  redundancy: { tone: 'muted', text: 'set by redundancy' },
+  controller: { tone: 'muted', text: 'set by this controller' },
 }
 
 function SetBy({ by }: { by: BusUnitSetter | null }) {
   if (by === null) return null
-  const { chip, text } = SET_BY[by] ?? { chip: 'chip muted', text: `set by ${by}` }
-  return <span class={chip}>{text}</span>
+  const { tone, text } = SET_BY[by] ?? { tone: 'muted', text: `set by ${by}` }
+  return <Chip cls={tone}>{text}</Chip>
 }
 
 export function SettingsDali() {
-  const { shown: s, edit, actions } = useFieldSettings(
+  const { shown: s, error, edit, leaveBar, actions } = useFieldSettings(
     'DALI settings',
     api.daliSettings,
     api.patchDaliSettings,
   )
 
   const { busy } = actions
-  if (!s) return <div class="empty">Loading DALI settings…</div>
+  if (!s) return <Loaded what="the DALI settings" data={s} error={error} />
 
   return (
-    <div>
+    <Loaded what="the DALI settings" data={s} error={error}>
       <div class="head">
         <h1>DALI</h1>
         <span class="sub">
@@ -43,7 +48,7 @@ export function SettingsDali() {
           label="Restore DT8 auto activation"
           hint="When a read finds a gear's Automatic Activation bit clear, put it back before the next colour write. Without it the write is accepted and the colour never moves."
         >
-          <Switch
+          <Switch label="Restore DT8 auto activation"
             disabled={busy}
             on={s.dt8_auto_activation_repair}
             onToggle={() =>
@@ -55,7 +60,7 @@ export function SettingsDali() {
           label="Assert RGBWAF channel control"
           hint="Before a colour write on a six-channel gear, put the control byte into normalised colour control with the driven channels unlinked. Unlike the restore above this chooses a value — the standard's own power-up state has every write ignored."
         >
-          <Switch
+          <Switch label="Assert RGBWAF channel control"
             disabled={busy}
             on={s.dt8_rgbwaf_control_assert}
             onToggle={() =>
@@ -65,13 +70,13 @@ export function SettingsDali() {
         </FieldRow>
       </Card>
 
-      <Card title="Application controller (R16-C)">
+      <Card title="Application controller">
         <FieldRow
           label="Active"
           hint="103 §9.9.1 applicationActive: off = this controller puts no forward frame on the wire — the standard's standby state. Another controller's ENABLE/DISABLE pair flips it too."
         >
           <SetBy by={s.set_by.application_active} />
-          <Switch
+          <Switch label="Active"
             disabled={busy}
             on={s.application_active}
             onToggle={() => edit({ application_active: !s.application_active })}
@@ -82,17 +87,13 @@ export function SettingsDali() {
           hint="Our own control-device address (0–63, empty = none). Without one, only broadcast ENABLE/DISABLE reaches us. It may not be the redundancy peer's."
         >
           <SetBy by={s.set_by.device_short_address} />
-          <EditableText
+          <NumberText
+            label="Device short address"
             disabled={busy}
-            value={s.device_short_address === null ? '' : String(s.device_short_address)}
+            value={s.device_short_address}
             placeholder="—"
-            onCommit={(raw: string) => {
-              const t = raw.trim()
-              if (t === '') return edit({ device_short_address: null })
-              const n = Number(t)
-              if (!Number.isInteger(n) || n < 0 || n > 63) return
-              edit({ device_short_address: n })
-            }}
+            read={(raw) => typedOptional(raw, SHORT_ADDRESSES)}
+            change={(device_short_address) => edit({ device_short_address })}
           />
         </FieldRow>
         <FieldRow
@@ -100,7 +101,7 @@ export function SettingsDali() {
           hint="103 §9.12.2: after each boot, announce this controller with POWER NOTIFICATION. Off by default; another controller's ENABLE turns it on too."
         >
           <SetBy by={s.set_by.power_cycle_notification} />
-          <Switch
+          <Switch label="Power cycle notification"
             disabled={busy}
             on={s.power_cycle_notification}
             onToggle={() =>
@@ -134,27 +135,28 @@ export function SettingsDali() {
       </Card>
 
       {!s.application_active && (
-        <p class="warnbar">
+        <Notice tone="warning">
           Passive: every wire command is refused as controller_passive — buttons,
           schedules and the poller all stop moving light until this is on again.
-        </p>
+        </Notice>
       )}
 
       {!s.dt8_auto_activation_repair && (
-        <p class="warnbar">
+        <Notice tone="warning">
           Off: a gear found with the bit clear keeps accepting colour writes that do
           nothing. IEC 62386-209 makes that bit's power-up value <em>set</em>, so leaving
           this on restores the standard's own default rather than imposing one — turn it
           off only for a fixture that stores the byte permanently.
-        </p>
+        </Notice>
       )}
       {!s.dt8_rgbwaf_control_assert && (
-        <p class="warnbar">
+        <Notice tone="warning">
           Off: a gear whose channels are linked keeps ignoring the colour levels every
           write stages — the standard's own power-up state. Turn this off only for an
           installation whose RGBWAF linkage someone configured deliberately.
-        </p>
+        </Notice>
       )}
-    </div>
+      {leaveBar}
+    </Loaded>
   )
 }

@@ -156,7 +156,7 @@ type Echo = fn(&Effect, u8) -> Option<EngineInput<'static>>;
 
 fn confirmed(effect: &Effect, depth: u8) -> Option<EngineInput<'static>> {
     let heard = read_back(effect, depth)?;
-    let on_the_line = matches!(effect, Effect::Light { .. } | Effect::SceneRecall { .. } | Effect::SceneApply { .. } | Effect::NightTurn { .. });
+    let on_the_line = matches!(effect, Effect::Light { .. } | Effect::SceneRecall { .. } | Effect::NightTurn { .. });
     Some(if on_the_line { made_by(ChangeOrigin::Rule { depth }, heard) } else { heard })
 }
 
@@ -165,7 +165,7 @@ fn read_back(effect: &Effect, depth: u8) -> Option<EngineInput<'static>> {
         Effect::Light { target: LightTarget::Lamp(lamp), .. } => lamp_turned(lamp.id, true),
         Effect::Light { target: LightTarget::Broadcast { .. }, .. } => lamp_turned(0, false),
         Effect::Light { target: LightTarget::Group(group), .. } => group_turned(group.id, false),
-        Effect::SceneRecall { scene, .. } | Effect::SceneApply { scene, .. } => scene_recalled(*scene),
+        Effect::SceneRecall { scene, .. } => scene_recalled(*scene),
         Effect::HclHold { target } => EngineInput::HclOverride { started: true, target: *target },
         Effect::MqttPublish { .. } => EngineInput::MqttMessage { topic: "t", payload: b"1", truncated: false },
         Effect::ClusterScene { .. } => scene_told(depth),

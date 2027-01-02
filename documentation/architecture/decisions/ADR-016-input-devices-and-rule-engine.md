@@ -1,6 +1,6 @@
 # ADR-016: Part 103 input devices and a bounded rule engine
 
-Status: Accepted, amended by ADR-036
+Status: Accepted, amended by ADR-018, ADR-036 and ADR-040
 Date: 2026-08-08
 
 ## Context
@@ -99,9 +99,10 @@ so any stored copy can lie; they are shown with their read time and re-read on d
 - **No blocking sleep in an activation.** `after` and `wait` schedule a continuation on a
   bounded timer wheel; a worker parked in `sleep` is a worker not answering the next
   press.
-- **Reads come from the read model, never from the wire.** A rule never issues a DALI
-  query, whose cost would dwarf the "finger to light" budget; `trigger_to_publish_ms`
-  travels on each activation event.
+- **Reads come from the read model, not from the wire.** A DALI query would dwarf the
+  "finger to light" budget; `trigger_to_publish_ms` travels on each activation event. The
+  one exception is a toggle or a `first_known` on lamps of unknown state, which asks them
+  first ([ADR-018](ADR-018-controller-redundancy.md)).
 - **A rule's light command is `Interactive`**, amending
   [ADR-013](ADR-013-wire-priority-and-yield-granularity.md): the criterion is "a human is
   waiting now", and a person is standing at the panel. A rule beats HCL and the poller
@@ -130,7 +131,10 @@ slice of its own, belongs to the device's record and follows it, and the rules d
 neither contains it nor can break it. It is still executed here, because a second executor
 would be a second path to the same light:
 
-- **The engine is the only executor.** The worker converts the stored actions into the
+- **A key has one executor.** The engine executes every key action except that of a key bound
+  to a room, a master switch or the whole house that stands in the table: the rooms worker executes that one
+  ([ADR-040](ADR-040-one-table-of-brightness-for-rooms.md)), and the engine skips it.
+- **The engine's rules of keys.** The worker converts the stored actions into the
   typed model and loads them beside the compiled document. No rule text is made for them,
   and a conversion needs no compiler.
 - **The two sets do not disturb each other.** Key actions have their own bounds (128

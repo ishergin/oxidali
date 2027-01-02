@@ -169,6 +169,19 @@ fn a_word_that_waits_its_turn_outlives_the_messages_without_one() {
 }
 
 #[test]
+fn a_word_taken_back_before_its_turn_is_told_and_the_later_word_after_it() {
+    let hall = on_topic(HALL);
+    let h = listening(std::slice::from_ref(&hall));
+    for word in [b"OFF".as_slice(), b"ON", b"OFF"] {
+        h.mock.deliver(HALL, word);
+    }
+    is_told(&h, &hall, (SensorHeard::Nobody, false), "OFF");
+    is_told(&h, &hall, (SensorHeard::Somebody, false), "ON");
+    is_told(&h, &hall, (SensorHeard::Nobody, false), "OFF");
+    is_told_no_more(&h);
+}
+
+#[test]
 fn a_message_without_the_key_is_told_until_the_first_word_of_the_session() {
     let left = with_key("left");
     let h = listening(std::slice::from_ref(&left));

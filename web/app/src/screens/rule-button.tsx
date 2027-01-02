@@ -1,4 +1,5 @@
 import { useState } from 'preact/hooks'
+import { RemoveRow } from '../components/remove-row'
 import { nav } from '../router'
 import { type RuleTarget, handOffRule, ruleAddress, ruleSkeleton } from '../rule-handoff'
 import { notify } from '../toast'
@@ -27,7 +28,7 @@ export function RuleButton({ target, name }: { target: RuleTarget; name: string 
       <code>{address}</code>
       <button class="btn sm" onClick={copy}>Copy</button>
       <button class="btn sm primary" onClick={write}>Write a rule</button>
-      <button class="btn sm ghost" aria-label="Close" onClick={() => setOpen(false)}>×</button>
+      <RemoveRow label="Close" remove={() => setOpen(false)} />
     </span>
   )
 }

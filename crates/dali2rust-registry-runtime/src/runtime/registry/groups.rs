@@ -531,19 +531,38 @@ impl GroupReadPort for RegistryStore {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeSet;
+    use std::sync::mpsc::Receiver;
+    use std::time::Duration;
+
     use dali2rust_bsp::psram::PsramBox;
-    use dali2rust_contracts::msg::{DaliTargetScope, GroupMatrixDesiredRow, PowerState};
+    use dali2rust_bus::{BusConfig, BusFrame, BusHost, BusId};
+    use dali2rust_contracts::msg::{
+        BusEventPayload, ColorFamily, DaliObservedFrameEvent, DaliTargetScope, DecodeStatus, GroupMatrixDesiredRow,
+        ObservedFrameWidth, ObservedKind, PowerState, EVENT_VARIANT_NAMES,
+    };
+    use dali2rust_contracts::CORRELATION_NONE;
     use dali2rust_domain::registry::{
         AttributeSource, CapabilityFlagsView, GroupReadPort, ObservedValue, GROUP_COUNT, VIRTUAL_LAMP_COUNT,
     };
     use dali2rust_platform::slice_store::SliceKey;
+    use dali2rust_test_support::{hold_the_events_ingress_full, wait_until};
 
     use super::{ForeignGroupWrite, ForeignReach};
     use crate::runtime::registry::physical_devices::PhysicalDeviceRecord;
+    use crate::runtime::registry::publish::registry_event_frame;
+    use crate::runtime::registry::replaced_slices::AnnouncementPacing;
     use crate::runtime::registry::store::RegistryStore;
+    use crate::runtime::registry_events_worker::apply_event_frame;
+    use crate::runtime::registry_worker::{RegistryEventsCounters, ANNOUNCEMENT_PACING};
     use crate::test_support::ProbeStore;
 
     const ADAPTER: u8 = 0;
+    const SHORT_ADDRESSES: u8 = 64;
+    const INBOX: usize = 256;
+    const WAIT: Duration = Duration::from_secs(5);
+    const SETTLED: Duration = Duration::from_millis(200);
+    const EVERY_CALL: AnnouncementPacing = AnnouncementPacing { window: Duration::ZERO, ..ANNOUNCEMENT_PACING };
     const SHORT: u8 = 5;
     const VL: u8 = 1;
     const MEMBERSHIP: u16 = 0b1010;
@@ -707,6 +726,57 @@ mod tests {
         assert_eq!(known(&store, 3), None, "one bit of an unread mask is no mask");
         let everyone = foreign(DaliTargetScope::Broadcast, None, 5, true);
         assert_eq!(store.apply_foreign_group_write(ADAPTER, everyone), vec![1], "gear 2 was not in group 5");
+    }
+
+    fn foreign_add_for_everyone(group_id: u8) -> BusFrame {
+        let observed = DaliObservedFrameEvent {
+            registry_adapter_id: ADAPTER,
+            observed_kind: ObservedKind::GroupAddObserved,
+            scope: DaliTargetScope::Broadcast,
+            short_address: None,
+            group_id: None,
+            scene_id: None,
+            setpoint: None,
+            dapc_observed: false,
+            level_transition: None,
+            raw_frame: [0; 3],
+            raw_width: ObservedFrameWidth::Forward16,
+            decode_status: DecodeStatus::Decoded,
+            observed_at_ms: 0,
+            observed_at_mono_ms: 0,
+            unknown_color_family: ColorFamily::None,
+            written_group: Some(group_id),
+        };
+        registry_event_frame(CORRELATION_NONE, BusId::default().0, observed)
+    }
+
+    fn heard_of_a_matrix(events: &Receiver<BusFrame>) -> (BTreeSet<u8>, usize) {
+        let (mut rows, mut matrices) = (BTreeSet::new(), 0);
+        while let Ok(frame) = events.recv_timeout(SETTLED) {
+            let BusFrame::Event(event) = frame else { continue };
+            match &event.payload {
+                BusEventPayload::PhysicalDeviceChangedEvent(ev) => assert!(rows.insert(ev.short_address)),
+                BusEventPayload::GroupMatrixChangedEvent(_) => matrices += 1,
+                _ => {}
+            }
+        }
+        (rows, matrices)
+    }
+
+    #[test]
+    fn a_foreign_write_to_a_full_segment_loses_no_announcement_to_a_full_ingress() {
+        let everyone: Vec<(u8, Option<u16>)> = (0..SHORT_ADDRESSES).map(|short| (short, Some(0))).collect();
+        let store = store_with_members(&everyone);
+        let (_host, publisher, events) =
+            BusHost::spawn(BusConfig::default(), |reg| reg.subscribe_events(INBOX, EVENT_VARIANT_NAMES));
+        let held = hold_the_events_ingress_full(&publisher);
+        let counters = RegistryEventsCounters::default();
+        apply_event_frame(foreign_add_for_everyone(2), &publisher, BusId::default(), &store, &counters);
+        held.release();
+        let announce = || store.announce_queued(&publisher, BusId::default().0, EVERY_CALL);
+        wait_until(|| { announce(); store.announcements_queued() == 0 }, WAIT);
+        let (rows, matrices) = heard_of_a_matrix(&events);
+        assert_eq!((rows.len(), matrices), (everyone.len(), 1));
     }
 
     #[test]

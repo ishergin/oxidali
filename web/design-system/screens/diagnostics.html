@@ -86,10 +86,11 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
    in what it puts in them and in which values it calls faults. */
 .grid2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; }
 .grid2 .span2 { grid-column: span 2; }
-.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
-.card > header { display: flex; align-items: center; justify-content: space-between; gap: 10px;
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden;
+  margin-bottom: 14px; }
+.card > header { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px;
   padding: 9px 14px; background: var(--raised); border-bottom: 1px solid var(--border); }
-.card > header h3 { margin: 0; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--text-muted); font-weight: 600; }
+.card > header :is(h2, h3) { margin: 0 auto 0 0; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--text-muted); font-weight: 600; }
 
 .attr { display: grid; grid-template-columns: 1fr 116px 104px; column-gap: 12px; row-gap: 3px;
   align-items: center; padding: 8px 14px; border-bottom: 1px solid var(--border); }
@@ -124,6 +125,7 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 .state-label { display: flex; align-items: center; gap: 8px; margin: 30px 0 14px; }
 .state-label .ln { flex: 1; height: 1px; background: var(--border); }
 .state-label span { font-size: 10.5px; color: var(--text-faint); text-transform: uppercase; letter-spacing: .08em; }
+.grid2 > .card { margin-bottom: 0; }
 </style>
 </head>
 <body>
@@ -722,12 +724,12 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
     <div class="grid2">
       <div class="card">
         <header><h3>Redundancy</h3></header>
-        <div class="empty">Loading…</div>
+        <div class="empty">Loading the state of redundancy…</div>
       </div>
 
       <div class="card">
         <header><h3>Redundancy</h3></header>
-        <div class="empty">Unavailable — Failed to fetch</div>
+        <div class="empty">The state of redundancy could not be read: Failed to fetch</div>
       </div>
     </div>
 
@@ -821,7 +823,7 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
     </div>
 
     <div class="state-label"><span>No sample yet — the first poll failed</span><span class="ln"></span></div>
-    <div class="empty">Diagnostics unavailable — Failed to fetch</div>
+    <div class="empty">The diagnostics could not be read: Failed to fetch</div>
   </div>
 </div>
 </body>

@@ -121,7 +121,7 @@ export function ControllerLoadCard({ c }: { c: StatsController }) {
     <Card
       title="Processor and memory"
       action={
-        <a class="act" href="#/stats" style="text-decoration:none">
+        <a class="act" href="#/stats">
           Stats →
         </a>
       }

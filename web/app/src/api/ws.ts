@@ -1,5 +1,6 @@
 import { signal } from '@preact/signals'
 
+import type { LogLevel } from './types'
 import { closeVerdict, nextReconnectDelay } from './ws-backoff'
 
 export type WsChannel =
@@ -60,8 +61,6 @@ function activeChannels(): WsChannel[] {
 }
 
 let logLevel: LogLevel = 'info'
-
-export type LogLevel = 'error' | 'warn' | 'info' | 'debug' | 'trace'
 
 function send(op: 'subscribe' | 'unsubscribe', channels: WsChannel[]) {
   if (!channels.length || !greeted || socket?.readyState !== WebSocket.OPEN) return

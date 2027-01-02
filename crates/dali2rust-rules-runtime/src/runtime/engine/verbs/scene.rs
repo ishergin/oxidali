@@ -12,7 +12,7 @@ pub(super) fn act(env: &mut ExecEnv<'_>, job: &Job, action: &SceneAction) -> Act
         SceneAction::Recall { scene, target } => {
             Effect::SceneRecall { scene: number(env, job, scene)?, target: *target, hold_hcl }
         }
-        SceneAction::Apply { scene } => Effect::SceneApply { scene: number(env, job, scene)?, hold_hcl },
+        SceneAction::Apply { scene } => Effect::SceneApply { scene: number(env, job, scene)? },
         SceneAction::Cycle { scenes, target } => {
             Effect::SceneRecall { scene: next_of(env, job, scenes)?, target: *target, hold_hcl }
         }

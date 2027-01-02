@@ -70,15 +70,16 @@ composition subscribes (`dali2rust-adapters/src/runtime/bus_host.rs`).
 | Poller: events / confirmations | 64 / 32 |
 | Home Assistant bridge funnel | 64 |
 | WebSocket fan-out events | 128 |
-| Rules funnel | 128 |
-| Rooms funnel | 64 |
+| Rules: funnel / confirmations | 128 / 32 |
+| Rooms funnel | 128 |
+| Button update | 64 |
 | OTA commands | 2 |
 | Redundancy: arbitration / replication / supervisor events | 16 / 8 / 4 |
 | Cluster funnel / confirmations | 128 / 32 |
 
 - The 128-deep event inboxes belong to the slowest consumers (per-event JSON
-  projection, per-event rule evaluation), where a loss is visible to an operator, and to
-  the cluster worker, whose one funnel carries its commands beside the facts its lamp
+  projection, per-event rule evaluation), where a loss is visible to an operator, to the
+  rooms worker, and to the cluster worker, whose one funnel carries its commands beside the facts its lamp
   announcer wakes on: at worst one runtime commit per lamp of a scene and the paced reload
   announcements. Half the funnel holds a full line's commits, so they never crowd out a
   cluster command; a test in `bus_host.rs` holds it.
@@ -211,7 +212,9 @@ composition subscribes (`dali2rust-adapters/src/runtime/bus_host.rs`).
   reports `slept_ms`; the DALI worker arms one budget per command from the same wire
   priority as its wire lease. Every mid-command publish is a `Series` and draws that
   shared pool; `Singleton` is only the frame that closes the unit — at most one per
-  command, enforced by a debug assertion. Publishers that own their thread and hold no
+  command, enforced by a debug assertion. The frames of one HTTP request's series share
+  one `HANDLER_PUBLISH_BACKOFF_MS`, and a series that finds the ingress full again after it
+  ends in `503`. Publishers that own their thread and hold no
   deadline pass `REQUIRED_PUBLISH_UNCAPPED`.
 
 ## Producers
@@ -220,8 +223,9 @@ composition subscribes (`dali2rust-adapters/src/runtime/bus_host.rs`).
   ([ADR-007](decisions/ADR-007-apply-orchestrator.md)): bulk expansion belongs to the
   owning worker behind flow control. The apply orchestrator paces cell commands; the
   discovery scan hands each device to a sink as the wire describes it and returns a
-  count, so publishes are an identity probe apart; the registry worker drains a reload's
-  announcements a bounded number per receive window.
+  count, so publishes are an identity probe apart; the registry worker queues
+  what a reload, a foreign write to many lamps or a scan's eviction has to tell and drains
+  it a bounded number per receive window.
 - During anyone's burst every other producer's events are collateral: a dropped applied
   fact fails an operator's request.
 
@@ -250,13 +254,17 @@ composition subscribes (`dali2rust-adapters/src/runtime/bus_host.rs`).
   event only marks which lamps owe their state (`OwedStates` in `dali2rust-views`); the
   worker reads the current state from the registry when it sends it, first at once and then
   after a pause of four times what the last sending took, between 10 ms and 1 s. A long
-  sending goes in portions with the waiting events between them. The last state is always
-  told, and nothing else on the bus waits for it.
+  sending goes in portions with the waiting events between them, and what changes again
+  meanwhile waits for the next one. The last state is always told, and nothing else on the
+  bus waits for it.
 - The DALI worker coalesces its inbox per target: a later command for the same target
   displaces an earlier one that has not started (the keys:
   [DALI worker](../product-design/runtime-modules/dali-worker/README.md)).
 - A displaced target-state setpoint of the survivor's origin gives the survivor every
-  field the survivor does not state (`LightSetpoint::merge_from`). Nothing of another
+  field the survivor does not state (`LightSetpoint::merge_from`); a level states the
+  power too, so a later bare level is never held dark by an earlier "off". An "off" and then an
+  "on" without a level, both waiting, are one "on": a lit lamp stays as it was, since it
+  never went out. Nothing of another
   origin is folded — the survivor's envelope carries the origin, which sets its priority
   and the runtime source of its commit — and nothing is folded across a lamp-driving
   frame that reaches the wire in between. A setpoint whose fields can be neither folded

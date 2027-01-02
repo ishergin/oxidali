@@ -129,7 +129,7 @@ pub(crate) fn ask(env: &mut ExecEnv<'_>, job: Job, step: FlatStep, target: Light
         env.vol.asks.push(target);
     }
     let due_ms = now_ms.saturating_add(ANSWER_WITHIN_MS).min(asked.since_ms.saturating_add(ALL_ANSWERS_WITHIN_MS));
-    env.vol.wheel.suspend(job.held_before(step, asked), due_ms);
+    env.vol.wheel.suspend(job.back_before(step, asked), due_ms);
     bump(&mut env.counters.continuations_scheduled);
 }
 

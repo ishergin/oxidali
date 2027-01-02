@@ -8,14 +8,13 @@ import type {
   ClusterRecordItem,
   ClusterRecordKind,
 } from '../api/types.js'
-import { ADAPTER } from '../format.js'
+import { ADAPTER, LEVEL_MAX } from '../format.js'
 import { MAX_CLUSTER_NAME_BYTES, type Option, utf8Bytes } from './cluster-view.js'
 
 export type Kind = ClusterRecordKind
 
 export const NUMBERS_PER_NODE = 16
 export const RECORD_NUMBER_MAX = 127
-export const LEVEL_TOP = 254
 
 const PREFIX: Record<Kind, string> = { channel: 'CH', scene: 'CS' }
 const LOCAL_PREFIX: Record<Kind, string> = { channel: 'G', scene: 'S' }
@@ -669,7 +668,7 @@ export async function runPreset(
 }
 
 export function levelBody(level: number): { power: 'on' | 'off'; level?: number } {
-  return level === 0 ? { power: 'off' } : { power: 'on', level: Math.min(LEVEL_TOP, level) }
+  return level === 0 ? { power: 'off' } : { power: 'on', level: Math.min(LEVEL_MAX, level) }
 }
 
 const REACHES: Record<Kind, string> = {

@@ -68,7 +68,7 @@ function CopiesStrip(work: Shown & Work) {
       <span role="status">
         {buttonNames(shown, wall)}. {tail}
         {refused.map(({ name, why }) => (
-          <span class="rowhint warn" key={name}>
+          <span class="rowhint lost" key={name}>
             {name}: {why}
           </span>
         ))}

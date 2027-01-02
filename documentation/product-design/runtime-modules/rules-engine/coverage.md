@@ -42,10 +42,10 @@
 | `group_becomes` | `a_group_becomes_lit_or_dark_only_when_it_was_not`; воркер — `a_group_edge_arrives_with_the_event_that_moved_it`, `a_group_trigger_takes_its_baseline_when_the_rule_loads` | `RULE-025`, `RULE-107` |
 | `scene_recalled` | `a_scene_a_device_and_an_input_device_are_heard_by_their_whole_address`; воркер — `a_recall_that_failed_wakes_no_scene_rule` | `RULE-034`, `RULE-035`, `RULE-108` |
 | `device_online_transition` | тот же | `RULE-109` |
-| `hcl_override` | `an_override_edge_is_heard_by_its_target_and_its_direction`; воркер — `an_override_edge_reaches_the_rule_that_watches_it`, `a_target_two_schedules_drive_fires_its_override_edge_once` | `RULE-061`, `RULE-110` |
+| `hcl_override` | `an_override_edge_is_heard_by_its_target_and_its_direction`; воркер — `an_override_edge_reaches_the_rule_that_watches_it`, `a_target_two_schedules_drive_fires_its_override_edge_once`, `an_override_whose_schedule_is_gone_is_cleared` | `RULE-061`, `RULE-110`, `RULE-140` |
 | `timer_fires` | `the_engine_s_own_facts_are_heard_by_their_own_triggers`, `timer_start_keeps_a_running_deadline_and_restart_rearms_it` | `RULE-113` |
 | `controller_starts` | `the_engine_s_own_facts_are_heard_by_their_own_triggers`, `boot_fires_controller_starts_and_the_active_edge_dedupes_on_cooldown` | `RULE-111` |
-| `controller_becomes_active` | те же; воркер — `a_takeover_fires_the_controller_role_triggers`, `the_role_that_did_not_change_fires_nothing` | `RULE-112` |
+| `controller_becomes_active` | те же; воркер — `a_takeover_fires_the_controller_role_triggers_once_the_registry_holds_the_role`, `a_role_nobody_announced_is_found_within_a_tick`, `the_role_that_did_not_change_fires_nothing` | `RULE-112`, `RULE-138` |
 | `rule_fails` | `a_rule_that_watches_a_failure_is_as_deep_as_the_rule_that_failed`; воркер — `a_failed_activation_fires_the_rule_that_watches_it`, `a_rule_that_watches_its_own_failure_does_not_recurse` | `RULE-115` |
 | `http_trigger` | `a_wet_manual_run_requires_the_rule_enabled_and_a_dry_one_does_not` | `RULE-021`, `RULE-022` |
 | `mqtt_message` | `a_broker_message_fires_the_rules_on_its_topic_by_payload`, `a_truncated_payload_never_equals_a_literal_it_starts_with` | `RULE-080`, `RULE-081`, `RULE-084`, `RULE-116` |
@@ -91,8 +91,8 @@
 | Действие | Что ещё доказывает | BDD |
 |---|---|---|
 | `light_on`, `light_off`, `light_toggle`, `light_level`, `light_last_active` | воркер — `on_without_a_level_asks_the_gear_for_its_last_active_level`, `a_computed_level_of_zero_goes_out_as_dapc_zero` | `RULE-122`, `RULE-123` |
-| `light_dim` | воркер — `a_dim_from_an_unknown_level_is_skipped_and_counted` | `RULE-123` |
-| `light_dim_hold`, `light_dim_alternate` | `an_alternating_hold_turns_at_each_start_and_keeps_its_way_while_it_repeats`, `the_first_lamp_decides_how_a_hold_dims_all_the_lamps` | `RULE-092`, `RULE-093`, `RULE-094`, `RULE-122` |
+| `light_dim` | воркер — `a_dim_from_an_unknown_level_is_skipped_and_counted`, `relative_steps_of_one_activation_count_from_its_snapshot_and_not_from_each_other`; `a_relative_step_after_a_pause_counts_from_the_level_at_its_end` | `RULE-123` |
+| `light_dim_hold`, `light_dim_alternate` | `an_alternating_hold_turns_at_each_start_and_keeps_its_way_while_it_repeats`, `an_alternating_hold_goes_one_way_over_a_pause_and_a_question`, `what_an_older_hold_left_for_later_follows_the_newest_hold_and_turns_nothing`, `an_alternating_hold_lights_only_what_is_dark_when_its_step_comes`, `the_first_lamp_decides_how_a_hold_dims_all_the_lamps` | `RULE-092`, `RULE-093`, `RULE-094`, `RULE-122`, `RULE-142` |
 | `light_cct`, `light_xy`, `light_rgb` | воркер — `every_light_argument_reaches_the_setpoint` | `RULE-122` |
 | `light_stop_fade`, `light_recall_max`, `light_recall_min`, `light_step_up`, `light_step_down`, `light_on_and_step_up`, `light_step_down_and_off` | воркер — `stop_fade_publishes_its_own_command_for_a_group`, `a_recall_publishes_its_own_command_and_carries_the_rule_s_hold`, `a_step_publishes_its_own_kind_on_its_scope_and_carries_the_rule_s_hold` | `RULE-122` |
 | `scene_recall` | воркер — `a_scene_recall_on_a_lamp_is_one_recall_scoped_to_that_lamp` | `RULE-031`, `RULE-122` |
@@ -161,17 +161,19 @@
 | свет ламп прочитан с провода, причина не названа | лампы, прочитанные одна за другой, отвечают все; круг через чтение кончается по глубине или по счёту | `lamps_whose_light_is_read_one_after_another_are_all_answered`, `two_lamps_that_light_each_other_s_groups_are_left_alone_in_the_end`, `a_world_whose_answers_are_only_read_falls_silent_too` |
 | лампа мигает, правило повторяет её группе | круга нет, если лампа не в группе | `a_lamp_that_flashes_beside_the_group_that_mirrors_it_is_answered_every_time` |
 | много вызовов одной сцены, повторы под cooldown | каждый вызов — запуск; подавленный cooldown повтор в предел не идёт | `a_scene_sixty_lamps_recall_is_answered_each_time`, `a_change_the_cooldown_swallowed_is_no_start` |
-| одна команда меняет восемь ламп, у каждой своё правило | все восемь на одной глубине | `eight_lamps_one_command_of_a_rule_lights_are_all_answered`, `siblings_of_one_cause_run_at_its_depth_and_one`, `a_mass_command_of_a_rule_tells_each_lamp_how_deep_it_was`, `what_one_message_told_at_once_is_not_the_answer_to_its_own_rules`, `a_lamp_and_the_group_it_flips_are_one_message_and_not_an_answer_to_each_other`; BDD `RULE-135` |
+| одна команда меняет восемь ламп, у каждой своё правило | все восемь на одной глубине | `eight_lamps_one_command_of_a_rule_lights_are_all_answered`, `siblings_of_one_cause_run_at_its_depth_and_one`, `a_mass_command_of_a_rule_tells_its_lamps_how_deep_it_was`, `what_one_message_told_at_once_is_not_the_answer_to_its_own_rules`, `a_lamp_and_the_group_it_flips_are_one_message_and_not_an_answer_to_each_other`; BDD `RULE-135` |
 | эффект возвращается по проводу, через кластер или через командный топик | звено, пятая активация последняя | `a_loop_through_any_way_back_to_the_lamp_is_cut_at_the_depth`, `a_loop_half_on_the_wire_and_half_through_the_broker_is_cut_at_the_depth`, `a_loop_through_the_cluster_s_topics_and_a_neighbour_s_lamp_is_cut_at_the_depth`, `a_rule_that_selects_the_cluster_scene_it_hears_is_cut_at_the_depth`, `a_neighbour_s_rule_that_answers_this_one_s_lamp_deepens_the_chain` |
 | команда каналу или всему кластеру | звено у ламп узлов, которые держат канал, и у всех ламп своего узла | `a_command_to_a_channel_is_a_link_to_the_nodes_that_hold_it_and_to_no_other`, `a_rules_command_received_for_the_whole_cluster_chains_every_lamp_of_this_node` |
-| эффект в другом месте | звена нет | `an_effect_elsewhere_makes_no_link_of_a_chain` |
+| эффект в другом месте, запись сцены в гир | звена нет | `an_effect_elsewhere_makes_no_link_of_a_chain` |
 | `rule fails` за цепочкой | глубина та же, что у отказавшего | `a_cut_loop_wakes_the_rule_that_watches_it_once_and_stays_cut` |
 | правило выключают, пока оно ждёт | отложенное отменяется, даже созревшее в том же тике | `a_rule_switched_off_by_a_continuation_loses_its_own_due_in_the_same_tick` |
 | правило выключает само себя | начатая активация доходит до конца, ждавшее раньше — отменяется | `a_rule_that_switches_itself_off_finishes_what_it_has_begun_and_loses_what_was_waiting` |
 | документ заменили в середине цепочки | продолжения отменены, таймеры живы | `replacing_the_document_cancels_pending_continuations`, `the_timers_of_the_document_leave_room_for_a_key` |
+| имя в документе перестало или снова начало разрешаться, документ пришёл со слайсами | экраны узнают об этом событием; переименование, которое документа не касается, и перечитанный тот же документ события не дают | `a_document_a_rename_stops_or_brings_back_is_announced`, `a_document_that_came_with_the_slices_is_announced_and_the_same_one_is_not`; BDD `RULE-139` |
 | документ заменили между срабатываниями `every` | тот же триггер того же правила с тем же периодом сохраняет срок, любой другой заводится заново | `a_replaced_document_keeps_the_period_of_the_same_trigger_and_winds_any_other_anew` |
 | правило включили снова | его ожидания остаются | `a_rule_switched_on_again_keeps_what_it_waits_for` |
 | структура, которой компилятор не пропускает | шаг отказан, следующее действие идёт | `a_structure_the_compiler_refuses_is_a_failed_step_and_the_next_action_runs` |
+| срок таймера вышел, пока документ не компилировался | таймер ждёт документа и срабатывает после его загрузки, таймеры клавиш идут своим чередом | `a_document_that_no_longer_compiles_leaves_no_deadline_behind`, `a_timer_of_the_document_waits_for_it_to_compile_again_while_a_key_goes_on` |
 | документа не было до пяти минут | пропущенное расписание срабатывает один раз | `a_short_absence_of_the_document_loses_no_schedule`, `a_key_rule_that_stays_does_not_walk_the_clock_past_an_absent_document` |
 | документа не было несколько часов | пропущенные расписания не повторяются | `a_document_that_comes_back_after_hours_without_one_replays_no_schedule` |
 | часов нет, часы выставили, часы потеряли | до первой минуты ничего; первая минута ничего не догоняет | `the_first_clock_a_controller_gets_fires_nothing_it_missed`, `a_clock_that_is_lost_and_found_starts_from_the_minute_it_shows` |

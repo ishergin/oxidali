@@ -3,13 +3,15 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import { ApiError, api } from '../api/client'
 import type { InputDeviceSummary, KeyRow } from '../api/types'
 import { connection, subscribe } from '../api/ws'
+import { FieldError } from '../components/notice'
+import { Select } from '../components/select'
+import { Badge, Card } from '../components/ui'
 import { ADAPTER, pad2 } from '../format'
 import { RECONCILE_MS, usePoll, useTick } from '../hooks'
 import type { InputFeedPayload } from '../rule-feed'
 import { errorMessage } from '../toast'
 import { Shape } from './button-keys'
 import { stored } from './key-editor'
-import { Select } from './key-fields'
 import { type RoomChoice, type Way, roomChoicesFor, verbFor, wayOf } from './key-form'
 import type { Lights } from './key-names'
 import { gestureOf, rulesText } from './key-view'
@@ -239,9 +241,7 @@ function ChosenKey({ leads, place, wall, lights, changed, done, close }: Adding 
         </span>
       )}
       {why && (
-        <span class="wide lost" role="alert">
-          Not saved: {why}
-        </span>
+        <FieldError>Not saved: {why}</FieldError>
       )}
       <span class="spacer" />
       <button class="btn sm ghost" disabled={saving} onClick={close}>
@@ -269,15 +269,18 @@ export function KeysCard({ leads, wall, lights, locked, changed }: { leads: Led;
     opener.current?.focus()
   }
   return (
-    <section class="card">
-      <header>
-        <h3>Keys</h3>
-        <span class="spacer" />
-        <span class="rowhint">saved at once</span>
-        <button ref={opener} class="btn sm" aria-expanded={adding} disabled={locked || leads.notYet !== null || wall.all.length === 0} onClick={() => setAdding(!adding)}>
-          Add key
-        </button>
-      </header>
+    <Card
+      as="section"
+      title="Keys"
+      action={
+        <>
+          <span class="rowhint">saved at once</span>
+          <button ref={opener} class="btn sm" aria-expanded={adding} disabled={locked || leads.notYet !== null || wall.all.length === 0} onClick={() => setAdding(!adding)}>
+            Add key
+          </button>
+        </>
+      }
+    >
       {devices.length === 0 && !adding && (
         <div class="empty">{emptyText(leads, wall)}</div>
       )}
@@ -285,7 +288,7 @@ export function KeysCard({ leads, wall, lights, locked, changed }: { leads: Led;
         <div class="kdev" key={short}>
           <div class="kh">
             <a href={`#/input-devices/${short}/keys`}>{name}</a>
-            <span class="badge addr">SA {pad2(short)}</span>
+            <Badge cls="addr">SA {pad2(short)}</Badge>
             <span class="spacer" />
             {others.length > 0 && (
               <span class="also">
@@ -324,7 +327,7 @@ export function KeysCard({ leads, wall, lights, locked, changed }: { leads: Led;
           }}
         />
       )}
-    </section>
+    </Card>
   )
 }
 

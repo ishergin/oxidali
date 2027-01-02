@@ -27,6 +27,8 @@
 | 6.56 | сбой | Брокер отдал сохранённое «есть», а контроллер знал «никого» | Зажигает: человек вошёл, пока сообщения терялись | R20-G | `dali2rust-rooms-runtime::a_kept_message_lights_only_a_room_known_to_be_empty` |
 | 6.57 | сбой | Два устройства говорят на одной теме по очереди | Слышны оба | R20-G | `dali2rust-mqtt-runtime::two_devices_of_one_topic_that_speak_in_turn_are_both_heard` |
 | 6.58 | сбой | В половинной комнате темнеть нечему | Гаснет сразу | R20-G | `dali2rust-rooms-runtime::a_room_that_cannot_be_dimmed_goes_out_without_a_half_light` |
+| 6.59 | сбой | Движение вернуло прежние яркости, и сразу нажали «включить или выключить» | Свет остаётся на них, второе нажатие гасит | R20-G | ROOM-213, `dali2rust-rooms-runtime::a_press_right_after_the_light_came_back_leaves_it_as_it_was` |
+| 6.60 | сбой | Датчик MQTT сказал «есть» и сразу взял слово назад | Комната зажигается, срок идёт от «никого» | R20-G | ROOM-219 |
 
 ## 9. Home Assistant, HCL, правила, кнопка без контроллера
 

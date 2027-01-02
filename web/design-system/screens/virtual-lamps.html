@@ -56,8 +56,6 @@
 body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font); font-size:14px; line-height:1.45; -webkit-font-smoothing:antialiased; }
 .page { max-width: 1240px; margin: 0 auto; padding: 20px 24px 40px; }
 
-.crumbs { font-size: 12px; color: var(--text-faint); margin-bottom: 10px; }
-.crumbs a { color: var(--text-muted); text-decoration: none; }
 
 .head { display: flex; align-items: center; gap: 12px; margin-bottom: 6px; }
 .head h1 { font-size: 20px; font-weight: 650; margin: 0; letter-spacing: -0.01em; }
@@ -71,11 +69,13 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 /* HA device: a two-way choice in the info tint, like every Home Assistant
    affordance; amber stays for lamp state. The cluster choice carries the
    cluster device's name so the operator sees where the entity lands. */
-.hadev { display: inline-flex; flex-wrap: wrap; gap: 4px; }
-.selchip { font-size: 11px; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--border);
-  background: var(--raised); color: var(--text-muted); cursor: pointer; font-family: var(--font); }
-.selchip.on { background: var(--info-soft); border-color: rgba(77,163,255,.4); color: var(--info); }
-.selchip:disabled { opacity: .45; cursor: default; }
+.selchip { font: 11px var(--font); padding: 3px 9px; border-radius: 999px; border: 1px solid var(--border);
+  background: var(--raised); color: var(--text-muted); cursor: pointer; }
+.selchip.on { background: var(--info-soft); border-color: color-mix(in srgb, var(--info) 40%, transparent); color: var(--info); }
+.selchip:disabled { cursor: default; }
+.selchip:disabled:not(.on) { opacity: .45; }
+.picks { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.attr .v .picks { justify-content: flex-end; }
 
 .btn { padding: 6px 12px; border-radius: var(--radius-sm); border: 1px solid var(--border-strong);
   background: var(--raised); color: var(--text); font-size: 12px; font-weight: 500; cursor: pointer; }
@@ -83,18 +83,20 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 .btn.sm { padding: 4px 9px; font-size: 11px; }
 .btn.ghost { border-color: var(--border); color: var(--text-muted); background: transparent; }
 
-.chip { display: inline-flex; align-items: center; gap: 6px; padding: 2px 9px; border-radius: 999px; font-size: 11px; font-weight: 500; }
-.chip.bind { font-family: var(--mono); color: var(--text); background: var(--overlay); border: 1px solid var(--border-strong); }
-.chip.unbound { color: var(--text-faint); background: transparent; border: 1px dashed var(--border); font-style: italic; }
+.chip { display: inline-flex; align-items: center; gap: 6px; padding: 2px 9px; border-radius: 999px;
+  font-size: 11px; font-weight: 500; border: 1px solid transparent; white-space: nowrap; }
+.chip .dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex-shrink: 0; }
+.chip.muted { color: var(--text-faint); background: var(--raised); }
 
 /* Table */
-.table-wrap { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: auto; }
-table { border-collapse: collapse; width: 100%; }
-thead th { text-align: left; padding: 9px 12px; background: var(--raised); border-bottom: 1px solid var(--border);
+.table-wrap { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+  overflow: auto; scrollbar-color: var(--border-strong) transparent; scrollbar-width: thin; }
+.table-wrap table { border-collapse: collapse; width: 100%; }
+.table-wrap thead th { text-align: left; padding: 9px 12px; background: var(--raised); border-bottom: 1px solid var(--border);
   font-size: 11px; text-transform: uppercase; letter-spacing: .07em; color: var(--text-muted); font-weight: 600; white-space: nowrap; }
-tbody td { padding: 8px 12px; border-bottom: 1px solid rgba(42,51,64,.5); vertical-align: middle; white-space: nowrap; }
-tbody tr:last-child td { border-bottom: none; }
-tbody tr:hover td { background: rgba(35,44,56,.5); }
+.table-wrap tbody td { padding: 8px 12px; border-bottom: 1px solid var(--border-soft); vertical-align: middle; white-space: nowrap; font-size: 13px; }
+.table-wrap tbody:last-child tr:last-child > * { border-bottom: 0; }
+.table-wrap tbody tr:hover td { background: var(--hover); }
 tr.group-row td { background: var(--raised); color: var(--text-muted); font-size: 12px; font-weight: 550;
   cursor: pointer; padding: 7px 12px; }
 tr.group-row:hover td { background: var(--overlay); }
@@ -111,12 +113,13 @@ td .vlid { font-family: var(--mono); font-size: 12px; color: var(--text-muted); 
 .name-faint { color: var(--text-faint); font-style: italic; font-weight: 400; }
 
 /* HA switch mockup */
-.switch { position: relative; display: inline-block; width: 32px; height: 18px; border-radius: 999px;
-  background: var(--raised); border: 1px solid var(--border-strong); vertical-align: middle; cursor: pointer; }
+.switch { position: relative; display: inline-block; box-sizing: content-box; width: 32px; height: 18px; padding: 0; border-radius: 999px;
+  background: var(--raised); border: 1px solid var(--border-strong); vertical-align: middle; cursor: pointer; flex-shrink: 0; }
 .switch .knob { position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%;
   background: var(--text-faint); transition: left .15s; }
-.switch.on { background: var(--accent-soft); border-color: rgba(240,180,41,.5); }
-.switch.on .knob { left: 16px; background: var(--accent-strong); }
+.switch.on { background: var(--info-soft); border-color: color-mix(in srgb, var(--info) 50%, transparent); }
+.switch.on .knob { left: 16px; background: var(--info); }
+.switch:disabled { opacity: .5; cursor: default; }
 td .acts { display: inline-flex; gap: 6px; }
 
 /* Lamp state cell — full spec in components/lamp-state. Repeated here because
@@ -136,7 +139,7 @@ td .acts { display: inline-flex; gap: 6px; }
 .lampstate.unknown .lamplv { color: var(--text-faint); font-style: italic; font-family: var(--font); }
 /* The level control: track takes the room the cell has, number after it. */
 .slider { -webkit-appearance: none; appearance: none; flex: 1; min-width: 160px; height: 6px; border-radius: 3px;
-  background: linear-gradient(90deg, #8a6a14, var(--accent)) 0 / var(--pct, 0%) 100% no-repeat, var(--raised);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 57%, black), var(--accent)) 0 / var(--pct, 0%) 100% no-repeat, var(--raised);
   outline: none; cursor: pointer; margin: 0; }
 .slider::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; border-radius: 50%;
   background: var(--accent-strong); border: 2px solid var(--bg); box-shadow: 0 0 0 1px var(--accent), 0 0 10px var(--accent-glow); }
@@ -145,6 +148,11 @@ td .acts { display: inline-flex; gap: 6px; }
 .slider.mini { min-width: 90px; height: 4px; }
 .slider.mini::-webkit-slider-thumb { width: 12px; height: 12px; }
 .slider.mini::-moz-range-thumb { width: 12px; height: 12px; }
+/* A level nobody knows has no thumb and no number: a slider at 0 would claim
+   the lamp is dark. Dragging it still sends a level. */
+.slider.blind { background: repeating-linear-gradient(90deg, var(--overlay) 0 6px, transparent 6px 10px); }
+.slider.blind::-webkit-slider-thumb { opacity: 0; }
+.slider.blind::-moz-range-thumb { opacity: 0; }
 .lvlcell { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .lvlcell .slider { min-width: 0; }
 .lvlnum { font-family: var(--mono); font-size: 12px; color: var(--text-muted);
@@ -155,14 +163,24 @@ td .acts { display: inline-flex; gap: 6px; }
 thead .acts-col { background: var(--raised); }
 tbody tr:hover .acts-col { background: var(--raised); }
 .acts { display: inline-flex; gap: 6px; }
+@media (max-width: 1440px) {
+  .table-wrap .lamptbl th, .table-wrap .lamptbl td { padding-left: 8px; padding-right: 8px; }
+  .table-wrap .lamptbl th { white-space: normal; }
+  .lamptbl .lvlcell .slider { width: 90px; }
+  .lamptbl .acts { flex-wrap: wrap; width: 131px; }
+}
+@media (max-width: 560px) {
+  .acts-col .acts { flex-direction: column; align-items: stretch; width: auto; }
+}
 .btn.danger:hover { border-color: color-mix(in srgb, var(--err) 55%, transparent); color: var(--err); background: var(--err-soft); }
 .btn.sure { border-color: var(--err); color: var(--err); background: var(--err-soft); }
+.badge { display: inline-flex; align-items: center; padding: 2px 7px; border-radius: var(--radius-sm);
+  font-family: var(--mono); font-size: 11px; background: var(--raised); color: var(--text-muted); border: 1px solid var(--border); }
+.badge.addr { color: var(--text); background: var(--overlay); }
 </style>
 </head>
 <body>
 <div class="page">
-  <div class="crumbs"><a href="#">Adapter 0</a> / Virtual lamps</div>
-
   <div class="head">
     <h1>Virtual lamps</h1>
     <span class="sub">7 of 64 configured</span>
@@ -173,7 +191,7 @@ tbody tr:hover .acts-col { background: var(--raised); }
     and pushed to hardware when the lamp is bound to a short address.</p>
 
   <div class="table-wrap">
-    <table>
+    <table class="lamptbl">
       <colgroup>
         <col style="width:64px"><col style="width:86px"><col><col style="width:88px"><col style="width:96px">
         <col style="width:200px"><col style="width:110px"><col style="width:150px"><col style="width:210px"><col style="width:236px">
@@ -202,61 +220,61 @@ tbody tr:hover .acts-col { background: var(--raised); }
           <td><span class="vlid">VL 00</span></td>
           <td><span class="vlid">N1·VL0</span></td>
           <td><span class="name-edit-wrap"><input class="name-edit" value="Kitchen main" readonly></span></td>
-          <td><span class="chip bind">SA 05</span></td>
-          <td><span class="switch on"><span class="knob"></span></span></td>
-          <td><span class="hadev"><button class="selchip">Controller</button><button class="selchip on">Cluster “hall”</button></span></td>
-          <td><span class="switch on"><span class="knob"></span></span></td>
+          <td><span class="badge addr">SA 05</span></td>
+          <td><button class="switch on" role="switch" aria-checked="true"><span class="knob"></span></button></td>
+          <td><span class="picks"><button class="selchip" aria-pressed="false">Controller</button><button class="selchip on" aria-pressed="true">Cluster “hall”</button></span></td>
+          <td><button class="switch on" role="switch" aria-checked="true"><span class="knob"></span></button></td>
           <td><span class="lampstate off"><span class="lampdot"></span><span class="lamplv">Off</span></span></td>
           <td><span class="lvlcell"><input type="range" class="slider mini" min="0" max="254" value="0" style="--pct:0%"><span class="lvlnum">0</span></span></td>
-          <td class="acts-col"><span class="acts"><button class="btn sm ghost">Rebind…</button><button class="btn sm ghost">Unbind</button><button class="btn sm ghost danger">Delete</button></span></td>
+          <td class="acts-col"><span class="acts"><button class="btn sm ghost">Rebind…</button><button class="btn sm ghost danger">Unbind</button><button class="btn sm ghost danger">Delete</button></span></td>
         </tr>
         <tr>
           <td><span class="vlid">VL 02</span></td>
           <td><span class="vlid">N1·VL2</span></td>
           <td><span class="name-edit-wrap"><input class="name-edit" value="Hall spot 1" readonly></span></td>
-          <td><span class="chip bind">SA 00</span></td>
-          <td><span class="switch on"><span class="knob"></span></span></td>
-          <td><span class="hadev"><button class="selchip">Controller</button><button class="selchip on">Cluster “hall”</button></span></td>
-          <td><span class="switch on"><span class="knob"></span></span></td>
+          <td><span class="badge addr">SA 00</span></td>
+          <td><button class="switch on" role="switch" aria-checked="true"><span class="knob"></span></button></td>
+          <td><span class="picks"><button class="selchip" aria-pressed="false">Controller</button><button class="selchip on" aria-pressed="true">Cluster “hall”</button></span></td>
+          <td><button class="switch on" role="switch" aria-checked="true"><span class="knob"></span></button></td>
           <td><span class="lampstate on"><span class="lampdot" style="--lamp:rgba(240,180,41,1.00);--lamp-glow:0 0 7px rgba(240,180,41,0.45)"></span><span class="lamplv">254</span></span></td>
           <td><span class="lvlcell"><input type="range" class="slider mini" min="0" max="254" value="254" style="--pct:100%"><span class="lvlnum">254</span></span></td>
-          <td class="acts-col"><span class="acts"><button class="btn sm ghost">Rebind…</button><button class="btn sm ghost">Unbind</button><button class="btn sm ghost danger">Delete</button></span></td>
+          <td class="acts-col"><span class="acts"><button class="btn sm ghost">Rebind…</button><button class="btn sm ghost danger">Unbind</button><button class="btn sm ghost danger">Delete</button></span></td>
         </tr>
         <tr>
           <td><span class="vlid">VL 03</span></td>
           <td><span class="vlid">N1·VL3</span></td>
           <td><span class="name-edit-wrap"><input class="name-edit" value="Hall spot 2" readonly></span></td>
-          <td><span class="chip bind">SA 01</span></td>
-          <td><span class="switch"><span class="knob"></span></span></td>
-          <td><span class="hadev"><button class="selchip on">Controller</button><button class="selchip">Cluster “hall”</button></span></td>
-          <td><span class="switch"><span class="knob"></span></span></td>
+          <td><span class="badge addr">SA 01</span></td>
+          <td><button class="switch" role="switch" aria-checked="false"><span class="knob"></span></button></td>
+          <td><span class="picks"><button class="selchip on" aria-pressed="true">Controller</button><button class="selchip" aria-pressed="false">Cluster “hall”</button></span></td>
+          <td><button class="switch" role="switch" aria-checked="false"><span class="knob"></span></button></td>
           <td><span class="lampstate on"><span class="lampdot" style="--lamp:rgba(240,180,41,0.71);--lamp-glow:0 0 7px rgba(240,180,41,0.45)"></span><span class="lamplv">140</span></span></td>
           <td><span class="lvlcell"><input type="range" class="slider mini" min="0" max="254" value="140" style="--pct:55.1%"><span class="lvlnum">140</span></span></td>
-          <td class="acts-col"><span class="acts"><button class="btn sm ghost">Rebind…</button><button class="btn sm ghost">Unbind</button><button class="btn sm ghost danger">Delete</button></span></td>
+          <td class="acts-col"><span class="acts"><button class="btn sm ghost">Rebind…</button><button class="btn sm ghost danger">Unbind</button><button class="btn sm ghost danger">Delete</button></span></td>
         </tr>
         <tr>
           <td><span class="vlid">VL 07</span></td>
           <td><span class="vlid">N1·VL7</span></td>
           <td><span class="name-edit-wrap"><input class="name-edit" value="Stairs" readonly></span></td>
-          <td><span class="chip bind">SA 12</span></td>
-          <td><span class="switch on"><span class="knob"></span></span></td>
-          <td><span class="hadev"><button class="selchip on">Controller</button><button class="selchip">Cluster “hall”</button></span></td>
-          <td><span class="switch"><span class="knob"></span></span></td>
+          <td><span class="badge addr">SA 12</span></td>
+          <td><button class="switch on" role="switch" aria-checked="true"><span class="knob"></span></button></td>
+          <td><span class="picks"><button class="selchip on" aria-pressed="true">Controller</button><button class="selchip" aria-pressed="false">Cluster “hall”</button></span></td>
+          <td><button class="switch" role="switch" aria-checked="false"><span class="knob"></span></button></td>
           <td><span class="lampstate off"><span class="lampdot"></span><span class="lamplv">Off</span></span></td>
           <td><span class="lvlcell"><input type="range" class="slider mini" min="0" max="254" value="0" style="--pct:0%"><span class="lvlnum">0</span></span></td>
-          <td class="acts-col"><span class="acts"><button class="btn sm ghost">Rebind…</button><button class="btn sm ghost">Unbind</button><button class="btn sm ghost danger">Delete</button></span></td>
+          <td class="acts-col"><span class="acts"><button class="btn sm ghost">Rebind…</button><button class="btn sm ghost danger">Unbind</button><button class="btn sm ghost danger">Delete</button></span></td>
         </tr>
         <tr>
           <td><span class="vlid">VL 12</span></td>
           <td><span class="vlid">N1·VL12</span></td>
           <td><span class="name-edit-wrap"><input class="name-edit" value="Kitchen" readonly></span></td>
-          <td><span class="chip bind">SA 04</span></td>
-          <td><span class="switch on"><span class="knob"></span></span></td>
-          <td><span class="hadev"><button class="selchip">Controller</button><button class="selchip on">Cluster “hall”</button></span></td>
-          <td><span class="switch on"><span class="knob"></span></span></td>
+          <td><span class="badge addr">SA 04</span></td>
+          <td><button class="switch on" role="switch" aria-checked="true"><span class="knob"></span></button></td>
+          <td><span class="picks"><button class="selchip" aria-pressed="false">Controller</button><button class="selchip on" aria-pressed="true">Cluster “hall”</button></span></td>
+          <td><button class="switch on" role="switch" aria-checked="true"><span class="knob"></span></button></td>
           <td><span class="lampstate on"><span class="lampdot" style="--lamp:rgba(255,185,117,0.86);--lamp-glow:0 0 7px rgba(255,185,117,0.45)"></span><span class="lamplv">200</span><span class="lampcq">2900 K</span></span></td>
           <td><span class="lvlcell"><input type="range" class="slider mini" min="0" max="254" value="200" style="--pct:78.7%"><span class="lvlnum">200</span></span></td>
-          <td class="acts-col"><span class="acts"><button class="btn sm ghost">Rebind…</button><button class="btn sm ghost">Unbind</button><button class="btn sm ghost danger">Delete</button></span></td>
+          <td class="acts-col"><span class="acts"><button class="btn sm ghost">Rebind…</button><button class="btn sm ghost danger">Unbind</button><button class="btn sm ghost danger">Delete</button></span></td>
         </tr>
         <tr class="group-row">
           <td colspan="10"><span class="tri">▾</span> Unbound virtual lamps (2)</td>
@@ -265,37 +283,38 @@ tbody tr:hover .acts-col { background: var(--raised); }
           <td><span class="vlid">VL 20</span></td>
           <td><span class="vlid">N1·VL20</span></td>
           <td><span class="name-edit-wrap"><input class="name-edit" value="Pantry" readonly></span></td>
-          <td><span class="chip unbound">unbound</span></td>
-          <td><span class="switch"><span class="knob"></span></span></td>
-          <td><span class="hadev"><button class="selchip on">Controller</button><button class="selchip">Cluster “hall”</button></span></td>
-          <td><span class="switch"><span class="knob"></span></span></td>
+          <td><span class="chip muted"><span class="dot"></span>unbound</span></td>
+          <td><button class="switch" role="switch" aria-checked="false"><span class="knob"></span></button></td>
+          <td><span class="picks"><button class="selchip on" aria-pressed="true">Controller</button><button class="selchip" aria-pressed="false">Cluster “hall”</button></span></td>
+          <td><button class="switch" role="switch" aria-checked="false"><span class="knob"></span></button></td>
           <td><span class="lampstate unknown"><span class="lampdot"></span><span class="lamplv">unknown</span></span></td>
-          <td><span class="lvlcell"><input type="range" class="slider mini" min="0" max="254" value="0" style="--pct:0%"><span class="lvlnum">0</span></span></td>
+          <td><span class="lvlcell"><input type="range" class="slider mini blind" min="0" max="254" value="0"><span class="lvlnum">—</span></span></td>
           <td class="acts-col"><span class="acts"><button class="btn sm ghost">Bind…</button><button class="btn sm ghost danger">Delete</button></span></td>
         </tr>
         <tr>
           <td><span class="vlid">VL 21</span></td>
           <td><span class="vlid">N1·VL21</span></td>
           <td><span class="name-edit-wrap"><input class="name-edit name-faint" placeholder="— unnamed" readonly></span></td>
-          <td><span class="chip unbound">unbound</span></td>
-          <td><span class="switch"><span class="knob"></span></span></td>
-          <td><span class="hadev"><button class="selchip on">Controller</button><button class="selchip">Cluster “hall”</button></span></td>
-          <td><span class="switch"><span class="knob"></span></span></td>
+          <td><span class="chip muted"><span class="dot"></span>unbound</span></td>
+          <td><button class="switch" role="switch" aria-checked="false"><span class="knob"></span></button></td>
+          <td><span class="picks"><button class="selchip on" aria-pressed="true">Controller</button><button class="selchip" aria-pressed="false">Cluster “hall”</button></span></td>
+          <td><button class="switch" role="switch" aria-checked="false"><span class="knob"></span></button></td>
           <td><span class="lampstate unknown"><span class="lampdot"></span><span class="lamplv">unknown</span></span></td>
-          <td><span class="lvlcell"><input type="range" class="slider mini" min="0" max="254" value="0" style="--pct:0%"><span class="lvlnum">0</span></span></td>
-          <td class="acts-col"><span class="acts"><button class="btn sm ghost">Bind…</button><button class="btn sm ghost danger sure">Sure?</button></span></td>
+          <td><span class="lvlcell"><input type="range" class="slider mini blind" min="0" max="254" value="0"><span class="lvlnum">—</span></span></td>
+          <td class="acts-col"><span class="acts"><button class="btn sm ghost">Bind…</button><button class="btn sm sure">Sure?</button></span></td>
         </tr>
       </tbody>
     </table>
   </div>
   <p class="hint"><b>Cluster</b> is the lamp's address in the cluster, <span class="vlid">N1·VL6</span>: node 1, lamp 6 — the name other nodes, their rules and the cluster's lamp list give it. The column is there only while the cluster is on; with the cluster off the table has no Cluster column at all, since the lamp has no address beyond this controller.</p>
+  <p class="hint">With the columns of the cluster or the HA device the table stays whole on a window of 1280 px: below 1440 px its cells stand closer, a heading of two words and the row’s actions take two lines. On a phone the actions stand one under another, so the name stays in sight beside them.</p>
   <p class="hint"><b>Cluster lamp:</b> other nodes may command this lamp and use it in their rules.</p>
   <p class="hint"><b>HA device:</b> where Home Assistant shows the entity — under this controller’s device or under the cluster’s.</p>
   <p class="hint">The <b>HA device</b> choice takes effect on click: Home Assistant drops the entity from one device and shows it under the other, while the row already shows the new choice. A new lamp starts with the node’s default from Settings › Home Assistant. The column is there while this node names a cluster device — the cluster on and named in Settings › Cluster — and the cluster choice carries that name.</p>
 
   <div class="state-label"><span>No cluster device — one lamp still on the cluster</span><span class="ln"></span></div>
   <div class="table-wrap">
-    <table>
+    <table class="lamptbl">
       <colgroup>
         <col style="width:64px"><col><col style="width:88px"><col style="width:96px"><col style="width:200px">
         <col style="width:150px"><col style="width:210px"><col style="width:236px">
@@ -307,22 +326,22 @@ tbody tr:hover .acts-col { background: var(--raised); }
         <tr>
           <td><span class="vlid">VL 02</span></td>
           <td><span class="name-edit-wrap"><input class="name-edit" value="Hall spot 1" readonly></span></td>
-          <td><span class="chip bind">SA 00</span></td>
-          <td><span class="switch on"><span class="knob"></span></span></td>
-          <td><span class="hadev" title="No cluster device: the cluster is off or unnamed on this node."><button class="selchip" disabled>Controller</button><button class="selchip on" disabled>Cluster</button></span></td>
+          <td><span class="badge addr">SA 00</span></td>
+          <td><button class="switch on" role="switch" aria-checked="true"><span class="knob"></span></button></td>
+          <td><span class="picks" title="No cluster device: the cluster is off or unnamed on this node."><button class="selchip" aria-pressed="false" disabled>Controller</button><button class="selchip on" aria-pressed="true" disabled>Cluster</button></span></td>
           <td><span class="lampstate on"><span class="lampdot" style="--lamp:rgba(240,180,41,1.00);--lamp-glow:0 0 7px rgba(240,180,41,0.45)"></span><span class="lamplv">254</span></span></td>
           <td><span class="lvlcell"><input type="range" class="slider mini" min="0" max="254" value="254" style="--pct:100%"><span class="lvlnum">254</span></span></td>
-          <td class="acts-col"><span class="acts"><button class="btn sm ghost">Rebind…</button><button class="btn sm ghost">Unbind</button><button class="btn sm ghost danger">Delete</button></span></td>
+          <td class="acts-col"><span class="acts"><button class="btn sm ghost">Rebind…</button><button class="btn sm ghost danger">Unbind</button><button class="btn sm ghost danger">Delete</button></span></td>
         </tr>
         <tr>
           <td><span class="vlid">VL 03</span></td>
           <td><span class="name-edit-wrap"><input class="name-edit" value="Hall spot 2" readonly></span></td>
-          <td><span class="chip bind">SA 01</span></td>
-          <td><span class="switch"><span class="knob"></span></span></td>
-          <td><span class="hadev" title="No cluster device: the cluster is off or unnamed on this node."><button class="selchip on" disabled>Controller</button><button class="selchip" disabled>Cluster</button></span></td>
+          <td><span class="badge addr">SA 01</span></td>
+          <td><button class="switch" role="switch" aria-checked="false"><span class="knob"></span></button></td>
+          <td><span class="picks" title="No cluster device: the cluster is off or unnamed on this node."><button class="selchip on" aria-pressed="true" disabled>Controller</button><button class="selchip" aria-pressed="false" disabled>Cluster</button></span></td>
           <td><span class="lampstate on"><span class="lampdot" style="--lamp:rgba(240,180,41,0.71);--lamp-glow:0 0 7px rgba(240,180,41,0.45)"></span><span class="lamplv">140</span></span></td>
           <td><span class="lvlcell"><input type="range" class="slider mini" min="0" max="254" value="140" style="--pct:55.1%"><span class="lvlnum">140</span></span></td>
-          <td class="acts-col"><span class="acts"><button class="btn sm ghost">Rebind…</button><button class="btn sm ghost">Unbind</button><button class="btn sm ghost danger">Delete</button></span></td>
+          <td class="acts-col"><span class="acts"><button class="btn sm ghost">Rebind…</button><button class="btn sm ghost danger">Unbind</button><button class="btn sm ghost danger">Delete</button></span></td>
         </tr>
       </tbody>
     </table>

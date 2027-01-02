@@ -338,6 +338,7 @@ mod tests {
             GroupApplyDiffCell::OUTCOME_EVENT,
             SceneApplyDiffRow::OUTCOME_EVENT,
             dali2rust_domain::registry::PolicyApplyCell::OUTCOME_EVENT,
+            crate::runtime::attribute_cells::FadeCell::OUTCOME_EVENT,
         ] {
             assert!(
                 APPLY_ORCHESTRATOR_HANDLED_EVENTS.contains(&kind),

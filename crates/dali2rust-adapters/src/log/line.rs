@@ -3,7 +3,21 @@
     reason = "the ESP-only caller is cfg'd out on host; the tests below are the point"
 )]
 
+use dali2rust_platform::logs::LogLevel;
+
 const ANSI_RESET: &[u8] = b"\x1b[0m";
+const ANSI_START: u8 = 0x1b;
+const ANSI_SCAN_BYTES: usize = 12;
+
+pub(crate) fn level_of(byte_at: impl Fn(usize) -> u8) -> Option<LogLevel> {
+    let mut bytes = (0..ANSI_SCAN_BYTES).map(byte_at).take_while(|byte| *byte != 0);
+    let first = bytes.next()?;
+    if first != ANSI_START {
+        return LogLevel::from_esp_letter(first);
+    }
+    bytes.find(|byte| *byte == b'm')?;
+    bytes.next().and_then(LogLevel::from_esp_letter)
+}
 
 pub(crate) fn trim_tail(rendered: &[u8]) -> &[u8] {
     strip_suffix(strip_suffix(rendered, b"\n"), ANSI_RESET)
@@ -30,7 +44,19 @@ pub(crate) fn split_line(rendered: &[u8]) -> (&[u8], &[u8]) {
 
 #[cfg(test)]
 mod tests {
-    use super::{split_line, trim_tail};
+    use super::{level_of, split_line, trim_tail};
+    use dali2rust_platform::logs::LogLevel;
+
+    #[test]
+    fn the_level_of_a_format_is_read_up_to_its_end_and_no_further() {
+        let level = |format: &'static [u8]| level_of(|at| format[at]);
+        assert_eq!(level(b"%s\0"), None);
+        assert_eq!(level(b"\0"), None);
+        assert_eq!(level(b"\x1b[0;3\0"), None);
+        assert_eq!(level(b"W\0"), Some(LogLevel::Warn));
+        assert_eq!(level(b"\x1b[0;31mE (%lu) %s\0"), Some(LogLevel::Error));
+        assert_eq!(level(b"\x1b[0;31;40;1mE\0"), None);
+    }
 
     #[test]
     fn a_message_ending_in_a_digit_keeps_every_digit() {

@@ -20,8 +20,8 @@ role moves with the bus. The network saw no name at all — DHCP got the ESP-IDF
    its slice, which is how the standby gets it.
 2. **The node is `node_id`: `dali-` and the last three bytes of the node's own MAC**, in
    lower-case hex. It is read from the MAC the Ethernet driver reports and is never stored or
-   replicated. On the device the MAC is always known; only a build that composes no network
-   link, a host stack, reports `null`. One formatter builds this string for the node, the
+   replicated. On the device the MAC is always known; only a host stack started without a
+   node reports `null`. One formatter builds this string for the node, the
    hostname and the default installation id, so a board that seeded the installation reports
    the same string twice until the installation is renamed.
 3. **The hostname is the node id**, set once on the interface before the Ethernet driver
@@ -34,8 +34,8 @@ role moves with the bus. The network saw no name at all — DHCP got the ESP-IDF
    cluster numbers installations: the two nodes of a pair share one cluster node number, and
    cluster documents call this record's node a board
    ([ADR-035](ADR-035-cluster-of-installations-over-udp.md)). The bus envelope's
-   `cluster_origin_id` stays 0, since nothing reads it, and `cluster.enabled` stays `false`
-   until the cluster composes.
+   `cluster_origin_id` stays 0, since nothing reads it, and `cluster.enabled` reports the
+   cluster's own setting.
 5. **No mDNS.** The responder costs internal SRAM, whose floor is ISSUE-71 in
    [known-issues](../../product-design/known-issues.md).
 

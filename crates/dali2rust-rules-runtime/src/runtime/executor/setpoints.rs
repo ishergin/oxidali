@@ -1,29 +1,23 @@
 use dali2rust_contracts::msg::{ClusterLightVerb, ColorMode, ColorValue, LevelTransition, LightSetpoint, PowerState};
 use dali2rust_domain::dali::devices::dt8_color::COLOUR_VALUE_MASK;
 
-use crate::runtime::engine::{LampState, LightVerb};
+use crate::runtime::engine::LightVerb;
 
 const COORDINATE_ONE: u32 = 10_000;
 
-pub(super) fn setpoint_of(verb: &LightVerb, current: Option<&LampState>) -> Option<LightSetpoint> {
+pub(super) fn setpoint_of(verb: &LightVerb) -> Option<LightSetpoint> {
     let powered = |power| LightSetpoint { power, ..LightSetpoint::default() };
     Some(match verb {
         LightVerb::On { level } => LightSetpoint { level: *level, ..powered(PowerState::On) },
         LightVerb::Off => powered(PowerState::Off),
         LightVerb::Level { level } => LightSetpoint::from_level(*level, None),
-        LightVerb::Dim { delta } => {
-            let lamp = current.filter(|lamp| lamp.is_on)?;
-            LightSetpoint::from_level(clamp_level(i32::from(lamp.level?) + i32::from(*delta)), None)
+        LightVerb::Cct { .. } | LightVerb::Xy { .. } | LightVerb::Rgb { .. } => {
+            LightSetpoint { color: Some(colour_of(verb)?), ..LightSetpoint::default() }
         }
-        LightVerb::Cct { .. }
-        | LightVerb::CctRelative { .. }
-        | LightVerb::Xy { .. }
-        | LightVerb::Rgb { .. } => LightSetpoint {
-            color: Some(colour_of(verb, current)?),
-            ..LightSetpoint::default()
-        },
         LightVerb::LastActive => powered(PowerState::On),
-        LightVerb::StopFade
+        LightVerb::Dim { .. }
+        | LightVerb::CctRelative { .. }
+        | LightVerb::StopFade
         | LightVerb::RecallMax
         | LightVerb::RecallMin
         | LightVerb::DimUp
@@ -40,21 +34,13 @@ pub(super) fn cluster_verb(verb: &LightVerb) -> Option<ClusterLightVerb> {
         LightVerb::DimDown => ClusterLightVerb::Transition(LevelTransition::Down),
         LightVerb::Step(step) => ClusterLightVerb::Transition(step.transition()),
         LightVerb::StopFade => ClusterLightVerb::StopFade,
-        LightVerb::Dim { .. } | LightVerb::CctRelative { .. } => return None,
-        absolute => ClusterLightVerb::Setpoint(setpoint_of(absolute, None)?),
+        absolute => ClusterLightVerb::Setpoint(setpoint_of(absolute)?),
     })
 }
 
-fn colour_of(
-    verb: &LightVerb,
-    current: Option<&LampState>,
-) -> Option<ColorValue> {
+fn colour_of(verb: &LightVerb) -> Option<ColorValue> {
     Some(match verb {
         LightVerb::Cct { kelvin } => cct(*kelvin),
-        LightVerb::CctRelative { delta_k } => {
-            let base = current?.cct_kelvin?;
-            cct(clamp_kelvin(i64::from(base) + i64::from(*delta_k)))
-        }
         LightVerb::Xy { x_1e4, y_1e4 } => ColorValue {
             mode: ColorMode::Xy,
             x: coordinate_of(*x_1e4),
@@ -86,12 +72,4 @@ fn cct(kelvin: u16) -> ColorValue {
         a: 0,
         f: 0,
     }
-}
-
-fn clamp_level(level: i32) -> u8 {
-    level.clamp(0, 254) as u8
-}
-
-fn clamp_kelvin(kelvin: i64) -> u16 {
-    kelvin.clamp(1000, 20_000) as u16
 }

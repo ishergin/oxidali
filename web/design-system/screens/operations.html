@@ -56,8 +56,6 @@
 body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font); font-size:14px; line-height:1.45; -webkit-font-smoothing:antialiased; }
 .page { max-width: 1240px; margin: 0 auto; padding: 20px 24px 40px; }
 
-.crumbs { font-size: 12px; color: var(--text-faint); margin-bottom: 10px; }
-.crumbs a { color: var(--text-muted); text-decoration: none; }
 .head { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
 .head h1 { font-size: 20px; font-weight: 650; margin: 0; letter-spacing: -0.01em; }
 .head .sub { font-size: 12px; color: var(--text-faint); }
@@ -77,12 +75,13 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 
 /* Two-pane layout */
 .panes { display: grid; grid-template-columns: 340px 1fr; gap: 14px; align-items: start; }
+@media (max-width: 900px) { .panes { grid-template-columns: minmax(0, 1fr); } }
 
 /* Left: op list */
 .oplist { display: grid; gap: 10px; }
 .op { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 11px 13px; cursor: pointer; }
 .op:hover { border-color: var(--border-strong); }
-.op.active { border-color: rgba(240,180,41,.45); box-shadow: 0 0 0 1px rgba(240,180,41,.25); }
+.op.active { border-color: color-mix(in srgb, var(--info) 45%, transparent); box-shadow: 0 0 0 1px color-mix(in srgb, var(--info) 25%, transparent); }
 .op .row1 { display: flex; align-items: center; gap: 10px; }
 .op .title { font-weight: 600; font-size: 13px; flex: 1; }
 .op .row2 { display: flex; align-items: center; gap: 10px; margin-top: 5px; }
@@ -90,15 +89,16 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 .op .age { font-size: 11px; color: var(--text-faint); }
 
 .bar { height: 4px; border-radius: 2px; background: var(--raised); margin-top: 10px; overflow: hidden; }
-.bar .fill { height: 100%; width: 54%; background: var(--info); border-radius: 2px; }
+.bar .fill { height: 100%; background: var(--info); border-radius: 2px; }
 .bar.indet .fill { width: 30%; animation: slide 1.4s ease-in-out infinite; }
 @keyframes slide { 0% { transform: translateX(-100%);} 100% { transform: translateX(340%);} }
 
 /* Right: detail card */
-.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
-.card header { display: flex; align-items: center; gap: 10px;
-  padding: 11px 16px; background: var(--raised); border-bottom: 1px solid var(--border); }
-.card header h3 { margin: 0; font-size: 14px; font-weight: 650; flex: 1; }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden;
+  margin-bottom: 14px; }
+.card > header { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px;
+  padding: 9px 14px; background: var(--raised); border-bottom: 1px solid var(--border); }
+.card > header :is(h2, h3) { margin: 0 auto 0 0; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--text-muted); font-weight: 600; }
 .card header .id { font-family: var(--mono); font-size: 11px; color: var(--text-faint); }
 
 .buckets { display: flex; gap: 32px; padding: 18px 16px; border-bottom: 1px solid var(--border); }
@@ -110,28 +110,32 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 .bucket.fail .n { color: var(--err); }
 
 /* Outcome table */
-.otable { width: 100%; border-collapse: collapse; }
-.otable th { text-align: left; padding: 8px 16px; font-size: 11px; text-transform: uppercase; letter-spacing: .07em;
-  color: var(--text-muted); font-weight: 600; border-bottom: 1px solid var(--border); background: var(--raised); }
-.otable td { padding: 7px 16px; border-bottom: 1px solid rgba(42,51,64,.5); font-size: 13px; }
-.otable tr:last-child td { border-bottom: none; }
-.otable .mono { font-family: var(--mono); font-size: 12px; }
-.otable .act-add { color: var(--ok); font-family: var(--mono); font-size: 12px; }
-.otable .act-rm  { color: var(--warn); font-family: var(--mono); font-size: 12px; }
-.otable .reason { font-family: var(--mono); font-size: 11px; color: var(--text-faint); }
-.otable .reason.skip { color: var(--text-muted); }
+.table-wrap { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+  overflow: auto; scrollbar-color: var(--border-strong) transparent; scrollbar-width: thin; }
+.table-wrap table { border-collapse: collapse; width: 100%; }
+.table-wrap thead th { text-align: left; padding: 9px 12px; background: var(--raised); border-bottom: 1px solid var(--border);
+  font-size: 11px; text-transform: uppercase; letter-spacing: .07em; color: var(--text-muted); font-weight: 600; white-space: nowrap; }
+.table-wrap tbody td { padding: 8px 12px; border-bottom: 1px solid var(--border-soft); vertical-align: middle; white-space: nowrap; font-size: 13px; }
+.table-wrap tbody:last-child tr:last-child > * { border-bottom: 0; }
+.table-wrap tbody tr:hover td { background: var(--hover); }
+.card > .table-wrap { border: 0; border-radius: 0; background: none; }
+.card > .table-wrap tr > :where(:first-child) { padding-left: 14px; }
+.card > .table-wrap tr > :where(:last-child) { padding-right: 14px; }
+.table-wrap .act-add { color: var(--ok); font-family: var(--mono); font-size: 12px; }
+.table-wrap .act-rm  { color: var(--warn); font-family: var(--mono); font-size: 12px; }
+.table-wrap .reason { font-family: var(--mono); font-size: 11px; color: var(--text-faint); }
+.table-wrap .reason.skip { color: var(--text-muted); }
 
 .footnote { padding: 10px 16px; font-size: 11px; color: var(--text-faint); border-top: 1px solid var(--border); }
 .footnote b { color: var(--text-muted); font-weight: 550; }
 .meta-row { display: flex; gap: 20px; padding: 10px 16px; border-bottom: 1px solid var(--border); font-size: 12px; color: var(--text-muted); }
 .meta-row .mono { font-family: var(--mono); font-size: 11px; color: var(--text); }
 .details { display: grid; gap: 14px; }
+:is(.panes, .oplist) > .card { margin-bottom: 0; }
 </style>
 </head>
 <body>
 <div class="page">
-  <div class="crumbs"><a href="#">Adapter 0</a> / Operations</div>
-
   <div class="head">
     <h1>Operations</h1>
     <span class="sub">5 tracked · finished operations evict after 60 s</span>
@@ -205,20 +209,22 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
         <div class="bucket fail"><span class="n">0</span><span class="l">failed</span></div>
       </div>
 
-      <table class="otable">
-        <thead>
-          <tr><th>VL</th><th>Group</th><th>Action</th><th>SA</th><th>Reason</th></tr>
-        </thead>
-        <tbody>
-          <tr><td class="mono">VL 00</td><td class="mono">G1</td><td class="act-add">add</td><td class="mono">SA 05</td><td class="reason">—</td></tr>
-          <tr><td class="mono">VL 01</td><td class="mono">G1</td><td class="act-rm">remove</td><td class="mono">SA 05</td><td class="reason">—</td></tr>
-          <tr><td class="mono">VL 03</td><td class="mono">G0</td><td class="act-add">add</td><td class="mono">SA 01</td><td class="reason">—</td></tr>
-          <tr><td class="mono">VL 04</td><td class="mono">G6</td><td class="act-add">add</td><td class="mono">SA 08</td><td class="reason">—</td></tr>
-          <tr><td class="mono">VL 07</td><td class="mono">G3</td><td class="act-add">add</td><td class="mono">SA 12</td><td class="reason">—</td></tr>
-          <tr><td class="mono">VL 20</td><td class="mono">G4</td><td class="act-add">add</td><td class="mono">—</td><td class="reason skip">skipped · unbound</td></tr>
-          <tr><td class="mono">VL 21</td><td class="mono">G4</td><td class="act-add">add</td><td class="mono">—</td><td class="reason skip">skipped · unbound</td></tr>
-        </tbody>
-      </table>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>VL</th><th>Group</th><th>Action</th><th>SA</th><th>Reason</th></tr>
+          </thead>
+          <tbody>
+            <tr><td class="mono">VL 00</td><td class="mono">G1</td><td class="act-add">add</td><td class="mono">SA 05</td><td class="reason">—</td></tr>
+            <tr><td class="mono">VL 01</td><td class="mono">G1</td><td class="act-rm">remove</td><td class="mono">SA 05</td><td class="reason">—</td></tr>
+            <tr><td class="mono">VL 03</td><td class="mono">G0</td><td class="act-add">add</td><td class="mono">SA 01</td><td class="reason">—</td></tr>
+            <tr><td class="mono">VL 04</td><td class="mono">G6</td><td class="act-add">add</td><td class="mono">SA 08</td><td class="reason">—</td></tr>
+            <tr><td class="mono">VL 07</td><td class="mono">G3</td><td class="act-add">add</td><td class="mono">SA 12</td><td class="reason">—</td></tr>
+            <tr><td class="mono">VL 20</td><td class="mono">G4</td><td class="act-add">add</td><td class="mono">—</td><td class="reason skip">skipped · unbound</td></tr>
+            <tr><td class="mono">VL 21</td><td class="mono">G4</td><td class="act-add">add</td><td class="mono">—</td><td class="reason skip">skipped · unbound</td></tr>
+          </tbody>
+        </table>
+      </div>
 
       <div class="footnote">
         Showing 7 of 16 outcome rows. <b>TTL:</b> finished operations are evicted from the tracker
@@ -239,16 +245,18 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
         <div class="bucket fail"><span class="n">0</span><span class="l">failed</span></div>
       </div>
 
-      <table class="otable">
-        <thead>
-          <tr><th>VL</th><th>Group</th><th>Action</th><th>SA</th><th>Reason</th></tr>
-        </thead>
-        <tbody>
-          <tr><td class="mono">—</td><td class="mono">—</td><td class="mono">—</td><td class="mono">SA 00</td><td class="reason">—</td></tr>
-          <tr><td class="mono">—</td><td class="mono">—</td><td class="mono">—</td><td class="mono">SA 02</td><td class="reason">—</td></tr>
-          <tr><td class="mono">—</td><td class="mono">—</td><td class="mono">—</td><td class="mono">SA 01</td><td class="reason skip">skipped · policy_exception</td></tr>
-        </tbody>
-      </table>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>VL</th><th>Group</th><th>Action</th><th>SA</th><th>Reason</th></tr>
+          </thead>
+          <tbody>
+            <tr><td class="mono">—</td><td class="mono">—</td><td class="mono">—</td><td class="mono">SA 00</td><td class="reason">—</td></tr>
+            <tr><td class="mono">—</td><td class="mono">—</td><td class="mono">—</td><td class="mono">SA 02</td><td class="reason">—</td></tr>
+            <tr><td class="mono">—</td><td class="mono">—</td><td class="mono">—</td><td class="mono">SA 01</td><td class="reason skip">skipped · policy_exception</td></tr>
+          </tbody>
+        </table>
+      </div>
 
       <div class="footnote">
         A policy writes the gear itself, so its rows name devices by short address and leave
@@ -257,7 +265,7 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
     </div>
 
     <!-- A run that stood down for an operator command is routine, so it gets
-         no err-box. Only a read may say it changed nothing. Any other type may
+         no red notice. Only a read may say it changed nothing. Any other type may
          have acted before it yielded — a bank 1 write across several sessions
          keeps the fields it wrote, an input scan leaves the presence it
          cleared — so it says only that what it did is not undone, and gives no

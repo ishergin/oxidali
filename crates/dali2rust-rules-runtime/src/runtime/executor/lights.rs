@@ -125,7 +125,7 @@ impl EffectExecutor<'_> {
         snapshot: &WorldSnapshot,
     ) -> Option<MergedLight> {
         let bound = lamp_bound(target, snapshot);
-        let setpoint = match setpoint_of(verb, lamp_of(target, snapshot)) {
+        let setpoint = match verb.counted_from(lamp_of(target, snapshot)).as_ref().and_then(setpoint_of) {
             Some(setpoint) => setpoint,
             None if bound => {
                 self.counters.effects_skipped_dark.fetch_add(1, Ordering::Relaxed);

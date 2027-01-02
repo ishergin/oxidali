@@ -79,7 +79,7 @@ test('a line says what happens and to which lamps', () => {
   const group = { scope: 'group', adapter_id: 0, id: 3 } as const
   const said = (action: KeyAction) => [actionText(action, names), ...targetsText(action, names)]
   assert.deepEqual(said({ kind: 'toggle', targets: [lamp, group], level: null }), ['On / off', 'floor lamp', 'kitchen'])
-  assert.deepEqual(said({ kind: 'on', targets: [group], level: 127 }), ['On at 50 %', 'kitchen'])
+  assert.deepEqual(said({ kind: 'on', targets: [group], level: 127 }), ['On at 3.1 %', 'kitchen'])
   assert.deepEqual(said({ kind: 'scene', targets: [group], scene: 4 }), ['Scene «evening»', 'kitchen'])
   assert.deepEqual(said({ kind: 'on_then_off', targets: [lamp], level: null, seconds: 120 }), ['On for 2 min', 'floor lamp'])
   assert.deepEqual(said({ kind: 'all_off' }), ['All off, leaving home', 'all lamps'])
@@ -117,7 +117,7 @@ test('a colour with a level is two commands to each lamp, the colour first', () 
   const targets = [group3, { scope: 'short', address: 20 } as const]
   const warm = deedOf({ kind: 'temperature', targets, ask: null, level: 127, scene: 0, mirek: 250, rgb: WHITE })
   assert.deepEqual(warm.lit.map(({ command, target }) => [command, target]), targets.flatMap((target) => [['temperature', target], ['level', target]]))
-  assert.equal(deedText(warm, names), '4000 K, 50 %')
+  assert.equal(deedText(warm, names), '4000 K, 3.1 %')
 })
 
 test('a list the form has no word for stays a list', () => {

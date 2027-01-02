@@ -117,15 +117,10 @@ impl Rooms {
 }
 
 impl Stage {
-    #[must_use]
-    pub fn shares_a_light(&self, other: &Self) -> bool {
-        self.shared_light(other).is_some()
-    }
-
     fn shared_light(&self, other: &Self) -> Option<RoomTarget> {
         let shared = self.lamps.and(&other.lamps);
         let first = if shared.is_empty() { None } else { shared.iter().next() };
-        let lamp = first.map(|lamp| RoomTarget::Lamp { adapter_id: lamp.adapter_id, id: lamp.id });
+        let lamp = first.map(RoomTarget::from);
         let channel = || self.channels.iter().find(|number| other.channels.contains(number));
         lamp.or_else(|| channel().map(|number| RoomTarget::Channel(*number)))
     }

@@ -9,6 +9,8 @@ export function gearDiffers(row: MembershipRow): boolean {
   return row.desired.some((wanted, group) => wanted !== row.applied[group])
 }
 
+export const isPopoverLeft = (isNameTyped: boolean, isFocusInside: boolean): boolean => !isNameTyped && !isFocusInside
+
 export interface GroupLock {
   channel: number
   name: string
@@ -75,7 +77,18 @@ export function linkedRefusal(e: unknown, group: number | null): { text: string;
   return { text: `Not saved: ${which} is in ${where}, so its lamps and name are changed in the channel, not here.`, channel }
 }
 
-export function dropLocked(edits: Map<string, boolean>, locks: Map<number, GroupLock>): Map<string, boolean> {
+export function dropLocked(edits: ReadonlyMap<string, boolean>, locks: Map<number, GroupLock>): ReadonlyMap<string, boolean> {
   const kept = [...edits.entries()].filter(([key]) => !locks.has(Number(key.split(':')[1])))
   return kept.length === edits.size ? edits : new Map(kept)
+}
+
+export const cellKey = (lamp: number, group: number) => `${lamp}:${group}`
+
+export function cellsToSave(
+  edits: ReadonlyMap<string, boolean>,
+  rows: readonly { virtual_lamp_id: number; desired: boolean[] }[],
+  locks: Map<number, GroupLock>,
+): ReadonlyMap<string, boolean> {
+  const held = new Map(rows.flatMap((row) => row.desired.map((isIn, group) => [cellKey(row.virtual_lamp_id, group), isIn] as const)))
+  return new Map([...dropLocked(edits, locks)].filter(([key, wanted]) => held.get(key) !== wanted))
 }

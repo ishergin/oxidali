@@ -1,8 +1,11 @@
 import type { KeyTarget, LightSource, MasterBody, MasterNight, MasterOff, MasterOn, MasterRow, MasterSwitch, MasterTarget, Room, RoomTarget } from '../api/types.js'
+import type { OptionGroup } from '../components/options.js'
+import { doorsOf, type SaveDoors } from '../components/save-view.js'
 import { sourceKey, sourceKind, sourceName } from './company-view.js'
-import { type KeyNames, masterCalled, timeText } from './key-view.js'
-import { ADAPTER } from '../format.js'
-import { type NameProblem, START_LEVEL, lightShare, pauseText } from './rooms-view.js'
+import { type KeyNames, masterCalled, secondsText } from './key-view.js'
+import { ADAPTER, lightShare } from '../format.js'
+import { type NameProblem, moved, nameProblems, rowOfField } from './list-draft.js'
+import { START_LEVEL, pauseText } from './rooms-view.js'
 
 const MS_PER_SECOND = 1000
 const SECONDS_PER_MINUTE = 60
@@ -21,11 +24,9 @@ export const NIGHTS: readonly (readonly [MasterNight, string])[] = [
   ['whole_house', 'in the whole house'],
 ]
 
-export const MASTER_NAME_PROBLEMS: Readonly<Record<NameProblem, string>> = {
-  empty: 'a master switch needs a name',
-  long: 'the name is longer than 64 bytes',
-  taken: 'there is a master switch with this name',
-}
+export const movedPlace = moved<MasterRow, MasterDraft>
+
+export const MASTER_NAME_PROBLEMS = nameProblems('a master switch')
 
 const isMaster = (target: MasterTarget): target is Extract<MasterTarget, { scope: 'master_switch' }> => target.scope === 'master_switch'
 
@@ -68,13 +69,6 @@ export const withPlaceChange = (draft: MasterDraft, index: number, change: Parti
   rows: draft.rows.map((row, at) => (at === index ? { ...row, ...change } : row)),
 })
 
-export function movedPlace(draft: MasterDraft, index: number, by: -1 | 1): MasterDraft {
-  const rows = [...draft.rows]
-  const [row] = rows.splice(index, 1)
-  rows.splice(index + by, 0, row)
-  return { ...draft, rows }
-}
-
 export type OffKind = MasterOff['kind']
 export type OnKind = MasterOn['kind']
 
@@ -110,7 +104,7 @@ export function isInARoom(target: MasterTarget, rooms: readonly Room[], members:
   return stand.some((row) => sourceKey(row.target) === sourceKey(target) || lampsOf(row.target).some((lamp) => lamps.includes(lamp)))
 }
 
-const NIGHT_LIGHT_SAYS = (seconds: number) => `night light for ${timeText(seconds)}, then off`
+const NIGHT_LIGHT_SAYS = (seconds: number) => `night light for ${secondsText(seconds)}, then off`
 
 export function rowSays({ target, off, on }: MasterRow, isInARoom: boolean): string {
   if (off.kind === 'leave_alone' && on.kind === 'leave_alone') return 'left alone'
@@ -294,7 +288,7 @@ function keysWithin(target: MasterTarget, { masters, rooms, members }: Known): s
   return steps.flatMap(({ target: place }) => [sourceKey(place), ...lights(place).flatMap((light) => [sourceKey(light), ...lampsOf(light)])])
 }
 
-export function placesToOffer(draft: MasterDraft, id: number | null, known: Known, lights: readonly { label: string; options: { value: RoomTarget; label: string }[] }[]) {
+export function placesToOffer(draft: MasterDraft, id: number | null, known: Known, lights: readonly OptionGroup<RoomTarget>[]) {
   const { masters, rooms, names } = known
   const here = new Set(draft.rows.map(({ target }) => placeKey(target)))
   const heldBy = (rows: readonly MasterRow[], where: string) =>
@@ -328,11 +322,9 @@ interface Told {
   limit?: number
 }
 
-const ROW_OF_FIELD = /^rows\[(\d+)\]/
-
 export function masterRefusal(body: unknown, draft: MasterDraft | null, names: KeyNames): string | null {
   const told = (body ?? {}) as Told
-  const row = draft?.rows[Number(told.field?.match(ROW_OF_FIELD)?.[1] ?? -1)]
+  const row = rowOfField(told.field, draft?.rows)
   const place = row ? placeName(row.target, names) : 'a row'
   const other = told.master_id == null ? 'another master switch' : masterCalled(told.master_id, names)
   switch (told.message) {
@@ -360,4 +352,17 @@ export function masterRefusal(body: unknown, draft: MasterDraft | null, names: K
     default:
       return null
   }
+}
+
+export interface MasterPage {
+  held: readonly MasterRow[] | null
+  edited: readonly MasterRow[] | null
+  isLocked: boolean
+  problem: NameProblem | null
+}
+
+export function masterDoors({ held, edited, isLocked, problem }: MasterPage): SaveDoors {
+  const isEmptied = edited?.length === 0 && held?.length !== 0
+  const { closed } = doorsOf(edited !== null, isLocked || problem !== null || isEmptied)
+  return { unsaved: held === null || edited !== null, closed }
 }

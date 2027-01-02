@@ -22,7 +22,7 @@ pub struct NorFlash(Mutex<Cells>);
 
 impl Default for NorFlash {
     fn default() -> Self {
-        Self(Mutex::new(Cells { bytes: vec![ERASED; REGION_BYTES as usize], power_left: None, fatal_erase: None }))
+        Self::of_bytes(REGION_BYTES)
     }
 }
 
@@ -63,6 +63,10 @@ fn power_verdict(spent: usize, wanted: usize) -> Result<(), StoreError> {
 }
 
 impl NorFlash {
+    pub fn of_bytes(bytes: u32) -> Self {
+        Self(Mutex::new(Cells { bytes: vec![ERASED; bytes as usize], power_left: None, fatal_erase: None }))
+    }
+
     fn cells(&self) -> std::sync::MutexGuard<'_, Cells> {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }

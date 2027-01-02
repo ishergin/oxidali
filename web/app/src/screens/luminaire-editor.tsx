@@ -1,13 +1,17 @@
 import { useState } from 'preact/hooks'
 import { api } from '../api/client'
 import type { LuminaireNumberKey, LuminaireTextKey, MemoryLuminaire } from '../api/types'
+import { Notice } from '../components/notice'
+import { SaveFoot } from '../components/save-bar'
 import { Card, Src } from '../components/ui'
 import { ADAPTER, lightDistributionLabel, pad2 } from '../format'
 import { failureOf, runOp } from '../toast'
+import { useLeaveGuard } from './leave-guard'
 import {
   canWrite,
   draftNotes,
   EMPTY_DRAFT,
+  isTouched,
   touched,
   wholeNumber,
   writeBank1,
@@ -68,31 +72,19 @@ export function LuminaireEditor({ lum, short, reload, onClose }: EditorProps) {
   const [draft, setDraft] = useState<LuminaireDraft>(EMPTY_DRAFT)
   const [busy, setBusy] = useState(false)
   const [outcome, setOutcome] = useState<WriteOutcome | null>(null)
+  const [, leaveBar] = useLeaveGuard(isTouched(draft) ? 'A change to the luminaire data' : null, onClose)
   const write = () => void writeBank1(draft, { ...wireSteps(short), setBusy, setOutcome, reload, onClose })
-  const actions = <EditorActions busy={busy} writable={canWrite(draft)} onDiscard={onClose} onWrite={write} />
   return (
-    <Card title="Luminaire data" span2 action={actions}>
+    <Card title="Luminaire data" span2>
       <NumberInputRows lum={lum} draft={draft} busy={busy} setDraft={setDraft} />
       <TextInputRows lum={lum} draft={draft} busy={busy} setDraft={setDraft} />
       {draftNotes(draft).map((note) => (
         <p class="hint" key={note}>{note}</p>
       ))}
       {outcome && <OutcomeLine outcome={outcome} />}
+      {!leaveBar && <SaveFoot busy={busy} unsaved closed={!canWrite(draft)} word="Apply" discard={onClose} save={write} />}
+      {leaveBar}
     </Card>
-  )
-}
-
-function EditorActions(props: { busy: boolean; writable: boolean; onDiscard: () => void; onWrite: () => void }) {
-  const { busy, writable, onDiscard, onWrite } = props
-  return (
-    <span class="btns">
-      <button class="btn sm ghost" disabled={busy} onClick={onDiscard}>
-        Discard
-      </button>
-      <button class="btn sm" disabled={busy || !writable} onClick={onWrite}>
-        {busy ? 'Writing…' : 'Write'}
-      </button>
-    </span>
   )
 }
 
@@ -155,7 +147,7 @@ interface DraftInputProps {
 function DraftInput({ raw, shown, numeric, busy, onInput }: DraftInputProps) {
   return (
     <input
-      class={raw === undefined ? undefined : 'dirty'}
+      class={`${numeric ? 'num' : 'txt'}${raw === undefined ? '' : ' dirty'}`}
       aria-invalid={numeric === true && raw !== undefined && wholeNumber(raw) === null}
       inputMode={numeric ? 'numeric' : undefined}
       value={raw ?? shown}
@@ -167,8 +159,8 @@ function DraftInput({ raw, shown, numeric, busy, onInput }: DraftInputProps) {
 
 function OutcomeLine({ outcome }: { outcome: WriteOutcome }) {
   if (outcome.kind === 'succeeded') return null
-  if (outcome.kind === 'not_known') return <div class="hintbox">{outcome.text}</div>
-  return <div class="err-box">{outcome.text}</div>
+  if (outcome.kind === 'not_known') return <Notice tone="note">{outcome.text}</Notice>
+  return <Notice tone="error">{outcome.text}</Notice>
 }
 
 function wireSteps(short: number): Pick<WriteSteps, 'run' | 'patch' | 'describe'> {

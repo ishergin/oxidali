@@ -4,6 +4,7 @@ import test from 'node:test'
 import {
   fieldPatch,
   fieldsOnScreen,
+  sameValue,
   sendFieldsOnFreshRead,
   withFieldEdit,
   withoutSent,
@@ -95,4 +96,15 @@ test('changing a list while a write runs retains only the more recent edit', () 
   const sent = { pages: ['summary'] }
   assert.equal(withoutSent({ pages: ['summary'] }, sent), null)
   assert.deepEqual(withoutSent({ pages: ['bus'] }, sent), { pages: ['bus'] })
+})
+
+test('lists of records are compared by what they say, and a field left out is a field unset', () => {
+  const target = { scope: 'group', group_ids: [1, 2] }
+  assert.equal(sameValue([target], [{ scope: 'group', group_ids: [1, 2] }]), true)
+  assert.equal(sameValue([target], [{ scope: 'group', group_ids: [1] }]), false)
+  assert.equal(sameValue([target], [{ ...target }, target]), false)
+  assert.equal(sameValue({ scope: 'broadcast', group_ids: undefined }, { scope: 'broadcast' }), true)
+  assert.equal(sameValue({ level: 0 }, {}), false)
+  assert.equal(sameValue({ level: null }, {}), false)
+  assert.equal(sameValue([], {}), false)
 })
