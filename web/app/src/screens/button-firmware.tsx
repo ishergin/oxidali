@@ -23,6 +23,7 @@ import {
   retryable,
   sendingText,
   shownUpdate,
+  wholeState,
 } from './button-firmware-view'
 import { contentOf, crc32, partsOf } from './button-package'
 
@@ -235,8 +236,9 @@ function useKnownButtons(): { known: KnownButton[]; asked: boolean } {
 function useButtonFirmware() {
   const state = useLive(() => api.buttonFirmware(), ['operations'], {
     onEvent: (event) => {
-      if (event.type === 'ButtonFirmware') state.publish(event.payload as ButtonFirmware)
-      return true
+      const whole = wholeState(event)
+      if (whole) state.publish(whole)
+      return whole !== null
     },
   })
   const firmware = state.data ?? NO_FIRMWARE

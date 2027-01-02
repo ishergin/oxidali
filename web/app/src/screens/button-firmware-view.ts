@@ -10,6 +10,9 @@ import type {
 } from '../api/types.js'
 import { opFailure, pad2 } from '../format.js'
 
+export const wholeState = ({ type, payload }: { type: string; payload: unknown }): ButtonFirmware | null =>
+  type === 'ButtonFirmware' ? (payload as ButtonFirmware) : null
+
 export interface Tone {
   cls: 'ok' | 'warn' | 'err' | 'run' | 'idle'
   text: string

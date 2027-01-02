@@ -17,6 +17,7 @@ import {
   retryable,
   sendingText,
   shownUpdate,
+  wholeState,
 } from '../src/screens/button-firmware-view.js'
 
 const serialOf = (short: number) => `DB4B0000000000${String(short).padStart(2, '0')}`
@@ -229,4 +230,10 @@ test('a file the controller could not keep says why', () => {
   assert.equal(notKeptText({ status: 'timed_out' }), 'The controller could not keep the file. Try again.')
   const busy = { code: 'conflict', message: 'update_in_progress' }
   assert.equal(notKeptText({ status: 'failed', error: busy }), 'An update is running. The file can be changed when it ends.')
+})
+
+test('only a frame with the whole state stands in for a read of it', () => {
+  const state = { package: null, update: null }
+  assert.equal(wholeState({ type: 'ButtonFirmware', payload: state }), state)
+  assert.equal(wholeState({ type: 'OperationUpdatedEvent', payload: { operation_id: 'op-1' } }), null)
 })
