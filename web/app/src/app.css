@@ -367,6 +367,7 @@ thead .acts-col { background: var(--raised); }
 }
 @media (max-width: 560px) {
   .acts-col .acts { flex-direction: column; align-items: stretch; width: auto; }
+  .acts-col :is(.btns, .lampctl) { display: flex; flex-wrap: wrap; width: 150px; }
 }
 .card > .table-wrap { border: 0; border-radius: 0; background: none; }
 .card > .table-wrap tr > :where(:first-child) { padding-left: 14px; }
@@ -1116,6 +1117,7 @@ tr.rowdirty td:first-child { box-shadow: inset 2px 0 0 var(--dirty); }
   border-radius: 0; font-size: inherit; text-align: left; }
 .ctable td.nm-col { white-space: normal; }
 .ctable td.nm-col .chip { margin-left: 6px; }
+@media (max-width: 560px) { .ctable td.nm-col .chip { margin-left: 0; white-space: normal; } }
 .ctable td.state-col { white-space: normal; min-width: 150px; }
 .state-col .lampstate { white-space: normal; flex-wrap: wrap; }
 .ctable td.pick { width: 22px; padding-right: 0; }

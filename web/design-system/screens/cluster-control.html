@@ -158,6 +158,10 @@ input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: c
 .card > .table-wrap tr > :where(:last-child) { padding-right: 14px; }
 .acts-col { position: sticky; right: 0; background: var(--surface); border-left: 1px solid var(--border); text-align: right; }
 thead .acts-col { background: var(--raised); }
+@media (max-width: 560px) {
+  .acts-col .acts { flex-direction: column; align-items: stretch; width: auto; }
+  .acts-col :is(.btns, .lampctl) { display: flex; flex-wrap: wrap; width: 150px; }
+}
 td .nm { font-size: 13px; font-weight: 550; }
 .name-faint { color: var(--text-faint); font-style: italic; font-weight: 400; }
 
@@ -167,6 +171,7 @@ td .nm { font-size: 13px; font-weight: 550; }
 .ctable td.num { font-family: var(--mono); color: var(--text-muted); width: 76px; }
 .ctable td.nm-col { white-space: normal; }
 .ctable td.nm-col .chip { margin-left: 6px; }
+@media (max-width: 560px) { .ctable td.nm-col .chip { margin-left: 0; white-space: normal; } }
 .exprow { cursor: pointer; }
 .exprow:hover td { background: var(--hover); }
 .exprow.open > td { border-bottom-color: transparent; }
@@ -429,7 +434,7 @@ button.x:disabled { opacity: .4; cursor: default; }
   </div>
   <p class="note"><b>Home</b> is the node that issued the record: this node, or node k for a record read from that node's announcements (<b>cached</b>). A record whose home node went silent (<b>stale</b>) keeps its last announced name under <b>home node k silent</b>; its number fades in Nodes. A record whose home node is not heard at all is shown from the copy this node keeps for its own part, under <b>home node k not heard</b>.</p>
   <p class="note"><b>State</b> says how many members of the channel are lit, of those whose state is known, and never a level: a channel has no level of its own. The dot is filled when some node reports its part on, empty when every member is known to be dark, and dashed otherwise. Members not known are said in words after the count, with the nodes that are not heard: <b>3 of 5 known lit · 4 of 9 not known · node 2 not heard</b>. A part whose link cannot be checked gives no members to the count and is named as a part: <b>1 part not known</b>. A node not heard is named even when every counted member is known, since its own members may not be counted; a part on a node behind the node that owns its bus is not counted, as on the controller. Lit members that no node knows to have been switched on through the channel leave the state unknown, as on <b>CH19</b>: after a restart a node does not remember being commanded. A stale or copied record keeps its row with the state not known, and a channel with no member reads <b>no lamps</b>, never off.</p>
-  <p class="note"><b>On</b>, <b>Off</b>, the steps and the level act at once on every node that accepts. <b>−</b> and <b>+</b> send one DALI step down or up; there is no hold-to-dim, as on the product's group controls. The slider holds no position: releasing it sends that level once, and from the keyboard the arrows move it and Enter sends. <b>node k ignores</b>: a node takes part with Accept off. A refusal stays under its row, in words, until the next command to that channel: <b>cluster_busy</b> when four steps already wait for the channel, and the causes of a cluster that is off or not running. The row <b>CH0 · deleted channel</b> is this node's part that still names a record deleted on its home node: it gets no commands, and <b>Finish delete</b> removes it in two presses. The row <b>CH40 · channel not heard yet</b> is this node's part naming a record whose home node has not been heard, so whether the record lives is unknown: <b>Unlink</b> frees its group in two presses. A node whose parts cannot be read is named after the nodes of every row, <b>node 3 not read</b>, rather than drawn as taking no part.</p>
+  <p class="note"><b>On</b>, <b>Off</b>, the steps and the level act at once on every node that accepts. <b>−</b> and <b>+</b> send one DALI step down or up; there is no hold-to-dim, as on the product's group controls. On a phone the level stands under the buttons, so the channel and its name stay in sight beside them. The slider holds no position: releasing it sends that level once, and from the keyboard the arrows move it and Enter sends. <b>node k ignores</b>: a node takes part with Accept off. A refusal stays under its row, in words, until the next command to that channel: <b>cluster_busy</b> when four steps already wait for the channel, and the causes of a cluster that is off or not running. The row <b>CH0 · deleted channel</b> is this node's part that still names a record deleted on its home node: it gets no commands, and <b>Finish delete</b> removes it in two presses. The row <b>CH40 · channel not heard yet</b> is this node's part naming a record whose home node has not been heard, so whether the record lives is unknown: <b>Unlink</b> frees its group in two presses. A node whose parts cannot be read is named after the nodes of every row, <b>node 3 not read</b>, rather than drawn as taking no part.</p>
 </div>
 
 <div class="page">
