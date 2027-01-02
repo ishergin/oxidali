@@ -4,7 +4,7 @@ use crate::parser::action_light::light_call;
 use crate::parser::condition::{
     input_condition_tail, lamp_condition_tail, InputConditionTail, LampConditionTail,
 };
-use crate::parser::refs::{input_type_value, put_scope, read_scope_word, scope_only_where_read, ScopeAt};
+use crate::parser::refs::{input_type_value, once, put_scope, read_scope_word, scope_only_where_read, ScopeAt};
 use crate::parser::trigger::{
     group_aggregate, input_tail, lamp_tail, require_instance, InputTail, LampTail,
 };
@@ -141,14 +141,6 @@ fn in_range(value: i64, pos: Pos, what: &str, max: u8) -> Result<u8, CompileErro
         .ok()
         .filter(|v| *v <= max)
         .ok_or_else(|| pos.err(format!("{what} must be 0..={max}, got {value}")))
-}
-
-fn once<T>(slot: &mut Option<T>, value: T, key: &str, pos: Pos) -> Result<(), CompileError> {
-    if slot.is_some() {
-        return Err(pos.err(format!("{key} given twice")));
-    }
-    *slot = Some(value);
-    Ok(())
 }
 
 fn named_arg(c: &mut Cursor<'_>, form: &Form, key: &str, pos: Pos, a: &mut Address) -> Result<(), CompileError> {

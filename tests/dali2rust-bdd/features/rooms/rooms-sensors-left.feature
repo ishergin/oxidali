@@ -47,9 +47,9 @@ Feature: Rooms — the sensors of a house everybody has left
   Scenario: A lamp lit in an empty house by something else still goes out
     When key 3 is pressed
     Then the JSON pointer "/everybody_left" at "/api/v1/night" should eventually be "true"
-    When sensor 6 sees nobody
-    And another master sets lamp 1 to level 90
+    When another master sets lamp 1 to level 90
     Then the JSON pointer "/state/power" at "/api/v1/adapters/0/virtual-lamps/1" should eventually be "on"
+    When sensor 6 sees nobody
     Given the DALI mock transport trace is cleared
     When 1800 s pass
     Then the lamps should be told "0000" and nothing more

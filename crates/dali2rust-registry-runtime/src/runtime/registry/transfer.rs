@@ -70,7 +70,7 @@ impl RegistryStore {
         transferable_slices(adapter_count)
             .into_iter()
             .map(|key| {
-                let blob = offered(slices, key);
+                let blob = offered(slices, key).ok();
                 SliceManifestRow {
                     key,
                     name: key.label(),
@@ -84,10 +84,10 @@ impl RegistryStore {
     }
 
     pub fn stored_version(&self, slices: &dyn SliceStore, key: SliceKey) -> Option<StoredVersion> {
-        Some(version_of(&offered(slices, key)?))
+        Some(version_of(&offered(slices, key).ok()?))
     }
 
-    pub fn export_slice(&self, slices: &dyn SliceStore, key: SliceKey) -> Option<Vec<u8>> {
+    pub fn export_slice(&self, slices: &dyn SliceStore, key: SliceKey) -> Result<Vec<u8>, StoreError> {
         offered(slices, key)
     }
 }
@@ -209,17 +209,14 @@ impl RegistryStore {
     }
 }
 
-fn offered(slices: &dyn SliceStore, key: SliceKey) -> Option<Vec<u8>> {
-    let stored = match slices.load(key) {
-        Ok(stored) => stored,
-        Err(StoreError::Missing) => return None,
-        Err(error) => {
-            log::warn!("registry: {} could not be read and is offered as absent: {error}", key.label());
-            return None;
+fn offered(slices: &dyn SliceStore, key: SliceKey) -> Result<Vec<u8>, StoreError> {
+    let stored = slices.load(key).inspect_err(|error| {
+        if !matches!(error, StoreError::Missing) {
+            log::warn!("registry: {} could not be read and is not offered: {error}", key.label());
         }
-    };
+    })?;
     let rewritten = (key == SliceKey::Buttons).then(|| with_no_device_left_behind(&stored)).flatten();
-    Some(rewritten.unwrap_or(stored))
+    Ok(rewritten.unwrap_or(stored))
 }
 
 fn version_of(bytes: &[u8]) -> StoredVersion {

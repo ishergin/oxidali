@@ -360,7 +360,7 @@ fn a_slice_that_does_not_read_is_named_when_the_manifest_lists_it_as_absent() {
     let store = RegistryStore::with_adapter_count(ADAPTERS);
     write_slice(&slices, SliceKey::PollerSettings, &[1, 2, 3]);
     host_logger::install();
-    let line = "poller_settings could not be read and is offered as absent";
+    let line = "poller_settings could not be read and is not offered";
     let poller = || {
         let rows = store.slice_manifest(&slices, ADAPTERS);
         rows.iter().find(|row| row.key == SliceKey::PollerSettings).expect("poller row").bytes

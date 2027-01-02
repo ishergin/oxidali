@@ -19,8 +19,8 @@ use dali2rust_views::http::stats_state::{
 use crate::runtime::workers::RuntimeCounterHandles;
 use super::counters::{
     stats_backward_dto, stats_bus_busy_causes_dto, stats_cluster_dto, stats_crossed_command_causes_dto, stats_hcl_dto,
-    stats_ignored_event_causes_dto, stats_mqtt_dto, stats_operation_failure_causes_dto, stats_probe_ending_causes_dto,
-    stats_readback_dto, stats_run_abort_causes_dto, stats_websocket_dto,
+    stats_ignored_event_causes_dto, stats_mqtt_command_causes_dto, stats_mqtt_dto, stats_operation_failure_causes_dto,
+    stats_probe_ending_causes_dto, stats_readback_dto, stats_run_abort_causes_dto, stats_websocket_dto,
 };
 
 fn stats_rules_dto(counters: &RuntimeCounterHandles) -> StatsRulesDto {
@@ -283,6 +283,7 @@ impl StatsCausesHttpState for StatsCausesBridge {
             health_probes: stats_probe_ending_causes_dto(&c.poller),
             projector_ignored: stats_ignored_event_causes_dto(&c.projector),
             cluster_commands_crossed: stats_crossed_command_causes_dto(&self.cluster),
+            mqtt_commands: stats_mqtt_command_causes_dto(&c.mqtt),
         }
     }
 }
@@ -314,6 +315,7 @@ mod tests {
             &handles.projector.ignored_unresolved,
             &cluster.commands_overtaken_total,
             &cluster.commands_run_again_total,
+            &handles.mqtt.commands_retained_total,
         ];
         for (value, part) in (1..).zip(parts) {
             part.store(value, Relaxed);
@@ -338,6 +340,7 @@ mod tests {
             dto.projector_ignored.unresolved_total,
             dto.cluster_commands_crossed.overtaken_total,
             dto.cluster_commands_crossed.run_again_total,
+            dto.mqtt_commands.retained_total,
         ];
         assert_eq!(read, core::array::from_fn(|index| index as u32 + 1));
     }

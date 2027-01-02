@@ -86,3 +86,21 @@ Feature: MQTT/HA — commands from Home Assistant reach the wire
     When Home Assistant publishes {"state":"ON","brightness":256} on "dali/ctl1/a0/vl/0/set"
     Then the MQTT unroutable-command count should eventually be at least 4
     And the DALI mock transport should have received 0 forward frame
+
+  @id:MQTT-059
+  Scenario: A command the broker kept from before the connection is counted, not obeyed
+    Given a golden control-gear discovery script for short address 0
+    When I start a discovery run for adapter 0
+    Then the response status should be 202
+    And the last operation eventually succeeds
+    When I PUT JSON {"physical_short_address":0} to "/api/v1/adapters/0/virtual-lamps/0/binding"
+    Then the response status should be 200
+    And the DALI mock transport frame log should be cleared
+    Given the broker keeps {"state":"ON","brightness":90} on the topic "dali/ctl1/a0/vl/0/set"
+    And the Home Assistant bridge is enabled with controller id "ctl1"
+    Then the JSON pointer "/mqtt_commands/retained_total" at "/api/v1/stats/causes" should eventually be "1"
+    And the DALI mock transport should have received 0 forward frame
+    Given a successful target-state script for level 180 on short address 0
+    When Home Assistant publishes {"state":"ON","brightness":180} on "dali/ctl1/a0/vl/0/set"
+    Then the virtual lamp 0 level on adapter 0 should eventually be 180
+    And the JSON pointer "/mqtt_commands/retained_total" at "/api/v1/stats/causes" should eventually be "1"

@@ -17,6 +17,7 @@ pub struct MqttCounters {
     pub own_topics_refused_total: AtomicU32,
     own_topics_refused: Mutex<Vec<String>>,
     pub commands_unroutable_total: AtomicU32,
+    pub commands_retained_total: AtomicU32,
     pub commands_ingress_rejected_total: AtomicU32,
     pub discovery_published_total: AtomicU32,
     pub discovery_failed_total: AtomicU32,

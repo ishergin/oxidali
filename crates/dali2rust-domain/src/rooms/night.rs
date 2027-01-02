@@ -73,6 +73,7 @@ pub struct Night {
     found: RoomSet,
     is_past_a_restart: bool,
     is_left: Option<bool>,
+    begun_without_a_clock_ms: BTreeMap<Scope, u64>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

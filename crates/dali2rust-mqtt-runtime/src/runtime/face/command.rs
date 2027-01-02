@@ -7,6 +7,7 @@ use dali2rust_platform::mqtt::MqttIncoming;
 
 use crate::runtime::bus_out::publish_command;
 use crate::runtime::face::reconcile::{scenes_by_number, FaceSync};
+use crate::runtime::inbound::was_kept_by_the_broker;
 use crate::runtime::session::PAYLOAD_OFFLINE;
 use crate::runtime::worker::MqttWorkerPorts;
 
@@ -17,20 +18,27 @@ pub(in crate::runtime) fn handle_face_command(ports: &MqttWorkerPorts, sync: &mu
         return false;
     };
     let payload = message.payload.as_slice();
-    let outcome = match target {
-        FaceCommandTarget::Availability => {
-            sync.echo_online |= payload == PAYLOAD_OFFLINE.as_bytes();
-            return true;
-        }
-        FaceCommandTarget::Channel(number) => channel(ports, number, payload),
-        FaceCommandTarget::SceneSelect => scene(ports, payload),
-    };
+    if matches!(target, FaceCommandTarget::Availability) {
+        sync.echo_online |= payload == PAYLOAD_OFFLINE.as_bytes();
+        return true;
+    }
     bump(&ports.counters.commands_received_total);
-    if let Err(refusal) = outcome {
+    if was_kept_by_the_broker(ports, message) {
+        return true;
+    }
+    if let Err(refusal) = carry_out(ports, target, payload) {
         log::warn!("mqtt: the cluster refused {}: {refusal}", message.topic);
         bump(&ports.counters.cluster_commands_refused_total);
     }
     true
+}
+
+fn carry_out(ports: &MqttWorkerPorts, target: FaceCommandTarget, payload: &[u8]) -> Result<(), &'static str> {
+    match target {
+        FaceCommandTarget::Availability => Ok(()),
+        FaceCommandTarget::Channel(number) => channel(ports, number, payload),
+        FaceCommandTarget::SceneSelect => scene(ports, payload),
+    }
 }
 
 #[inline(never)]

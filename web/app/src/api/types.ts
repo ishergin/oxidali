@@ -1696,6 +1696,10 @@ export type StatsCrossedCommandCauses = {
   run_again_total: number
 }
 
+export type StatsMqttCommandCauses = {
+  retained_total: number
+}
+
 export interface StatsCauses {
   dali_bus_busy: StatsBusBusyCauses
   apply_runs_aborted: StatsRunAbortCauses
@@ -1703,6 +1707,7 @@ export interface StatsCauses {
   health_probes: StatsProbeEndingCauses
   projector_ignored: StatsIgnoredEventCauses
   cluster_commands_crossed: StatsCrossedCommandCauses
+  mqtt_commands: StatsMqttCommandCauses
 }
 
 export type StatsCluster = {

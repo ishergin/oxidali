@@ -190,6 +190,7 @@ StatsDaliDto StatsDali
 StatsHclDto StatsHcl
 StatsIgnoredEventCausesDto StatsIgnoredEventCauses
 StatsInputDto StatsInput
+StatsMqttCommandCausesDto StatsMqttCommandCauses
 StatsMqttDto StatsMqtt
 StatsNetworkDto StatsNetwork
 StatsOperationFailureCausesDto StatsOperationFailureCauses

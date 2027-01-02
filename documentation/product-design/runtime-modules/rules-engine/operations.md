@@ -75,7 +75,7 @@ rule "имя правила" [enabled false] [cooldown 500ms] [hold_hcl false] {
 ```
 when input(dev=3, inst=0) is short_press
 when input("панель-прихожая", inst=1) is long_press_repeat
-when input(group=2, type=button) is press        # instance-group адресация
+when input(group=2, type=button) is press        # type= только с group=
 when input(adapter=1, dev=3, inst=0) is press    # явный скоуп, см. §5
 ```
 

@@ -38,6 +38,26 @@ input(group=1, dev=3) is press
     4:20: group addressing excludes dev/inst
 input(3, 0, 1) is press
     4:20: too many positional input arguments
+input(dev=3, dev=4, inst=0) is press
+    4:21: dev given twice
+input(3, 0, dev=4) is press
+    4:20: dev given twice
+input(dev=3, 4) is press
+    4:21: dev given twice
+input(dev=3, inst=0, inst=1) is press
+    4:29: inst given twice
+input(group=1, group=2) is press
+    4:23: group given twice
+input(group=1, type=button, type=light) is press
+    4:36: type given twice
+input(adapter=0, dev=3, inst=0, adapter=0) is press
+    4:40: adapter given twice
+input(dev=3, inst=0, type=button) is press
+    4:34: type=… narrows group addressing only: write input(group=G, type=T)
+input(type=button) is press
+    4:19: type=… narrows group addressing only: write input(group=G, type=T)
+input(dev=3, type=button, inst=0) becomes occupied
+    4:26: type=… narrows group addressing only: write input(group=G, type=T)
 input(dev=3, inst=0, colour=1) is press
     4:29: unknown input argument "colour"
 input(dev=64, inst=0) is press

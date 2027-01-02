@@ -40,6 +40,11 @@ pub struct StatsCrossedCommandCausesDto {
 }
 
 #[derive(Clone, Copy, Debug, Default, Serialize)]
+pub struct StatsMqttCommandCausesDto {
+    pub retained_total: u32,
+}
+
+#[derive(Clone, Copy, Debug, Default, Serialize)]
 pub struct StatsCausesDto {
     pub dali_bus_busy: StatsBusBusyCausesDto,
     pub apply_runs_aborted: StatsRunAbortCausesDto,
@@ -47,6 +52,7 @@ pub struct StatsCausesDto {
     pub health_probes: StatsProbeEndingCausesDto,
     pub projector_ignored: StatsIgnoredEventCausesDto,
     pub cluster_commands_crossed: StatsCrossedCommandCausesDto,
+    pub mqtt_commands: StatsMqttCommandCausesDto,
 }
 
 declare_widest_dtos! {
@@ -56,6 +62,7 @@ declare_widest_dtos! {
     StatsProbeEndingCausesDto { refused_total, no_verdict_total }
     StatsIgnoredEventCausesDto { nothing_to_project_total, unresolved_total }
     StatsCrossedCommandCausesDto { overtaken_total, run_again_total }
+    StatsMqttCommandCausesDto { retained_total }
     StatsCausesDto {
         dali_bus_busy = StatsBusBusyCausesDto::widest(),
         apply_runs_aborted = StatsRunAbortCausesDto::widest(),
@@ -63,6 +70,7 @@ declare_widest_dtos! {
         health_probes = StatsProbeEndingCausesDto::widest(),
         projector_ignored = StatsIgnoredEventCausesDto::widest(),
         cluster_commands_crossed = StatsCrossedCommandCausesDto::widest(),
+        mqtt_commands = StatsMqttCommandCausesDto::widest(),
     }
 }
 
