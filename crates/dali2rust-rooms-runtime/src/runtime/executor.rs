@@ -129,6 +129,13 @@ impl Executor {
         }
     }
 
+    fn the_passes_see_a_hand(&mut self, event: &RuntimeStateChangedEvent) {
+        if !event.commit_source.is_hcl() && self.passes.next_at_ms().is_some() {
+            let (touched, lamps) = (LampSet::of_adapter(event.adapter_id, event.virtual_lamps.mask()), self.lamps.room_lamps());
+            self.passes.leave_to_a_hand(&touched, |target| lamps.lit_by(target));
+        }
+    }
+
     pub(crate) fn on_state(&mut self, event: &RuntimeStateChangedEvent) {
         if event.commit_dimensions.level {
             self.the_light_moved(event);
@@ -140,6 +147,7 @@ impl Executor {
         if !ours && event.commit_dimensions.level {
             self.somebody_moved_the_lamps(event);
             self.the_masters_see_a_hand(event);
+            self.the_passes_see_a_hand(event);
             self.asked.forget(Lights::Lamps(LampSet::of_adapter(event.adapter_id, event.virtual_lamps.mask())));
         }
     }

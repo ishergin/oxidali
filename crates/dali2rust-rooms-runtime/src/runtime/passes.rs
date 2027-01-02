@@ -1,6 +1,6 @@
 use std::collections::VecDeque;
 
-use dali2rust_domain::rooms::{Brightness, Column, RoomLamp, RoomTarget, TimedCommand};
+use dali2rust_domain::rooms::{Brightness, Column, LampSet, RoomLamp, RoomTarget, TimedCommand};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Way {
@@ -82,6 +82,15 @@ impl Passes {
         self.own.retain(|pass| !pass.left.is_empty());
     }
 
+    pub(crate) fn leave_to_a_hand(&mut self, touched: &LampSet, lit_by: impl Fn(RoomTarget) -> LampSet) {
+        let left_of = |target| Some(lit_by(target)).filter(|lamps| !lamps.and(touched).is_empty()).map(|lamps| lamps.without(touched));
+        for pass in &mut self.own {
+            pass.lost_a_step |= take_out(&mut pass.left, |command| &mut command.target, left_of);
+        }
+        self.own.retain(|pass| !pass.left.is_empty());
+        take_out(&mut self.with_others, |(_, step)| &mut step.target, left_of);
+    }
+
     pub(crate) fn goes_on(&self, room: u8, walk: Walk) -> bool {
         let is_the_same = |pass: &Pass| (pass.walk.way, pass.walk.column) == (walk.way, walk.column);
         self.of(room).is_some_and(is_the_same) && !self.lost_a_step(room)
@@ -135,6 +144,22 @@ impl Passes {
         }
         self.own.retain(|pass| !pass.left.is_empty());
     }
+}
+
+fn take_out<S: Copy>(steps: &mut VecDeque<S>, target_of: impl Fn(&mut S) -> &mut RoomTarget, left_of: impl Fn(RoomTarget) -> Option<LampSet>) -> bool {
+    let mut is_touched = false;
+    for mut step in std::mem::take(steps) {
+        let Some(left) = left_of(*target_of(&mut step)) else {
+            steps.push_back(step);
+            continue;
+        };
+        is_touched = true;
+        for lamp in left.iter() {
+            *target_of(&mut step) = lamp.into();
+            steps.push_back(step);
+        }
+    }
+    is_touched
 }
 
 impl Pass {
