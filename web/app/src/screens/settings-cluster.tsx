@@ -6,9 +6,10 @@ import { type StatusRead, useClusterInfo, useClusterStatus } from '../cluster-fe
 import { Loaded } from '../components/loaded'
 import { Notice } from '../components/notice'
 import { NumberText } from '../components/number-text'
-import { Card, EditableText, FieldRow, Switch, useConfirmTap } from '../components/ui'
+import { Card, EditableText, FieldRow, useConfirmTap } from '../components/ui'
 import { choicesOf } from '../components/options'
 import { Select } from '../components/select'
+import { Switch } from '../components/switch'
 import { type SettingsDraft, useSettingsDraft, useTick } from '../hooks'
 import { errorMessage, notify } from '../toast'
 import { PORTS, typedNumber } from '../typed'
@@ -84,7 +85,7 @@ function ThisNode({
         label="Enabled"
         hint="Off by default. Talks to the other nodes over this network; only the active board of a pair transmits."
       >
-        <Switch on={s.enabled} disabled={readOnly} onToggle={() => edit({ enabled: !s.enabled })} />
+        <Switch label="Enabled" on={s.enabled} disabled={readOnly} onToggle={() => edit({ enabled: !s.enabled })} />
       </FieldRow>
       <FieldRow
         label="Cluster name"
@@ -407,7 +408,7 @@ function ShareAccept({ s, edit, readOnly }: PanelProps) {
         label="Send “all lamps” commands"
         hint="A broadcast given on this node's DALI bus is sent to every node."
       >
-        <Switch
+        <Switch label="Send “all lamps” commands"
           on={s.send_all_lamps}
           disabled={readOnly}
           onToggle={() => edit({ send_all_lamps: !s.send_all_lamps })}
@@ -417,7 +418,7 @@ function ShareAccept({ s, edit, readOnly }: PanelProps) {
         label="Accept “all lamps” commands"
         hint="A cluster-wide “all” becomes a broadcast on this node's DALI bus."
       >
-        <Switch
+        <Switch label="Accept “all lamps” commands"
           on={s.accept_all_lamps}
           disabled={readOnly}
           onToggle={() => edit({ accept_all_lamps: !s.accept_all_lamps })}
@@ -427,7 +428,7 @@ function ShareAccept({ s, edit, readOnly }: PanelProps) {
         label="Share input events"
         hint="Key presses and sensor reports of this node's input devices reach the other nodes, which list them under Control → Cluster → Inputs. This changes no light by itself."
       >
-        <Switch
+        <Switch label="Share input events"
           on={s.share_input_events}
           disabled={readOnly}
           onToggle={() => edit({ share_input_events: !s.share_input_events })}
@@ -482,7 +483,7 @@ function DaliBus({
         label="Loop protection"
         hint="Cannot be turned off while the foreign master is forwarded and the bus is shared."
       >
-        <Switch
+        <Switch label="Loop protection"
           on={s.wire_protection}
           disabled={readOnly}
           onToggle={() => edit({ wire_protection: !s.wire_protection })}

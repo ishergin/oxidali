@@ -131,12 +131,13 @@ td .vlid { font-family: var(--mono); font-size: 12px; color: var(--text-muted); 
 .chip { display: inline-flex; align-items: center; gap: 6px; padding: 2px 9px; border-radius: 999px;
   font-size: 11px; font-weight: 500; border: 1px solid transparent; white-space: nowrap; }
 .chip.bind { font-family: var(--mono); color: var(--text); background: var(--overlay); border: 1px solid var(--border-strong); }
-.switch { position: relative; display: inline-block; width: 32px; height: 18px; border-radius: 999px;
+.switch { position: relative; display: inline-block; box-sizing: content-box; width: 32px; height: 18px; padding: 0; border-radius: 999px;
   background: var(--raised); border: 1px solid var(--border-strong); vertical-align: middle; cursor: pointer; flex-shrink: 0; }
 .switch .knob { position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%;
   background: var(--text-faint); transition: left .15s; }
-.switch.on { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 50%, transparent); }
-.switch.on .knob { left: 16px; background: var(--accent-strong); }
+.switch.on { background: var(--info-soft); border-color: color-mix(in srgb, var(--info) 50%, transparent); }
+.switch.on .knob { left: 16px; background: var(--info); }
+.switch:disabled { opacity: .5; cursor: default; }
 .lampstate { display: inline-flex; align-items: center; gap: 7px; font-size: 12px; color: var(--text); white-space: nowrap; }
 .lampdot { width: 11px; height: 11px; border-radius: 50%; flex: none;
   background: var(--lamp, var(--accent));
@@ -183,7 +184,7 @@ td .vlid { font-family: var(--mono); font-size: 12px; color: var(--text-muted); 
               <td><span class="vlid">VL 00</span></td>
               <td><span class="name-edit-wrap"><input class="name-edit" value="Kitchen spot" readonly></span></td>
               <td><span class="chip bind">SA 00</span></td>
-              <td><span class="switch on"><span class="knob"></span></span></td>
+              <td><button class="switch on" role="switch" aria-checked="true"><span class="knob"></span></button></td>
               <td><span class="lampstate on"><span class="lampdot" style="--lamp:rgba(240, 180, 41, 0.81);--lamp-glow:0 0 7px rgba(240, 180, 41, 0.45)"></span><span class="lamplv">180</span></span></td>
               <td><span class="lvlcell"><input type="range" class="slider mini" min="0" max="254" value="180" style="--pct:70.87%"><span class="lvlnum">180</span></span></td>
               <td class="acts-col"><span class="acts"><button class="btn sm ghost">Rebind…</button><button class="btn sm ghost">Unbind</button><button class="btn sm ghost danger">Delete</button></span></td>
@@ -192,7 +193,7 @@ td .vlid { font-family: var(--mono); font-size: 12px; color: var(--text-muted); 
               <td><span class="vlid">VL 01</span></td>
               <td><span class="name-edit-wrap"><input class="name-edit" value="Hallway" readonly></span></td>
               <td><span class="chip bind">SA 01</span></td>
-              <td><span class="switch on"><span class="knob"></span></span></td>
+              <td><button class="switch on" role="switch" aria-checked="true"><span class="knob"></span></button></td>
               <td><span class="lampstate off"><span class="lampdot"></span><span class="lamplv">Off</span></span></td>
               <td><span class="lvlcell"><input type="range" class="slider mini" min="0" max="254" value="0" style="--pct:0%"><span class="lvlnum">0</span></span></td>
               <td class="acts-col"><span class="acts"><button class="btn sm ghost">Rebind…</button><button class="btn sm ghost">Unbind</button><button class="btn sm ghost danger">Delete</button></span></td>
@@ -201,7 +202,7 @@ td .vlid { font-family: var(--mono); font-size: 12px; color: var(--text-muted); 
               <td><span class="vlid">VL 04</span></td>
               <td><span class="name-edit-wrap"><input class="name-edit" value="Living room strip" readonly></span></td>
               <td><span class="chip bind">SA 04</span></td>
-              <td><span class="switch"><span class="knob"></span></span></td>
+              <td><button class="switch" role="switch" aria-checked="false"><span class="knob"></span></button></td>
               <td><span class="lampstate on"><span class="lampdot" style="--lamp:rgba(255, 185, 117, 0.91);--lamp-glow:0 0 7px rgba(255, 185, 117, 0.45)"></span><span class="lamplv">220</span><span class="lampcq">2900 K</span></span></td>
               <td><span class="lvlcell"><input type="range" class="slider mini" min="0" max="254" value="220" style="--pct:86.61%"><span class="lvlnum">220</span></span></td>
               <td class="acts-col"><span class="acts"><button class="btn sm ghost">Rebind…</button><button class="btn sm ghost">Unbind</button><button class="btn sm ghost danger sure">Sure?</button></span></td>

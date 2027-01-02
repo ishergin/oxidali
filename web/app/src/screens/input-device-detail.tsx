@@ -9,14 +9,13 @@ import {
   Chip,
   EditableName,
   EditableText,
-  Switch,
-  TriSwitch,
   useConfirmTap,
 } from '../components/ui'
 import { Notice } from '../components/notice'
 import { Loaded } from '../components/loaded'
 import { NumberText } from '../components/number-text'
 import { Select } from '../components/select'
+import { Switch, TriSwitch } from '../components/switch'
 import { ADAPTER, ago, daliVersion, deviceNow, hex2, pad2, registerDeviceNow } from '../format'
 import { useLastSent, useLive } from '../hooks'
 import { nav } from '../router'
@@ -292,7 +291,7 @@ function InstancePanel({
               <span class="mono faint">{hex2(inst.instance_status)}</span>
             </>
           )}
-          <TriSwitch on={instanceActive} set={setInstanceEnabled} />
+          <TriSwitch label="Instance active" on={instanceActive} set={setInstanceEnabled} />
         </Row>
         {inst.resolution !== null && !isButton && (
           <Row
@@ -661,7 +660,7 @@ function AdvancedTab({
             k="Home Assistant"
             title="Per-device opt-in. The global switch lives in Settings · Home Assistant."
           >
-            <Switch
+            <Switch label="Home Assistant"
               on={d.ha_expose}
               onToggle={() =>
                 void mutate(

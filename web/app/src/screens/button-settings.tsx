@@ -4,7 +4,8 @@ import { api } from '../api/client'
 import type { ButtonMode, ButtonRecord, ButtonSettings, InputButton, InputDeviceDetail, OperationAccepted } from '../api/types'
 import { Chips } from '../components/chips'
 import { Notice } from '../components/notice'
-import { Card, TriSwitch } from '../components/ui'
+import { TriSwitch } from '../components/switch'
+import { Card } from '../components/ui'
 import { ADAPTER, ago } from '../format'
 import { RECONCILE_MS, useLive, usePoll } from '../hooks'
 import { opCommitted, runOp } from '../toast'
@@ -83,7 +84,7 @@ function RecordRows({
         </Row>
       )}
       <Row controls k="Indicator LEDs" hint="On when the board has them.">
-        <TriSwitch
+        <TriSwitch label="Indicator LEDs"
           on={record.indicators_fitted}
           set={(indicators_fitted) => edit({ indicators_fitted })}
           disabled={disabled}

@@ -3,7 +3,8 @@ import { api } from '../api/client'
 import type { PhysicalDeviceSummary, VirtualLamp, VirtualLampPatch } from '../api/types'
 import { Loaded } from '../components/loaded'
 import { Select } from '../components/select'
-import { EditableName, LampLevel, LampState, Switch, useConfirmTap } from '../components/ui'
+import { Switch } from '../components/switch'
+import { EditableName, LampLevel, LampState, useConfirmTap } from '../components/ui'
 import { ADAPTER, pad2 } from '../format'
 import { useLive } from '../hooks'
 import { clusterStatus } from '../cluster-feed'
@@ -37,11 +38,11 @@ function ClusterCell({ node, id }: { node: number | null; id: number }) {
   )
 }
 
-function ClusterLampCell({ node, on, onToggle }: { node: number | null; on: boolean; onToggle: () => void }) {
+function ClusterLampCell({ node, name, on, onToggle }: { node: number | null; name: string; on: boolean; onToggle: () => void }) {
   if (node === null) return null
   return (
     <td>
-      <Switch on={on} onToggle={onToggle} />
+      <Switch label={`${name}, cluster lamp`} on={on} onToggle={onToggle} />
     </td>
   )
 }
@@ -163,7 +164,7 @@ function LampRow({
         )}
       </td>
       <td>
-        <Switch on={lamp.ha_entity_enabled} onToggle={() => void patchLamp('HA entity', { ha_entity_enabled: !lamp.ha_entity_enabled })} />
+        <Switch label={`VL ${pad2(id)}, Home Assistant entity`} on={lamp.ha_entity_enabled} onToggle={() => void patchLamp('HA entity', { ha_entity_enabled: !lamp.ha_entity_enabled })} />
       </td>
       <HaDeviceCell show={haDevice.show}>
         <HaDeviceChoice
@@ -172,7 +173,7 @@ function LampRow({
           onPick={(next) => void patchLamp('HA device', { ha_device: next })}
         />
       </HaDeviceCell>
-      <ClusterLampCell node={node} on={lamp.cluster_lamp === true} onToggle={() => void patchLamp('Cluster lamp', clusterLampPatch(lamp))} />
+      <ClusterLampCell node={node} name={`VL ${pad2(id)}`} on={lamp.cluster_lamp === true} onToggle={() => void patchLamp('Cluster lamp', clusterLampPatch(lamp))} />
       <td>
         <LampState state={lamp.state} />
       </td>

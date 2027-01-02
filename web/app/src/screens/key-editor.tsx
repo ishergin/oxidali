@@ -7,13 +7,14 @@ import { Chips } from '../components/chips'
 import { Clock, Num } from '../components/number-text'
 import { LevelField } from '../components/level-field'
 import { Select } from '../components/select'
+import { Switch } from '../components/switch'
 import { ADAPTER, SCENE_COUNT } from '../format'
 import type { AskToLeave } from '../route-hold'
 import { nav } from '../router'
 import { handOffRule, keyRuleSkeleton } from '../rule-handoff'
 import { errorMessage, mutateBusy, notify, opCommitted, trackOp } from '../toast'
 import { Shape } from './button-keys'
-import { ColourPick, Field, KelvinOfMirek, OnePlace, type Place, Places, ScenePick, Steps, YesNo } from './key-fields'
+import { ColourPick, Field, KelvinOfMirek, OnePlace, type Place, Places, ScenePick, Steps } from './key-fields'
 import { type Dims, dimsTheRoom, oneWayAction, oneWayOf } from './key-dims'
 import {
   type Choice,
@@ -104,7 +105,7 @@ function Repeats({ gesture, value, change }: { gesture: string; value: boolean; 
   if (gesture !== HOLD) return null
   return (
     <Field k="Repeat while held" hint="The commands go again at every repeat of the hold, until the key is let go.">
-      <YesNo label="Repeat while held" value={value} change={change} />
+      <Switch label="Repeat while held" on={value} onToggle={() => change(!value)} />
     </Field>
   )
 }
@@ -643,7 +644,7 @@ function AloneForm({ gesture, draft, row, change, lights }: AloneProps) {
   return (
     <>
       <Field k="Same as with the controller" hint={hint}>
-        <YesNo label="Same as with the controller" value={draft.same} change={(same) => change({ ...draft, same })} />
+        <Switch label="Same as with the controller" on={draft.same} onToggle={() => change({ ...draft, same: !draft.same })} />
       </Field>
       {draft.same ? (
         <div class="empty">

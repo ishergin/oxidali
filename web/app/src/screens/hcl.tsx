@@ -18,6 +18,7 @@ import { Loaded } from '../components/loaded'
 import { Clock, NumberText } from '../components/number-text'
 import type { Choice } from '../components/options'
 import { Select } from '../components/select'
+import { Switch } from '../components/switch'
 import { Card, EditableText, useConfirmTap } from '../components/ui'
 import { usePoll } from '../hooks'
 import { nav, releaseRoute } from '../router'
@@ -244,14 +245,7 @@ function ScheduleCard({
   return (
     <div class={schedule.enabled ? 'hcl-card' : 'hcl-card paused'}>
       <div class="crow">
-        <button
-          class={schedule.enabled ? 'toggle on' : 'toggle'}
-          disabled={busy}
-          aria-label={schedule.enabled ? 'Disable schedule' : 'Enable schedule'}
-          onClick={onToggle}
-        >
-          <i />
-        </button>
+        <Switch label={`Schedule ${schedule.schedule_id}`} on={schedule.enabled} disabled={busy} onToggle={onToggle} />
         <a class="sid" href={`#/hcl/${schedule.schedule_id}`}>
           {schedule.schedule_id}
         </a>

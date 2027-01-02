@@ -8,6 +8,7 @@ import type {
 import { Notice } from '../components/notice'
 import type { Choice } from '../components/options'
 import { Select } from '../components/select'
+import { SwitchLine } from '../components/switch'
 import { Badge, Chip } from '../components/ui'
 import { ADAPTER, hex2, hex4, timestamp } from '../format'
 import { errorMessage } from '../toast'
@@ -304,14 +305,7 @@ export function Console() {
                   <input class="txt code" aria-label="frame" value={frame} onInput={(e) => setFrame(e.currentTarget.value)} />
                   <div class="aid">16-bit forward frame, hex or decimal</div>
                 </div>
-                <label class="checkline">
-                  <input
-                    type="checkbox"
-                    checked={expectsBackward}
-                    onChange={(e) => setExpectsBackward(e.currentTarget.checked)}
-                  />
-                  expects_backward
-                </label>
+                <SwitchLine text="expects_backward" on={expectsBackward} onToggle={() => setExpectsBackward((on) => !on)} />
               </>
             )}
             <div class="sendrow">

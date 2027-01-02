@@ -3,7 +3,8 @@ import type { BusUnitSetter } from '../api/types'
 import { Loaded } from '../components/loaded'
 import { Notice } from '../components/notice'
 import { NumberText } from '../components/number-text'
-import { Card, FieldRow, Switch } from '../components/ui'
+import { Switch } from '../components/switch'
+import { Card, FieldRow } from '../components/ui'
 import { hex6 } from '../format'
 import { SHORT_ADDRESSES, typedOptional } from '../typed'
 import { SettingsActions, useFieldSettings } from './field-settings'
@@ -47,7 +48,7 @@ export function SettingsDali() {
           label="Restore DT8 auto activation"
           hint="When a read finds a gear's Automatic Activation bit clear, put it back before the next colour write. Without it the write is accepted and the colour never moves."
         >
-          <Switch
+          <Switch label="Restore DT8 auto activation"
             disabled={busy}
             on={s.dt8_auto_activation_repair}
             onToggle={() =>
@@ -59,7 +60,7 @@ export function SettingsDali() {
           label="Assert RGBWAF channel control"
           hint="Before a colour write on a six-channel gear, put the control byte into normalised colour control with the driven channels unlinked. Unlike the restore above this chooses a value — the standard's own power-up state has every write ignored."
         >
-          <Switch
+          <Switch label="Assert RGBWAF channel control"
             disabled={busy}
             on={s.dt8_rgbwaf_control_assert}
             onToggle={() =>
@@ -75,7 +76,7 @@ export function SettingsDali() {
           hint="103 §9.9.1 applicationActive: off = this controller puts no forward frame on the wire — the standard's standby state. Another controller's ENABLE/DISABLE pair flips it too."
         >
           <SetBy by={s.set_by.application_active} />
-          <Switch
+          <Switch label="Active"
             disabled={busy}
             on={s.application_active}
             onToggle={() => edit({ application_active: !s.application_active })}
@@ -100,7 +101,7 @@ export function SettingsDali() {
           hint="103 §9.12.2: after each boot, announce this controller with POWER NOTIFICATION. Off by default; another controller's ENABLE turns it on too."
         >
           <SetBy by={s.set_by.power_cycle_notification} />
-          <Switch
+          <Switch label="Power cycle notification"
             disabled={busy}
             on={s.power_cycle_notification}
             onToggle={() =>

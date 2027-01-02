@@ -85,12 +85,13 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 .algo { font-size: 11px; color: var(--text-faint); border: 1px solid var(--border); border-radius: 999px; padding: 1px 8px; }
 
 /* Toggle: the one control that fires a PATCH straight from the list. */
-.toggle { width: 34px; height: 19px; border-radius: 999px; background: var(--overlay);
-  border: 1px solid var(--border-strong); position: relative; cursor: pointer; flex: none; }
-.toggle i { position: absolute; top: 2px; left: 2px; width: 13px; height: 13px; border-radius: 50%;
-  background: var(--text-faint); transition: none; }
-.toggle.on { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 50%, transparent); }
-.toggle.on i { left: 17px; background: var(--accent); }
+.switch { position: relative; display: inline-block; box-sizing: content-box; width: 32px; height: 18px; padding: 0; border-radius: 999px;
+  background: var(--raised); border: 1px solid var(--border-strong); vertical-align: middle; cursor: pointer; flex-shrink: 0; }
+.switch .knob { position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%;
+  background: var(--text-faint); transition: left .15s; }
+.switch.on { background: var(--info-soft); border-color: color-mix(in srgb, var(--info) 50%, transparent); }
+.switch.on .knob { left: 16px; background: var(--info); }
+.switch:disabled { opacity: .5; cursor: default; }
 
 .days { display: flex; gap: 3px; }
 .day { font-size: 10px; width: 22px; text-align: center; padding: 2px 0; border-radius: 4px;
@@ -153,7 +154,7 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
   <div class="list">
     <div class="card">
       <div class="crow">
-        <span class="toggle on"><i></i></span>
+        <button class="switch on" role="switch" aria-checked="true"><span class="knob"></span></button>
         <span class="sid">morning</span>
         <span class="algo">interpolated</span>
         <span class="spacer"></span>
@@ -180,7 +181,7 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 
     <div class="card">
       <div class="crow">
-        <span class="toggle on"><i></i></span>
+        <button class="switch on" role="switch" aria-checked="true" aria-label="Next point"><span class="knob"></span></button>
         <span class="sid">evening</span>
         <span class="algo">stepped</span>
         <span class="spacer"></span>
@@ -217,7 +218,7 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 
     <div class="card paused">
       <div class="crow">
-        <span class="toggle"><i></i></span>
+        <button class="switch" role="switch" aria-checked="false" aria-label="Next point"><span class="knob"></span></button>
         <span class="sid">weekend-late</span>
         <span class="algo">stepped</span>
         <span class="spacer"></span>

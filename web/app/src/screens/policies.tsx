@@ -5,7 +5,8 @@ import { Loaded } from '../components/loaded'
 import { Notice } from '../components/notice'
 import { NumberText } from '../components/number-text'
 import { Select } from '../components/select'
-import { Card, FieldRow, Switch } from '../components/ui'
+import { Switch } from '../components/switch'
+import { Card, FieldRow } from '../components/ui'
 import { ADAPTER, pad2 } from '../format'
 import { usePoll, useSettingsDraft } from '../hooks'
 import { runOp } from '../toast'
@@ -155,7 +156,7 @@ export function PoliciesScreen() {
           label="Write to a device as it is discovered"
           hint="Otherwise the policy reaches a device only when you apply it below."
         >
-          <Switch
+          <Switch label="Write to a device as it is discovered"
             disabled={busy}
             on={s.apply_on_discovery}
             onToggle={() => edit({ apply_on_discovery: !s.apply_on_discovery })}

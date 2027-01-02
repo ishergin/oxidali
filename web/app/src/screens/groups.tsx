@@ -2,7 +2,8 @@ import { useState } from 'preact/hooks'
 import { api } from '../api/client'
 import type { GroupMembershipMatrix, HaDevice } from '../api/types'
 import { Loaded } from '../components/loaded'
-import { Chip, EditableName, MatrixCell, Switch } from '../components/ui'
+import { Switch } from '../components/switch'
+import { Chip, EditableName, MatrixCell } from '../components/ui'
 import { ADAPTER, GROUP_COUNT, pad2 } from '../format'
 import { statusOnly } from '../cluster-feed'
 import { useLive } from '../hooks'
@@ -94,7 +95,7 @@ function LockedPop({ g, lock, ha, onHa, device }: { g: number; lock: GroupLock; 
         </span>
         <span class="prow">
           <span class="pl">Home Assistant</span>
-          <Switch on={ha} onToggle={onHa} />
+          <Switch label="Home Assistant" on={ha} onToggle={onHa} />
         </span>
         <DeviceRow device={device} />
       </span>
@@ -194,7 +195,7 @@ function OpenHead(p: {
             />
             <span class="prow" onMouseDown={(e) => e.preventDefault()}>
               <span class="pl">Home Assistant</span>
-              <Switch on={p.ha} onToggle={p.onHa} />
+              <Switch label="Home Assistant" on={p.ha} onToggle={p.onHa} />
             </span>
             <DeviceRow device={p.device} />
           </span>

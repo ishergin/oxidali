@@ -6,6 +6,7 @@ import { Loaded } from '../components/loaded'
 import { NumberText } from '../components/number-text'
 import { RgbInputs } from '../components/rgb-inputs'
 import { Select } from '../components/select'
+import { SwitchLine } from '../components/switch'
 import { Chip, EditableName } from '../components/ui'
 import { ADAPTER, kelvinCss, LEVEL_MAX, pad2 } from '../format'
 import { useLive } from '../hooks'
@@ -150,14 +151,11 @@ export function Scenes({ sceneId }: { sceneId: number }) {
             placeholder={`— scene ${sceneId} unnamed`}
             onCommit={(v) => void saveName(v)}
           />
-          <label class="hatoggle">
-            <input
-              type="checkbox"
-              checked={scene?.ha_select_enabled !== false}
-              onChange={() => void toggleHa(scene?.ha_select_enabled === false)}
-            />
-            Home Assistant
-          </label>
+          <SwitchLine
+            text="Home Assistant"
+            on={scene?.ha_select_enabled !== false}
+            onToggle={() => void toggleHa(scene?.ha_select_enabled === false)}
+          />
           <span class="pencil">✎</span>
         </span>
         <span class="spacer" />

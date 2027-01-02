@@ -83,12 +83,13 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 .srow .lbl .d.warn { color: var(--warn); }
 .srow .ctl { flex: none; padding-top: 1px; }
 
-.toggle { display: inline-block; width: 34px; height: 19px; border-radius: 999px; background: var(--overlay);
-  border: 1px solid var(--border-strong); position: relative; cursor: pointer; flex: none; }
-.toggle i { position: absolute; top: 2px; left: 2px; width: 13px; height: 13px; border-radius: 50%;
-  background: var(--text-faint); }
-.toggle.on { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 50%, transparent); }
-.toggle.on i { left: 17px; background: var(--accent); }
+.switch { position: relative; display: inline-block; box-sizing: content-box; width: 32px; height: 18px; padding: 0; border-radius: 999px;
+  background: var(--raised); border: 1px solid var(--border-strong); vertical-align: middle; cursor: pointer; flex-shrink: 0; }
+.switch .knob { position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%;
+  background: var(--text-faint); transition: left .15s; }
+.switch.on { background: var(--info-soft); border-color: color-mix(in srgb, var(--info) 50%, transparent); }
+.switch.on .knob { left: 16px; background: var(--info); }
+.switch:disabled { opacity: .5; cursor: default; }
 
 input.num, input.txt { box-sizing: border-box; max-width: 100%; padding: 5px 8px; background: var(--raised); color: var(--text);
   border: 1px solid var(--border-strong); border-radius: var(--radius-sm); font: 12px/16px var(--mono); }
@@ -140,7 +141,7 @@ input.num.wide { width: 96px; }
           <div class="n">Enabled</div>
           <div class="d warn">Starts background DALI bus polling — increases traffic on a busy bus.</div>
         </div>
-        <div class="ctl"><span class="toggle"><i></i></span></div>
+        <div class="ctl"><button class="switch" role="switch" aria-checked="false" aria-label="Enabled"><span class="knob"></span></button></div>
       </div>
       <!-- The watches sit beside Enabled, not under Cycle: they run whether the
            poller is on or off, so the dimmed Cycle panel must not take them along. -->
@@ -149,7 +150,7 @@ input.num.wide { width: 96px; }
           <div class="n">Power-cycle watch</div>
           <div class="d">Asks the bus at least once a minute, poller on or off, whether any gear lost power; a yes reads every device's status once, so the controller forgets the levels a power cut reset.</div>
         </div>
-        <div class="ctl"><span class="toggle"><i></i></span></div>
+        <div class="ctl"><button class="switch" role="switch" aria-checked="false" aria-label="Power-cycle watch"><span class="knob"></span></button></div>
       </div>
       <!-- On from the start, unlike its neighbours: it says whether a wall button
            is there, and costs one frame a minute for each button. -->
@@ -158,7 +159,7 @@ input.num.wide { width: 96px; }
           <div class="n">DB4B button watch</div>
           <div class="d">On by default. Asks each DB4B button once a minute, poller on or off, whether it is there. While this is off only a scan notices a button that is gone, and after a restart every button reads not seen until a scan or a press.</div>
         </div>
-        <div class="ctl"><span class="toggle on"><i></i></span></div>
+        <div class="ctl"><button class="switch on" role="switch" aria-checked="true" aria-label="DB4B button watch"><span class="knob"></span></button></div>
       </div>
     </div>
   </div>
@@ -191,21 +192,21 @@ input.num.wide { width: 96px; }
           <div class="n">Enabled</div>
           <div class="d warn">Starts background DALI bus polling — increases traffic on a busy bus.</div>
         </div>
-        <div class="ctl"><span class="toggle on"><i></i></span></div>
+        <div class="ctl"><button class="switch on" role="switch" aria-checked="true" aria-label="Enabled"><span class="knob"></span></button></div>
       </div>
       <div class="srow">
         <div class="lbl">
           <div class="n">Power-cycle watch</div>
           <div class="d">Asks the bus at least once a minute, poller on or off, whether any gear lost power; a yes reads every device's status once, so the controller forgets the levels a power cut reset.</div>
         </div>
-        <div class="ctl"><span class="toggle"><i></i></span></div>
+        <div class="ctl"><button class="switch" role="switch" aria-checked="false" aria-label="Power-cycle watch"><span class="knob"></span></button></div>
       </div>
       <div class="srow">
         <div class="lbl">
           <div class="n">DB4B button watch</div>
           <div class="d">On by default. Asks each DB4B button once a minute, poller on or off, whether it is there. While this is off only a scan notices a button that is gone, and after a restart every button reads not seen until a scan or a press.</div>
         </div>
-        <div class="ctl"><span class="toggle"><i></i></span></div>
+        <div class="ctl"><button class="switch" role="switch" aria-checked="false" aria-label="DB4B button watch"><span class="knob"></span></button></div>
       </div>
     </div>
   </div>
@@ -262,28 +263,28 @@ input.num.wide { width: 96px; }
           <div class="n">Include DT8 colour</div>
           <div class="d">Adds <span style="font-family:var(--mono)">dt8_color</span> on top of the groups above, only for gear whose effective type is DT8.</div>
         </div>
-        <div class="ctl"><span class="toggle on"><i></i></span></div>
+        <div class="ctl"><button class="switch on" role="switch" aria-checked="true" aria-label="Include DT8 colour"><span class="knob"></span></button></div>
       </div>
       <div class="srow">
         <div class="lbl">
           <div class="n">Read energy banks</div>
           <div class="d">DiiA Part 252 banks 202/203/204, only for gear that declared device type 51, no faster than the gear refreshes them.</div>
         </div>
-        <div class="ctl"><span class="toggle on"><i></i></span></div>
+        <div class="ctl"><button class="switch on" role="switch" aria-checked="true" aria-label="Read energy banks"><span class="knob"></span></button></div>
       </div>
       <div class="srow">
         <div class="lbl">
           <div class="n">Read diagnostics banks</div>
           <div class="d">DiiA Part 253 banks 205/206/207, for gear that declared device type 52; spaced further apart than the energy banks.</div>
         </div>
-        <div class="ctl"><span class="toggle"><i></i></span></div>
+        <div class="ctl"><button class="switch" role="switch" aria-checked="false" aria-label="Read diagnostics banks"><span class="knob"></span></button></div>
       </div>
       <div class="srow">
         <div class="lbl">
           <div class="n">Skip unbound virtual lamps</div>
           <div class="d">Physical devices with no virtual-lamp binding are left out of the cycle entirely.</div>
         </div>
-        <div class="ctl"><span class="toggle on"><i></i></span></div>
+        <div class="ctl"><button class="switch on" role="switch" aria-checked="true" aria-label="Skip unbound virtual lamps"><span class="knob"></span></button></div>
       </div>
     </div>
   </div>

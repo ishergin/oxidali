@@ -6,7 +6,8 @@ import { useClusterStatus } from '../cluster-feed'
 import { Loaded } from '../components/loaded'
 import { NumberText } from '../components/number-text'
 import type { Choice } from '../components/options'
-import { Card, EditableText, FieldRow, Switch } from '../components/ui'
+import { Switch } from '../components/switch'
+import { Card, EditableText, FieldRow } from '../components/ui'
 import { ADAPTER, opEnd } from '../format'
 import { useSettingsDraft } from '../hooks'
 import { notify, notifyNotKnown, notifyStartFailure, trackOp } from '../toast'
@@ -62,7 +63,7 @@ function Integration({ s, data, edit, readOnly }: FormProps & { data: HomeAssist
         label="Enabled"
         hint="Off by default. Nothing is announced to Home Assistant while this is off."
       >
-        <Switch on={s.enabled} disabled={readOnly} onToggle={() => edit({ enabled: !s.enabled })} />
+        <Switch label="Enabled" on={s.enabled} disabled={readOnly} onToggle={() => edit({ enabled: !s.enabled })} />
       </FieldRow>
       <FieldRow label="Connection" hint={data.broker_url_view || 'No broker configured yet.'}>
         <span class={data.enabled ? 'chip' : 'chip off'}>
@@ -114,7 +115,7 @@ function ClusterFaceCard({ s, edit, readOnly, own }: FormProps & { own: ClusterO
   return (
     <Card title="Cluster">
       <FieldRow label="Publish the cluster’s channels and scenes" hint={<RowHint row={row} />}>
-        <Switch
+        <Switch label="Publish the cluster’s channels and scenes"
           on={s.show_cluster}
           disabled={readOnly || row.disabled}
           onToggle={() => edit({ show_cluster: !s.show_cluster })}
@@ -337,10 +338,10 @@ function Publishing({
         <Chips label="QoS" choices={QOS} on={s.publish_qos} disabled={readOnly} pick={(publish_qos) => edit({ publish_qos })} />
       </FieldRow>
       <FieldRow label="Retain state">
-        <Switch on={s.retain_state} disabled={readOnly} onToggle={() => edit({ retain_state: !s.retain_state })} />
+        <Switch label="Retain state" on={s.retain_state} disabled={readOnly} onToggle={() => edit({ retain_state: !s.retain_state })} />
       </FieldRow>
       <FieldRow label="Retain discovery">
-        <Switch
+        <Switch label="Retain discovery"
           on={s.retain_discovery}
           disabled={readOnly}
           onToggle={() => edit({ retain_discovery: !s.retain_discovery })}
@@ -350,7 +351,7 @@ function Publishing({
         label="Expose input devices"
         hint="Panels and sensors as HA entities; each device also has its own switch."
       >
-        <Switch
+        <Switch label="Expose input devices"
           on={s.expose_input_devices}
           disabled={readOnly}
           onToggle={() => edit({ expose_input_devices: !s.expose_input_devices })}

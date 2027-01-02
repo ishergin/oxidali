@@ -83,12 +83,13 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 .srow .lbl .d.warn { color: var(--warn); }
 .srow .ctl { flex: none; padding-top: 1px; }
 
-.toggle { width: 34px; height: 19px; border-radius: 999px; background: var(--overlay);
-  border: 1px solid var(--border-strong); position: relative; cursor: pointer; flex: none; }
-.toggle i { position: absolute; top: 2px; left: 2px; width: 13px; height: 13px; border-radius: 50%;
-  background: var(--text-faint); }
-.toggle.on { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 50%, transparent); }
-.toggle.on i { left: 17px; background: var(--accent); }
+.switch { position: relative; display: inline-block; box-sizing: content-box; width: 32px; height: 18px; padding: 0; border-radius: 999px;
+  background: var(--raised); border: 1px solid var(--border-strong); vertical-align: middle; cursor: pointer; flex-shrink: 0; }
+.switch .knob { position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%;
+  background: var(--text-faint); transition: left .15s; }
+.switch.on { background: var(--info-soft); border-color: color-mix(in srgb, var(--info) 50%, transparent); }
+.switch.on .knob { left: 16px; background: var(--info); }
+.switch:disabled { opacity: .5; cursor: default; }
 
 input.num, input.txt { box-sizing: border-box; max-width: 100%; padding: 5px 8px; background: var(--raised); color: var(--text);
   border: 1px solid var(--border-strong); border-radius: var(--radius-sm); font: 12px/16px var(--mono); }
@@ -150,7 +151,6 @@ input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: c
 .d a, .req a { color: var(--info); text-decoration: none; font-weight: 600; }
 .ro { opacity: .6; pointer-events: none; }
 .ro a { pointer-events: auto; }
-.toggle.dis { opacity: .4; cursor: default; }
 .note { font-size: 11.5px; color: var(--text-faint); margin: 8px 0 0; line-height: 1.5; }
 .note b { color: var(--text-muted); font-weight: 600; }
 /* HA device: a two-way choice in the info tint, the same chips as on Virtual
@@ -176,7 +176,7 @@ input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: c
           <div class="n">Enabled</div>
           <div class="d">Off by default. No entity reaches Home Assistant until a broker answers.</div>
         </div>
-        <div class="ctl"><span class="toggle"><i></i></span></div>
+        <div class="ctl"><button class="switch" role="switch" aria-checked="false" aria-label="Enabled"><span class="knob"></span></button></div>
       </div>
       <div class="srow">
         <div class="lbl"><div class="n">Connection</div></div>
@@ -193,7 +193,7 @@ input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: c
           <div class="n">Publish the cluster’s channels and scenes</div>
           <div class="d">The cluster is off on this node. Turn it on first under <a href="#">Settings › Cluster</a>.</div>
         </div>
-        <div class="ctl"><span class="toggle dis"><i></i></span></div>
+        <div class="ctl"><button class="switch" role="switch" aria-checked="false" aria-label="Publish the cluster’s channels and scenes" disabled><span class="knob"></span></button></div>
       </div>
       <div class="srow">
         <div class="lbl">
@@ -246,7 +246,7 @@ input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: c
           <div class="n">Enabled</div>
           <div class="d">Off by default. No entity reaches Home Assistant until a broker answers.</div>
         </div>
-        <div class="ctl"><span class="toggle on"><i></i></span></div>
+        <div class="ctl"><button class="switch on" role="switch" aria-checked="true" aria-label="Enabled"><span class="knob"></span></button></div>
       </div>
       <div class="srow">
         <div class="lbl">
@@ -269,7 +269,7 @@ input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: c
           <div class="n">Publish the cluster’s channels and scenes</div>
           <div class="d">The live node with the lowest number that has this on publishes them as one device named “DALI cluster” and the cluster’s name. Every node keeps publishing its own lamps, groups, scenes and inputs.</div>
         </div>
-        <div class="ctl"><span class="toggle on"><i></i></span></div>
+        <div class="ctl"><button class="switch on" role="switch" aria-checked="true" aria-label="Publish the cluster’s channels and scenes"><span class="knob"></span></button></div>
       </div>
       <div class="srow">
         <div class="lbl"><div class="n">Publisher</div></div>
@@ -340,11 +340,11 @@ input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: c
         <div class="ctl"><span class="picks" role="group" aria-label="QoS"><button class="selchip" aria-pressed="false">0</button><button class="selchip on" aria-pressed="true">1</button></span></div>
       </div>
       <div class="srow"><div class="lbl"><div class="n">Retain state</div></div>
-        <div class="ctl"><span class="toggle on"><i></i></span></div></div>
+        <div class="ctl"><button class="switch on" role="switch" aria-checked="true" aria-label="Retain state"><span class="knob"></span></button></div></div>
       <div class="srow">
         <div class="lbl"><div class="n">Retain discovery</div>
           <div class="d">Entities survive a Home Assistant restart without waiting for a republish.</div></div>
-        <div class="ctl"><span class="toggle on"><i></i></span></div></div>
+        <div class="ctl"><button class="switch on" role="switch" aria-checked="true" aria-label="Retain discovery"><span class="knob"></span></button></div></div>
       <div class="srow">
         <div class="lbl">
           <div class="n">Discovery</div>
@@ -378,7 +378,7 @@ input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: c
           <div class="n">Publish the cluster’s channels and scenes</div>
           <div class="d">The live node with the lowest number that has this on publishes them as one device named “DALI cluster” and the cluster’s name. Every node keeps publishing its own lamps, groups, scenes and inputs.</div>
         </div>
-        <div class="ctl"><span class="toggle on"><i></i></span></div>
+        <div class="ctl"><button class="switch on" role="switch" aria-checked="true" aria-label="Publish the cluster’s channels and scenes"><span class="knob"></span></button></div>
       </div>
       <div class="srow">
         <div class="lbl"><div class="n">Publisher</div><div class="d">publishing — this node publishes the cluster’s channels and scenes</div></div>
@@ -414,14 +414,14 @@ input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: c
       <h2>Integration</h2>
       <div class="body">
         <div class="srow"><div class="lbl"><div class="n">Enabled</div></div>
-          <div class="ctl"><span class="toggle on"><i></i></span></div></div>
+          <div class="ctl"><button class="switch on" role="switch" aria-checked="true" aria-label="Enabled"><span class="knob"></span></button></div></div>
       </div>
     </div>
     <div class="panel">
       <h2>Cluster</h2>
       <div class="body">
         <div class="srow"><div class="lbl"><div class="n">Publish the cluster’s channels and scenes</div><div class="d">The live node with the lowest number that has this on publishes them as one device named “DALI cluster” and the cluster’s name. Every node keeps publishing its own lamps, groups, scenes and inputs.</div></div>
-          <div class="ctl"><span class="toggle on"><i></i></span></div></div>
+          <div class="ctl"><button class="switch on" role="switch" aria-checked="true" aria-label="Publish the cluster’s channels and scenes"><span class="knob"></span></button></div></div>
         <div class="srow"><div class="lbl"><div class="n">Publisher</div></div>
           <div class="ctl"><span class="verdict">Node 0</span></div></div>
         <div class="srow"><div class="lbl"><div class="n">Device for new entities</div></div>

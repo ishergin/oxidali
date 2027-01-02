@@ -97,12 +97,13 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
   .fieldrow .fc { justify-content: flex-start; }
 }
 
-.switch { position: relative; display: inline-block; width: 32px; height: 18px; border-radius: 999px;
+.switch { position: relative; display: inline-block; box-sizing: content-box; width: 32px; height: 18px; padding: 0; border-radius: 999px;
   background: var(--raised); border: 1px solid var(--border-strong); vertical-align: middle; cursor: pointer; flex-shrink: 0; }
 .switch .knob { position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%;
   background: var(--text-faint); transition: left .15s; }
-.switch.on { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 50%, transparent); }
-.switch.on .knob { left: 16px; background: var(--accent-strong); }
+.switch.on { background: var(--info-soft); border-color: color-mix(in srgb, var(--info) 50%, transparent); }
+.switch.on .knob { left: 16px; background: var(--info); }
+.switch:disabled { opacity: .5; cursor: default; }
 
 /* Address and rotation have exactly two legal values each, so they are a
    pair of chips rather than a field: nothing else can be typed, and the
@@ -148,7 +149,7 @@ input.num.wide { width: 96px; }
         <label>Enabled</label>
         <p class="hint">On by default. Off powers the panel down and draws nothing; the controller keeps running.</p>
       </div>
-      <div class="fc"><span class="switch on" role="switch" aria-checked="true"><span class="knob"></span></span></div>
+      <div class="fc"><button class="switch on" role="switch" aria-checked="true" aria-label="Enabled"><span class="knob"></span></button></div>
     </div>
     <div class="fieldrow">
       <div class="fl">
@@ -222,7 +223,7 @@ input.num.wide { width: 96px; }
         <label>Enabled</label>
         <p class="hint">On by default. Off powers the panel down and draws nothing; the controller keeps running.</p>
       </div>
-      <div class="fc"><span class="switch on" role="switch" aria-checked="true"><span class="knob"></span></span></div>
+      <div class="fc"><button class="switch on" role="switch" aria-checked="true" aria-label="Enabled"><span class="knob"></span></button></div>
     </div>
     <div class="fieldrow">
       <div class="fl">

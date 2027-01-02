@@ -4,7 +4,8 @@ import { Chips, ChipSet } from '../components/chips'
 import { Loaded } from '../components/loaded'
 import { NumberText } from '../components/number-text'
 import type { Choice } from '../components/options'
-import { Card, FieldRow, Switch } from '../components/ui'
+import { Switch } from '../components/switch'
+import { Card, FieldRow } from '../components/ui'
 import { hex2 } from '../format'
 import { SettingsActions, useFieldSettings } from './field-settings'
 import {
@@ -86,7 +87,7 @@ export function SettingsDisplay() {
           label="Enabled"
           hint="On by default. Off powers the panel down and draws nothing; the controller keeps running."
         >
-          <Switch disabled={busy} on={s.enabled} onToggle={() => edit({ enabled: !s.enabled })} />
+          <Switch label="Enabled" disabled={busy} on={s.enabled} onToggle={() => edit({ enabled: !s.enabled })} />
         </FieldRow>
 
         <FieldRow

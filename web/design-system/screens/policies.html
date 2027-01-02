@@ -82,12 +82,13 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 .srow .lbl .d { font-size: 11.5px; color: var(--text-faint); margin-top: 2px; }
 .srow .ctl { flex: none; padding-top: 1px; }
 
-.toggle { width: 34px; height: 19px; border-radius: 999px; background: var(--overlay);
-  border: 1px solid var(--border-strong); position: relative; cursor: pointer; flex: none; }
-.toggle i { position: absolute; top: 2px; left: 2px; width: 13px; height: 13px; border-radius: 50%;
-  background: var(--text-faint); }
-.toggle.on { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 50%, transparent); }
-.toggle.on i { left: 17px; background: var(--accent); }
+.switch { position: relative; display: inline-block; box-sizing: content-box; width: 32px; height: 18px; padding: 0; border-radius: 999px;
+  background: var(--raised); border: 1px solid var(--border-strong); vertical-align: middle; cursor: pointer; flex-shrink: 0; }
+.switch .knob { position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%;
+  background: var(--text-faint); transition: left .15s; }
+.switch.on { background: var(--info-soft); border-color: color-mix(in srgb, var(--info) 50%, transparent); }
+.switch.on .knob { left: 16px; background: var(--info); }
+.switch:disabled { opacity: .5; cursor: default; }
 
 /* `unmanaged` is a placeholder and stays faint, because "this controller writes
    nothing" is the absence of a level and must not be read as one. */
@@ -174,7 +175,7 @@ input.num:disabled, input.txt:disabled { color: var(--text-faint); background: t
           <div class="n">Write to a device as it is discovered</div>
           <div class="d">Otherwise the policy reaches a device only when you apply it below.</div>
         </div>
-        <div class="ctl"><span class="toggle"><i></i></span></div>
+        <div class="ctl"><button class="switch" role="switch" aria-checked="false" aria-label="Write to a device as it is discovered"><span class="knob"></span></button></div>
       </div>
     </div>
   </div>
@@ -241,7 +242,7 @@ input.num:disabled, input.txt:disabled { color: var(--text-faint); background: t
           <div class="n">Write to a device as it is discovered</div>
           <div class="d">Otherwise the policy reaches a device only when you apply it below.</div>
         </div>
-        <div class="ctl"><span class="toggle on"><i></i></span></div>
+        <div class="ctl"><button class="switch on" role="switch" aria-checked="true" aria-label="Write to a device as it is discovered"><span class="knob"></span></button></div>
       </div>
     </div>
   </div>

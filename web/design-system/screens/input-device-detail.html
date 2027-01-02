@@ -229,24 +229,25 @@ input.num:disabled, input.txt:disabled { color: var(--text-faint); background: t
 .ptab.active { color: var(--text); background: var(--surface); border-color: var(--border); }
 .ptab .hint { font-family: var(--mono); font-size: 10px; color: var(--text-faint); font-weight: 400; }
 .ptabline { height: 1px; background: var(--border); margin-bottom: 14px; }
-.switch { width: 30px; height: 17px; border-radius: 999px; background: var(--border-strong);
-  display: inline-block; position: relative; cursor: pointer; }
-.switch.on { background: var(--accent); }
-.switch .knob { position: absolute; top: 2px; left: 2px; width: 13px; height: 13px; border-radius: 50%;
-  background: var(--surface); }
-.switch.on .knob { left: auto; right: 2px; background: var(--accent-contrast); }
+.switch { position: relative; display: inline-block; box-sizing: content-box; width: 32px; height: 18px; padding: 0; border-radius: 999px;
+  background: var(--raised); border: 1px solid var(--border-strong); vertical-align: middle; cursor: pointer; flex-shrink: 0; }
+.switch .knob { position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%;
+  background: var(--text-faint); transition: left .15s; }
+.switch.on { background: var(--info-soft); border-color: color-mix(in srgb, var(--info) 50%, transparent); }
+.switch.on .knob { left: 16px; background: var(--info); }
+.switch:disabled { opacity: .5; cursor: default; }
+.switch.unknown { background: transparent; border-style: dashed; border-color: var(--text-muted);
+  cursor: default; }
+.switch.unknown .knob { left: 9px; background: var(--text-muted); pointer-events: none; }
+.switch .half { position: absolute; top: 0; bottom: 0; width: 50%; padding: 0;
+  background: none; border: 0; border-radius: 999px; cursor: pointer; }
+.switch .half.lo { left: 0; }
+.switch .half.hi { right: 0; }
 /* The switch has a third position for a state nothing proved: an empty dashed
    track and the knob between the ends. It is never the "off" look, because off
    is a state the device told us and this is the absence of one. Its two halves
    are the two commands, so the direction is the operator's: the left half
    disables, the right half enables. */
-.switch.unknown { box-sizing: border-box; background: transparent;
-  border: 1px dashed var(--text-muted); }
-.switch.unknown .knob { left: 7px; background: var(--text-muted); }
-.switch .half { position: absolute; top: 0; bottom: 0; width: 50%; padding: 0;
-  background: none; border: 0; border-radius: 999px; cursor: pointer; }
-.switch .half.lo { left: 0; }
-.switch .half.hi { right: 0; }
 /* An empty state that names an action must carry the control for it.
    Everything 103 Table 14/15 reports is volatile and never persisted, so this
    card is blank after EVERY reboot, and the empty state that says "run a scan"
@@ -293,7 +294,7 @@ input.num:disabled, input.txt:disabled { color: var(--text-faint); background: t
       <div class="attr controls"><span class="k" title="Ours, not the device's: 48 bytes in the controller's own record, refused above that. It survives a reboot and is dropped when the device is forgotten.">Notes<span class="rowhint">48 bytes; a Cyrillic letter is two</span></span>
         <span class="v"><input class="txt notes-in" value="under the stairs, 2 gang"></span><span></span></div>
       <div class="attr"><span class="k" title="Per-device opt-in. The global switch lives in Settings · Home Assistant.">Home Assistant</span>
-        <span class="v"><span class="switch on"><span class="knob"></span></span></span><span></span></div>
+        <span class="v"><button class="switch on" role="switch" aria-checked="true"><span class="knob"></span></button></span><span></span></div>
       <!-- HA device: where Home Assistant shows this device's entities. The row
            is there while this node names a cluster device (the cluster on and
            named), and the cluster chip carries that name; a click moves the
@@ -334,7 +335,7 @@ input.num:disabled, input.txt:disabled { color: var(--text-faint); background: t
            "switched by redundancy handover" instead of the switch: the role
            handover is the only thing that may switch that controller. -->
       <div class="attr"><span class="k" title="103 §9.9.1 — this unit drives gear by itself. Switched off it sends no forward frames, still answers queries, and its instances keep sending events. Kept in the device's NVM; proved by status bit 3. While it is on it answers the redundancy probe, so a standby controller sees the bus as owned.">Application controller</span>
-        <span class="v"><span class="switch on"><span class="knob"></span></span></span><span></span></div>
+        <span class="v"><button class="switch on" role="switch" aria-checked="true"><span class="knob"></span></button></span><span></span></div>
       <!-- Shown when the device answered the Part 333 device-level query: which
            device variables are set on the device itself, one chip per variable,
            amber when held because a bus write to a held variable is discarded
@@ -404,7 +405,7 @@ input.num:disabled, input.txt:disabled { color: var(--text-faint); background: t
            status bit 1 and the byte beside it is what the device answered. A
            status the device never gave takes the third position, below. -->
       <div class="attr"><span class="k" title="103 Table 16 bit 1, written by ENABLE / DISABLE INSTANCE.">Instance active</span>
-        <span class="v"><span class="mono faint">0x02</span><span class="switch on"><span class="knob"></span></span></span><span></span></div>
+        <span class="v"><span class="mono faint">0x02</span><button class="switch on" role="switch" aria-checked="true"><span class="knob"></span></button></span><span></span></div>
       <div class="attr below"><span class="k" title="A rule bound to a disabled event can never fire.">Events sent<span class="rowhint">double_press delays every single click by 0.2–2 s</span></span>
         <span class="src readback"><span class="dot"></span>read · 4 s</span>
         <span class="v"><span class="evs">
@@ -488,7 +489,7 @@ input.num:disabled, input.txt:disabled { color: var(--text-faint); background: t
     <div class="card">
       <header><h3>Behaviour · light sensor</h3></header>
       <div class="attr"><span class="k" title="103 Table 16 bit 1, written by ENABLE / DISABLE INSTANCE.">Instance active</span>
-        <span class="v"><span class="mono faint">0x02</span><span class="switch on"><span class="knob"></span></span></span><span></span></div>
+        <span class="v"><span class="mono faint">0x02</span><button class="switch on" role="switch" aria-checked="true"><span class="knob"></span></button></span><span></span></div>
       <div class="attr"><span class="k" title="Bits of `inputValue` this instance reports (302/304). Read-only — a property of the sensor, not a setting.">Resolution</span>
         <span class="v">16<span class="unit">bit</span></span><span></span></div>
       <div class="attr"><span class="k" title="Scheme 2 is what names the source. Scheme 0 carries no identity at all. A scan never changes it: Set up events, above, gives scheme 2 to every instance.">Event scheme</span>

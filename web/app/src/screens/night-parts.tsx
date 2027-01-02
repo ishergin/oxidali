@@ -8,6 +8,7 @@ import { Clock, Num, NumberText } from '../components/number-text'
 import { Chips } from '../components/chips'
 import { type Option } from '../components/options'
 import { Select } from '../components/select'
+import { SwitchLine } from '../components/switch'
 import { usePoll } from '../hooks'
 import { errorMessage, notify } from '../toast'
 import { typedOptional } from '../typed'
@@ -184,13 +185,12 @@ export function NightSettingsCard({ night, settings, wall, locked, change }: { n
         </Setting>
         <Setting title="Does not hold up the night">
           <span>Nightlights, lamps in no room, lamps that do not answer</span>
-          <label>
-            <input type="checkbox" checked={settings.asks_lamps} onChange={(e) => change({ asks_lamps: e.currentTarget.checked })} />
-            <span>
-              Ask lamps of unknown state once, just before the night
-              <span class="rowhint">After a restart only. Without it such a lamp counts as dark.</span>
-            </span>
-          </label>
+          <SwitchLine
+            text="Ask lamps of unknown state once, just before the night"
+            on={settings.asks_lamps}
+            onToggle={() => change({ asks_lamps: !settings.asks_lamps })}
+          />
+          <span class="rowhint">After a restart only. Without it such a lamp counts as dark.</span>
         </Setting>
       </fieldset>
     </section>

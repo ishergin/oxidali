@@ -4,6 +4,7 @@ import type { ButtonStep, KeyStep, KeyTarget } from '../api/types'
 import { Num } from '../components/number-text'
 import { type Choice, optionCode, type OptionGroup } from '../components/options'
 import { Select } from '../components/select'
+import { SwitchLine } from '../components/switch'
 import { LEVEL_MAX, SCENE_COUNT } from '../format'
 import { KELVIN, MAX_PAUSE_MS, MAX_STEPS, OWN_STEP_CHOICES, STEP_CHOICES, hexOf, rgbOf, withCommand } from './key-form'
 import { changesSettings, isRaw, withFrame } from './key-frames'
@@ -22,19 +23,6 @@ export function Field({ k, hint, children }: { k: string; hint?: string; childre
       </span>
       <span class="v">{children}</span>
     </div>
-  )
-}
-
-export function YesNo({ label, value, change }: { label: string; value: boolean; change: (value: boolean) => void }) {
-  return (
-    <span class="picks" role="group" aria-label={label}>
-      <button class={`selchip${value ? ' on' : ''}`} aria-pressed={value} onClick={() => change(true)}>
-        yes
-      </button>
-      <button class={`selchip${value ? '' : ' on'}`} aria-pressed={!value} onClick={() => change(false)}>
-        no
-      </button>
-    </span>
   )
 }
 
@@ -123,12 +111,7 @@ function FrameField({ step, change }: { step: ButtonStep; change: (step: ButtonS
 }
 
 function TwiceField({ step, change }: { step: ButtonStep; change: (step: ButtonStep) => void }) {
-  return (
-    <label class="twice">
-      <input type="checkbox" checked={step.twice} disabled={changesSettings(step)} onChange={(e) => change({ ...step, twice: e.currentTarget.checked })} />
-      twice
-    </label>
-  )
+  return <SwitchLine text="twice" on={step.twice === true} disabled={changesSettings(step)} onToggle={() => change({ ...step, twice: !step.twice })} />
 }
 
 function Operand({ step, names, change }: { step: AnyStep; names: KeyNames; change: (step: Partial<AnyStep>) => void }) {

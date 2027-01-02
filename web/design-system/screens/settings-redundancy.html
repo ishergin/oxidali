@@ -82,12 +82,13 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 .srow .lbl .d { font-size: 11.5px; color: var(--text-faint); margin-top: 2px; }
 .srow .ctl { flex: none; padding-top: 1px; }
 
-.toggle { display: inline-block; width: 34px; height: 19px; border-radius: 999px; background: var(--overlay);
-  border: 1px solid var(--border-strong); position: relative; cursor: pointer; flex: none; }
-.toggle i { position: absolute; top: 2px; left: 2px; width: 13px; height: 13px; border-radius: 50%;
-  background: var(--text-faint); }
-.toggle.on { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 50%, transparent); }
-.toggle.on i { left: 17px; background: var(--accent); }
+.switch { position: relative; display: inline-block; box-sizing: content-box; width: 32px; height: 18px; padding: 0; border-radius: 999px;
+  background: var(--raised); border: 1px solid var(--border-strong); vertical-align: middle; cursor: pointer; flex-shrink: 0; }
+.switch .knob { position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%;
+  background: var(--text-faint); transition: left .15s; }
+.switch.on { background: var(--info-soft); border-color: color-mix(in srgb, var(--info) 50%, transparent); }
+.switch.on .knob { left: 16px; background: var(--info); }
+.switch:disabled { opacity: .5; cursor: default; }
 
 input.num, input.txt { box-sizing: border-box; max-width: 100%; padding: 5px 8px; background: var(--raised); color: var(--text);
   border: 1px solid var(--border-strong); border-radius: var(--radius-sm); font: 12px/16px var(--mono); }
@@ -165,7 +166,7 @@ td.mono { font-family: var(--mono); color: var(--text); }
           <div class="n">Enabled</div>
           <div class="d">Off: nothing probes, nothing takes over, and this controller behaves exactly as a single controller always has.</div>
         </div>
-        <div class="ctl"><span class="toggle on"><i></i></span></div>
+        <div class="ctl"><button class="switch on" role="switch" aria-checked="true" aria-label="Enabled"><span class="knob"></span></button></div>
       </div>
       <!-- Two values, so a switch rather than a select — but the caption has to
            carry the asymmetry, because the two roles run different algorithms
@@ -175,7 +176,7 @@ td.mono { font-family: var(--mono); color: var(--text); }
           <div class="n">This controller is a standby</div>
           <div class="d">DiiA 351 §5 gives the arbitration algorithm to type B alone. On: this unit asks. Off: it is a primary &mdash; dominant, never asks and never stands down of its own accord.</div>
         </div>
-        <div class="ctl"><span class="toggle"><i></i></span></div>
+        <div class="ctl"><button class="switch" role="switch" aria-checked="false" aria-label="This controller is a standby"><span class="knob"></span></button></div>
       </div>
     </div>
   </div>

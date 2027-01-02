@@ -1,0 +1,111 @@
+<!-- @dsCard group="Components" name="Switch" subtitle="On or off, in words or beside them" -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Switch — dali2rust</title>
+<style>
+:root {
+  /* Surfaces */
+  --bg: #0e1116;
+  --surface: #161b22;
+  --raised: #1d242e;
+  --overlay: #232c38;
+  --border: #2a3340;
+  --border-strong: #3a4656;
+
+  /* Text */
+  --text: #e7edf4;
+  --text-muted: #93a1b0;
+  --text-faint: #5c6773;
+
+  /* Lamp accent — warm amber, the "light is on" color */
+  --accent: #f0b429;
+  --accent-strong: #ffc84d;
+  --accent-soft: rgba(240, 180, 41, 0.14);
+  --accent-glow: rgba(240, 180, 41, 0.35);
+
+  /* Status */
+  --ok: #46c26a;
+  --ok-soft: rgba(70, 194, 106, 0.14);
+  --warn: #e3a008;
+  --warn-soft: rgba(227, 160, 8, 0.15);
+  --err: #f2555a;
+  --err-soft: rgba(242, 85, 90, 0.13);
+  --info: #4da3ff;
+  --info-soft: rgba(77, 163, 255, 0.13);
+  /* Desired ≠ applied ("dirty") shares the warn hue */
+  --dirty: #e3a008;
+  --dirty-soft: rgba(227, 160, 8, 0.12);
+
+  /* Derived surfaces: row hover wash, soft row separators, floating shadow,
+   * text on solid accent fills (readable on amber in both themes). */
+  --hover: rgba(35, 44, 56, 0.5);
+  --border-soft: rgba(42, 51, 64, 0.5);
+  --shadow: 0 8px 28px rgba(0, 0, 0, 0.45);
+  --accent-contrast: #14161a;
+
+  /* Shape & type */
+  --radius: 10px;
+  --radius-sm: 6px;
+  --font: "Inter", -apple-system, "Segoe UI", system-ui, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+
+  /* Spacing scale (px): 4 8 12 16 24 32 */
+}
+body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font); font-size:14px; line-height:1.45; -webkit-font-smoothing:antialiased; }
+.page { max-width: 760px; margin: 0 auto; padding: 28px 24px 48px; }
+h1 { font-size: 20px; font-weight: 650; margin: 0 0 6px; }
+.lede { font-size: 13px; color: var(--text-muted); margin: 0 0 22px; max-width: 62ch; }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px 18px; margin-bottom: 14px; }
+.card h3 { margin: 0 0 10px; font-size: 13px; font-weight: 600; color: var(--text-muted); }
+.note { font-size: 12px; color: var(--text-faint); margin: 12px 0 0; max-width: 62ch; }
+
+.fieldrow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px 18px; align-items: start; padding: 8px 0; font-size: 13px; }
+.switch { position: relative; display: inline-block; box-sizing: content-box; width: 32px; height: 18px; padding: 0; border-radius: 999px;
+  background: var(--raised); border: 1px solid var(--border-strong); vertical-align: middle; cursor: pointer; flex-shrink: 0; }
+.switch .knob { position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%;
+  background: var(--text-faint); transition: left .15s; }
+.switch.on { background: var(--info-soft); border-color: color-mix(in srgb, var(--info) 50%, transparent); }
+.switch.on .knob { left: 16px; background: var(--info); }
+.switch:disabled { opacity: .5; cursor: default; }
+.switch.unknown { background: transparent; border-style: dashed; border-color: var(--text-muted);
+  cursor: default; }
+.switch.unknown .knob { left: 9px; background: var(--text-muted); pointer-events: none; }
+.switch .half { position: absolute; top: 0; bottom: 0; width: 50%; padding: 0;
+  background: none; border: 0; border-radius: 999px; cursor: pointer; }
+.switch .half.lo { left: 0; }
+.switch .half.hi { right: 0; }
+.switchline { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text-muted); cursor: pointer; }
+</style>
+</head>
+<body>
+<div class="page">
+  <h1>Switch</h1>
+  <p class="lede">What is on or off is a switch, everywhere. On is blue: a switch says what the
+  controller does, and amber says that a lamp is lit. It is a button, so Tab reaches it, Space and
+  Enter turn it over, and a screen reader says its name and whether it is on.</p>
+
+  <div class="card">
+    <h3>In a row that names it</h3>
+    <div class="fieldrow"><span>Retain state</span><button class="switch on" role="switch" aria-checked="true" aria-label="Retain state"><span class="knob"></span></button></div>
+    <div class="fieldrow"><span>Retain discovery</span><button class="switch" role="switch" aria-checked="false" aria-label="Retain discovery"><span class="knob"></span></button></div>
+    <div class="fieldrow"><span>Expose input devices, while the settings are being saved</span><button class="switch on" role="switch" aria-checked="true" aria-label="Expose input devices" disabled><span class="knob"></span></button></div>
+  </div>
+
+  <div class="card">
+    <h3>With its own words</h3>
+    <label class="switchline"><button class="switch on" role="switch" aria-checked="true" aria-label="Verify"><span class="knob"></span></button> Verify</label>
+    <p class="note">The words are part of it: pressing them turns it over too.</p>
+  </div>
+
+  <div class="card">
+    <h3>State never read</h3>
+    <div class="fieldrow"><span>Application controller</span><span class="switch unknown" role="group" aria-label="Application controller, state never read: disable or enable" title="Nothing proved this state: the left half disables, the right half enables"><button class="half lo" aria-label="Disable Application controller"></button><button class="half hi" aria-label="Enable Application controller"></button><span class="knob"></span></span></div>
+    <p class="note">Nothing has told the controller where it stands, so it takes neither side and offers both.</p>
+  </div>
+
+  <p class="note">A checkbox is for picking rows of a list: which lamps to add, which buttons to update.</p>
+</div>
+</body>
+</html>

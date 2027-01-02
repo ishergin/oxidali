@@ -1,4 +1,4 @@
-<!-- @dsCard group="Components" name="HA toggle" subtitle="Home Assistant opt-in checkbox: info tint metadata affordance on groups, scenes and lamps" -->
+<!-- @dsCard group="Components" name="HA toggle" subtitle="Home Assistant opt-in switch on groups, scenes and lamps" -->
 <!doctype html>
 <html lang="en">
 <head>
@@ -65,43 +65,37 @@ h1 { font-size: 20px; font-weight: 650; margin: 0 0 6px; }
 .note { font-size: 12px; color: var(--text-faint); margin-top: 12px; max-width: 62ch; }
 .note code { font-family: var(--mono); font-size: 11px; color: var(--text-muted); }
 
-/* The component. One rule set, used verbatim on every surface. */
-.hatoggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  margin-left: 10px;
-  font-size: 11.5px;
-  color: var(--text-muted);
-  white-space: nowrap;
-  cursor: pointer;
-}
-.hatoggle input { accent-color: var(--info); margin: 0; }
-.hatoggle.disabled { opacity: .45; cursor: default; }
+.switch { position: relative; display: inline-block; box-sizing: content-box; width: 32px; height: 18px; padding: 0; border-radius: 999px;
+  background: var(--raised); border: 1px solid var(--border-strong); vertical-align: middle; cursor: pointer; flex-shrink: 0; }
+.switch .knob { position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%;
+  background: var(--text-faint); transition: left .15s; }
+.switch.on { background: var(--info-soft); border-color: color-mix(in srgb, var(--info) 50%, transparent); }
+.switch.on .knob { left: 16px; background: var(--info); }
+.switch:disabled { opacity: .5; cursor: default; }
+.switchline { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text-muted); cursor: pointer; }
 </style>
 </head>
 <body>
 <div class="page">
   <h1>HA toggle</h1>
   <p class="lede">Per-entity Home Assistant opt-in (<code>ha_entity_enabled</code> /
-  <code>ha_select_enabled</code>). A metadata affordance in the <b>info</b> tint —
-  it must never compete with lamp state, which is what the amber accent is
-  reserved for. Default is on; unchecking retracts the entity from the broker
-  (empty retained config), so the switch does something an operator can see.</p>
+  <code>ha_select_enabled</code>): the switch every setting uses. Default is on;
+  switching it off retracts the entity from the broker (empty retained config),
+  so it does something an operator can see.</p>
 
   <div class="card">
     <h3>States</h3>
     <div class="row">
       <span class="where">exposed (default)</span>
-      <label class="hatoggle"><input type="checkbox" checked> Home Assistant</label>
+      <label class="switchline"><button class="switch on" role="switch" aria-checked="true" aria-label="Home Assistant"><span class="knob"></span></button> Home Assistant</label>
     </div>
     <div class="row">
       <span class="where">excluded</span>
-      <label class="hatoggle"><input type="checkbox"> Home Assistant</label>
+      <label class="switchline"><button class="switch" role="switch" aria-checked="false" aria-label="Home Assistant"><span class="knob"></span></button> Home Assistant</label>
     </div>
     <div class="row">
       <span class="where">bridge disabled (settings)</span>
-      <label class="hatoggle disabled"><input type="checkbox" checked disabled> Home Assistant</label>
+      <label class="switchline"><button class="switch on" role="switch" aria-checked="true" aria-label="Home Assistant" disabled><span class="knob"></span></button> Home Assistant</label>
     </div>
   </div>
 
@@ -113,9 +107,7 @@ h1 { font-size: 20px; font-weight: 650; margin: 0 0 6px; }
   </div>
 
   <p class="note">Label is always the two words “Home Assistant” — no icon, no
-  abbreviation: the checkbox is small enough that the words are the affordance.
-  Uses <code>accent-color: var(--info)</code>; the checked state must not read
-  as “the lamp is on”.</p>
+  abbreviation: the switch is small enough that the words are the affordance.</p>
 </div>
 </body>
 </html>

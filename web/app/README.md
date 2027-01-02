@@ -70,7 +70,8 @@ plays a foreign master and a wall panel (`press`, `release`, `foreign`,
 - **No modals, no `prompt()`**: inline editors, two-step "Sure?" for destructive
   actions.
 - **Every interactive control uses a class from `app.css`** (`btn`, `sel`, `field`,
-  `act`, …); checkboxes stay native app-wide. `ADAPTER = 0`: one adapter per
+  `act`, …); a checkbox only picks rows of a
+  list, what is on or off is a `Switch`. `ADAPTER = 0`: one adapter per
   controller.
 
 ## Adding a screen

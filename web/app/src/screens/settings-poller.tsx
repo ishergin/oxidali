@@ -6,7 +6,8 @@ import { Loaded } from '../components/loaded'
 import { Notice } from '../components/notice'
 import { NumberText } from '../components/number-text'
 import type { Choice } from '../components/options'
-import { Card, FieldRow, Switch } from '../components/ui'
+import { Switch } from '../components/switch'
+import { Card, FieldRow } from '../components/ui'
 import { typedNumber } from '../typed'
 import { SettingsActions, useFieldSettings } from './field-settings'
 import { POLLER_GROUPS, POLLER_GROUP_LABEL, withGroupToggled } from './poller-groups'
@@ -61,14 +62,14 @@ export function SettingsPoller() {
           label="Enabled"
           hint="Off by default; while this is off nothing is polled but what the two watches below ask."
         >
-          <Switch disabled={busy} on={s.enabled} onToggle={() => edit({ enabled: !s.enabled })} />
+          <Switch label="Enabled" disabled={busy} on={s.enabled} onToggle={() => edit({ enabled: !s.enabled })} />
         </FieldRow>
 
         <FieldRow
           label="Power-cycle watch"
           hint="Off by default. Asks the bus at least once a minute, poller on or off, whether any gear lost power; a yes reads every device's status once, so the controller forgets the levels a power cut reset."
         >
-          <Switch
+          <Switch label="Power-cycle watch"
             disabled={busy}
             on={s.power_cycle_watch}
             onToggle={() => edit({ power_cycle_watch: !s.power_cycle_watch })}
@@ -79,7 +80,7 @@ export function SettingsPoller() {
           label="DB4B button watch"
           hint="On by default. Asks each DB4B button once a minute, poller on or off, whether it is there. While this is off only a scan notices a button that is gone, and after a restart every button reads not seen until a scan or a press."
         >
-          <Switch disabled={busy} on={s.button_watch} onToggle={() => edit({ button_watch: !s.button_watch })} />
+          <Switch label="DB4B button watch" disabled={busy} on={s.button_watch} onToggle={() => edit({ button_watch: !s.button_watch })} />
         </FieldRow>
 
         <FieldRow label="Interval" hint={`${INTERVAL_MS.min} ms … 1 h between cycles.`}>
@@ -115,7 +116,7 @@ export function SettingsPoller() {
           label="Add DT8 colour"
           hint="Adds the colour group for gear whose effective type is DT8, without asking it of anything else."
         >
-          <Switch
+          <Switch label="Add DT8 colour"
             disabled={busy}
             on={s.include_dt8_color}
             onToggle={() => edit({ include_dt8_color: !s.include_dt8_color })}
@@ -126,7 +127,7 @@ export function SettingsPoller() {
           label="Read energy banks"
           hint="DiiA Part 252 banks 202/203/204, and only for gear that declared device type 51. The gear promises one refresh per 30 s, so power is read no faster than that and the accumulating counters far more rarely."
         >
-          <Switch
+          <Switch label="Read energy banks"
             disabled={busy}
             on={s.include_energy}
             onToggle={() => edit({ include_energy: !s.include_energy })}
@@ -137,7 +138,7 @@ export function SettingsPoller() {
           label="Read diagnostics banks"
           hint="DiiA Part 253 banks 205/206/207, for gear that declared device type 52. Dearer than the energy banks — 26 and 30 locations — so it is spaced further apart."
         >
-          <Switch
+          <Switch label="Read diagnostics banks"
             disabled={busy}
             on={s.include_diagnostics}
             onToggle={() => edit({ include_diagnostics: !s.include_diagnostics })}
@@ -148,7 +149,7 @@ export function SettingsPoller() {
           label="Skip unbound devices"
           hint="A device no virtual lamp is bound to has no reader, so polling it only costs bus time."
         >
-          <Switch
+          <Switch label="Skip unbound devices"
             disabled={busy}
             on={s.skip_unbound_virtual_lamps}
             onToggle={() =>

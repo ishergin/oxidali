@@ -2,6 +2,7 @@ import { useState } from 'preact/hooks'
 
 import type { ComesOnWith, LightSource, Room, RoomRowRead } from '../api/types'
 import { Select } from '../components/select'
+import { SwitchLine } from '../components/switch'
 import { LINE_WIDTH, MOST_OTHERS, WHEN, companyText, howItsRoomLeads, ledFrom, neverComesOn, sourceKey, sourceKind, sourceName, troubleOf, whatCanLead, withLink, withTime, withoutLink } from './company-view'
 import type { Lights } from './key-names'
 import { targetName } from './key-view'
@@ -50,11 +51,10 @@ export function CompanyRow({ room, row, rooms, lights, change }: { room: Room; r
       <td colSpan={LINE_WIDTH}>
         <fieldset class="panel" aria-label={`What ${name} comes on with`}>
           <b class="wide">{name} comes on with</b>
-          <label class="lab wide">
-            <input type="checkbox" checked={own} onChange={(e) => change({ ...row.comes_on_with, own: e.currentTarget.checked })} />
-            {room.name || 'this room'}, its own room
+          <span class="wide">
+            <SwitchLine text={`${room.name || 'this room'}, its own room`} on={own} onToggle={() => change({ ...row.comes_on_with, own: !own })} />{' '}
             <span class="how">{howItsRoomLeads(row)}</span>
-          </label>
+          </span>
           {others.map((link) => {
             const source = sourceName(link.source, lights.names)
             const trouble = troubleOf(link)

@@ -74,9 +74,14 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 .name-edit::placeholder { color: var(--text-faint); font-style: italic; font-weight: 400; }
 .name-faint { color: var(--text-faint); font-style: italic; font-weight: 400; }
 /* HA opt-in: metadata, info tint — never the amber lamp accent. */
-.hatoggle { display: inline-flex; align-items: center; gap: 6px; margin-left: 10px;
-  font-size: 11.5px; color: var(--text-muted); white-space: nowrap; cursor: pointer; }
-.hatoggle input { accent-color: var(--info); margin: 0; }
+.switch { position: relative; display: inline-block; box-sizing: content-box; width: 32px; height: 18px; padding: 0; border-radius: 999px;
+  background: var(--raised); border: 1px solid var(--border-strong); vertical-align: middle; cursor: pointer; flex-shrink: 0; }
+.switch .knob { position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%;
+  background: var(--text-faint); transition: left .15s; }
+.switch.on { background: var(--info-soft); border-color: color-mix(in srgb, var(--info) 50%, transparent); }
+.switch.on .knob { left: 16px; background: var(--info); }
+.switch:disabled { opacity: .5; cursor: default; }
+.switchline { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text-muted); cursor: pointer; }
 .btn { padding: 6px 12px; border-radius: var(--radius-sm); border: 1px solid var(--border-strong);
   background: var(--raised); color: var(--text); font-size: 12px; font-weight: 500; cursor: pointer; font-family: var(--font); }
 .btn:hover { background: var(--overlay); }
@@ -250,7 +255,7 @@ input.num { width: 64px; text-align: right; }
            info tint — it must not compete with lamp state, which is what amber
            is reserved for. Checked = the scene is an option in the Home
            Assistant scene select. -->
-      <label class="hatoggle"><input type="checkbox" checked> Home Assistant</label>
+      <label class="switchline"><button class="switch on" role="switch" aria-checked="true" aria-label="Home Assistant"><span class="knob"></span></button> Home Assistant</label>
       <span class="pencil">✎</span>
     </span>
     <span class="spacer"></span>

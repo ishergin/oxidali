@@ -3,7 +3,8 @@ import type { RedundancyState as Pair } from '../api/types'
 import { Loaded } from '../components/loaded'
 import { Notice } from '../components/notice'
 import { NumberText } from '../components/number-text'
-import { Card, FieldRow, Switch, EditableText } from '../components/ui'
+import { Switch } from '../components/switch'
+import { Card, FieldRow, EditableText } from '../components/ui'
 import { uptime } from '../format'
 import { usePoll } from '../hooks'
 import { mutate } from '../toast'
@@ -45,13 +46,13 @@ export function SettingsRedundancy() {
           label="Enabled"
           hint="Off: nothing probes, nothing takes over, and this controller behaves exactly as a single controller always has."
         >
-          <Switch disabled={busy} on={s.enabled} onToggle={() => edit({ enabled: !s.enabled })} />
+          <Switch label="Enabled" disabled={busy} on={s.enabled} onToggle={() => edit({ enabled: !s.enabled })} />
         </FieldRow>
         <FieldRow
           label="This controller is a standby"
           hint="DiiA 351 §5 gives the arbitration algorithm to type B alone. On: this unit asks. Off: it is a primary — dominant, never asks and never stands down of its own accord."
         >
-          <Switch
+          <Switch label="This controller is a standby"
             disabled={busy}
             on={s.role === 'standby'}
             onToggle={() =>

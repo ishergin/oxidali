@@ -154,7 +154,14 @@ input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: c
 .flag.on { color: var(--ok); background: var(--ok-soft); }
 .flag.warn { color: var(--warn); background: var(--warn-soft); }
 
-.comm-check { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; color: var(--text-muted); }
+.switch { position: relative; display: inline-block; box-sizing: content-box; width: 32px; height: 18px; padding: 0; border-radius: 999px;
+  background: var(--raised); border: 1px solid var(--border-strong); vertical-align: middle; cursor: pointer; flex-shrink: 0; }
+.switch .knob { position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%;
+  background: var(--text-faint); transition: left .15s; }
+.switch.on { background: var(--info-soft); border-color: color-mix(in srgb, var(--info) 50%, transparent); }
+.switch.on .knob { left: 16px; background: var(--info); }
+.switch:disabled { opacity: .5; cursor: default; }
+.switchline { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text-muted); cursor: pointer; }
 .comm-hint { font-size: 11px; color: var(--text-faint); margin: 6px 14px 10px; }
 .comm-warn { font-size: 11px; color: var(--text-muted); margin: 6px 14px 10px;
   border-left: 2px solid var(--border-strong); padding-left: 6px; }
@@ -282,7 +289,7 @@ input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: c
       <div class="attr"><span class="k">Automatic activation</span><span class="v plain"><span class="flag on"><span class="dot"></span>on</span></span><span class="src readback"><span class="dot"></span>readback · 12 s</span></div>
       <div class="attr"><span class="k">Auto calibration</span><span class="v plain">supported</span><span></span></div>
       <div class="attr"><span class="k">Auto calibration recovery</span><span class="v plain">not supported</span><span></span></div>
-      <div class="attr controls"><span class="k">Restore auto activation</span><span class="v"><label class="comm-check"><input type="checkbox" checked> allowed</label></span></div>
+      <div class="attr controls"><span class="k">Restore auto activation</span><span class="v"><label class="switchline"><button class="switch on" role="switch" aria-checked="true" aria-label="allowed"><span class="knob"></span></button> allowed</label></span></div>
       <div class="comm-hint">When a read finds the bit clear, set it back before the next colour write.</div>
     </div>
 
@@ -293,8 +300,8 @@ input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: c
       <div class="attr"><span class="k">Automatic activation</span><span class="v plain"><span class="flag warn"><span class="dot"></span>off</span></span><span class="src readback"><span class="dot"></span>readback · 4 s</span></div>
       <div class="attr"><span class="k">Auto calibration</span><span class="v plain">supported</span><span></span></div>
       <div class="attr"><span class="k">Auto calibration recovery</span><span class="v plain">not supported</span><span></span></div>
-      <div class="attr controls"><span class="k">Restore auto activation</span><span class="v"><label class="comm-check"><input type="checkbox"> allowed</label></span></div>
-      <div class="comm-warn">Colour writes will not reach this gear until the bit is set. Clear this box only for a fixture that stores the byte permanently.</div>
+      <div class="attr controls"><span class="k">Restore auto activation</span><span class="v"><label class="switchline"><button class="switch" role="switch" aria-checked="false" aria-label="allowed"><span class="knob"></span></button> allowed</label></span></div>
+      <div class="comm-warn">Colour writes will not reach this gear until the bit is set. Turn this off only for a fixture that stores the byte permanently.</div>
     </div>
 
     <!-- RGBWAF channel control. The second byte that decides whether a colour
@@ -316,7 +323,7 @@ input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: c
       <div class="attr"><span class="k">Control type</span><span class="v plain"><span class="flag on"><span class="dot"></span>normalised colour control</span></span><span class="src readback"><span class="dot"></span>readback · 12 s</span></div>
       <div class="attr"><span class="k">Linked channels</span><span class="v plain">none — levels drive the colour</span><span></span></div>
       <div class="attr"><span class="k">Channels</span><span class="v plain">3 (R G B)</span><span></span></div>
-      <div class="attr controls"><span class="k">Assert on colour write</span><span class="v"><label class="comm-check"><input type="checkbox" checked> allowed</label></span></div>
+      <div class="attr controls"><span class="k">Assert on colour write</span><span class="v"><label class="switchline"><button class="switch on" role="switch" aria-checked="true" aria-label="allowed"><span class="knob"></span></button> allowed</label></span></div>
       <div class="comm-hint">Read before every colour write; written only when it differs. The gear resets it to <span class="mono">0x3F</span> on power-up.</div>
     </div>
 
@@ -325,7 +332,7 @@ input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: c
       <div class="attr"><span class="k">Control type</span><span class="v plain"><span class="flag warn"><span class="dot"></span>reserved (209:2011 channel control)</span></span><span class="src readback"><span class="dot"></span>readback · 4 s</span></div>
       <div class="attr"><span class="k">Linked channels</span><span class="v plain">R G B W A F — all six</span><span></span></div>
       <div class="attr"><span class="k">Channels</span><span class="v plain">3 (R G B)</span><span></span></div>
-      <div class="attr controls"><span class="k">Assert on colour write</span><span class="v"><label class="comm-check"><input type="checkbox" checked> allowed</label></span></div>
+      <div class="attr controls"><span class="k">Assert on colour write</span><span class="v"><label class="switchline"><button class="switch on" role="switch" aria-checked="true" aria-label="allowed"><span class="knob"></span></button> allowed</label></span></div>
       <div class="comm-warn">Linked channels ignore the colour levels: a colour write here is accepted and changes nothing. The next colour write will set normalised control.</div>
     </div>
 
@@ -334,8 +341,8 @@ input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: c
       <div class="attr"><span class="k">Control type</span><span class="v plain"><span class="flag on"><span class="dot"></span>extended colour control</span></span><span class="src readback"><span class="dot"></span>readback · 9 s</span></div>
       <div class="attr"><span class="k">Linked channels</span><span class="v plain">none — levels drive the colour</span><span></span></div>
       <div class="attr"><span class="k">Channels</span><span class="v plain">3 (R G B)</span><span></span></div>
-      <div class="attr controls"><span class="k">Assert on colour write</span><span class="v"><label class="comm-check"><input type="checkbox" checked> allowed</label></span></div>
-      <div class="comm-hint">Colour works here: the levels are unlinked. While the box is ticked, the next colour write switches the gear to normalised colour control; clear it to keep the gear's own control type.</div>
+      <div class="attr controls"><span class="k">Assert on colour write</span><span class="v"><label class="switchline"><button class="switch on" role="switch" aria-checked="true" aria-label="allowed"><span class="knob"></span></button> allowed</label></span></div>
+      <div class="comm-hint">Colour works here: the levels are unlinked. While this is on, the next colour write switches the gear to normalised colour control; turn it off to keep the gear's own control type.</div>
     </div>
   </div>
 

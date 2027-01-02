@@ -1,8 +1,9 @@
 import { useState } from 'preact/hooks'
 import type { ClusterLamp, ClusterNode, ClusterNodePart, ClusterRecord } from '../api/types'
-import { Chip, Switch } from '../components/ui'
+import { Chip } from '../components/ui'
 import { choicesOf } from '../components/options'
 import { Select } from '../components/select'
+import { Switch } from '../components/switch'
 import { type FieldErr, LANDED, type Outcome, type Verdict, type What, outcomesOf } from './cluster-apply'
 import { type Ctx, silentNode, statusNode } from './cluster-ctx'
 import {
@@ -316,10 +317,10 @@ function Flags({ ctx, shown, flip }: { ctx: Ctx; shown: PartState; flip: ((c: Pa
   return (
     <>
       <span class="flag">
-        Send <Switch on={shown.send} disabled={off} onToggle={() => flip?.({ send: !shown.send })} />
+        Send <Switch label="Send" on={shown.send} disabled={off} onToggle={() => flip?.({ send: !shown.send })} />
       </span>
       <span class="flag">
-        Accept <Switch on={shown.accept} disabled={off} onToggle={() => flip?.({ accept: !shown.accept })} />
+        Accept <Switch label="Accept" on={shown.accept} disabled={off} onToggle={() => flip?.({ accept: !shown.accept })} />
       </span>
     </>
   )

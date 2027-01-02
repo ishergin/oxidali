@@ -205,7 +205,14 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 .comm-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .comm-row + .comm-row { margin-top: 6px; }
 .comm-arrow { color: var(--text-faint); }
-.comm-check { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; color: var(--text-muted); }
+.switch { position: relative; display: inline-block; box-sizing: content-box; width: 32px; height: 18px; padding: 0; border-radius: 999px;
+  background: var(--raised); border: 1px solid var(--border-strong); vertical-align: middle; cursor: pointer; flex-shrink: 0; }
+.switch .knob { position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%;
+  background: var(--text-faint); transition: left .15s; }
+.switch.on { background: var(--info-soft); border-color: color-mix(in srgb, var(--info) 50%, transparent); }
+.switch.on .knob { left: 16px; background: var(--info); }
+.switch:disabled { opacity: .5; cursor: default; }
+.switchline { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text-muted); cursor: pointer; }
 .comm-restore { gap: 10px; }
 .comm-hint { font-size: 11px; color: var(--text-faint); margin-top: 6px; }
 /* Destructive, and NOT coloured until it is armed: a card of permanently red
@@ -390,7 +397,7 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
             <span class="mono">SA 04</span>
             <span class="comm-arrow">&rarr;</span>
             <select class="sel sm"><option>free SA&hellip;</option><option>23</option><option>24</option></select>
-            <label class="comm-check"><input type="checkbox" checked> Verify</label>
+            <label class="switchline"><button class="switch on" role="switch" aria-checked="true" aria-label="Verify"><span class="knob"></span></button> Verify</label>
             <button class="btn sm" disabled>Move</button>
           </div>
           <div class="comm-hint">Only free short addresses are offered; a taken target is refused server-side.</div>
@@ -403,7 +410,7 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
             <button class="btn sm" disabled>Hand over</button>
           </div>
           <div class="comm-row comm-restore">
-            <label class="comm-check"><input type="checkbox" checked> metadata and overrides</label>
+            <label class="switchline"><button class="switch on" role="switch" aria-checked="true" aria-label="metadata and overrides"><span class="knob"></span></button> metadata and overrides</label>
           </div>
           <div class="comm-hint">Groups and scenes are not copied: the record shows what the new gear holds, and the next group and scene apply programs any difference from the lamp&rsquo;s rows.</div>
           <div class="comm-warn">Remove or power down the old gear first &mdash; the handover refuses while it still answers.</div>

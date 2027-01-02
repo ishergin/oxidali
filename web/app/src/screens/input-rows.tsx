@@ -1,6 +1,6 @@
 import type { ReadValue } from '../api/types'
 import { api } from '../api/client'
-import { TriSwitch } from '../components/ui'
+import { TriSwitch } from '../components/switch'
 import { ADAPTER, ago } from '../format'
 import { runOp } from '../toast'
 
@@ -94,7 +94,7 @@ export function ApplicationControllerRow({
       title={APPLICATION_CONTROLLER_TITLE}
       prov={active === null ? null : undefined}
     >
-      <TriSwitch on={active} set={set} />
+      <TriSwitch label="Application controller" on={active} set={set} />
     </Row>
   )
 }

@@ -63,11 +63,13 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
   border-bottom:1px solid var(--border-soft); border-left:2px solid transparent; }
 .rrow:last-child { border-bottom:0; }
 .rrow.on { background:var(--overlay); border-left-color:var(--info); }
-.toggle { width:34px; height:19px; border-radius:999px; background:var(--overlay);
-  border:1px solid var(--border-strong); position:relative; cursor:pointer; flex:none; padding:0; }
-.toggle i { position:absolute; top:2px; left:2px; width:13px; height:13px; border-radius:50%; background:var(--text-faint); }
-.toggle.on { background:var(--accent-soft); border-color:color-mix(in srgb, var(--accent) 50%, transparent); }
-.toggle.on i { left:17px; background:var(--accent); }
+.switch { position: relative; display: inline-block; box-sizing: content-box; width: 32px; height: 18px; padding: 0; border-radius: 999px;
+  background: var(--raised); border: 1px solid var(--border-strong); vertical-align: middle; cursor: pointer; flex-shrink: 0; }
+.switch .knob { position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%;
+  background: var(--text-faint); transition: left .15s; }
+.switch.on { background: var(--info-soft); border-color: color-mix(in srgb, var(--info) 50%, transparent); }
+.switch.on .knob { left: 16px; background: var(--info); }
+.switch:disabled { opacity: .5; cursor: default; }
 .rrow .rbody { flex:1; min-width:0; display:flex; flex-direction:column; gap:1px; }
 .rrow .n { font-weight:550; flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .rrow .n.dis { color:var(--text-faint); font-weight:450; }
@@ -88,26 +90,26 @@ p.note { color:var(--text-muted); font-size:12px; max-width:64ch; }
 <div class="wrap">
   <div class="panel">
     <h2>Rules</h2>
-    <div class="rrow on"><button class="toggle on" aria-label="Disable &quot;коридор: вкл/выкл&quot;"><i></i></button>
+    <div class="rrow on"><button class="switch on" role="switch" aria-checked="true" aria-label="Rule коридор: вкл/выкл"><span class="knob"></span></button>
       <span class="rbody"><span class="n" title="Edit &quot;коридор: вкл/выкл&quot;">коридор: вкл/выкл</span><span class="t">1 trigger · 1 action</span>
         <span class="meta">128× · 42 ms · <span>12:04:31.042</span></span></span>
       <span class="out ok">ok</span></div>
-    <div class="rrow"><button class="toggle on" aria-label="Disable &quot;вечерняя сцена&quot;"><i></i></button>
+    <div class="rrow"><button class="switch on" role="switch" aria-checked="true" aria-label="Rule вечерняя сцена"><span class="knob"></span></button>
       <span class="rbody"><span class="n" title="Edit &quot;вечерняя сцена&quot;">вечерняя сцена</span><span class="t">1 trigger · 3 actions</span>
         <span class="meta">17× · 210 ms · <span>19:30:00.004</span> · <span class="why">action_failed</span></span></span>
       <span class="out partial">partial</span></div>
-    <div class="rrow"><button class="toggle on" aria-label="Disable &quot;отчёт в брокер&quot;"><i></i></button>
+    <div class="rrow"><button class="switch on" role="switch" aria-checked="true" aria-label="Rule отчёт в брокер"><span class="knob"></span></button>
       <span class="rbody"><span class="n" title="Edit &quot;отчёт в брокер&quot;">отчёт в брокер</span><span class="t">1 trigger · 1 action</span>
         <span class="meta">3× · 8 ms · <span>11:58:02.310</span> · <span class="why">action_failed</span></span></span>
       <span class="out failed">failed</span></div>
-    <div class="rrow"><button class="toggle on" aria-label="Disable &quot;ночь: вход&quot;"><i></i></button>
+    <div class="rrow"><button class="switch on" role="switch" aria-checked="true" aria-label="Rule ночь: вход"><span class="knob"></span></button>
       <span class="rbody"><span class="n" title="Edit &quot;ночь: вход&quot;">ночь: вход</span><span class="t">2 triggers · 1 condition · 1 action</span>
         <span class="meta">1× · 0 ms · <span title="time since boot: the controller had not synced its clock (SNTP) when this was recorded">+2:14:07.550</span> · <span class="why">condition_unevaluable</span></span></span>
       <span class="out refused">refused</span></div>
-    <div class="rrow"><button class="toggle on" aria-label="Disable &quot;лестница: автовыключение&quot;"><i></i></button>
+    <div class="rrow"><button class="switch on" role="switch" aria-checked="true" aria-label="Rule лестница: автовыключение"><span class="knob"></span></button>
       <span class="rbody"><span class="n" title="Edit &quot;лестница: автовыключение&quot;">лестница: автовыключение</span><span class="t">1 trigger · 1 action</span>
         <span class="meta">not fired since boot</span></span></div>
-    <div class="rrow"><button class="toggle" aria-label="Enable &quot;зимний режим&quot;"><i></i></button>
+    <div class="rrow"><button class="switch" role="switch" aria-checked="false" aria-label="Rule зимний режим"><span class="knob"></span></button>
       <span class="rbody"><span class="n dis" title="Edit &quot;зимний режим&quot;">зимний режим</span><span class="t">1 trigger · 2 actions</span>
         <span class="meta">4× · 36 ms · <span>07:00:00.012</span></span></span>
       <span class="out ok">ok</span></div>

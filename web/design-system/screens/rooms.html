@@ -172,7 +172,15 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 16p
 .nowbox b { font-size: 14px; font-weight: 600; color: var(--text); } .nowbox .btn { justify-self: start; margin-top: 7px; }
 .nset { display: grid; gap: 7px; padding: 11px 14px; border-bottom: 1px solid var(--border-soft); font-size: 13px; } .nset:last-child { border-bottom: 0; }
 .nset .ln1 { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; } .pz { display: flex; align-items: center; gap: 6px; } .nset .rowhint { font-size: 11.5px; }
-.nset label { display: flex; gap: 9px; align-items: flex-start; } .nset input[type="checkbox"] { flex: none; margin-top: 3px; accent-color: var(--info); }
+.switch { position: relative; display: inline-block; box-sizing: content-box; width: 32px; height: 18px; padding: 0; border-radius: 999px;
+  background: var(--raised); border: 1px solid var(--border-strong); vertical-align: middle; cursor: pointer; flex-shrink: 0; }
+.switch .knob { position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%;
+  background: var(--text-faint); transition: left .15s; }
+.switch.on { background: var(--info-soft); border-color: color-mix(in srgb, var(--info) 50%, transparent); }
+.switch.on .knob { left: 16px; background: var(--info); }
+.switch:disabled { opacity: .5; cursor: default; }
+.switchline { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text-muted); cursor: pointer; }
+
 .tri { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; }
 @media (max-width: 1160px) { .cols.nightly { grid-template: none / minmax(0, 1fr); } .cols.nightly > .card, .cols.nightly > .lights { grid-area: auto; } }
 @media (max-width: 640px) { .page { padding-left: 12px; padding-right: 12px; } .rt, .rt tbody { display: block; } .rt thead, .rt colgroup, .rt td:empty { display: none; }
@@ -221,7 +229,7 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 16p
 <div class="nset"><span class="rowhint">At the latest</span><span class="ln1"><input class="num time" value="01:00" aria-label="Night begins at the latest"><span class="pz">if no key was pressed for <input class="num" value="60" aria-label="Minutes without a key"> min</span></span></div>
 <div class="nset"><span class="rowhint">Until</span><span class="ln1"><input class="num time" value="07:00" aria-label="Night ends, Monday to Friday"> Mon to Fri</span><span class="ln1"><input class="num time" value="09:00" aria-label="Night ends, Saturday and Sunday"> Sat, Sun</span><span>Or at once: Key <a href="#keys" style="color:inherit">спальня, у кровати, K1, twice</a>, Home Assistant, a rule, this page</span><span class="rowhint">A room whose night begins by itself can have its own hours: Edit, «Night here».</span></div>
 <div class="nset"><span class="rowhint">At once</span><span>Key <a href="#keys" style="color:inherit">спальня, у кровати, K2, hold</a>, Home Assistant, a rule, this page</span></div>
-<div class="nset"><span class="rowhint">Does not hold up the night</span><span>Nightlights, lamps in no room, lamps that do not answer</span><label><input type="checkbox"><span>Ask lamps of unknown state once, just before the night<span class="rowhint">After a restart only. Without it such a lamp counts as dark.</span></span></label></div>
+<div class="nset"><span class="rowhint">Does not hold up the night</span><span>Nightlights, lamps in no room, lamps that do not answer</span><label class="switchline"><button class="switch" role="switch" aria-checked="false" aria-label="Ask lamps of unknown state once, just before the night"><span class="knob"></span></button> Ask lamps of unknown state once, just before the night</label><span class="rowhint">After a restart only. Without it such a lamp counts as dark.</span></div>
 </section></div>
 
   <div class="state-label"><span>What the night panel says</span><span class="ln"></span></div>

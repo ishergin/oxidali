@@ -34,6 +34,7 @@ import { LampColour } from '../components/lamp-colour'
 import { NumberText } from '../components/number-text'
 import type { Choice, Option } from '../components/options'
 import { Select } from '../components/select'
+import { SwitchLine } from '../components/switch'
 import { ensureProductsLoaded, productName } from '../products'
 import {
   ADAPTER,
@@ -376,15 +377,7 @@ function CommissioningCard({
             <span class="mono">SA {pad2(short)}</span>
             <span class="comm-arrow">→</span>
             <Select small label="New short address" value={newShort} disabled={busy} choices={[[null, 'free SA…'], ...freeShorts.map(addressChoice)]} pick={setNewShort} />
-            <label class="comm-check">
-              <input
-                type="checkbox"
-                checked={verify}
-                disabled={busy}
-                onChange={() => setVerify((v) => !v)}
-              />
-              Verify
-            </label>
+            <SwitchLine text="Verify" on={verify} disabled={busy} onToggle={() => setVerify((v) => !v)} />
             <button class="btn sm" disabled={busy || newShort == null} onClick={changeAddress}>
               Move
             </button>
@@ -408,15 +401,13 @@ function CommissioningCard({
           </div>
           <div class="comm-row comm-restore">
             {(Object.keys(restore) as (keyof typeof restore)[]).map((k) => (
-              <label class="comm-check" key={k}>
-                <input
-                  type="checkbox"
-                  checked={restore[k]}
-                  disabled={busy}
-                  onChange={() => setRestore((r) => ({ ...r, [k]: !r[k] }))}
-                />
-                {k.replace(/_/g, ' ')}
-              </label>
+              <SwitchLine
+                key={k}
+                text={k.replace(/_/g, ' ')}
+                on={restore[k]}
+                disabled={busy}
+                onToggle={() => setRestore((r) => ({ ...r, [k]: !r[k] }))}
+              />
             ))}
           </div>
           <div class="comm-hint">
@@ -1068,24 +1059,18 @@ export function DeviceDetail({ short, tab: rawTab }: { short: number; tab?: stri
               controls
               k="Restore auto activation"
               v={
-                <label class="comm-check">
-                  <input
-                    type="checkbox"
-                    checked={dev.dt8_auto_activation_repair}
-                    onChange={(e) =>
-                      void patchDevice('Restore auto activation', {
-                        dt8_auto_activation_repair: (e.currentTarget as HTMLInputElement).checked,
-                      })
-                    }
-                  />{' '}
-                  allowed
-                </label>
+                <SwitchLine
+                  text="allowed"
+                  label="Restore auto activation"
+                  on={dev.dt8_auto_activation_repair}
+                  onToggle={() => void patchDevice('Restore auto activation', { dt8_auto_activation_repair: !dev.dt8_auto_activation_repair })}
+                />
               }
             />
             {!autoActivation && (
               <div class="comm-warn">
-                Colour writes will not reach this gear until the bit is set. Clear the box
-                only for a fixture that stores the byte permanently.
+                Colour writes will not reach this gear until the bit is set. Turn this
+                off only for a fixture that stores the byte permanently.
               </div>
             )}
             <div class="comm-hint">
@@ -1118,19 +1103,12 @@ export function DeviceDetail({ short, tab: rawTab }: { short: number; tab?: stri
               controls
               k="Assert on colour write"
               v={
-                <label class="comm-check">
-                  <input
-                    type="checkbox"
-                    checked={dev.dt8_rgbwaf_control_assert}
-                    onChange={(e) =>
-                      void patchDevice('Assert RGBWAF control', {
-                        dt8_rgbwaf_control_assert: (e.currentTarget as HTMLInputElement)
-                          .checked,
-                      })
-                    }
-                  />{' '}
-                  allowed
-                </label>
+                <SwitchLine
+                  text="allowed"
+                  label="Assert on colour write"
+                  on={dev.dt8_rgbwaf_control_assert}
+                  onToggle={() => void patchDevice('Assert RGBWAF control', { dt8_rgbwaf_control_assert: !dev.dt8_rgbwaf_control_assert })}
+                />
               }
             />
             {rgbwafLinked !== 0 && (
@@ -1141,9 +1119,9 @@ export function DeviceDetail({ short, tab: rawTab }: { short: number; tab?: stri
             )}
             {rgbwafLinked === 0 && !rgbwafIsTarget(rgbwafControl) && (
               <div class="comm-hint">
-                Colour works here: the levels are unlinked. While the box is ticked, the next
-                colour write switches the gear to normalised colour control; clear it to keep
-                the gear's own control type.
+                Colour works here: the levels are unlinked. While this is on, the next
+                colour write switches the gear to normalised colour control; turn it off to
+                keep the gear's own control type.
               </div>
             )}
           </Card>

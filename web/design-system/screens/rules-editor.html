@@ -89,12 +89,13 @@
   border: 1px solid var(--border-strong); }
 .out.ok { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 45%, transparent); }
 .out.partial { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 45%, transparent); }
-.toggle { width: 34px; height: 19px; border-radius: 999px; background: var(--overlay);
-  border: 1px solid var(--border-strong); position: relative; cursor: pointer; flex: none; padding: 0; }
-.toggle i { position: absolute; top: 2px; left: 2px; width: 13px; height: 13px; border-radius: 50%;
-  background: var(--text-faint); }
-.toggle.on { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 50%, transparent); }
-.toggle.on i { left: 17px; background: var(--accent); }
+.switch { position: relative; display: inline-block; box-sizing: content-box; width: 32px; height: 18px; padding: 0; border-radius: 999px;
+  background: var(--raised); border: 1px solid var(--border-strong); vertical-align: middle; cursor: pointer; flex-shrink: 0; }
+.switch .knob { position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%;
+  background: var(--text-faint); transition: left .15s; }
+.switch.on { background: var(--info-soft); border-color: color-mix(in srgb, var(--info) 50%, transparent); }
+.switch.on .knob { left: 16px; background: var(--info); }
+.switch:disabled { opacity: .5; cursor: default; }
 .tabs { display: flex; gap: 2px; padding: 0 10px; border-bottom: 1px solid var(--border); }
 .tabs .t { padding: 7px 10px; font-size: 12px; color: var(--text-muted);
   border-bottom: 2px solid transparent; cursor: pointer; }
@@ -242,7 +243,7 @@
       <div class="panel">
         <h2>Rules</h2>
         <div class="rrow on">
-          <button class="toggle on" aria-label="Disable &quot;коридор: вкл/выкл&quot;"><i></i></button>
+          <button class="switch on" role="switch" aria-checked="true" aria-label="Rule коридор: вкл/выкл"><span class="knob"></span></button>
           <span class="rbody">
             <span class="n" title="Edit &quot;коридор: вкл/выкл&quot;">коридор: вкл/выкл</span>
             <span class="t">1 trigger · 1 action</span>
@@ -251,7 +252,7 @@
           <span class="out ok">ok</span>
         </div>
         <div class="rrow">
-          <button class="toggle on" aria-label="Disable &quot;коридор: диммирование&quot;"><i></i></button>
+          <button class="switch on" role="switch" aria-checked="true" aria-label="Rule коридор: диммирование"><span class="knob"></span></button>
           <span class="rbody">
             <span class="n" title="Edit &quot;коридор: диммирование&quot;">коридор: диммирование</span>
             <span class="t">1 trigger · 1 action</span>
@@ -260,7 +261,7 @@
           <span class="out ok">ok</span>
         </div>
         <div class="rrow">
-          <button class="toggle on" aria-label="Disable &quot;ночь: вход&quot;"><i></i></button>
+          <button class="switch on" role="switch" aria-checked="true" aria-label="Rule ночь: вход"><span class="knob"></span></button>
           <span class="rbody">
             <span class="n" title="Edit &quot;ночь: вход&quot;">ночь: вход</span>
             <span class="t">2 triggers · 1 condition · 1 action</span>
@@ -269,7 +270,7 @@
           <span class="out partial">partial</span>
         </div>
         <div class="rrow">
-          <button class="toggle on" aria-label="Disable &quot;склад: свет кластера&quot;"><i></i></button>
+          <button class="switch on" role="switch" aria-checked="true" aria-label="Rule склад: свет кластера"><span class="knob"></span></button>
           <span class="rbody">
             <span class="n" title="Edit &quot;склад: свет кластера&quot;">склад: свет кластера</span>
             <span class="t">1 trigger · 1 action</span>
@@ -278,7 +279,7 @@
           <span class="out partial">partial</span>
         </div>
         <div class="rrow">
-          <button class="toggle on" aria-label="Disable &quot;ночь: выключение&quot;"><i></i></button>
+          <button class="switch on" role="switch" aria-checked="true" aria-label="Rule ночь: выключение"><span class="knob"></span></button>
           <span class="rbody">
             <span class="n" title="Edit &quot;ночь: выключение&quot;">ночь: выключение</span>
             <span class="t">1 trigger · 2 actions</span>
@@ -286,7 +287,7 @@
           </span>
         </div>
         <div class="rrow">
-          <button class="toggle" aria-label="Enable &quot;зимний режим&quot;"><i></i></button>
+          <button class="switch" role="switch" aria-checked="false" aria-label="Rule зимний режим"><span class="knob"></span></button>
           <span class="rbody">
             <span class="n dis" title="Edit &quot;зимний режим&quot;">зимний режим</span>
             <span class="t">1 trigger · 2 actions</span>

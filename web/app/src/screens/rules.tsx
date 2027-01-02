@@ -10,6 +10,7 @@ import type {
 import { Loaded } from '../components/loaded'
 import { Notice } from '../components/notice'
 import { connection, subscribe, type WsChannel, type WsEvent } from '../api/ws'
+import { Switch } from '../components/switch'
 import { ADAPTER, deviceClock, isRuleSetConflict, timestamp, UNANCHORED_CLOCK_HINT } from '../format'
 import { freshSource, settle } from '../fresh-source'
 import { usePoll } from '../hooks'
@@ -851,14 +852,7 @@ function RulesPanel({
             key={r.name}
             onClick={() => onSelect(r.name)}
           >
-            <button
-              class={r.enabled ? 'toggle on' : 'toggle'}
-              disabled={busy}
-              aria-label={r.enabled ? `Disable "${r.name}"` : `Enable "${r.name}"`}
-              onClick={() => onToggle(r)}
-            >
-              <i />
-            </button>
+            <Switch label={`Rule ${r.name}`} on={r.enabled} disabled={busy} onToggle={() => onToggle(r)} />
             <span class="rbody">
               <span class={r.enabled ? 'n' : 'n dis'} title={`Edit "${r.name}"`}>
                 {r.name}
