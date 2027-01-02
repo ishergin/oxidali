@@ -9,6 +9,7 @@ import { Chips } from '../components/chips'
 import { type Option } from '../components/options'
 import { Select } from '../components/select'
 import { SwitchLine } from '../components/switch'
+import { Card } from '../components/ui'
 import { usePoll } from '../hooks'
 import { errorMessage, notify } from '../toast'
 import { typedOptional } from '../typed'
@@ -143,10 +144,7 @@ function Setting({ title, children }: { title: string; children: ComponentChildr
 export function NightSettingsCard({ night, settings, wall, locked, change }: { night: Night; settings: NightSettings; wall: WallKeys; locked: boolean; change: (part: Partial<NightSettings>) => void }) {
   const isLed = (verb: NightVerb) => night.keys.some((key) => key.verb === verb)
   return (
-    <section class="card">
-      <header>
-        <h3>When it is night</h3>
-      </header>
+    <Card as="section" title="When it is night">
       <fieldset disabled={locked}>
         <Setting title="By itself, when the last lamp has gone off">
           <span class="ln1">
@@ -193,7 +191,7 @@ export function NightSettingsCard({ night, settings, wall, locked, change }: { n
           <span class="rowhint">After a restart only. Without it such a lamp counts as dark.</span>
         </Setting>
       </fieldset>
-    </section>
+    </Card>
   )
 }
 
@@ -316,10 +314,7 @@ export function NightHere({
   const act: NightAct = { way: isNight ? 'end' : 'begin', label: isNight ? 'End it here' : 'Begin the night here', where: { scope: 'rooms', room_ids: [room.id] } }
   const own = room.night.begins === 'by_itself' ? room.night : null
   return (
-    <section class="card">
-      <header>
-        <h3>Night here</h3>
-      </header>
+    <Card as="section" title="Night here">
       <Field k="Now" hint="In this room only.">
         <span>{roomNow(night, room.id)}</span>
         <Turn acts={[act]} locked={locked} turned={turned} />
@@ -360,6 +355,6 @@ export function NightHere({
           <span class="lost">No light is on at night here. The key gives the usual light at night too.</span>
         </div>
       )}
-    </section>
+    </Card>
   )
 }

@@ -9,7 +9,7 @@ import { Notice } from '../components/notice'
 import type { Choice } from '../components/options'
 import { Select } from '../components/select'
 import { SwitchLine } from '../components/switch'
-import { Badge, Chip } from '../components/ui'
+import { Badge, Card, Chip } from '../components/ui'
 import { ADAPTER, hex2, hex4, timestamp } from '../format'
 import { errorMessage } from '../toast'
 import { exchangeLine, isAnswered } from './console-view'
@@ -257,10 +257,7 @@ export function Console() {
       </div>
 
       <div class="panes console">
-        <div class="card">
-          <header>
-            <h3>Send frame</h3>
-          </header>
+        <Card title="Send frame">
           <div class="tabs">
             {(['command', 'level', 'raw'] as Tab[]).map((t) => (
               <button key={t} class={`tab${tab === t ? ' active' : ''}`} onClick={() => setTab(t)}>
@@ -327,15 +324,16 @@ export function Console() {
               </button>
             ))}
           </div>
-        </div>
+        </Card>
 
-        <div class="card">
-          <header>
-            <h3>Exchange log</h3>
+        <Card
+          title="Exchange log"
+          action={
             <button class="act" onClick={() => setLog([])}>
               Clear
             </button>
-          </header>
+          }
+        >
           <div class="log">
             {log.length === 0 && <div class="empty">No frames sent yet.</div>}
             {log.map((l, i) => (
@@ -350,7 +348,7 @@ export function Console() {
               </div>
             ))}
           </div>
-        </div>
+        </Card>
       </div>
       <CommissioningStepsPanel onLog={append} />
       {busy && <Chip cls="run">sending…</Chip>}

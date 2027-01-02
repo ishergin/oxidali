@@ -113,10 +113,11 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
    leave no hole beside the short ones on the right. */
 .grid2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; }
 .grid2 > .stack { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; align-content: start; min-width: 0; }
-.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
-.card header { display: flex; align-items: center; justify-content: space-between;
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden;
+  margin-bottom: 14px; }
+.card > header { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px;
   padding: 9px 14px; background: var(--raised); border-bottom: 1px solid var(--border); }
-.card header h3 { margin: 0; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--text-muted); font-weight: 600; }
+.card > header :is(h2, h3) { margin: 0 auto 0 0; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--text-muted); font-weight: 600; }
 .act { font-size: 11px; color: var(--info); background: none; border: none; cursor: pointer; font-family: var(--font); }
 
 .attr { display: flex; justify-content: space-between; align-items: center; gap: 12px;
@@ -208,6 +209,7 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
   .main { padding: 16px 14px 60px; }
   .grid2 { grid-template-columns: 1fr; }
 }
+:is(.grid2, .stack) > .card { margin-bottom: 0; }
 </style>
 </head>
 <body>

@@ -5,6 +5,7 @@ import type { InputDeviceDetail, InputDeviceSummary, Room, RoomSensor, RoomSenso
 import { FieldError } from '../components/notice'
 import { Num, NumberText } from '../components/number-text'
 import { Select } from '../components/select'
+import { Card } from '../components/ui'
 import { ADAPTER, pad2 } from '../format'
 import { RECONCILE_MS, usePoll } from '../hooks'
 import { Field } from './key-fields'
@@ -215,15 +216,18 @@ export function SensorsCard({ room, held, heard, wall, locked, isLeft, change }:
     opener.current?.focus()
   }
   return (
-    <section class="card">
-      <header>
-        <h3>Sensors</h3>
-        <span class="spacer" />
-        {isFull && <span class="rowhint">{MOST_IN_A_ROOM} is all a room listens to</span>}
-        <button ref={opener} class="btn sm" aria-expanded={adding} disabled={locked || !hasLights || isFull} onClick={() => setAdding(!adding)}>
-          Add sensor
-        </button>
-      </header>
+    <Card
+      as="section"
+      title="Sensors"
+      action={
+        <>
+          {isFull && <span class="rowhint">{MOST_IN_A_ROOM} is all a room listens to</span>}
+          <button ref={opener} class="btn sm" aria-expanded={adding} disabled={locked || !hasLights || isFull} onClick={() => setAdding(!adding)}>
+            Add sensor
+          </button>
+        </>
+      }
+    >
       {sensors.length === 0 && !adding && (
         <div class="empty">{hasLights ? 'No sensor here. One lights the room for whoever comes in and puts it out when nobody is left.' : 'A sensor can be added once the room holds a light.'}</div>
       )}
@@ -255,7 +259,7 @@ export function SensorsCard({ room, held, heard, wall, locked, isLeft, change }:
           </span>
         </div>
       )}
-    </section>
+    </Card>
   )
 }
 

@@ -1,4 +1,5 @@
 import type { MasterSwitch, Room } from '../api/types'
+import { Card } from '../components/ui'
 import type { Lights } from './key-names'
 import { masterCalled } from './key-view'
 import { type Lane, type MasterDraft, type Run, laneSays, lastsSays, pauseSays, placeKey, placeName, runOn, runOut, spanOf, stepsOf, ticksOf } from './masters-view'
@@ -58,16 +59,15 @@ export function MasterRun({ draft, masters, rooms, lights }: { draft: MasterDraf
   const [out, on] = [runOut(steps, rooms), runOn(steps, rooms)]
   const span = spanOf([out, on])
   return (
-    <section class="card">
-      <header>
-        <h3>How it runs</h3>
-        <span class="spacer" />
-        <span class="rowhint">what is dark already, or lit already, is skipped together with its pause</span>
-      </header>
+    <Card
+      as="section"
+      title="How it runs"
+      action={<span class="rowhint">what is dark already, or lit already, is skipped together with its pause</span>}
+    >
       <div class="runs">
         <RunChart title="Switching off" run={out} span={span} lights={lights} />
         <RunChart title="Switching on" run={on} span={span} lights={lights} />
       </div>
-    </section>
+    </Card>
   )
 }

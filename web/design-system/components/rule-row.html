@@ -55,10 +55,11 @@
 }
 body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font); font-size:14px; }
 .wrap { padding:24px; max-width:760px; }
-.panel { background:var(--surface); border:1px solid var(--border); border-radius:var(--radius); }
-.panel > h2 { font-size:11px; color:var(--text-faint); text-transform:uppercase; letter-spacing:.07em;
-  font-weight:500; margin:0; padding:9px 13px; border-bottom:1px solid var(--border);
-  display:flex; justify-content:space-between; align-items:baseline; }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden;
+  margin-bottom: 14px; }
+.card > header { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px;
+  padding: 9px 14px; background: var(--raised); border-bottom: 1px solid var(--border); }
+.card > header :is(h2, h3) { margin: 0 auto 0 0; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--text-muted); font-weight: 600; }
 .rrow { display:flex; align-items:center; gap:10px; padding:8px 13px; cursor:pointer; font-size:12px;
   border-bottom:1px solid var(--border-soft); border-left:2px solid transparent; }
 .rrow:last-child { border-bottom:0; }
@@ -88,8 +89,8 @@ p.note { color:var(--text-muted); font-size:12px; max-width:64ch; }
 </head>
 <body>
 <div class="wrap">
-  <div class="panel">
-    <h2>Rules</h2>
+  <div class="card">
+    <header><h2>Rules</h2></header>
     <div class="rrow on"><button class="switch on" role="switch" aria-checked="true" aria-label="Rule коридор: вкл/выкл"><span class="knob"></span></button>
       <span class="rbody"><span class="n" title="Edit &quot;коридор: вкл/выкл&quot;">коридор: вкл/выкл</span><span class="t">1 trigger · 1 action</span>
         <span class="meta">128× · 42 ms · <span>12:04:31.042</span></span></span>

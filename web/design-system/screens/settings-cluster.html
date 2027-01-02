@@ -66,11 +66,13 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 .state-label .ln { flex: 1; height: 1px; background: var(--border); }
 .state-label span { font-size: 10.5px; color: var(--text-faint); text-transform: uppercase; letter-spacing: .08em; }
 
-.panel { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); margin-bottom: 14px; }
-.panel > h2 { font-size: 11px; color: var(--text-faint); text-transform: uppercase; letter-spacing: .07em;
-  font-weight: 500; margin: 0; padding: 10px 15px; border-bottom: 1px solid var(--border); }
-.panel .body { padding: 6px 15px; }
-.panel .body.flush { padding: 0; }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden;
+  margin-bottom: 14px; }
+.card > header { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px;
+  padding: 9px 14px; background: var(--raised); border-bottom: 1px solid var(--border); }
+.card > header :is(h2, h3) { margin: 0 auto 0 0; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--text-muted); font-weight: 600; }
+.card .body { padding: 6px 15px; }
+.card .body.flush { padding: 0; }
 
 .srow { display: flex; align-items: flex-start; gap: 14px; padding: 10px 0; }
 .srow + .srow { border-top: 1px solid var(--border-soft); }
@@ -181,8 +183,8 @@ input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: c
   <div class="head"><h1>Cluster</h1><span class="spacer"></span><button class="btn ghost" disabled>Discard</button><button class="btn primary" disabled>Save</button></div>
   <p class="sub">Up to eight controllers in one Ethernet segment act as one lighting system. Channels and scenes of the cluster live under Control; this page holds this node's own parameters.</p>
 
-  <div class="panel">
-    <h2>This node</h2>
+  <div class="card">
+    <header><h2>This node</h2></header>
     <div class="body">
       <div class="srow"><div class="lbl"><div class="n">Enabled</div><div class="d">Off by default. Talks to the other nodes over this network; only the active board of a pair transmits.</div></div><div class="ctl"><button class="switch" role="switch" aria-checked="false" aria-label="Enabled"><span class="knob"></span></button></div></div>
       <div class="srow"><div class="lbl"><div class="n">Cluster name</div><div class="d">Required to enable. Boards with another name are ignored, and listed below.</div></div><div class="ctl"><input class="txt code" value="&nbsp;"></div></div>
@@ -191,8 +193,8 @@ input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: c
       <div class="srow"><div class="lbl"><div class="n">Status</div></div><div class="ctl"><span class="verdict off">off</span></div></div>
     </div>
   </div>
-  <div class="panel">
-    <h2>Nodes heard</h2>
+  <div class="card">
+    <header><h2>Nodes heard</h2></header>
     <div class="none">Nothing is heard while the cluster is off.</div>
   </div>
 </div>
@@ -202,8 +204,8 @@ input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: c
   <div class="head"><h1>Cluster</h1><span class="spacer"></span><button class="btn ghost" disabled>Discard</button><button class="btn primary" disabled>Save</button></div>
   <p class="sub">Up to eight controllers in one Ethernet segment act as one lighting system. Channels and scenes of the cluster live under Control; this page holds this node's own parameters.</p>
 
-  <div class="panel">
-    <h2>This node</h2>
+  <div class="card">
+    <header><h2>This node</h2></header>
     <div class="body">
       <div class="srow"><div class="lbl"><div class="n">Enabled</div><div class="d">Off by default. Talks to the other nodes over this network; only the active board of a pair transmits.</div></div><div class="ctl"><button class="switch on" role="switch" aria-checked="true" aria-label="Enabled"><span class="knob"></span></button></div></div>
       <div class="srow"><div class="lbl"><div class="n">Cluster name</div><div class="d">Required to enable. Boards with another name are ignored, and listed below.</div></div><div class="ctl"><input class="txt code" value="dali-cluster"></div></div>
@@ -214,8 +216,8 @@ input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: c
     </div>
   </div>
 
-  <div class="panel">
-    <h2>Nodes heard</h2>
+  <div class="card">
+    <header><h2>Nodes heard</h2></header>
     <div class="body flush">
       <table class="mt">
         <thead><tr><th>Node</th><th>Board</th><th>Address</th><th>Heard</th><th>Settings</th><th class="acts-col"></th></tr></thead>
@@ -227,8 +229,8 @@ input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: c
     </div>
   </div>
 
-  <div class="panel">
-    <h2>Heard, but not part of this cluster</h2>
+  <div class="card">
+    <header><h2>Heard, but not part of this cluster</h2></header>
     <div class="body flush">
       <table class="mt">
         <thead><tr><th>Board</th><th>Address</th><th>Why it is ignored</th></tr></thead>
@@ -241,16 +243,16 @@ input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: c
     </div>
   </div>
 
-  <div class="panel">
-    <h2>Forward group commands given by</h2>
+  <div class="card">
+    <header><h2>Forward group commands given by</h2></header>
     <div class="body">
       <div class="picks"><button class="selchip on" aria-pressed="true">Operator</button><button class="selchip on" aria-pressed="true">Home Assistant</button><button class="selchip" aria-pressed="false">HCL</button><button class="selchip on" aria-pressed="true">Rules</button><button class="selchip" aria-pressed="false">Foreign master</button></div>
       <div class="hint">Commands to this node's own groups go to the cluster when their source is on. <b>Rules</b> forwards what this node's rules do to its own groups.</div>
     </div>
   </div>
 
-  <div class="panel">
-    <h2>Share and accept</h2>
+  <div class="card">
+    <header><h2>Share and accept</h2></header>
     <div class="body">
       <div class="srow"><div class="lbl"><div class="n">Share input events</div><div class="d">Key presses and sensor reports of this node's input devices reach the other nodes, which list them under Control → Cluster → Inputs. This changes no light by itself.</div></div><div class="ctl"><button class="switch on" role="switch" aria-checked="true" aria-label="Share input events"><span class="knob"></span></button></div></div>
       <div class="srow"><div class="lbl"><div class="n">Send “all lamps” commands</div><div class="d">A broadcast given on this node's DALI bus is sent to every node.</div></div><div class="ctl"><button class="switch" role="switch" aria-checked="false" aria-label="Send “all lamps” commands"><span class="knob"></span></button></div></div>
@@ -258,8 +260,8 @@ input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: c
     </div>
   </div>
 
-  <div class="panel">
-    <h2>DALI bus</h2>
+  <div class="card">
+    <header><h2>DALI bus</h2></header>
     <div class="body">
       <div class="srow"><div class="lbl"><div class="n">This node's DALI bus</div><div class="d">Leave it on “own bus” unless another node is wired to the same DALI bus. One node of a shared bus keeps “own bus”; the others choose that node.</div></div><div class="ctl"><select class="sel"><option>Own bus</option></select></div></div>
       <div class="srow"><div class="lbl"><div class="n">On the shared bus</div><div class="d">Only one node of a bus carries out cluster commands and forwards the foreign master.</div></div><div class="ctl"><span class="verdict ok">this node executes</span></div></div>
@@ -272,24 +274,24 @@ input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: c
 
 <div class="page">
   <div class="state-label"><span>Shared DALI bus — the foreign master's hold, an unprotected bus, an unsettled block</span><span class="ln"></span></div>
-  <div class="panel">
-    <h2>This node</h2>
+  <div class="card">
+    <header><h2>This node</h2></header>
     <div class="body">
       <div class="srow"><div class="lbl"><div class="n">Status</div></div><div class="ctl"><span class="verdict ok">running</span><div class="addr">dali-51c0aa</div></div></div>
       <div class="srow"><div class="lbl"><div class="n">Channel and scene numbers</div><div class="d">For a moment after it starts, the node listens to its neighbours and takes back any record of its block they keep a copy of. Until then channels and scenes of this node cannot be created, renamed or deleted.</div></div><div class="ctl"><span class="verdict">listening to the neighbours</span></div></div>
       <div class="srow"><div class="lbl"><div class="n">Home Assistant publisher</div><div class="d">The node that publishes the cluster’s channels and scenes. <a href="#">Settings › Home Assistant</a>.</div></div><div class="ctl"><span class="verdict">Waiting to hear the cluster</span></div></div>
     </div>
   </div>
-  <div class="panel">
-    <h2>Forward group commands given by</h2>
+  <div class="card">
+    <header><h2>Forward group commands given by</h2></header>
     <div class="body">
       <div class="picks"><button class="selchip on" aria-pressed="true">Operator</button><button class="selchip on" aria-pressed="true">Home Assistant</button><button class="selchip" aria-pressed="false">HCL</button><button class="selchip" aria-pressed="false">Rules</button><button class="selchip on" aria-pressed="true">Foreign master</button></div>
       <div class="hint">Commands to this node's own groups go to the cluster when their source is on.</div>
       <div class="hint">This node shares its DALI bus. The node that executes on it holds a foreign master's command about 70 ms, and dimming about 220 ms, before forwarding it: a neighbour's own frame for the same lamps cancels it in that time, so the light is not changed twice.</div>
     </div>
   </div>
-  <div class="panel">
-    <h2>DALI bus</h2>
+  <div class="card">
+    <header><h2>DALI bus</h2></header>
     <div class="body">
       <div class="srow"><div class="lbl"><div class="n">This node's DALI bus</div></div><div class="ctl"><select class="sel"><option>Same bus as node 1 · dali-9b07e4</option></select></div></div>
       <div class="srow"><div class="lbl"><div class="n">On the shared bus</div></div><div class="ctl"><span class="verdict">node 1 executes · dali-9b07e4</span></div></div>
@@ -302,8 +304,8 @@ input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: c
 
 <div class="page">
   <div class="state-label"><span>Split pair — the way out, on the board that moves and on the one that stays</span><span class="ln"></span></div>
-  <div class="panel">
-    <h2>This node</h2>
+  <div class="card">
+    <header><h2>This node</h2></header>
     <div class="body">
       <div class="srow"><div class="lbl"><div class="n">Node number</div><div class="d">0–7, one per installation. Both boards of a pair share it.</div></div><div class="ctl"><select class="sel"><option>0</option></select></div></div>
       <div class="srow"><div class="lbl"><div class="n">Number contested</div><div class="d">This board and dali-0a0b00 both run node 0 as one pair. Give this board another number: the pair's channels and scenes stay with dali-0a0b00. If both boards still share one DALI bus, choose “same bus as node 0” in the same change. Then give this board its own installation on Settings › Home Assistant.</div></div><div class="ctl"><span class="verdict err">take another number</span></div></div>
@@ -311,8 +313,8 @@ input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: c
       <div class="srow"><div class="lbl"><div class="n">Channel and scene numbers</div></div><div class="ctl"><span class="verdict err">another board holds this number</span></div></div>
     </div>
   </div>
-  <div class="panel">
-    <h2>This node</h2>
+  <div class="card">
+    <header><h2>This node</h2></header>
     <div class="body">
       <div class="srow"><div class="lbl"><div class="n">Node number</div><div class="d">Fixed while this node is the home of 1 channel. Both boards of a pair share it.</div></div><div class="ctl"><select class="sel" disabled><option>0</option></select></div></div>
       <div class="srow"><div class="lbl"><div class="n">Number contested</div><div class="d">This board and dali-0a0b01 both run node 0 as one pair. The board with the lower hardware address keeps the number: give dali-0a0b01 another number on its own page, and the pair's channels and scenes stay here.</div></div><div class="ctl"><span class="verdict err">the other board moves</span> <a class="btn" href="#">Open</a></div></div>
@@ -324,8 +326,8 @@ input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: c
 
 <div class="page">
   <div class="state-label"><span>Forget — the second press</span><span class="ln"></span></div>
-  <div class="panel">
-    <h2>Nodes heard</h2>
+  <div class="card">
+    <header><h2>Nodes heard</h2></header>
     <div class="body flush">
       <table class="mt">
         <thead><tr><th>Node</th><th>Board</th><th>Address</th><th>Heard</th><th>Settings</th><th class="acts-col"></th></tr></thead>
@@ -342,8 +344,8 @@ input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: c
   <div class="state-label"><span>Editing — Save refused, the cause beside its field</span><span class="ln"></span></div>
   <div class="head"><h1>Cluster</h1><span class="spacer"></span><button class="btn ghost">Discard</button><button class="btn primary" title="2 unsaved changes · Enabled, Node number">Save (2)</button></div>
   <div class="errbar">Not saved: a cluster needs a name before it can be turned on.</div>
-  <div class="panel">
-    <h2>This node</h2>
+  <div class="card">
+    <header><h2>This node</h2></header>
     <div class="body">
       <div class="srow"><div class="lbl"><div class="n">Enabled</div><div class="d">Off by default. Talks to the other nodes over this network; only the active board of a pair transmits.</div></div><div class="ctl"><button class="switch on" role="switch" aria-checked="true" aria-label="Enabled"><span class="knob"></span></button></div></div>
       <div class="srow"><div class="lbl"><div class="n">Cluster name</div><div class="d">Required to enable. Boards with another name are ignored, and listed below.</div></div><div class="ctl"><input class="txt code" value="&nbsp;" aria-invalid="true"><span class="fielderr">A cluster needs a name before it can be turned on.</span></div></div>
@@ -359,8 +361,8 @@ input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: c
   <div class="head"><h1>Cluster</h1></div>
   <div class="warnbar">This board is the standby of its pair: the settings come from the active board and are replaced every 30 s. <a href="#">Open the active board</a> to change them.</div>
   <div class="ro">
-    <div class="panel">
-      <h2>This node</h2>
+    <div class="card">
+      <header><h2>This node</h2></header>
       <div class="body">
         <div class="srow"><div class="lbl"><div class="n">Enabled</div></div><div class="ctl"><button class="switch on" role="switch" aria-checked="true" aria-label="Enabled"><span class="knob"></span></button></div></div>
         <div class="srow"><div class="lbl"><div class="n">Node number</div></div><div class="ctl"><select class="sel" disabled><option>1</option></select></div></div>

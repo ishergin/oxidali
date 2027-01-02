@@ -6,6 +6,7 @@ import type { ButtonMode, InputButton, InputDeviceDetail, KeyIndicator, KeyRow, 
 import type { WsEvent } from '../api/ws'
 import { Chips } from '../components/chips'
 import { Notice } from '../components/notice'
+import { Card } from '../components/ui'
 import { ADAPTER } from '../format'
 import { useLive } from '../hooks'
 import type { InputFeedPayload } from '../rule-feed'
@@ -468,12 +469,10 @@ function KeysWork({
   return (
     <div class="cols">
       <div>
-        <div class="card">
-          <header>
-            <h3>{own ? 'Keys' : 'Buttons'}</h3>
-            <span class="spacer" />
-            {own && !itself && <Chips label="Show" choices={VIEWS} on={alone} pick={setAlone} />}
-          </header>
+        <Card
+          title={own ? 'Keys' : 'Buttons'}
+          action={own && !itself && <Chips label="Show" choices={VIEWS} on={alone} pick={setAlone} />}
+        >
           <KeyGrid
             cells={cells}
             indicators={indicators}
@@ -486,7 +485,7 @@ function KeysWork({
             lights={lights}
             pick={(key) => leave(() => setPicked(key))}
           />
-        </div>
+        </Card>
         {itself ? (
           <ItselfHint short={short} />
         ) : (

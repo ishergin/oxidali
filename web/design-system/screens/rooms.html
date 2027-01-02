@@ -97,9 +97,11 @@ button { cursor: pointer; }
 .btn.primary { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 40%, transparent); color: var(--accent-strong); }
 .btn.ghost { background: transparent; border-color: var(--border); color: var(--text-muted); }
 .btn.sm { padding: 4px 9px; font-size: 11px; }
-.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
-.card > header { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 9px 14px; min-height: 44px; border-bottom: 1px solid var(--border); }
-.card h3 { margin: 0; font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--text-faint); }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden;
+  margin-bottom: 14px; }
+.card > header { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px;
+  padding: 9px 14px; background: var(--raised); border-bottom: 1px solid var(--border); }
+.card > header :is(h2, h3) { margin: 0 auto 0 0; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--text-muted); font-weight: 600; }
 .stack { display: grid; gap: 14px; }
 .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .lamp { display: inline-flex; align-items: center; gap: 7px; } .lamp.on::before, .lamp.off::before { content: ""; box-sizing: border-box; flex: none; width: 8px; height: 8px; border-radius: 50%; border: 1px solid var(--text-faint); }
@@ -196,6 +198,7 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 16p
 .hintbox > div:first-child, .warnbar > div:first-child, .errbar > div:first-child { flex: 1 1 240px; min-width: 0; }
 .hintbox a, .warnbar a, .errbar a, .fielderr a { color: inherit; text-decoration: underline; }
 .fielderr { display: block; order: 1; flex-basis: 100%; grid-column: 1 / -1; font-family: var(--font); font-size: 10.5px; color: var(--err); }
+.cols > .card { margin-bottom: 0; }
 </style>
 </head>
 <body>

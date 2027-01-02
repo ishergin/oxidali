@@ -68,10 +68,12 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 .state-label .ln { flex: 1; height: 1px; background: var(--border); }
 .state-label span { font-size: 10.5px; color: var(--text-faint); text-transform: uppercase; letter-spacing: .08em; }
 
-.panel { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); margin-bottom: 14px; }
-.panel > h2 { font-size: 11px; color: var(--text-faint); text-transform: uppercase; letter-spacing: .07em;
-  font-weight: 500; margin: 0; padding: 10px 15px; border-bottom: 1px solid var(--border); }
-.panel .body { padding: 14px 15px; }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden;
+  margin-bottom: 14px; }
+.card > header { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px;
+  padding: 9px 14px; background: var(--raised); border-bottom: 1px solid var(--border); }
+.card > header :is(h2, h3) { margin: 0 auto 0 0; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--text-muted); font-weight: 600; }
+.card .body { padding: 14px 15px; }
 
 /* Settings row: label + description on the left, one control on the right.
    Every field on this screen is exactly one of these or the groups grid. */
@@ -165,8 +167,8 @@ input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: c
   </div>
   <p class="sub">The controller publishes itself over MQTT and Home Assistant discovers it. Nothing is announced while this is off.</p>
 
-  <div class="panel">
-    <h2>Integration</h2>
+  <div class="card">
+    <header><h2>Integration</h2></header>
     <div class="body">
       <div class="srow">
         <div class="lbl">
@@ -182,8 +184,8 @@ input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: c
     </div>
   </div>
 
-  <div class="panel">
-    <h2>Cluster</h2>
+  <div class="card">
+    <header><h2>Cluster</h2></header>
     <div class="body">
       <div class="srow">
         <div class="lbl">
@@ -209,8 +211,8 @@ input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: c
     </div>
   </div>
 
-  <div class="panel" style="opacity:.5">
-    <h2>Broker</h2>
+  <div class="card" style="opacity:.5">
+    <header><h2>Broker</h2></header>
     <div class="body">
       <div class="srow"><div class="lbl"><div class="n">Host</div></div>
         <div class="ctl"><span class="unit">not set</span></div></div>
@@ -230,8 +232,8 @@ input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: c
   </div>
   <p class="sub">The controller publishes itself over MQTT and Home Assistant discovers it. Nothing is announced while this is off.</p>
 
-  <div class="panel">
-    <h2>Integration</h2>
+  <div class="card">
+    <header><h2>Integration</h2></header>
     <div class="body">
       <div class="srow">
         <div class="lbl">
@@ -253,8 +255,8 @@ input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: c
     </div>
   </div>
 
-  <div class="panel">
-    <h2>Cluster</h2>
+  <div class="card">
+    <header><h2>Cluster</h2></header>
     <div class="body">
       <div class="srow">
         <div class="lbl">
@@ -284,8 +286,8 @@ input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: c
     </div>
   </div>
 
-  <div class="panel">
-    <h2>Broker</h2>
+  <div class="card">
+    <header><h2>Broker</h2></header>
     <div class="body">
       <div class="srow"><div class="lbl"><div class="n">Host</div></div>
         <div class="ctl"><input class="txt code" value="mqtt.example.org"></div></div>
@@ -303,8 +305,8 @@ input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: c
     </div>
   </div>
 
-  <div class="panel">
-    <h2>Topics and identity</h2>
+  <div class="card">
+    <header><h2>Topics and identity</h2></header>
     <div class="body">
       <div class="srow"><div class="lbl"><div class="n">Discovery prefix</div></div>
         <div class="ctl"><input class="txt code" value="homeassistant"></div></div>
@@ -323,8 +325,8 @@ input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: c
     </div>
   </div>
 
-  <div class="panel">
-    <h2>Publishing</h2>
+  <div class="card">
+    <header><h2>Publishing</h2></header>
     <div class="body">
       <div class="srow">
         <div class="lbl"><div class="n">QoS</div>
@@ -356,8 +358,8 @@ input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: c
     <span class="crumb">Settings</span>
   </div>
 
-  <div class="panel">
-    <h2>Cluster</h2>
+  <div class="card">
+    <header><h2>Cluster</h2></header>
     <div class="body">
       <div class="srow">
         <div class="lbl">
@@ -396,15 +398,15 @@ input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: c
   </div>
   <div class="warnbar">This board is the standby of its pair: the Home Assistant settings come from the active board and are replaced every 30 s. <a href="#">Open the active board</a> to change them.</div>
   <div class="ro">
-    <div class="panel">
-      <h2>Integration</h2>
+    <div class="card">
+      <header><h2>Integration</h2></header>
       <div class="body">
         <div class="srow"><div class="lbl"><div class="n">Enabled</div></div>
           <div class="ctl"><button class="switch on" role="switch" aria-checked="true" aria-label="Enabled"><span class="knob"></span></button></div></div>
       </div>
     </div>
-    <div class="panel">
-      <h2>Cluster</h2>
+    <div class="card">
+      <header><h2>Cluster</h2></header>
       <div class="body">
         <div class="srow"><div class="lbl"><div class="n">Publish the cluster’s channels and scenes</div><div class="d">The live node with the lowest number that has this on publishes them as one device named “DALI cluster” and the cluster’s name. Every node keeps publishing its own lamps, groups, scenes and inputs.</div></div>
           <div class="ctl"><button class="switch on" role="switch" aria-checked="true" aria-label="Publish the cluster’s channels and scenes"><span class="knob"></span></button></div></div>

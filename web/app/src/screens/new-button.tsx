@@ -3,6 +3,7 @@ import { useState } from 'preact/hooks'
 import { api } from '../api/client'
 import type { InputDeviceSummary } from '../api/types'
 import { SaveFoot } from '../components/save-bar'
+import { Card } from '../components/ui'
 import { ADAPTER, pad2 } from '../format'
 import { useLive } from '../hooks'
 import { nav } from '../router'
@@ -82,10 +83,7 @@ export function NewButton({
     if (spot && typeof chosen === 'string') lay(chosen, spot.value)
   }
   return (
-    <aside class="card">
-      <header>
-        <h3>What is this button for</h3>
-      </header>
+    <Card as="aside" title="What is this button for">
       <fieldset disabled={busy}>
         <Field k="Room">
           <OnePlace
@@ -134,6 +132,6 @@ export function NewButton({
           </span>
         )}
       </SaveFoot>
-    </aside>
+    </Card>
   )
 }

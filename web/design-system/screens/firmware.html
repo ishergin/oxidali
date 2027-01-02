@@ -71,10 +71,12 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 .state-label .ln { flex: 1; height: 1px; background: var(--border); }
 .state-label span { font-size: 10.5px; color: var(--text-faint); text-transform: uppercase; letter-spacing: .08em; }
 
-.panel { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); margin-bottom: 14px; }
-.panel > h2 { font-size: 11px; color: var(--text-faint); text-transform: uppercase; letter-spacing: .07em;
-  font-weight: 500; margin: 0; padding: 10px 15px; border-bottom: 1px solid var(--border); }
-.panel .body { padding: 14px 15px; }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden;
+  margin-bottom: 14px; }
+.card > header { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px;
+  padding: 9px 14px; background: var(--raised); border-bottom: 1px solid var(--border); }
+.card > header :is(h2, h3) { margin: 0 auto 0 0; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--text-muted); font-weight: 600; }
+.card .body { padding: 14px 15px; }
 
 .srow { display: flex; align-items: flex-start; gap: 14px; padding: 10px 0; }
 .srow + .srow { border-top: 1px solid var(--border-soft); }
@@ -159,8 +161,8 @@ td.mono { font-family: var(--mono); font-size: 12px; }
   <div class="head"><h1>Firmware</h1><span class="crumb">System</span></div>
   <h2 class="part">Controller</h2>
 
-  <div class="panel">
-    <h2>Running image</h2>
+  <div class="card">
+    <header><h2>Running image</h2></header>
     <div class="body">
       <div class="srow">
         <div class="lbl"><div class="n">Slot</div><div class="d">The partition running the current image.</div></div>
@@ -169,8 +171,8 @@ td.mono { font-family: var(--mono); font-size: 12px; }
     </div>
   </div>
 
-  <div class="panel">
-    <h2>Update from a URL</h2>
+  <div class="card">
+    <header><h2>Update from a URL</h2></header>
     <div class="body">
       <div class="fw-urlrow">
         <input class="txt code" value="http://192.168.13.30:8099/dali2rust.bin">
@@ -181,7 +183,7 @@ td.mono { font-family: var(--mono); font-size: 12px; }
   </div>
 
   <h2 class="part">DB4B buttons</h2>
-  <div class="panel">
+  <div class="card">
     <div class="bfw-head">
       <span class="k">DB4B 1.1<span class="rowhint">56.0 KB, for board 4.1</span></span>
       <span class="v"><button class="btn ghost">Other file…</button><button class="btn primary">Update 2 buttons</button></span>
@@ -204,8 +206,8 @@ td.mono { font-family: var(--mono); font-size: 12px; }
   <div class="head"><h1>Firmware</h1><span class="crumb">System</span></div>
   <h2 class="part">Controller</h2>
 
-  <div class="panel">
-    <h2>Update in progress</h2>
+  <div class="card">
+    <header><h2>Update in progress</h2></header>
     <div class="body">
       <div class="fw-progline">
         <span class="st">Downloading</span>
@@ -218,8 +220,8 @@ td.mono { font-family: var(--mono); font-size: 12px; }
     </div>
   </div>
 
-  <div class="panel">
-    <h2>Update from a URL</h2>
+  <div class="card">
+    <header><h2>Update from a URL</h2></header>
     <div class="body">
       <div class="fw-urlrow">
         <input class="txt code" value="http://192.168.13.30:8099/dali2rust.bin" disabled>
@@ -234,8 +236,8 @@ td.mono { font-family: var(--mono); font-size: 12px; }
   <div class="head"><h1>Firmware</h1><span class="crumb">System</span></div>
   <h2 class="part">Controller</h2>
 
-  <div class="panel">
-    <h2>Update in progress</h2>
+  <div class="card">
+    <header><h2>Update in progress</h2></header>
     <div class="body">
       <div class="fw-progline">
         <span class="st">Written — rebooting</span>
@@ -256,8 +258,8 @@ td.mono { font-family: var(--mono); font-size: 12px; }
 
   <div class="warnbar"><b>Verifying the new image.</b> A reset before verification finishes will restore the previous image.</div>
 
-  <div class="panel">
-    <h2>Running image</h2>
+  <div class="card">
+    <header><h2>Running image</h2></header>
     <div class="body">
       <div class="srow">
         <div class="lbl"><div class="n">Slot</div><div class="d">Booted from the image written a moment ago.</div></div>
@@ -272,13 +274,13 @@ td.mono { font-family: var(--mono); font-size: 12px; }
   <div class="head"><h1>Firmware</h1><span class="crumb">System</span></div>
   <h2 class="part">Controller</h2>
 
-  <div class="panel">
-    <h2>Last update</h2>
+  <div class="card">
+    <header><h2>Last update</h2></header>
     <div class="errbar"><b>fetch_failed</b> The image could not be downloaded — the server refused, went away, or sent fewer bytes than it announced. Nothing was selected for boot; the controller is still running this image.</div>
   </div>
 
-  <div class="panel">
-    <h2>Update from a URL</h2>
+  <div class="card">
+    <header><h2>Update from a URL</h2></header>
     <div class="body">
       <div class="fw-urlrow">
         <input class="txt code" value="http://192.168.13.30:8099/dali2rust.bin">
@@ -293,8 +295,8 @@ td.mono { font-family: var(--mono); font-size: 12px; }
   <div class="head"><h1>Firmware</h1><span class="crumb">System</span></div>
   <h2 class="part">Controller</h2>
 
-  <div class="panel">
-    <h2>Running image</h2>
+  <div class="card">
+    <header><h2>Running image</h2></header>
     <div class="body">
       <div class="srow">
         <div class="lbl"><div class="n">Slot</div></div>
@@ -314,15 +316,15 @@ td.mono { font-family: var(--mono); font-size: 12px; }
 <div class="page firmware">
   <div class="state-label"><span>Offline — keep the last reading visible and block another update</span><span class="ln"></span></div>
   <div class="warnbar"><div><b>Could not refresh firmware status.</b> Showing the last known state. Retrying automatically.</div><button class="btn sm">Retry now</button></div>
-  <div class="panel">
-    <h2>Update in progress</h2>
+  <div class="card">
+    <header><h2>Update in progress</h2></header>
     <div class="body">
       <div class="fw-progline"><span class="st">Downloading</span><span class="spacer"></span><span class="bytes">512 KiB</span></div>
       <div class="fw-hint">The server did not report the image size. Progress is shown in bytes.</div>
     </div>
   </div>
-  <div class="panel">
-    <h2>Update from a URL</h2>
+  <div class="card">
+    <header><h2>Update from a URL</h2></header>
     <div class="body">
       <div class="fw-urlrow">
         <input class="txt code" aria-label="Firmware image URL" value="http://host/fw.bin" disabled>

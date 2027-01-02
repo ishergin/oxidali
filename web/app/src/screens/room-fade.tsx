@@ -4,6 +4,7 @@ import { api, awaitOperation } from '../api/client'
 import type { LampFade, Operation, Room } from '../api/types'
 import type { Choice } from '../components/options'
 import { Select } from '../components/select'
+import { Card } from '../components/ui'
 import { ADAPTER } from '../format'
 import { RECONCILE_MS, useLive, usePoll } from '../hooks'
 import { failureOf } from '../toast'
@@ -123,12 +124,7 @@ export function FadeCard({ room, lights, locked, unsaved }: { room: Room; lights
   const done = writing?.kind === 'done' && writing.lamps === lampsKey(fade) ? writing.op : null
   const notes = done ? writtenNotes(done, fade) : fade.lamps.length > 0 ? fadeNotes(fade, chosen) : []
   return (
-    <section class="card">
-      <header>
-        <h3>Fade</h3>
-        <span class="spacer" />
-        <span class="rowhint">kept in the lamps</span>
-      </header>
+    <Card as="section" title="Fade" action={<span class="rowhint">kept in the lamps</span>}>
       <fieldset disabled={locked || isBusy || fade.lamps.length === 0}>
         <Fields chosen={chosen} pick={pick} />
       </fieldset>
@@ -147,7 +143,7 @@ export function FadeCard({ room, lights, locked, unsaved }: { room: Room; lights
         </button>
       </div>
       {leaveBar}
-    </section>
+    </Card>
   )
 }
 

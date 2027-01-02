@@ -3,7 +3,7 @@ import { useEffect, useState } from 'preact/hooks'
 import { api } from '../api/client'
 import type { Night, Room, RoomList, RoomRow, RoomRowRead, RoomTarget } from '../api/types'
 import { FieldError, Notice } from '../components/notice'
-import { useConfirmTap } from '../components/ui'
+import { Card, useConfirmTap } from '../components/ui'
 import { Num } from '../components/number-text'
 import type { Option } from '../components/options'
 import { SaveActions } from '../components/save-bar'
@@ -186,11 +186,11 @@ function LightsCard({ room, held, list, night, lights, locked, change }: { room:
   const empty = room.rows.length === 0
   const inForce = night && columnOf(night, room.id)
   return (
-    <section class="card">
-      <header>
-        <h3>Lights</h3>
-        <span class="spacer" />
-        {!empty && (
+    <Card
+      as="section"
+      title="Lights"
+      action={
+        !empty && (
           <>
             <label class="lab">
               Pause between lights
@@ -204,8 +204,9 @@ function LightsCard({ room, held, list, night, lights, locked, change }: { room:
               Add light
             </button>
           </>
-        )}
-      </header>
+        )
+      }
+    >
       {empty && !adding && (
         <div class="empty">
           <b>No lights yet</b>
@@ -254,7 +255,7 @@ function LightsCard({ room, held, list, night, lights, locked, change }: { room:
       )}
       <AlsoWithThisRoom room={room.id} rooms={rooms} lights={lights} />
       {adding && <AddLight room={room} rooms={rooms} lights={lights} locked={locked} add={(row) => change(withRow(room, row))} close={() => setAdding(false)} />}
-    </section>
+    </Card>
   )
 }
 

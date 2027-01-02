@@ -1,3 +1,4 @@
+import { Card } from '../components/ui'
 import { useLights } from './key-names'
 import { hasWork } from './key-view'
 import { setOnKeys, unreadText } from './set-on-keys'
@@ -9,8 +10,7 @@ export function SetOnKeys() {
   const keys = data && setOnKeys(data.devices, lights.names)
   const unread = data && unreadText(data.unread)
   return (
-    <div class="panel">
-      <h2>Set on keys</h2>
+    <Card title="Set on keys">
       {keys?.length === 0 && !unread && <div class="pempty">No action is set on a key.</div>}
       {keys === null && <div class="pempty">Loading…</div>}
       {keys?.map(({ short, key, does }) => (
@@ -22,6 +22,6 @@ export function SetOnKeys() {
         </a>
       ))}
       {unread && <div class="pempty">{unread}</div>}
-    </div>
+    </Card>
   )
 }

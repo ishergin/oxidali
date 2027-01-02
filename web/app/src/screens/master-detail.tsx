@@ -3,7 +3,7 @@ import { useEffect, useState } from 'preact/hooks'
 import { ApiError, api } from '../api/client'
 import type { MasterNight, MasterRow, MasterSwitch, MasterTarget } from '../api/types'
 import { FieldError, Notice } from '../components/notice'
-import { useConfirmTap } from '../components/ui'
+import { Card, useConfirmTap } from '../components/ui'
 import { Num } from '../components/number-text'
 import type { Option } from '../components/options'
 import { SaveActions } from '../components/save-bar'
@@ -173,15 +173,16 @@ function OrderCard({ most, locked, chooseNight, ...editing }: Editing & { most: 
   const { draft, lights, change } = editing
   const isFull = draft.rows.length >= most
   return (
-    <section class="card">
-      <header>
-        <h3>Order</h3>
-        <span class="spacer" />
+    <Card
+      as="section"
+      title="Order"
+      action={
         <label class="lab">
           Pause between steps
           <Pause label="Pause between steps, seconds" value={draft.pause_ms} disabled={locked} change={(pause_ms) => change({ ...draft, pause_ms: pause_ms ?? 0 })} />s
         </label>
-      </header>
+      }
+    >
       {draft.rows.length === 0 && (
         <div class="empty">
           <b>The list is empty</b>
@@ -229,7 +230,7 @@ function OrderCard({ most, locked, chooseNight, ...editing }: Editing & { most: 
           </span>
         )}
       </fieldset>
-    </section>
+    </Card>
   )
 }
 

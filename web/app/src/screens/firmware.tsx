@@ -198,7 +198,7 @@ function FirmwareDetails({ data, offline, reload }: FirmwareDetailsProps) {
         </Notice>
       )}
 
-      <Card title="Running image">
+      <Card level={3} title="Running image">
         <FieldRow label="Slot" hint="The partition running the current image.">
           <span class="fw-slot">{data.running_slot || '—'}</span>
         </FieldRow>
@@ -213,19 +213,19 @@ function FirmwareDetails({ data, offline, reload }: FirmwareDetailsProps) {
       </Card>
 
       {isActive(data.update.state) && (
-        <Card title="Update in progress">
+        <Card level={3} title="Update in progress">
           <Progress update={data.update} />
         </Card>
       )}
 
       {data.update.state === 'failed' && data.update.error && (
-        <Card title="Last update">
+        <Card level={3} title="Last update">
           <Failure code={data.update.error} />
         </Card>
       )}
 
       {data.ota_capable && (
-        <Card title="Update from a URL">
+        <Card level={3} title="Update from a URL">
           <UpdateForm state={data} offline={offline} onStarted={reload} />
         </Card>
       )}

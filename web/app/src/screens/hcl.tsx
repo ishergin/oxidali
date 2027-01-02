@@ -237,7 +237,7 @@ function ScheduleCard({
   const next = nextPointText(schedule, now)
   const suspended = override?.suspended === true
   return (
-    <div class={schedule.enabled ? 'hcl-card' : 'hcl-card paused'}>
+    <div class={schedule.enabled ? 'card hcl-card' : 'card hcl-card paused'}>
       <div class="crow">
         <Switch label={`Schedule ${schedule.schedule_id}`} on={schedule.enabled} disabled={busy} onToggle={onToggle} />
         <a class="sid" href={`#/hcl/${schedule.schedule_id}`}>

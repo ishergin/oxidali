@@ -9,6 +9,7 @@ import { LevelField } from '../components/level-field'
 import { SaveFoot } from '../components/save-bar'
 import { Select } from '../components/select'
 import { Switch } from '../components/switch'
+import { Card } from '../components/ui'
 import { ADAPTER, SCENE_COUNT } from '../format'
 import type { AskToLeave } from '../route-hold'
 import { nav } from '../router'
@@ -830,12 +831,13 @@ export function KeyEditor({
     if (await run(() => send(itself ? ownBody(draft, itself.held) : saveBody(draft, ownPart)))) done()
   }
   return (
-    <aside class="card" ref={card}>
-      <header>
-        <h3 ref={heading} tabIndex={-1}>{alone && !itself ? `${title} · without the controller` : title}</h3>
-        <span class="spacer" />
-        <Shape shape={shape} />
-      </header>
+    <Card
+      as="aside"
+      box={card}
+      heading={heading}
+      title={alone && !itself ? `${title} · without the controller` : title}
+      action={<Shape shape={shape} />}
+    >
       <fieldset key={formAge} disabled={busy || locked}>
         {itself && (
           <OwnForm
@@ -867,6 +869,6 @@ export function KeyEditor({
         {unsaved && <span class="lost">{problem ?? 'Not saved'}</span>}
         {debt && <span class="lost">{debt}</span>}
       </SaveFoot>
-    </aside>
+    </Card>
   )
 }

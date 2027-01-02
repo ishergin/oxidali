@@ -5,6 +5,7 @@ import type { InputDeviceSummary, KeyRow } from '../api/types'
 import { connection, subscribe } from '../api/ws'
 import { FieldError } from '../components/notice'
 import { Select } from '../components/select'
+import { Card } from '../components/ui'
 import { ADAPTER, pad2 } from '../format'
 import { RECONCILE_MS, usePoll, useTick } from '../hooks'
 import type { InputFeedPayload } from '../rule-feed'
@@ -268,15 +269,18 @@ export function KeysCard({ leads, wall, lights, locked, changed }: { leads: Led;
     opener.current?.focus()
   }
   return (
-    <section class="card">
-      <header>
-        <h3>Keys</h3>
-        <span class="spacer" />
-        <span class="rowhint">saved at once</span>
-        <button ref={opener} class="btn sm" aria-expanded={adding} disabled={locked || leads.notYet !== null || wall.all.length === 0} onClick={() => setAdding(!adding)}>
-          Add key
-        </button>
-      </header>
+    <Card
+      as="section"
+      title="Keys"
+      action={
+        <>
+          <span class="rowhint">saved at once</span>
+          <button ref={opener} class="btn sm" aria-expanded={adding} disabled={locked || leads.notYet !== null || wall.all.length === 0} onClick={() => setAdding(!adding)}>
+            Add key
+          </button>
+        </>
+      }
+    >
       {devices.length === 0 && !adding && (
         <div class="empty">{emptyText(leads, wall)}</div>
       )}
@@ -323,7 +327,7 @@ export function KeysCard({ leads, wall, lights, locked, changed }: { leads: Led;
           }}
         />
       )}
-    </section>
+    </Card>
   )
 }
 

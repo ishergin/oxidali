@@ -2,7 +2,7 @@ import { api } from '../api/client'
 import type { ApplyOutcome, Operation } from '../api/types'
 import { Loaded } from '../components/loaded'
 import { Notice } from '../components/notice'
-import { Badge, OpStatus } from '../components/ui'
+import { Badge, Card, OpStatus } from '../components/ui'
 import {
   isPreempted,
   opFailureDetail,
@@ -77,12 +77,15 @@ function OpDetail({ op }: { op: Operation }) {
   const rows = outcomeRows(op)
   const attrOutcomes = Object.entries(op.attribute_read_outcomes ?? {})
   return (
-    <div class="card opdetail">
-      <header>
-        <h3>{opTitle(op)}</h3>
-        <OpStatus op={op} />
-        <span class="id">{op.operation_id}</span>
-      </header>
+    <Card
+      title={opTitle(op)}
+      action={
+        <>
+          <OpStatus op={op} />
+          <span class="id">{op.operation_id}</span>
+        </>
+      }
+    >
 
       <div class="meta-row">
         <span>
@@ -174,7 +177,7 @@ function OpDetail({ op }: { op: Operation }) {
         <b>TTL:</b> finished operations are evicted from the tracker 60 s after completion —
         inspect outcomes before they expire.
       </div>
-    </div>
+    </Card>
   )
 }
 

@@ -12,6 +12,7 @@ import { Notice } from '../components/notice'
 import { connection, subscribe, type WsChannel, type WsEvent } from '../api/ws'
 import { SaveActions } from '../components/save-bar'
 import { Switch } from '../components/switch'
+import { Card } from '../components/ui'
 import { ADAPTER, deviceClock, isRuleSetConflict, timestamp, UNANCHORED_CLOCK_HINT } from '../format'
 import { freshSource, settle } from '../fresh-source'
 import { usePoll } from '../hooks'
@@ -796,8 +797,7 @@ export function RulesScreen() {
             onSelect={(name) => setScope(scopeRule(name, full))}
           />
           <SetOnKeys />
-          <div class="panel">
-            <h2>Snippets</h2>
+          <Card title="Snippets">
             <div class="snips">
               {SNIPPETS.map((s) => (
                 <button class="snip" key={s.label} onClick={() => insertSnippet(s.code)}>
@@ -805,7 +805,7 @@ export function RulesScreen() {
                 </button>
               ))}
             </div>
-          </div>
+          </Card>
         </div>
       </div>
 
@@ -831,8 +831,7 @@ function RulesPanel({
   onSelect: (name: string) => void
 }) {
   return (
-    <div class="panel">
-      <h2>Rules</h2>
+    <Card title="Rules">
       {rules === null ? (
         <div class="pempty">
           {diagnostic
@@ -862,7 +861,7 @@ function RulesPanel({
           </div>
         ))
       )}
-    </div>
+    </Card>
   )
 }
 
@@ -941,11 +940,7 @@ function LiveFeed({
   const list = rows.slice().reverse()
 
   return (
-    <div class="panel feed">
-      <h2>
-        Live input events
-        {dropped > 0 && <span class="lag">dropped_since: {dropped}</span>}
-      </h2>
+    <Card title="Live input events" cls="feed" action={dropped > 0 && <span class="lag">dropped_since: {dropped}</span>}>
       {ruleCount === 0 && <div class="fhint">No rules yet — every event below passes by unmatched.</div>}
       {connection.value !== 'live' && (
         <div class="fnote">push channel is {connection.value} — the feed fills only while the socket is live</div>
@@ -957,7 +952,7 @@ function LiveFeed({
           list.map((row) => <FeedLine key={row.seq} row={row} onPrefill={onPrefill} />)
         )}
       </div>
-    </div>
+    </Card>
   )
 }
 

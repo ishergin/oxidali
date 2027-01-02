@@ -1,4 +1,4 @@
-import type { ComponentChildren } from 'preact'
+import type { ComponentChildren, RefObject } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import type { ObservedValue, RuntimeState } from '../api/types'
 import { ago, hex2, lampState, LEVEL_MAX, type OpOutcome, opStatusChip, opStatusLabel } from '../format'
@@ -69,25 +69,31 @@ export function Badge({
   return <span class={`badge${cls ? ` ${cls}` : ''}`}>{children}</span>
 }
 
-export function Card({
-  title,
-  action,
-  span2,
-  children,
-}: {
-  title: string
+interface CardProps {
+  title: ComponentChildren
   action?: ComponentChildren
+  as?: 'div' | 'section' | 'aside'
+  level?: 2 | 3
+  cls?: string
   span2?: boolean
+  box?: RefObject<HTMLElement>
+  heading?: RefObject<HTMLHeadingElement>
   children: ComponentChildren
-}) {
+}
+
+export function Card({ title, action, as = 'div', level = 2, cls, span2, box, heading, children }: CardProps) {
+  const Box = as as 'div'
+  const Heading = `h${level}` as 'h2'
   return (
-    <div class={`card${span2 ? ' span2' : ''}`}>
+    <Box class={`card${span2 ? ' span2' : ''}${cls ? ` ${cls}` : ''}`} ref={box as RefObject<HTMLDivElement>}>
       <header>
-        <h3>{title}</h3>
+        <Heading ref={heading} tabIndex={heading && -1}>
+          {title}
+        </Heading>
         {action}
       </header>
       {children}
-    </div>
+    </Box>
   )
 }
 

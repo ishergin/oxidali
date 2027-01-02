@@ -70,10 +70,12 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 .state-label span { font-size: 10.5px; color: var(--text-faint); text-transform: uppercase; letter-spacing: .08em; }
 .state-label:first-child { margin-top: 0; }
 
-.panel { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); margin-bottom: 14px; }
-.panel > h2 { font-size: 11px; color: var(--text-faint); text-transform: uppercase; letter-spacing: .07em;
-  font-weight: 500; margin: 0; padding: 10px 15px; border-bottom: 1px solid var(--border); }
-.panel .body { padding: 14px 15px; }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden;
+  margin-bottom: 14px; }
+.card > header { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px;
+  padding: 9px 14px; background: var(--raised); border-bottom: 1px solid var(--border); }
+.card > header :is(h2, h3) { margin: 0 auto 0 0; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--text-muted); font-weight: 600; }
+.card .body { padding: 14px 15px; }
 
 .srow { display: flex; align-items: flex-start; gap: 14px; padding: 10px 0; }
 .srow + .srow { border-top: 1px solid var(--border-soft); }
@@ -159,8 +161,8 @@ td.mono { font-family: var(--mono); color: var(--text); }
   </div>
   <p class="sub">A second controller on this segment, silent while the first is alive. The wire decides which is which; the network never does.</p>
 
-  <div class="panel">
-    <h2>Role</h2>
+  <div class="card">
+    <header><h2>Role</h2></header>
     <div class="body">
       <div class="srow">
         <div class="lbl">
@@ -182,8 +184,8 @@ td.mono { font-family: var(--mono); color: var(--text); }
     </div>
   </div>
 
-  <div class="panel">
-    <h2>Detection</h2>
+  <div class="card">
+    <header><h2>Detection</h2></header>
     <div class="body">
       <div class="srow">
         <div class="lbl">
@@ -231,8 +233,8 @@ td.mono { font-family: var(--mono); color: var(--text); }
     </div>
   </div>
 
-  <div class="panel">
-    <h2>Configuration pull</h2>
+  <div class="card">
+    <header><h2>Configuration pull</h2></header>
     <div class="body">
       <!-- Stacked rather than a wider control column: the value is up to
            sixty-four characters, and widening the column would squeeze the
@@ -256,8 +258,8 @@ td.mono { font-family: var(--mono); color: var(--text); }
     </div>
   </div>
 
-  <div class="panel">
-    <h2>Now</h2>
+  <div class="card">
+    <header><h2>Now</h2></header>
     <div class="body">
       <div class="srow">
         <div class="lbl">
@@ -315,8 +317,8 @@ td.mono { font-family: var(--mono); color: var(--text); }
     </div>
   </div>
 
-  <div class="panel">
-    <h2>Changes of hands</h2>
+  <div class="card">
+    <header><h2>Changes of hands</h2></header>
     <div class="body">
       <p class="hint">Nothing yet. A failover that happens leaves a row here.</p>
     </div>
@@ -324,8 +326,8 @@ td.mono { font-family: var(--mono); color: var(--text); }
 
   <div class="state-label"><span>The standby, after it took the bus and gave it back</span><span class="ln"></span></div>
 
-  <div class="panel">
-    <h2>Now</h2>
+  <div class="card">
+    <header><h2>Now</h2></header>
     <div class="body">
       <div class="srow">
         <div class="lbl">
@@ -382,8 +384,8 @@ td.mono { font-family: var(--mono); color: var(--text); }
     </div>
   </div>
 
-  <div class="panel">
-    <h2>Changes of hands</h2>
+  <div class="card">
+    <header><h2>Changes of hands</h2></header>
     <div class="body">
       <div class="table-wrap">
         <table>
@@ -404,8 +406,8 @@ td.mono { font-family: var(--mono); color: var(--text); }
 
   <div class="warnbar"><b>The standby will not take over.</b> Buttons SA&nbsp;05, SA&nbsp;06 and SA&nbsp;09 answer the question to the whole segment, so a dead controller looks alive. This ends by itself once the other controller answers in group&nbsp;31: check that it is on, runs the same version and knows these buttons.</div>
 
-  <div class="panel">
-    <h2>Detection</h2>
+  <div class="card">
+    <header><h2>Detection</h2></header>
     <div class="body">
       <div class="srow">
         <div class="lbl">
@@ -444,8 +446,8 @@ td.mono { font-family: var(--mono); color: var(--text); }
 
   <div class="state-label"><span>No button has been found, so there is no group and no way to tell who answers</span><span class="ln"></span></div>
 
-  <div class="panel">
-    <h2>Detection</h2>
+  <div class="card">
+    <header><h2>Detection</h2></header>
     <div class="body">
       <div class="srow">
         <div class="lbl">

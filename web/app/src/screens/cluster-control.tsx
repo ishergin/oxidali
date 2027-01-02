@@ -17,7 +17,7 @@ import type {
   TargetStateRequest,
 } from '../api/types'
 import { statusOnly, useClusterStatus } from '../cluster-feed'
-import { BlindLevel, Chip, useConfirmTap } from '../components/ui'
+import { BlindLevel, Card, Chip, useConfirmTap } from '../components/ui'
 import type { WsEvent } from '../api/ws'
 import { Chips } from '../components/chips'
 import { FieldError, Notice } from '../components/notice'
@@ -817,9 +817,9 @@ function RecordsCard({ ctx }: { ctx: Ctx }) {
   const note = ctx.readOnly ? null : blockNote(ctx.status?.own, ctx.me)
   const empty = ctx.world.records[ctx.kind].length === 0 && orphansOf(ctx.world.own[ctx.kind], ctx.world.records[ctx.kind]).length === 0
   return (
-    <div class="card">
-      <header>
-        <h3>{CARD_TITLE[ctx.kind]}</h3>
+    <Card
+      title={CARD_TITLE[ctx.kind]}
+      action={
         <span class="btns">
           <button class={strip === 'new' ? 'btn sm primary' : 'btn sm'} disabled={off} onClick={() => toggle('new')}>
             {NEW_LABEL[ctx.kind]}
@@ -828,12 +828,13 @@ function RecordsCard({ ctx }: { ctx: Ctx }) {
             {presetLabel}
           </button>
         </span>
-      </header>
+      }
+    >
       {note && <Notice tone="warning">{note}</Notice>}
       {strip === 'new' && !off && <NewRecord ctx={ctx} onClose={() => setStrip(null)} />}
       {strip === 'preset' && !off && <Presets ctx={ctx} onClose={() => setStrip(null)} />}
       {empty ? <EmptyRecords kind={ctx.kind} /> : <RecordTable ctx={ctx} />}
-    </div>
+    </Card>
   )
 }
 

@@ -66,10 +66,12 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
 .state-label .ln { flex: 1; height: 1px; background: var(--border); }
 .state-label span { font-size: 10.5px; color: var(--text-faint); text-transform: uppercase; letter-spacing: .08em; }
 
-.panel { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); margin-bottom: 14px; }
-.panel > h2 { font-size: 11px; color: var(--text-faint); text-transform: uppercase; letter-spacing: .07em;
-  font-weight: 500; margin: 0; padding: 10px 15px; border-bottom: 1px solid var(--border); }
-.panel .body { padding: 4px 15px; }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden;
+  margin-bottom: 14px; }
+.card > header { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px;
+  padding: 9px 14px; background: var(--raised); border-bottom: 1px solid var(--border); }
+.card > header :is(h2, h3) { margin: 0 auto 0 0; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--text-muted); font-weight: 600; }
+.card .body { padding: 4px 15px; }
 
 .srow { display: flex; align-items: flex-start; gap: 14px; padding: 10px 0; }
 .srow + .srow { border-top: 1px solid rgba(42,51,64,.5); }
@@ -129,8 +131,8 @@ input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: c
   </div>
   <p class="sub">The controller's wall clock and zone. HCL schedules and time-of-day rule conditions run only on an anchored clock, in local time of this zone.</p>
 
-  <div class="panel">
-    <h2>Controller clock</h2>
+  <div class="card">
+    <header><h2>Controller clock</h2></header>
     <div class="body">
       <div class="srow">
         <div class="lbl"><div class="n">Local time</div><div class="d">In the controller's zone, advancing from the last read.</div></div>
@@ -147,8 +149,8 @@ input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: c
     </div>
   </div>
 
-  <div class="panel">
-    <h2>This browser</h2>
+  <div class="card">
+    <header><h2>This browser</h2></header>
     <div class="body">
       <div class="srow">
         <div class="lbl"><div class="n">Browser time</div><div class="d">Europe/Moscow</div></div>
@@ -177,8 +179,8 @@ input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: c
   </div>
   <p class="sub">The controller's wall clock and zone. HCL schedules and time-of-day rule conditions run only on an anchored clock, in local time of this zone.</p>
 
-  <div class="panel">
-    <h2>Controller clock</h2>
+  <div class="card">
+    <header><h2>Controller clock</h2></header>
     <div class="body">
       <div class="srow">
         <div class="lbl"><div class="n">Local time</div><div class="d">In the controller's zone, advancing from the last read.</div></div>
@@ -195,8 +197,8 @@ input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: c
     </div>
   </div>
 
-  <div class="panel">
-    <h2>This browser</h2>
+  <div class="card">
+    <header><h2>This browser</h2></header>
     <div class="body">
       <div class="srow">
         <div class="lbl"><div class="n">Browser time</div><div class="d">Europe/Berlin</div></div>
@@ -227,8 +229,8 @@ input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: c
 
   <div class="warnbar">The clock is not anchored: every HCL schedule and every time-of-day rule condition is paused until SNTP syncs or a time is set here.</div>
 
-  <div class="panel">
-    <h2>Controller clock</h2>
+  <div class="card">
+    <header><h2>Controller clock</h2></header>
     <div class="body">
       <div class="srow">
         <div class="lbl"><div class="n">Local time</div><div class="d">Milliseconds since boot are not a time of day, so none is shown.</div></div>
@@ -248,8 +250,8 @@ input.num[aria-invalid="true"], input.txt[aria-invalid="true"] { border-color: c
     </div>
   </div>
 
-  <div class="panel">
-    <h2>This browser</h2>
+  <div class="card">
+    <header><h2>This browser</h2></header>
     <div class="body">
       <div class="srow">
         <div class="lbl"><div class="n">Browser time</div><div class="d">Europe/Berlin</div></div>

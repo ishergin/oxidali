@@ -122,7 +122,7 @@ export function MasterSwitchesScreen() {
   return (
     <div class="rooms">
       <div class="head">
-        <h1>Rooms</h1>
+        <h1>Master switches</h1>
         <span class="spacer" />
         {isFull && <span class="sub">{data.limits.master_switches} master switches is all the controller keeps</span>}
         <button class="btn" disabled={locked || !data || isFull} onClick={() => nav('/master-switches/new')}>

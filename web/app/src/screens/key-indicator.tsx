@@ -6,6 +6,7 @@ import type { KeyIndicator, KeyIndicatorBody, KeyRow } from '../api/types'
 import { Notice } from '../components/notice'
 import { Chips } from '../components/chips'
 import { Select } from '../components/select'
+import { Card } from '../components/ui'
 import { ADAPTER } from '../format'
 import { RECONCILE_MS, usePoll } from '../hooks'
 import { mutateBusy } from '../toast'
@@ -132,17 +133,18 @@ export function IndicatorCard({
   const noLight = (wanted: string) =>
     wanted !== 'light' || gestureWithLamps(key, gesture) !== null ? null : 'No gesture of this key has lamps to follow'
   return (
-    <aside class="card">
-      <header>
-        <h3>{title} · indicator</h3>
-        <span class="spacer" />
-        {mode !== 'none' && fitted && (
+    <Card
+      as="aside"
+      title={`${title} · indicator`}
+      action={
+        mode !== 'none' && fitted && (
           <span class="ledstate">
             <span class={`led${lit ? ' lit' : ''}`} aria-hidden="true" />
             {shownText(lit)}
           </span>
-        )}
-      </header>
+        )
+      }
+    >
       <fieldset disabled={busy || locked || !fitted}>
         <Field k="Shows" hint="One LED for the whole key.">
           <Chips
@@ -174,6 +176,6 @@ export function IndicatorCard({
           <span>Brightness is on {settings}.</span>
         </div>
       )}
-    </aside>
+    </Card>
   )
 }
