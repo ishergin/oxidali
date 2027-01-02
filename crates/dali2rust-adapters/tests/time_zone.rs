@@ -1,5 +1,6 @@
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::ThreadId;
+use std::time::{Duration, Instant};
 
 use dali2rust_adapters::dali::MockDaliTransport;
 use dali2rust_adapters::{build_http_test_stack, BusStackRuntime, DaliRuntimeConfig, HttpTestPorts};
@@ -8,15 +9,22 @@ use dali2rust_bsp::slice_store_files::InMemorySliceStore;
 use dali2rust_bus::BusConfig;
 use dali2rust_platform::flash_gate;
 use dali2rust_platform::slice_store::{SliceKey, SliceStore, SliceWriteSession, StoreError};
-use dali2rust_test_support::FailingSliceWrite;
+use dali2rust_test_support::{wait_until, FailingSliceWrite, HeldSliceWrite};
 
 const TIME: &str = "/api/v1/time";
+const ZONE_WRITE_MS: u64 = 300;
+const NOON_MS: u64 = 1_780_000_000_000;
+const WAIT: Duration = Duration::from_secs(5);
 
 static ONE_FLASH: Mutex<()> = Mutex::new(());
 
 fn stack_on(slices: Option<Arc<dyn SliceStore>>) -> (Router, Box<BusStackRuntime>) {
+    stack_over(BusConfig::default(), slices)
+}
+
+fn stack_over(bus: BusConfig, slices: Option<Arc<dyn SliceStore>>) -> (Router, Box<BusStackRuntime>) {
     let transport = Arc::new(Mutex::new(MockDaliTransport::new()));
-    let (bus, dali) = (BusConfig::default(), DaliRuntimeConfig::default());
+    let dali = DaliRuntimeConfig::default();
     let (router, _hub, runtime) =
         build_http_test_stack("0.1.0-test", transport, bus, dali, slices, &[], HttpTestPorts::default());
     (router, runtime)
@@ -59,6 +67,41 @@ impl SliceStore for WhoWrites {
         }
         self.inner.begin_write(key)
     }
+}
+
+fn slow_settings() -> Arc<HeldSliceWrite> {
+    let slow = HeldSliceWrite::over(Arc::new(InMemorySliceStore::new()), Duration::from_millis(ZONE_WRITE_MS));
+    slow.hold_next_write_of(SliceKey::ControllerSettings);
+    Arc::new(slow)
+}
+
+fn put_zone_and_time(router: &Router) -> (u16, serde_json::Value) {
+    answer(router, "PUT", &format!(r#"{{"timezone":"MSK-3","unix_ms":{NOON_MS}}}"#))
+}
+
+#[test]
+fn the_time_set_with_a_zone_is_not_late_by_the_write_of_the_zone() {
+    let _alone = ONE_FLASH.lock().unwrap_or_else(PoisonError::into_inner);
+    let (router, _runtime) = stack_on(Some(slow_settings()));
+    let sent = Instant::now();
+    let (status, body) = put_zone_and_time(&router);
+    let latest = NOON_MS + u64::try_from(sent.elapsed().as_millis()).expect("a short wait") + 1;
+    let set = body["unix_ms"].as_u64().expect("a set clock");
+    assert_eq!((status, body["timezone"].as_str()), (200, Some("MSK-3")));
+    assert!((NOON_MS + ZONE_WRITE_MS..=latest).contains(&set), "{set} is not {NOON_MS} and the wait");
+}
+
+#[test]
+fn a_zone_that_did_not_answer_in_time_leaves_the_clock_and_a_repeat_sets_both() {
+    let _alone = ONE_FLASH.lock().unwrap_or_else(PoisonError::into_inner);
+    let impatient = BusConfig { confirmation_timeout_ms: ZONE_WRITE_MS / 3, ..BusConfig::default() };
+    let (router, _runtime) = stack_over(impatient, Some(slow_settings()));
+    let before = answer(&router, "GET", "").1["source"].clone();
+    assert_eq!(put_zone_and_time(&router).0, 504);
+    wait_until(|| zone(&router) == "MSK-3", WAIT);
+    assert_eq!(answer(&router, "GET", "").1["source"], before, "the clock was set by a request that failed");
+    let (status, body) = put_zone_and_time(&router);
+    assert_eq!((status, body["source"].as_str(), body["timezone"].as_str()), (200, Some("manual"), Some("MSK-3")));
 }
 
 #[test]

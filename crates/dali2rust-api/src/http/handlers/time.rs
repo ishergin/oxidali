@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 use std::sync::Arc;
+use std::time::Instant;
 
 use dali2rust_contracts::msg::{fixed_text_64, TimezoneUpdateCommand};
 use dali2rust_platform::wall_clock::{is_a_timezone, TimeError, WallClock};
@@ -40,6 +41,7 @@ impl TimeHandler {
     }
 
     fn apply(&self, body: &[u8]) -> Result<(), HttpResponse> {
+        let arrived = Instant::now();
         let value = parse_json_body(body)?;
         let object = value.as_object().ok_or_else(|| json_err(400, "invalid_json"))?;
 
@@ -50,7 +52,7 @@ impl TimeHandler {
         if let Some(unix_ms) = object.get("unix_ms") {
             let unix_ms = unix_ms.as_u64().ok_or_else(|| json_err(422, "invalid_value"))?;
             self.clock
-                .set_manual_ms(unix_ms)
+                .set_manual_ms(unix_ms.saturating_add(arrived.elapsed().as_millis() as u64))
                 .map_err(|e| time_error_response(&e))?;
         }
         Ok(())
