@@ -29,11 +29,15 @@ export const NO_LOG: LogStream<never> = { rows: [], lastId: 0, boot: new Map() }
 
 const isSameLine = (a: LogLine, b: LogLine) => a.ts_ms === b.ts_ms && a.text === b.text && a.target === b.target
 
-function isInOrder(line: LogLine, boot: Boot): boolean {
-  return [...boot.values()].every((held) => {
-    const [earlier, later] = held.seq < line.seq ? [held, line] : [line, held]
-    return earlier.ts_ms <= later.ts_ms + ORDER_SLACK_MS
-  })
+const isNotAfter = (a: LogLine | undefined, b: LogLine | undefined) => !a || !b || a.ts_ms <= b.ts_ms + ORDER_SLACK_MS
+
+function fitsItsPlace(line: LogLine, boot: Boot): boolean {
+  const seqs = [...boot.keys()]
+  const below = boot.get(Math.max(...seqs.filter((seq) => seq < line.seq)))
+  const above = boot.get(Math.min(...seqs.filter((seq) => seq > line.seq)))
+  const fits = [isNotAfter(below, line), isNotAfter(line, above)]
+  const isClockSetBack = !isNotAfter(below, above)
+  return isClockSetBack ? fits.includes(true) : !fits.includes(false)
 }
 
 function isOfNewBoot(line: LogLine, boot: Boot): boolean {
@@ -41,7 +45,7 @@ function isOfNewBoot(line: LogLine, boot: Boot): boolean {
   if (line.seq > newest) return false
   const held = boot.get(line.seq)
   if (held) return !isSameLine(held, line)
-  return line.seq <= newest - DEVICE_RING_LINES || !isInOrder(line, boot)
+  return line.seq <= newest - DEVICE_RING_LINES || !fitsItsPlace(line, boot)
 }
 
 function withLine(boot: Boot, line: LogLine): Boot {

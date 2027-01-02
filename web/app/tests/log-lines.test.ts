@@ -52,6 +52,16 @@ test('lines the socket lost are taken from the replay, without a restart', () =>
   assert.equal(filled.rows.length, 30)
 })
 
+test('lines lost around a clock set back are taken from the replay, without a restart', () => {
+  const ring = [...lines(0, 4, NOON), ...lines(5, 14, NOON + 9 * SECOND), ...lines(15, 29, NOON + 2 * SECOND)]
+  for (const lost of [[10, 12], [13, 17], [20, 24]]) {
+    const isHeld = ({ seq }: LogLine) => seq < lost[0] || seq > lost[1]
+    const filled = heard(heard(NO_LOG, ring.filter(isHeld)), ring)
+    assert.equal(told(filled).includes('restart'), false, `lost ${lost}`)
+    assert.equal(filled.rows.length, 30)
+  }
+})
+
 test('a loss is told before the lines that follow it, and after the restart that caused it', () => {
   const before = heard(NO_LOG, lines(0, 1, NOON))
   assert.deepEqual(told(heard(before, [line(2, NOON + SECOND)], 7)).slice(-2), ['7 line(s) dropped', 'line 2'])
