@@ -228,6 +228,12 @@ pub mod host_logger {
             log::set_max_level(log::LevelFilter::Trace);
         }
     }
+
+    pub fn holds(text: &str) -> bool {
+        let mut lines = Vec::new();
+        global().drain_from(0, super::LOG_RING_LINES, &mut lines);
+        lines.iter().any(|line| line.text_str().contains(text))
+    }
 }
 
 #[cfg(test)]

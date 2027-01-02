@@ -125,6 +125,27 @@ impl SlotMemory {
 
 }
 
+#[derive(Default)]
+struct PassedOver {
+    failed_crc: Vec<(u8, u32)>,
+    unread: Vec<(u8, StoreError)>,
+}
+
+impl PassedOver {
+    fn report(&self, key: SliceKey) {
+        for (bank, seq) in &self.failed_crc {
+            log::warn!("slice store: {} bank {bank} (seq {seq}) failed CRC; the other bank answers if it can", key.label());
+        }
+        for (bank, error) in &self.unread {
+            log::warn!("slice store: {} bank {bank} could not be read: {error}; the other bank answers if it can", key.label());
+        }
+    }
+
+    fn cause(mut self) -> StoreError {
+        self.unread.pop().map_or(StoreError::Missing, |(_, error)| error)
+    }
+}
+
 pub struct SliceStoreCore<F: RawFlash> {
     flash: F,
     slots: Vec<SlotMemory>,
@@ -152,24 +173,22 @@ impl<F: RawFlash> SliceStoreCore<F> {
         Ok(BankHeader::decode(&raw))
     }
 
-    fn banks_that_read(&self, slot: &SlotGeometry) -> (Vec<(u8, BankHeader)>, Option<StoreError>) {
-        let (mut found, mut unread) = (Vec::new(), None);
+    fn banks_that_read(&self, slot: &SlotGeometry) -> (Vec<(u8, BankHeader)>, PassedOver) {
+        let (mut found, mut passed_over) = (Vec::new(), PassedOver::default());
         for bank in 0..2u8 {
             match self.header(slot, bank) {
                 Ok(Some(header)) if header.len <= slot.bank_bytes - HEADER_BYTES => found.push((bank, header)),
                 Ok(_) => {}
-                Err(error) => unread = Some(error),
+                Err(error) => passed_over.unread.push((bank, error)),
             }
         }
         found.sort_unstable_by_key(|(_, header)| Reverse(header.seq));
-        (found, unread)
+        (found, passed_over)
     }
 
     fn candidate_banks(&self, slot: &SlotGeometry) -> Result<Vec<(u8, BankHeader)>, StoreError> {
-        match self.banks_that_read(slot) {
-            (_, Some(error)) => Err(error),
-            (found, None) => Ok(found),
-        }
+        let (found, passed_over) = self.banks_that_read(slot);
+        if passed_over.unread.is_empty() { Ok(found) } else { Err(passed_over.cause()) }
     }
 
     fn payload(&self, slot: &SlotGeometry, bank: u8, len: u32) -> Result<Vec<u8>, StoreError> {
@@ -181,16 +200,16 @@ impl<F: RawFlash> SliceStoreCore<F> {
         Ok(payload)
     }
 
-    fn newest_that_passes(&self, slot: &SlotGeometry, rejected: &mut Vec<(u8, u32)>) -> Result<(u8, Vec<u8>), StoreError> {
-        let (banks, mut unread) = self.banks_that_read(slot);
+    fn newest_that_passes(&self, slot: &SlotGeometry) -> (Option<(u8, Vec<u8>)>, PassedOver) {
+        let (banks, mut passed_over) = self.banks_that_read(slot);
         for (bank, header) in banks {
             match self.payload(slot, bank, header.len) {
-                Ok(payload) if self.flash.crc32(0, &payload) == header.crc => return Ok((bank, payload)),
-                Ok(_) => rejected.push((bank, header.seq)),
-                Err(error) => unread = Some(error),
+                Ok(payload) if self.flash.crc32(0, &payload) == header.crc => return (Some((bank, payload)), passed_over),
+                Ok(_) => passed_over.failed_crc.push((bank, header.seq)),
+                Err(error) => passed_over.unread.push((bank, error)),
             }
         }
-        Err(unread.unwrap_or(StoreError::Missing))
+        (None, passed_over)
     }
 
     fn current_bank(&self, slot: &SlotGeometry) -> Result<Option<(u8, BankHeader)>, StoreError> {
@@ -220,18 +239,15 @@ impl<F: RawFlash> SliceStore for SliceStoreCore<F> {
             return Err(StoreError::Missing);
         };
         for _ in 0..LOAD_ATTEMPTS {
-            let (seen, mut rejected) = (memory.served.snapshot(), Vec::new());
-            let read = self.newest_that_passes(&slot, &mut rejected);
-            if read.is_err() && memory.served.snapshot() != seen {
+            let seen = memory.served.snapshot();
+            let (read, passed_over) = self.newest_that_passes(&slot);
+            if read.is_none() && memory.served.snapshot() != seen {
                 continue;
             }
-            for (bank, seq) in rejected {
-                log::warn!("slice store: {} bank {bank} (seq {seq}) failed CRC; the other bank answers if it can", key.label());
-            }
-            return read.map(|(bank, payload)| {
-                memory.served.read_unless_moved(seen, bank);
-                payload
-            });
+            passed_over.report(key);
+            let (bank, payload) = read.ok_or_else(|| passed_over.cause())?;
+            memory.served.read_unless_moved(seen, bank);
+            return Ok(payload);
         }
         Err(StoreError::Deferred)
     }

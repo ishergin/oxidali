@@ -1,7 +1,10 @@
 use super::*;
+use crate::log_ring::host_logger;
 use std::sync::Mutex;
 
 use dali2rust_platform::slice_store::SliceKey;
+
+const LOADS_TO_LOG: usize = 1_000;
 
 type ReadHook = Box<dyn FnOnce() + Send>;
 
@@ -475,4 +478,23 @@ fn a_header_that_does_not_read_leaves_the_other_bank_to_answer() {
     store.flash.fail_reads_at(slot.bank_offset(0));
     assert!(matches!(store.load(KEY), Err(StoreError::Backend(_))), "a bank nobody read is not a missing slice");
     assert!(store.begin_write(KEY).is_err(), "a write must not guess the sequence number");
+}
+
+#[test]
+fn a_load_names_the_newer_bank_whose_header_did_not_read() {
+    let store = store();
+    let slot = geometry();
+    write_slice(&store, b"one").expect("first");
+    store.flash.fail_erases(true);
+    write_slice(&store, b"two").expect("second");
+    host_logger::install();
+    let line = format!("{} bank 1 could not be read", KEY.label());
+    assert_eq!(store.load(KEY).expect("both banks read"), b"two");
+    assert!(!host_logger::holds(&line));
+    store.flash.fail_reads_at(slot.bank_offset(1));
+    let named = (0..LOADS_TO_LOG).any(|_| {
+        assert_eq!(store.load(KEY).expect("the older bank answers"), b"one");
+        host_logger::holds(&line)
+    });
+    assert!(named, "an older revision answered and nobody was told");
 }
