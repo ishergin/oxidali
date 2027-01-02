@@ -2,8 +2,9 @@ import type { ComponentChildren, TargetedEvent } from 'preact'
 import { useState } from 'preact/hooks'
 
 import type { ButtonStep, KeyStep, KeyTarget } from '../api/types'
+import { useRefusal } from '../components/number-text'
 import { LEVEL_MAX, lightShare, SCENE_COUNT } from '../format'
-import { typedTime } from '../typed'
+import { typedNumber, typedTime } from '../typed'
 import { KELVIN, MAX_PAUSE_MS, MAX_STEPS, OWN_STEP_CHOICES, STEP_CHOICES, hexOf, rgbOf, withCommand } from './key-form'
 import { changesSettings, isRaw, withFrame } from './key-frames'
 import { type KeyNames, kelvinOf, mirekOf, placeName, targetName } from './key-view'
@@ -95,11 +96,14 @@ export function Chips<T extends string>({
   )
 }
 
-export function useTyped(value: string, read: (raw: string) => void) {
+export function useTyped(value: string, read: (raw: string) => void, begin?: () => void) {
   const [typed, type] = useState<string | null>(null)
   return {
     value: typed ?? value,
-    onInput: (e: TargetedEvent<HTMLInputElement>) => type(e.currentTarget.value),
+    onInput: (e: TargetedEvent<HTMLInputElement>) => {
+      begin?.()
+      type(e.currentTarget.value)
+    },
     onChange: (e: TargetedEvent<HTMLInputElement>) => {
       read(e.currentTarget.value)
       type(null)
@@ -131,21 +135,13 @@ export function Num({
   step?: number
   change: (value: number) => void
 }) {
-  const read = (raw: string) => {
-    const typed = Math.round(Number(raw))
-    if (raw !== '' && typed >= min && typed <= max) change(typed)
-  }
-  const typed = useTyped(String(value), read)
+  const { take, note, forget } = useRefusal(value, (raw) => typedNumber(raw, { min, max }), change)
+  const typed = useTyped(String(value), take, forget)
   return (
-    <input
-      class="num"
-      type="number"
-      aria-label={label}
-      min={min}
-      max={max}
-      step={step}
-      {...typed}
-    />
+    <>
+      <input class="num" type="number" aria-label={label} min={min} max={max} step={step} {...typed} />
+      {note}
+    </>
   )
 }
 

@@ -2,12 +2,14 @@ import { api } from '../api/client'
 import type { RedundancyState as Pair } from '../api/types'
 import { Loaded } from '../components/loaded'
 import { Notice } from '../components/notice'
+import { NumberText } from '../components/number-text'
 import { Card, FieldRow, Switch, EditableText } from '../components/ui'
 import { uptime } from '../format'
 import { usePoll } from '../hooks'
 import { mutate } from '../toast'
+import { SHORT_ADDRESSES, typedNumber, typedOptional } from '../typed'
 import { SettingsActions, useFieldSettings } from './field-settings'
-import { askedWhom, conflictText, pendingText, refusedText, takeoverWarning } from './redundancy-view'
+import { MISSED_PROBES, PROBE_INTERVAL_MS, askedWhom, conflictText, pendingText, refusedText, takeoverWarning } from './redundancy-view'
 
 export function SettingsRedundancy() {
   const { shown: s, error, edit, leaveBar, actions } = useFieldSettings(
@@ -67,28 +69,22 @@ export function SettingsRedundancy() {
           label="Probe interval, ms"
           hint="How often a standby asks whether the bus still has an owner. 250–60000. One probe is ~38 ms of wire at the lowest priority, so 250 ms is already about 15 % of the bus. The primary listens for 2 s after a boot unless the API set boot_listen_ms; that wait must span two of these intervals, or both controllers may do one press."
         >
-          <EditableText
+          <NumberText
             disabled={busy}
-            value={String(s.probe_interval_ms)}
-            onCommit={(raw: string) => {
-              const n = Number(raw.trim())
-              if (!Number.isInteger(n) || n < 250 || n > 60000) return
-              edit({ probe_interval_ms: n })
-            }}
+            value={s.probe_interval_ms}
+            read={(raw) => typedNumber(raw, PROBE_INTERVAL_MS)}
+            change={(probe_interval_ms) => edit({ probe_interval_ms })}
           />
         </FieldRow>
         <FieldRow
           label="Take the bus after"
           hint="Consecutive unanswered probes. Never one by default: a missed query is indistinguishable from a NO (102 §3.13 Note 1), so a single lost frame must not move the bus."
         >
-          <EditableText
+          <NumberText
             disabled={busy}
-            value={String(s.takeover_after_missed)}
-            onCommit={(raw: string) => {
-              const n = Number(raw.trim())
-              if (!Number.isInteger(n) || n < 1 || n > 5) return
-              edit({ takeover_after_missed: n })
-            }}
+            value={s.takeover_after_missed}
+            read={(raw) => typedNumber(raw, MISSED_PROBES)}
+            change={(takeover_after_missed) => edit({ takeover_after_missed })}
           />
         </FieldRow>
         <FieldRow label="Worst-case detection" hint="Misses × interval, plus one exchange.">
@@ -98,19 +94,12 @@ export function SettingsRedundancy() {
           label="Peer short address"
           hint="The other controller's address among input devices (0–63, empty = none). Needed only for a planned switchover."
         >
-          <EditableText
+          <NumberText
             disabled={busy}
-            value={
-              s.peer_device_short_address === null ? '' : String(s.peer_device_short_address)
-            }
+            value={s.peer_device_short_address}
             placeholder="—"
-            onCommit={(raw: string) => {
-              const t = raw.trim()
-              if (t === '') return edit({ peer_device_short_address: null })
-              const n = Number(t)
-              if (!Number.isInteger(n) || n < 0 || n > 63) return
-              edit({ peer_device_short_address: n })
-            }}
+            read={(raw) => typedOptional(raw, SHORT_ADDRESSES)}
+            change={(peer_device_short_address) => edit({ peer_device_short_address })}
           />
         </FieldRow>
         {state && <WhoIsAsked state={state} />}

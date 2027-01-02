@@ -2,8 +2,10 @@ import { api } from '../api/client'
 import type { BusUnitSetter } from '../api/types'
 import { Loaded } from '../components/loaded'
 import { Notice } from '../components/notice'
-import { Card, FieldRow, Switch, EditableText } from '../components/ui'
+import { NumberText } from '../components/number-text'
+import { Card, FieldRow, Switch } from '../components/ui'
 import { hex6 } from '../format'
+import { SHORT_ADDRESSES, typedOptional } from '../typed'
 import { SettingsActions, useFieldSettings } from './field-settings'
 
 const SET_BY: Record<BusUnitSetter, { chip: string; text: string }> = {
@@ -84,17 +86,12 @@ export function SettingsDali() {
           hint="Our own control-device address (0–63, empty = none). Without one, only broadcast ENABLE/DISABLE reaches us. It may not be the redundancy peer's."
         >
           <SetBy by={s.set_by.device_short_address} />
-          <EditableText
+          <NumberText
             disabled={busy}
-            value={s.device_short_address === null ? '' : String(s.device_short_address)}
+            value={s.device_short_address}
             placeholder="—"
-            onCommit={(raw: string) => {
-              const t = raw.trim()
-              if (t === '') return edit({ device_short_address: null })
-              const n = Number(t)
-              if (!Number.isInteger(n) || n < 0 || n > 63) return
-              edit({ device_short_address: n })
-            }}
+            read={(raw) => typedOptional(raw, SHORT_ADDRESSES)}
+            change={(device_short_address) => edit({ device_short_address })}
           />
         </FieldRow>
         <FieldRow

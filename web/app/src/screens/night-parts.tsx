@@ -4,8 +4,10 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import { api, ApiError } from '../api/client'
 import type { KeyAddress, Night, NightHours, NightSettings, Room } from '../api/types'
 import { subscribe } from '../api/ws'
+import { useRefusal } from '../components/number-text'
 import { usePoll } from '../hooks'
 import { errorMessage, notify } from '../toast'
+import { typedOptional } from '../typed'
 import { Chips, Clock, Field, Num, type Option, Places, Select, useTyped } from './key-fields'
 import type { NightVerb } from './key-form'
 import type { Lights } from './key-names'
@@ -213,12 +215,14 @@ const WHOSE_HOURS = [
 ] as const
 
 function OwnMinutes({ value, common, change }: { value: number | null; common: number; change: (minutes: number | null) => void }) {
-  const typed = useTyped(value === null ? '' : String(value), (raw) => {
-    const minutes = Number(raw)
-    if (raw === '') change(null)
-    else if (Number.isInteger(minutes) && minutes >= DARK_MINUTES.min && minutes <= DARK_MINUTES.max) change(minutes)
-  })
-  return <input class="num" inputMode="numeric" aria-label="Minutes dark; empty is as the house" placeholder={String(common)} {...typed} />
+  const { take, note, forget } = useRefusal(value, (raw) => typedOptional(raw, DARK_MINUTES), change)
+  const typed = useTyped(value === null ? '' : String(value), take, forget)
+  return (
+    <>
+      <input class="num" inputMode="numeric" aria-label="Minutes dark; empty is as the house" placeholder={String(common)} {...typed} />
+      {note}
+    </>
+  )
 }
 
 function OwnNightFields({ night, room, held, rooms, wall, house, change }: { night: OwnNight; room: Room; held: Room['keys']; rooms: readonly Room[]; wall: WallKeys; house: NightSettings; change: (part: Partial<OwnNight>) => void }) {

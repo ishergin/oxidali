@@ -3,10 +3,12 @@ import { api } from '../api/client'
 import type { PhysicalDeviceSummary, Policies, PolicyException } from '../api/types'
 import { Loaded } from '../components/loaded'
 import { Notice } from '../components/notice'
-import { Card, FieldRow, Switch, EditableText } from '../components/ui'
+import { NumberText } from '../components/number-text'
+import { Card, FieldRow, Switch } from '../components/ui'
 import { ADAPTER, pad2 } from '../format'
 import { usePoll, useSettingsDraft } from '../hooks'
 import { runOp } from '../toast'
+import { LEVELS, typedOptional } from '../typed'
 import { SettingsActions } from './field-settings'
 import { useLeaveGuard } from './leave-guard'
 import {
@@ -129,18 +131,7 @@ export function PoliciesScreen() {
   }
 
   const level = (value: number | null, set: (n: number | null) => void) => (
-    <EditableText
-      disabled={busy}
-      value={value === null ? '' : String(value)}
-      placeholder="unmanaged"
-      onCommit={(raw: string) => {
-        const t = raw.trim()
-        if (t === '') return set(null)
-        const n = Number(t)
-        if (!Number.isInteger(n) || n < 0 || n > 254) return
-        set(n)
-      }}
-    />
+    <NumberText disabled={busy} value={value} placeholder="unmanaged" read={(raw) => typedOptional(raw, LEVELS)} change={set} />
   )
 
   return (
