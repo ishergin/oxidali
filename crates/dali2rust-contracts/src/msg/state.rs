@@ -137,7 +137,8 @@ impl LightSetpoint {
         } else if next.power != PowerState::Unknown {
             self.power = next.power;
             self.level = next.level;
-        } else if next.level.is_some() {
+        } else if let Some(level) = next.level {
+            self.power = PowerState::for_level(level);
             self.level = next.level;
         }
         if next.states_color() || (next.color.is_some() && !self.states_color()) {
@@ -365,6 +366,26 @@ mod setpoint_wire_tests {
             let mut merged = earlier.clone();
             merged.merge_from(&on);
             assert_eq!(merged, setpoint(PowerState::On, level), "{earlier:?} then ON");
+        }
+    }
+
+    #[test]
+    fn a_later_level_without_a_power_is_the_light_the_lamp_ends_at() {
+        for earlier in [
+            setpoint(PowerState::Off, None),
+            setpoint(PowerState::Off, Some(0)),
+            setpoint(PowerState::On, None),
+            setpoint(PowerState::On, Some(LEVEL)),
+            setpoint(PowerState::Unknown, Some(LEVEL)),
+            setpoint(PowerState::Unknown, None),
+        ] {
+            for level in [0, 1, LEVEL] {
+                let later = setpoint(PowerState::Unknown, Some(level));
+                let mut merged = earlier.clone();
+                merged.merge_from(&later);
+                assert_eq!(merged.dapc_level(), Some(level), "{earlier:?} then level {level}");
+                assert_eq!(merged.commanded_power(), later.commanded_power(), "{earlier:?} then level {level}");
+            }
         }
     }
 
