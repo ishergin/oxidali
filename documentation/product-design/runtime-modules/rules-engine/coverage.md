@@ -169,6 +169,7 @@
 | правило выключают, пока оно ждёт | отложенное отменяется, даже созревшее в том же тике | `a_rule_switched_off_by_a_continuation_loses_its_own_due_in_the_same_tick` |
 | правило выключает само себя | начатая активация доходит до конца, ждавшее раньше — отменяется | `a_rule_that_switches_itself_off_finishes_what_it_has_begun_and_loses_what_was_waiting` |
 | документ заменили в середине цепочки | продолжения отменены, таймеры живы | `replacing_the_document_cancels_pending_continuations`, `the_timers_of_the_document_leave_room_for_a_key` |
+| имя в документе перестало или снова начало разрешаться, документ пришёл со слайсами | экраны узнают об этом событием; переименование, которое документа не касается, и перечитанный тот же документ события не дают | `a_document_a_rename_stops_or_brings_back_is_announced`, `a_document_that_came_with_the_slices_is_announced_and_the_same_one_is_not`; BDD `RULE-139` |
 | документ заменили между срабатываниями `every` | тот же триггер того же правила с тем же периодом сохраняет срок, любой другой заводится заново | `a_replaced_document_keeps_the_period_of_the_same_trigger_and_winds_any_other_anew` |
 | правило включили снова | его ожидания остаются | `a_rule_switched_on_again_keeps_what_it_waits_for` |
 | структура, которой компилятор не пропускает | шаг отказан, следующее действие идёт | `a_structure_the_compiler_refuses_is_a_failed_step_and_the_next_action_runs` |

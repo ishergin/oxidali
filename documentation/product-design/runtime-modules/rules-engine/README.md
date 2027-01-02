@@ -69,8 +69,8 @@
   индикация; `Dali103InstanceActionCommand` — `cancel_hold` / `catch_movement` датчика
   присутствия; `MqttPublishCommand` — `mqtt.publish` (исполняет мост, со своим
   ограничителем); `RulesActivationEvent` на каждую активацию. С `Origin::Api` —
-  `RulesChangedEvent` на смену документа и сигнал операции записи через
-  `publish_required`.
+  `RulesChangedEvent` на смену документа, его перекомпиляцию с другим итогом и приход другого
+  документа со слайсами, и сигнал операции записи через `publish_required`.
 
 ## Приоритет провода
 

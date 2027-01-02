@@ -22,6 +22,7 @@ use dali2rust_rules_runtime::{spawn_rules_worker, RulesStore, RulesWorkerCounter
 use dali2rust_rules_model::action::ActionKind;
 
 mod rules_worker_flow {
+    mod announced;
     pub mod keys;
     mod night;
     pub mod knob;

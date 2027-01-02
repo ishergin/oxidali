@@ -106,6 +106,8 @@ impl RulesWorker {
         }
         let revision = if graph_moved { doc.revision.wrapping_add(1) } else { doc.revision };
         self.store.replace(RulesDocument { revision, compiled: next, diagnostic, ..doc });
+        self.reload_engine_if_moved();
+        self.publish_changed();
     }
 
     pub(super) fn recompiled(
@@ -125,8 +127,11 @@ impl RulesWorker {
         if self.slices.is_none() {
             return;
         }
-        self.hydrate();
+        let is_another = self.hydrate();
         self.reload_engine();
+        if is_another {
+            self.publish_changed();
+        }
     }
 
     pub(super) fn reload_engine_if_moved(&mut self) {
@@ -199,22 +204,22 @@ impl RulesWorker {
         Err(RULE_STORE_FAILED)
     }
 
-    pub(super) fn hydrate(&mut self) {
-        let Some(slices) = self.slices.clone() else { return };
+    pub(super) fn hydrate(&mut self) -> bool {
+        let Some(slices) = self.slices.clone() else { return false };
         match load_document(slices.as_ref(), self.compiler.as_ref(), self.resolver.as_ref()) {
             Ok(Some(doc)) => {
                 if doc.compiled.is_none() {
                     self.counters.hydrate_failed.fetch_add(1, Ordering::Relaxed);
                 }
-                self.store.replace(doc);
+                self.store.replace(doc)
             }
-            Ok(None) => {}
+            Ok(None) => false,
             Err(diagnostic) => {
                 self.counters.hydrate_failed.fetch_add(1, Ordering::Relaxed);
                 self.store.replace(RulesDocument {
                     diagnostic: Some(diagnostic.to_string()),
                     ..RulesDocument::default()
-                });
+                })
             }
         }
     }

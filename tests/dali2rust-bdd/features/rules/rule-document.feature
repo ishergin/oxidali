@@ -148,3 +148,19 @@ Feature: The rules document: parse, store, read back byte-for-byte
     Then the response status should be 200
     And the JSON pointer "/rule_count" at "/api/v1/rules" should eventually be "1"
     And the JSON pointer "/diagnostic" at "/api/v1/rules" should eventually be "null"
+
+  @id:RULE-139
+  Scenario: A rename that stops the rules and one that brings them back are told to the screens
+    When I PATCH JSON {"name":"Hall"} to "/api/v1/adapters/0/groups/3"
+    Then the response status should be 200
+    When I PUT JSON {"base_revision":0,"source":"rule \"r\" {\n  when http trigger\n  do group(\"Hall\").off()\n}\n"} to "/api/v1/rules"
+    Then the response status should be 202
+    And the last operation eventually succeeds
+    Given an open WebSocket connection
+    And the WebSocket client is subscribed to "rules"
+    When I PATCH JSON {"name":"Porch"} to "/api/v1/adapters/0/groups/3"
+    Then the response status should be 200
+    And the WebSocket client should receive a "RulesChangedEvent" frame on channel "rules" whose payload "rule_count" is 0
+    When I PATCH JSON {"name":"Hall"} to "/api/v1/adapters/0/groups/3"
+    Then the response status should be 200
+    And the WebSocket client should receive a "RulesChangedEvent" frame on channel "rules" whose payload "rule_count" is 1
