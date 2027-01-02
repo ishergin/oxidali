@@ -73,7 +73,18 @@ import { NEWLINE } from '../rule-lexis'
 import { nameQueue, type NameQueue } from '../rule-name-reads'
 import { useClusterNames } from './rule-cluster-feed'
 import { ruleCauseText } from './cluster-view'
+import {
+  isOvertaken,
+  onBase,
+  type PutOutcome,
+  putOnBase,
+  RULES_DRAFT,
+  type RulesDraft,
+  rulesToSave,
+  typedRules,
+} from './rules-draft'
 import { SetOnKeys } from './set-on-keys-panel'
+import { useDraft } from './use-draft'
 
 const MAX_RULES_SOURCE_BYTES = 12_240
 
@@ -521,14 +532,30 @@ function SuggestList({
   )
 }
 
+async function putText(text: string, revision: number): Promise<PutOutcome> {
+  try {
+    const op = await trackOp('Rules document', await api.putRules(text, revision))
+    if (opCommitted(op)) return 'saved'
+    return isRuleSetConflict(op?.error?.code, op?.error?.message) ? 'conflict' : 'failed'
+  } catch (e) {
+    if (e instanceof ApiError && isRuleSetConflict(e.code, e.message)) return 'conflict'
+    throw e
+  }
+}
+
 export function RulesScreen() {
   const doc = usePoll(async (): Promise<{ text: RulesDocument; json: RulesDocumentJson }> => {
     const [text, json] = await Promise.all([api.rules(), api.rulesJson()])
     return { text, json }
   })
-  const [draft, setDraft] = useState<string | null>(null)
-  const [baseRev, setBaseRev] = useState<number | null>(null)
-  const [busy, setBusy] = useState(false)
+  const { edits, busy, change, discard: drop, save, leaveBar } = useDraft({
+    kind: RULES_DRAFT,
+    what: 'The rules document',
+    latest: [doc.data],
+    pending: (now) => (doc.data ? rulesToSave(now, doc.data.text) : now),
+    reload: doc.reload,
+  })
+  const draft = edits?.text ?? null
   const [refused, setRefused] = useState(false)
   const [parse, setParse] = useState<RulesParseResult | null>(null)
   const [checking, setChecking] = useState(false)
@@ -575,9 +602,9 @@ export function RulesScreen() {
   const [handoff, setHandoff] = useState<string | null>(() => takeRuleHandoff())
   useEffect(() => {
     if (handoff === null || !doc.data) return
-    if (draft === null) setBaseRev(doc.data.text.revision)
+    const { text } = doc.data
     setScope(null)
-    setDraft(prependBlock(full, handoff))
+    change((now) => typedRules(now, prependBlock(now?.text ?? text.source, handoff), text))
     setHandoff(null)
   }, [doc.data, handoff])
   const current = currentScope(scope, full)
@@ -599,7 +626,6 @@ export function RulesScreen() {
   const data = doc.data
   const text = data.text
   const rules = data.json.rules?.rules ?? null
-  const source = text.source
   const shown = current === null ? full : ruleText(full, current.span)
   const shownLines = shown.split(NEWLINE)
   const hints = addressHints(shown, clusterNames.names)
@@ -611,8 +637,8 @@ export function RulesScreen() {
     const same = hint !== null && hovered !== null && hint.ref.row === hovered.row && hint.ref.from === hovered.from
     if (!same) setHovered(hint === null ? null : { row: hint.ref.row, from: hint.ref.from })
   }
-  const dirty = draft !== null && draft !== source
-  const drift = draft !== null && baseRev !== null && text.revision > baseRev
+  const dirty = edits !== null
+  const drift = isOvertaken(edits, text)
   const bytes = UTF8.encode(full).length
   const suggestAt =
     completion.list !== null && completion.items.length > 0 && taRef.current !== null
@@ -622,21 +648,18 @@ export function RulesScreen() {
         })
       : null
 
+  const type = (next: string) => change((now) => typedRules(now, next, text))
+
   const editDraft = (value: string) => {
-    if (draft === null) setBaseRev(data.text.revision)
-    if (current === null) {
-      setDraft(value)
-      return
-    }
+    if (current === null) return type(value)
     const next = editInScope(current, value)
     setScope(next)
-    setDraft(next.base)
+    type(next.base)
   }
 
   const editWhole = (next: string) => {
-    if (draft === null) setBaseRev(data.text.revision)
     setScope(null)
-    setDraft(next)
+    type(next)
   }
 
   const pickName = (s: Suggestion) => {
@@ -645,8 +668,7 @@ export function RulesScreen() {
   }
 
   const discard = () => {
-    setDraft(null)
-    setBaseRev(null)
+    drop()
     setRefused(false)
   }
 
@@ -669,35 +691,23 @@ export function RulesScreen() {
       })
   }
 
-  const save = async () => {
-    if (draft === null) return
-    const rev = baseRev ?? text.revision
-    setBusy(true)
+  const saveFailed = (e: unknown) => {
+    if (!(e instanceof ApiError && e.code === 'parse_error' && isRulesParseError(e.body))) {
+      return notify('Rules document', 'failed', errorMessage(e))
+    }
+    setParse(e.body)
+    notify('Rules document', 'failed', `parse error at ${e.body.line}:${e.body.column}`)
+  }
+
+  const write = async (sent: RulesDraft | null) => {
+    if (sent === null) return false
     try {
-      const op = await trackOp('Rules document', await api.putRules(draft, rev))
-      if (!opCommitted(op)) {
-        if (isRuleSetConflict(op?.error?.code, op?.error?.message)) {
-          setRefused(true)
-        }
-        return
-      }
-      setDraft(null)
-      setBaseRev(null)
-      setRefused(false)
-      doc.reload()
+      const outcome = await putOnBase(sent.base, { put: (revision) => putText(sent.text, revision), read: api.rules })
+      setRefused(outcome === 'conflict')
+      return outcome === 'saved'
     } catch (e) {
-      if (e instanceof ApiError && isRuleSetConflict(e.code, e.message)) {
-        setRefused(true)
-        return
-      }
-      if (e instanceof ApiError && e.code === 'parse_error' && isRulesParseError(e.body)) {
-        setParse(e.body)
-        notify('Rules document', 'failed', `parse error at ${e.body.line}:${e.body.column}`)
-        return
-      }
-      notify('Rules document', 'failed', errorMessage(e))
-    } finally {
-      setBusy(false)
+      saveFailed(e)
+      return false
     }
   }
 
@@ -710,7 +720,7 @@ export function RulesScreen() {
   const keepMine = async () => {
     try {
       const fresh = await api.rules()
-      setBaseRev(fresh.revision)
+      change((now) => onBase(now, fresh))
       setRefused(false)
       notify('Rules document', 'info', `re-armed on revision ${fresh.revision} — Save again to overwrite`)
     } catch (e) {
@@ -769,7 +779,7 @@ export function RulesScreen() {
             Cancel
           </button>
         )}
-        <button class="btn primary" disabled={busy || !dirty} onClick={() => void save()}>
+        <button class="btn primary" disabled={busy || !dirty} onClick={() => void save(write)}>
           Save
         </button>
       </div>
@@ -790,7 +800,7 @@ export function RulesScreen() {
           <b>Document changed on the device.</b>{' '}
           {refused
             ? 'The save was refused (409 rule_set_conflict) — your draft was built on an older revision.'
-            : `Someone saved revision ${text.revision} while you edit revision ${baseRev} — saving now would be refused (409).`}
+            : `Someone saved revision ${text.revision} while you edit revision ${edits?.base.revision} — saving now would be refused (409).`}
           <div class="acts">
             <button class="btn sm" disabled={busy} onClick={reloadTheirs}>
               Reload theirs
@@ -911,6 +921,7 @@ export function RulesScreen() {
       </div>
 
       <LiveFeed ruleCount={text.rule_count} onPrefill={prefill} />
+      {leaveBar}
     </div>
   )
 }
