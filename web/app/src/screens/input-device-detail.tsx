@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'preact/hooks'
+import { useEffect, useState } from 'preact/hooks'
 
 import { api } from '../api/client'
 import type { InputDeviceDetail, InputInstance } from '../api/types'
@@ -16,7 +16,7 @@ import {
 import { Notice } from '../components/notice'
 import { Loaded } from '../components/loaded'
 import { ADAPTER, ago, daliVersion, deviceNow, hex2, pad2, registerDeviceNow } from '../format'
-import { useLive } from '../hooks'
+import { useLastSent, useLive } from '../hooks'
 import { nav } from '../router'
 import { mutate, notify, runOp } from '../toast'
 import { KeysTab } from './button-keys'
@@ -25,6 +25,7 @@ import { ButtonStatisticsTab } from './button-statistics'
 import { DeviceManualConfig, InstanceManualConfig } from './input-manual-config'
 import { ApplicationControllerRow, Row } from './input-rows'
 import { InputState } from './input-state'
+import { type GroupSlots, typedGroup, withEventToggled, withGroupIn } from './instance-edits'
 import { useButtons } from './use-buttons'
 import {
   CHANNELS,
@@ -140,29 +141,15 @@ function ByteSelects<F extends string>({
   disabled?: boolean
   onCommit: (next: number) => Promise<unknown>
 }) {
-  const [draft, setDraft] = useState<number | null>(null)
   const [picks, setPicks] = useState<Picks<F>>({})
-  const sent = useRef<number | null>(null)
-  const latest = useRef(0)
-  const shown = draft ?? byte
+  const { shown, send } = useLastSent(byte)
+  const commit = (next: number | null) => (next === null ? Promise.resolve() : onCommit(next))
   useEffect(() => {
     if (byte !== null) setPicks((held) => (Object.keys(held).length === 0 ? held : {}))
   }, [byte])
-  const send = (next: number) => {
-    latest.current += 1
-    const ticket = latest.current
-    sent.current = next
-    setDraft(next)
-    const settle = () => {
-      if (latest.current !== ticket) return
-      sent.current = null
-      setDraft(null)
-    }
-    void onCommit(next).then(settle, settle)
-  }
   const pick = (field: F, value: number | null) => {
     if (shown !== null) {
-      if (value !== null) send(write(sent.current ?? shown, field, value))
+      if (value !== null) send((held) => (held === null ? null : write(held, field, value)), commit)
       return
     }
     if (value === null) {
@@ -175,7 +162,7 @@ function ByteSelects<F extends string>({
       return
     }
     setPicks({})
-    send(withPicks(next, write))
+    send(() => withPicks(next, write), commit)
   }
   const chosen = (field: F): string => {
     if (shown !== null) return String(read(shown, field))
@@ -246,7 +233,8 @@ function InstancePanel({
   refresh: () => void
 }) {
   const a = ADAPTER
-  const filter = inst.event_filter.value
+  const events = useLastSent(inst.event_filter.value)
+  const filter = events.shown
   const isButton = inst.instance_type === 1
   const schemeBad = inst.event_scheme.value !== null && !inst.event_scheme_confirmed
   const instanceActive =
@@ -273,19 +261,14 @@ function InstancePanel({
     runOp('feedback timing', () =>
       api.configureInputFeedback(a, short, inst.instance_number, { timing: next }),
     ).then(refresh)
-  const commitGroup = (raw: string, slot: number) => {
-    const trimmed = raw.trim()
-    const groups: (number | null)[] = inst.instance_groups.map((g) => g.value ?? null)
-    if (trimmed === '' || trimmed === '—') {
-      groups[slot] = null
-    } else {
-      const value = Number(trimmed)
-      if (!Number.isInteger(value) || value < 0 || value > 31) return
-      groups[slot] = value
-    }
-    void runOp('instance groups', () =>
-      api.configureInputInstance(a, short, inst.instance_number, { instance_groups: groups }),
+  const groups = useLastSent<GroupSlots>(inst.instance_groups.map((g) => g.value ?? null))
+  const writeGroups = (next: GroupSlots) =>
+    runOp('instance groups', () =>
+      api.configureInputInstance(a, short, inst.instance_number, { instance_groups: [...next] }),
     ).then(refresh)
+  const commitGroup = (raw: string, slot: number) => {
+    const group = typedGroup(raw)
+    if (group !== undefined) groups.send((held) => withGroupIn(held, slot, group), writeGroups)
   }
   const timerRow = (
     slot: number,
@@ -319,14 +302,12 @@ function InstancePanel({
     </Row>
   )
 
-  const toggleBit = (bit: number) => {
-    if (filter === null) return
-    const next = filter.slice()
-    next[0] = (next[0] ?? 0) ^ (1 << bit)
-    void runOp('instance config', () =>
-      api.configureInputInstance(a, short, inst.instance_number, { event_filter: next }),
+  const writeFilter = (next: number[] | null) =>
+    runOp('instance config', () =>
+      api.configureInputInstance(a, short, inst.instance_number, { event_filter: next ?? undefined }),
     ).then(refresh)
-  }
+  const toggleBit = (bit: number) =>
+    events.send((held) => withEventToggled(held ?? [], bit), writeFilter)
 
   return (
     <div class="grid2">
@@ -385,10 +366,10 @@ function InstancePanel({
           prov={inst.instance_groups[0]}
         >
           <span class="gsel">
-            {inst.instance_groups.map((g, slot) => (
+            {groups.shown.map((group, slot) => (
               <EditableText
                 key={slot}
-                value={g.value === null || g.value === undefined ? '' : String(g.value)}
+                value={group === null ? '' : String(group)}
                 placeholder="—"
                 inputMode="numeric"
                 onCommit={(raw: string) => commitGroup(raw, slot)}

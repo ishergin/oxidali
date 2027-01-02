@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks'
+import { type Sent, sendLine } from './last-sent'
 import { createLatestRequestGate, refreshAfterWrite, runLatestRequest, type RequestKind } from './latest-request'
 
 import { connection, subscribe, type WsChannel, type WsEvent } from './api/ws'
@@ -172,6 +173,16 @@ export function useSettingsDraft<T extends object>(fetcher: () => Promise<T>): S
     busy,
     save,
     withBusy,
+  }
+}
+
+export function useLastSent<T>(read: T) {
+  const [sent, setSent] = useState<Sent<T> | null>(null)
+  const [line] = useState(() => sendLine<T>(setSent))
+  return {
+    shown: sent === null ? read : sent.value,
+    send: (change: (base: T) => T, write: (value: T) => Promise<unknown>) =>
+      void line.send(change(line.base(read)), write),
   }
 }
 
