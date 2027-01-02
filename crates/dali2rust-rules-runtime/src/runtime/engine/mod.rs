@@ -17,6 +17,7 @@ mod knob;
 mod night;
 mod outcome;
 mod own_light;
+mod relative;
 mod rulebook;
 mod state;
 mod steps;

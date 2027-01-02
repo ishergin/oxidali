@@ -1,5 +1,4 @@
 use dali2rust_contracts::msg::StepKind;
-use dali2rust_rules_model::limits::MAX_LEVEL;
 use dali2rust_rules_model::{AskedTarget, CctSpec, DimDirection, LampRef, LevelSpec, LightAction, LightOp, LightTarget, ValueExpr};
 
 use super::dim::alternated;
@@ -8,7 +7,10 @@ use crate::runtime::engine::ask;
 use crate::runtime::engine::eval::Unevaluable;
 use crate::runtime::engine::exec::{ExecEnv, Job};
 use crate::runtime::engine::outcome::{Effect, LightVerb};
+use crate::runtime::engine::relative::{clamp_kelvin, clamp_level};
 use crate::runtime::engine::world::LampState;
+
+pub(super) use crate::runtime::engine::relative::{moved_kelvin, moved_level};
 
 pub(super) fn act(env: &mut ExecEnv<'_>, job: &mut Job, action: &LightAction) -> Acted {
     let verb = match alternated(env, job, &action.op, AskedTarget::Local(action.target)) {
@@ -52,8 +54,8 @@ fn verb_of(
         LightOp::Dim { delta } => Ok(LightVerb::Dim { delta: *delta }),
         LightOp::DimHold { direction } => Ok(held(*direction)),
         LightOp::Cct { cct: CctSpec::Relative { delta_k } } => {
-            let base = env.world.lamp_at(lamp_of(target)?).and_then(|lamp| lamp.cct_kelvin);
-            Ok(base.map_or(LightVerb::CctRelative { delta_k: *delta_k }, |base| LightVerb::Cct { kelvin: moved_kelvin(base, *delta_k) }))
+            let step = LightVerb::CctRelative { delta_k: *delta_k };
+            Ok(step.counted_from(env.world.lamp_at(lamp_of(target)?)).unwrap_or(step))
         }
         stated => absolute(env, job, stated)?.ok_or(Unevaluable),
     }
@@ -99,20 +101,4 @@ pub(super) fn absolute(env: &ExecEnv<'_>, job: &Job, op: &LightOp) -> Result<Opt
 
 fn stated_level(env: &ExecEnv<'_>, job: &Job, level: &Option<ValueExpr>) -> Result<Option<u8>, Unevaluable> {
     level.as_ref().map(|level| env.value(job, level).map(clamp_level)).transpose()
-}
-
-pub(super) fn moved_level(base: u8, delta: i64) -> u8 {
-    clamp_level(i64::from(base) + delta)
-}
-
-pub(super) fn moved_kelvin(base: u16, delta_k: i32) -> u16 {
-    clamp_kelvin(i64::from(base) + i64::from(delta_k))
-}
-
-fn clamp_level(value: i64) -> u8 {
-    value.clamp(0, i64::from(MAX_LEVEL)) as u8
-}
-
-fn clamp_kelvin(value: i64) -> u16 {
-    value.clamp(0, i64::from(u16::MAX)) as u16
 }
