@@ -16,6 +16,7 @@ import {
   firstChoice,
   isRunning,
   type KnownButton,
+  notKeptText,
   outcomeHint,
   outcomeTitle,
   refusalText,
@@ -35,7 +36,7 @@ async function sendPackage(file: File) {
   const content = await contentOf(file)
   for (const [number, part] of partsOf(content).entries()) await api.putButtonPackagePart(number, part)
   const kept = await awaitOperation(await api.storeButtonPackage(content.length, crc32(content)))
-  if (kept.status !== 'succeeded') throw new Error('The controller could not keep the file. Try again.')
+  if (kept.status !== 'succeeded') throw new Error(notKeptText(kept))
 }
 
 function FilePick({ label, busy, pick }: { label: string; busy: boolean; pick: (file: File) => void }) {
