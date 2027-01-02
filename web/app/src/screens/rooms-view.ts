@@ -1,4 +1,5 @@
 import type { NightBegins, Room, RoomBody, RoomList, RoomRow, RoomRowRead, RoomTarget } from '../api/types.js'
+import { doorsOf, type SaveDoors } from '../components/save-view.js'
 import { notTaken, type Typed } from '../typed.js'
 import { companyToSend, linkOfField, sourceName } from './company-view.js'
 import { type KeyNames, targetName } from './key-view.js'
@@ -79,6 +80,11 @@ export interface RoomEdit {
 export type Edits = ReadonlyMap<number, RoomEdit>
 
 export const NO_EDITS: Edits = new Map()
+
+export const roomDoors = (edits: Edits, id: number, isLocked: boolean, problem: NameProblem | null): SaveDoors =>
+  doorsOf(edits.has(id), isLocked || problem !== null)
+
+export const isTableEdited = (edits: Edits, hours: object | null): boolean => edits.size > 0 || hours !== null
 
 const sameRoom = (a: Room, b: Room) => JSON.stringify(bodyOf(a, 0)) === JSON.stringify(bodyOf(b, 0))
 

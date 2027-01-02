@@ -1,6 +1,6 @@
 import type { ComponentChildren } from 'preact'
 
-const DOING = { Save: 'Saving…', Apply: 'Applying…', Add: 'Adding…', Change: 'Changing…' }
+import { type SaveWord, saveView } from './save-view'
 
 export interface SaveProps {
   busy: boolean
@@ -8,22 +8,23 @@ export interface SaveProps {
   save: () => void
   discard?: () => void
   closed?: boolean
-  word?: keyof typeof DOING
+  word?: SaveWord
   away?: 'Discard' | 'Cancel'
   count?: number
   why?: string
 }
 
 export function SaveActions({ busy, unsaved, save, discard, closed = !unsaved, word = 'Save', away = 'Discard', count = 0, why }: SaveProps) {
+  const { isDiscardOpen, isSaveOpen, label } = saveView({ unsaved, closed }, busy, word, count)
   return (
     <>
       {discard && (
-        <button type="button" class="btn ghost" disabled={busy || !unsaved} onClick={discard}>
+        <button type="button" class="btn ghost" disabled={!isDiscardOpen} onClick={discard}>
           {away}
         </button>
       )}
-      <button type="button" class="btn primary" disabled={busy || closed} title={why} aria-live="polite" onClick={save}>
-        {busy ? DOING[word] : count > 0 ? `${word} (${count})` : word}
+      <button type="button" class="btn primary" disabled={!isSaveOpen} title={why} aria-live="polite" onClick={save}>
+        {label}
       </button>
     </>
   )

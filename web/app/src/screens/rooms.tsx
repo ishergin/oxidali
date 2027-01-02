@@ -5,6 +5,7 @@ import type { Night, Room } from '../api/types'
 import { Loaded } from '../components/loaded'
 import { FieldError, Notice } from '../components/notice'
 import { SaveActions } from '../components/save-bar'
+import { doorsOf } from '../components/save-view'
 import { usePoll } from '../hooks'
 import { nav } from '../router'
 import { ButtonsToClear, ButtonsToWrite } from './button-copies'
@@ -26,6 +27,7 @@ import {
   type Edits,
   NAME_PROBLEMS,
   NO_EDITS,
+  isTableEdited,
   nameProblem,
   nothingAtNight,
   rowKey,
@@ -272,7 +274,7 @@ export function RoomsScreen() {
     void reload()
     void night.reload()
   }
-  const isEdited = edits.size > 0 || hours !== null
+  const isEdited = isTableEdited(edits, hours)
   const [, leaveBar] = useLeaveGuard(isEdited ? 'The table' : null, drop)
   useEffect(() => {
     if (data) setEdits((now) => stillToSave(now, data.rooms))
@@ -333,7 +335,7 @@ export function RoomsScreen() {
         <button class="btn" disabled={locked || adding || !data} onClick={() => setAdding(true)}>
           Add room
         </button>
-        <SaveActions busy={busy} unsaved={isEdited} closed={!isEdited || locked} discard={drop} save={() => void save()} />
+        <SaveActions busy={busy} {...doorsOf(isEdited, locked)} discard={drop} save={() => void save()} />
       </div>
       <RoomTabs active="rooms" />
       <TableNotes list={data} standby={standby} />

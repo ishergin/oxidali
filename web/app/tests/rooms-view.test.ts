@@ -18,6 +18,8 @@ import {
   saveEach,
   stillToSave,
   standsIn,
+  isTableEdited,
+  roomDoors,
   rowKey,
   withChange,
   withEdit,
@@ -145,6 +147,20 @@ const edited = (...ids: number[]) =>
     const held = room(id, `Room ${id}`, [row(lamp(id))])
     return withEdit(edits, held, withChange(held, lamp(id), { usual: 100 }))
   }, NO_EDITS)
+
+test('a room can be discarded and saved only once it is changed, and not saved under a wrong name', () => {
+  assert.deepEqual(roomDoors(NO_EDITS, 1, false, null), { unsaved: false, closed: true })
+  assert.deepEqual(roomDoors(edited(2), 1, false, null), { unsaved: false, closed: true })
+  assert.deepEqual(roomDoors(edited(1), 1, false, null), { unsaved: true, closed: false })
+  assert.deepEqual(roomDoors(edited(1), 1, false, 'taken'), { unsaved: true, closed: true })
+  assert.deepEqual(roomDoors(edited(1), 1, true, null), { unsaved: true, closed: true })
+})
+
+test('the table is changed by a room and by the hours of the night', () => {
+  assert.equal(isTableEdited(NO_EDITS, null), false)
+  assert.equal(isTableEdited(edited(1), null), true)
+  assert.equal(isTableEdited(NO_EDITS, {}), true)
+})
 
 test('each room is saved by itself, and one refused does not hold the rest', async () => {
   const sent: [number, number | undefined][] = []

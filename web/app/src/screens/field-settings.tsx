@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'preact/hooks'
 import { SaveActions } from '../components/save-bar'
+import { doorsOf } from '../components/save-view'
 import { useSettingsDraft } from '../hooks'
 import { fieldsOnScreen } from './field-edits'
 import { SETTINGS_DRAFT, useLeaveGuard } from './leave-guard'
@@ -50,7 +51,7 @@ export function useFieldSettings<T extends object>(
 export function SettingsActions({ busy, dirty, discard, apply, blocked = false, fields }: SettingsActionsProps) {
   return (
     <span class="footacts">
-      <SaveActions busy={busy} unsaved={dirty > 0} closed={!dirty || blocked} count={dirty} why={dirty > 0 ? fields : undefined} discard={discard} save={apply} />
+      <SaveActions busy={busy} {...doorsOf(dirty > 0, blocked)} count={dirty} why={dirty > 0 ? fields : undefined} discard={discard} save={apply} />
     </span>
   )
 }

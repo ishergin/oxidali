@@ -30,6 +30,7 @@ import {
   isSameMaster,
   MASTER_NAME_PROBLEMS,
   masterBody,
+  masterDoors,
   type MasterDraft,
   masterRefusal,
   movedPlace,
@@ -327,8 +328,7 @@ export function MasterSwitchScreen({ id }: { id: number | null }) {
         )}
         <SaveActions
           busy={busy}
-          unsaved={held === null || edit !== null}
-          closed={!edit || locked || problem !== null || (draft.rows.length === 0 && (start.rows.length > 0 || id === null))}
+          {...masterDoors({ held: held?.rows ?? null, edited: edit?.draft.rows ?? null, isLocked: locked, problem })}
           word={held === null ? 'Add' : 'Save'}
           away={held === null ? 'Cancel' : 'Discard'}
           discard={held === null && !edit ? () => nav('/master-switches') : drop}

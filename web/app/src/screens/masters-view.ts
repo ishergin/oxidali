@@ -1,9 +1,10 @@
 import type { KeyTarget, LightSource, MasterBody, MasterNight, MasterOff, MasterOn, MasterRow, MasterSwitch, MasterTarget, Room, RoomTarget } from '../api/types.js'
 import type { OptionGroup } from '../components/options.js'
+import { doorsOf, type SaveDoors } from '../components/save-view.js'
 import { sourceKey, sourceKind, sourceName } from './company-view.js'
 import { type KeyNames, masterCalled, secondsText } from './key-view.js'
 import { ADAPTER, lightShare } from '../format.js'
-import { moved, nameProblems, rowOfField } from './list-draft.js'
+import { type NameProblem, moved, nameProblems, rowOfField } from './list-draft.js'
 import { START_LEVEL, pauseText } from './rooms-view.js'
 
 const MS_PER_SECOND = 1000
@@ -351,4 +352,17 @@ export function masterRefusal(body: unknown, draft: MasterDraft | null, names: K
     default:
       return null
   }
+}
+
+export interface MasterPage {
+  held: readonly MasterRow[] | null
+  edited: readonly MasterRow[] | null
+  isLocked: boolean
+  problem: NameProblem | null
+}
+
+export function masterDoors({ held, edited, isLocked, problem }: MasterPage): SaveDoors {
+  const isEmptied = edited?.length === 0 && held?.length !== 0
+  const { closed } = doorsOf(edited !== null, isLocked || problem !== null || isEmptied)
+  return { unsaved: held === null || edited !== null, closed }
 }

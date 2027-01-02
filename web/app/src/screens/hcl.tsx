@@ -21,6 +21,7 @@ import { Clock, NumberText } from '../components/number-text'
 import type { Choice } from '../components/options'
 import { RemoveRow } from '../components/remove-row'
 import { SaveActions } from '../components/save-bar'
+import { doorsOf } from '../components/save-view'
 import { Select } from '../components/select'
 import { SureButton } from '../components/sure-button'
 import { Switch } from '../components/switch'
@@ -423,7 +424,7 @@ export function HclScheduleEditor({ id }: { id: string }) {
         <span class="sid">{id}</span>
         <span class="spacer" />
         <SureButton word="Delete" sure={armed !== null} disabled={busy} tap={() => confirmTap('delete', () => void remove())} />
-        <SaveActions busy={busy} unsaved={isDirty} closed={!isDirty || problem !== null} why={problem ?? undefined} discard={discard} save={() => void save(write)} />
+        <SaveActions busy={busy} {...doorsOf(isDirty, problem !== null)} why={problem ?? undefined} discard={discard} save={() => void save(write)} />
       </div>
 
       <OverrideStrip override={data.override} busy={busy} onResume={() => void resume()} />
