@@ -253,7 +253,7 @@ function RedundancyState({
 
       <Card title="Changes of hands">
         {state.transitions.length === 0 ? (
-          <p class="hint">Nothing yet. A failover that happens leaves a row here.</p>
+          <div class="empty">Nothing yet. A failover that happens leaves a row here.</div>
         ) : (
           <div class="table-wrap">
             <table>

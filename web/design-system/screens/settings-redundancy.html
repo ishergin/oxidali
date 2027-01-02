@@ -159,6 +159,7 @@ input.num::placeholder, input.txt::placeholder { color: var(--text-faint); }
 * + .warnbar { margin-top: 14px; }
 .btn.ghost { border-color: var(--border); color: var(--text-muted); background: transparent; }
 .btn.sure { color: var(--err); border-color: color-mix(in srgb, var(--err) 45%, transparent); background: var(--err-soft); }
+.empty { padding: 32px; text-align: center; color: var(--text-faint); font-size: 13px; }
 </style>
 </head>
 <body>
@@ -326,9 +327,7 @@ input.num::placeholder, input.txt::placeholder { color: var(--text-faint); }
 
   <div class="card">
     <header><h2>Changes of hands</h2></header>
-    <div class="body">
-      <p class="hint">Nothing yet. A failover that happens leaves a row here.</p>
-    </div>
+    <div class="empty">Nothing yet. A failover that happens leaves a row here.</div>
   </div>
 
   <div class="state-label"><span>The standby, after it took the bus and gave it back</span><span class="ln"></span></div>

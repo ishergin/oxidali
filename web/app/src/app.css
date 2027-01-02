@@ -941,6 +941,7 @@ tr.rowdirty td:first-child { box-shadow: inset 2px 0 0 var(--dirty); }
 .input-devices .layout .n { display: block; font-size: 13px; font-weight: 550; }
 .input-devices .layout .t { display: block; font-size: 11px; color: var(--text-muted); }
 .input-devices .hint { font-size: 11.5px; color: var(--text-muted); margin: 10px 0 0; max-width: 74ch; }
+.input-devices .hint + .table-wrap { margin-top: 14px; }
 .input-devices fieldset .empty { padding: 14px; text-align: left; font-size: 12px; }
 .input-devices fieldset:disabled { opacity: .55; }
 .tg { display: inline-flex; align-items: center; gap: 5px; padding: 1px 2px 1px 9px; border-radius: 999px; border: 1px solid var(--border-strong); background: var(--raised); font: 12px var(--font); }
