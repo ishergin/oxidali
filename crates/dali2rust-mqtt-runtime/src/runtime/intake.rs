@@ -13,7 +13,7 @@ use crate::runtime::ha_out::HaOut;
 use crate::runtime::rule_traffic::{drain_rule_publishes, RulePublishBudget};
 use crate::runtime::state::{
     follow_the_house, follow_the_keys, follow_the_masters, publish_adapter_tiles, publish_input_event, publish_key_switch, publish_lamp_states,
-    republish_scene_select,
+    republish_scene_select, tell_the_keys_owed,
 };
 use crate::runtime::worker::{MqttWorkerPorts, WORKER_STACK};
 
@@ -104,13 +104,13 @@ dali2rust_contracts::dispatch_bus_events! {
         announce(out, body.adapter_id, Entity::SceneSelect, Gate::IfAnnounced);
     },
     NightChangedEvent(_body) => {
-        out.session.house.entities.within(Duration::ZERO);
+        out.session.switches.house.entities.within(Duration::ZERO);
     },
 }
 
 fn lights_of_masters_may_differ(out: &mut HaOut<'_>) {
     if !out.ports.rooms.rooms_table().rooms.masters().is_empty() {
-        out.session.house.lights.within(LIGHTS_SETTLE);
+        out.session.switches.house.lights.within(LIGHTS_SETTLE);
     }
 }
 
@@ -198,16 +198,17 @@ pub(super) fn drain_bus(
         send_states(out);
     }
     tell_the_house_owed(out);
+    tell_the_keys_owed(out);
     replan_if_asked(out, job);
     running
 }
 
 fn tell_the_house_owed(out: &mut HaOut<'_>) {
-    out.session.house.follow(out.ports.rooms.rooms_table());
-    if out.session.house.entities.is_due() && !follow_the_house(out) {
-        out.session.house.later();
+    out.session.switches.house.follow(out.ports.rooms.rooms_table());
+    if out.session.switches.house.entities.is_due() && !follow_the_house(out) {
+        out.session.switches.house.later();
     }
-    if out.session.house.lights.is_due() {
+    if out.session.switches.house.lights.is_due() {
         follow_the_masters(out);
         WORKER_STACK.note("master-switches");
     }

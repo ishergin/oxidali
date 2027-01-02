@@ -4,11 +4,11 @@ use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::Duration;
 
-use dali2rust_contracts::msg::{BusCommandPayload, KeyActionsChangedEvent, KeyIndicatorChangedEvent, KeyOwnStateSetCommand};
+use dali2rust_contracts::msg::{BusCommandPayload, BusEventPayload, KeyActionsChangedEvent, KeyIndicatorChangedEvent, KeyOwnStateSetCommand};
 use dali2rust_domain::dali::dev103::instance_type::PUSH_BUTTON;
 use dali2rust_domain::registry::{HaInputInstanceView, HaInputView, HomeAssistantSettingsView};
 use dali2rust_mqtt_runtime::MockMqttClient;
-use dali2rust_test_support::{recv_command_matching, try_wait_until, wait_until};
+use dali2rust_test_support::{recv_command_matching, recv_event_matching, try_wait_until, wait_until};
 use support::{enabled_settings, spawn_bridge, Harness, StubHaReadPort, StubSettings};
 
 const WAIT: Duration = Duration::from_secs(8);
@@ -107,4 +107,64 @@ fn no_key_is_turned_from_home_assistant_while_the_buttons_are_not_shown_there() 
     harness.mock.deliver(COMMAND, b"ON");
     let counters = Arc::clone(&harness.counters);
     wait_until(move || counters.commands_unroutable_total.load(Ordering::Relaxed) == 1, WAIT);
+}
+
+fn gives_up_or_takes_a_state(harness: &Harness, port: &StubHaReadPort, own: Option<u8>) {
+    port.set_input_device(button(BUTTON, true, own));
+    harness.publish(KeyActionsChangedEvent { registry_adapter_id: 0, short_address: BUTTON });
+}
+
+fn everything_is_told(harness: &Harness) {
+    harness.request_republish(1);
+    recv_event_matching(&harness.ev_obs_rx, WAIT, |payload| matches!(payload, BusEventPayload::HomeAssistantDiscoveryPublishedEvent(_)));
+}
+
+fn is_refused(harness: &Harness, publishes: u32) {
+    let counters = Arc::clone(&harness.counters);
+    wait_until(move || counters.publish_failures_total.load(Ordering::Relaxed) == publishes, WAIT);
+}
+
+#[test]
+fn a_state_of_a_key_the_client_refused_is_told_again_without_a_new_change() {
+    let (harness, _) = bridge();
+    lights_up(&harness, true);
+    wait_for(&harness.mock, STATE, |last| last == "ON");
+    everything_is_told(&harness);
+    harness.mock.fail_next_publish_on(STATE);
+    lights_up(&harness, false);
+    is_refused(&harness, 1);
+    wait_for(&harness.mock, STATE, |last| last == "OFF");
+}
+
+#[test]
+fn a_switch_of_a_key_the_client_refused_to_show_or_to_take_away_is_sent_again() {
+    let (harness, port) = bridge();
+    lights_up(&harness, true);
+    wait_for(&harness.mock, STATE, |last| last == "ON");
+    everything_is_told(&harness);
+    harness.mock.fail_next_publish_on(CONFIG);
+    gives_up_or_takes_a_state(&harness, &port, None);
+    is_refused(&harness, 1);
+    wait_for(&harness.mock, CONFIG, str::is_empty);
+    harness.mock.fail_next_publish_on(CONFIG);
+    gives_up_or_takes_a_state(&harness, &port, Some(OWN_KEY));
+    is_refused(&harness, 2);
+    wait_for(&harness.mock, CONFIG, |last| !last.is_empty());
+    wait_for(&harness.mock, STATE, |last| last == "ON");
+}
+
+#[test]
+fn a_switch_refused_while_the_session_opened_is_sent_after_a_pause() {
+    for topic in [CONFIG, STATE] {
+        let port = StubHaReadPort::with_lamp(1);
+        port.set_input_device(button(BUTTON, true, Some(OWN_KEY)));
+        let settings = StubSettings::new(HomeAssistantSettingsView { enabled: false, ..enabled_settings() });
+        let harness = spawn_bridge(Arc::clone(&settings), port);
+        harness.key_lights.light((0, BUTTON, OWN_KEY), true);
+        harness.mock.fail_next_publish_on(topic);
+        settings.set(HomeAssistantSettingsView { expose_input_devices: true, ..enabled_settings() });
+        is_refused(&harness, 1);
+        wait_for(&harness.mock, CONFIG, |last| !last.is_empty());
+        wait_for(&harness.mock, STATE, |last| last == "ON");
+    }
 }

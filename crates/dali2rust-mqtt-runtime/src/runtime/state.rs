@@ -139,7 +139,7 @@ fn publish_master_states(out: &mut HaOut<'_>, gate: StateGate, is_asked: impl Fn
 
 fn owe_the_refused(out: &mut HaOut<'_>, tell: impl FnOnce(&mut HaOut<'_>) -> bool) {
     if !tell(out) {
-        out.session.house.later();
+        out.session.switches.house.later();
     }
 }
 
@@ -178,14 +178,32 @@ fn republish_key_switch(out: &mut HaOut<'_>, (adapter_id, short_address, instanc
     let Some(lit) = out.ports.key_lights.key_is_lit(adapter_id, short_address, instance_number) else {
         return;
     };
-    publish_state(out, (adapter_id, Entity::KeySwitch(short_address, instance_number)), switch_state(Some(lit)), gate);
+    let key = (adapter_id, Entity::KeySwitch(short_address, instance_number));
+    if !publish_state(out, key, switch_state(Some(lit)), gate) {
+        out.session.switches.owe(key);
+    }
+}
+
+fn announce_or_owe(out: &mut HaOut<'_>, key @ (adapter_id, entity): EntityKey) {
+    if announce(out, adapter_id, entity, Gate::IfChanged) == Announced::Refused {
+        out.session.switches.owe(key);
+    }
+}
+
+#[inline(never)]
+pub(super) fn tell_the_keys_owed(out: &mut HaOut<'_>) {
+    for (adapter_id, entity) in out.session.switches.keys.due() {
+        announce_or_owe(out, (adapter_id, entity));
+        republish_state(out, adapter_id, entity, StateGate::IfMoved);
+    }
+    out.session.switches.keys.go_on();
 }
 
 #[inline(never)]
 pub(super) fn publish_key_switch(out: &mut HaOut<'_>, body: &KeyIndicatorChangedEvent) {
     let (adapter_id, entity) = (body.registry_adapter_id, Entity::KeySwitch(body.short_address, body.instance_number));
     if !shown(out.session, (adapter_id, entity)) {
-        announce(out, adapter_id, entity, Gate::IfChanged);
+        announce_or_owe(out, (adapter_id, entity));
     }
     republish_state(out, adapter_id, entity, StateGate::IfMoved);
 }
@@ -349,7 +367,7 @@ pub(super) fn republish_input_configs(out: &mut HaOut<'_>, adapter_id: u8, short
         return;
     };
     for entity in input_entities(&view) {
-        announce(out, adapter_id, entity, Gate::IfChanged);
+        announce_or_owe(out, (adapter_id, entity));
     }
 }
 

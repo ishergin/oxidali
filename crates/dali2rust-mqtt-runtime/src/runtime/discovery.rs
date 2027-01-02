@@ -173,8 +173,8 @@ fn advance_discovery(out: &mut HaOut<'_>, job: &mut DiscoveryJob) -> bool {
         match step {
             Step::Announce(entity) => {
                 let announced = announce(out, adapter_id, entity, job.gate);
-                if placed(entity).is_none() && announced == Announced::Refused {
-                    out.session.house.later();
+                if announced == Announced::Refused {
+                    out.session.switches.owe((adapter_id, entity));
                 }
                 tally(out.ports, job, announced);
             }
