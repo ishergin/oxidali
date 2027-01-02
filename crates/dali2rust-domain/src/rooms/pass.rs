@@ -353,9 +353,7 @@ impl Light {
     fn targets(&self) -> Vec<RoomTarget> {
         match self {
             Self::Lamps { whole: Some(target), .. } => vec![*target],
-            Self::Lamps { lamps, whole: None } => {
-                lamps.iter().map(|lamp| RoomTarget::Lamp { adapter_id: lamp.adapter_id, id: lamp.id }).collect()
-            }
+            Self::Lamps { lamps, whole: None } => lamps.iter().map(RoomTarget::from).collect(),
             Self::Channel(number) => vec![RoomTarget::Channel(*number)],
         }
     }
