@@ -57,6 +57,11 @@ impl House {
         house
     }
 
+    fn without_a_clock(rooms: &Rooms) -> Self {
+        let now = Now { mono_ms: 5_000, local_minute: None };
+        Self { night: Night::new(NightPlan::of(rooms), now.mono_ms), lit: RoomSet::default(), now }
+    }
+
     fn usual(day: u32, at: u16) -> Self {
         Self::new(&rooms_of(&[]), day, at)
     }
@@ -344,10 +349,119 @@ fn without_a_clock_night_comes_only_by_hand() {
 }
 
 #[test]
+fn a_night_begun_without_a_clock_ends_when_the_time_comes_after_its_morning() {
+    for (within, hours_till_told, told, stays) in [
+        (NightScope::House, 10, hm(9, 0), &NOWHERE[..]),
+        (NightScope::House, 2, hm(9, 0), &EVERYWHERE[..]),
+        (NightScope::House, 10, hm(6, 0), &EVERYWHERE[..]),
+        (only(&[HALL]), 10, hm(9, 0), &NOWHERE[..]),
+        (only(&[HALL]), 2, hm(9, 0), &[HALL][..]),
+        (NightScope::RoomAndItsOwn(BEDROOM), 10, hm(9, 0), &NOWHERE[..]),
+        (NightScope::RoomAndItsOwn(BEDROOM), 2, hm(9, 0), &[CORRIDOR, BEDROOM][..]),
+    ] {
+        let mut house = House::without_a_clock(&rooms_of(&[(BEDROOM, by_itself(&[CORRIDOR]))]));
+        house.pass(5);
+        house.begins(within);
+        house.pass(hours_till_told * 60);
+        house.is_told(TUESDAY, told);
+        assert_eq!(house.at_night(), stays, "{within:?} begun {hours_till_told} h before {told}");
+    }
+}
+
+#[test]
+fn of_two_rooms_begun_without_a_clock_only_the_one_whose_morning_passed_wakes() {
+    let mut house = House::without_a_clock(&rooms_of(&[]));
+    house.begins(only(&[HALL]));
+    house.pass(8 * 60);
+    house.begins(only(&[NURSERY]));
+    house.pass(60);
+    house.is_told(TUESDAY, hm(9, 0));
+    assert_eq!(house.at_night(), [NURSERY]);
+    house.comes(WEDNESDAY, hm(7, 0));
+    assert_eq!(house.at_night(), NOWHERE);
+}
+
+#[test]
+fn the_last_good_night_without_a_clock_is_the_one_that_counts() {
+    for (first, again, hours_between) in [(NightScope::House, NightScope::House, 24), (only(&[HALL]), NightScope::House, 8)] {
+        let mut house = House::without_a_clock(&rooms_of(&[]));
+        house.begins(first);
+        house.pass(hours_between * 60);
+        house.begins(again);
+        house.pass(60);
+        house.is_told(TUESDAY, hm(9, 0));
+        assert_eq!(house.at_night(), EVERYWHERE, "{first:?} and again {hours_between} h later");
+    }
+}
+
+#[test]
+fn a_morning_that_passed_without_a_clock_leaves_the_evening_to_bring_the_night() {
+    let mut house = House::without_a_clock(&rooms_of(&[(BEDROOM, by_itself(&[]))]));
+    house.begins(NightScope::House);
+    house.pass(24 * 60);
+    house.is_told(TUESDAY, hm(23, 30));
+    assert_eq!(house.at_night(), NOWHERE);
+    house.comes(WEDNESDAY, hm(1, 0));
+    assert_eq!((house.at_night(), house.cause()), (EVERYWHERE.to_vec(), Some(NightCause::Late)));
+}
+
+#[test]
+fn a_room_put_to_night_again_after_the_morning_stays_and_one_added_to_the_night_wakes_with_it() {
+    let mut house = House::without_a_clock(&rooms_of(&[]));
+    house.follows(&Rooms::default().with(HALL, Room::named("hall"), &RoomLamps::default()).expect("a room"));
+    house.begins(NightScope::House);
+    house.follows(&rooms_of(&[]));
+    assert_eq!(house.at_night(), EVERYWHERE);
+    house.pass(9 * 60);
+    house.begins(only(&[NURSERY]));
+    house.pass(60);
+    house.is_told(TUESDAY, hm(9, 0));
+    assert_eq!((house.at_night(), house.night.is_the_house_at_night()), (vec![NURSERY], false));
+}
+
+#[test]
+fn a_night_ended_by_hand_before_the_time_came_is_over_for_the_first_reading_too() {
+    for (hours_at_night, minute) in [(26, hm(1, 30)), (10, hm(9, 0))] {
+        let mut house = House::without_a_clock(&rooms_of(&[]));
+        house.begins(NightScope::House);
+        house.pass(hours_at_night * 60);
+        house.lights(&[HALL]);
+        house.ends(NightScope::House);
+        house.pass(5);
+        house.is_told(TUESDAY, minute);
+        let was_it_ended = house.night.view(house.now).house_ended.is_some();
+        assert_eq!((house.at_night(), house.cause(), was_it_ended), (NOWHERE.to_vec(), None, true), "{hours_at_night} h");
+    }
+}
+
+#[test]
+fn a_room_removed_and_made_again_is_at_night_since_the_night_of_the_house() {
+    let mut house = House::without_a_clock(&rooms_of(&[]));
+    house.begins(only(&[HALL]));
+    house.follows(&Rooms::default().with(NURSERY, Room::named("nursery"), &RoomLamps::default()).expect("a room"));
+    house.pass(8 * 60);
+    house.begins(NightScope::House);
+    house.follows(&rooms_of(&[]));
+    house.pass(60);
+    house.is_told(TUESDAY, hm(9, 0));
+    assert_eq!(house.at_night(), EVERYWHERE);
+}
+
+#[test]
+fn a_night_the_other_controller_told_is_not_dated_by_our_own_good_night() {
+    let told = House::asleep(MONDAY).night.told();
+    let mut house = House::without_a_clock(&rooms_of(&[]));
+    house.begins(NightScope::House);
+    house.pass(10 * 60);
+    house.night.hear(&told, house.now);
+    house.is_told(TUESDAY, hm(9, 0));
+    assert_eq!(house.at_night(), EVERYWHERE);
+}
+
+#[test]
 fn a_master_pressed_before_the_clock_is_set_leaves_the_night_of_a_restart() {
     for within in [only(&EVERYWHERE), NightScope::House] {
-        let night = Night::new(NightPlan::of(&rooms_of(&[])), 0);
-        let mut house = House { night, lit: RoomSet::default(), now: Now { mono_ms: 5_000, local_minute: None } };
+        let mut house = House::without_a_clock(&rooms_of(&[]));
         assert!(house.begins_by_a_master(within).is_nothing());
         house.is_told(TUESDAY, hm(2, 0));
         assert_eq!((house.at_night(), house.cause()), (EVERYWHERE.to_vec(), Some(NightCause::Restart)), "{within:?}");

@@ -126,6 +126,7 @@ impl Night {
         self.begun.retain(|room, _| plan.rooms.contains(*room));
         self.house = self.house.filter(|_| !plan.rooms.is_empty());
         self.found = self.found.and(plan.rooms);
+        self.forget_the_begins_of_ended_nights();
         if let Some(house) = self.house {
             let added = plan.rooms.without(self.plan.rooms);
             self.begun.extend(added.iter().map(|room| (room, house)));
@@ -206,7 +207,7 @@ impl Night {
 
     pub fn on_time(&mut self, now: Now) {
         let Some(local) = now.local_minute else { return };
-        self.keep_time(local, now.mono_ms);
+        self.keep_time(local, now);
         let seen = (!std::mem::replace(&mut self.is_past_a_restart, true), self.plan.quiet_minutes);
         self.watches.values_mut().for_each(|watch| watch.reads_when_it_went_dark(now));
         for (scope, hours) in self.plan.hours.clone() {
@@ -227,7 +228,8 @@ impl Night {
         scope.room().map_or(self.house, |room| self.begun.get(&room).copied())
     }
 
-    fn keep_time(&mut self, local: u32, now_ms: u64) {
+    fn keep_time(&mut self, local: u32, now: Now) {
+        self.wakes_from_nights_without_a_clock(local, now);
         for (scope, hours) in self.plan.hours.clone() {
             let (until, evening, begun) = (hours.clock.next_until(local), hours.clock.evening_at(local), self.begun_in(scope));
             let Some(watch) = self.watches.get_mut(&scope) else { continue };
@@ -236,9 +238,9 @@ impl Night {
             let is_too_early = evening.is_none() && watch.began_by_itself;
             let is_new = watch.enters_an_evening(evening.as_ref(), begun.is_some());
             if is_morning {
-                self.ends_in_the_morning(scope);
+                self.ends_in_the_morning(scope, self.rooms_that_end(scope.into()));
             } else if is_too_early {
-                self.takes_back(scope, now_ms);
+                self.takes_back(scope, now.mono_ms);
             }
             if is_new {
                 self.usual_till_evening = self.usual_till_evening.without(hours.rooms);
@@ -246,8 +248,32 @@ impl Night {
         }
     }
 
-    fn ends_in_the_morning(&mut self, scope: Scope) {
-        self.drop_rooms(self.rooms_that_end(scope.into()));
+    fn wakes_from_nights_without_a_clock(&mut self, local: u32, now: Now) {
+        self.forget_the_begins_of_ended_nights();
+        if self.begun_without_a_clock_ms.is_empty() {
+            return;
+        }
+        let begun = std::mem::take(&mut self.begun_without_a_clock_ms);
+        let at = |scope: &Scope| now.local_at(*begun.get(scope).or_else(|| begun.get(&Scope::House))?);
+        for (scope, hours) in self.plan.hours.clone() {
+            let is_past_its_morning = |scope: &Scope| at(scope).is_some_and(|at| hours.clock.next_until(at) < hours.clock.next_until(local));
+            let rooms = self.rooms_that_end(scope.into()).iter().filter(|room| is_past_its_morning(&Scope::Room(*room))).collect();
+            if is_past_its_morning(&scope) {
+                self.ends_in_the_morning(scope, rooms);
+                self.watches.entry(scope).and_modify(|watch| watch.counts_anew(watch.dark_since_ms));
+            } else {
+                self.drop_rooms(rooms);
+            }
+        }
+    }
+
+    fn forget_the_begins_of_ended_nights(&mut self) {
+        let (house, begun) = (self.house, &self.begun);
+        self.begun_without_a_clock_ms.retain(|scope, _| scope.room().map_or(house.is_some(), |room| begun.contains_key(&room)));
+    }
+
+    fn ends_in_the_morning(&mut self, scope: Scope, rooms: RoomSet) {
+        self.drop_rooms(rooms);
         match scope {
             Scope::House => (self.house, self.house_ended) = (None, None),
             Scope::Room(room) => self.usual_till_evening = self.usual_till_evening.or(RoomSet::one(room)),
@@ -312,6 +338,10 @@ impl Night {
         for scope in self.scopes_among(rooms, is_the_house) {
             self.watches.entry(scope).and_modify(|watch| watch.is_over = false);
         }
+        if now.local_minute.is_none() {
+            let covered = is_the_house.then_some(Scope::House).into_iter().chain(rooms.iter().map(Scope::Room));
+            self.begun_without_a_clock_ms.extend(covered.map(|scope| (scope, now.mono_ms)));
+        }
     }
 
     pub fn end(&mut self, within: NightScope, by: NightCause, now: Now) {
@@ -370,7 +400,7 @@ impl Night {
 
     fn is_turned_by_hand(&mut self, now: Now) {
         if let Some(local) = now.local_minute {
-            self.keep_time(local, now.mono_ms);
+            self.keep_time(local, now);
         }
         self.is_past_a_restart = true;
     }

@@ -37,6 +37,24 @@ Feature: Night — after a restart, on the screens and in the backup
     When 180 s pass
     Then it should be night everywhere
 
+  @id:NIGHT-092
+  Scenario Outline: A night begun before a restarted controller knew the time ends when the time comes after its morning
+    Given nobody tells the controller the time
+    When I restart the host stack
+    And I begin the night in the house
+    Then it should be night everywhere
+    And the night should say {"clock_is_set":false}
+    When <slept> s pass
+    And the clock is set to 09:00 on a Thursday
+    Then the night should say {"clock_is_set":true}
+    And it should be night <then>
+    And it should stay night <then> for 1500 ms
+
+    Examples:
+      | slept | then       |
+      | 36000 | nowhere    |
+      | 3600  | everywhere |
+
   @id:NIGHT-072
   Scenario: A controller that starts after the latest hour of one room is at night in that room only
     Given room 2 begins the night by itself with {"hours":{"not_before":"20:30","at_latest":"21:00","until_weekday":"06:00","until_weekend":"08:00"}}

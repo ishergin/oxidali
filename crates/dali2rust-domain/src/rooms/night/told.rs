@@ -45,6 +45,7 @@ impl Night {
         self.house = told.begun.house.then(|| self.house.unwrap_or(begun));
         self.house_ended = self.house_ended.filter(|_| !told.begun.house);
         self.is_left = Some(told.is_left);
+        self.begun_without_a_clock_ms.clear();
         self.begun = rooms.iter().map(|room| (room, *self.begun.get(&room).unwrap_or(&begun))).collect();
         self.usual_till_evening = RoomSet::from_mask(told.usual_till_evening).and(self.plan.rooms);
         for (scope, watch) in &mut self.watches {
