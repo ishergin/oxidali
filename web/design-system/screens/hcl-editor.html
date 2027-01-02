@@ -64,6 +64,7 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
   background: var(--raised); color: var(--text); font-size: 12px; font-weight: 500; cursor: pointer; }
 .btn.primary { background: var(--accent-soft); border-color: rgba(240,180,41,.45); color: var(--accent-strong); }
 .btn.ghost { background: transparent; color: var(--text-muted); }
+.btn:disabled { opacity: .45; cursor: default; }
 .btn.sm { padding: 3px 8px; font-size: 11px; }
 
 .panel { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); margin-bottom: 14px; }
@@ -165,7 +166,9 @@ tr:hover td { background: rgba(35,44,56,.5); }
          drawn in components/data-table.html, and only a second tap deletes. -->
     <button class="btn ghost">Delete</button>
     <button class="btn">Cancel</button>
-    <button class="btn primary">Save</button>
+    <!-- Save is closed while the form holds what the controller would refuse. The reason
+         stands at the field and in the tooltip: here a point of the sun without a location. -->
+    <button class="btn primary" disabled title="Required: a sunrise/sunset point cannot be placed without one.">Save</button>
   </div>
 
   <div class="standdown">
@@ -253,6 +256,8 @@ tr:hover td { background: rgba(35,44,56,.5); }
     </table>
     <div class="body" style="border-top:1px solid var(--border)">
       <button class="btn sm">Add point</button>
+      <!-- A new point takes the next free hour after noon, so two never share a time by
+           themselves; two typed to one time are told in a strip like the one of the location. -->
       <div class="hint">
         <b>last active</b> returns each gear to the brightness its user last set; the curve still drives colour.
         Transition smoothness is a per-device fade time &mdash; set it on the device card, not here.
@@ -309,6 +314,8 @@ tr:hover td { background: rgba(35,44,56,.5); }
           <div class="k">Location</div>
           <input class="inp wide" placeholder="latitude">
           <input class="inp wide" placeholder="longitude">
+          <!-- The same strip says what is wrong with half a location, an unreadable or an
+               impossible coordinate. Both fields emptied take the location away. -->
           <div class="req">Required: a sunrise/sunset point cannot be placed without one.</div>
         </div>
       </div>
