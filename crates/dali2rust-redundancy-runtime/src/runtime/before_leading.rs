@@ -58,18 +58,17 @@ impl<L: LeftByThePeer> BeforeLeading<L> {
     }
 
     fn left_ms(&self, now_ms: u32) -> Option<u32> {
-        let asked_until = self.asked_since.map(|since_ms| since_ms.wrapping_add(PEER_WITHIN_MS));
-        let until_ms = self.landing.as_ref().map(|(until_ms, _)| *until_ms).or(asked_until)?;
-        Some(u32::try_from(until_ms.wrapping_sub(now_ms) as i32).unwrap_or(0))
+        let landing = self.landing.as_ref().map(|(since_ms, _)| (*since_ms, LAND_WITHIN_MS));
+        let (since_ms, within_ms) = landing.or(self.asked_since.map(|since_ms| (since_ms, PEER_WITHIN_MS)))?;
+        Some(within_ms.saturating_sub(now_ms.wrapping_sub(since_ms)))
     }
 
     pub(super) fn step(&mut self, deps: &ReplicationDeps, now_ms: u32) -> Next<L::Told> {
         let Stance::Leading(peer_url) = stance(deps) else {
             return Next::Lead;
         };
-        if let Some((until_ms, theirs)) = &self.landing {
-            let is_late = now_ms.wrapping_sub(*until_ms) as i32 >= 0;
-            return if is_late || L::has_landed(deps, theirs) { Next::Lead } else { Next::Wait(NEXT_COMMANDS) };
+        if let Some((_, theirs)) = &self.landing {
+            return if self.left_ms(now_ms) == Some(0) || L::has_landed(deps, theirs) { Next::Lead } else { Next::Wait(NEXT_COMMANDS) };
         }
         if !L::may_ask(deps) {
             return Next::Wait(ASK_AGAIN);
@@ -85,7 +84,13 @@ impl<L: LeftByThePeer> BeforeLeading<L> {
     }
 
     pub(super) fn lands(&mut self, now_ms: u32, theirs: L::Told) {
-        self.landing = Some((now_ms.wrapping_add(LAND_WITHIN_MS), theirs));
+        self.landing = Some((now_ms, theirs));
+    }
+
+    pub(super) fn answered(&mut self, asked_ms: u32, now_ms: u32) {
+        if let Some((since_ms, _)) = self.landing.as_mut().filter(|(since_ms, _)| *since_ms == asked_ms) {
+            *since_ms = now_ms;
+        }
     }
 }
 
