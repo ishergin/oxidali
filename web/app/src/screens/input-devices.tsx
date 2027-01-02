@@ -4,7 +4,8 @@ import { api } from '../api/client'
 import type { InputButton, InputDeviceSummary } from '../api/types'
 import type { WsEvent } from '../api/ws'
 import { Loaded } from '../components/loaded'
-import { Badge, Chip } from '../components/ui'
+import { SureButton } from '../components/sure-button'
+import { Badge, Chip, useConfirmTap } from '../components/ui'
 import { ADAPTER, ago, pad2, registerDeviceNow } from '../format'
 import { useLive } from '../hooks'
 import type { InputFeedPayload } from '../rule-feed'
@@ -82,6 +83,9 @@ export function InputDevicesScreen() {
   const rows = list.data?.input_devices ?? []
   const { buttons, reload: reloadButtons } = useButtons(rows)
   const afterScan = () => Promise.all([list.reload(), reloadButtons()])
+  const [armed, tap] = useConfirmTap()
+  const commission = () =>
+    void runOp('input commissioning', () => api.commissionInputDevices(ADAPTER)).then(afterScan)
 
   return (
     <div class="input-devices">
@@ -92,15 +96,13 @@ export function InputDevicesScreen() {
           {silentInputs(rows)}
         </span>
         <span class="spacer" />
-        <button
-          class="btn"
+        <SureButton
+          word="Commission"
+          removes={false}
+          sure={armed !== null}
           title="Opens a 15-minute INITIALISE session and silences event traffic while it runs"
-          onClick={() =>
-            void runOp('input commissioning', () => api.commissionInputDevices(ADAPTER)).then(afterScan)
-          }
-        >
-          Commission
-        </button>
+          tap={() => tap('commission', commission)}
+        />
         <ScanInputs main done={afterScan} />
       </div>
       <p class="hint">

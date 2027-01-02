@@ -112,6 +112,9 @@ td .vl.none { color: var(--text-faint); font-style: italic; font-family: var(--f
 .lampstate.off .lamplv { color: var(--text-muted); }
 .lampstate.unknown .lampdot { background: transparent; border-style: dashed; border-color: var(--text-faint); box-shadow: none; }
 .lampstate.unknown .lamplv { color: var(--text-faint); font-style: italic; font-family: var(--font); }
+.hint { font-size: 12px; color: var(--text-faint); margin: 0 0 14px; }
+.hint b { color: var(--text-muted); font-weight: 550; }
+.table-wrap + .hint { margin-top: 14px; }
 </style>
 </head>
 <body>
@@ -210,6 +213,7 @@ td .vl.none { color: var(--text-faint); font-style: italic; font-family: var(--f
       </tbody>
     </table>
   </div>
+  <p class="hint"><b>Commission unaddressed</b> gives addresses to the gear on the bus, so it asks for a second press: for 3 s the button reads <b>Sure?</b>, as “Apply to all” does in Policies. A scan only reads and asks nothing.</p>
 </div>
 </body>
 </html>

@@ -5,7 +5,8 @@ import { api } from '../api/client'
 import type { DiscoveryMode, PhysicalDeviceSummary, VirtualLamp } from '../api/types'
 import { Loaded } from '../components/loaded'
 import { Notice } from '../components/notice'
-import { Badge, Chip, LampState } from '../components/ui'
+import { SureButton } from '../components/sure-button'
+import { Badge, Chip, LampState, useConfirmTap } from '../components/ui'
 import {
   ADAPTER,
   ago,
@@ -95,7 +96,8 @@ export function Devices() {
     void reload()
   }
   const scan = () => runDiscovery('Scan bus', 'scan_known_short_addresses')
-  const commission = () => runDiscovery('Commission unaddressed', 'commission_unaddressed')
+  const [armed, tap] = useConfirmTap()
+  const commission = () => tap('commission', () => void runDiscovery('Commission unaddressed', 'commission_unaddressed'))
 
   const boundBySa = new Map<number, VirtualLamp>()
   for (const lamp of data?.lamps ?? []) {
@@ -115,9 +117,7 @@ export function Devices() {
         <h1>Physical devices</h1>
         <span class="sub">{data ? `${data.devices.length} discovered` : '…'}</span>
         <span class="spacer" />
-        <button class="btn" onClick={commission}>
-          Commission unaddressed
-        </button>
+        <SureButton word="Commission unaddressed" removes={false} sure={armed !== null} tap={commission} />
         <button class="btn primary" onClick={scan}>
           ⌕ Scan bus
         </button>

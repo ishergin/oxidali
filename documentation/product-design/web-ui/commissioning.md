@@ -1,11 +1,12 @@
 # Экран: Commissioning в карточке устройства и в консоли
 
-Секция «Commissioning» карточки физического устройства и панель expert-шагов DALI-консоли.
+Секция «Commissioning» карточки физического устройства, раздача адресов из списка устройств и
+панель expert-шагов DALI-консоли.
 
 **Границы:** контракт — [`../rest-api/resources/commissioning.md`](../rest-api/resources/commissioning.md)
 и `DELETE` устройства в [`../rest-api/resources/physical-devices.md`](../rest-api/resources/physical-devices.md);
 результаты — [`../rest-api/resources/operations.md`](../rest-api/resources/operations.md);
-карточки — `web/design-system/screens/device-detail.html`, `dali-console.html`.
+карточки — `web/design-system/screens/device-detail.html`, `devices-list.html`, `dali-console.html`.
 
 ## Секция «Commissioning» (`#/devices/{sa}`)
 
@@ -34,6 +35,11 @@
 
 Итоги операций показываются тостами; отказ `verify_*` — заметным сообщением с
 подсказкой проверить устройство, а не общим «ошибка».
+
+## Кнопка «Commission unaddressed» (`#/devices`)
+
+Раздаёт адреса приборам без адреса, поэтому срабатывает со второго нажатия: первое на 3 с
+превращает её в «Sure?». Скан рядом только читает и не спрашивает.
 
 ## Панель «Commissioning steps» (`#/console`)
 
