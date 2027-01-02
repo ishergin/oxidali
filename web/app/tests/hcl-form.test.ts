@@ -58,6 +58,7 @@ test('minutes from the sun take either minus and are refused beyond half a day',
 test('coordinates take a decimal comma, and what cannot be read stays to be seen', () => {
   assert.equal(typedCoordinate(' 55,75 '), '55.75')
   assert.equal(typedCoordinate('-0.50'), '-0.5')
+  assert.equal(typedCoordinate('−33,9'), '-33.9')
   assert.equal(typedCoordinate('north'), 'north')
   assert.equal(typedCoordinate(''), '')
 })

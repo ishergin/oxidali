@@ -1,5 +1,5 @@
 import type { HclLocation, HclSchedule, HclSchedulePoint, HclTarget, HclTimeRef } from '../api/types.js'
-import { typedNumber } from '../typed.js'
+import { numberOf, typedNumber } from '../typed.js'
 import { MINUTES_PER_DAY, pointTime } from './hcl-when.js'
 
 const MOST_SUN_OFFSET = 720
@@ -42,8 +42,8 @@ function locationOf({ latitude, longitude }: Coordinates): HclLocation | null {
 }
 
 export function typedCoordinate(raw: string): string {
-  const text = raw.trim().replace(',', '.')
-  return text === '' || !Number.isFinite(Number(text)) ? raw.trim() : String(Number(text))
+  const degrees = numberOf(raw)
+  return Number.isFinite(degrees) ? String(degrees) : raw.trim()
 }
 
 const isWithin = (typed: string, most: number) => Number.isFinite(Number(typed)) && Math.abs(Number(typed)) <= most

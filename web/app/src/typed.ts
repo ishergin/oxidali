@@ -23,7 +23,7 @@ export function notTaken(raw: string, takes: string): { refusal: string } {
   return { refusal: text === '' ? `a number is needed: ${takes}` : `${text} is not taken: ${takes}` }
 }
 
-const numberOf = (raw: string) => (raw.trim() === '' ? Number.NaN : Number(raw.trim().replace(',', '.').replace('−', '-')))
+export const numberOf = (raw: string) => (raw.trim() === '' ? Number.NaN : Number(raw.trim().replace(',', '.').replace('−', '-')))
 
 const within = (raw: string, value: number, { min, max }: NumberRange): Typed<number> =>
   value >= min && value <= max ? { value } : notTaken(raw, `${min} to ${max}`)
