@@ -245,9 +245,19 @@ body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font
           <span class="ts">12:05:12.408</span><span class="dir tx">→</span>
           <span class="bytes">0x0A 0xFE</span><span class="desc">DAPC 254 SA5</span><span class="lat"></span>
         </div>
+        <!-- No gear answers a level or an Off, so the line says the frame went out and
+             shows no byte: a 0x00 here would read as an answer. -->
+        <div class="lrow noans">
+          <span class="ts">12:05:12.431</span><span class="dir tx">·</span>
+          <span class="bytes">—</span><span class="desc">sent</span><span class="lat"></span>
+        </div>
         <div class="lrow">
           <span class="ts">12:04:58.220</span><span class="dir tx">→</span>
           <span class="bytes">0x0B 0x00</span><span class="desc">Off SA5</span><span class="lat"></span>
+        </div>
+        <div class="lrow noans">
+          <span class="ts">12:04:58.243</span><span class="dir tx">·</span>
+          <span class="bytes">—</span><span class="desc">sent</span><span class="lat"></span>
         </div>
         <div class="lrow">
           <span class="ts">12:04:31.500</span><span class="dir tx">→</span>

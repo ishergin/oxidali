@@ -9,6 +9,7 @@ import { Notice } from '../components/notice'
 import { Badge, Chip } from '../components/ui'
 import { ADAPTER, hex2, hex4, timestamp } from '../format'
 import { errorMessage } from '../toast'
+import { exchangeLine, isAnswered } from './console-view'
 
 type Tab = 'command' | 'level' | 'raw'
 
@@ -17,11 +18,6 @@ interface LogEntry {
   kind: 'tx' | 'rx' | 'noans' | 'err'
   bytes: string
   desc: string
-}
-
-function errText(r: DaliCommandResponse): string | null {
-  if (r.error == null) return null
-  return r.message ?? r.error_code ?? r.error
 }
 
 function parseNum(s: string): number | null {
@@ -186,17 +182,8 @@ export function Console() {
 
   const append = (entries: LogEntry[]) => setLog((prev) => [...entries, ...prev])
 
-  const logResponse = (r: DaliCommandResponse) => {
-    if (r.success && r.error == null) {
-      append([{ ts: timestamp(), kind: 'rx', bytes: hex2(r.backward_frame), desc: 'answer' }])
-    } else if (r.backward_violation) {
-      append([{ ts: timestamp(), kind: 'err', bytes: '—', desc: 'violating frame (§8.2.5)' }])
-    } else if (r.error === 'timeout') {
-      append([{ ts: timestamp(), kind: 'noans', bytes: '—', desc: 'no answer (timeout)' }])
-    } else {
-      append([{ ts: timestamp(), kind: 'err', bytes: '—', desc: errText(r) ?? 'error' }])
-    }
-  }
+  const logResponse = (answered: boolean, response: DaliCommandResponse) =>
+    append([{ ts: timestamp(), ...exchangeLine(answered, response) }])
 
   const send = async () => {
     setBusy(true)
@@ -217,7 +204,7 @@ export function Console() {
             desc: `command · repeat ${rc}`,
           },
         ])
-        logResponse(await api.daliCommand({ wire_address: w, command: c, repeat_count: rc }))
+        logResponse(isAnswered(w, c), await api.daliCommand({ wire_address: w, command: c, repeat_count: rc }))
       } else if (tab === 'level') {
         const w = parseNum(wire)
         const lv = parseNum(level)
@@ -228,7 +215,7 @@ export function Console() {
         append([
           { ts: timestamp(), kind: 'tx', bytes: `${hex2(w)} ${hex2(lv)}`, desc: `DAPC ${lv}` },
         ])
-        logResponse(await api.daliLevel({ wire_address: w, level: lv }))
+        logResponse(false, await api.daliLevel({ wire_address: w, level: lv }))
       } else {
         const f = parseNum(frame)
         if (f == null) {
@@ -243,7 +230,7 @@ export function Console() {
             desc: `raw${expectsBackward ? ' · expects backward' : ''}`,
           },
         ])
-        logResponse(await api.daliRaw({ frame: f, expects_backward: expectsBackward }))
+        logResponse(expectsBackward, await api.daliRaw({ frame: f, expects_backward: expectsBackward }))
       }
     } catch (e) {
       append([{ ts: timestamp(), kind: 'err', bytes: '—', desc: errorMessage(e) }])
