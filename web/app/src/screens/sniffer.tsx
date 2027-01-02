@@ -1,13 +1,10 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 
-import { connection, subscribe, type WsEvent } from '../api/ws'
-import { deviceClock, UNANCHORED_CLOCK_HINT } from '../format'
-import { anchorIndex, isAtBottom, windowBounds } from './follow-scroll'
+import { connection, type WsEvent } from '../api/ws'
 import { Card } from '../components/ui'
-
-const RING_CAPACITY = 2000
-
-const RENDER_WINDOW = 400
+import { deviceClock, UNANCHORED_CLOCK_HINT } from '../format'
+import { type Added, lossOf, RING_CAPACITY, type Stream, type StreamRow, withAdded } from './stream-rows'
+import { type Heard, useStream } from './use-stream'
 
 const RATE_WINDOW_MS = 1000
 
@@ -31,9 +28,7 @@ interface SnifferBatch {
   frames: SnifferFrame[]
 }
 
-interface FrameRowData {
-  kind: 'frame'
-  seq: number
+interface ShownFrame {
   frame: SnifferFrame
   time: string
   anchored: boolean
@@ -41,7 +36,10 @@ interface FrameRowData {
   hay: string
 }
 
-type Row = FrameRowData | { kind: 'gap'; seq: number; lost: number }
+type Row = StreamRow<ShownFrame>
+type FrameStream = Stream<ShownFrame>
+
+const NO_FRAMES: FrameStream = { rows: [], lastId: 0 }
 
 interface RenderedRow {
   row: Row
@@ -68,128 +66,67 @@ function targetLabel(target: SnifferFrame['target']): string {
   }
 }
 
-function asText(rows: Row[]): string {
-  return rows
-    .map((row) =>
-      row.kind === 'gap'
-        ? `--- ${row.lost} frame(s) dropped ---`
-        : [
-            row.time,
-            DIR_GLYPH[row.frame.dir] ?? '?',
-            row.frame.hex.padEnd(8),
-            row.frame.name,
-            row.frame.detail ?? '',
-            row.target,
-          ].join('  '),
-    )
-    .join('\n')
+function rowText(row: Row): string {
+  if (row.kind === 'mark') return `--- ${row.text} ---`
+  const { frame, time, target } = row.item
+  return [time, DIR_GLYPH[frame.dir] ?? '?', frame.hex.padEnd(8), frame.name, frame.detail ?? '', target].join('  ')
 }
 
-export function Sniffer() {
-  const [running, setRunning] = useState(false)
-  const [paused, setPaused] = useState(false)
-  const [follow, setFollow] = useState(true)
-  const logRef = useRef<HTMLDivElement | null>(null)
-  const anchor = useRef<number | null>(null)
-  const [dir, setDir] = useState<DirFilter>('all')
-  const [hideQueries, setHideQueries] = useState(false)
-  const [needle, setNeedle] = useState('')
-  const [rows, setRows] = useState<Row[]>([])
-  const [dropped, setDropped] = useState(0)
+const asText = (rows: readonly Row[]) => rows.map(rowText).join('\n')
+
+const frameOf = (row: Row | undefined) => (row?.kind === 'item' ? row.item.frame : null)
+
+function withDeltas(shown: readonly Row[], rendered: readonly Row[], hidden: number): RenderedRow[] {
+  let previous = frameOf(shown.slice(0, hidden).findLast((row) => row.kind === 'item'))
+  return rendered.map((row) => {
+    const frame = frameOf(row)
+    const delta = frame && previous ? frame.ts_ms - previous.ts_ms : null
+    previous = frame ?? previous
+    return { row, delta }
+  })
+}
+
+function useRate() {
   const [rate, setRate] = useState(0)
-
-  const seq = useRef(0)
-  const pausedRef = useRef(paused)
-  pausedRef.current = paused
   const recent = useRef<number[]>([])
-
+  const count = (frames: number) => {
+    const now = Date.now()
+    const kept = recent.current.filter((at) => now - at < RATE_WINDOW_MS)
+    recent.current = [...kept, ...Array.from({ length: frames }, () => now)]
+    setRate(recent.current.length)
+  }
+  useEffect(() => {
+    const id = setInterval(() => count(0), RATE_TICK_MS)
+    return () => clearInterval(id)
+  }, [])
   const resetRate = () => {
     recent.current = []
     setRate(0)
   }
+  return { rate, count, resetRate }
+}
 
-  useEffect(() => {
-    if (!running) return
-    const id = setInterval(() => {
-      const now = Date.now()
-      recent.current = recent.current.filter((t) => now - t < RATE_WINDOW_MS)
-      setRate(recent.current.length)
-    }, RATE_TICK_MS)
-    return () => clearInterval(id)
-  }, [running])
-
-  useEffect(() => {
-    if (!running) return
-    const dispose = subscribe(['sniffer'], (event: WsEvent) => {
-      if (event.type === 'DropNotice') {
-        const lost = (event as unknown as { dropped_count?: number }).dropped_count ?? 0
-        setDropped((d) => d + lost)
-        return
-      }
-      if (event.type !== 'SnifferBatch') return
-      const batch = event.payload as SnifferBatch
-      if (batch.dropped_since > 0) setDropped((d) => d + batch.dropped_since)
-      const now = Date.now()
-      recent.current = [
-        ...recent.current.filter((t) => now - t < RATE_WINDOW_MS),
-        ...batch.frames.map(() => now),
-      ]
-      setRate(recent.current.length)
-      if (pausedRef.current) return
-      setRows((prev) => appendBatch(prev, batch, seq))
-    })
-    return dispose
-  }, [running])
-
-  const view = useMemo(() => {
-    const needleLc = needle.trim().toLowerCase()
-    const shown = rows.filter((row) => matches(row, dir, hideQueries, needleLc))
-    const held = anchorIndex(shown.map((row) => row.seq), anchor.current)
-    const { start, end, newer } = windowBounds(shown.length, held, RENDER_WINDOW)
-    let previous: SnifferFrame | null = null
-    for (let i = start - 1; i >= 0; i -= 1) {
-      const row = shown[i]
-      if (row.kind === 'frame') {
-        previous = row.frame
-        break
-      }
-    }
-    const rendered: RenderedRow[] = []
-    for (let i = start; i < end; i += 1) {
-      const row = shown[i]
-      if (row.kind === 'gap') {
-        rendered.push({ row, delta: null })
-        continue
-      }
-      rendered.push({ row, delta: previous ? row.frame.ts_ms - previous.ts_ms : null })
-      previous = row.frame
-    }
-    return { shown, rendered, hidden: start, newer }
-  }, [rows, dir, hideQueries, needle, follow])
-
-  useLayoutEffect(() => {
-    if (!follow) return
-    const el = logRef.current
-    if (el) el.scrollTop = el.scrollHeight
-  }, [view.rendered, follow])
-
-  const onLogScroll = (event: Event) => {
-    const el = event.currentTarget as HTMLDivElement
-    const atBottom = isAtBottom(el.scrollHeight, el.scrollTop, el.clientHeight)
-    if (atBottom) {
-      anchor.current = null
-    } else if (anchor.current === null) {
-      anchor.current = newestSeq()
-    }
-    setFollow(atBottom)
+export function Sniffer() {
+  const [paused, setPaused] = useState(false)
+  const [dir, setDir] = useState<DirFilter>('all')
+  const [hideQueries, setHideQueries] = useState(false)
+  const [needle, setNeedle] = useState('')
+  const { rate, count, resetRate } = useRate()
+  const read = (event: WsEvent): Heard<FrameStream> | null => {
+    if (event.type === 'DropNotice') return { lost: (event as unknown as { dropped_count?: number }).dropped_count ?? 0 }
+    if (event.type !== 'SnifferBatch') return null
+    const batch = event.payload as SnifferBatch
+    count(batch.frames.length)
+    return { lost: batch.dropped_since, next: paused ? undefined : (stream) => withAdded(stream, addedFrames(batch)) }
   }
-
-  const newestSeq = () => view.shown[view.shown.length - 1]?.seq ?? null
-
-  const setFollowing = (on: boolean) => {
-    anchor.current = on ? null : newestSeq()
-    setFollow(on)
-  }
+  const { running, setRunning, stream, dropped, view, follow, setFollowing, listRef, onScroll, clear } = useStream<ShownFrame, FrameStream>({
+    channel: 'sniffer',
+    empty: NO_FRAMES,
+    read,
+    isShown: (shown) => matches(shown, dir, hideQueries, needle.trim().toLowerCase()),
+    filter: [dir, hideQueries, needle],
+  })
+  const rendered = useMemo(() => withDeltas(view.shown, view.rendered, view.hidden), [view])
 
   return (
     <>
@@ -222,10 +159,8 @@ export function Sniffer() {
           <button
             class="btn ghost"
             onClick={() => {
-              setRows([])
-              setDropped(0)
+              clear()
               resetRate()
-              setFollowing(true)
             }}
           >
             Clear
@@ -270,12 +205,7 @@ export function Sniffer() {
           </button>
         </div>
         {running ? (
-          <FrameLog
-            rendered={view.rendered}
-            hidden={view.hidden}
-            logRef={logRef}
-            onScroll={onLogScroll}
-          />
+          <FrameLog rendered={rendered} hidden={view.hidden} logRef={listRef} onScroll={onScroll} />
         ) : (
           <IdleNote />
         )}
@@ -284,7 +214,7 @@ export function Sniffer() {
             <b>{rate}</b> frames/s
           </span>
           <span>
-            <b>{rows.length}</b> buffered / {RING_CAPACITY}
+            <b>{stream.rows.length}</b> buffered / {RING_CAPACITY}
           </span>
           {view.hidden > 0 && (
             <span>
@@ -349,24 +279,24 @@ function FrameLog({
         </div>
       )}
       {rendered.map(({ row, delta }) =>
-        row.kind === 'gap' ? (
-          <div class="snf-gap" key={row.seq}>
-            {row.lost} frame(s) dropped — the tap could not keep up
+        row.kind === 'mark' ? (
+          <div class="snf-gap" key={row.id}>
+            {row.text}
           </div>
         ) : (
-          <FrameRow row={row} delta={delta} key={row.seq} />
+          <FrameRow shown={row.item} delta={delta} key={row.id} />
         ),
       )}
     </div>
   )
 }
 
-function FrameRow({ row, delta }: { row: FrameRowData; delta: number | null }) {
-  const f = row.frame
+function FrameRow({ shown, delta }: { shown: ShownFrame; delta: number | null }) {
+  const { frame: f, time, anchored, target } = shown
   return (
     <div class={`snf-row${f.attempt > 0 ? ' retry' : ''}`}>
-      <span class="snf-t" title={row.anchored ? undefined : UNANCHORED_CLOCK_HINT}>
-        {row.time}
+      <span class="snf-t" title={anchored ? undefined : UNANCHORED_CLOCK_HINT}>
+        {time}
       </span>
       <span class="snf-d">{delta === null ? '—' : delta}</span>
       <span class={`snf-dir ${f.dir}`}>{DIR_GLYPH[f.dir] ?? '?'}</span>
@@ -377,47 +307,25 @@ function FrameRow({ row, delta }: { row: FrameRowData; delta: number | null }) {
         {f.detail && <span class="snf-detail"> {f.detail}</span>}
         {f.attempt > 0 && <span class="snf-retry"> retry {f.attempt}</span>}
       </span>
-      <span class="snf-tgt">{row.target}</span>
+      <span class="snf-tgt">{target}</span>
     </div>
   )
 }
 
-function frameRow(frame: SnifferFrame, seq: number): FrameRowData {
+function shownFrame(frame: SnifferFrame): ShownFrame {
   const target = targetLabel(frame.target)
-  const clock = deviceClock(frame.ts_ms)
-  return {
-    kind: 'frame',
-    seq,
-    frame,
-    time: clock.text,
-    anchored: clock.anchored,
-    target,
-    hay: `${frame.hex} ${frame.name} ${frame.detail ?? ''} ${target}`.toLowerCase(),
-  }
+  const { text, anchored } = deviceClock(frame.ts_ms)
+  const hay = `${frame.hex} ${frame.name} ${frame.detail ?? ''} ${target}`.toLowerCase()
+  return { frame, time: text, anchored, target, hay }
 }
 
-function appendBatch(prev: Row[], batch: SnifferBatch, seq: { current: number }): Row[] {
-  const added: Row[] = []
-  if (batch.dropped_since > 0) {
-    seq.current += 1
-    added.push({ kind: 'gap', seq: seq.current, lost: batch.dropped_since })
-  }
-  for (const frame of batch.frames) {
-    seq.current += 1
-    added.push(frameRow(frame, seq.current))
-  }
-  if (!added.length) return prev
-  const tail = added.length > RING_CAPACITY ? added.slice(added.length - RING_CAPACITY) : added
-  const keep = RING_CAPACITY - tail.length
-  const head = prev.length > keep ? prev.slice(prev.length - keep) : prev
-  return head.concat(tail)
+function addedFrames({ dropped_since, frames }: SnifferBatch): Added<ShownFrame>[] {
+  const lost = lossOf(dropped_since, `${dropped_since} frame(s) dropped — the tap could not keep up`)
+  return [...lost, ...frames.map((frame): Added<ShownFrame> => ({ kind: 'item', item: shownFrame(frame) }))]
 }
 
-function matches(row: Row, dir: DirFilter, hideQueries: boolean, needle: string): boolean {
-  if (row.kind === 'gap') return true
-  const f = row.frame
-  if (dir !== 'all' && f.dir !== dir) return false
-  if (hideQueries && f.is_query) return false
-  if (!needle) return true
-  return row.hay.includes(needle)
+function matches({ frame, hay }: ShownFrame, dir: DirFilter, hideQueries: boolean, needle: string): boolean {
+  if (dir !== 'all' && frame.dir !== dir) return false
+  if (hideQueries && frame.is_query) return false
+  return hay.includes(needle)
 }

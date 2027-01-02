@@ -3,6 +3,8 @@ export interface ErrorBody {
   message?: string
 }
 
+export type LogLevel = 'error' | 'warn' | 'info' | 'debug' | 'trace'
+
 export interface StatusFlags {
   raw: number
   lamp_failure: boolean
