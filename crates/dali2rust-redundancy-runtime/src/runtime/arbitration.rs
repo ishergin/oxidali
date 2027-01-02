@@ -30,12 +30,39 @@ impl ArbitrationState {
 
 pub const MISS_STREAK_WINDOW_INTERVALS: u32 = 2;
 
+pub const ROLE_SHOWS_WITHIN_MS: u32 = 2_000;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AskedRole {
+    active: bool,
+    until_ms: u32,
+}
+
+impl AskedRole {
+    #[must_use]
+    pub const fn at(now_ms: u32, active: bool) -> Self {
+        Self { active, until_ms: now_ms.wrapping_add(ROLE_SHOWS_WITHIN_MS) }
+    }
+
+    #[must_use]
+    pub const fn stands(self, now_ms: u32, application_active: bool) -> bool {
+        application_active != self.active && (self.until_ms.wrapping_sub(now_ms) as i32) > 0
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ArbitrationAction {
     Idle,
     Probe,
     Claim(TransitionReason),
     StandDown(TransitionReason),
+}
+
+impl ArbitrationAction {
+    #[must_use]
+    pub const fn asks_for_a_role(self) -> bool {
+        matches!(self, Self::Claim(_) | Self::StandDown(_))
+    }
 }
 
 #[must_use]
@@ -275,6 +302,17 @@ mod tests {
         assert_eq!(s, ArbitrationState::Active);
         let (s, _) = step(ArbitrationState::Active, 1_000, true, false, None);
         assert_eq!(s, ArbitrationState::PASSIVE);
+    }
+
+    #[test]
+    fn a_role_asked_for_stands_until_the_registry_shows_it_or_its_time_is_over() {
+        for (asked_ms, active) in [(1_000, true), (u32::MAX - 100, false)] {
+            let asked = AskedRole::at(asked_ms, active);
+            let last_ms = asked_ms.wrapping_add(ROLE_SHOWS_WITHIN_MS - 1);
+            assert!(asked.stands(asked_ms, !active) && asked.stands(last_ms, !active));
+            assert!(!asked.stands(asked_ms, active), "the registry shows it");
+            assert!(!asked.stands(last_ms.wrapping_add(1), !active), "its time is over");
+        }
     }
 
     #[test]

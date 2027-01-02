@@ -12,7 +12,7 @@ use dali2rust_domain::registry::{
 };
 use dali2rust_redundancy_runtime::{
     run_turn, ArbitrationAction, ArbitrationState, ArbitrationWorkerCounters,
-    ArbitrationWorkerDeps, TransitionReason, WorkerStateHandle,
+    ArbitrationWorkerDeps, TransitionReason, WorkerStateHandle, ROLE_SHOWS_WITHIN_MS,
 };
 
 const ADAPTER: u8 = 0;
@@ -521,4 +521,134 @@ fn the_role_command_names_only_the_flag_it_moves() {
         }
     }
     panic!("no role command published");
+}
+
+fn reasons(rig: &Rig) -> Vec<(u8, bool)> {
+    rig.deps.transitions.lock().expect("transitions").iter().map(|row| (row.reason, row.now_active)).collect()
+}
+
+fn takes_the_bus_at_1_500(rig: &Rig) -> WorkerStateHandle {
+    let mut state = WorkerStateHandle::new();
+    run_turn(&mut state, &rig.deps, 1_000);
+    for now_ms in [1_250, 1_500] {
+        state.note_verdict(false);
+        run_turn(&mut state, &rig.deps, now_ms);
+    }
+    assert_eq!(rig.deps.counters.takeovers.load(Ordering::Relaxed), 1);
+    state
+}
+
+fn registry_shows(rig: &Rig, active: bool) {
+    rig.settings.mover.store(dali2rust_contracts::msg::APPLICATION_ACTIVE_MOVED_BY_COMMAND, Ordering::Relaxed);
+    rig.settings.active.store(active, Ordering::Relaxed);
+}
+
+#[test]
+fn a_takeover_the_registry_is_slow_to_apply_is_one_takeover_and_nobodys_flip() {
+    let rig = rig(true);
+    let mut state = takes_the_bus_at_1_500(&rig);
+    for now_ms in [1_750, 2_000, 2_250] {
+        state.note_verdict(false);
+        run_turn(&mut state, &rig.deps, now_ms);
+        assert_eq!(state.state(), ArbitrationState::Active, "the role is asked for, {now_ms}");
+    }
+    registry_shows(&rig, true);
+    run_turn(&mut state, &rig.deps, 2_500);
+    let taken = [(TransitionReason::Boot.code(), false), (TransitionReason::PeerSilent.code(), true)];
+    assert_eq!(reasons(&rig), taken);
+    assert_eq!(rig.deps.counters.takeovers.load(Ordering::Relaxed), 1);
+    registry_shows(&rig, false);
+    run_turn(&mut state, &rig.deps, 2_750);
+    assert_eq!(last_reason(&rig), Some((TransitionReason::Manual.code(), false)), "a flip after that is somebody's");
+}
+
+#[test]
+fn a_stand_down_the_registry_is_slow_to_apply_is_counted_once() {
+    let rig = rig(true);
+    rig.settings.active.store(true, Ordering::Relaxed);
+    let mut state = WorkerStateHandle::new();
+    run_turn(&mut state, &rig.deps, 1_000);
+    for now_ms in [1_250, 1_500, 1_750, 2_000] {
+        state.note_verdict(true);
+        run_turn(&mut state, &rig.deps, now_ms);
+        assert_eq!(state.state(), ArbitrationState::PASSIVE, "the bus is given back, {now_ms}");
+    }
+    registry_shows(&rig, false);
+    run_turn(&mut state, &rig.deps, 2_250);
+    let given = [(TransitionReason::Boot.code(), true), (TransitionReason::PeerAnswered.code(), false)];
+    assert_eq!(reasons(&rig), given);
+    assert_eq!(rig.deps.counters.stand_downs.load(Ordering::Relaxed), 1);
+}
+
+#[test]
+fn a_role_the_registry_never_shows_is_given_up_and_asked_for_again() {
+    let rig = rig(true);
+    let mut state = takes_the_bus_at_1_500(&rig);
+    run_turn(&mut state, &rig.deps, 1_500 + ROLE_SHOWS_WITHIN_MS - 1);
+    assert_eq!(state.state(), ArbitrationState::Active);
+    run_turn(&mut state, &rig.deps, 1_500 + ROLE_SHOWS_WITHIN_MS);
+    assert_eq!(state.state(), ArbitrationState::PASSIVE, "the registry is what counts");
+    for now_ms in [4_000, 4_250] {
+        state.note_verdict(false);
+        run_turn(&mut state, &rig.deps, now_ms);
+    }
+    assert_eq!(rig.deps.counters.takeovers.load(Ordering::Relaxed), 2);
+}
+
+#[test]
+fn a_role_asked_for_does_not_outlive_the_arbitration_that_asked() {
+    for (enabled, standby) in [(false, true), (true, false)] {
+        let rig = rig(true);
+        let mut state = takes_the_bus_at_1_500(&rig);
+        drain_until(&rig, "role:true");
+        rig.settings.enabled.store(enabled, Ordering::Relaxed);
+        rig.settings.standby.store(standby, Ordering::Relaxed);
+        assert_eq!(run_turn(&mut state, &rig.deps, 1_750), ArbitrationAction::Idle);
+        assert!(drain_empty(&rig), "only an enabled standby probes: {enabled} {standby}");
+    }
+}
+
+fn with_a_bus_that_takes_nothing(mut rig: Rig) -> Rig {
+    let (host, publisher, cmd_rx) = BusHost::spawn(BusConfig::default(), |reg| reg.subscribe_commands(64, WATCHED));
+    drop(host);
+    (rig.deps.publisher, rig.cmd_rx) = (publisher, cmd_rx);
+    rig
+}
+
+fn with_its_bus_back(mut rig: Rig) -> Rig {
+    (rig._host, rig.deps.publisher, rig.cmd_rx) =
+        BusHost::spawn(BusConfig::default(), |reg| reg.subscribe_commands(64, WATCHED));
+    rig
+}
+
+#[test]
+fn a_takeover_the_bus_refused_leaves_no_trace_and_the_next_silence_asks_again() {
+    let rig = with_a_bus_that_takes_nothing(rig(true));
+    let mut state = takes_the_bus_at_1_500(&rig);
+    assert_eq!(rig.deps.counters.role_publish_failed.load(Ordering::Relaxed), 1);
+    assert_eq!(state.state(), ArbitrationState::Passive { missed: 1, first_miss_ms: 1_250 });
+    run_turn(&mut state, &rig.deps, 1_750);
+    assert_eq!(reasons(&rig), [(TransitionReason::Boot.code(), false)], "nobody moved the role");
+    let rig = with_its_bus_back(rig);
+    state.note_verdict(false);
+    run_turn(&mut state, &rig.deps, 2_000);
+    assert_eq!(last_reason(&rig), Some((TransitionReason::PeerSilent.code(), true)));
+    assert_eq!(drain_until(&rig, "role:true").last().map(String::as_str), Some("role:true"));
+}
+
+#[test]
+fn a_stand_down_the_bus_refused_leaves_the_bus_with_this_unit_until_the_peer_answers_again() {
+    let rig = with_a_bus_that_takes_nothing(rig(true));
+    rig.settings.active.store(true, Ordering::Relaxed);
+    let mut state = WorkerStateHandle::new();
+    run_turn(&mut state, &rig.deps, 1_000);
+    state.note_verdict(true);
+    run_turn(&mut state, &rig.deps, 1_250);
+    assert_eq!(state.state(), ArbitrationState::Active);
+    run_turn(&mut state, &rig.deps, 1_500);
+    assert_eq!(reasons(&rig), [(TransitionReason::Boot.code(), true)]);
+    let rig = with_its_bus_back(rig);
+    state.note_verdict(true);
+    run_turn(&mut state, &rig.deps, 1_750);
+    assert_eq!(last_reason(&rig), Some((TransitionReason::PeerAnswered.code(), false)));
 }

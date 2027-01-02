@@ -10,11 +10,11 @@ use dali2rust_contracts::msg::{
 };
 use dali2rust_domain::registry::{
     AdapterEnabledReadPort, ApplicationActiveMover, ControllersGroupReadPort, DaliSettingsReadPort,
-    RedundancySettingsReadPort,
+    RedundancySettingsReadPort, RedundancySettingsView,
 };
 
 use super::arbitration::{
-    arbitration_step, ArbitrationAction, ArbitrationState, TransitionReason,
+    arbitration_step, ArbitrationAction, ArbitrationState, AskedRole, TransitionReason,
 };
 
 pub const TRANSITION_LOG_DEPTH: usize = 8;
@@ -65,6 +65,7 @@ pub struct ArbitrationWorkerDeps {
 
 struct WorkerState {
     fsm: ArbitrationState,
+    asked: Option<AskedRole>,
     verdict: Option<bool>,
     last_peer_answer_ms: u32,
     missed: u8,
@@ -77,6 +78,7 @@ impl WorkerState {
     fn new() -> Self {
         Self {
             fsm: ArbitrationState::Disabled,
+            asked: None,
             verdict: None,
             last_peer_answer_ms: 0,
             missed: 0,
@@ -98,6 +100,23 @@ pub fn run_turn(state: &mut WorkerStateHandle, deps: &ArbitrationWorkerDeps, now
     if verdict == Some(true) {
         state.0.last_peer_answer_ms = now_ms;
     }
+    if settings.enabled && state.0.asked.is_some_and(|asked| asked.stands(now_ms, active)) {
+        let action = if settings.standby_role { ArbitrationAction::Probe } else { ArbitrationAction::Idle };
+        act(state, deps, now_ms, action, settings.probe_interval_ms);
+        return action;
+    }
+    state.0.asked = None;
+    decide(state, deps, now_ms, settings, (active, moved_by), verdict)
+}
+
+fn decide(
+    state: &mut WorkerStateHandle,
+    deps: &ArbitrationWorkerDeps,
+    now_ms: u32,
+    settings: RedundancySettingsView,
+    (active, moved_by): (bool, ApplicationActiveMover),
+    verdict: Option<bool>,
+) -> ArbitrationAction {
     let probe_interval_ms = settings.probe_interval_ms;
     let (next, action) = arbitration_step(state.0.fsm, now_ms, settings, active, verdict);
     state.0.missed = match (next, action) {
@@ -105,13 +124,15 @@ pub fn run_turn(state: &mut WorkerStateHandle, deps: &ArbitrationWorkerDeps, now
         (ArbitrationState::Passive { missed, .. }, _) => missed,
         _ => 0,
     };
-    let prev = state.0.fsm;
-    state.0.fsm = next;
     act(state, deps, now_ms, action, probe_interval_ms);
-    if matches!(action, ArbitrationAction::Claim(_)) {
+    let prev = state.0.fsm;
+    if action.asks_for_a_role() {
         state.0.missed = 0;
+        state.0.fsm = if state.0.asked.is_some() { next } else { prev };
+    } else {
+        state.0.fsm = next;
+        record_followed(state, deps, now_ms, prev, next, moved_by);
     }
-    record_followed(state, deps, now_ms, prev, next, action, moved_by);
     action
 }
 
@@ -121,12 +142,8 @@ fn record_followed(
     now_ms: u32,
     prev: ArbitrationState,
     next: ArbitrationState,
-    action: ArbitrationAction,
     moved_by: ApplicationActiveMover,
 ) {
-    if matches!(action, ArbitrationAction::Claim(_) | ArbitrationAction::StandDown(_)) {
-        return;
-    }
     let settled = matches!(prev, ArbitrationState::Listening { .. } | ArbitrationState::Disabled)
         && !matches!(next, ArbitrationState::Listening { .. } | ArbitrationState::Disabled);
     let reason = if settled {
@@ -235,12 +252,30 @@ fn publish_probe(deps: &ArbitrationWorkerDeps) {
 }
 
 fn set_role(
-    state: &WorkerStateHandle,
+    state: &mut WorkerStateHandle,
     deps: &ArbitrationWorkerDeps,
     detected_at_ms: u32,
     active: bool,
     reason: TransitionReason,
 ) {
+    if !publish_role(deps, active) {
+        deps.counters.role_publish_failed.fetch_add(1, Ordering::Relaxed);
+        return;
+    }
+    state.0.asked = Some(AskedRole::at(detected_at_ms, active));
+    let record = RecordedTransition {
+        now_active: active,
+        reason: reason.code(),
+        detected_at_ms,
+        completed_at_ms: dali2rust_platform::liveness::monotonic_ms(),
+        last_peer_answer_ms: state.0.last_peer_answer_ms,
+        missed_probes: state.0.missed,
+    };
+    push_transition(&deps.transitions, record);
+    publish_transition(deps, record);
+}
+
+fn publish_role(deps: &ArbitrationWorkerDeps, active: bool) -> bool {
     let ce = command_envelope(
         SOURCE_ID_UNSPECIFIED,
         CORRELATION_NONE,
@@ -256,26 +291,7 @@ fn set_role(
             by_redundancy: true,
         },
     );
-    if deps
-        .publisher
-        .try_publish(BusChannel::Commands, BusFrame::command(ce))
-        != PublishResult::Queued
-    {
-        deps.counters
-            .role_publish_failed
-            .fetch_add(1, Ordering::Relaxed);
-        return;
-    }
-    let record = RecordedTransition {
-        now_active: active,
-        reason: reason.code(),
-        detected_at_ms,
-        completed_at_ms: dali2rust_platform::liveness::monotonic_ms(),
-        last_peer_answer_ms: state.0.last_peer_answer_ms,
-        missed_probes: state.0.missed,
-    };
-    push_transition(&deps.transitions, record);
-    publish_transition(deps, record);
+    deps.publisher.try_publish(BusChannel::Commands, BusFrame::command(ce)) == PublishResult::Queued
 }
 
 fn push_transition(log: &SharedTransitionLog, record: RecordedTransition) {

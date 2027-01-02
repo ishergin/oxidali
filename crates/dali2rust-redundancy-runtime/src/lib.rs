@@ -1,7 +1,7 @@
 pub mod runtime;
 
 pub use runtime::arbitration::{
-    arbitration_step, ArbitrationAction, ArbitrationState, TransitionReason,
+    arbitration_step, ArbitrationAction, ArbitrationState, AskedRole, TransitionReason, ROLE_SHOWS_WITHIN_MS,
 };
 pub use runtime::arbitration_worker::{
     run_turn, spawn_arbitration_worker, ArbitrationWorkerCounters, ArbitrationWorkerDeps, RecordedTransition,
