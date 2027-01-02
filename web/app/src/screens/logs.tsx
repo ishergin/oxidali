@@ -153,7 +153,7 @@ function LogList({
 }
 
 function LogRow({ row }: { row: StreamRow<ShownLine> }) {
-  if (row.kind === 'mark') return <div class="log-gap">{row.text}</div>
+  if (row.kind === 'mark') return <div class={row.isLoss ? 'log-gap' : 'log-restart'}>{row.text}</div>
   const { line, time, anchored } = row.item
   return (
     <div class={`log-row${line.level === 'error' ? ' error' : ''}`}>

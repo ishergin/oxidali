@@ -1282,6 +1282,7 @@ table.hcl-points tr:hover td { background: rgba(35,44,56,.5); }
 .log-msg { color: var(--text); overflow-wrap: anywhere; }
 
 .log-gap { padding: 4px 14px; color: var(--err); background: var(--err-soft); font-size: 11px; }
+.log-restart { padding: 4px 14px; color: var(--info); background: var(--info-soft); font-size: 11px; }
 .log-replay { padding: 4px 14px; color: var(--text-faint); background: var(--raised);
   font-size: 11px; border-bottom: 1px solid var(--border); }
 .log-idle { padding: 28px 14px; text-align: center; color: var(--text-faint); font-size: 12px; }

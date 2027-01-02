@@ -90,6 +90,9 @@ h1 { font-size: 18px; margin: 0 0 4px; font-weight: 600; }
 /* A gap the ring could not hold — the same red as the sniffer's, because it
  * means the same thing: this is not a quiet controller, this is blindness. */
 .log-gap { padding: 4px 12px; color: var(--err); background: var(--err-soft); font-size: 11px; }
+/* The controller started anew. Its numbers begin again from 0, so without this line the
+ * first lines of a start would look like ones already seen. Calm blue: nothing is lost. */
+.log-restart { padding: 4px 12px; color: var(--info); background: var(--info-soft); font-size: 11px; }
 /* The replayed head of the stream, marked so "old" never reads as "now". */
 .log-replay { padding: 4px 12px; color: var(--text-faint); background: var(--raised); font-size: 11px; border-bottom: 1px solid var(--border); }
 .log-idle { padding: 28px 12px; text-align: center; color: var(--text-faint); font-size: 12px; }
@@ -159,6 +162,14 @@ h1 { font-size: 18px; margin: 0 0 4px; font-weight: 600; }
         <span class="log-t">12:04:31.220</span><span class="log-lvl info">info</span>
         <span class="log-tag">dali2rust::registry</span>
         <span class="log-msg">runtime commit: short 3 level 254 (source: api)</span>
+      </div>
+
+      <div class="log-restart">The controller restarted: its log begins again</div>
+
+      <div class="log-row">
+        <span class="log-t" title="time since boot: the controller had not synced its clock (SNTP) when this was recorded">+1.949</span><span class="log-lvl warn">warn</span>
+        <span class="log-tag">dali2rust::bsp</span>
+        <span class="log-msg">reset reason: panic</span>
       </div>
     </div>
 
