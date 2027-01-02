@@ -54,7 +54,7 @@ check_no_matches \
 
 check_only_allowed_files \
   crates/dali2rust-adapters/src/runtime \
-  '^crates/dali2rust-adapters/src/runtime/(mod|app_router|bus_host|bus_stack|display_source|http_bridges|registry_init|time_settings|workers)\.rs$'
+  '^crates/dali2rust-adapters/src/runtime/(mod|app_router|bus_host|bus_stack|display_source|registry_init|time_settings|workers|http_bridges/[a-z_]+)\.rs$'
 
 check_only_allowed_files \
   crates/dali2rust-adapters/src/display \
