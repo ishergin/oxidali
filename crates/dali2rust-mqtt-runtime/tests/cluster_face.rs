@@ -256,12 +256,33 @@ fn a_channel_without_lamps_is_a_switch_of_the_cluster_that_home_assistant_turns(
     face.publish(ClusterStateChangedEvent { subject: ClusterSubject::Lamps });
     wait_for_payload(&face.mock, &state, "ON");
     face.mock.deliver(&format!("{CLUSTER_ROOT}/ch/17/set"), b"OFF");
+    the_switch_is_asked_to_go_off(&face);
+    assert!(face.mock.published_on(CHANNEL_CONFIG).is_empty(), "a switch was never a light");
+}
+
+fn the_switch_is_asked_to_go_off(face: &Harness) {
     recv_command_matching(&face.cmd_rx, WAIT_S, |payload| {
         matches!(payload, BusCommandPayload::ClusterCommandCommand(ClusterCommandCommand {
             action: ClusterAction::Light { target: ClusterTarget::Channel(asked), verb: ClusterLightVerb::Setpoint(setpoint) }, ..
         }) if asked.number == 17 && setpoint.power == PowerState::Off)
     });
-    assert!(face.mock.published_on(CHANNEL_CONFIG).is_empty(), "a switch was never a light");
+}
+
+#[test]
+fn home_assistant_turns_a_switch_while_the_lamps_of_the_cluster_are_refused() {
+    let world = two_node_world();
+    turn_the_switch(&world, Some(true));
+    edit_node(&world, NEIGHBOUR, |node| {
+        node.channels.insert(17, ClusterRecordDto { holds: Some(ClusterChannelKind::Switch), ..record(17, "Party", 4) });
+        node.channels.insert(18, record(18, "Downstairs", 4));
+    });
+    let (face, _) = node_bridge(0, "ctl1", &world, ClusterFace::Publishing);
+    wait_for_any(&face.mock, SWITCH_CONFIG);
+    edit(&world, |w| w.refusal = Some("cluster_not_running"));
+    face.mock.deliver(&format!("{CLUSTER_ROOT}/ch/18/set"), br#"{"state":"OFF"}"#);
+    face.mock.deliver(&format!("{CLUSTER_ROOT}/ch/17/set"), b"OFF");
+    the_switch_is_asked_to_go_off(&face);
+    assert_eq!(face.counters.cluster_commands_refused_total.load(Ordering::Relaxed), 1, "the lamps are refused");
 }
 
 #[test]

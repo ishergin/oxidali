@@ -9,11 +9,16 @@ use super::world::{known_lit, GroupState, WorldSnapshot, INPUT_VALUE_MASK_10BIT}
 use crate::runtime::cluster_port::{ClusterInputReading, ClusterLampReading, RulesClusterPort};
 
 pub(crate) fn sender(world: &WorldSnapshot) -> Result<&dyn RulesClusterPort, PartialReason> {
-    let port = switch_port(world)?;
+    let port = active_port(world)?;
     port.refusal().map_or(Ok(port), Err)
 }
 
-pub(crate) fn switch_port(world: &WorldSnapshot) -> Result<&dyn RulesClusterPort, PartialReason> {
+pub(crate) fn channel_sender(world: &WorldSnapshot, channel: ClusterChannelRef) -> Result<&dyn RulesClusterPort, PartialReason> {
+    let port = active_port(world)?;
+    port.channel_refusal(channel.number()).map_or(Ok(port), Err)
+}
+
+fn active_port(world: &WorldSnapshot) -> Result<&dyn RulesClusterPort, PartialReason> {
     if !world.controller_active {
         return Err(PartialReason::ControllerPassive);
     }

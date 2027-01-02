@@ -20,8 +20,9 @@ pub use dali2rust_cluster_runtime::{
     fixed_boot_epoch, mixed_boot_epoch, wall_clock_now, ClusterComposition, EpochSource,
 };
 use dali2rust_cluster_runtime::{
-    spawn_cluster_worker, ClusterInboxes, ClusterSeams, ClusterWireGroups, ClusterWorkerPorts, ClusterWorkerThreads,
+    command_refusal, spawn_cluster_worker, ClusterInboxes, ClusterPresence, ClusterPresenceReadPort, ClusterSeams, ClusterWireGroups, ClusterWorkerPorts, ClusterWorkerThreads,
 };
+use dali2rust_contracts::msg::{ClusterChannelKind, ClusterSourceClass};
 use dali2rust_dali_runtime::DaliRuntimeConfig;
 pub use dali2rust_display_runtime::{DisplayView, HardwareDisplay};
 use dali2rust_platform::dali::DaliTransport;
@@ -885,16 +886,16 @@ fn read_model_ports(args: ReadModelArgs) -> ReadModelPorts {
 fn mqtt_cluster_ports(booted: &BootedStack, seams: &ClusterSeams) -> dali2rust_mqtt_runtime::ClusterHaPorts {
     let store = &booted.diagnostics_store;
     let lamps = cluster_lamps_bridge(store, seams);
-    let info = cluster_info_bridge(store, seams, Arc::clone(&lamps));
-    let commands = Arc::new(ClusterCommandGate(lamps));
+    let info = cluster_info_bridge(store, seams, lamps);
+    let commands = Arc::new(ClusterCommandGate(Arc::clone(&seams.presence)));
     dali2rust_mqtt_runtime::ClusterHaPorts { face: Arc::clone(&seams.presence) as _, commands, info }
 }
 
-struct ClusterCommandGate(Arc<dyn dali2rust_views::http::cluster_lamps_state::ClusterLampsHttpState>);
+struct ClusterCommandGate(Arc<ClusterPresence>);
 
 impl dali2rust_mqtt_runtime::ClusterCommandGate for ClusterCommandGate {
-    fn command_refusal(&self) -> Option<&'static str> {
-        self.0.command_refusal()
+    fn command_refusal(&self, channel: ClusterChannelKind) -> Option<&'static str> {
+        command_refusal(self.0.own_status().mode, ClusterSourceClass::HomeAssistant, channel)
     }
 }
 

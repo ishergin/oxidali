@@ -9,7 +9,7 @@ use crate::presence::OwnMode;
 use super::super::announce::reached;
 use super::super::outgoing::COPY_GAP_MS;
 use super::super::standing::{HomeReads, RecordStanding};
-use super::{confirm, NodeSender, Reading, CLUSTER_COMMAND_UNSUPPORTED, CLUSTER_OFF, CONTROLLER_PASSIVE};
+use super::{confirm, NodeSender, Reading, CLUSTER_COMMAND_UNSUPPORTED};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) struct SwitchAsk {
@@ -49,8 +49,6 @@ impl NodeSender<'_> {
 
     pub(super) fn answer_switch(&mut self, correlation_id: u64, reading: &Reading, ask: SwitchAsk) {
         let refusal = match ask.on {
-            _ if !reading.active => Some(CONTROLLER_PASSIVE),
-            _ if !reading.settings.enabled => Some(CLUSTER_OFF),
             None => Some(CLUSTER_COMMAND_UNSUPPORTED),
             Some(on) => {
                 self.ports.switches.turn(ask.record, on, monotonic_millis());
@@ -73,10 +71,10 @@ impl NodeSender<'_> {
         let home = HomeReads { presence: &*self.ports.presence, info: &*self.ports.info };
         let gone = |record| home.standing(ClusterRecordKind::Channel, record, Naming::Seen) == RecordStanding::Orphan;
         self.ports.switches.drop_gone(gone);
-        if self.mode == OwnMode::Running {
+        if self.mode.has_listened() {
             self.ports.switches.settle();
-            self.send_switches(reading);
         }
+        self.send_switches(reading);
     }
 
     pub(super) fn tell_switches_first(&mut self, reading: &Reading) {

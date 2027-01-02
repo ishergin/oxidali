@@ -430,6 +430,22 @@ fn every_cluster_refusal_is_named_and_the_local_actions_beside_it_still_run() {
 }
 
 #[test]
+fn a_switch_is_turned_where_the_lamps_of_the_cluster_are_refused() {
+    let port = known_cluster();
+    port.with(|c| {
+        c.refusal = Some(PartialReason::ClusterNoAddress);
+        c.switches.push(CHANNEL);
+    });
+    assert_eq!(
+        sent("cluster.channel(3).toggle()", &port),
+        Effect::ClusterLight { target: ClusterTarget::Channel(record(CHANNEL)), verb: LightVerb::Off, hold_hcl: true }
+    );
+    assert_eq!(refused("cluster.scene(1).recall()", &port), Some(PartialReason::ClusterNoAddress));
+    port.with(|c| c.switches.clear());
+    assert_eq!(refused("cluster.channel(3).toggle()", &port), Some(PartialReason::ClusterNoAddress));
+}
+
+#[test]
 fn the_standby_sends_no_cluster_action_and_fires_no_cluster_trigger() {
     let port = known_cluster();
     let mut eng = engine(

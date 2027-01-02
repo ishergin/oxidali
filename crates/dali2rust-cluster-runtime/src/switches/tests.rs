@@ -32,6 +32,19 @@ fn a_switch_nobody_turned_is_unknown_until_its_node_has_listened_and_off_from_th
 }
 
 #[test]
+fn a_node_that_cannot_listen_knows_its_switch_is_off_and_unknows_it_once_it_listens_again() {
+    let home = board(HOME);
+    home.note_deaf(true);
+    assert_eq!(lit(&home), Some(false));
+    home.note_deaf(false);
+    assert_eq!(lit(&home), None, "a neighbour may still tell of a turn");
+    home.note_deaf(true);
+    home.turn(SWITCH, true, 10);
+    home.note_deaf(false);
+    assert_eq!(lit(&home), Some(true));
+}
+
+#[test]
 fn a_turn_on_either_node_reaches_the_other_and_the_latest_turn_wins() {
     let (home, away) = (board(HOME), board(AWAY));
     tell(&home, 10, &away, 10);

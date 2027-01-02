@@ -15,6 +15,7 @@ mod landing;
 mod outgoing;
 mod page_slot;
 mod receiver;
+mod refusal;
 mod round;
 mod sender;
 mod shared;
@@ -28,8 +29,9 @@ pub use counters::ClusterCounters;
 pub use execute::ClusterExecution;
 pub use hint::CLUSTER_TX_REQUIRED_EVENTS;
 pub use input_intake::CLUSTER_RX_REQUIRED_EVENTS;
+pub use refusal::command_refusal;
 pub use sender::{
-    command_refusal, rule_refusal, spawn_cluster_worker, ClusterInboxes, ClusterWorkerPorts, ClusterWorkerThreads, CLUSTER_BUSY,
+    spawn_cluster_worker, ClusterInboxes, ClusterWorkerPorts, ClusterWorkerThreads, CLUSTER_BUSY,
     CLUSTER_COMMAND_UNSUPPORTED, CLUSTER_NOT_RUNNING, CLUSTER_NO_ADDRESS, CLUSTER_OFF, CLUSTER_SEND_FAILED,
     CLUSTER_WORKER_HANDLED_COMMANDS, CLUSTER_WORKER_HANDLED_EVENTS, CONTROLLER_PASSIVE, NODE_HEARD,
 };

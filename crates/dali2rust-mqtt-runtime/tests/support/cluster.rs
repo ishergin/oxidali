@@ -165,8 +165,9 @@ impl ClusterFaceReadPort for FakeCluster {
 }
 
 impl ClusterCommandGate for FakeCluster {
-    fn command_refusal(&self) -> Option<&'static str> {
-        self.world.lock().unwrap_or_else(PoisonError::into_inner).refusal
+    fn command_refusal(&self, channel: ClusterChannelKind) -> Option<&'static str> {
+        let world = self.world.lock().unwrap_or_else(PoisonError::into_inner);
+        world.refusal.filter(|_| channel == ClusterChannelKind::Lamps)
     }
 }
 

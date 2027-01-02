@@ -1,6 +1,6 @@
 use std::io::{self, Write};
 
-use dali2rust_contracts::msg::{ClusterBirthMark, ClusterRecordKind, ClusterRecordRef, FixedText64};
+use dali2rust_contracts::msg::{ClusterBirthMark, ClusterChannelKind, ClusterRecordKind, ClusterRecordRef, FixedText64};
 use dali2rust_domain::registry::{
     channel_state, ChannelPartLit, ChannelStateView, ClusterPartKeys, ClusterSwitchView, GroupOccupancy, ClusterRecordConflict, ClusterRecordNumbers,
     CLUSTER_NODE_COUNT, CLUSTER_NUMBERS_PER_NODE, MAX_CLUSTER_COPIES_PER_KIND,
@@ -306,6 +306,13 @@ impl<'a> ClusterView<'a> {
     #[must_use]
     pub fn switch(&self, number: u8) -> Option<ClusterSwitchView> {
         self.state.switch(number)
+    }
+
+    #[must_use]
+    pub fn channel_kind(&self, number: u8) -> ClusterChannelKind {
+        let record = self.record(ClusterRecordKind::Channel, number);
+        let is_switch = record.map_or_else(|| self.switch(number).is_some(), |record| record.is_switch());
+        if is_switch { ClusterChannelKind::Switch } else { ClusterChannelKind::Lamps }
     }
 
     fn switch_view(&self, record: &ClusterRecordDto) -> ChannelStateView {

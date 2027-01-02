@@ -22,6 +22,7 @@ pub struct Cluster {
     pub lamps: HashMap<(u8, u8, u8), Option<ClusterLampReading>>,
     pub not_shared: Vec<(u8, u8, u8)>,
     pub channels: HashMap<u8, Option<bool>>,
+    pub switches: Vec<u8>,
     pub scenes: Vec<u8>,
     pub inputs: HashMap<(u8, u8, u8), ClusterInputReading>,
     pub own_groups: Vec<(u8, u8)>,
@@ -50,6 +51,11 @@ impl RulesClusterPort for FakePort {
 
     fn refusal(&self) -> Option<PartialReason> {
         self.0.lock().expect("fake port").refusal
+    }
+
+    fn channel_refusal(&self, number: u8) -> Option<PartialReason> {
+        let held = self.0.lock().expect("fake port");
+        held.refusal.filter(|_| !held.switches.contains(&number))
     }
 
     fn lamp(&self, node: u8, adapter: u8, lamp: u8) -> ClusterRead<Option<ClusterLampReading>> {

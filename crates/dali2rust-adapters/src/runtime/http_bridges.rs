@@ -111,10 +111,10 @@ use dali2rust_bus::BusPublisher;
 use dali2rust_cluster_runtime::info::{ClusterInfoReadPort, InfoHeldView, Naming};
 use dali2rust_cluster_runtime::presence::{IgnoredReason, OwnMode, WireOwner, MAX_HEARD_BOARDS};
 use dali2rust_cluster_runtime::{
-    own_standing, BlockState, ClusterCounters, ClusterPresenceReadPort, HomeReads, IgnoredView, NodeView, OwnStatus,
+    command_refusal, own_standing, BlockState, ClusterCounters, ClusterPresenceReadPort, HomeReads, IgnoredView, NodeView, OwnStatus,
     RecordStanding,
 };
-use dali2rust_contracts::msg::{ClusterChannelKind, ClusterRecordKind, ClusterRecordRef};
+use dali2rust_contracts::msg::{ClusterChannelKind, ClusterRecordKind, ClusterRecordRef, ClusterSourceClass};
 use dali2rust_domain::registry::{
     cluster_node_of, AdapterReadPort, ClusterCopyReadPort, ClusterPartKeys, ClusterPartReadPort, ClusterRecordNumbers,
     ClusterRecordReadPort, ClusterRecordView, ClusterSettingsReadPort, ClusterSwitchReadPort, ClusterSwitchView, ClusterWire,
@@ -2477,7 +2477,7 @@ impl ClusterLampsHttpState for ClusterLampsBridge {
     }
 
     fn command_refusal(&self) -> Option<&'static str> {
-        dali2rust_cluster_runtime::command_refusal(self.presence.own_status().mode)
+        command_refusal(self.presence.own_status().mode, ClusterSourceClass::Operator, ClusterChannelKind::Lamps)
     }
 }
 
@@ -2693,6 +2693,11 @@ fn rules_input_reading(held: &CachedInstance) -> ClusterInputReading {
 }
 
 impl RulesClusterBridge {
+    fn refusal_of(&self, channel: ClusterChannelKind) -> Option<RulesPartialCause> {
+        let named = command_refusal(self.presence.own_status().mode, ClusterSourceClass::Rules, channel)?;
+        Some(RulesPartialCause::from_name(named).unwrap_or(RulesPartialCause::ClusterSendFailed))
+    }
+
     fn live(&self, node: u8) -> ClusterRead<()> {
         let heard = self.presence.heard_node(node).is_some_and(|view| view.live);
         heard.then_some(()).ok_or(RulesPartialCause::ClusterNodeSilent)
@@ -2720,8 +2725,11 @@ impl RulesClusterPort for RulesClusterBridge {
     }
 
     fn refusal(&self) -> Option<RulesPartialCause> {
-        let named = dali2rust_cluster_runtime::rule_refusal(self.presence.own_status().mode)?;
-        Some(RulesPartialCause::from_name(named).unwrap_or(RulesPartialCause::ClusterSendFailed))
+        self.refusal_of(ClusterChannelKind::Lamps)
+    }
+
+    fn channel_refusal(&self, number: u8) -> Option<RulesPartialCause> {
+        self.refusal_of(ClusterView::read(self.info.as_ref()).channel_kind(number))
     }
 
     fn lamp(&self, node: u8, adapter: u8, lamp: u8) -> ClusterRead<Option<ClusterLampReading>> {

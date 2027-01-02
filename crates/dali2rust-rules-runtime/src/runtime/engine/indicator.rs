@@ -4,7 +4,7 @@ use dali2rust_domain::key_actions::{KeyAction, KeyTarget};
 use dali2rust_rules_model::{lights_of, reserved_name, AskedTarget, ClusterChannelRef, InputRef, LightTarget, ReadScope, TriggerKind};
 
 use super::ask::{own_lights, touches};
-use super::cluster::switch_port;
+use super::cluster::channel_sender;
 use super::eval::first_known;
 use super::group_read::read_channel;
 use super::input::{EngineInput as In, InputEventKind};
@@ -392,7 +392,7 @@ impl IndicatorPlan {
     }
 
     fn flip(&self, channel: ClusterChannelRef, world: &WorldSnapshot) -> ActivationOutcome {
-        let read = switch_port(world).and_then(|port| read_channel(port, channel.number(), ReadScope::Cluster));
+        let read = channel_sender(world, channel).and_then(|port| read_channel(port, channel.number(), ReadScope::Cluster));
         let (effects, partial) = match read {
             Ok(reading) => {
                 let verb = if reading.on == Some(true) { LightVerb::Off } else { LightVerb::On { level: None } };
