@@ -31,20 +31,23 @@ export function useLeaveGuard(
 ): [AskToLeave, ComponentChildren] {
   const [asked, ask] = useState<{ go: () => void } | null>(null)
   const release = useRef<() => void>(() => undefined)
-  const staysRef = useRef(stays)
-  staysRef.current = stays
+  const held = useRef({ stays, discard })
+  held.current = { stays, discard }
   const holds = unsaved !== null
   useEffect(() => {
     if (!holds) return ask(null)
-    release.current = holdRoute({ ask: (go) => ask({ go }), stays: (to) => staysRef.current(to) })
+    release.current = holdRoute({ ask: (go) => ask({ go }), stays: (to) => held.current.stays(to), drop: () => held.current.discard() })
     return () => release.current()
   }, [holds])
   const leave = () => {
-    release.current()
     ask(null)
-    discard()
     asked?.go()
   }
-  const askFirst: AskToLeave = (go) => (holds ? ask({ go }) : go())
+  const dropAnd = (go: () => void) => () => {
+    release.current()
+    discard()
+    go()
+  }
+  const askFirst: AskToLeave = (go) => (holds ? ask({ go: dropAnd(go) }) : go())
   return [askFirst, asked && holds && <LeaveBar what={unsaved} stay={() => ask(null)} leave={leave} />]
 }

@@ -23,10 +23,10 @@ export function navigation(bar: AddressBar) {
     isHeld: holds.isHeld,
     arrived: () => {
       const wanted = bar.hash()
-      const asks = wanted === shown ? null : holds.whoAsks(routeOf(wanted))
-      if (asks === null) return show(wanted)
+      const to = routeOf(wanted)
+      if (wanted === shown || holds.whoAsks(to) === null) return show(wanted)
       bar.putBack(shown || '#/')
-      asks.ask(() => bar.go(wanted))
+      holds.askInTurn(to, () => bar.go(wanted))
     },
     nav,
     navSettled: (path: Path) => {

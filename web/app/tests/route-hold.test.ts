@@ -4,7 +4,7 @@ import test from 'node:test'
 import { type Hold, routeHolds, staysNowhere, staysOn } from '../src/route-hold.js'
 import { routeOf } from '../src/routes.js'
 
-const hold = (stays: Hold['stays'] = staysNowhere): Hold => ({ ask: () => undefined, stays })
+const hold = (stays: Hold['stays'] = staysNowhere): Hold => ({ ask: () => undefined, stays, drop: () => undefined })
 
 test('a draft asks before any page but the ones it lives on', () => {
   const holds = routeHolds()
