@@ -1320,7 +1320,7 @@ tr.lastheard td .nm { color: var(--text-faint); font-weight: 400; }
 .rooms .step { padding: 5px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--raised); font-size: 13px; line-height: 1.4; overflow-wrap: anywhere; }
 .rooms .step a, .rooms .step b { font-weight: 550; color: var(--text); }
 .rooms .arrow { font: 11px var(--mono); color: var(--text-muted); white-space: nowrap; }
-.rooms .arrow.own { color: var(--text); }
+.rooms .arrow.own { color: var(--text); font-weight: 600; }
 .rooms .how2 .sel { max-width: 100%; }
 .rooms :is(.rt th, .kh, .sline .sname, .step) a, .rooms .mname { color: var(--text); text-decoration: none; }
 .rooms :is(.rt th, .kh, .sline .sname, .step) a:hover, .rooms .mname:hover { text-decoration: underline; }

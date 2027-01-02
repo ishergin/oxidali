@@ -29,7 +29,7 @@ function StepChip({ row, pause, last, lights }: { row: MasterRow; pause: number;
       </span>
       {!last && (
         <span class={`arrow${row.pause_ms === null ? '' : ' own'}`}>
-          <span class="vh">pause </span>
+          <span class="vh">{row.pause_ms === null ? 'pause ' : 'own pause '}</span>
           {pauseSays(pause)} <span aria-hidden="true">→</span>
         </span>
       )}
@@ -147,7 +147,7 @@ export function MasterSwitchesScreen() {
             </ul>
           </section>
           <p class="hint">
-            Switching off goes from left to right, switching on comes back. A yellow pause is set in that step. A key that switches both ways turns the master switch back when it is
+            Switching off goes from left to right, switching on comes back. A pause in bold is set in that step, the others are the common one. A key that switches both ways turns the master switch back when it is
             pressed again on the way. A light somebody touches with its own key meanwhile is left alone.
           </p>
         </>

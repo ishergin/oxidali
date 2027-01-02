@@ -61,7 +61,7 @@
    whole row and is not a tile among tiles: in a tile the order would break into lines.
 
    What is common stays quiet: a row says how it comes on, and how it goes out only when it
-   does not simply go out. A pause of one gap is yellow, the common pause is grey.
+   does not simply go out. A pause of one gap is in bold, the common pause is grey.
 
    They are a tab of Rooms and not a page of the menu: a master switch is made of rooms,
    takes its levels from their table, and its night waits for the hours set there. The
@@ -202,7 +202,7 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 16p
 .step a, .step b { font-weight: 550; color: var(--text); text-decoration: none; }
 .step a:hover { text-decoration: underline; }
 .arrow { font: 11px var(--mono); color: var(--text-muted); white-space: nowrap; }
-.arrow.own { color: var(--text); }
+.arrow.own { color: var(--text); font-weight: 600; }
 .sub { font-size: 13px; color: var(--text-muted); }
 .devs { display: flex; flex-wrap: wrap; gap: 5px; }
 .dev { display: inline-flex; gap: 6px; padding: 1px 9px; border-radius: 999px; border: 1px solid var(--border); background: var(--raised); font-size: 12px; color: var(--text); text-decoration: none; } .dev span { color: var(--text-muted); } .dev:hover { border-color: var(--border-strong); }
@@ -221,7 +221,7 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 16p
 <div class="ptabline"></div>
 <section class="card"><ul class="mlist">
 <li class="mitem"><div class="mhead"><a class="mname" href="#master">1 этаж</a><span class="sub lamp on">lit</span><span class="spacer"></span><span class="acts"><button class="btn sm">Switch off now</button><a class="btn sm" href="#master" aria-label="Edit 1 этаж">Edit</a></span></div>
-<ol class="steps"><li><span class="step"><span><a href="#room">кухня</a></span><span class="rowhint">on from the table</span></span><span class="arrow"><span class="vh">pause </span>1.5 s <span aria-hidden="true">&rarr;</span></span></li><li><span class="step"><span><a href="#room">зал</a></span><span class="rowhint">on from the table</span></span><span class="arrow own"><span class="vh">pause </span>4 s <span aria-hidden="true">&rarr;</span></span></li><li><span class="step"><span><b>крыльцо</b> <span class="badge">lamp</span></span><span class="rowhint">on at its last level</span></span><span class="arrow"><span class="vh">pause </span>1.5 s <span aria-hidden="true">&rarr;</span></span></li><li><span class="step"><span><a href="#room">коридор</a></span><span class="rowhint">night light for 20 s, then off, on from the table</span></span></li></ol>
+<ol class="steps"><li><span class="step"><span><a href="#room">кухня</a></span><span class="rowhint">on from the table</span></span><span class="arrow"><span class="vh">pause </span>1.5 s <span aria-hidden="true">&rarr;</span></span></li><li><span class="step"><span><a href="#room">зал</a></span><span class="rowhint">on from the table</span></span><span class="arrow own"><span class="vh">own pause </span>4 s <span aria-hidden="true">&rarr;</span></span></li><li><span class="step"><span><b>крыльцо</b> <span class="badge">lamp</span></span><span class="rowhint">on at its last level</span></span><span class="arrow"><span class="vh">pause </span>1.5 s <span aria-hidden="true">&rarr;</span></span></li><li><span class="step"><span><a href="#room">коридор</a></span><span class="rowhint">night light for 20 s, then off, on from the table</span></span></li></ol>
 <div class="mfoot"><span class="devs"><a class="dev" href="#keys">лестница, 1 этаж <span>K1</span></a></span><span>Also part of весь дом</span></div></li>
 <li class="mitem"><div class="mhead"><a class="mname" href="#master">2 этаж</a><span class="sub lamp on">partly lit</span><span class="spacer"></span><span class="acts"><button class="btn sm">Switch off now</button><a class="btn sm" href="#master" aria-label="Edit 2 этаж">Edit</a></span></div>
 <ol class="steps"><li><span class="step"><span><a href="#room">спальня</a></span><span class="rowhint">on from the table</span></span><span class="arrow"><span class="vh">pause </span>2 s <span aria-hidden="true">&rarr;</span></span></li><li><span class="step"><span><a href="#room">детская</a></span><span class="rowhint">not switched on</span></span><span class="arrow"><span class="vh">pause </span>2 s <span aria-hidden="true">&rarr;</span></span></li><li><span class="step"><span><b>подсветка лестницы</b> <span class="badge">channel 2</span></span><span class="rowhint">on at 5.8 %</span></span></li></ol>
@@ -230,7 +230,7 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 16p
 <ol class="steps"><li><span class="step"><span><a href="#master">2 этаж</a> <span class="badge">master switch</span></span><span class="rowhint">as in its own list</span></span><span class="arrow"><span class="vh">pause </span>1 s <span aria-hidden="true">&rarr;</span></span></li><li><span class="step"><span><a href="#master">1 этаж</a> <span class="badge">master switch</span></span><span class="rowhint">as in its own list</span></span></li></ol>
 <div class="mfoot"><span class="devs"><a class="dev" href="#keys">прихожая, у двери <span>K4</span></a><a class="dev" href="#keys">спальня, у кровати <span>K2</span></a></span><span>Begins the night in the whole house</span></div></li>
 </ul></section>
-<p class="hint">Switching off goes from left to right, switching on comes back. A yellow pause is set in that step. A key that switches both ways turns the master switch back when it is pressed again on the way. A light somebody touches with its own key meanwhile is left alone.</p>
+<p class="hint">Switching off goes from left to right, switching on comes back. A pause in bold is set in that step, the others are the common one. A key that switches both ways turns the master switch back when it is pressed again on the way. A light somebody touches with its own key meanwhile is left alone.</p>
   <div class="state-label"><span>What a list says when something is missing</span><span class="ln"></span></div>
   <!-- A forgotten lamp stays in the list and is named, because taking it out is a decision
        about the order. A list whose rooms were all deleted stays too: its keys and its name
