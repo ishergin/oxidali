@@ -837,6 +837,14 @@ fn a_takeover_fires_the_controller_role_triggers_once_the_registry_holds_the_rol
 }
 
 #[test]
+fn a_role_nobody_announced_is_found_within_a_tick() {
+    let (h, active) = harness_in_role("rules-role-unannounced", false);
+    active.store(true, std::sync::atomic::Ordering::Relaxed);
+    assert_eq!(recv_setpoint(&h), Some((PowerState::On, Some(77))));
+    assert_eq!(recv_setpoint(&h), None, "a tick in the same role fires nothing");
+}
+
+#[test]
 fn the_role_that_did_not_change_fires_nothing() {
     let (h, _active) = harness_in_role("rules-role-repeat", true);
     publish_bus_event(&h, 72, the_registry_holds_the_role(true));

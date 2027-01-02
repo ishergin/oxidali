@@ -45,7 +45,8 @@
 - **События-триггеры**: события входа и служебные события устройств ввода,
   `RuntimeStateChangedEvent` (лампы и агрегаты групп), `DaliSceneRecalledEvent`
   (случившийся recall — наш или чужой, увиденный сниффером), `DaliSettingsChangedEvent`
-  (`controller starts` и `controller becomes active`: роль читается из реестра),
+  (`controller starts` и `controller becomes active`: роль читается из реестра; событие
+  только будит, а потерянное заменяет тик раз в секунду),
   `DaliInputManualConfigEvent` (`manual config changed`: устройство само сообщило, что
   его настроили вручную, Part 333 §9.3).
 - **Сообщения брокера**: `MqttRuleMessageEvent` (`when mqtt`) публикует мост MQTT. Топики

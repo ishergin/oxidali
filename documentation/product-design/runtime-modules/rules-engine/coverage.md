@@ -45,7 +45,7 @@
 | `hcl_override` | `an_override_edge_is_heard_by_its_target_and_its_direction`; воркер — `an_override_edge_reaches_the_rule_that_watches_it`, `a_target_two_schedules_drive_fires_its_override_edge_once`, `an_override_whose_schedule_is_gone_is_cleared` | `RULE-061`, `RULE-110`, `RULE-140` |
 | `timer_fires` | `the_engine_s_own_facts_are_heard_by_their_own_triggers`, `timer_start_keeps_a_running_deadline_and_restart_rearms_it` | `RULE-113` |
 | `controller_starts` | `the_engine_s_own_facts_are_heard_by_their_own_triggers`, `boot_fires_controller_starts_and_the_active_edge_dedupes_on_cooldown` | `RULE-111` |
-| `controller_becomes_active` | те же; воркер — `a_takeover_fires_the_controller_role_triggers_once_the_registry_holds_the_role`, `the_role_that_did_not_change_fires_nothing` | `RULE-112`, `RULE-138` |
+| `controller_becomes_active` | те же; воркер — `a_takeover_fires_the_controller_role_triggers_once_the_registry_holds_the_role`, `a_role_nobody_announced_is_found_within_a_tick`, `the_role_that_did_not_change_fires_nothing` | `RULE-112`, `RULE-138` |
 | `rule_fails` | `a_rule_that_watches_a_failure_is_as_deep_as_the_rule_that_failed`; воркер — `a_failed_activation_fires_the_rule_that_watches_it`, `a_rule_that_watches_its_own_failure_does_not_recurse` | `RULE-115` |
 | `http_trigger` | `a_wet_manual_run_requires_the_rule_enabled_and_a_dry_one_does_not` | `RULE-021`, `RULE-022` |
 | `mqtt_message` | `a_broker_message_fires_the_rules_on_its_topic_by_payload`, `a_truncated_payload_never_equals_a_literal_it_starts_with` | `RULE-080`, `RULE-081`, `RULE-084`, `RULE-116` |

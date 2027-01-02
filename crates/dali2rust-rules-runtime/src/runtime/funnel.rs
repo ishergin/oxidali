@@ -336,7 +336,8 @@ impl FunnelState {
         &mut self,
         world: &dyn RulesWorldPort,
     ) -> Vec<EngineInput<'a>> {
-        let mut inputs = self.group_edges(world, &[]);
+        let mut inputs = self.controller_edge(world);
+        inputs.extend(self.group_edges(world, &[]));
         inputs.extend(self.hcl_edges(world));
         for device in world.devices() {
             let key = (device.adapter_id, device.short_address);
